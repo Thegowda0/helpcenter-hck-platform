@@ -15,9 +15,12 @@ function wp_json_encode($value) {
 }
 
 function get_userdata($user_id) {
-    return in_array((int) $user_id, array(42, 43, 44), true)
-        ? (object) array('ID' => (int) $user_id)
-        : false;
+    $user_id = (int) $user_id;
+    if (!in_array($user_id, array(42, 43, 44, 45, 46), true)) return false;
+    return (object) array(
+        'ID' => $user_id,
+        'roles' => $user_id === 45 ? array('hc_support_agent') : array(),
+    );
 }
 
 function get_user_meta($user_id, $key, $single = true) {
@@ -115,7 +118,10 @@ check_result(hck_get_agent_combined_workload_count(42) === 7, 'active workload a
 check_result(hck_get_agent_combined_workload_count(42, 123, 456) === 5, 'assignment check excludes the record being reassigned');
 check_result(hck_get_agent_shared_capacity(42) === 5, 'explicit HelpCenter capacity is used as the existing shared limit');
 check_result(hck_get_agent_shared_capacity(43) === 7, 'HCK per-user capacity is used when no HelpCenter override exists');
-check_result(hck_get_agent_shared_capacity(44) === 15, 'new agents receive the shared default capacity of 15');
+check_result(hck_get_agent_shared_capacity(44) === 15, 'unconfigured HCK-only staff retain the 15-ticket default');
+check_result(hck_get_agent_shared_capacity(45) === 1, 'unconfigured HelpCenter agents retain the one-conversation default');
+HC_Core::$settings['hc_ai_support_agent_ids'] = '46';
+check_result(hck_get_agent_shared_capacity(46) === 1, 'agents explicitly enabled for HelpCenter retain its one-conversation default');
 check_result(hck_sync_agent_shared_capacity(42, 8) === true, 'capacity can be synchronized for a valid agent');
 check_result(hck_get_agent_shared_capacity(42) === 8, 'synchronized capacity is returned by the shared helper');
 check_result((int) get_user_meta(42, 'hck_agent_capacity', true) === 8, 'synchronized capacity updates HCK user meta');
