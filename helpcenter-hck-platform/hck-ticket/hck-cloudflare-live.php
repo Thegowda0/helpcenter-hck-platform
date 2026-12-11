@@ -208,21 +208,21 @@ function hck_cf_live_enqueue_tombstone($type, $record_id, $parent_id = '', $sort
     return (int)$wpdb->insert_id;
 }
 
-function hck_cf_live_bookmark_transient_key($type, $parent_id) {
-    return 'hck_cf_d1_bm_' . substr(hash('sha256', sanitize_key($type) . '|' . (string)$parent_id), 0, 32);
+function hck_cf_live_bookmark_transient_key($type = '', $parent_id = '') {
+    // D1 bookmarks describe a database-wide point in the write history, not a
+    // single row. One shared bookmark avoids thousands of per-ticket transients.
+    return 'hck_cf_d1_bm_global';
 }
 
 function hck_cf_live_store_bookmark($type, $parent_id, $bookmark) {
-    $type = sanitize_key($type);
-    $parent_id = (string)$parent_id;
     $bookmark = sanitize_text_field((string)$bookmark);
-    if ($type === '' || $parent_id === '' || $bookmark === '') return false;
-    set_transient(hck_cf_live_bookmark_transient_key($type, $parent_id), $bookmark, 180 * DAY_IN_SECONDS);
+    if ($bookmark === '') return false;
+    set_transient(hck_cf_live_bookmark_transient_key(), $bookmark, 180 * DAY_IN_SECONDS);
     return true;
 }
 
-function hck_cf_live_get_bookmark($type, $parent_id) {
-    return (string)get_transient(hck_cf_live_bookmark_transient_key($type, $parent_id));
+function hck_cf_live_get_bookmark($type = '', $parent_id = '') {
+    return (string)get_transient(hck_cf_live_bookmark_transient_key());
 }
 
 function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12, $extra_headers = array()) {
@@ -289,9 +289,7 @@ function hck_cf_live_send_records($records, $source = 'wordpress') {
         $summary['accepted'] += (int)($result['accepted'] ?? count($chunk));
         $summary['rows_written'] += (int)($result['rows_written'] ?? 0);
         if (!empty($result['_d1_bookmark'])) {
-            foreach ($chunk as $record) {
-                hck_cf_live_store_bookmark((string)$record['type'], (string)($record['parent_id'] ?? ''), $result['_d1_bookmark']);
-            }
+            hck_cf_live_store_bookmark('', '', $result['_d1_bookmark']);
         }
         $summary['batches']++;
     }
