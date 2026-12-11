@@ -35,7 +35,19 @@ Starting with version 0.1.1, the plugin checks the public GitHub repository `The
 - Each release must include both `helpcenter-hck-platform-VERSION.zip` and its `.sha256` sidecar file.
 - The updater verifies SHA-256 before WordPress unpacks the ZIP. If the checksum is absent or does not match, the update is blocked.
 - The updater reads published releases only; a commit or an uploaded file alone does not update the site.
+- The GitHub Actions release workflow validates the plugin, builds the install ZIP, generates its SHA-256 sidecar, and publishes a stable GitHub Release.
+- A development-branch change to the plugin version header automatically starts that release workflow. The release is published only after all validation steps pass.
+- A separate validation workflow runs on development-branch pushes and pull requests. It checks PHP/JavaScript syntax, the Cloudflare Worker TOML, and the shared-workload regression tests.
 
-## Status
+## Shared agent workload
 
-Version 0.1.1 adds the GitHub updater bootstrap. This updater itself must be installed once over version 0.1.0-alpha1. After that one-time bootstrap, approved GitHub Releases can be installed by WordPress automatically. The release pipeline must still be configured and tested before automatic releases are relied upon.
+- One configured capacity is shared by active HelpCenter conversations and active HCK tickets. The HelpCenter and HCK tables, queues, transcripts, routes and customer workflows remain separate.
+- Assignment, claiming, transfer, restore/reopen, manual HCK assignment, bulk assignment, agent-created HCK tickets and HelpCenter-to-HCK conversion all use the same capacity check.
+- Per-agent MySQL named locks serialize capacity checks and assignment writes so concurrent assignments from either product do not independently overfill the same agent.
+- Existing explicit HelpCenter capacity settings take precedence. Where no HelpCenter setting exists, the HCK per-user capacity is used. Unconfigured HelpCenter agents retain a one-conversation default; HCK-only staff retain a 15-ticket planning default.
+- Agent workload indicators show the combined total. Product-specific ticket lists, queues and team analytics remain scoped to their own product.
+- If either workload table is unavailable or its count query fails, new assignments fail closed rather than assuming capacity is available.
+
+## Validation boundaries
+
+Automated checks cover source syntax, packaging, worker configuration and the helper-level shared-workload regression tests. They do not replace live-site integration testing of WordPress permissions, real database concurrency, browser behaviour, email, Ably delivery or Cloudflare services.
