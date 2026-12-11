@@ -157,8 +157,8 @@ class HC_Live_Support {
     }
 
     private static function agent_capacity($agent_id) {
-        if (function_exists('hck_get_agent_shared_capacity')) {
-            return hck_get_agent_shared_capacity((int) $agent_id);
+        if (function_exists('hck_get_agent_helpcenter_capacity')) {
+            return hck_get_agent_helpcenter_capacity((int) $agent_id);
         }
         $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
         if (!is_array($map)) $map = array();
@@ -175,8 +175,8 @@ class HC_Live_Support {
 
     private static function agent_active_count($agent_id) {
         global $wpdb;
-        if (function_exists('hck_get_agent_combined_workload_count')) {
-            return hck_get_agent_combined_workload_count((int) $agent_id);
+        if (function_exists('hck_get_agent_helpcenter_workload_count')) {
+            return hck_get_agent_helpcenter_workload_count((int) $agent_id);
         }
         return (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::table() . " WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')", (int)$agent_id));
     }
@@ -357,7 +357,7 @@ class HC_Live_Support {
         $current_capacity = self::agent_capacity($agent_id);
         if ($current_load >= $current_capacity || !self::agent_is_online($agent_id) || self::agent_in_cooldown($agent_id)) {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-            return new WP_Error('hc_queue_claim_capacity', 'You have reached your shared HelpCenter + HCK active workload limit (' . $current_capacity . '). Finish or transfer a conversation before claiming another.');
+            return new WP_Error('hc_queue_claim_capacity', 'You have reached your HelpCenter live conversation limit (' . $current_capacity . '). Finish or transfer a conversation before claiming another.');
         }
 
         $user = get_userdata($agent_id);
@@ -2238,7 +2238,7 @@ class HC_Live_Support {
             $agent_capacity = self::agent_capacity($agent_id);
             if ($agent_load >= $agent_capacity) {
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-                wp_send_json_error(array('message' => 'You have reached your shared active workload limit across HelpCenter and HCK (' . $agent_capacity . '). Finish or transfer a ticket before claiming another.'), 409);
+                wp_send_json_error(array('message' => 'You have reached your HelpCenter live conversation limit (' . $agent_capacity . '). Finish or transfer a ticket before claiming another.'), 409);
             }
 
             $now = current_time('mysql');
@@ -2279,7 +2279,7 @@ class HC_Live_Support {
         }
         if ($target_id && $target_id !== (int)$ticket->assigned_agent_id && self::agent_active_count($target_id) >= self::agent_capacity($target_id)) {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
-            wp_send_json_error(array('message' => 'That agent has reached their shared active workload limit across HelpCenter and HCK. Choose another agent.'), 409);
+            wp_send_json_error(array('message' => 'That agent has reached their HelpCenter live conversation limit. Choose another agent.'), 409);
         }
         $old_name = $ticket->assigned_agent_name ?: 'Unassigned';
         $new_name = $target ? ($target->display_name ?: $target->user_login) : 'Unassigned';
@@ -2480,7 +2480,7 @@ class HC_Live_Support {
         if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($target_id, 3)) wp_send_json_error(array('message'=>'The selected agent workload is being updated. Please retry shortly.'),409);
         if ($target_id && self::agent_active_count($target_id) >= self::agent_capacity($target_id)) {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
-            wp_send_json_error(array('message'=>'The selected agent has reached their shared active workload limit across HelpCenter and HCK.'),409);
+            wp_send_json_error(array('message'=>'The selected agent has reached their HelpCenter live conversation limit.'),409);
         }
         $now=current_time('mysql'); $name=$target?($target->display_name ?: $target->user_login):'';
         $updated=$wpdb->update(self::table(),array('status'=>$target?'active':'queued','assigned_agent_id'=>$target?(int)$target->ID:0,'assigned_agent_name'=>$name,'archived_from_status'=>'','archived_at'=>null,'queue_started_at'=>(string)($ticket->queue_started_at ?: $ticket->created_at),'accepted_at'=>$target?$now:$ticket->accepted_at,'last_agent_seen_at'=>null,'last_activity'=>$now),array('id'=>$id),array('%s','%d','%s','%s','%s','%s','%s','%s','%s'),array('%d'));
