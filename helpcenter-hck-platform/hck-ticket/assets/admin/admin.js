@@ -16,6 +16,23 @@
     var hckAgentVolumeKey = 'hc_agent_alert_volume_' + String(data.userId || 'agent');
     try { hckAgentAlertMuted = localStorage.getItem(hckAgentMutedKey) === '1'; var savedVolume = localStorage.getItem(hckAgentVolumeKey); if (savedVolume !== null) hckAgentAlertVolume = Math.max(0, Math.min(1, Number(savedVolume) || 0)); } catch (e) {}
     function hckAgentUnlockAudio() { hckAgentAlertUnlocked = true; try { var C=window.AudioContext||window.webkitAudioContext; if(C&&!hckAgentAudio)hckAgentAudio=new C(); if(hckAgentAudio&&hckAgentAudio.state==='suspended')hckAgentAudio.resume(); } catch(e) {} }
+    function hckAgentRefreshBrowserPermission() {
+        var label=document.getElementById('hckHeaderAlertPermission'),button=document.getElementById('hckHeaderAlertDesktop');
+        if(!label||!button)return;
+        if(!('Notification' in window)){label.textContent='Not supported in this browser';button.disabled=true;button.textContent='Desktop notifications unavailable';return;}
+        var permission=Notification.permission;
+        label.textContent=permission==='granted'?'Enabled in this browser':(permission==='denied'?'Blocked · allow this site in browser settings':'Not enabled');
+        button.disabled=permission==='denied';
+        button.textContent=permission==='granted'?'Send test desktop notification':(permission==='denied'?'Blocked by browser settings':'Enable desktop notifications');
+    }
+    function hckAgentDesktopNotify(sender,content) {
+        if(!document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;
+        try{
+            var snippet=String(content||'New customer message').replace(/[\s]+/g,' ').trim().slice(0,150);
+            var notice=new Notification('New customer reply · Ticket #'+Number(data.ticketId||0),{body:(sender?String(sender)+': ':'')+snippet,tag:'hck-ticket-'+Number(data.ticketId||0),renotify:false});
+            notice.onclick=function(){try{window.focus();notice.close();}catch(e){}};
+        }catch(e){/* Native notifications are optional; the ticket transcript remains authoritative. */}
+    }
     function hckAgentPlayAlert() {
         if (data.alertsEnabled === false || hckAgentAlertMuted || !hckAgentAlertUnlocked || hckAgentAlertVolume <= 0) return;
         try { var C=window.AudioContext||window.webkitAudioContext; if(!C)return; if(!hckAgentAudio)hckAgentAudio=new C(); var c=hckAgentAudio; if(c.state==='suspended')c.resume();
@@ -33,6 +50,18 @@
         volume.addEventListener('input',function(){hckAgentAlertVolume=Math.max(0,Math.min(1,Number(volume.value)||0));output.value=Math.round(hckAgentAlertVolume*100)+'%';try{localStorage.setItem(hckAgentVolumeKey,String(hckAgentAlertVolume))}catch(e){}});
         document.getElementById('hckHeaderAlertTest').addEventListener('click',function(){hckAgentUnlockAudio();if(data.alertsEnabled!==false&&!hckAgentAlertMuted)hckAgentPlayAlert();});
         document.getElementById('hckHeaderAlertClose').addEventListener('click',function(){panel.hidden=true;toggle.setAttribute('aria-expanded','false');});
+        var desktopButton=document.getElementById('hckHeaderAlertDesktop');
+        if(desktopButton)desktopButton.addEventListener('click',function(){
+            hckAgentUnlockAudio();
+            if(!('Notification' in window)){hckAgentRefreshBrowserPermission();return;}
+            if(Notification.permission==='granted'){
+                try{var test=new Notification('HCK notifications are enabled',{body:'New customer replies can appear here when the ticket tab is in the background.',tag:'hck-notification-test'});test.onclick=function(){window.focus();test.close();};}catch(e){}
+                hckAgentRefreshBrowserPermission();return;
+            }
+            if(Notification.permission==='denied'){hckAgentRefreshBrowserPermission();return;}
+            Notification.requestPermission().then(function(){hckAgentRefreshBrowserPermission();}).catch(function(){hckAgentRefreshBrowserPermission();});
+        });
+        hckAgentRefreshBrowserPermission();
         document.addEventListener('click',hckAgentUnlockAudio,{once:true});
         function moveFloatingAlerts(){var moved=false;document.querySelectorAll('button,a,[role="button"],[onclick]').forEach(function(el){if(el===toggle||host.contains(el)||el.classList.contains('hck-alerts-moved-to-header'))return;var label=String(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();if(!/^(?:🔔\s*)?Alerts$/i.test(label))return;if(window.getComputedStyle(el).position!=='fixed')return;el.classList.add('hck-alerts-moved-to-header');['position','right','left','top','bottom','inset','z-index','transform','margin','box-shadow'].forEach(function(k){el.style.removeProperty(k)});el.style.setProperty('position','static','important');el.style.setProperty('inset','auto','important');el.style.setProperty('margin','0 8px 0 0','important');el.style.setProperty('z-index','auto','important');host.parentNode.insertBefore(el,host);moved=true;});return moved;}
         if(!moveFloatingAlerts()&&!window.__hckAlertsObserver){var observer=new MutationObserver(function(){if(moveFloatingAlerts()){observer.disconnect();window.__hckAlertsObserver=null;}});window.__hckAlertsObserver=observer;observer.observe(document.body,{childList:true,subtree:true});window.setTimeout(function(){if(window.__hckAlertsObserver===observer){observer.disconnect();window.__hckAlertsObserver=null;}},10000);}
@@ -103,6 +132,7 @@
         if(id&&document.getElementById('msg-'+id))return;
         var row=document.createElement('div'), sender=String(message.sender_type||'customer').toLowerCase(), isAgentSender=['agent','staff','ai'].indexOf(sender)!==-1||(!message.sender_type&&!!message.is_admin), name=message.sender_name||(isAgentSender?'Support':'Customer'), internal=!!message.is_internal;
         if(!internal && !(Number(message.user_id||0) && Number(message.user_id)===Number(data.userId||0))) hckAgentPlayAlert();
+        if(!internal && ['customer','visitor','user'].indexOf(sender)!==-1) hckAgentDesktopNotify(name,message.content);
         row.className='hck-admin-msg '+(internal?'hck-admin-msg-internal':(isAgentSender?'hck-admin-msg-admin':'hck-admin-msg-customer'));
         var userKey=String(message.user_id||name).toLowerCase();row.setAttribute('data-sender-key',(internal?'internal':isAgentSender?'agent':'customer')+':'+userKey);row.setAttribute('data-user-id',String(message.user_id||''));row.setAttribute('data-created-at',message.created_at||new Date().toISOString());row.setAttribute('data-sender-name',name);
         if(id){row.id='msg-'+id;row.setAttribute('data-message-id',String(id));} if(clientId)row.setAttribute('data-client-message-id',clientId);
