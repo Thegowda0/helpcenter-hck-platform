@@ -267,6 +267,10 @@ function hck_dispatch_unassigned_tickets($limit = 20) {
 }
 
 /**
+ * Legacy compatibility helper only. New HelpCenter and HCK assignment paths
+ * must use their product-specific workload helpers above.
+ *
+ * @deprecated Use hck_get_agent_helpcenter_workload_count() or hck_get_agent_ticket_workload_count().
  * Count work that currently requires agent action across both products.
  *
  * A case waiting for the customer does not consume an active-work slot:
@@ -334,6 +338,10 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
 }
 
 /**
+ * Legacy compatibility helper only. New screens and routers must use their
+ * product-specific capacity helpers above.
+ *
+ * @deprecated Use hck_get_agent_helpcenter_capacity() or hck_get_agent_ticket_capacity().
  * Return the one capacity shared by HelpCenter and HCK.
  *
  * Existing explicit HelpCenter capacity remains authoritative because it
@@ -368,7 +376,7 @@ function hck_get_agent_shared_capacity($agent_id) {
     return $is_helpcenter_agent ? 1 : 15;
 }
 
-/** Write capacity to both legacy settings locations to keep every admin screen in sync. */
+/** @deprecated Compatibility bridge for old integrations; do not use in either product's settings UI. */
 function hck_sync_agent_shared_capacity($agent_id, $capacity) {
     $agent_id = absint($agent_id);
     $capacity = max(1, min(500, absint($capacity)));
