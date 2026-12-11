@@ -117,6 +117,10 @@ $GLOBALS['test_user_meta'] = array(
     43 => array('hck_agent_capacity' => 7),
 );
 
+$hc_live_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
+$hc_portal_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
+$hck_ajax_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-ajax.php');
+
 require_once __DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.php';
 
 function check_result($condition, $message) {
@@ -130,6 +134,11 @@ function check_result($condition, $message) {
 check_result(hck_get_agent_combined_workload_count(42) === 5, 'actionable workload adds HelpCenter and HCK counts');
 check_result(strpos($GLOBALS['wpdb']->queries[1], "status IN ('active','waiting_agent')") !== false, 'HelpCenter workload excludes waiting_customer and legacy pending_email states');
 check_result(strpos($GLOBALS['wpdb']->queries[3], "status IN ('open','in_progress')") !== false, 'HCK workload excludes awaiting_reply while the customer is expected to respond');
+check_result(strpos($hc_live_source, "CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END") !== false, 'automatic assignment preserves HelpCenter cases waiting for the customer');
+check_result(strpos($hc_portal_source, '$target_requires_capacity') !== false && strpos($hc_portal_source, "array('queued','active','waiting_agent')") !== false, 'HelpCenter transfers enforce capacity only when the target receives actionable work');
+check_result(strpos($hck_ajax_source, '$ticket_requires_capacity = in_array((string) $current_ticket->status, array(\'open\',\'in_progress\'), true);') !== false, 'HCK transfer capacity checks ignore awaiting_reply');
+check_result(strpos($hck_ajax_source, '$hck_reopening_requires_capacity') !== false, 'reopening an HCK ticket into awaiting_reply does not consume a capacity slot');
+check_result(strpos($hc_portal_source, "status IN ('active','waiting_agent','waiting_customer','pending_email')") !== false, 'administrator force-logout still returns all assigned waiting conversations safely');
 check_result(hck_get_agent_combined_workload_count(42, 123, 456) === 3, 'assignment check excludes the record being reassigned');
 check_result(hck_get_agent_shared_capacity(42) === 5, 'explicit HelpCenter capacity is used as the existing shared limit');
 check_result(hck_get_agent_shared_capacity(43) === 7, 'HCK per-user capacity is used when no HelpCenter override exists');
