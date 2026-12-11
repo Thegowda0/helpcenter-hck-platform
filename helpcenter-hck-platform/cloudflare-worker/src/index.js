@@ -253,7 +253,7 @@ async function upsertLiveRecords(request, env) {
       ok: true,
       accepted: normalized.length,
       source: String(input.source || 'wordpress').slice(0, 60),
-      rows_written: results.reduce((total, result) => total + Number(result && result.meta && result.meta.changes || 0), 0)
+      rows_written: results.reduce((total, result, index) => total + (index % 2 === 0 ? Number(result && result.meta && result.meta.changes || 0) : 0), 0)
     }, 202);
   } catch (error) {
     console.error('[HCK Live] D1 upsert batch failed', String(error && error.message || error));
@@ -291,7 +291,7 @@ async function deleteLiveRecords(request, env) {
     return response({
       ok: true,
       accepted: normalized.length,
-      rows_deleted: results.reduce((total, result) => total + Number(result && result.meta && result.meta.changes || 0), 0)
+      rows_deleted: results.reduce((total, result, index) => total + (index % 2 === 1 ? Number(result && result.meta && result.meta.changes || 0) : 0), 0)
     }, 202);
   } catch (error) {
     console.error('[HCK Live] D1 delete batch failed', String(error && error.message || error));
@@ -303,7 +303,13 @@ async function liveDataStatus(env) {
   try {
     const rows = await env.DB.prepare("SELECT record_type,COUNT(*) AS records,MAX(updated_at) AS newest_updated_at,MAX(revision) AS highest_revision FROM live_records GROUP BY record_type ORDER BY record_type ASC").all();
     const total = await env.DB.prepare('SELECT COUNT(*) AS records FROM live_records').first();
-    return response({ ok: true, total_records: Number(total && total.records || 0), types: rows.results || [] });
+    const tombstones = await env.DB.prepare('SELECT COUNT(*) AS records FROM live_record_tombstones').first();
+    return response({
+      ok: true,
+      total_records: Number(total && total.records || 0),
+      tombstones: Number(tombstones && tombstones.records || 0),
+      types: rows.results || []
+    });
   } catch (error) {
     console.error('[HCK Live] D1 status read failed', String(error && error.message || error));
     return response({ ok: false, error: 'Live-data status is unavailable' }, 503);
