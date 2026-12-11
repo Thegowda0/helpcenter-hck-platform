@@ -182,7 +182,7 @@ function hck_cf_cf_upload_worker($account, $script, $database_id, $bucket_name, 
 
 function hck_cf_cf_deploy_worker_if_changed($account, $script, $database_id, $bucket_name, $queue_name, $dlq_name) {
     $source = dirname(HCK_PATH) . '/cloudflare-worker/src/index.js';
-    if (!is_readable($source)) return new WP_Error('hck_cf_worker_source_missing', 'Worker source file is missing from the installed theme package.');
+    if (!is_readable($source)) return new WP_Error('hck_cf_worker_source_missing', 'Worker source file is missing from the installed HelpCenter + HCK plugin package.');
     $code = file_get_contents($source);
     if (!is_string($code) || $code === '') return new WP_Error('hck_cf_worker_source_empty', 'Worker source file is empty.');
     $fingerprint = hash('sha256', $code . "\n" . wp_json_encode(array($script, $database_id, $bucket_name, $queue_name, $dlq_name, 'MAX_ARCHIVE_BYTES' => 10485760, 'compatibility_date' => '2026-11-01')));
