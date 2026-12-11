@@ -158,7 +158,7 @@ assert.equal(db.tombstones.size,0,'newer revision should retire the old tombston
 const bookmark=newer.headers.get('x-d1-bookmark');
 const read=await call('/v1/live/records?type=hck_message&parent_id=12&limit=10','GET',undefined,true,bookmark);
 assert.equal(db.lastSessionBookmark,bookmark,'read session must continue from the previous write bookmark');
-assert.ok(read.headers.get('x-d1-bookmark'),'read response should return the next bookmark');
+assert.equal(read.headers.get('x-d1-bookmark'),'mock-d1-bookmark-5','read bookmark object must be normalized to a real token string');
 assert.equal(read.status,200,'authenticated transcript read should succeed');
 const readBody=await read.json();
 assert.equal(readBody.count,1);
