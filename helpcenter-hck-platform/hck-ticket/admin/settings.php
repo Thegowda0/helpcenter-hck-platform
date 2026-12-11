@@ -485,6 +485,7 @@ $cf_worker_url = function_exists('hck_cf_get_worker_url') ? hck_cf_get_worker_ur
 $cf_token_saved = function_exists('hck_cf_cf_token') && (bool) hck_cf_cf_token();
 $cf_secret_saved = function_exists('hck_cf_get_api_secret') && (bool) hck_cf_get_api_secret();
 $cf_sync_enabled = get_option('hck_cf_live_sync_enabled', '0') === '1';
+$cf_reads_enabled = get_option('hck_cf_live_reads_enabled', '0') === '1';
 $cf_last_error = (string) get_option('hck_cf_live_migration_last_error', '');
 $cf_defaults = array(
     'database_name'=>'hck-ticket-db',
@@ -541,6 +542,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             <div><small>Current record type</small><strong id="hckCfLiveCurrent"><?php echo esc_html((string)($cf_live_state['current']??'—')); ?></strong></div>
             <div><small>Backfilled records</small><strong id="hckCfLiveSent"><?php echo number_format_i18n((int)($cf_live_state['sent']??0)); ?></strong></div>
             <div><small>Pending outbox events</small><strong id="hckCfLivePending">—</strong></div>
+            <div><small>HCK transcript reads</small><strong id="hckCfLiveReadMode"><?php echo $cf_reads_enabled ? 'Cloudflare D1 pilot active' : 'MySQL'; ?></strong></div>
         </div>
         <?php if ($cf_last_error !== ''): ?><p class="hck-r2-live-result" id="hckCfLiveError"><?php echo esc_html($cf_last_error); ?></p><?php else: ?><p class="hck-r2-live-result" id="hckCfLiveError" role="status" aria-live="polite"></p><?php endif; ?>
         <div class="hck-r2-actions">
@@ -548,6 +550,8 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveBatch"><i class="fas fa-forward"></i> Run next batch</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveFlush"><i class="fas fa-cloud-arrow-up"></i> Flush pending updates</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveVerify"><i class="fas fa-scale-balanced"></i> Verify record-count parity</button>
+            <button type="button" class="hck-admin-btn hck-admin-btn-primary" id="hckCfLiveEnableReads" <?php disabled(!$cf_sync_enabled || $cf_reads_enabled); ?>><i class="fas fa-cloud-arrow-down"></i> Enable D1 transcript reads</button>
+            <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveDisableReads" <?php disabled(!$cf_reads_enabled); ?>><i class="fas fa-database"></i> Revert transcript reads to MySQL</button>
         </div>
         <div id="hckCfLiveParity" class="hck-r2-last-batch" aria-live="polite"></div>
         <p class="hck-r2-help">The migration is resumable and runs in small batches. Keep reliable WP-Cron/server cron enabled so outbox delivery and backfill continue. A matching row count is an initial checkpoint, not proof of full message/attachment/permission equivalence.</p>
@@ -575,6 +579,10 @@ $cf_names = array_merge($cf_defaults, $cf_names);
         if($('hckCfLiveCurrent'))$('hckCfLiveCurrent').textContent=state.current||'—';
         if($('hckCfLiveSent'))$('hckCfLiveSent').textContent=Number(state.sent||0).toLocaleString();
         if($('hckCfLivePending'))$('hckCfLivePending').textContent=Number(data.pending_outbox||0).toLocaleString();
+        var reads=!!data.reads_enabled;
+        if($('hckCfLiveReadMode'))$('hckCfLiveReadMode').textContent=reads?'Cloudflare D1 pilot active':'MySQL';
+        if($('hckCfLiveEnableReads'))$('hckCfLiveEnableReads').disabled=reads||String(state.status||'')!=='complete';
+        if($('hckCfLiveDisableReads'))$('hckCfLiveDisableReads').disabled=!reads;
         if($('hckCfLiveParity')&&worker.total_records!==undefined)$('hckCfLiveParity').textContent='Cloudflare currently holds '+Number(worker.total_records||0).toLocaleString()+' live mirror records.';
     }
     function run(button,action,successText,id){
@@ -605,6 +613,24 @@ $cf_names = array_merge($cf_defaults, $cf_names);
     if($('hckCfLiveStart'))$('hckCfLiveStart').addEventListener('click',function(){run(this,'hck_cf_live_migrate_start','Shadow migration started.','hckCfLiveError');});
     if($('hckCfLiveBatch'))$('hckCfLiveBatch').addEventListener('click',function(){run(this,'hck_cf_live_migrate_batch','Migration batch completed.','hckCfLiveError');});
     if($('hckCfLiveFlush'))$('hckCfLiveFlush').addEventListener('click',function(){run(this,'hck_cf_live_flush','Outbox flushed.','hckCfLiveError');});
+    if($('hckCfLiveEnableReads'))$('hckCfLiveEnableReads').addEventListener('click',function(){
+        var button=this;
+        if(!window.confirm('Enable Cloudflare D1 for HCK transcript page reads? WordPress will still verify ticket access first and fall back to MySQL when Cloudflare is unavailable.'))return;
+        busy(button,true);setResult('hckCfLiveError','Checking migration parity before enabling D1 reads…',false);
+        call('hck_cf_live_enable_reads').then(function(data){
+            setResult('hckCfLiveError',data.message||'Cloudflare transcript reads enabled.',false);
+            return call('hck_cf_live_status').then(showLive).catch(function(){});
+        }).catch(function(e){setResult('hckCfLiveError',e.message||'Could not enable D1 reads.',true);}).finally(function(){busy(button,false);});
+    });
+    if($('hckCfLiveDisableReads'))$('hckCfLiveDisableReads').addEventListener('click',function(){
+        var button=this;
+        if(!window.confirm('Revert HCK transcript page reads to WordPress/MySQL?'))return;
+        busy(button,true);setResult('hckCfLiveError','Reverting transcript reads to MySQL…',false);
+        call('hck_cf_live_disable_reads').then(function(data){
+            setResult('hckCfLiveError',data.message||'MySQL reads restored.',false);
+            return call('hck_cf_live_status').then(showLive).catch(function(){});
+        }).catch(function(e){setResult('hckCfLiveError',e.message||'Could not revert to MySQL.',true);}).finally(function(){busy(button,false);});
+    });
     if($('hckCfLiveVerify'))$('hckCfLiveVerify').addEventListener('click',function(){
         busy(this,true);setResult('hckCfLiveError','Comparing MySQL and D1 record counts…',false);
         call('hck_cf_live_verify').then(function(data){
