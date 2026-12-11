@@ -29,7 +29,7 @@ function hc_handoff_check($condition, $label) {
 }
 
 hc_handoff_check(strpos($portal, 'data-tab="queue"') !== false, 'agent workspace exposes an Unassigned Queue tab');
-hc_handoff_check(strpos($portal, "elseif($tab==='queue')") !== false && strpos($portal, "t.status IN ('queued','pending_email') AND t.assigned_agent_id=0") !== false, 'queue endpoint returns only unassigned waiting conversations');
+hc_handoff_check(strpos($portal, "elseif(\$tab==='queue')") !== false && strpos($portal, "t.status IN ('queued','pending_email') AND t.assigned_agent_id=0") !== false, 'queue endpoint returns only unassigned waiting conversations');
 hc_handoff_check(strpos($portal, 'data-claim-id=') !== false && strpos($portal, 'claimQueueTicket(claim.dataset.claimId,claim)') !== false, 'queue cards provide a claim action');
 hc_handoff_check(strpos($portal, 'HC_Live_Support::claim_queued_ticket($id,$uid)') !== false, 'agent claim endpoint delegates to the live-support assignment service');
 hc_handoff_check(strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id)') !== false, 'live-support exposes a guarded queued-conversation claim service');
