@@ -792,6 +792,19 @@ function hck_ajax_admin_change_status() {
 
     global $wpdb;
     $hck_reopening = in_array((string)$ticket->status,array('resolved','closed'),true) && in_array($status,array('open','in_progress','awaiting_reply'),true);
+    $reopen_agent_id = $hck_reopening ? hck_get_ticket_agent_id($ticket) : 0;
+    $has_capacity_lock = $reopen_agent_id && function_exists('hck_acquire_agent_capacity_lock');
+    if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($reopen_agent_id, 3)) {
+        wp_send_json_error(array('message'=>'The assigned agent workload is being updated. Please retry the reopen shortly.'),409);
+    }
+    if ($reopen_agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+        $combined_load = hck_get_agent_combined_workload_count($reopen_agent_id, 0, $ticket_id);
+        $combined_capacity = hck_get_agent_shared_capacity($reopen_agent_id);
+        if ($combined_load >= $combined_capacity) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'This ticket cannot be reopened because its assigned agent has reached their shared HelpCenter + HCK workload limit (' . $combined_capacity . '). Transfer it to another agent or unassign it first.'),409);
+        }
+    }
     $data = array('status' => $status, 'updated_at' => current_time('mysql'), 'reminder_sent_at' => null);
     if ($status === 'resolved') { $data['resolved_at'] = current_time('mysql'); if (function_exists('hck_sla_mark_resolution')) hck_sla_mark_resolution($ticket_id); }
     if ($status === 'closed')   $data['closed_at']   = current_time('mysql');
@@ -800,7 +813,9 @@ function hck_ajax_admin_change_status() {
         $data['resolved_at'] = null;
     }
 
-    $wpdb->update($wpdb->prefix . 'hck_tickets', $data, array('id' => $ticket_id));
+    $status_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', $data, array('id' => $ticket_id));
+    if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+    if ($status_updated === false) wp_send_json_error(array('message'=>'Ticket status could not be updated. Please retry.'),500);
     hck_add_log($ticket_id, get_current_user_id(), 'status_changed', 'Status: ' . $ticket->status . ' -> ' . $status);
     $links=$wpdb->prefix.'hck_hc_links';
     $linked_hc=($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links))===$links)?(int)$wpdb->get_var($wpdb->prepare("SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d LIMIT 1",$ticket_id)):0;
