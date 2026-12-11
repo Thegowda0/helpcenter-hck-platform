@@ -526,6 +526,10 @@ function hck_cf_live_migration_start() {
     }
     $state = hck_cf_live_migration_state();
     if (!empty($state['status']) && $state['status'] === 'running') return $state;
+    if (!empty($state['status']) && $state['status'] === 'complete') {
+        update_option('hck_cf_live_sync_enabled', '1', false);
+        return $state;
+    }
     update_option('hck_cf_live_sync_enabled', '1', false);
     $state = array('status'=>'running','started_at'=>current_time('mysql'),'completed_at'=>'','cursors'=>array(),'completed'=>array(),'sent'=>0,'current'=>'');
     update_option('hck_cf_live_migration_state', $state, false);
