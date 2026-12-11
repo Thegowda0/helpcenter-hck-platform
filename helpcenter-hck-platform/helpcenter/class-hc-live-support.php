@@ -245,7 +245,9 @@ class HC_Live_Support {
                 'reason' => $reason,
             );
         }
+        $waiting_unassigned = (int) $wpdb->get_var("SELECT COUNT(*) FROM " . self::table() . " WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
         return array(
+            'waiting_unassigned' => $waiting_unassigned,
             'eligible_agents' => count($agents),
             'online_agents' => count($online_ids),
             'assignable_agents' => $assignable,
