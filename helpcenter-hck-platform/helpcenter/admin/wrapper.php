@@ -89,6 +89,9 @@ $js_v  = file_exists(HC_PATH . 'assets/js/admin.js')  ? filemtime(HC_PATH . 'ass
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/admin.css?v=' . $css_v); ?>">
+<?php foreach (array('admin-refresh.css', 'admin-final.css') as $hc_layer): $hc_layer_path = HC_PATH . 'assets/css/' . $hc_layer; if (file_exists($hc_layer_path)): ?>
+<link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/' . $hc_layer . '?v=' . filemtime($hc_layer_path)); ?>">
+<?php endif; endforeach; ?>
 <?php /* HC_ENQUEUE_EDITOR_WRAPPER + HC_EDITOR_HOOKS */
 if (in_array($page, array('admin-article-edit','admin-faq-edit'), true)) {
     // Enqueue BEFORE printing so scripts actually appear in the head
