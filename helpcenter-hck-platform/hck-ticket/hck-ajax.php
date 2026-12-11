@@ -861,11 +861,12 @@ function hck_ajax_admin_change_agent() {
     $old_agent_id = hck_get_ticket_agent_id($current_ticket);
     if ($old_agent_id === $agent_id) wp_send_json_success(array('message' => 'Ticket is already assigned to that agent.'));
 
-    $has_capacity_lock = $agent_id && function_exists('hck_acquire_agent_capacity_lock');
+    $ticket_is_active = in_array((string) $current_ticket->status, array('open','in_progress','awaiting_reply'), true);
+    $has_capacity_lock = $agent_id && $ticket_is_active && function_exists('hck_acquire_agent_capacity_lock');
     if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
         wp_send_json_error(array('message' => 'The selected agent workload is being updated. Please retry shortly.'), 409);
     }
-    if ($agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+    if ($agent_id && $ticket_is_active && function_exists('hck_get_agent_combined_workload_count')) {
         $combined_load = hck_get_agent_combined_workload_count($agent_id, 0, $ticket_id);
         $combined_capacity = hck_get_agent_shared_capacity($agent_id);
         if ($combined_load >= $combined_capacity) {
@@ -923,9 +924,10 @@ function hck_ajax_bulk_assign_tickets() {
         if (!$ticket || !empty($ticket->merged_into)) { $skipped++; continue; }
         $old=hck_get_ticket_agent_id($ticket); if ($old===$agent_id) { $skipped++; continue; }
 
-        $has_capacity_lock = $agent_id && function_exists('hck_acquire_agent_capacity_lock');
+        $ticket_is_active = in_array((string) $ticket->status, array('open','in_progress','awaiting_reply'), true);
+        $has_capacity_lock = $agent_id && $ticket_is_active && function_exists('hck_acquire_agent_capacity_lock');
         if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 2)) { $capacity_skipped++; $skipped++; continue; }
-        if ($agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+        if ($agent_id && $ticket_is_active && function_exists('hck_get_agent_combined_workload_count')) {
             $combined_load = hck_get_agent_combined_workload_count($agent_id, 0, $id);
             $combined_capacity = hck_get_agent_shared_capacity($agent_id);
             if ($combined_load >= $combined_capacity) {
