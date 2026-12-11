@@ -1,3 +1,10 @@
+## 0.1.6 — Cloudflare connection diagnostics
+
+- Replaced the generic Cloudflare request failure with action-specific WordPress AJAX diagnostics, including HTTP status, expired nonce, missing handler, non-JSON/PHP response and network failure cases.
+- Improved the Worker health check to distinguish connection failures, rejected Worker secrets, missing routes, invalid responses and individual D1/R2/Queue binding failures.
+- Added safe machine-readable error codes to Worker health and infrastructure-provisioning AJAX failures. API tokens and Worker secrets are never included in browser diagnostics.
+- Added a regression test for the Cloudflare diagnostic paths and corrected the CI test step so each PHP regression test runs as its own command.
+
 ## 0.1.5 — Cloudflare Infrastructure settings visibility fix
 
 - Fixed the Cloudflare Infrastructure settings template being nested inside the R2 File Storage condition, which caused the Cloudflare page to display only its shared heading and description.
