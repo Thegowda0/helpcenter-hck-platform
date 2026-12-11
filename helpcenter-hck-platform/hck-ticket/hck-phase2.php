@@ -183,18 +183,45 @@ function hck_ajax_phase2_review_reopen() {
     $reviewer_id=(int)get_current_user_id();
     $is_assigned_agent=(hck_get_ticket_agent_id($ticket)===$reviewer_id) || ((int)($ticket->assigned_to ?? 0)===$reviewer_id);
     if (!hck_phase2_is_supervisor() && !$is_assigned_agent) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can review this request.'),403);
+    $reopen_agent_id = $decision === 'approve' ? hck_get_ticket_agent_id($ticket) : 0;
+    $has_capacity_lock = $reopen_agent_id && function_exists('hck_acquire_agent_capacity_lock');
+    if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($reopen_agent_id, 3)) {
+        wp_send_json_error(array('message'=>'The assigned agent workload is being updated. Please retry the reopen review shortly.'),409);
+    }
+    if ($reopen_agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+        $combined_load = hck_get_agent_combined_workload_count($reopen_agent_id, 0, (int)$ticket->id);
+        $combined_capacity = hck_get_agent_shared_capacity($reopen_agent_id);
+        if ($combined_load >= $combined_capacity) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'This ticket cannot be reopened because its assigned agent has reached their shared HelpCenter + HCK workload limit (' . $combined_capacity . '). Transfer it to another agent or unassign it first.'),409);
+        }
+    }
+
     $now=current_time('mysql');
     $wpdb->query('START TRANSACTION');
     $updated=$wpdb->update($table,array('status'=>$decision==='approve'?'approved':'rejected','reviewed_by'=>get_current_user_id(),'review_note'=>$note,'reviewed_at'=>$now),array('id'=>$id,'status'=>'pending'));
-    if ($updated!==1) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Request changed while you were reviewing it. Refresh and try again.')); }
+    if ($updated!==1) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'Request changed while you were reviewing it. Refresh and try again.'));
+    }
     if ($decision==='approve') {
         $ticket_update=$wpdb->update($wpdb->prefix.'hck_tickets',array('status'=>'in_progress','resolved_at'=>null,'closed_at'=>null,'reminder_sent_at'=>null,'last_reply_by_admin'=>0,'rating'=>null,'rating_comment'=>null,'rated_at'=>null,'updated_at'=>$now),array('id'=>$ticket->id));
-        if ($ticket_update===false) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Ticket could not be reopened. The request remains pending.')); }
+        if ($ticket_update===false) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'Ticket could not be reopened. The request remains pending.'));
+        }
         $system_message=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array('ticket_id'=>$ticket->id,'user_id'=>get_current_user_id(),'message'=>'Support approved the customer’s request to reopen this ticket.','is_admin'=>1,'is_system'=>1,'created_at'=>$now));
-        if (!$system_message) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'The reopen event could not be recorded. No changes were committed.')); }
+        if (!$system_message) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'The reopen event could not be recorded. No changes were committed.'));
+        }
     }
     hck_add_log((int)$ticket->id,get_current_user_id(),$decision==='approve'?'reopen_approved':'reopen_rejected',$note ?: ('Reopen request '.$decision.'.'));
     $wpdb->query('COMMIT');
+    if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
     if ($decision==='approve') {
         // Approved reopen starts a new resolution cycle; never leave the old summary visible.
         delete_option('hck_ticket_ai_summary_'.(int)$ticket->id);
