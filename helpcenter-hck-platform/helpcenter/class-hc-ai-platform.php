@@ -171,10 +171,17 @@ class HC_AI_Platform {
         $expired = array_values(array_unique(array_filter($expired)));
         foreach (array_chunk($expired, 200) as $chunk) {
             $placeholders = implode(',', array_fill(0, count($chunk), '%d'));
+            // Record D1 tombstones before the source rows are physically removed.
+            // The outbox is durable and the D1 delete revision supersedes older
+            // queued upserts, preventing an expired transcript from reappearing.
+            if (function_exists('hck_cf_live_enqueue_tombstone')) {
+                $message_ids = $wpdb->get_col($wpdb->prepare("SELECT id FROM {$messages} WHERE conversation_id IN ({$placeholders})", $chunk));
+                foreach ((array)$message_ids as $message_id) hck_cf_live_enqueue_tombstone('hc_ai_message', (int)$message_id);
+                foreach ($chunk as $conversation_id) hck_cf_live_enqueue_tombstone('hc_ai_conversation', (int)$conversation_id);
+            }
             $sql = $wpdb->prepare("DELETE FROM {$messages} WHERE conversation_id IN ({$placeholders})", $chunk);
             $wpdb->query($sql);
             if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $feedback)) === $feedback) {
-                $session_hashes = $wpdb->get_col($wpdb->prepare("SELECT session_hash FROM {$conversations} WHERE id IN ({$placeholders})", $chunk));
                 // Delete only feedback attached to the expired conversation IDs. Do not erase
                 // feedback from a different retained conversation belonging to the same visitor.
                 $feedback_sql = $wpdb->prepare("DELETE FROM {$feedback} WHERE conversation_id IN ({$placeholders})", $chunk);
@@ -187,6 +194,12 @@ class HC_AI_Platform {
             $wpdb->query($wpdb->prepare("DELETE FROM {$feedback} WHERE conversation_id=0 AND created_at < %s", $long_cutoff));
         }
         // Clean up any orphaned messages left by interrupted/older plugin versions.
+        if (function_exists('hck_cf_live_enqueue_tombstone')) {
+            $orphan_ids = $wpdb->get_col("SELECT m.id FROM {$messages} m LEFT JOIN {$conversations} c ON c.id=m.conversation_id WHERE c.id IS NULL");
+            foreach (array_chunk((array)$orphan_ids, 200) as $orphan_chunk) {
+                foreach ($orphan_chunk as $message_id) hck_cf_live_enqueue_tombstone('hc_ai_message', (int)$message_id);
+            }
+        }
         $wpdb->query("DELETE m FROM {$messages} m LEFT JOIN {$conversations} c ON c.id=m.conversation_id WHERE c.id IS NULL");
         return count($expired);
     }
