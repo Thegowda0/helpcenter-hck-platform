@@ -1,3 +1,9 @@
+## 0.1.5 — Cloudflare Infrastructure settings visibility fix
+
+- Fixed the Cloudflare Infrastructure settings template being nested inside the R2 File Storage condition, which caused the Cloudflare page to display only its shared heading and description.
+- Rendered Cloudflare provisioning and live-migration controls independently from R2 File Storage without changing either section's saved settings or migration behavior.
+- Added a regression test to both validation and release workflows to ensure the Cloudflare section remains independent and retains its expected controls.
+
 ## 0.1.4 — Cloudflare consistency, migration and portal-read hardening
 
 - Fixed article snapshot creation to load the WordPress database handle before reading HelpCenter article-category membership.
