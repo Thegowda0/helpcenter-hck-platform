@@ -506,7 +506,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             <input type="hidden" name="action" value="hck_cf_save_cloudflare_account"><?php wp_nonce_field('hck_cf_save_cloudflare_account'); ?>
             <div class="hck-admin-field-row">
                 <div class="hck-admin-field"><label for="hckCfAccountId">Cloudflare Account ID</label><input id="hckCfAccountId" class="hck-admin-input-full" name="account_id" required value="<?php echo esc_attr($cf_account); ?>" autocomplete="off"></div>
-                <div class="hck-admin-field"><label for="hckCfApiToken">Scoped Cloudflare API token</label><input id="hckCfApiToken" class="hck-admin-input-full" name="cloudflare_token" type="password" autocomplete="new-password" placeholder="<?php echo $cf_token_saved ? 'Saved securely — leave blank to keep current token' : 'Paste scoped API token'; ?>"><small><?php echo $cf_token_saved ? 'A token is already saved. Enter a new token only when rotating it.' : 'Create a token scoped to this account with Account Read, D1 Read/Edit, R2 Read/Write, Queues Read/Write and Workers Scripts Read/Write.'; ?></small></div>
+                <div class="hck-admin-field"><label for="hckCfApiToken">Scoped Cloudflare API token</label><input id="hckCfApiToken" class="hck-admin-input-full" name="cloudflare_token" type="password" autocomplete="new-password" placeholder="<?php echo $cf_token_saved ? 'Saved securely — leave blank to keep current token' : 'Paste scoped API token'; ?>"><small><?php echo $cf_token_saved ? 'A token is already saved. Enter a new token only when rotating it.' : 'Create a token scoped to this account with Account Read, D1 Read + D1 Write, R2 Read/Write, Queues Read/Write and Workers Scripts Read/Write.'; ?></small></div>
             </div>
             <h3 style="margin:18px 0 8px">Existing resource names</h3>
             <p class="hck-muted">These defaults match the existing HCK Cloudflare resources. Keep them unchanged to reuse those resources.</p>
@@ -533,7 +533,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             <span id="hckCfProvisionResult" class="hck-muted" role="status" aria-live="polite"></span>
         </div>
         <p class="hck-r2-help">Provisioning is idempotent: it reuses matching resources and does not delete existing data. It will stop rather than replace a Queue consumer owned by another Worker. D1 regional read replication is requested automatically; the Worker uses D1 Sessions and bookmarks for sequential consistency. The reported read route shows whether Cloudflare actually served the request from a replica or primary.</p>
-        <?php if (!empty($cf_status['read_replication_warning'])): ?><p class="hck-r2-warning"><?php echo esc_html($cf_status['read_replication_warning']); ?> The Worker remains safe on the primary; check that your Cloudflare token has D1 Edit permission and run provisioning again.</p><?php endif; ?>
+        <?php if (!empty($cf_status['read_replication_warning'])): ?><p class="hck-r2-warning"><?php echo esc_html($cf_status['read_replication_warning']); ?> The Worker remains safe on the primary; check that your Cloudflare token has D1 Write permission and run provisioning again.</p><?php endif; ?>
     </div>
 </div>
 
