@@ -521,6 +521,7 @@ function hck_ajax_edit_internal_note() {
     $now=current_time('mysql'); $uid=get_current_user_id();
     $ok=$wpdb->update($table,array('message'=>$message,'edited_at'=>$now,'edited_by'=>$uid),array('id'=>$message_id,'ticket_id'=>$ticket_id),array('%s','%s','%d'),array('%d','%d'));
     if ($ok===false) wp_send_json_error(array('message'=>'The private note could not be updated.'),500);
+    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_message', $message_id);
     if (function_exists('hck_add_log')) hck_add_log($ticket_id,$uid,'internal_note_edited','Private note #'.$message_id.' edited.');
     $user=wp_get_current_user();
     wp_send_json_success(array('message'=>'Private note updated.','message_id'=>$message_id,'message_text'=>$message,'edited_at'=>$now,'edited_by_name'=>$user->display_name?:$user->user_login));
@@ -536,6 +537,7 @@ function hck_ajax_delete_internal_note() {
     $now=current_time('mysql'); $uid=get_current_user_id();
     $ok=$wpdb->update($table,array('message'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid),array('id'=>$message_id,'ticket_id'=>$ticket_id),array('%s','%d','%s','%d'),array('%d','%d'));
     if ($ok===false) wp_send_json_error(array('message'=>'The private note could not be deleted.'),500);
+    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_message', $message_id);
     if (function_exists('hck_add_log')) hck_add_log($ticket_id,$uid,'internal_note_deleted','Private note #'.$message_id.' deleted.');
     $user=wp_get_current_user();
     wp_send_json_success(array('message'=>'Private note deleted.','message_id'=>$message_id,'deleted_at'=>$now,'deleted_by_name'=>$user->display_name?:$user->user_login));
