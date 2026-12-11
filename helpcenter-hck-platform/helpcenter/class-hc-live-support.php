@@ -2467,6 +2467,7 @@ class HC_Live_Support {
                 }
             }
             $ticket_update=$wpdb->update(self::table(),array('last_message_id'=>$mid,'last_activity'=>$now),array('id'=>(int)$ticket->id),array('%d','%s'),array('%d'));
+            if($ticket_update!==false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', (int)$ticket->id);
             if($ticket_update===false||!class_exists('HC_Realtime')||!HC_Realtime::enqueue_ticket_event((int)$ticket->id,'message.attachment',$mid)){
                 $wpdb->query('ROLLBACK');
                 $referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
