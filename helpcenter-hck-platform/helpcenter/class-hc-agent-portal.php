@@ -3065,7 +3065,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($target_id && $target_id !== (int)$ticket->assigned_agent_id) {
             $active=function_exists('hck_get_agent_combined_workload_count')
                 ? hck_get_agent_combined_workload_count($target_id,$id,0)
-                : self::active_count_for_agent($target_id);
+                : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email') AND id<>%d",$target_id,$id));
             $capacity=function_exists('hck_get_agent_shared_capacity')
                 ? hck_get_agent_shared_capacity($target_id)
                 : 1;
