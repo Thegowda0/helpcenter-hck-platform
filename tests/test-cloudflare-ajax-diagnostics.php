@@ -26,7 +26,7 @@ $checks = array(
     'reads the response body before parsing JSON' => strpos($script, 'response.text()') !== false,
     'checks HTTP success status' => strpos($script, 'response.ok') !== false,
     'identifies the failing AJAX action' => strpos($script, 'WordPress AJAX action "') !== false,
-    'recognizes WordPress's invalid nonce response before attempting recovery' => strpos($script, "body==='-1'") !== false,
+    'recognizes WordPress invalid nonce responses before attempting recovery' => strpos($script, "body==='-1'") !== false,
     'recognizes a rejected nonce and requests a replacement nonce' => strpos($script, "refreshNonce().then") !== false && strpos($script, "'hck_cf_refresh_nonce'") !== false,
     'updates the shared page nonce after refresh' => strpos($script, 'window.hckData.nonce=nonce') !== false,
     'retries the original request only once and reports a second rejection' => strpos($script, 'after a fresh nonce was issued') !== false,
