@@ -42,7 +42,11 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
 
     $total = 0;
     $hc_table = $wpdb->prefix . 'hc_ai_escalations';
-    if (hck_support_table_exists($hc_table)) {
+    if (!hck_support_table_exists($hc_table)) {
+        error_log('[HCK workload] Required HelpCenter workload table is missing: ' . $hc_table);
+        return PHP_INT_MAX;
+    }
+    {
         $sql = "SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')";
         $args = array($agent_id);
         if (absint($exclude_hc_ticket_id)) {
@@ -58,7 +62,11 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
     }
 
     $hck_table = $wpdb->prefix . 'hck_tickets';
-    if (hck_support_table_exists($hck_table)) {
+    if (!hck_support_table_exists($hck_table)) {
+        error_log('[HCK workload] Required HCK workload table is missing: ' . $hck_table);
+        return PHP_INT_MAX;
+    }
+    {
         $sql = "SELECT COUNT(*) FROM {$hck_table}
                 WHERE (agent_id=%d OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))
                   AND (merged_into IS NULL OR merged_into=0)
