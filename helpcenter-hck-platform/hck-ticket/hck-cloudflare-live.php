@@ -664,6 +664,9 @@ add_action('wp_ajax_hck_cf_live_status', function () {
         'worker'=>$remote,
         'source_counts'=>hck_cf_live_source_counts(),
         'reads_enabled'=>get_option('hck_cf_live_reads_enabled','0')==='1',
+        'read_replication'=>(string)(get_option('hck_cf_provision_status',array())['read_replication'] ?? 'not_verified'),
+        'read_replication_warning'=>(string)(get_option('hck_cf_provision_status',array())['read_replication_warning'] ?? ''),
+        'last_read_route'=>get_option('hck_cf_live_last_read_route',array()),
         'pending_outbox'=>hck_cf_live_table_exists(hck_cf_live_outbox_table())?(int)$GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM '.hck_cf_live_outbox_table()." WHERE status IN ('pending','failed')"):0
     ));
 });
