@@ -2305,7 +2305,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         } elseif ($task==='force_logout') {
             if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);
             $wpdb->update($presence,array('is_available'=>0,'force_logged_out'=>1),array('user_id'=>$id));
-            if(class_exists('HC_Live_Support')){ $ticket_table=$wpdb->prefix.'hc_ai_escalations'; $message_table=$wpdb->prefix.'hc_ai_escalation_messages'; $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,status,queue_started_at,created_at FROM {$ticket_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$id)); foreach((array)$rows as $row){$wpdb->update($ticket_table,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$row->status==='pending_email'?'pending_email':'queued','queue_started_at'=>(string)($row->queue_started_at ?: $row->created_at),'last_activity'=>current_time('mysql')),array('id'=>(int)$row->id));HC_Live_Support::insert_message((int)$row->id,(int)$row->conversation_id,'system',0,'System','This ticket was returned to the support queue by an administrator.');} HC_Live_Support::dispatch_queue(); }
+            if(class_exists('HC_Live_Support')){ $ticket_table=$wpdb->prefix.'hc_ai_escalations'; $message_table=$wpdb->prefix.'hc_ai_escalation_messages'; $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,status,queue_started_at,created_at FROM {$ticket_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$id)); foreach((array)$rows as $row){$wpdb->update($ticket_table,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$row->status==='pending_email'?'pending_email':'queued','queue_started_at'=>(string)($row->queue_started_at ?: $row->created_at),'last_activity'=>current_time('mysql')),array('id'=>(int)$row->id));HC_Live_Support::insert_message((int)$row->id,(int)$row->conversation_id,'system',0,'System','This ticket was returned to the support queue by an administrator.');} HC_Live_Support::dispatch_queue(); }
         } elseif ($task==='reset_password') {
             $reset=retrieve_password($user->user_login); if(is_wp_error($reset))wp_send_json_error(array('message'=>$reset->get_error_message()),400);
         } elseif ($task==='rename') {
@@ -2330,7 +2330,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $online=!empty($pr['is_available'])&&!empty($pr['last_seen'])&&strtotime($pr['last_seen'])>=time()-35;
             $active=function_exists('hck_get_agent_combined_workload_count')
                 ? hck_get_agent_combined_workload_count((int)$u->ID)
-                : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_ai_escalations WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$u->ID));
+                : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_ai_escalations WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$u->ID));
             $capacity=function_exists('hck_get_agent_shared_capacity')
                 ? hck_get_agent_shared_capacity((int)$u->ID)
                 : 1;
@@ -2940,7 +2940,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $online=!empty($presence_row['is_available'])&&!empty($presence_row['last_seen'])&&strtotime($presence_row['last_seen'])>=time()-35;
                 $active_count=function_exists('hck_get_agent_combined_workload_count')
                     ? hck_get_agent_combined_workload_count($agent_id)
-                    : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$agent_id));
+                    : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$agent_id));
                 $capacity=function_exists('hck_get_agent_shared_capacity')
                     ? hck_get_agent_shared_capacity($agent_id)
                     : max(1,min(500,absint($fallback_capacity_map[(string)$agent_id]??1)));
@@ -3150,7 +3150,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($target_id && $target_id !== (int)$ticket->assigned_agent_id) {
             $active=function_exists('hck_get_agent_combined_workload_count')
                 ? hck_get_agent_combined_workload_count($target_id,$id,0)
-                : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email') AND id<>%d",$target_id,$id));
+                : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent') AND id<>%d",$target_id,$id));
             $capacity=function_exists('hck_get_agent_shared_capacity')
                 ? hck_get_agent_shared_capacity($target_id)
                 : 1;
