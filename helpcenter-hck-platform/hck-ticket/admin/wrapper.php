@@ -143,9 +143,14 @@ if ($hck_page === 'admin-hub') {
                 <button type="button" class="hck-header-alert-toggle" id="hckHeaderAlertToggle" aria-expanded="false" aria-controls="hckHeaderAlertPanel" title="Notification preferences"><i class="fas fa-bell"></i><span>Alerts</span></button>
                 <section class="hck-header-alert-panel" id="hckHeaderAlertPanel" hidden>
                     <strong>Notification preferences</strong>
-                    <p id="hckHeaderAlertStatus">Administrator-selected sound</p>
+                    <p id="hckHeaderAlertStatus">Administrator-selected sound · preferences are saved in this browser.</p>
                     <label><span>Sound alerts</span><input type="checkbox" id="hckHeaderAlertEnabled"></label>
                     <label class="hck-alert-volume"><span>Volume</span><input type="range" id="hckHeaderAlertVolume" min="0" max="1" step="0.05"><output id="hckHeaderAlertVolumeValue">90%</output></label>
+                    <div class="hck-header-alert-browser">
+                        <div><span><i class="fas fa-desktop"></i> Desktop notifications</span><strong id="hckHeaderAlertPermission" aria-live="polite">Checking browser permission…</strong></div>
+                        <small>Show an alert when a customer replies while this tab is in the background.</small>
+                        <button type="button" id="hckHeaderAlertDesktop">Enable desktop notifications</button>
+                    </div>
                     <div class="hck-header-alert-actions"><button type="button" id="hckHeaderAlertTest"><i class="fas fa-volume-high"></i> Test sound</button><button type="button" id="hckHeaderAlertClose">Close</button></div>
                 </section>
             </div>
