@@ -236,11 +236,15 @@ async function upsertLiveRecords(request, env) {
       "ON CONFLICT(record_type,record_id) DO UPDATE SET parent_id=excluded.parent_id,sort_order=excluded.sort_order," +
       "revision=excluded.revision,updated_at=excluded.updated_at,deleted_at=excluded.deleted_at,payload_json=excluded.payload_json," +
       "checksum_sha256=excluded.checksum_sha256,synced_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
-      "WHERE excluded.revision >= live_records.revision";
+      "WHERE excluded.revision >= live_records.revision " +
+      "AND excluded.revision > COALESCE((SELECT revision FROM live_record_tombstones WHERE record_type=? AND record_id=?),-1)";
     statements.push(env.DB.prepare(sql).bind(
       record.type, record.id, record.parentId, record.sortOrder, record.revision,
-      record.updatedAt, record.deletedAt, record.payloadJson, record.checksum
+      record.updatedAt, record.deletedAt, record.payloadJson, record.checksum, record.type, record.id
     ));
+    statements.push(env.DB.prepare(
+      'DELETE FROM live_record_tombstones WHERE record_type=? AND record_id=? AND revision<?'
+    ).bind(record.type, record.id, record.revision));
   }
 
   try {
@@ -273,9 +277,16 @@ async function deleteLiveRecords(request, env) {
   if (normalized.some(record => !record)) return response({ ok: false, error: 'One or more delete records are invalid' }, 400);
 
   try {
-    const statements = normalized.map(record => env.DB.prepare(
-      'DELETE FROM live_records WHERE record_type=? AND record_id=? AND revision<=?'
-    ).bind(record.type, record.id, record.revision));
+    const statements = [];
+    for (const record of normalized) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO live_record_tombstones (record_type,record_id,revision,deleted_at) VALUES (?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) " +
+        "ON CONFLICT(record_type,record_id) DO UPDATE SET revision=MAX(live_record_tombstones.revision,excluded.revision),deleted_at=excluded.deleted_at"
+      ).bind(record.type, record.id, record.revision));
+      statements.push(env.DB.prepare(
+        'DELETE FROM live_records WHERE record_type=? AND record_id=? AND revision<=?'
+      ).bind(record.type, record.id, record.revision));
+    }
     const results = await env.DB.batch(statements);
     return response({
       ok: true,
