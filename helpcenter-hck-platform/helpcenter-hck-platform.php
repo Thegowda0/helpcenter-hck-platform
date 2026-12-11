@@ -35,6 +35,7 @@ if (!defined('HC_PLATFORM_VERSION')) {
     define('HC_PLATFORM_VERSION', '0.1.11');
 
 // v0.1.11: align dispatch eligibility with both supported agent-portal capabilities.
+// Agent portal access and automatic assignment now share the same eligibility pool.
 // Also align the lower-level queue-claim guard with every live waiting state.
 // Support writes remain in WordPress/MySQL; the existing D1 transcript-read pilot is unchanged.
 }
