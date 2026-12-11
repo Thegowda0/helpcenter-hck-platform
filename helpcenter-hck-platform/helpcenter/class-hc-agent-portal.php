@@ -2531,7 +2531,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb; list($t,$m)=self::tables();
         $uid=get_current_user_id(); $tab=sanitize_key($_POST['tab']??'assigned'); $q=sanitize_text_field(wp_unslash($_POST['q']??''));
         if($tab==='closed'){$where="t.status='closed' AND t.closed_by_agent_id=%d";$args=array($uid);}
-        elseif($tab==='queue'){$where="t.status IN ('queued','pending_email') AND t.assigned_agent_id=0";$args=array();}
+        elseif($tab==='queue'){$where="t.status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND t.assigned_agent_id=0";$args=array();}
         elseif($tab==='all'){
             if(!self::workspace_note_supervisor()) wp_send_json_error(array('message'=>'All-ticket browsing is restricted to supervisors.'),403);
             $where="1=1";$args=array();
@@ -2551,7 +2551,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $rows=$args?$wpdb->get_results($wpdb->prepare($sql,$args)):$wpdb->get_results($sql);$out=array();
         foreach((array)$rows as $r){if(trim((string)$r->ai_title)===''&&!get_transient('hc_ticket_title_retry_'.(int)$r->id)&&!wp_next_scheduled('hc_agent_generate_ticket_title',array((int)$r->id)))wp_schedule_single_event(time()+3,'hc_agent_generate_ticket_title',array((int)$r->id));$due=!empty($r->sla_first_responded_at)?(string)($r->sla_resolution_due_at??''):(string)(($r->sla_first_response_due_at??'')?:($r->sla_resolution_due_at??''));$due_ts=$due?strtotime($due.' UTC'):0;$unread=((int)($r->unread_human_count??0)>0)||(!empty($r->last_ai_customer_message_at)&&strtotime($r->last_ai_customer_message_at)>strtotime((string)($r->last_agent_seen_at?:'1970-01-01 00:00:00')));$out[]=array('id'=>(int)$r->id,'title'=>(string)$r->ai_title,'visitor_name'=>self::visitor_label($r->visitor_name,$r->visitor_email),'status'=>$r->status,'preview'=>trim((($r->preview_sender==='visitor')?'Customer: ': (($r->preview_sender==='agent')?'Agent: ':'' )).wp_strip_all_tags($r->preview?:$r->issue)),'issue'=>$r->issue,'last_activity'=>$r->last_activity,'last_customer_message_at'=>(string)$r->last_customer_message_at,'created_at'=>$r->created_at,'message_count'=>(int)$r->message_count,'priority'=>(string)$r->priority,'assigned_agent_id'=>(int)$r->assigned_agent_id,'assigned_agent_name'=>(string)$r->assigned_agent_name,'view_only'=>(int)$r->assigned_agent_id!==$uid || in_array($r->status,array('closed','archived','converted'),true),'unread'=>$unread,'sla'=>array('due_at'=>$due,'remaining_seconds'=>(int)($due_ts?($due_ts-current_time('timestamp')):0),'overdue'=>(bool)($due_ts && $due_ts<current_time('timestamp') && !in_array($r->status,array('closed','archived','converted'),true)),'due_soon'=>(bool)($due_ts && $due_ts>=current_time('timestamp') && $due_ts<=current_time('timestamp')+HOUR_IN_SECONDS),'completed'=>(bool)in_array($r->status,array('closed','archived','converted'),true),'ticket_number'=>(string)($r->hck_ticket_number??'')));}
         $assigned_count=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status NOT IN ('closed','archived','converted')",$uid));
-        $queue_count=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$t} WHERE status IN ('queued','pending_email') AND assigned_agent_id=0");
+        $queue_count=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$t} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
         $closed_count=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE status='closed' AND closed_by_agent_id=%d",$uid));
         // Dashboard counters must cover the complete assigned queue, not only the
         // 250 rows returned for the visible list. Keep the list limit independent.
@@ -2984,13 +2984,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb; list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0); $uid=get_current_user_id();
         $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
-        if($ticket && in_array((string)$ticket->status,array('queued','pending_email'),true) && (int)$ticket->assigned_agent_id===0) {
+        if($ticket && in_array((string)$ticket->status,array('queued','active','waiting_agent','waiting_customer','pending_email'),true) && (int)$ticket->assigned_agent_id===0) {
             if(!class_exists('HC_Live_Support')) wp_send_json_error(array('message'=>'The live support assignment service is unavailable. Please refresh and retry.'),503);
             $claimed=HC_Live_Support::claim_queued_ticket($id,$uid);
             if(is_wp_error($claimed)) wp_send_json_error(array('message'=>$claimed->get_error_message(),'code'=>$claimed->get_error_code()),409);
             wp_send_json_success(array('message'=>'Conversation claimed and assigned to you.'));
         }
-        if(!$ticket||$ticket->status!=='closed') wp_send_json_error(array('message'=>'Only a closed ticket or an unassigned queued conversation can be claimed.'),409);
+        if(!$ticket||$ticket->status!=='closed') wp_send_json_error(array('message'=>'This conversation is no longer waiting in the unassigned queue. Refresh the queue and try again.'),409);
 
         $has_capacity_lock=function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) {
@@ -3138,8 +3138,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // availability changes. A missed cron event or a short-lived capacity
         // lock must not leave an available agent's queue idle indefinitely.
         if($state && class_exists('HC_Live_Support')) {
+            // Manual availability changes should trigger assignment immediately;
+            // heartbeats also retry the dispatcher to recover missed cron events.
             $queue_table=$wpdb->prefix.'hc_ai_escalations';
-            $waiting_id=$wpdb->get_var("SELECT id FROM {$queue_table} WHERE status IN ('queued','pending_email') AND assigned_agent_id=0 ORDER BY created_at ASC LIMIT 1");
+            $waiting_id=$wpdb->get_var("SELECT id FROM {$queue_table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY created_at ASC LIMIT 1");
             if($waiting_id) HC_Live_Support::dispatch_queue();
         }
         $totals=self::availability_totals($uid);
