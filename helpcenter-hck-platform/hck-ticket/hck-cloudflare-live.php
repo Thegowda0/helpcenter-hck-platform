@@ -237,8 +237,36 @@ function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12)
 }
 
 function hck_cf_live_send_records($records, $source = 'wordpress') {
-    if (!$records) return array('accepted'=>0,'rows_written'=>0);
-    return hck_cf_live_worker_request('POST', 'v1/live/upsert', array('source'=>$source,'records'=>array_values($records)), 15);
+    if (!$records) return array('accepted'=>0,'rows_written'=>0,'batches'=>0);
+    $chunks = array();
+    $current = array();
+    $current_bytes = 0;
+    foreach (array_values($records) as $record) {
+        $json = wp_json_encode($record);
+        if (!is_string($json)) return new WP_Error('hck_cf_live_json', 'A live record could not be encoded as JSON.');
+        $bytes = strlen($json);
+        if ($bytes > 1450000) {
+            return new WP_Error('hck_cf_live_record_too_large', 'A live record exceeds the safe D1 row size. Record type ' . sanitize_key($record['type'] ?? 'unknown') . ' / ID ' . sanitize_text_field((string)($record['id'] ?? '')) . ' must be stored as an R2 object before it can be mirrored.');
+        }
+        if ($current && (count($current) >= 50 || $current_bytes + $bytes > 2500000)) {
+            $chunks[] = $current;
+            $current = array();
+            $current_bytes = 0;
+        }
+        $current[] = $record;
+        $current_bytes += $bytes;
+    }
+    if ($current) $chunks[] = $current;
+
+    $summary = array('accepted'=>0,'rows_written'=>0,'batches'=>0);
+    foreach ($chunks as $chunk) {
+        $result = hck_cf_live_worker_request('POST', 'v1/live/upsert', array('source'=>$source,'records'=>$chunk), 15);
+        if (is_wp_error($result)) return $result;
+        $summary['accepted'] += (int)($result['accepted'] ?? count($chunk));
+        $summary['rows_written'] += (int)($result['rows_written'] ?? 0);
+        $summary['batches']++;
+    }
+    return $summary;
 }
 
 function hck_cf_live_send_deletes($records, $source = 'wordpress') {
