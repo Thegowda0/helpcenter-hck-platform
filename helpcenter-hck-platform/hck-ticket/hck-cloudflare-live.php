@@ -489,7 +489,8 @@ function hck_cf_live_verify_parity() {
             $checked = 0;
             foreach ((array)$source_rows as $source_row) {
                 $record_id = (string) absint($source_row->id);
-                $source_checksum = hck_cf_live_payload_checksum($source_row);
+                $normalized_source = hck_cf_live_record_from_row($type, $source_row, 0);
+                $source_checksum = $normalized_source ? hck_cf_live_payload_checksum($normalized_source['payload']) : '';
                 $remote_item = $remote_by_id[$record_id] ?? null;
                 if (!$source_checksum || !$remote_item || empty($remote_item['checksum_sha256']) || !hash_equals($source_checksum, (string)$remote_item['checksum_sha256'])) {
                     $type_sample_ok = false;
