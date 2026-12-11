@@ -656,6 +656,7 @@ class HC_Core {
             if (method_exists(__CLASS__, 'log_faq_draft_reason')) {
                 self::log_faq_draft_reason($fid, $reason);
             }
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_faq', (int)$fid);
             $count++;
         }
         return $count;
@@ -738,6 +739,7 @@ class HC_Core {
                 if (method_exists(__CLASS__, 'log_faq_draft_reason')) {
                     self::log_faq_draft_reason($fid, $reason);
                 }
+                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_faq', (int)$fid);
                 $count++;
             }
         }
@@ -763,7 +765,7 @@ class HC_Core {
         );
         if (!isset($tables[$type])) return;
 
-        $wpdb->update(
+        $updated = $wpdb->update(
             $tables[$type],
             array(
                 'last_action_at' => current_time('mysql'),
@@ -771,6 +773,10 @@ class HC_Core {
             ),
             array('id' => $id)
         );
+        if ($updated !== false && function_exists('hck_cf_live_enqueue_record')) {
+            $record_type = $type === 'article' ? 'hc_article' : ($type === 'faq' ? 'hc_faq' : 'hc_category');
+            hck_cf_live_enqueue_record($record_type, $id);
+        }
     }
 
     /**
