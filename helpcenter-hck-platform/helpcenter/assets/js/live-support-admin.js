@@ -804,7 +804,8 @@
         }
         known = Object.create(null); next.forEach(function (ticket) { known[ticket.id] = ticket; });
         rows = next;
-        renderStats(response.data.counts || {}); renderList(); primed = true;
+        var counts = response.data.counts || {};
+        renderStats(counts); renderList(); primed = true;
         if (live) {
           var readiness = response.data.assignment || {};
           var waiting = Number(counts.queued) || 0;
