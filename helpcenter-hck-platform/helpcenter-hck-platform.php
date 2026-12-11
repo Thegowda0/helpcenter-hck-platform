@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.9
+ * Version: 0.1.10
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -32,9 +32,9 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.9');
+    define('HC_PLATFORM_VERSION', '0.1.10');
 
-// v0.1.9: reliable unassigned HelpCenter handoff and idempotent chatbot replies.
+// v0.1.10: immediate agent assignment, consistent waiting-state handling and capability-based eligibility.
 // Support writes remain in WordPress/MySQL; the existing D1 transcript-read pilot is unchanged.
 }
 
