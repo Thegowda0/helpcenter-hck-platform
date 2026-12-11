@@ -178,7 +178,7 @@ class HC_Live_Support {
         if (function_exists('hck_get_agent_combined_workload_count')) {
             return hck_get_agent_combined_workload_count((int) $agent_id);
         }
-        return (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::table() . " WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')", (int)$agent_id));
+        return (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::table() . " WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')", (int)$agent_id));
     }
 
     private static function presence_table() {
