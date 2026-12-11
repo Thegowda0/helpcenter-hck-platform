@@ -228,6 +228,21 @@ function hck_cf_live_get_records($type, $parent_id, $args = array()) {
         return new WP_Error('hck_cf_live_invalid_query', 'Invalid Cloudflare record query.');
     }
 
+    // Do not serve a potentially stale D1 transcript while a committed MySQL
+    // change for this ticket is still waiting to be replicated.
+    $outbox = hck_cf_live_outbox_table();
+    if (!hck_cf_live_table_exists($outbox)) {
+        return new WP_Error('hck_cf_live_outbox_missing', 'Cloudflare outbox is unavailable; use the MySQL read path.');
+    }
+    global $wpdb;
+    $pending_for_parent = (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(*) FROM {$outbox} WHERE record_type=%s AND parent_id=%s AND status IN ('pending','failed')",
+        $type, $parent_id
+    ));
+    if ($pending_for_parent > 0) {
+        return new WP_Error('hck_cf_live_pending_write', 'A recent support update is waiting to replicate; use the MySQL read path for this request.');
+    }
+
     $params = array(
         'type' => $type,
         'parent_id' => $parent_id,
