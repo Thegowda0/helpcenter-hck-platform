@@ -203,6 +203,64 @@ class HC_Live_Support {
         return array_map('absint', (array) $wpdb->get_col($sql));
     }
 
+    /**
+     * A supervisor-safe snapshot of the automatic assignment inputs. This makes
+     * the difference between "available", "eligible", and "has spare shared
+     * capacity" explicit instead of leaving tickets unexplained in a queue.
+     */
+    private static function assignment_snapshot() {
+        global $wpdb;
+        $eligible = self::eligible_agent_ids();
+        $online_ids = self::online_agent_ids();
+        $online_lookup = array_fill_keys(array_map('absint', $online_ids), true);
+        $agents = array();
+        $assignable = 0;
+        $at_capacity = 0;
+        $cooldown = 0;
+        foreach ($eligible as $agent_id) {
+            $agent_id = absint($agent_id);
+            $user = get_userdata($agent_id);
+            if (!$user) continue;
+            $is_online = isset($online_lookup[$agent_id]);
+            $load = self::agent_active_count($agent_id);
+            $capacity = self::agent_capacity($agent_id);
+            $in_cooldown = self::agent_in_cooldown($agent_id);
+            $reason = 'offline';
+            if ($is_online && $in_cooldown) {
+                $reason = 'cooldown';
+                $cooldown++;
+            } elseif ($is_online && $load >= $capacity) {
+                $reason = $load >= PHP_INT_MAX ? 'workload_unavailable' : 'at_capacity';
+                $at_capacity++;
+            } elseif ($is_online) {
+                $reason = 'ready';
+                $assignable++;
+            }
+            $agents[] = array(
+                'id' => $agent_id,
+                'name' => (string) ($user->display_name ?: $user->user_login),
+                'online' => $is_online,
+                'active' => $load >= PHP_INT_MAX ? null : (int) $load,
+                'capacity' => (int) $capacity,
+                'reason' => $reason,
+            );
+        }
+        return array(
+            'eligible_agents' => count($agents),
+            'online_agents' => count($online_ids),
+            'assignable_agents' => $assignable,
+            'capacity_blocked_agents' => $at_capacity,
+            'cooldown_agents' => $cooldown,
+            'agents' => $agents,
+        );
+    }
+
+    private static function save_dispatch_result($result) {
+        if (!is_array($result)) return;
+        $result['checked_at'] = current_time('mysql');
+        update_option('hc_ai_support_last_dispatch', $result, false);
+    }
+
     private static function assign_available_agent($ticket_id) {
         global $wpdb;
         $ticket_id = absint($ticket_id);
@@ -262,7 +320,7 @@ class HC_Live_Support {
         return $ticket;
     }
 
-    public static function dispatch_queue() { self::auto_assign_waiting_tickets(); }
+    public static function dispatch_queue() { return self::auto_assign_waiting_tickets(); }
 
     /**
      * Let an available agent claim an unassigned live conversation from the
@@ -346,23 +404,64 @@ class HC_Live_Support {
 
     private static function auto_assign_waiting_tickets() {
         global $wpdb;
-        if (!self::online_agent_ids()) return;
-        // Serialize dispatchers from multiple agent heartbeats so simultaneous requests
-        // cannot exceed an agent's configured active-ticket capacity.
-        $lock_key = 'hc_ai_support_assignment_lock';
-        $lock_at = (int) get_option($lock_key, 0);
-        if ($lock_at && (time() - $lock_at) < 30) return;
-        if ($lock_at) delete_option($lock_key);
-        if (!add_option($lock_key, time(), '', false)) return;
-        $ids = $wpdb->get_col("SELECT id FROM " . self::table() . " WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC,created_at ASC,id ASC LIMIT 40");
-        foreach ((array)$ids as $id) {
-            $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", (int)$id));
-            if (!$ticket) continue;
-            // Queue dispatch must not close/convert a live queue item. The timeout
-            // handler is responsible for the no-agent timeout independently.
-            if ($ticket && in_array($ticket->status, array('queued','active','waiting_agent','waiting_customer','pending_email'), true) && !(int)$ticket->assigned_agent_id) self::assign_available_agent((int)$id);
+        $table = self::table();
+        $waiting_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
+        if ($waiting_count < 1) return array('status'=>'idle','waiting_unassigned'=>0);
+
+        // Use a MySQL advisory lock instead of a transient option. MySQL releases
+        // this automatically if PHP exits unexpectedly, so one failed dispatch
+        // cannot leave the whole queue locked for the next 30 seconds.
+        $lock_key = 'hc_ai_queue_' . substr(md5($wpdb->prefix), 0, 20);
+        $locked = (string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,1)', $lock_key)) === '1';
+        if (!$locked) {
+            $result = array('status'=>'dispatch_busy','waiting_unassigned'=>$waiting_count);
+            self::save_dispatch_result($result);
+            return $result;
         }
-        delete_option($lock_key);
+
+        $assigned = 0;
+        $status = 'checked';
+        $snapshot = array();
+        try {
+            $snapshot = self::assignment_snapshot();
+            if (empty($snapshot['online_agents'])) {
+                $status = empty($snapshot['eligible_agents']) ? 'no_eligible_agents' : 'no_available_agents';
+            } elseif (empty($snapshot['assignable_agents'])) {
+                $status = !empty($snapshot['capacity_blocked_agents']) ? 'agents_at_capacity' : 'agents_in_cooldown';
+            }
+
+            $ids = $wpdb->get_col("SELECT id FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC,created_at ASC,id ASC LIMIT 40");
+            foreach ((array) $ids as $id) {
+                $before = $wpdb->get_var($wpdb->prepare("SELECT assigned_agent_id FROM {$table} WHERE id=%d", (int) $id));
+                if ($before === null || (int) $before > 0) continue;
+                self::assign_available_agent((int) $id);
+                $after = (int) $wpdb->get_var($wpdb->prepare("SELECT assigned_agent_id FROM {$table} WHERE id=%d", (int) $id));
+                if ($after > 0) $assigned++;
+            }
+
+            $remaining = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
+            if ($assigned > 0) $status = 'assigned';
+            elseif ($remaining > 0 && !empty($snapshot['assignable_agents'])) $status = 'assignment_write_failed';
+            $result = array(
+                'status' => $status,
+                'waiting_unassigned' => $remaining,
+                'assigned_this_run' => $assigned,
+                'eligible_agents' => (int) ($snapshot['eligible_agents'] ?? 0),
+                'online_agents' => (int) ($snapshot['online_agents'] ?? 0),
+                'assignable_agents' => (int) ($snapshot['assignable_agents'] ?? 0),
+                'capacity_blocked_agents' => (int) ($snapshot['capacity_blocked_agents'] ?? 0),
+                'cooldown_agents' => (int) ($snapshot['cooldown_agents'] ?? 0),
+            );
+            self::save_dispatch_result($result);
+        } catch (Throwable $error) {
+            $safe_message = substr(preg_replace('/[\\r\\n\\t]+/', ' ', (string) $error->getMessage()), 0, 350);
+            error_log('[HelpCenter assignment] dispatch exception=' . get_class($error) . ' message=' . $safe_message);
+            $result = array('status'=>'dispatch_exception','waiting_unassigned'=>$waiting_count,'error'=>$safe_message);
+            self::save_dispatch_result($result);
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_key));
+        }
+        return $result;
     }
 
     private static function reassign_offline_owned_tickets() {
@@ -1406,9 +1505,14 @@ class HC_Live_Support {
         // Queue dispatch runs after the response; the normal agent heartbeat is a second recovery trigger.
         if (!wp_next_scheduled('hc_ai_dispatch_support_queue')) wp_schedule_single_event(time() + 1, 'hc_ai_dispatch_support_queue');
         // Attempt assignment immediately after the ticket transaction commits.
-        // The cron event remains a recovery path, but a working agent must not
-        // depend on WP-Cron being triggered by another page request.
-        self::dispatch_queue();
+        // Queue-dispatch failures must never turn a successfully saved customer
+        // request into an HTTP 500. The durable cron and agent-heartbeat retries
+        // will run again, and the dispatcher records the precise blocker.
+        try {
+            self::dispatch_queue();
+        } catch (Throwable $dispatch_error) {
+            error_log('[HelpCenter assignment] ticket_id=' . $ticket_id . ' exception=' . get_class($dispatch_error) . ' message=' . substr(preg_replace('/[\\r\\n\\t]+/', ' ', (string)$dispatch_error->getMessage()), 0, 350));
+        }
         $fresh = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
         $assigned_id = $fresh ? (int)$fresh->assigned_agent_id : 0;
         $assigned_user = $assigned_id ? get_userdata($assigned_id) : false;
