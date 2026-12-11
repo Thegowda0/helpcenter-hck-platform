@@ -2827,7 +2827,25 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // message read. Visible-message acknowledgements are handled separately.
         if((int)$ticket->assigned_agent_id===$uid&&$initial_latest&&$can_handle&&in_array((string)$ticket->status,array('queued','active','waiting_agent','waiting_customer'),true)&&empty($ticket->agent_connected_at)){$seen=current_time('mysql');$wpdb->update($t,array('agent_connected_at'=>$seen),array('id'=>$id),array('%s'),array('%d'));$ticket->agent_connected_at=$seen;}
         if(!$is_assigned&&!$is_own_closed&&!$is_supervisor)wp_send_json_error(array('message'=>'This ticket is not assigned to you. Only your assigned tickets and tickets you closed are available in this workspace.'),403);
-        if($older_page){
+        $d1_human_rows = null;
+        if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1' && !$before_id && !$after) {
+            $d1_args = array('limit'=>($initial_latest || $older_page) ? 101 : 100);
+            if ($before_sequence) $d1_args['before_sort'] = $before_sequence;
+            elseif ($after_sequence > 0 && !$initial_latest) $d1_args['after_sort'] = $after_sequence;
+            elseif ($initial_latest) $d1_args['latest'] = true;
+            $d1_rows = hck_cf_live_get_records('hc_message', (string)$id, $d1_args);
+            if (!is_wp_error($d1_rows)) {
+                $d1_human_rows = array_map(function($row){ return get_object_vars($row); }, (array)$d1_rows);
+                if ($initial_latest || $older_page) {
+                    $has_older_messages = count($d1_human_rows) > 100;
+                    if ($has_older_messages) array_shift($d1_human_rows);
+                }
+            }
+        }
+
+        if (is_array($d1_human_rows)) {
+            $msgs = $d1_human_rows;
+        } elseif($older_page){
             $msgs=array();
             if($before_sequence){$human_rows=(array)$wpdb->get_results($wpdb->prepare("SELECT * FROM {$m} WHERE ticket_id=%d AND ticket_sequence<%d ORDER BY ticket_sequence DESC LIMIT 101",$id,$before_sequence),ARRAY_A);$has_older_messages=count($human_rows)>100;if($has_older_messages)array_pop($human_rows);$msgs=array_merge($msgs,array_reverse($human_rows));}
             elseif($before_id){$human_rows=(array)$wpdb->get_results($wpdb->prepare("SELECT * FROM {$m} WHERE ticket_id=%d AND id<%d ORDER BY id DESC LIMIT 101",$id,$before_id),ARRAY_A);$has_older_messages=count($human_rows)>100;if($has_older_messages)array_pop($human_rows);$msgs=array_merge($msgs,array_reverse($human_rows));}
