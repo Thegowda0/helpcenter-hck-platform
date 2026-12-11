@@ -6,7 +6,7 @@ on:
       archive_path:
         description: "Upload the current source ZIP to this exact path on the development branch"
         required: true
-        default: "incoming/current-source.zip"
+        default: "incoming/elessi-theme-child-3 (1)(2).zip"
         type: string
 
 permissions:
@@ -45,10 +45,10 @@ jobs:
           from pathlib import Path, PurePosixPath
 
           archive = Path(os.environ["ARCHIVE_PATH"])
-          if archive.as_posix() != "incoming/current-source.zip":
-              raise SystemExit("For safety, archive_path must be incoming/current-source.zip")
+          if archive.as_posix() != "incoming/elessi-theme-child-3 (1)(2).zip":
+              raise SystemExit("For safety, archive_path must be incoming/elessi-theme-child-3 (1)(2).zip")
           if not archive.is_file():
-              raise SystemExit("Missing incoming/current-source.zip on the development branch.")
+              raise SystemExit("Missing incoming/elessi-theme-child-3 (1)(2).zip on the development branch.")
 
           expected = {
               "helpcenter/helpcenter.php",
@@ -152,7 +152,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add helpcenter hck-ticket cloudflare-worker docs/SOURCE-IMPORT-RESULT.md incoming/current-source.zip
+          git add -A -- helpcenter hck-ticket cloudflare-worker docs/SOURCE-IMPORT-RESULT.md incoming
           if git diff --cached --quiet; then
             echo "No source changes detected."
           else
