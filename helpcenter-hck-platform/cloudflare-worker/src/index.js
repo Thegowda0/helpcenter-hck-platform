@@ -343,6 +343,9 @@ async function listLiveRecords(url, env, requestBookmark = '') {
   const latest = url.searchParams.get('latest') === '1';
   const orderById = url.searchParams.get('order_by_id') === '1';
   const excludeInternal = url.searchParams.get('exclude_internal') === '1';
+  const roleFilter = type === 'hc_ai_message' ? (url.searchParams.get('roles') || '') : '';
+  const allowedRoles = new Set(['user','assistant']);
+  if (roleFilter && roleFilter.split(',').some(role => !allowedRoles.has(role))) return response({ ok:false, error:'Unsupported role filter' },400);
   const where = ['record_type = ?'];
   const args = [type];
   if (parentId) { where.push('parent_id = ?'); args.push(parentId); }
@@ -350,6 +353,11 @@ async function listLiveRecords(url, env, requestBookmark = '') {
   if (before) { where.push('sort_order < ?'); args.push(before); }
   if (afterId) { where.push('CAST(record_id AS INTEGER) > ?'); args.push(afterId); }
   if (beforeId) { where.push('CAST(record_id AS INTEGER) < ?'); args.push(beforeId); }
+  if (roleFilter) {
+    const roles = roleFilter.split(',');
+    where.push("json_extract(payload_json, '$.role') IN (" + roles.map(() => '?').join(',') + ")");
+    args.push(...roles);
+  }
   if (excludeInternal && type === 'hck_message') where.push("COALESCE(json_extract(payload_json, '$.is_internal'), 0) = 0");
   if (excludeInternal && type === 'hc_message') where.push("COALESCE(json_extract(payload_json, '$.sender_type'), '') <> 'internal_note'");
   const descending = latest || before > 0 || beforeId > 0;
