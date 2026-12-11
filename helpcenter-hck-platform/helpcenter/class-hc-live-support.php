@@ -1213,6 +1213,7 @@ class HC_Live_Support {
         if (!$first_id) { self::log_escalation_db_failure('initial_message_insert', $ticket_id); $wpdb->query('ROLLBACK'); wp_send_json_error(array('message' => 'Your support request could not save its initial concern. Please retry.'), 500); }
         $ticket_update=$wpdb->update(self::table(), array('last_message_id'=>$first_id,'last_activity'=>$now), array('id'=>$ticket_id), array('%d','%s'), array('%d'));
         if ($ticket_update===false) { self::log_escalation_db_failure('ticket_finalize', $ticket_id); $wpdb->query('ROLLBACK'); wp_send_json_error(array('message' => 'Your support request could not be finalized. Please retry.'), 500); }
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', $ticket_id);
         if(class_exists('HC_Realtime')){
             $queued_ticket_event=HC_Realtime::enqueue_ticket_event($ticket_id,'ticket.created',$first_id);
             $queued_message_event=HC_Realtime::enqueue_ticket_event($ticket_id,'message.created',$first_id);
