@@ -106,6 +106,25 @@ function hck_cf_cf_find_or_create_dlq($account, $name) {
     return $created;
 }
 
+/**
+ * Enable D1 regional read replicas on the existing database. This is an
+ * additive configuration update: it does not replace the database or its data.
+ */
+function hck_cf_cf_enable_d1_read_replication($account, $database_id) {
+    $path = '/accounts/' . rawurlencode($account) . '/d1/database/' . rawurlencode($database_id);
+    $updated = hck_cf_cf_api('PUT', $path, array('read_replication'=>array('mode'=>'auto')));
+    if (is_wp_error($updated)) return $updated;
+
+    $verified = hck_cf_cf_api('GET', $path);
+    if (is_wp_error($verified)) return $verified;
+
+    $mode = sanitize_key((string)($verified['read_replication']['mode'] ?? ''));
+    if ($mode !== 'auto') {
+        return new WP_Error('hck_cf_d1_replication_unverified', 'Cloudflare did not confirm D1 read replication mode=auto.');
+    }
+    return array('mode'=>$mode,'verified'=>true);
+}
+
 function hck_cf_cf_apply_schema($account, $database_id) {
     $statements = array(
         "CREATE TABLE IF NOT EXISTS archive_objects (id TEXT PRIMARY KEY, object_key TEXT NOT NULL UNIQUE, record_type TEXT NOT NULL, source_id TEXT NOT NULL, content_type TEXT NOT NULL DEFAULT 'application/json', byte_size INTEGER NOT NULL DEFAULT 0, checksum_sha256 TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), metadata_json TEXT NOT NULL DEFAULT '{}')",
@@ -364,6 +383,13 @@ function hck_cf_auto_provision() {
 
     $schema = hck_cf_cf_apply_schema($account, $db['uuid']);
     if (is_wp_error($schema)) return $schema;
+
+    // Read replication is additive and can be enabled on an existing database.
+    // Failure does not block a safe primary-backed D1 deployment; it is surfaced
+    // in the admin status so an operator can correct token permissions if needed.
+    $read_replication = hck_cf_cf_enable_d1_read_replication($account, $db['uuid']);
+    $read_replication_warning = is_wp_error($read_replication) ? $read_replication->get_error_message() : '';
+
     $uploaded = hck_cf_cf_deploy_worker_if_changed($account, $script, $db['uuid'], $bucket_name, $queue_name, $dlq_name);
     if (is_wp_error($uploaded)) return $uploaded;
     $secret = hck_cf_get_api_secret();
@@ -391,8 +417,32 @@ function hck_cf_auto_provision() {
     $queue_test = hck_cf_cf_queue_smoke_test();
     if (is_wp_error($queue_test)) return $queue_test;
     // Mark provisioning successful only after all verification steps pass.
-    update_option('hck_cf_provision_status', array('completed_at' => current_time('mysql'), 'worker' => $script, 'database' => $db_name, 'bucket' => $bucket_name, 'queue' => $queue_name, 'dead_letter_queue' => $dlq_name, 'queue_consumer' => 'verified', 'dlq_consumer' => 'verified', 'worker_deployed' => !empty($uploaded['deployed'])), false);
-    return array('worker_url' => $worker_url, 'database' => $db_name, 'bucket' => $bucket_name, 'queue' => $queue_name, 'dead_letter_queue' => $dlq_name, 'health' => $health, 'queue_consumer' => 'verified', 'dlq_consumer' => 'verified', 'worker_deployed' => !empty($uploaded['deployed']));
+    update_option('hck_cf_provision_status', array(
+        'completed_at'=>current_time('mysql'),
+        'worker'=>$script,
+        'database'=>$db_name,
+        'bucket'=>$bucket_name,
+        'queue'=>$queue_name,
+        'dead_letter_queue'=>$dlq_name,
+        'queue_consumer'=>'verified',
+        'dlq_consumer'=>'verified',
+        'worker_deployed'=>!empty($uploaded['deployed']),
+        'read_replication'=>is_wp_error($read_replication)?'not_verified':(string)$read_replication['mode'],
+        'read_replication_warning'=>$read_replication_warning
+    ), false);
+    return array(
+        'worker_url'=>$worker_url,
+        'database'=>$db_name,
+        'bucket'=>$bucket_name,
+        'queue'=>$queue_name,
+        'dead_letter_queue'=>$dlq_name,
+        'health'=>$health,
+        'queue_consumer'=>'verified',
+        'dlq_consumer'=>'verified',
+        'worker_deployed'=>!empty($uploaded['deployed']),
+        'read_replication'=>is_wp_error($read_replication)?'not_verified':(string)$read_replication['mode'],
+        'read_replication_warning'=>$read_replication_warning
+    );
 }
 
 add_action('admin_post_hck_cf_save_cloudflare_account', function () {
