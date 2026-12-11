@@ -12,15 +12,30 @@
 if (!defined('ABSPATH')) exit;
 
 add_action('hck_daily_maintenance', 'hck_run_maintenance');
+add_action('hck_auto_assign_unassigned_tickets', 'hck_dispatch_unassigned_tickets');
+
+function hck_add_cron_schedules($schedules) {
+    if (!isset($schedules['hck_every_minute'])) {
+        $schedules['hck_every_minute'] = array('interval' => 60, 'display' => 'Once every minute');
+    }
+    return $schedules;
+}
+add_filter('cron_schedules', 'hck_add_cron_schedules');
 
 function hck_schedule_cron() {
     if (!wp_next_scheduled('hck_daily_maintenance')) {
         wp_schedule_event(time() + 300, 'daily', 'hck_daily_maintenance');
     }
+    // Recovery pass for unassigned tickets: event-driven dispatch handles new
+    // tickets and agent availability immediately; this catches missed events.
+    if (!wp_next_scheduled('hck_auto_assign_unassigned_tickets')) {
+        wp_schedule_event(time() + 60, 'hck_every_minute', 'hck_auto_assign_unassigned_tickets');
+    }
 }
 
 function hck_unschedule_cron() {
     wp_clear_scheduled_hook('hck_daily_maintenance');
+    wp_clear_scheduled_hook('hck_auto_assign_unassigned_tickets');
 }
 // Scheduled jobs are cleared only when the support plugin itself is deactivated.
 
