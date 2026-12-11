@@ -660,7 +660,7 @@ add_action('wp_ajax_hck_cf_live_enable_reads', function () {
     $parity = hck_cf_live_verify_parity();
     if (is_wp_error($parity)) wp_send_json_error(array('message'=>$parity->get_error_message()),503);
     if (empty($parity['matches'])) {
-        wp_send_json_error(array('message'=>'Record counts do not match or pending/failed outbox events remain. MySQL stays in use.'),409);
+        wp_send_json_error(array('message'=>'Per-type counts, sampled checksums or outbox status did not pass verification. MySQL stays in use.'),409);
     }
     update_option('hck_cf_live_read_verified_at', current_time('mysql'), false);
     update_option('hck_cf_live_reads_enabled', '1', false);
@@ -679,5 +679,5 @@ add_action('wp_ajax_hck_cf_live_verify', function () {
     check_ajax_referer('hck_nonce','nonce');
     $result = hck_cf_live_verify_parity();
     if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),503);
-    wp_send_json_success(array('message'=>$result['matches']?'MySQL and Cloudflare record counts match.':'Migration is not yet at parity. MySQL remains the source of truth.','result'=>$result));
+    wp_send_json_success(array('message'=>$result['matches']?'MySQL and Cloudflare row counts and latest sampled payload checksums match; no pending or failed outbox records remain.':'Mirror verification is not yet at parity. MySQL remains the source of truth.','result'=>$result));
 });
