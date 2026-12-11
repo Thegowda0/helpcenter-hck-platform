@@ -1125,6 +1125,7 @@ function hck_ajax_add_customer_note() {
     $ok = $wpdb->insert($table,array('customer_user_id'=>$uid,'customer_email'=>$email,'note'=>$note,'created_by'=>get_current_user_id(),'created_at'=>current_time('mysql')),array('%d','%s','%s','%d','%s'));
     if (!$ok) wp_send_json_error(array('message'=>'Could not save the customer note. '.$wpdb->last_error),500);
     $note_id = (int)$wpdb->insert_id;
+    if ($note_id && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_customer_note', $note_id);
     $actor = wp_get_current_user();
     wp_send_json_success(array('message'=>'Internal customer note saved.','note'=>array('id'=>$note_id,'note'=>$note,'created_by'=>$actor->display_name,'created_at'=>current_time('mysql'))));
 }
