@@ -738,12 +738,12 @@ class HCK_HelpCenter_Integration {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
             return self::response_for_link($existing_after_lock);
         }
-        if ($default_agent_id && function_exists('hck_get_agent_combined_workload_count')) {
-            $combined_load = hck_get_agent_combined_workload_count($default_agent_id, (int)$hc_id, 0);
-            $combined_capacity = hck_get_agent_shared_capacity($default_agent_id);
-            if ($combined_load >= $combined_capacity) {
+        if ($default_agent_id && function_exists('hck_get_agent_ticket_workload_count')) {
+            $ticket_load = hck_get_agent_ticket_workload_count($default_agent_id);
+            $ticket_capacity = hck_get_agent_ticket_capacity($default_agent_id);
+            if ($ticket_load >= $ticket_capacity) {
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
-                return new WP_Error('agent_capacity_reached','The assigned agent has reached their shared active workload limit across HelpCenter and HCK (' . $combined_capacity . '). Choose another agent or return the conversation to the queue.');
+                return new WP_Error('agent_capacity_reached','The assigned agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Choose another agent or return the conversation to the queue.');
             }
         }
 
