@@ -48,7 +48,7 @@ hc_handoff_check(strpos($portal, '$waiting_id=$wpdb->get_var') !== false && strp
 hc_handoff_check(strpos($live, "GET_LOCK(%s,1)") !== false && strpos($live, "SELECT RELEASE_LOCK(%s)") !== false, 'queue dispatch uses a connection-scoped MySQL lock that is released even after exceptions');
 hc_handoff_check(strpos($live, 'private static function assignment_snapshot()') !== false && strpos($live, "'assignable_agents'") !== false && strpos($live, "'capacity_blocked_agents'") !== false, 'assignment diagnostics distinguish available agents from capacity-blocked agents');
 hc_handoff_check(strpos($live, 'catch (Throwable $dispatch_error)') !== false, 'a queue dispatch exception cannot turn a saved customer request into an HTTP 500');
-hc_handoff_check(strpos($live, "'assignment' => $assignment") !== false, 'supervisor polling returns current assignment readiness diagnostics');
+hc_handoff_check(strpos($live, '\'assignment\' => $assignment') !== false, 'supervisor polling returns current assignment readiness diagnostics');
 hc_handoff_check(strpos($admin_js, "payload && payload.data && payload.data.message") !== false && strpos($admin_js, "'Support server returned HTTP ' + response.status") !== false, 'supervisor AJAX errors expose the actual server message and HTTP status instead of a generic error');
 hc_handoff_check(strpos($admin_js, "Claim ticket") === false && strpos($admin_js, "function claimSelected") === false, 'supervisor inbox does not attempt to claim work as the logged-in supervisor');
 hc_handoff_check(strpos($admin_js, 'agents ready') !== false && strpos($admin_js, 'capacity') !== false, 'supervisor inbox displays assignment readiness and capacity blockers');
