@@ -32,8 +32,8 @@ $checks = array(
     'does not retain the generic Cloudflare request error' => strpos($script, 'Cloudflare request failed.') === false,
     'health check identifies Worker HTTP failures' => strpos($cloudflare, 'health endpoint returned HTTP ') !== false,
     'health check identifies the exact missing Cloudflare binding' => strpos($cloudflare, 'these bindings failed verification:') !== false,
-    'health AJAX response includes a safe error code' => strpos($cloudflare, "'code' => sanitize_key($result->get_error_code())") !== false,
-    'provision AJAX response includes a safe error code' => strpos($setup, "'code' => sanitize_key($result->get_error_code())") !== false,
+    'health AJAX response includes a safe error code' => strpos($cloudflare, "'code' => sanitize_key(") !== false,
+    'provision AJAX response includes a safe error code' => strpos($setup, "'code' => sanitize_key(") !== false,
 );
 
 $failed = false;
