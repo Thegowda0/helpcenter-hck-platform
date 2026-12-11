@@ -16,6 +16,7 @@ on:
       - development
     paths:
       - "helpcenter-hck-platform/helpcenter-hck-platform.php"
+      - ".github/workflows/release-plugin.yml"
 
 permissions:
   contents: write
