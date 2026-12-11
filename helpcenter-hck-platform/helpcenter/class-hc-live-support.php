@@ -601,32 +601,86 @@ class HC_Live_Support {
         // bound to the authorized support ticket. D1 only supplies rows here;
         // all ownership checks remain in the calling WordPress endpoint.
         if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1') {
-            $d1_args = array('limit'=>$limit,'roles'=>array('user','assistant'));
+            $d1_args = array('limit'=>min(200,$limit),'roles'=>array('user','assistant'));
+            $mode = 'from_start';
             if ($after_sequence !== null) {
+                $mode = 'after_sort';
                 $d1_args['after_sort'] = max(0,(int)$after_sequence);
             } elseif ($before_sequence !== null && (int)$before_sequence > 0) {
+                $mode = 'before_sort';
                 $d1_args['before_sort'] = (int)$before_sequence;
             } elseif ($before_id > 0) {
+                $mode = 'before_id';
                 $d1_args['before_id'] = $before_id;
                 $d1_args['order_by_id'] = true;
             } elseif ($latest && $after_id <= 0) {
+                $mode = 'latest';
                 $d1_args['latest'] = true;
             } elseif ($after_id > 0) {
+                // Preserve the established overlap used to recover messages
+                // that may have committed out of AUTO_INCREMENT order.
+                $mode = 'after_id';
                 $d1_args['after_id'] = max(0,$after_id - 250);
                 $d1_args['order_by_id'] = true;
-                $d1_args['limit'] = min(2250,$limit + 250);
             }
 
-            $d1_rows = hck_cf_live_get_records('hc_ai_message', (string)$conversation_id, $d1_args);
-            if (!is_wp_error($d1_rows)) {
-                $output = array();
-                foreach ((array)$d1_rows as $d1_row) {
+            // The Worker intentionally caps one D1 response at 200 rows.
+            // Page sequentially to satisfy this method's larger legacy limits
+            // without returning a silently truncated handoff transcript.
+            $target = ($mode === 'after_id') ? min(2250,$limit + 250) : $limit;
+            $output = array();
+            $d1_failed = false;
+            for ($page = 0; $page < 12 && count($output) < $target; $page++) {
+                $page_args = $d1_args;
+                $page_limit = min(200,$target - count($output));
+                $page_args['limit'] = $page_limit;
+                $page_rows = hck_cf_live_get_records('hc_ai_message', (string)$conversation_id, $page_args);
+                if (is_wp_error($page_rows)) { $d1_failed = true; break; }
+
+                $page_output = array();
+                foreach ((array)$page_rows as $d1_row) {
                     $row = get_object_vars($d1_row);
-                    if (!in_array((string)($row['role'] ?? ''), array('user','assistant'), true)) continue;
-                    $output[] = $row;
+                    if (in_array((string)($row['role'] ?? ''), array('user','assistant'), true)) $page_output[] = $row;
                 }
-                return $output;
+                if (!$page_output) break;
+
+                if (in_array($mode,array('before_sort','before_id','latest'),true)) {
+                    $output = array_merge($page_output,$output);
+                } else {
+                    $output = array_merge($output,$page_output);
+                }
+
+                if (count($page_output) < $page_limit || count($output) >= $target) break;
+                $first = $page_output[0];
+                $last = $page_output[count($page_output)-1];
+                if ($mode === 'before_sort' || $mode === 'latest') {
+                    $cursor = (int)($first['conversation_sequence'] ?? 0);
+                    if ($cursor <= 0) break;
+                    $d1_args['before_sort'] = $cursor;
+                    unset($d1_args['latest']);
+                    $mode = 'before_sort';
+                } elseif ($mode === 'before_id') {
+                    $cursor = (int)($first['id'] ?? 0);
+                    if ($cursor <= 0) break;
+                    $d1_args['before_id'] = $cursor;
+                } elseif ($mode === 'after_sort') {
+                    $cursor = (int)($last['conversation_sequence'] ?? 0);
+                    if ($cursor <= 0) break;
+                    $d1_args['after_sort'] = $cursor;
+                } elseif ($mode === 'after_id') {
+                    $cursor = (int)($last['id'] ?? 0);
+                    if ($cursor <= 0) break;
+                    $d1_args['after_id'] = $cursor;
+                } else {
+                    $cursor = (int)($last['conversation_sequence'] ?? 0);
+                    if ($cursor <= 0) break;
+                    $d1_args['after_sort'] = $cursor;
+                    $mode = 'after_sort';
+                }
             }
+            if (!$d1_failed) return $output;
+            // A partial D1 history is never returned as if complete. Use the
+            // full authoritative MySQL query below if any page failed.
         }
 
         if ($after_sequence !== null) {
