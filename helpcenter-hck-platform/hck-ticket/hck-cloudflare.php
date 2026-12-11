@@ -170,6 +170,21 @@ function hck_cf_enqueue_archive_record($record_type, $source_id, $payload, $idem
 }
 
 
+/**
+ * Issue a new nonce to an authenticated administrator when an old admin page
+ * has a stale nonce (for example, after a page-cache or long-lived tab issue).
+ * This endpoint is read-only; the returned nonce is still required by every
+ * Cloudflare action that can change configuration or data.
+ */
+add_action('wp_ajax_hck_cf_refresh_nonce', function () {
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error(array('message' => 'You are not allowed to refresh this security nonce.'), 403);
+    }
+
+    nocache_headers();
+    wp_send_json_success(array('nonce' => wp_create_nonce('hck_nonce')));
+});
+
 add_action('wp_ajax_hck_cf_health_check', function () {
     if (!current_user_can('manage_options')) {
         wp_send_json_error(array('message' => 'Unauthorized.'), 403);
