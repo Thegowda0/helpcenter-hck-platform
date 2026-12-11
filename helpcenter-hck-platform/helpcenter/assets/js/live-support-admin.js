@@ -66,8 +66,20 @@
       var timedOut = false;
       var timeout = controller ? window.setTimeout(function () { timedOut = true; controller.abort(); }, timeoutMs) : null;
       return fetch(ajax, { method: 'POST', body: body, credentials: 'same-origin', cache: 'no-store', signal: controller ? controller.signal : undefined }).then(function (response) {
-        if (!response.ok) throw new Error('The support server returned an error.');
-        return response.json();
+        return response.text().then(function (raw) {
+          var payload = null;
+          try { payload = JSON.parse(raw); } catch (e) {}
+          if (!response.ok) {
+            var message = payload && payload.data && payload.data.message
+              ? payload.data.message
+              : ('Support server returned HTTP ' + response.status + (raw ? ' · ' + raw.slice(0, 220).replace(/\\s+/g, ' ') : ''));
+            var httpError = new Error(message);
+            httpError.status = response.status;
+            throw httpError;
+          }
+          if (!payload) throw new Error('Support server returned an invalid response (HTTP ' + response.status + ').');
+          return payload;
+        });
       }).then(function (payload) {
         if (timeout) window.clearTimeout(timeout);
         lastSuccessfulSync = Date.now();
@@ -367,13 +379,15 @@
       var actions = node('div', 'hc-support-header-actions');
       var backToInbox = node('button','hc-admin-btn hc-admin-btn-small hc-support-back-inbox','← Tickets'); backToInbox.type='button'; backToInbox.addEventListener('click',function(){var ticketPane=root.querySelector('.hc-support-ticket-pane');if(ticketPane)ticketPane.scrollIntoView({behavior:'smooth',block:'start'});}); actions.appendChild(backToInbox);
       actions.appendChild(node('span', 'hc-support-pill status-' + ticket.status, statusLabel(ticket.status)));
-      if (!ticket.assigned_agent_id && ticket.status !== 'closed' && ticket.status !== 'archived' && ticket.status !== 'converted') {
-        var claim = node('button', 'hc-admin-btn hc-admin-btn-small hc-admin-btn-primary', 'Claim ticket');
-        claim.type = 'button'; claim.addEventListener('click', claimSelected); actions.appendChild(claim);
-      } else if (parseInt(ticket.assigned_agent_id, 10) === currentUserId) {
+      // The supervisor inbox is for monitoring and routing, not claiming work
+      // to the currently signed-in supervisor. The dispatcher assigns new requests
+      // to agents who are Available and below their shared workload capacity.
+      if (parseInt(ticket.assigned_agent_id, 10) === currentUserId) {
         actions.appendChild(node('span', 'hc-support-pill status-active', 'Assigned to you'));
       } else if (ticket.assigned_agent_id) {
         actions.appendChild(node('span', 'hc-support-pill', 'Assigned to ' + assignedName));
+      } else if (ticket.status !== 'closed' && ticket.status !== 'archived' && ticket.status !== 'converted') {
+        actions.appendChild(node('span', 'hc-support-pill status-queued', 'Automatic assignment pending'));
       }
       if (ticket.hck_ticket_id) {
         var openHck = node('a','hc-admin-btn hc-admin-btn-small hc-admin-btn-primary','Open HCK ticket'); openHck.href = ticket.hck_ticket_url || (window.location.origin + '/ticket/admin/view/' + ticket.hck_ticket_id + '/'); openHck.target='_blank'; openHck.rel='noopener'; actions.appendChild(openHck);
@@ -655,15 +669,6 @@
       }).finally(function () { ticketBusy = false; });
     }
 
-    function claimSelected() {
-      if (!selected) return;
-      var claimTicketId = selected;
-      request('hc_ai_escalation_accept', { ticket_id: claimTicketId }).then(function (response) {
-        if (!response.success) throw new Error(response.data && response.data.message || 'Could not claim ticket.');
-        refreshQueue(); if (selected === claimTicketId) openTicket(claimTicketId);
-      }).catch(function (error) { window.alert(error.message); });
-    }
-
     function convertSelectedToHck() {
       if (!selected || !window.confirm('Move this live conversation into an HCK follow-up ticket? The full AI and human history and attachments will be copied. The original chat will become read-only, and all future customer replies must be sent through the ticket portal.')) return;
       var id = selected;
@@ -800,7 +805,18 @@
         known = Object.create(null); next.forEach(function (ticket) { known[ticket.id] = ticket; });
         rows = next;
         renderStats(response.data.counts || {}); renderList(); primed = true;
-        if (live) { live.innerHTML = '<i class="fas fa-circle"></i> Live · ' + new Date().toLocaleTimeString(); live.classList.add('is-live'); }
+        if (live) {
+          var readiness = response.data.assignment || {};
+          var waiting = Number(counts.queued) || 0;
+          var ready = Number(readiness.assignable_agents) || 0;
+          var eligible = Number(readiness.eligible_agents) || 0;
+          var onlineAgents = Number(readiness.online_agents) || 0;
+          var blocked = Number(readiness.capacity_blocked_agents) || 0;
+          var summary = ready + '/' + eligible + ' agents ready · ' + waiting + ' waiting';
+          if (!ready && eligible) summary += onlineAgents ? ' · ' + blocked + ' at capacity' : ' · no fresh Available presence';
+          live.textContent = 'Live · ' + summary + ' · ' + new Date().toLocaleTimeString();
+          live.classList.add('is-live');
+        }
         var updated = document.getElementById('hcSupportQueueUpdated'); if (updated) updated.textContent = 'Updated ' + new Date().toLocaleTimeString();
       }).catch(function () {
         if (live) { live.textContent = 'Reconnecting…'; live.classList.remove('is-live'); }
