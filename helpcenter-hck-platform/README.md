@@ -78,7 +78,7 @@ Do not delete WordPress/MySQL data, disable the WordPress database, or change th
 
 The shadow phase still writes to MySQL, so the first measurable server reduction is limited to the transcript-read pilot. Bigger reductions require separately migrating and validating customer ticket/detail reads, knowledge-base reads, AI context reads, and direct-to-R2 uploads, then making Cloudflare authoritative for those data paths. Those are not switched on by this release.
 
-Cloudflare D1 read replication is also not automatically enabled here. Cloudflare documents that Workers must use D1 Sessions/bookmarks for sequentially consistent replica reads; without that, queries continue to route to the primary. Session/bookmark integration should be a separate measured optimization, not assumed from creating a D1 database.
+During automatic provisioning, the plugin requests D1 read replication mode `auto` on the existing database and reads the setting back. This requires Cloudflare D1 Write/Edit permission; if the token lacks that permission, infrastructure provisioning can complete on the primary and the admin page shows a replication warning. D1 replicas are asynchronous and serve reads only; writes remain on the primary. The Worker uses D1 Sessions: writes start from `first-primary`, return a bookmark, and later transcript reads continue from the last bookmark. Cloudflare documents that this is required for sequentially consistent replica reads. The admin page reports whether the latest tested transcript request was served by the primary or a replica region. Do not assume reads are already faster just because replication mode is enabled; verify the reported route under actual production traffic.
 
 ## Validation boundaries
 
