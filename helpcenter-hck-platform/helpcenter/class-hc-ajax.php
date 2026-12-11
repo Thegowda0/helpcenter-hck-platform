@@ -209,6 +209,7 @@ class HC_Ajax {
             $article_id
         ));
 
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $article_id);
         $updated = HC_Core::get_article($article_id);
 
         wp_send_json_success(array(
@@ -558,6 +559,7 @@ class HC_Ajax {
         // Keep article status aligned when this category's visibility changes.
         HC_Lifecycle::sync_articles_for_category_visibility(HC_Lifecycle::tree_ids($id));
         HC_Lifecycle::recount_categories();
+        if (function_exists('hck_cf_live_enqueue_category_tree')) hck_cf_live_enqueue_category_tree($id);
 
         if ($is_new) {
             $label = 'Created';
@@ -986,10 +988,16 @@ class HC_Ajax {
             $valid_map = array_fill_keys($valid_ids, true);
             $ids = array_values(array_filter($ids, static function($id) use ($valid_map) { return isset($valid_map[$id]); }));
         }
+        $previous_ids = HC_Core::get_popular_article_ids();
         update_option('hc_popular_article_ids', array_values($ids), false);
         // Keep the legacy flag synchronized for backwards compatibility.
         $wpdb->query("UPDATE {$wpdb->prefix}hc_articles SET is_popular = 0");
         if ($ids) $wpdb->query("UPDATE {$wpdb->prefix}hc_articles SET is_popular = 1 WHERE id IN (" . implode(',', array_map('absint', $ids)) . ")");
+        if (function_exists('hck_cf_live_enqueue_record')) {
+            foreach (array_values(array_unique(array_merge((array)$previous_ids, $ids))) as $article_id) {
+                hck_cf_live_enqueue_record('hc_article', (int)$article_id);
+            }
+        }
         wp_send_json_success(array('message' => 'Popular article order saved.', 'ids' => $ids));
     }
 
@@ -1004,7 +1012,10 @@ class HC_Ajax {
         $table = $wpdb->prefix . 'hc_categories';
         foreach ($ids as $position => $id) {
             $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE id=%d AND deleted_at IS NULL", $id));
-            if ($exists) $wpdb->update($table, array('sort_order' => $position + 1, 'updated_at' => current_time('mysql')), array('id' => $id), array('%d','%s'), array('%d'));
+            if ($exists) {
+                $updated = $wpdb->update($table, array('sort_order' => $position + 1, 'updated_at' => current_time('mysql')), array('id' => $id), array('%d','%s'), array('%d'));
+                if ($updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_category', $id);
+            }
         }
         wp_send_json_success(array('message' => 'Category order saved.'));
     }
