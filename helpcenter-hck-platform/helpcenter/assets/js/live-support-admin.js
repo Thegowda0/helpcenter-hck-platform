@@ -808,13 +808,17 @@
         renderStats(counts); renderList(); primed = true;
         if (live) {
           var readiness = response.data.assignment || {};
-          var waiting = Number(counts.queued) || 0;
+          var waiting = Number(readiness.waiting_unassigned) || 0;
           var ready = Number(readiness.assignable_agents) || 0;
           var eligible = Number(readiness.eligible_agents) || 0;
           var onlineAgents = Number(readiness.online_agents) || 0;
           var blocked = Number(readiness.capacity_blocked_agents) || 0;
-          var summary = ready + '/' + eligible + ' agents ready · ' + waiting + ' waiting';
-          if (!ready && eligible) summary += onlineAgents ? ' · ' + blocked + ' at capacity' : ' · no fresh Available presence';
+          var cooling = Number(readiness.cooldown_agents) || 0;
+          var summary = ready + '/' + eligible + ' agents ready · ' + waiting + ' unassigned';
+          if (!eligible) summary += ' · no eligible agent accounts';
+          else if (!onlineAgents) summary += ' · no fresh Available presence';
+          else if (!ready && blocked) summary += ' · ' + blocked + ' at capacity';
+          else if (!ready && cooling) summary += ' · ' + cooling + ' in cooldown';
           live.textContent = 'Live · ' + summary + ' · ' + new Date().toLocaleTimeString();
           live.classList.add('is-live');
         }
