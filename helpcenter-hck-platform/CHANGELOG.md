@@ -1,3 +1,13 @@
+## 0.1.13 — Actionable-work capacity accounting
+
+- Shared agent capacity now counts only records requiring an agent action: HelpCenter `active` and `waiting_agent`; HCK `open` and `in_progress`.
+- HelpCenter `waiting_customer` and legacy `pending_email` no longer consume an active-work slot.
+- HCK `awaiting_reply` no longer consumes an active-work slot because that state is set after an agent reply and waits for the customer.
+- When the customer replies, HCK returns to `in_progress` or HelpCenter returns to `waiting_agent`, so the case counts again when agent action is required.
+- Linked HelpCenter conversions remain counted once: the converted HelpCenter source is excluded and its HCK follow-up is counted.
+- Updated automatic assignment, HCK/HelpCenter capacity checks and agent-portal fallback counts; force-logout queue handling is unchanged.
+- Shared capacity still applies across both products and database errors still fail closed.
+
 ## 0.1.12 — Direct assignment and actionable diagnostics
 
 - Removed the Unassigned Queue tab and manual queue-claim controls from the agent workspace. New conversations are intended to be assigned to an eligible Available agent automatically.
