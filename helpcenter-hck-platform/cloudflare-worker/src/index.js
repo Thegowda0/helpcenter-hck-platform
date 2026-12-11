@@ -181,6 +181,14 @@ async function processPrimaryMessage(message, env) {
 }
 
 
+function getD1SessionBookmark(session) {
+  if (!session || typeof session.getBookmark !== 'function') return '';
+  const value = session.getBookmark();
+  if (typeof value === 'string') return value;
+  if (value && typeof value.bookmark === 'string') return value.bookmark;
+  return '';
+}
+
 const LIVE_RECORD_TYPES = new Set([
   'hc_category', 'hc_article', 'hc_faq',
   'hc_ai_conversation', 'hc_ai_message', 'hc_revision',
@@ -256,7 +264,7 @@ async function upsertLiveRecords(request, env) {
       source: String(input.source || 'wordpress').slice(0, 60),
       rows_written: results.reduce((total, result, index) => total + (index % 2 === 0 ? Number(result && result.meta && result.meta.changes || 0) : 0), 0)
     }, 202);
-    output.headers.set('x-d1-bookmark', session.getBookmark ? (session.getBookmark() || '') : '');
+    output.headers.set('x-d1-bookmark', getD1SessionBookmark(session));
     return output;
   } catch (error) {
     console.error('[HCK Live] D1 upsert batch failed', String(error && error.message || error));
