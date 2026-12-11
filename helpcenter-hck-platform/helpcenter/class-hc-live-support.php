@@ -2676,7 +2676,8 @@ class HC_Live_Support {
             elseif ($path && is_file($path)) { $removed = @unlink($path); }
             if ($removed) {
                 $deleted++;
-                $wpdb->update($table, array('attachment_path'=>null, 'attachment_deleted_at'=>current_time('mysql')), array('id'=>(int)$row->id), array('%s','%s'), array('%d'));
+                $attachment_updated = $wpdb->update($table, array('attachment_path'=>null, 'attachment_deleted_at'=>current_time('mysql')), array('id'=>(int)$row->id), array('%s','%s'), array('%d'));
+                if ($attachment_updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_message', (int)$row->id);
             }
         }
         // Remove orphaned old binaries that no longer have a message record.
