@@ -2605,7 +2605,8 @@ class HC_Live_Support {
         $next_status = $email_mode ? 'pending_email' : ($prejoin_visitor_upload ? $ticket->status : ($is_admin ? 'waiting_customer' : 'waiting_agent'));
         $upload_update=array('last_message_id'=>$message_id,'last_activity'=>$now,'status'=>$next_status,'agent_typing_at'=>$is_admin ? null : $ticket->agent_typing_at,'visitor_typing_at'=>$is_admin ? $ticket->visitor_typing_at : null);
         if ($prejoin_visitor_upload) $upload_update['queued_extra_messages']=(int)$ticket->queued_extra_messages+1;
-        $wpdb->update(self::table(), $upload_update, array('id'=>$ticket_id));
+        $upload_updated = $wpdb->update(self::table(), $upload_update, array('id'=>$ticket_id));
+        if ($upload_updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', $ticket_id);
         if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id, 'message.attachment', $message_id);
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::messages_table() . " WHERE id=%d", $message_id));
         $formatted = self::format_message($row, $is_admin ? '' : $session);
