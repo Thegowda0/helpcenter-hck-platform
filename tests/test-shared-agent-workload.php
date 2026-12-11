@@ -14,6 +14,14 @@ function wp_json_encode($value) {
     return json_encode($value);
 }
 
+function add_action($hook, $callback, $priority = 10, $accepted_args = 1) {
+    return true;
+}
+
+function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) {
+    return true;
+}
+
 function get_userdata($user_id) {
     $user_id = (int) $user_id;
     if (!in_array($user_id, array(42, 43, 44, 45, 46), true)) return false;
