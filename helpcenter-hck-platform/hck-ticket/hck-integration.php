@@ -26,6 +26,217 @@ function hck_support_table_exists($table) {
     return $cache[$table];
 }
 
+
+/**
+ * Product-specific workload and capacity helpers.
+ *
+ * Agent identity and availability are shared, but a HelpCenter live conversation
+ * must never consume an HCK ticket slot (or vice versa). Only actionable work is
+ * counted: HelpCenter active/waiting_agent, HCK open/in_progress.
+ */
+function hck_get_agent_helpcenter_workload_count($agent_id, $exclude_hc_ticket_id = 0) {
+    global $wpdb;
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return 0;
+    $table = $wpdb->prefix . 'hc_ai_escalations';
+    if (!hck_support_table_exists($table)) {
+        error_log('[HCK workload] HelpCenter workload table is missing: ' . $table);
+        return PHP_INT_MAX;
+    }
+    $sql = "SELECT COUNT(*) FROM {$table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')";
+    $args = array($agent_id);
+    if (absint($exclude_hc_ticket_id)) {
+        $sql .= ' AND id<>%d';
+        $args[] = absint($exclude_hc_ticket_id);
+    }
+    $value = $wpdb->get_var($wpdb->prepare($sql, $args));
+    if ($value === null && !empty($wpdb->last_error)) {
+        error_log('[HCK workload] HelpCenter workload query failed: ' . $wpdb->last_error);
+        return PHP_INT_MAX;
+    }
+    return max(0, (int) $value);
+}
+
+function hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id = 0) {
+    global $wpdb;
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return 0;
+    $table = $wpdb->prefix . 'hck_tickets';
+    if (!hck_support_table_exists($table)) {
+        error_log('[HCK workload] HCK ticket workload table is missing: ' . $table);
+        return PHP_INT_MAX;
+    }
+    $sql = "SELECT COUNT(*) FROM {$table}
+            WHERE (agent_id=%d OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))
+              AND (merged_into IS NULL OR merged_into=0)
+              AND status IN ('open','in_progress')";
+    $args = array($agent_id, $agent_id);
+    if (absint($exclude_hck_ticket_id)) {
+        $sql .= ' AND id<>%d';
+        $args[] = absint($exclude_hck_ticket_id);
+    }
+    $value = $wpdb->get_var($wpdb->prepare($sql, $args));
+    if ($value === null && !empty($wpdb->last_error)) {
+        error_log('[HCK workload] HCK ticket workload query failed: ' . $wpdb->last_error);
+        return PHP_INT_MAX;
+    }
+    return max(0, (int) $value);
+}
+
+function hck_get_agent_helpcenter_capacity($agent_id) {
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return 1;
+    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
+        $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+        if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
+            return max(1, min(500, absint($map[(string) $agent_id])));
+        }
+    }
+    return 1;
+}
+
+function hck_get_agent_ticket_capacity($agent_id) {
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return 15;
+    $saved = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    return ($saved !== '' && $saved !== null) ? max(1, min(500, absint($saved))) : 15;
+}
+
+function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
+    global $wpdb;
+    $agent_id = absint($agent_id);
+    $capacity = max(1, min(500, absint($capacity)));
+    if (!$agent_id || !get_userdata($agent_id) || !class_exists('HC_Core')) return false;
+    $table = $wpdb->prefix . 'hc_settings';
+    $stored = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1", 'hc_ai_support_agent_capacity_json'));
+    $map = json_decode((string) $stored, true);
+    if (!is_array($map)) $map = array();
+    $map[(string) $agent_id] = $capacity;
+    HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
+    $verify = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1", 'hc_ai_support_agent_capacity_json'));
+    $verify = json_decode((string) $verify, true);
+    return is_array($verify) && (int) ($verify[(string) $agent_id] ?? 0) === $capacity;
+}
+
+function hck_sync_agent_ticket_capacity($agent_id, $capacity) {
+    $agent_id = absint($agent_id);
+    $capacity = max(1, min(500, absint($capacity)));
+    if (!$agent_id || !get_userdata($agent_id)) return false;
+    update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
+    return (int) get_user_meta($agent_id, 'hck_agent_capacity', true) === $capacity;
+}
+
+/** Return enabled, online, available agents; availability remains one shared status. */
+function hck_get_online_support_agents() {
+    global $wpdb;
+    if (!class_exists('HC_Core')) return array();
+    $ids = array();
+    $configured = preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''));
+    $ids = array_merge($ids, array_map('absint', (array) $configured));
+    foreach (array('administrator','shop_manager','hc_support_agent') as $role) {
+        $ids = array_merge($ids, array_map('absint', (array) get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
+    }
+    foreach (array('hck_reply_tickets','hc_manage_ai_escalations','hc_agent_portal_access') as $cap) {
+        $ids = array_merge($ids, array_map('absint', (array) get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
+    }
+    $ids = array_values(array_unique(array_filter($ids)));
+    if (!$ids) return array();
+    $presence = $wpdb->prefix . 'hc_ai_support_presence';
+    if (!hck_support_table_exists($presence)) return array();
+    $marks = implode(',', array_fill(0, count($ids), '%d'));
+    $cutoff = wp_date('Y-m-d H:i:s', time() - 35);
+    $sql = $wpdb->prepare(
+        "SELECT user_id,last_seen,cooldown_until FROM {$presence}
+         WHERE is_available=1 AND force_logged_out=0 AND last_seen >= %s
+           AND (cooldown_until IS NULL OR cooldown_until <= %s)
+           AND user_id IN ({$marks})",
+        array_merge(array($cutoff, current_time('mysql')), $ids)
+    );
+    $rows = $wpdb->get_results($sql);
+    $out = array();
+    foreach ((array) $rows as $row) {
+        $uid = absint($row->user_id);
+        if ($uid && get_userdata($uid)) $out[$uid] = (string) $row->last_seen;
+    }
+    return $out;
+}
+
+/**
+ * Assign the oldest unassigned actionable HCK tickets to online agents using
+ * HCK-only workload/capacity. A per-agent lock plus a fresh recheck prevents
+ * concurrent HelpCenter and HCK assignment requests from overfilling either
+ * independent queue. Tickets remain unassigned when no eligible agent is ready.
+ */
+function hck_dispatch_unassigned_tickets($limit = 20) {
+    static $running = false;
+    if ($running) return 0;
+    $running = true;
+    global $wpdb;
+    $limit = max(1, min(50, absint($limit) ?: 20));
+    $table = $wpdb->prefix . 'hck_tickets';
+    if (!hck_support_table_exists($table)) { $running = false; return 0; }
+
+    $ticket_ids = $wpdb->get_col($wpdb->prepare(
+        "SELECT id FROM {$table}
+         WHERE (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
+           AND (merged_into IS NULL OR merged_into=0)
+           AND status IN ('open','in_progress')
+         ORDER BY FIELD(priority,'urgent','high','normal','low'), created_at ASC, id ASC
+         LIMIT %d",
+        $limit
+    ));
+    $assigned = 0;
+    foreach ((array) $ticket_ids as $ticket_id) {
+        $ticket_id = absint($ticket_id);
+        if (!$ticket_id) continue;
+        $online = hck_get_online_support_agents();
+        if (!$online) break;
+        $candidates = array();
+        foreach ($online as $agent_id => $last_seen) {
+            $load = hck_get_agent_ticket_workload_count($agent_id);
+            $capacity = hck_get_agent_ticket_capacity($agent_id);
+            if ($load >= $capacity || $load >= PHP_INT_MAX) continue;
+            $candidates[] = array('id'=>(int)$agent_id,'load'=>$load,'capacity'=>$capacity,'ratio'=>$load / max(1,$capacity),'seen'=>$last_seen);
+        }
+        usort($candidates, function($a,$b) {
+            return ($a['load'] <=> $b['load']) ?: (($a['ratio'] <=> $b['ratio']) ?: strcmp($a['seen'],$b['seen']));
+        });
+        $did_assign = false;
+        foreach ($candidates as $candidate) {
+            $agent_id = (int) $candidate['id'];
+            if (!hck_acquire_agent_capacity_lock($agent_id, 2)) continue;
+            $fresh_online = hck_get_online_support_agents();
+            $load = hck_get_agent_ticket_workload_count($agent_id);
+            $capacity = hck_get_agent_ticket_capacity($agent_id);
+            if (!isset($fresh_online[$agent_id]) || $load >= $capacity || $load >= PHP_INT_MAX) {
+                hck_release_agent_capacity_lock($agent_id);
+                continue;
+            }
+            $now = current_time('mysql');
+            $updated = $wpdb->query($wpdb->prepare(
+                "UPDATE {$table} SET agent_id=%d,assigned_to=%d,updated_at=%s
+                 WHERE id=%d AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
+                   AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress')",
+                $agent_id, $agent_id, $now, $ticket_id
+            ));
+            hck_release_agent_capacity_lock($agent_id);
+            if ($updated > 0) {
+                $agent = get_userdata($agent_id);
+                $agent_name = $agent ? (string)($agent->display_name ?: $agent->user_login) : 'Support agent';
+                if (function_exists('hck_add_log')) hck_add_log($ticket_id, 0, 'auto_assigned', 'Automatically assigned to ' . $agent_name . ' by the HCK workload router.');
+                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+                if (function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($ticket_id, $agent_id);
+                $assigned++;
+                $did_assign = true;
+                break;
+            }
+        }
+        if (!$did_assign && !$candidates) break;
+    }
+    $running = false;
+    return $assigned;
+}
+
 /**
  * Count work that currently requires agent action across both products.
  *
