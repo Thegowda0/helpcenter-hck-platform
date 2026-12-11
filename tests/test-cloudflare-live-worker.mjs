@@ -2,10 +2,20 @@ import assert from 'node:assert/strict';
 import worker from '../helpcenter-hck-platform/cloudflare-worker/src/index.js';
 
 class MockStatement {
-  constructor(db, sql) { this.db = db; this.sql = sql; this.args = []; }
+  constructor(db, sql, source = 'database') { this.db = db; this.sql = sql; this.source = source; this.args = []; }
   bind(...args) { this.args = args; return this; }
   async all() { return this.db.all(this.sql, this.args); }
   async first() { return this.db.first(this.sql, this.args); }
+}
+
+class MockD1Session {
+  constructor(db, bookmark) { this.db = db; this.bookmark = bookmark || ''; }
+  prepare(sql) { return new MockStatement(this.db, sql, 'session'); }
+  batch(statements) { return this.db.batch(statements, 'session'); }
+  getBookmark() {
+    this.db.bookmarkVersion++;
+    return 'mock-d1-bookmark-' + this.db.bookmarkVersion;
+  }
 }
 
 class MockD1 {
@@ -18,14 +28,11 @@ class MockD1 {
   key(type, id) { return type + ':' + id; }
   withSession(bookmark) {
     this.lastSessionBookmark = bookmark || '';
-    return this;
+    return new MockD1Session(this, bookmark);
   }
-  getBookmark() {
-    this.bookmarkVersion++;
-    return 'mock-d1-bookmark-' + this.bookmarkVersion;
-  }
-  prepare(sql) { return new MockStatement(this, sql); }
-  async batch(statements) {
+  prepare(sql) { return new MockStatement(this, sql, 'database'); }
+  async batch(statements, expectedSource = 'session') {
+    assert.ok(statements.every(statement => statement.source === expectedSource), 'every batched statement must be prepared by the same D1 session');
     const results = [];
     for (const statement of statements) {
       const sql = statement.sql;
