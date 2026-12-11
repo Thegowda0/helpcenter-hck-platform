@@ -12,6 +12,10 @@
 - Added an immediate admin rollback to MySQL transcript reads.
 - Added revision-ordered tombstones for hard deletes and retention cleanups so older queued upserts cannot restore deleted D1 records.
 - Added safer live replication request batching and D1 payload size checks.
+- Added automatic D1 global read-replication provisioning and read-back verification (requires D1 Write/Edit permission).
+- Added D1 Sessions and database bookmarks across mirrored writes and transcript reads to preserve sequential consistency while allowing read-replica routing.
+- Added admin diagnostics for replica mode and whether the most recent transcript read was served by primary or a regional replica.
+- Added regression checks that all D1 batch statements belong to the same session and that a read continues from the bookmark produced by the previous write.
 
 **Migration boundary:** This release does not make D1 the authoritative database. Customer ticket pages, article/search reads, AI context reads, most dashboards and all WordPress identity/permission lookups remain on their existing paths. Writes still commit to MySQL first and are mirrored asynchronously. The attachment destination remains controlled separately on HCK Settings → R2 File Storage. No production data is switched until an administrator provisions Cloudflare, completes the backfill, passes parity verification and explicitly enables the read pilot.
 
