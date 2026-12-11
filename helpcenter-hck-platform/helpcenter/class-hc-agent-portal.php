@@ -3144,10 +3144,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         $row=$wpdb->get_row($wpdb->prepare("SELECT is_available,force_logged_out FROM {$table} WHERE user_id=%d",$uid));
         $state=$row&&empty($row->force_logged_out)&&!empty($row->is_available);
-        // Retry queue dispatch during normal agent heartbeats as well as manual
-        // availability changes. A missed cron event or a short-lived capacity
-        // lock must not leave an available agent's queue idle indefinitely.
-        if($state && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
+        // Dispatch when an agent explicitly becomes available. Routine heartbeats
+        // only refresh presence; the one-minute recovery event handles missed work
+        // without making every presence ping scan the ticket queue.
+        if($state && isset($_POST['manual_toggle']) && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
         if($state && class_exists('HC_Live_Support')) {
             // Manual availability changes should trigger assignment immediately;
             // heartbeats also retry the dispatcher to recover missed cron events.
