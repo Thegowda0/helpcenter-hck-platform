@@ -559,6 +559,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             <button type="button" class="hck-admin-btn hck-admin-btn-primary" id="hckCfLiveEnableReads" <?php disabled(!$cf_sync_enabled || $cf_reads_enabled); ?>><i class="fas fa-cloud-arrow-down"></i> Enable D1 transcript reads</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveDisableReads" <?php disabled(!$cf_reads_enabled); ?>><i class="fas fa-database"></i> Revert transcript reads to MySQL</button>
         </div>
+        <div id="hckCfLiveRecordCount" class="hck-r2-last-batch" aria-live="polite">Checking Cloudflare mirror count…</div>
         <div id="hckCfLiveParity" class="hck-r2-last-batch" aria-live="polite"></div>
         <p class="hck-r2-help">The migration is resumable and runs in small batches. Keep reliable WP-Cron/server cron enabled so outbox delivery and backfill continue. Parity checks compare per-type row counts and the latest three sampled payload checksums per type. This is a controlled pilot, not a full all-row audit or a migration of customer pages, attachments, AI context or WordPress users.</p>
     </div>
@@ -654,7 +655,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
         if($('hckCfReadRoute'))$('hckCfReadRoute').textContent=route.served_by_primary?'Primary':(route.served_by_region||'Not tested');
         if($('hckCfLiveEnableReads'))$('hckCfLiveEnableReads').disabled=reads||String(state.status||'')!=='complete';
         if($('hckCfLiveDisableReads'))$('hckCfLiveDisableReads').disabled=!reads;
-        if($('hckCfLiveParity')&&worker.total_records!==undefined)$('hckCfLiveParity').textContent='Cloudflare currently holds '+Number(worker.total_records||0).toLocaleString()+' live mirror records.';
+        if($('hckCfLiveRecordCount')&&worker.total_records!==undefined)$('hckCfLiveRecordCount').textContent='Cloudflare currently holds '+Number(worker.total_records||0).toLocaleString()+' live mirror records.';
     }
     function run(button,action,successText,id){
         if(!button||button.dataset.busy==='1')return;
