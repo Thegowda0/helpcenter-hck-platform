@@ -169,6 +169,7 @@ function hck_cf_live_flush_outbox($limit = 50) {
     $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE status='pending' ORDER BY id ASC LIMIT %d", $limit));
     if (!$rows) return array('sent'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
     $records = array();
+    $sent_ids = array();
     foreach ($rows as $row) {
         $payload = json_decode((string)$row->payload_json, true);
         if (!is_array($payload)) {
@@ -184,6 +185,7 @@ function hck_cf_live_flush_outbox($limit = 50) {
             'updated_at'=>(string)($payload['updated_at'] ?? $payload['last_activity'] ?? $payload['created_at'] ?? ''),
             'payload'=>$payload,
         );
+        $sent_ids[] = (int) $row->id;
     }
     if (!$records) return array('sent'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
     $result = hck_cf_live_send_records($records, 'wordpress-outbox');
@@ -194,8 +196,7 @@ function hck_cf_live_flush_outbox($limit = 50) {
         error_log('[HCK Cloudflare live] Outbox flush failed: ' . $result->get_error_message());
         return $result;
     }
-    $ids = array_map('absint', wp_list_pluck($rows, 'id'));
-    $ids = array_values(array_filter($ids));
+    $ids = array_values(array_filter(array_map('absint', $sent_ids)));
     if ($ids) {
         $marks = implode(',', array_fill(0, count($ids), '%d'));
         $wpdb->query($wpdb->prepare("UPDATE {$table} SET status='sent',sent_at=%s,last_error=NULL WHERE id IN ({$marks})", array_merge(array(current_time('mysql')), $ids)));
@@ -310,7 +311,8 @@ function hck_cf_live_migrate_batch($limit = 50) {
             return $sent;
         }
     }
-    $state['cursors'][$current] = (int) end($rows)->id;
+    $last_row = end($rows);
+    $state['cursors'][$current] = $last_row ? (int) $last_row->id : $cursor;
     $state['sent'] = (int)($state['sent'] ?? 0) + count($records);
     update_option('hck_cf_live_migration_state', $state, false);
     delete_transient('hck_cf_live_migration_lock');
