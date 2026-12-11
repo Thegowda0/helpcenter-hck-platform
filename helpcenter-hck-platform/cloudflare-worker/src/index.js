@@ -239,7 +239,7 @@ async function upsertLiveRecords(request, env) {
       "checksum_sha256=excluded.checksum_sha256,synced_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
       "WHERE excluded.revision >= live_records.revision " +
       "AND excluded.revision > COALESCE((SELECT revision FROM live_record_tombstones WHERE record_type=? AND record_id=?),-1)";
-    statements.push(env.DB.prepare(sql).bind(
+    statements.push(session.prepare(sql).bind(
       record.type, record.id, record.parentId, record.sortOrder, record.revision,
       record.updatedAt, record.deletedAt, record.payloadJson, record.checksum, record.type, record.id
     ));
