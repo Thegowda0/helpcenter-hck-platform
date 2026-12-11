@@ -53,7 +53,7 @@ jobs:
           if [ -z "$RELEASE_VERSION" ]; then
             RELEASE_VERSION="$(sed -n 's/^ \* Version: //p' helpcenter-hck-platform/helpcenter-hck-platform.php | head -n1 | tr -d '\r')"
           fi
-          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+ \.[0-9]+ \.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "Invalid version format: $RELEASE_VERSION"
             exit 1
           fi
