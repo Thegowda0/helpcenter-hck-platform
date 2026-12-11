@@ -29,7 +29,9 @@ $hubs=array(
   array('title'=>'Email & Notifications','desc'=>'Control notification delivery and edit customer and agent email templates.','icon'=>'fa-envelope','meta'=>'COMMUNICATION','url'=>$u('settings/email/'),'links'=>array(array('label'=>'Manage email settings','url'=>$u('settings/email/')))),
   array('title'=>'Automation & Lifecycle','desc'=>'Set inactivity reminders, automatic closure and customer reopen windows.','icon'=>'fa-gears','meta'=>'TICKET LIFECYCLE','url'=>$u('settings/automation/'),'links'=>array(array('label'=>'Configure automation','url'=>$u('settings/automation/')))),
   array('title'=>'Attachments & Cleanup','desc'=>'Set upload limits and safely inspect abandoned temporary uploads.','icon'=>'fa-paperclip','meta'=>'FILE MANAGEMENT','url'=>$u('settings/attachments/'),'links'=>array(array('label'=>'Configure attachments','url'=>$u('settings/attachments/')),array('label'=>'Review cleanup','url'=>$u('settings/attachments/')))),
- ),'actions'=>array(array('label'=>'Open general settings','url'=>$u('settings/general/')))),
+  array('title'=>'Cloudflare Infrastructure','desc'=>'Connect the Worker, D1, private R2 storage and Queue services, then mirror live support records safely.','icon'=>'fa-cloud','meta'=>'CLOUD STORAGE & DATA','url'=>$u('settings/cloudflare/'),'links'=>array(array('label'=>'Configure Cloudflare','url'=>$u('settings/cloudflare/')))),
+  array('title'=>'R2 File Storage','desc'=>'Configure private attachment storage and migrate existing files with verification.','icon'=>'fa-lock','meta'=>'PRIVATE ATTACHMENTS','url'=>$u('settings/r2-storage/'),'links'=>array(array('label'=>'Manage R2 storage','url'=>$u('settings/r2-storage/')))),
+ ),'actions'=>array(array('label'=>'Open general settings','url'=>$u('settings/general/')),array('label'=>'Connect Cloudflare','url'=>$u('settings/cloudflare/')))),
 );
 if (!isset($hubs[$hub])) { echo '<div class="hck-saas-empty">Workspace not found. <a href="'.esc_url($base).'">Return to dashboard</a>.</div>'; return; }
 $data=$hubs[$hub];
