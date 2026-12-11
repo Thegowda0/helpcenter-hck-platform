@@ -307,7 +307,22 @@ function hck_ajax_poll_new_messages() {
         if (!(($uid > 0 && $owner_id === $uid) || (!$uid && $guest_ticket_id === $ticket_id))) wp_send_json_error(array('message'=>'Please verify your ticket access.'),403);
     }
     $table = $wpdb->prefix . 'hck_ticket_messages';
-    $rows = $wpdb->get_results($wpdb->prepare("SELECT id,user_id,message,is_admin,is_internal,is_system,sender_name,sender_type,client_message_id,created_at FROM {$table} WHERE ticket_id=%d AND id>%d ORDER BY id ASC LIMIT 100",$ticket_id,$after_id));
+    $rows = null;
+    if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1') {
+        $cloudflare_rows = hck_cf_live_get_records('hck_message', (string)$ticket_id, array(
+            'after_sort'=>$after_id,
+            'limit'=>100,
+            'exclude_internal'=>!$is_staff,
+        ));
+        if (!is_wp_error($cloudflare_rows)) $rows = $cloudflare_rows;
+    }
+    if (!is_array($rows)) {
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,user_id,message,is_admin,is_internal,is_system,sender_name,sender_type,client_message_id,created_at
+             FROM {$table} WHERE ticket_id=%d AND id>%d ORDER BY id ASC LIMIT 100",
+            $ticket_id,$after_id
+        ));
+    }
     $last_id = $after_id;
     foreach ((array)$rows as $row) $last_id = max($last_id,(int)$row->id);
     $attachments_by_message = function_exists('hck_get_attachments_for_messages') ? hck_get_attachments_for_messages(wp_list_pluck((array)$rows,'id')) : array();
