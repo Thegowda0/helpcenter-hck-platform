@@ -213,7 +213,8 @@ function normalizeLiveRecord(record) {
   const updatedAt = String(record.updated_at || '').slice(0, 64);
   const deletedAt = record.deleted_at ? String(record.deleted_at).slice(0, 64) : null;
   const payloadJson = JSON.stringify(canonicalLiveValue(payload));
-  if (payloadJson.length > 700000) return null;
+  // D1 rows have a hard size ceiling; keep a safety margin for its row envelope.
+  if (new TextEncoder().encode(payloadJson).byteLength > 1500000) return null;
   return { type, id, parentId, revision, sortOrder, updatedAt, deletedAt, payloadJson, checksum: null };
 }
 
