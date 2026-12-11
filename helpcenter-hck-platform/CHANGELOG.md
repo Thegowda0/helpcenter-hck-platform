@@ -1,3 +1,12 @@
+## 0.1.11 — Agent capability parity and reliable queue claiming
+
+- Automatic assignment now includes users granted either supported agent-portal capability: `hc_agent_portal_access` and `hc_manage_ai_escalations`, as well as the HelpCenter Support Agent role and explicitly configured agent IDs. This matches the portal's own access check.
+- The administrator agent directory now uses the same eligibility pool, so capability-only agents are visible consistently in agent management.
+- Fixed the lower-level claim guard: it previously rejected `active`, `waiting_agent` and `waiting_customer` queue rows even though the portal and conditional assignment update accepted them.
+- Added regression checks for capability parity and all supported waiting states.
+
+**Architecture boundary:** WordPress/MySQL remains the live support write store, Ably remains realtime, and Cloudflare D1 remains a mirror plus the existing transcript-read pilot with MySQL fallback.
+
 ## 0.1.10 — Direct assignment to available agents
 
 - New human-support requests now run the queue dispatcher immediately after the MySQL transaction commits. WP-Cron remains a recovery mechanism, not the only trigger.
