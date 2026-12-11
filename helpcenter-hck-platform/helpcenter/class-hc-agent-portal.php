@@ -3145,9 +3145,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if(!empty($presence_row->cooldown_until) && $presence_row->cooldown_until>current_time('mysql')) wp_send_json_error(array('message'=>'That agent is still in the post-resolution cooldown period.'),409);
         }
 
-        $has_capacity_lock = $target_id && $target_id !== (int)$ticket->assigned_agent_id && function_exists('hck_acquire_agent_capacity_lock');
+        $target_requires_capacity = $target_id && $target_id !== (int)$ticket->assigned_agent_id
+            && in_array((string)$ticket->status,array('queued','active','waiting_agent'),true);
+        $has_capacity_lock = $target_requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($target_id,3)) wp_send_json_error(array('message'=>'The selected agent workload is being updated. Please retry shortly.'),409);
-        if($target_id && $target_id !== (int)$ticket->assigned_agent_id) {
+        if($target_requires_capacity) {
             $active=function_exists('hck_get_agent_combined_workload_count')
                 ? hck_get_agent_combined_workload_count($target_id,$id,0)
                 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent') AND id<>%d",$target_id,$id));
@@ -3162,7 +3164,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $old_name=$ticket->assigned_agent_name?:'Unassigned';
         $new_name=$target?($target->display_name?:$target->user_login):'Unassigned';
         $now=current_time('mysql');
-        $status=$target?($ticket->status==='pending_email'?'pending_email':'active'):'queued';
+        $status=$target
+            ? (in_array((string)$ticket->status,array('pending_email','waiting_customer'),true)?(string)$ticket->status:'active')
+            : (in_array((string)$ticket->status,array('pending_email','waiting_customer'),true)?(string)$ticket->status:'queued');
         // Keep the original handoff timestamp. Assignment and reassignment must never restart the five-minute deadline.
         $original_queue_start = (string) ($ticket->queue_started_at ?: $ticket->created_at);
         $updated=$wpdb->update($t,array('assigned_agent_id'=>$target?(int)$target->ID:0,'assigned_agent_name'=>$new_name,'status'=>$status,'agent_typing_at'=>null,'last_agent_seen_at'=>null,'accepted_at'=>$target?$now:$ticket->accepted_at,'last_activity'=>$now,'queue_started_at'=>$original_queue_start),array('id'=>$id),array('%d','%s','%s','%s','%s','%s','%s','%s'),array('%d'));
