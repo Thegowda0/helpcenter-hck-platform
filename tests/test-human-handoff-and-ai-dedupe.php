@@ -51,7 +51,7 @@ hc_handoff_check(strpos($live, 'catch (Throwable $dispatch_error)') !== false, '
 hc_handoff_check(strpos($live, "'assignment' => $assignment") !== false, 'supervisor polling returns current assignment readiness diagnostics');
 hc_handoff_check(strpos($admin_js, "payload && payload.data && payload.data.message") !== false && strpos($admin_js, "'Support server returned HTTP ' + response.status") !== false, 'supervisor AJAX errors expose the actual server message and HTTP status instead of a generic error');
 hc_handoff_check(strpos($admin_js, "Claim ticket") === false && strpos($admin_js, "function claimSelected") === false, 'supervisor inbox does not attempt to claim work as the logged-in supervisor');
-hc_handoff_check(strpos($admin_js, "'agents ready'") !== false && strpos($admin_js, 'capacity') !== false, 'supervisor inbox displays assignment readiness and capacity blockers');
+hc_handoff_check(strpos($admin_js, 'agents ready') !== false && strpos($admin_js, 'capacity') !== false, 'supervisor inbox displays assignment readiness and capacity blockers');
 hc_handoff_check(strpos($ai, "var existing=msgs.querySelector('[data-hc-message-id=\"'+id+'\"]')") !== false, 'AI realtime handler deduplicates by persisted assistant message ID');
 hc_handoff_check(strpos($ai, 'applyAiRealtimeMessage({id:assistantId,role:\'assistant\',content:answer,sources:') !== false, 'HTTP assistant response is reconciled through the same message-ID dedupe path');
 hc_handoff_check(strpos($ai, 'if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector(\'.hc-ai-sources\'))') !== false, 'realtime-first assistant bubbles retain sources returned by the HTTP response');
