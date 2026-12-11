@@ -249,6 +249,7 @@ class HC_Lifecycle {
         foreach (self::ints($cat_ids) as $cid) {
             $wpdb->insert($rel, array('article_id' => $article_id, 'category_id' => $cid), array('%d', '%d'));
         }
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $article_id);
     }
 
     /**
@@ -291,6 +292,7 @@ class HC_Lifecycle {
         if ($sub && !in_array($sub, $member, true)) {
             $wpdb->update($arts, array('subcategory_id' => null), array('id' => $article_id));
         }
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $article_id);
     }
 
     // =============================================
@@ -338,6 +340,7 @@ class HC_Lifecycle {
                 $wpdb->update($arts, array('status' => $restore_status, 'category_hidden_status' => null, 'updated_at' => current_time('mysql')), array('id' => $aid));
                 HC_Core::log_action('article', $aid, $restore_status === 'published' ? 'Published after category became visible' : 'Restored as Draft after category became visible');
             }
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
     }
 
@@ -359,6 +362,7 @@ class HC_Lifecycle {
         }
         self::sync_articles_for_category_visibility($affected);
         self::recount_categories();
+        if (function_exists('hck_cf_live_enqueue_category_tree')) foreach ($ids as $cid) hck_cf_live_enqueue_category_tree($cid);
         return count($ids);
     }
 
@@ -414,6 +418,7 @@ class HC_Lifecycle {
         }
 
         self::recount_categories();
+        if (function_exists('hck_cf_live_enqueue_category_tree')) foreach ($ids as $cid) hck_cf_live_enqueue_category_tree($cid);
         return array('trashed' => $trashed, 'reassigned' => $reassigned);
     }
 
@@ -483,6 +488,7 @@ class HC_Lifecycle {
         }
 
         self::recount_categories();
+        if (function_exists('hck_cf_live_enqueue_category_tree')) foreach (self::ints($ids) as $cid) hck_cf_live_enqueue_category_tree($cid);
         return array('restored' => $restored, 'relinked' => $relinked);
     }
 
@@ -511,6 +517,9 @@ class HC_Lifecycle {
             $wpdb->query("DELETE FROM {$rel} WHERE category_id IN ({$in})");
             $wpdb->query("UPDATE {$arts} SET original_category_id = NULL WHERE original_category_id IN ({$in})");
             $wpdb->query("DELETE FROM {$cats} WHERE id IN ({$in})");
+            if (function_exists('hck_cf_live_enqueue_tombstone')) {
+                foreach ($tree as $deleted_category_id) hck_cf_live_enqueue_tombstone('hc_category', (int)$deleted_category_id);
+            }
 
             foreach ($article_ids as $aid) {
                 self::normalize_article($aid);
@@ -543,6 +552,7 @@ class HC_Lifecycle {
         $changed = (int) $wpdb->rows_affected;
         foreach ($changed_ids as $aid) {
             HC_Core::log_action('article', $aid, $status === 'published' ? 'Published' : 'Moved to Draft');
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
         self::recount_categories();
         return $changed;
@@ -559,6 +569,7 @@ class HC_Lifecycle {
         ));
         foreach ($ids as $aid) {
             HC_Core::log_action('article', $aid, 'Moved to Trash');
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
         self::recount_categories();
         return count($ids);
@@ -576,6 +587,7 @@ class HC_Lifecycle {
         foreach ($ids as $aid) {
             self::normalize_article($aid);
             HC_Core::log_action('article', $aid, 'Restored from Trash');
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
         self::recount_categories();
         return count($ids);
@@ -599,12 +611,14 @@ class HC_Lifecycle {
             ));
             foreach ((array) $linked as $fid) {
                 $wpdb->update($faqs, array('status' => 'draft', 'deleted_at' => current_time('mysql')), array('id' => (int) $fid));
+                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_faq', (int)$fid);
                 HC_Core::log_faq_draft_reason((int) $fid, 'Linked article "' . wp_trim_words($title, 6) . '" was permanently deleted');
             }
 
             $wpdb->delete(self::tbl('article_categories'), array('article_id' => $aid), array('%d'));
             $wpdb->delete(self::tbl('helpful_votes'), array('article_id' => $aid), array('%d'));
             $wpdb->delete($arts, array('id' => $aid), array('%d'));
+            if (function_exists('hck_cf_live_enqueue_tombstone')) hck_cf_live_enqueue_tombstone('hc_article', $aid);
             $count++;
         }
 
@@ -629,6 +643,7 @@ class HC_Lifecycle {
         if ($changed > 0) {
             foreach ($ids as $fid) {
                 HC_Core::log_action('faq', $fid, $status === 'published' ? 'Published' : 'Moved to Draft');
+                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_faq', $fid);
             }
         }
         return $changed;
@@ -645,6 +660,7 @@ class HC_Lifecycle {
         ));
         foreach ($ids as $fid) {
             HC_Core::log_action('faq', $fid, 'Moved to Trash');
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_faq', $fid);
         }
         return count($ids);
     }
@@ -657,6 +673,7 @@ class HC_Lifecycle {
         $wpdb->query("UPDATE " . self::tbl('faqs') . " SET deleted_at = NULL, status = 'draft' WHERE id IN ({$in})");
         foreach ($ids as $fid) {
             HC_Core::log_action('faq', $fid, 'Restored from Trash');
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_faq', $fid);
         }
         return count($ids);
     }
@@ -667,6 +684,7 @@ class HC_Lifecycle {
         if (empty($ids)) return 0;
         $in = implode(',', $ids);
         $wpdb->query("DELETE FROM " . self::tbl('faqs') . " WHERE id IN ({$in})");
+        if (function_exists('hck_cf_live_enqueue_tombstone')) foreach ($ids as $fid) hck_cf_live_enqueue_tombstone('hc_faq', $fid);
         return count($ids);
     }
 
