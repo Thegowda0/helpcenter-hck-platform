@@ -1,0 +1,54 @@
+name: Validate HelpCenter + HCK plugin
+
+on:
+  push:
+    branches:
+      - development
+  pull_request:
+    branches:
+      - development
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          tools: none
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate PHP syntax
+        run: |
+          set -euo pipefail
+          find helpcenter-hck-platform -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l tests/test-shared-agent-workload.php
+
+      - name: Run shared workload regression tests
+        run: php tests/test-shared-agent-workload.php
+
+      - name: Validate JavaScript syntax
+        run: |
+          set -euo pipefail
+          find helpcenter-hck-platform -type f -name '*.js' -print0 |
+            while IFS= read -r -d '' file; do node --check "$file"; done
+
+      - name: Validate Cloudflare Worker configuration
+        run: |
+          python - <<'PY'
+          import pathlib, tomllib
+          tomllib.loads(pathlib.Path("helpcenter-hck-platform/cloudflare-worker/wrangler.toml").read_text())
+          print("Cloudflare Worker TOML is valid.")
+          PY
