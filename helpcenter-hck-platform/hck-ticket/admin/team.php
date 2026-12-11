@@ -32,7 +32,9 @@ $resolved_total = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} 
 $rows = array();
 foreach ($staff as $person) {
     $uid = (int)$person->ID;
-    $active = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE agent_id=%d AND status IN {$active_statuses}", $uid));
+    $active = function_exists('hck_get_agent_combined_workload_count')
+        ? hck_get_agent_combined_workload_count($uid)
+        : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE (agent_id=%d OR assigned_to=%d) AND status IN {$active_statuses}", $uid, $uid));
     $overdue = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE agent_id=%d AND status IN {$active_statuses} AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at < %s) OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at < %s))", $uid, $now, $now));
     $resolved = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE agent_id=%d AND status IN ('resolved','closed') AND COALESCE(resolved_at,closed_at) >= %s", $uid, $since));
     $avg_response = $wpdb->get_var($wpdb->prepare(
@@ -45,8 +47,9 @@ foreach ($staff as $person) {
         "SELECT AVG(TIMESTAMPDIFF(SECOND, created_at, COALESCE(resolved_at,closed_at)))/60 FROM {$t}
          WHERE agent_id=%d AND COALESCE(resolved_at,closed_at) >= %s AND COALESCE(resolved_at,closed_at) > created_at", $uid, $since
     ));
-    $capacity = (int)get_user_meta($uid, 'hck_agent_capacity', true);
-    if ($capacity < 1) $capacity = 15;
+    $capacity = function_exists('hck_get_agent_shared_capacity')
+        ? hck_get_agent_shared_capacity($uid)
+        : max(1, (int)get_user_meta($uid, 'hck_agent_capacity', true) ?: 15);
     $rows[] = array('user'=>$person, 'active'=>$active, 'overdue'=>$overdue, 'resolved'=>$resolved, 'capacity'=>$capacity, 'response'=>$avg_response !== null ? (float)$avg_response : null, 'resolution'=>$avg_resolution !== null ? (float)$avg_resolution : null);
 }
 
@@ -64,12 +67,12 @@ $format_minutes = function($minutes) {
         <div class="hck-admin-card-head"><h2><i class="fas fa-users-gear"></i> Team workload</h2><form method="get" class="hck-team-range"><label for="hckTeamRange">Performance period</label><select id="hckTeamRange" name="range" class="hck-admin-input" onchange="this.form.submit()"><option value="7" <?php selected($range,7); ?>>Last 7 days</option><option value="30" <?php selected($range,30); ?>>Last 30 days</option><option value="90" <?php selected($range,90); ?>>Last 90 days</option></select></form></div>
         <div class="hck-admin-card-body">
             <div class="hck-team-summary">
-                <div><span>Active tickets</span><strong><?php echo number_format_i18n($active_total); ?></strong></div>
+                <div><span>Active HCK tickets</span><strong><?php echo number_format_i18n($active_total); ?></strong></div>
                 <div><span>Unassigned</span><strong><?php echo number_format_i18n($unassigned); ?></strong></div>
                 <div><span>Currently overdue</span><strong><?php echo number_format_i18n($overdue_total); ?></strong></div>
                 <div><span>Resolved in period</span><strong><?php echo number_format_i18n($resolved_total); ?></strong></div>
             </div>
-            <p class="hck-muted">Workload counts include open, in-progress and awaiting-reply tickets. Capacity is a planning indicator (15 active tickets by default), not an automatic assignment limit. Supervisors can change it per agent. Response and resolution averages use tickets currently assigned to each agent and the selected period.</p>
+            <p class="hck-muted">Each agent's workload and capacity combine active HelpCenter conversations with open, in-progress and awaiting-reply HCK tickets. The same limit is enforced by both assignment queues. Team totals, overdue counts and response/resolution averages on this page remain HCK-ticket metrics; per-agent workload bars show the combined total.</p>
             <?php if ($rows): ?>
             <div class="hck-team-table-wrap"><table class="hck-admin-table hck-team-table"><thead><tr><th>Agent</th><th>Active workload / capacity</th><th>Overdue</th><th>Resolved</th><th>Avg. first response</th><th>Avg. resolution</th></tr></thead><tbody>
             <?php foreach ($rows as $r): $pct = min(100, (int)round(($r['active'] / max(1,$r['capacity'])) * 100)); ?>
