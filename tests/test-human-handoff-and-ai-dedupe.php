@@ -35,7 +35,7 @@ hc_handoff_check(strpos($portal, 'claimQueueTicket') === false && strpos($portal
 
 hc_handoff_check(strpos($portal, 'HC_Live_Support::claim_queued_ticket($id,$uid)') !== false, 'agent claim endpoint delegates to the live-support assignment service');
 hc_handoff_check(strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id)') !== false, 'live-support exposes a guarded queued-conversation claim service');
-hc_handoff_check(strpos($live, 'hck_acquire_agent_capacity_lock($agent_id, 3)') !== false && strpos($live, 'hck_get_agent_combined_workload_count') !== false, 'manual claim respects the shared HelpCenter and HCK capacity lock/workload');
+hc_handoff_check(strpos($live, 'hck_acquire_agent_capacity_lock($agent_id, 3)') !== false && strpos($live, 'hck_get_agent_helpcenter_workload_count') !== false && strpos($live, 'hck_get_agent_combined_workload_count') === false, 'manual live-support claim respects the HelpCenter-only capacity lock/workload');
 hc_handoff_check(strpos($live, "WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')") !== false, 'claim update accepts every waiting state and remains conditional so only one agent can win a queue race');
 hc_handoff_check(strpos($live, 'self::agent_is_online($agent_id)') !== false, 'manual claim requires a fresh available-agent presence record');
 hc_handoff_check(strpos($live, "get_users(array('capability' => 'hc_agent_portal_access'") !== false && strpos($live, "get_users(array('capability' => 'hc_manage_ai_escalations'") !== false, 'both agent portal capabilities are included in automatic assignment eligibility');
@@ -45,6 +45,11 @@ hc_handoff_check(strpos($claim_service, "array('queued', 'active', 'waiting_agen
 hc_handoff_check(strpos($portal, 'user_can($u,\'hc_agent_portal_access\')') !== false && strpos($portal, 'user_can($u,\'hc_manage_ai_escalations\')') !== false, 'assignment eligibility mirrors the agent portal account-access rules');
 hc_handoff_check(strpos($live, 'Attempt assignment immediately after the ticket transaction commits.') !== false && strpos($live, 'self::dispatch_queue();') !== false, 'new handoffs attempt assignment immediately without depending on WP-Cron');
 hc_handoff_check(strpos($portal, '$waiting_id=$wpdb->get_var') !== false && strpos($portal, 'if($waiting_id) HC_Live_Support::dispatch_queue();') !== false, 'available-agent heartbeats retry missed queue dispatches without scanning an empty queue');
+hc_handoff_check(strpos($portal, "isset(\$_POST['manual_toggle']) && function_exists('hck_dispatch_unassigned_tickets')") !== false, 'HCK automatic assignment runs on explicit availability changes, not every heartbeat');
+$hck_integration = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.php');
+$hck_cron = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cron.php');
+hc_handoff_check(strpos($hck_integration, 'function hck_dispatch_unassigned_tickets') !== false, 'HCK uses its own automatic ticket assignment dispatcher');
+hc_handoff_check(strpos($hck_cron, "'hck_every_minute'") !== false && strpos($hck_cron, 'hck_auto_assign_unassigned_tickets') !== false, 'HCK has a scheduled recovery pass for unassigned tickets');
 hc_handoff_check(strpos($live, "GET_LOCK(%s,1)") !== false && strpos($live, "SELECT RELEASE_LOCK(%s)") !== false, 'queue dispatch uses a connection-scoped MySQL lock that is released even after exceptions');
 hc_handoff_check(strpos($live, 'private static function assignment_snapshot()') !== false && strpos($live, "'assignable_agents'") !== false && strpos($live, "'capacity_blocked_agents'") !== false, 'assignment diagnostics distinguish available agents from capacity-blocked agents');
 hc_handoff_check(strpos($live, 'catch (Throwable $dispatch_error)') !== false, 'a queue dispatch exception cannot turn a saved customer request into an HTTP 500');
