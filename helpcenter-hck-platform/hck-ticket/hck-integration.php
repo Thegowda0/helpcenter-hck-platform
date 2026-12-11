@@ -470,6 +470,24 @@ class HCK_HelpCenter_Integration {
         $user = $wp_user_id ? get_userdata($wp_user_id) : false;
         if (!$user || strtolower($user->user_email) !== strtolower($email)) $wp_user_id = 0;
         $idempotency = 'hc-'.$hc_id;
+
+        // A manual conversion may assign the new HCK ticket to the current
+        // agent. Acquire the shared capacity lock before locking the source HC
+        // row so all assignment paths use the same lock order.
+        $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
+        $has_capacity_lock = $default_agent_id && function_exists('hck_acquire_agent_capacity_lock');
+        if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($default_agent_id, 3)) {
+            return new WP_Error('agent_workload_busy','The selected agent workload is being updated. Please retry the conversion shortly.');
+        }
+        if ($default_agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+            $combined_load = hck_get_agent_combined_workload_count($default_agent_id, (int)$hc_id, 0);
+            $combined_capacity = hck_get_agent_shared_capacity($default_agent_id);
+            if ($combined_load >= $combined_capacity) {
+                if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+                return new WP_Error('agent_capacity_reached','The assigned agent has reached their shared active workload limit across HelpCenter and HCK (' . $combined_capacity . '). Choose another agent or return the conversation to the queue.');
+            }
+        }
+
         $wpdb->query('START TRANSACTION');
         $copied_files = array();
         $guest_access_url = '';
@@ -479,9 +497,17 @@ class HCK_HelpCenter_Integration {
             if (!$locked_hc) throw new Exception('The HelpCenter conversation no longer exists.');
             $hc=$locked_hc;
             $existing = self::linked($hc_id, true);
-            if ($existing) { $wpdb->query('COMMIT'); return self::response_for_link($existing); }
+            if ($existing) {
+                $wpdb->query('COMMIT');
+                if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+                return self::response_for_link($existing);
+            }
             if (!in_array($hc->status,array('active','waiting_agent','waiting_customer','pending_email','queued'),true)) throw new Exception('This conversation is no longer eligible for conversion.');
-            if (in_array($mode,array('timeout','legacy'),true) && (!empty($hc->assigned_agent_id) || !empty($hc->accepted_at) || !empty($hc->agent_connected_at))) { $wpdb->query('ROLLBACK'); return new WP_Error('agent_assigned','A support agent was assigned before automatic conversion completed.'); }
+            if (in_array($mode,array('timeout','legacy'),true) && (!empty($hc->assigned_agent_id) || !empty($hc->accepted_at) || !empty($hc->agent_connected_at))) {
+                $wpdb->query('ROLLBACK');
+                if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+                return new WP_Error('agent_assigned','A support agent was assigned before automatic conversion completed.');
+            }
             if ($mode==='agent' && (int)$hc->assigned_agent_id !== (int)$actor_id && !user_can($actor_id,'manage_options')) throw new Exception('Only the assigned agent or a supervisor can convert this conversation.');
             $email=sanitize_email($hc->visitor_email);
             if (!is_email($email)) throw new Exception('A valid customer email is required before this conversation can become a ticket.');
@@ -501,7 +527,6 @@ class HCK_HelpCenter_Integration {
             // Agent-initiated follow-up tickets are assigned to the exact agent who
             // moved the HelpCenter conversation. Timeout conversions have actor_id=0
             // and therefore remain unassigned; legacy migrations retain their verified actor.
-            $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
             $ticket_row=array(
                 'ticket_number'=>$ticket_number, 'ticket_type'=>'hc', 'ticket_sequence'=>$ticket_sequence, 'user_id'=>$wp_user_id, 'customer_id'=>$wp_user_id ?: 0,
                 'subject'=>$subject, 'category'=>$category,
@@ -557,10 +582,12 @@ class HCK_HelpCenter_Integration {
         } catch (Throwable $e) {
             $db_error=(string)$wpdb->last_error;
             $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
             foreach ($copied_files as $file) if (is_string($file) && is_file($file)) @unlink($file);
             error_log('[HCK integration] Conversion failed for HC ticket '.$hc_id.'; actor='.$actor_id.'; mode='.$mode.'; error='.$e->getMessage().($db_error!==''?'; db='.$db_error:''));
             return new WP_Error('conversion_failed','Ticket conversion could not be completed. Your original conversation is preserved. Please retry; if it fails again, share the matching [HCK integration] error from the server log.');
         }
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
         $ticket=hck_get_ticket($hck_id);
         if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($hck_id);
         $portal_url=$wp_user_id?hck_customer_url('view/'.$hck_id.'/'):$guest_access_url;
