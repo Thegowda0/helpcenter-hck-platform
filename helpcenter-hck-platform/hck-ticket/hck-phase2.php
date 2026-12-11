@@ -88,6 +88,7 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     $now = current_time('mysql');
     $system_insert=$wpdb->insert($t.'hck_ticket_messages', array('ticket_id'=>$target_id,'user_id'=>$actor_id,'message'=>'Ticket history merged from '.hck_get_ticket_number($source).'. Original ticket remains available as a read-only record.','is_admin'=>1,'is_system'=>1,'created_at'=>$now));
     if (!$system_insert) { $wpdb->query('ROLLBACK'); return new WP_Error('system_message', 'Could not add the merge audit message. No merge was committed.'); }
+    $merge_system_message_id = (int) $wpdb->insert_id;
     $source_update=$wpdb->update($t.'hck_tickets', array('merged_into'=>$target_id,'merged_at'=>$now,'status'=>'closed','closed_at'=>$now,'updated_at'=>$now), array('id'=>$source_id));
     $target_update=$wpdb->update($t.'hck_tickets', array('updated_at'=>$now), array('id'=>$target_id));
     if ($source_update===false || $target_update===false) { $wpdb->query('ROLLBACK'); return new WP_Error('merge_failed', 'Ticket records could not be updated. No merge was committed.'); }
@@ -98,8 +99,12 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_ticket', (int)$source_id);
         hck_cf_live_enqueue_record('hck_ticket', (int)$target_id);
-        hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
+        hck_cf_live_enqueue_record('hck_message', $merge_system_message_id);
         foreach ($map as $new_message_id) hck_cf_live_enqueue_record('hck_message', (int)$new_message_id);
+        $attachment_ids = $wpdb->get_col($wpdb->prepare("SELECT id FROM {$t}hck_ticket_attachments WHERE ticket_id IN (%d,%d)",$source_id,$target_id));
+        foreach ((array)$attachment_ids as $attachment_id) hck_cf_live_enqueue_record('hck_attachment', (int)$attachment_id);
+        $log_ids = $wpdb->get_col($wpdb->prepare("SELECT id FROM {$t}hck_ticket_logs WHERE ticket_id IN (%d,%d)",$source_id,$target_id));
+        foreach ((array)$log_ids as $log_id) hck_cf_live_enqueue_record('hck_log', (int)$log_id);
     }
     return true;
 }
