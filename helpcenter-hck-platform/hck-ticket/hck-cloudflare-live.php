@@ -1,0 +1,372 @@
+<?php
+/**
+ * Cloudflare live-data mirror.
+ *
+ * MySQL remains the source of truth during the migration and shadow-sync phase.
+ * WordPress writes a compact durable outbox row in the same DB connection; a
+ * background job sends batches to the authenticated Worker/D1 mirror.
+ *
+ * WordPress users, roles, capabilities and agent credentials are never copied.
+ */
+if (!defined('ABSPATH')) exit;
+
+function hck_cf_live_entities() {
+    global $wpdb;
+    return array(
+        'hc_category' => array('table'=>$wpdb->prefix.'hc_categories','parent'=>'parent_id','sort'=>'sort_order','updated'=>'updated_at'),
+        'hc_article' => array('table'=>$wpdb->prefix.'hc_articles','parent'=>'category_id','sort'=>'sort_order','updated'=>'updated_at'),
+        'hc_faq' => array('table'=>$wpdb->prefix.'hc_faqs','parent'=>'destination_id','sort'=>'sort_order','updated'=>'updated_at'),
+        'hc_ai_conversation' => array('table'=>$wpdb->prefix.'hc_ai_conversations','parent'=>'session_hash','sort'=>'id','updated'=>'updated_at'),
+        'hc_ai_message' => array('table'=>$wpdb->prefix.'hc_ai_messages','parent'=>'conversation_id','sort'=>'conversation_sequence','updated'=>'created_at'),
+        'hc_conversation' => array('table'=>$wpdb->prefix.'hc_ai_escalations','parent'=>'user_id','sort'=>'id','updated'=>'last_activity'),
+        'hc_message' => array('table'=>$wpdb->prefix.'hc_ai_escalation_messages','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
+        'hck_ticket' => array('table'=>$wpdb->prefix.'hck_tickets','parent'=>'user_id','sort'=>'id','updated'=>'updated_at'),
+        'hck_message' => array('table'=>$wpdb->prefix.'hck_ticket_messages','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
+        'hck_attachment' => array('table'=>$wpdb->prefix.'hck_ticket_attachments','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
+        'hck_log' => array('table'=>$wpdb->prefix.'hck_ticket_logs','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
+        'hck_rating' => array('table'=>$wpdb->prefix.'hck_ticket_ratings','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
+        'hck_customer_note' => array('table'=>$wpdb->prefix.'hck_customer_notes','parent'=>'customer_user_id','sort'=>'id','updated'=>'created_at'),
+    );
+}
+
+function hck_cf_live_outbox_table() {
+    global $wpdb;
+    return $wpdb->prefix . 'hck_cf_live_outbox';
+}
+
+function hck_cf_live_table_exists($table) {
+    global $wpdb;
+    $like = method_exists($wpdb, 'esc_like') ? $wpdb->esc_like($table) : addcslashes($table, '_%\\');
+    return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like)) === $table;
+}
+
+function hck_cf_live_install() {
+    if (get_option('hck_cf_live_schema_version') === '1') return;
+    global $wpdb;
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+    $charset = $wpdb->get_charset_collate();
+    $table = hck_cf_live_outbox_table();
+    dbDelta("CREATE TABLE {$table} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        record_type varchar(40) NOT NULL,
+        record_id varchar(160) NOT NULL,
+        parent_id varchar(160) NOT NULL DEFAULT '',
+        payload_json longtext NOT NULL,
+        status varchar(16) NOT NULL DEFAULT 'pending',
+        attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+        last_error text DEFAULT NULL,
+        created_at datetime NOT NULL,
+        sent_at datetime DEFAULT NULL,
+        PRIMARY KEY  (id),
+        KEY status_id (status,id),
+        KEY record_key (record_type,record_id,id)
+    ) {$charset};");
+    if (hck_cf_live_table_exists($table)) update_option('hck_cf_live_schema_version', '1', false);
+}
+
+add_action('init', 'hck_cf_live_install', 8);
+add_action('hck_cf_live_flush_outbox', 'hck_cf_live_flush_outbox');
+add_action('hck_cf_live_migration_event', 'hck_cf_live_migration_cron');
+
+function hck_cf_live_is_enabled() {
+    return get_option('hck_cf_live_sync_enabled', '0') === '1' && function_exists('hck_cf_is_configured') && hck_cf_is_configured();
+}
+
+function hck_cf_live_record_from_row($type, $row, $revision = 0) {
+    $entities = hck_cf_live_entities();
+    if (!isset($entities[$type]) || !is_object($row) || !isset($row->id)) return null;
+    $map = $entities[$type];
+    $parent = isset($map['parent']) && isset($row->{$map['parent']}) ? (string) $row->{$map['parent']} : '';
+    $sort = isset($map['sort']) && isset($row->{$map['sort']}) ? absint($row->{$map['sort']}) : absint($row->id);
+    $updated = isset($map['updated']) && !empty($row->{$map['updated']}) ? (string) $row->{$map['updated']} : (string) ($row->created_at ?? '');
+    return array(
+        'type' => $type,
+        'id' => (string) absint($row->id),
+        'parent_id' => $parent === '0' ? '' : $parent,
+        'sort_order' => $sort,
+        'revision' => max(0, (int) $revision),
+        'updated_at' => $updated,
+        'payload' => get_object_vars($row),
+    );
+}
+
+/**
+ * Add the current persisted row to the outbox. Call this after the row's main
+ * INSERT/UPDATE, and before COMMIT when the caller already owns a transaction.
+ */
+function hck_cf_live_enqueue_record($type, $record_id) {
+    global $wpdb;
+    if (!hck_cf_live_is_enabled()) return false;
+    $entities = hck_cf_live_entities();
+    if (!isset($entities[$type])) return false;
+    $record_id = absint($record_id);
+    if (!$record_id) return false;
+    $table = $entities[$type]['table'];
+    if (!hck_cf_live_table_exists($table)) return false;
+    $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d", $record_id));
+    if (!$row) return false;
+    $record = hck_cf_live_record_from_row($type, $row, 0);
+    if (!$record) return false;
+    $outbox = hck_cf_live_outbox_table();
+    $saved = $wpdb->insert($outbox, array(
+        'record_type' => $record['type'],
+        'record_id' => $record['id'],
+        'parent_id' => $record['parent_id'],
+        'payload_json' => wp_json_encode($record['payload']),
+        'status' => 'pending',
+        'created_at' => current_time('mysql'),
+    ), array('%s','%s','%s','%s','%s','%s'));
+    if (!$saved) {
+        error_log('[HCK Cloudflare live] Could not enqueue ' . $type . ' #' . $record_id . ': ' . $wpdb->last_error);
+        return false;
+    }
+    if (!wp_next_scheduled('hck_cf_live_flush_outbox')) {
+        wp_schedule_single_event(time() + 15, 'hck_cf_live_flush_outbox');
+    }
+    return (int) $wpdb->insert_id;
+}
+
+function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12) {
+    if (!function_exists('hck_cf_is_configured') || !hck_cf_is_configured()) {
+        return new WP_Error('hck_cf_live_not_configured', 'Cloudflare Worker URL and API secret are not configured.');
+    }
+    $args = array(
+        'method' => strtoupper($method),
+        'timeout' => max(3, min(30, (int) $timeout)),
+        'redirection' => 0,
+        'headers' => array(
+            'Authorization' => 'Bearer ' . hck_cf_get_api_secret(),
+            'Accept' => 'application/json',
+        ),
+    );
+    if ($body !== null) {
+        $args['headers']['Content-Type'] = 'application/json';
+        $args['body'] = wp_json_encode($body);
+    }
+    $response = wp_remote_request(hck_cf_worker_url($path), $args);
+    if (is_wp_error($response)) return $response;
+    $status = (int) wp_remote_retrieve_response_code($response);
+    $decoded = json_decode(wp_remote_retrieve_body($response), true);
+    if ($status < 200 || $status >= 300 || !is_array($decoded) || empty($decoded['ok'])) {
+        $message = is_array($decoded) && !empty($decoded['error']) ? sanitize_text_field($decoded['error']) : 'Cloudflare live-data API returned HTTP ' . $status . '.';
+        return new WP_Error('hck_cf_live_http', $message, array('status'=>$status));
+    }
+    return $decoded;
+}
+
+function hck_cf_live_send_records($records, $source = 'wordpress') {
+    if (!$records) return array('accepted'=>0,'rows_written'=>0);
+    return hck_cf_live_worker_request('POST', 'v1/live/upsert', array('source'=>$source,'records'=>array_values($records)), 15);
+}
+
+/** Flush an oldest-first batch of durable MySQL outbox events to D1. */
+function hck_cf_live_flush_outbox($limit = 50) {
+    global $wpdb;
+    if (!hck_cf_live_is_enabled()) return new WP_Error('hck_cf_live_disabled', 'Enable Cloudflare live sync after the Worker is provisioned.');
+    hck_cf_live_install();
+    $table = hck_cf_live_outbox_table();
+    $limit = max(1, min(50, absint($limit) ?: 50));
+    $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE status='pending' ORDER BY id ASC LIMIT %d", $limit));
+    if (!$rows) return array('sent'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
+    $records = array();
+    foreach ($rows as $row) {
+        $payload = json_decode((string)$row->payload_json, true);
+        if (!is_array($payload)) {
+            $wpdb->update($table, array('status'=>'failed','last_error'=>'Outbox JSON payload is invalid.'), array('id'=>(int)$row->id), array('%s','%s'), array('%d'));
+            continue;
+        }
+        $records[] = array(
+            'type'=>(string)$row->record_type,
+            'id'=>(string)$row->record_id,
+            'parent_id'=>(string)$row->parent_id,
+            'sort_order'=>absint($payload['ticket_sequence'] ?? $payload['conversation_sequence'] ?? $payload['sort_order'] ?? $row->record_id),
+            'revision'=>(int)$row->id,
+            'updated_at'=>(string)($payload['updated_at'] ?? $payload['last_activity'] ?? $payload['created_at'] ?? ''),
+            'payload'=>$payload,
+        );
+    }
+    if (!$records) return array('sent'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
+    $result = hck_cf_live_send_records($records, 'wordpress-outbox');
+    if (is_wp_error($result)) {
+        foreach ($rows as $row) {
+            $wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'", $result->get_error_message(), (int)$row->id));
+        }
+        error_log('[HCK Cloudflare live] Outbox flush failed: ' . $result->get_error_message());
+        return $result;
+    }
+    $ids = array_map('absint', wp_list_pluck($rows, 'id'));
+    $ids = array_values(array_filter($ids));
+    if ($ids) {
+        $marks = implode(',', array_fill(0, count($ids), '%d'));
+        $wpdb->query($wpdb->prepare("UPDATE {$table} SET status='sent',sent_at=%s,last_error=NULL WHERE id IN ({$marks})", array_merge(array(current_time('mysql')), $ids)));
+    }
+    $pending = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'");
+    if ($pending > 0 && !wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 30, 'hck_cf_live_flush_outbox');
+    return array('sent'=>count($records),'pending'=>$pending,'worker'=>$result);
+}
+
+function hck_cf_live_worker_status() {
+    return hck_cf_live_worker_request('GET', 'v1/live/status', null, 8);
+}
+
+function hck_cf_live_source_counts() {
+    global $wpdb;
+    $counts = array();
+    foreach (hck_cf_live_entities() as $type=>$map) {
+        if (!hck_cf_live_table_exists($map['table'])) continue;
+        $counts[$type] = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$map['table']}");
+    }
+    return $counts;
+}
+
+function hck_cf_live_verify_parity() {
+    global $wpdb;
+    $remote = hck_cf_live_worker_status();
+    if (is_wp_error($remote)) return $remote;
+    $source = hck_cf_live_source_counts();
+    $destination = array();
+    foreach ((array)($remote['types'] ?? array()) as $row) {
+        $destination[(string)$row['record_type']] = (int)$row['records'];
+    }
+    $outbox = hck_cf_live_outbox_table();
+    $pending = hck_cf_live_table_exists($outbox) ? (int)$wpdb->get_var("SELECT COUNT(*) FROM {$outbox} WHERE status='pending'") : 0;
+    $comparison = array();
+    $matches = true;
+    foreach ($source as $type=>$count) {
+        $target = (int)($destination[$type] ?? 0);
+        $same = $count === $target;
+        $comparison[$type] = array('mysql'=>$count,'cloudflare'=>$target,'matches'=>$same);
+        if (!$same) $matches = false;
+    }
+    return array('matches'=>$matches && $pending===0,'mysql_counts'=>$source,'cloudflare_counts'=>$destination,'comparison'=>$comparison,'pending_outbox'=>$pending,'total_cloudflare_records'=>(int)($remote['total_records']??0));
+}
+
+function hck_cf_live_migration_state() {
+    $state = get_option('hck_cf_live_migration_state', array());
+    return is_array($state) ? $state : array();
+}
+
+function hck_cf_live_migration_start() {
+    if (!function_exists('hck_cf_is_configured') || !hck_cf_is_configured()) {
+        return new WP_Error('hck_cf_live_not_configured', 'Save Cloudflare credentials and deploy the Worker before migrating live support data.');
+    }
+    $state = hck_cf_live_migration_state();
+    if (!empty($state['status']) && $state['status'] === 'running') return $state;
+    update_option('hck_cf_live_sync_enabled', '1', false);
+    $state = array('status'=>'running','started_at'=>current_time('mysql'),'completed_at'=>'','cursors'=>array(),'completed'=>array(),'sent'=>0,'current'=>'');
+    update_option('hck_cf_live_migration_state', $state, false);
+    if (!wp_next_scheduled('hck_cf_live_migration_event')) wp_schedule_single_event(time() + 20, 'hck_cf_live_migration_event');
+    return $state;
+}
+
+/** Copy a bounded source-table page to D1. Source rows are never modified or deleted. */
+function hck_cf_live_migrate_batch($limit = 50) {
+    global $wpdb;
+    if (!hck_cf_live_is_enabled()) return new WP_Error('hck_cf_live_disabled', 'Start the Cloudflare live-data migration first.');
+    $state = hck_cf_live_migration_state();
+    if (empty($state['status']) || $state['status'] !== 'running') return new WP_Error('hck_cf_live_not_running', 'The live-data migration is not running.');
+    if (get_transient('hck_cf_live_migration_lock')) return new WP_Error('hck_cf_live_busy', 'A migration batch is already running.');
+    set_transient('hck_cf_live_migration_lock', 1, 4 * MINUTE_IN_SECONDS);
+    $limit = max(1, min(50, absint($limit) ?: 50));
+    $entities = hck_cf_live_entities();
+    $current = '';
+    foreach ($entities as $type=>$map) {
+        if (empty($state['completed'][$type])) { $current = $type; break; }
+    }
+    if ($current === '') {
+        $state['status'] = 'complete';
+        $state['completed_at'] = current_time('mysql');
+        $state['current'] = '';
+        update_option('hck_cf_live_migration_state', $state, false);
+        delete_transient('hck_cf_live_migration_lock');
+        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time()+5,'hck_cf_live_flush_outbox');
+        return array('state'=>$state,'done'=>true);
+    }
+    $map = $entities[$current];
+    $state['current'] = $current;
+    if (!hck_cf_live_table_exists($map['table'])) {
+        $state['completed'][$current] = 'table_missing';
+        update_option('hck_cf_live_migration_state', $state, false);
+        delete_transient('hck_cf_live_migration_lock');
+        return array('state'=>$state,'done'=>false,'skipped'=>$current);
+    }
+    $cursor = absint($state['cursors'][$current] ?? 0);
+    $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$map['table']} WHERE id>%d ORDER BY id ASC LIMIT %d", $cursor, $limit));
+    if (!$rows) {
+        $state['completed'][$current] = true;
+        update_option('hck_cf_live_migration_state', $state, false);
+        delete_transient('hck_cf_live_migration_lock');
+        return array('state'=>$state,'done'=>false,'entity_complete'=>$current);
+    }
+    $records = array();
+    foreach ($rows as $row) {
+        $record = hck_cf_live_record_from_row($current, $row, 0);
+        if ($record) $records[] = $record;
+    }
+    if ($records) {
+        $sent = hck_cf_live_send_records($records, 'wordpress-backfill');
+        if (is_wp_error($sent)) {
+            delete_transient('hck_cf_live_migration_lock');
+            return $sent;
+        }
+    }
+    $state['cursors'][$current] = (int) end($rows)->id;
+    $state['sent'] = (int)($state['sent'] ?? 0) + count($records);
+    update_option('hck_cf_live_migration_state', $state, false);
+    delete_transient('hck_cf_live_migration_lock');
+    return array('state'=>$state,'sent'=>count($records),'done'=>false,'entity'=>$current,'cursor'=>(int)$state['cursors'][$current]);
+}
+
+function hck_cf_live_migration_cron() {
+    $state = hck_cf_live_migration_state();
+    if (empty($state['status']) || $state['status'] !== 'running') return;
+    $result = hck_cf_live_migrate_batch(50);
+    if (is_wp_error($result)) {
+        update_option('hck_cf_live_migration_last_error', $result->get_error_message(), false);
+        if (!wp_next_scheduled('hck_cf_live_migration_event')) wp_schedule_single_event(time()+120,'hck_cf_live_migration_event');
+        return;
+    }
+    if (!wp_next_scheduled('hck_cf_live_migration_event')) wp_schedule_single_event(time()+20,'hck_cf_live_migration_event');
+}
+
+add_action('wp_ajax_hck_cf_live_status', function () {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    $remote = hck_cf_live_worker_status();
+    if (is_wp_error($remote)) wp_send_json_error(array('message'=>$remote->get_error_message()),503);
+    wp_send_json_success(array('state'=>hck_cf_live_migration_state(),'worker'=>$remote,'source_counts'=>hck_cf_live_source_counts(),'pending_outbox'=>hck_cf_live_table_exists(hck_cf_live_outbox_table())?(int)$GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM '.hck_cf_live_outbox_table()." WHERE status='pending'"):0));
+});
+
+add_action('wp_ajax_hck_cf_live_migrate_start', function () {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    $state = hck_cf_live_migration_start();
+    if (is_wp_error($state)) wp_send_json_error(array('message'=>$state->get_error_message()),503);
+    $result = hck_cf_live_migrate_batch(50);
+    if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),503);
+    wp_send_json_success(array('message'=>'Cloudflare live-data backfill started. MySQL remains unchanged.','result'=>$result));
+});
+
+add_action('wp_ajax_hck_cf_live_migrate_batch', function () {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    $result = hck_cf_live_migrate_batch(50);
+    if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),503);
+    wp_send_json_success(array('message'=>'Migration batch completed.','result'=>$result));
+});
+
+add_action('wp_ajax_hck_cf_live_flush', function () {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    $result = hck_cf_live_flush_outbox(50);
+    if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),503);
+    wp_send_json_success(array('message'=>'Pending Cloudflare updates flushed.','result'=>$result));
+});
+
+add_action('wp_ajax_hck_cf_live_verify', function () {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    $result = hck_cf_live_verify_parity();
+    if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),503);
+    wp_send_json_success(array('message'=>$result['matches']?'MySQL and Cloudflare record counts match.':'Migration is not yet at parity. MySQL remains the source of truth.','result'=>$result));
+});
