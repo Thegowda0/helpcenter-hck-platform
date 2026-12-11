@@ -128,7 +128,7 @@ function check_result($condition, $message) {
 }
 
 check_result(hck_get_agent_combined_workload_count(42) === 5, 'actionable workload adds HelpCenter and HCK counts');
-check_result(strpos($GLOBALS['wpdb']->queries[2], "status IN ('active','waiting_agent')") !== false, 'HelpCenter workload excludes waiting_customer and legacy pending_email states');
+check_result(strpos($GLOBALS['wpdb']->queries[1], "status IN ('active','waiting_agent')") !== false, 'HelpCenter workload excludes waiting_customer and legacy pending_email states');
 check_result(strpos($GLOBALS['wpdb']->queries[3], "status IN ('open','in_progress')") !== false, 'HCK workload excludes awaiting_reply while the customer is expected to respond');
 check_result(hck_get_agent_combined_workload_count(42, 123, 456) === 3, 'assignment check excludes the record being reassigned');
 check_result(hck_get_agent_shared_capacity(42) === 5, 'explicit HelpCenter capacity is used as the existing shared limit');
