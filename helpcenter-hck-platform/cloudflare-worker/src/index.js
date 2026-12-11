@@ -183,7 +183,7 @@ async function processPrimaryMessage(message, env) {
 
 const LIVE_RECORD_TYPES = new Set([
   'hc_category', 'hc_article', 'hc_faq',
-  'hc_ai_conversation', 'hc_ai_message',
+  'hc_ai_conversation', 'hc_ai_message', 'hc_revision',
   'hc_conversation', 'hc_message',
   'hck_ticket', 'hck_message', 'hck_attachment',
   'hck_log', 'hck_rating', 'hck_customer_note'
