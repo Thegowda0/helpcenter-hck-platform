@@ -384,7 +384,7 @@ async function listLiveRecords(url, env, requestBookmark = '') {
       served_by_region: result.meta && result.meta.served_by_region || '',
       served_by_primary: result.meta && result.meta.served_by_primary
     });
-    output.headers.set('x-d1-bookmark', session.getBookmark ? (session.getBookmark() || '') : '');
+    output.headers.set('x-d1-bookmark', getD1SessionBookmark(session));
     return output;
   } catch (error) {
     console.error('[HCK Live] D1 record read failed', String(error && error.message || error));
