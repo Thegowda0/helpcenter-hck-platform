@@ -57,6 +57,25 @@ function hck_get_messages_page($ticket_id, $include_internal = true, $before_id 
     if (!$ticket_id) return array('messages' => array(), 'has_more' => false, 'next_before_id' => 0);
     $limit = max(1, min(100, absint($limit) ?: 50));
     $before_id = absint($before_id);
+
+    // D1 is used only after an administrator completes the backfill and passes
+    // record-count parity. Access control remains in the existing WordPress
+    // ticket endpoints. Any Worker/read error falls back to the MySQL source.
+    if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1') {
+        $remote = hck_cf_live_get_records('hck_message', (string)$ticket_id, array(
+            'before_sort' => $before_id,
+            'latest' => !$before_id,
+            'limit' => $limit + 1,
+            'exclude_internal' => !$include_internal,
+        ));
+        if (!is_wp_error($remote)) {
+            $has_more = count($remote) > $limit;
+            if ($has_more) array_shift($remote); // the extra row is the oldest cursor row
+            $next_before_id = $remote ? (int)($remote[0]->id ?? 0) : 0;
+            return array('messages'=>$remote,'has_more'=>$has_more,'next_before_id'=>$next_before_id,'source'=>'cloudflare');
+        }
+    }
+
     $where = $include_internal ? '' : ' AND is_internal = 0';
     $cursor = $before_id ? $wpdb->prepare(' AND id < %d', $before_id) : '';
     $rows = $wpdb->get_results($wpdb->prepare(
@@ -67,7 +86,7 @@ function hck_get_messages_page($ticket_id, $include_internal = true, $before_id 
     if ($has_more) array_pop($rows);
     $rows = array_reverse((array) $rows);
     $next_before_id = $rows ? (int) $rows[0]->id : 0;
-    return array('messages' => $rows, 'has_more' => $has_more, 'next_before_id' => $next_before_id);
+    return array('messages' => $rows, 'has_more' => $has_more, 'next_before_id' => $next_before_id, 'source' => 'mysql');
 }
 
 function hck_get_attachments($message_id) {
