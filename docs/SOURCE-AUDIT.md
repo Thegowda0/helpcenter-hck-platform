@@ -1,4 +1,6 @@
-# Source archive audit — current uploaded baseline
+# Archived child-theme source archive audit (superseded)
+
+> Historical record only. This was the earlier child-theme overlay review. The site owner later supplied a plugin-conversion package and confirmed that the standalone plugin runs. The current updater workflow is documented in README.md and docs/UPDATE-PIPELINE.md.
 
 ## Identity
 
