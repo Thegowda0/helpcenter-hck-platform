@@ -605,7 +605,8 @@ class HC_Ajax {
         $old = array(); $new = array();
         foreach ($keys as $key) { $old[$key] = isset($before->$key) ? $before->$key : null; $new[$key] = isset($after[$key]) ? $after[$key] : null; }
         if (wp_json_encode($old) === wp_json_encode($new)) return;
-        $wpdb->insert($wpdb->prefix . 'hc_revisions', array('item_type'=>$type,'item_id'=>(int)$id,'user_id'=>get_current_user_id(),'before_data'=>wp_json_encode($old),'after_data'=>wp_json_encode($new),'created_at'=>current_time('mysql')));
+        $inserted = $wpdb->insert($wpdb->prefix . 'hc_revisions', array('item_type'=>$type,'item_id'=>(int)$id,'user_id'=>get_current_user_id(),'before_data'=>wp_json_encode($old),'after_data'=>wp_json_encode($new),'created_at'=>current_time('mysql')));
+        if ($inserted && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_revision', (int)$wpdb->insert_id);
     }
 
     public static function autosave_article() {
