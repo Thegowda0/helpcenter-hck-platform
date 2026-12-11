@@ -3045,6 +3045,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $mid,$mid,$now,$now,$id
         ));
         if($updated===false){$wpdb->query('ROLLBACK');wp_send_json_error(array('message'=>'Reply could not be committed. Please retry.'),500);}
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', $id);
         if(class_exists('HC_Realtime')&&!HC_Realtime::enqueue_ticket_event($id,'message.created',$mid)){$wpdb->query('ROLLBACK');wp_send_json_error(array('message'=>'Reply delivery could not be queued safely. Please retry.'),500);}
         // Return the same committed ordering metadata that polling/realtime
         // provide. Without ticket_sequence, the agent browser temporarily sorts
