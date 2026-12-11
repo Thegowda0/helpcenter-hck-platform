@@ -606,7 +606,11 @@ $cf_names = array_merge($cf_defaults, $cf_names);
     if(provision)provision.addEventListener('click',function(){
         busy(provision,true);setResult('hckCfProvisionResult','Verifying token and provisioning Cloudflare resources…',false);
         call('hck_cf_auto_provision').then(function(data){
-            var details=data.details||{};setResult('hckCfProvisionResult',data.message+' Worker: '+(details.worker_url||'deployed')+'.',false);
+            var details=data.details||{};
+            var replicaNote=details.read_replication==='auto'
+                ? ' D1 regional read replication: auto (verified).'
+                : ' D1 replica mode not verified; primary reads remain available. '+(details.read_replication_warning||'Check D1 Write/Edit token permission and run provisioning again.');
+            setResult('hckCfProvisionResult',data.message+' Worker: '+(details.worker_url||'deployed')+'.'+replicaNote,details.read_replication!=='auto');
             if($('hckCfLiveStart'))$('hckCfLiveStart').disabled=false;
             if($('hckCfLiveBatch'))$('hckCfLiveBatch').disabled=false;
             if($('hckCfLiveFlush'))$('hckCfLiveFlush').disabled=false;
