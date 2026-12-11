@@ -461,13 +461,16 @@ function hck_attachment_path($att) {
 // =============================================
 function hck_add_log($ticket_id, $user_id, $action, $details = '') {
     global $wpdb;
-    $wpdb->insert($wpdb->prefix . 'hck_ticket_logs', array(
+    $inserted = $wpdb->insert($wpdb->prefix . 'hck_ticket_logs', array(
         'ticket_id'  => $ticket_id,
         'user_id'    => $user_id,
         'action'     => $action,
         'details'    => $details,
         'created_at' => current_time('mysql'),
     ));
+    if ($inserted && function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_log', (int) $wpdb->insert_id);
+    }
 }
 
 // =============================================
