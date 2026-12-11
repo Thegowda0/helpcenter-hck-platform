@@ -9,11 +9,13 @@
 $portal_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php';
 $live_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-live-support.php';
 $ai_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-ai.php';
+$admin_js_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/assets/js/live-support-admin.js';
 
 $portal = file_get_contents($portal_file);
 $live = file_get_contents($live_file);
 $ai = file_get_contents($ai_file);
-foreach (array('agent portal' => $portal, 'live support' => $live, 'AI assistant' => $ai) as $label => $source) {
+$admin_js = file_get_contents($admin_js_file);
+foreach (array('agent portal' => $portal, 'live support' => $live, 'AI assistant' => $ai, 'supervisor support JavaScript' => $admin_js) as $label => $source) {
     if ($source === false) {
         fwrite(STDERR, "FAIL: Could not read {$label} source.\n");
         exit(1);
@@ -28,9 +30,9 @@ function hc_handoff_check($condition, $label) {
     echo "PASS: {$label}\n";
 }
 
-hc_handoff_check(strpos($portal, 'data-tab="queue"') !== false, 'agent workspace exposes an Unassigned Queue tab');
-hc_handoff_check(strpos($portal, 'data-tab="queue"') !== false && strpos($portal, 'elseif($tab===\'queue\')') !== false && strpos($portal, "t.status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND t.assigned_agent_id=0") !== false, 'queue endpoint returns all unassigned live waiting states');
-hc_handoff_check(strpos($portal, 'data-claim-id=') !== false && strpos($portal, 'claimQueueTicket(claim.dataset.claimId,claim)') !== false, 'queue cards provide a claim action');
+hc_handoff_check(strpos($portal, 'data-tab="queue"') === false && strpos($portal, 'Unassigned Queue') === false, 'agent workspace no longer exposes an Unassigned Queue tab');
+hc_handoff_check(strpos($portal, 'claimQueueTicket') === false && strpos($portal, 'data-claim-id=') === false, 'agent workspace no longer exposes manual queue-claim buttons');
+
 hc_handoff_check(strpos($portal, 'HC_Live_Support::claim_queued_ticket($id,$uid)') !== false, 'agent claim endpoint delegates to the live-support assignment service');
 hc_handoff_check(strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id)') !== false, 'live-support exposes a guarded queued-conversation claim service');
 hc_handoff_check(strpos($live, 'hck_acquire_agent_capacity_lock($agent_id, 3)') !== false && strpos($live, 'hck_get_agent_combined_workload_count') !== false, 'manual claim respects the shared HelpCenter and HCK capacity lock/workload');
@@ -43,6 +45,13 @@ hc_handoff_check(strpos($claim_service, "array('queued', 'active', 'waiting_agen
 hc_handoff_check(strpos($portal, 'user_can($u,\'hc_agent_portal_access\')') !== false && strpos($portal, 'user_can($u,\'hc_manage_ai_escalations\')') !== false, 'assignment eligibility mirrors the agent portal account-access rules');
 hc_handoff_check(strpos($live, 'Attempt assignment immediately after the ticket transaction commits.') !== false && strpos($live, 'self::dispatch_queue();') !== false, 'new handoffs attempt assignment immediately without depending on WP-Cron');
 hc_handoff_check(strpos($portal, '$waiting_id=$wpdb->get_var') !== false && strpos($portal, 'if($waiting_id) HC_Live_Support::dispatch_queue();') !== false, 'available-agent heartbeats retry missed queue dispatches without scanning an empty queue');
+hc_handoff_check(strpos($live, "GET_LOCK(%s,1)") !== false && strpos($live, "SELECT RELEASE_LOCK(%s)") !== false, 'queue dispatch uses a connection-scoped MySQL lock that is released even after exceptions');
+hc_handoff_check(strpos($live, 'private static function assignment_snapshot()') !== false && strpos($live, "'assignable_agents'") !== false && strpos($live, "'capacity_blocked_agents'") !== false, 'assignment diagnostics distinguish available agents from capacity-blocked agents');
+hc_handoff_check(strpos($live, 'catch (Throwable $dispatch_error)') !== false, 'a queue dispatch exception cannot turn a saved customer request into an HTTP 500');
+hc_handoff_check(strpos($live, "'assignment' => $assignment") !== false, 'supervisor polling returns current assignment readiness diagnostics');
+hc_handoff_check(strpos($admin_js, "payload && payload.data && payload.data.message") !== false && strpos($admin_js, "'Support server returned HTTP ' + response.status") !== false, 'supervisor AJAX errors expose the actual server message and HTTP status instead of a generic error');
+hc_handoff_check(strpos($admin_js, "Claim ticket") === false && strpos($admin_js, "function claimSelected") === false, 'supervisor inbox does not attempt to claim work as the logged-in supervisor');
+hc_handoff_check(strpos($admin_js, "'agents ready'") !== false && strpos($admin_js, 'capacity') !== false, 'supervisor inbox displays assignment readiness and capacity blockers');
 hc_handoff_check(strpos($ai, "var existing=msgs.querySelector('[data-hc-message-id=\"'+id+'\"]')") !== false, 'AI realtime handler deduplicates by persisted assistant message ID');
 hc_handoff_check(strpos($ai, 'applyAiRealtimeMessage({id:assistantId,role:\'assistant\',content:answer,sources:') !== false, 'HTTP assistant response is reconciled through the same message-ID dedupe path');
 hc_handoff_check(strpos($ai, 'if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector(\'.hc-ai-sources\'))') !== false, 'realtime-first assistant bubbles retain sources returned by the HTTP response');
