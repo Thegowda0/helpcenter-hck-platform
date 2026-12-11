@@ -596,6 +596,39 @@ class HC_Live_Support {
         $limit = max(1, min(2000, (int) $limit));
         $after_id = max(0, (int) $after_id);
         $before_id = max(0, (int) $before_id);
+
+        // AI handoff history is scoped to the exact conversation_id already
+        // bound to the authorized support ticket. D1 only supplies rows here;
+        // all ownership checks remain in the calling WordPress endpoint.
+        if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1') {
+            $d1_args = array('limit'=>$limit,'roles'=>array('user','assistant'));
+            if ($after_sequence !== null) {
+                $d1_args['after_sort'] = max(0,(int)$after_sequence);
+            } elseif ($before_sequence !== null && (int)$before_sequence > 0) {
+                $d1_args['before_sort'] = (int)$before_sequence;
+            } elseif ($before_id > 0) {
+                $d1_args['before_id'] = $before_id;
+                $d1_args['order_by_id'] = true;
+            } elseif ($latest && $after_id <= 0) {
+                $d1_args['latest'] = true;
+            } elseif ($after_id > 0) {
+                $d1_args['after_id'] = max(0,$after_id - 250);
+                $d1_args['order_by_id'] = true;
+                $d1_args['limit'] = min(2250,$limit + 250);
+            }
+
+            $d1_rows = hck_cf_live_get_records('hc_ai_message', (string)$conversation_id, $d1_args);
+            if (!is_wp_error($d1_rows)) {
+                $output = array();
+                foreach ((array)$d1_rows as $d1_row) {
+                    $row = get_object_vars($d1_row);
+                    if (!in_array((string)($row['role'] ?? ''), array('user','assistant'), true)) continue;
+                    $output[] = $row;
+                }
+                return $output;
+            }
+        }
+
         if ($after_sequence !== null) {
             $after_sequence = max(0, (int)$after_sequence);
             $sql = $wpdb->prepare(
