@@ -5,6 +5,149 @@
  */
 if (!defined('ABSPATH')) exit;
 
+/**
+ * Shared workload and capacity primitives.
+ *
+ * The HelpCenter and HCK ticket records remain in their own tables. These
+ * helpers only provide a common view of how much active work belongs to an
+ * agent so neither product can independently over-assign the same person.
+ */
+function hck_support_table_exists($table) {
+    static $cache = array();
+    global $wpdb;
+
+    $table = (string) $table;
+    if ($table === '') return false;
+    if (array_key_exists($table, $cache)) return $cache[$table];
+
+    $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table));
+    $cache[$table] = ($found === $table);
+    return $cache[$table];
+}
+
+/**
+ * Count active work across both products.
+ *
+ * @param int $agent_id
+ * @param int $exclude_hc_ticket_id Exclude an HC conversation while checking a transfer/claim.
+ * @param int $exclude_hck_ticket_id Exclude an HCK ticket while checking a transfer/claim.
+ * @return int PHP_INT_MAX on a database error (fail closed for assignments).
+ */
+function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id = 0, $exclude_hck_ticket_id = 0) {
+    global $wpdb;
+
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return 0;
+
+    $total = 0;
+    $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+    if (hck_support_table_exists($hc_table)) {
+        $sql = "SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')";
+        $args = array($agent_id);
+        if (absint($exclude_hc_ticket_id)) {
+            $sql .= ' AND id<>%d';
+            $args[] = absint($exclude_hc_ticket_id);
+        }
+        $value = $wpdb->get_var($wpdb->prepare($sql, $args));
+        if ($value === null && !empty($wpdb->last_error)) {
+            error_log('[HCK workload] HelpCenter workload query failed: ' . $wpdb->last_error);
+            return PHP_INT_MAX;
+        }
+        $total += max(0, (int) $value);
+    }
+
+    $hck_table = $wpdb->prefix . 'hck_tickets';
+    if (hck_support_table_exists($hck_table)) {
+        $sql = "SELECT COUNT(*) FROM {$hck_table}
+                WHERE (agent_id=%d OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))
+                  AND (merged_into IS NULL OR merged_into=0)
+                  AND status IN ('open','in_progress','awaiting_reply')";
+        $args = array($agent_id, $agent_id);
+        if (absint($exclude_hck_ticket_id)) {
+            $sql .= ' AND id<>%d';
+            $args[] = absint($exclude_hck_ticket_id);
+        }
+        $value = $wpdb->get_var($wpdb->prepare($sql, $args));
+        if ($value === null && !empty($wpdb->last_error)) {
+            error_log('[HCK workload] HCK workload query failed: ' . $wpdb->last_error);
+            return PHP_INT_MAX;
+        }
+        $total += max(0, (int) $value);
+    }
+
+    return $total;
+}
+
+/**
+ * Return the one capacity shared by HelpCenter and HCK.
+ *
+ * Existing explicit HelpCenter capacity remains authoritative because it
+ * already controlled automatic HelpCenter assignment. HCK's saved per-user
+ * capacity is used when no HelpCenter value exists; new agents default to 15.
+ */
+function hck_get_agent_shared_capacity($agent_id) {
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return 1;
+
+    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
+        $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+        if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
+            return max(1, min(500, absint($map[(string) $agent_id])));
+        }
+    }
+
+    $legacy_capacity = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    if ($legacy_capacity !== '' && $legacy_capacity !== null) {
+        return max(1, min(500, absint($legacy_capacity)));
+    }
+
+    return 15;
+}
+
+/** Write capacity to both legacy settings locations to keep every admin screen in sync. */
+function hck_sync_agent_shared_capacity($agent_id, $capacity) {
+    $agent_id = absint($agent_id);
+    $capacity = max(1, min(500, absint($capacity)));
+    if (!$agent_id || !get_userdata($agent_id)) return false;
+
+    $current_meta = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    if ((int) $current_meta !== $capacity) {
+        update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
+    }
+
+    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting') && method_exists('HC_Core', 'update_setting')) {
+        $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+        if (!is_array($map)) $map = array();
+        if ((int) ($map[(string) $agent_id] ?? 0) !== $capacity) {
+            $map[(string) $agent_id] = $capacity;
+            HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Serialize assignment checks and writes for one agent across both products.
+ * MySQL releases named locks automatically if the request connection closes.
+ */
+function hck_acquire_agent_capacity_lock($agent_id, $wait_seconds = 3) {
+    global $wpdb;
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return false;
+    $lock_name = 'hck_capacity_' . substr(hash('sha256', $wpdb->prefix . '|' . $agent_id), 0, 40);
+    $result = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,%d)', $lock_name, max(0, min(10, absint($wait_seconds)))));
+    return (string) $result === '1';
+}
+
+function hck_release_agent_capacity_lock($agent_id) {
+    global $wpdb;
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return false;
+    $lock_name = 'hck_capacity_' . substr(hash('sha256', $wpdb->prefix . '|' . $agent_id), 0, 40);
+    return (string) $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name)) === '1';
+}
+
 class HCK_HelpCenter_Integration {
     const VERSION = '1.6.1';
 
