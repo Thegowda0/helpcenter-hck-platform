@@ -120,11 +120,6 @@ function hck_sync_agent_shared_capacity($agent_id, $capacity) {
     $capacity = max(1, min(500, absint($capacity)));
     if (!$agent_id || !get_userdata($agent_id)) return false;
 
-    $current_meta = get_user_meta($agent_id, 'hck_agent_capacity', true);
-    if ((int) $current_meta !== $capacity) {
-        update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
-    }
-
     if (class_exists('HC_Core') && method_exists('HC_Core', 'update_setting')) {
         // Read the database directly: HC_Core::get_setting() uses a request-local
         // static cache that is not invalidated by update_setting().
@@ -149,6 +144,11 @@ function hck_sync_agent_shared_capacity($agent_id, $capacity) {
                 return false;
             }
         }
+    }
+
+    $current_meta = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    if ((int) $current_meta !== $capacity) {
+        update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
     }
 
     return true;
