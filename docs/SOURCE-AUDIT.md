@@ -32,7 +32,7 @@ The backup files and nested ZIP should be excluded from the clean deployment art
 
 ## Preliminary security scan
 
-A static pattern scan did not identify obvious GitHub personal access tokens, AWS access keys, or WordPress authentication salts. It did find a PEM private-key marker string inside the third-party `helpcenter/vendor/web-token/jwt-library/Core/Util/ECKey.php` library source; this is a code-pattern match and has not been classified as an embedded secret. A full secret review is still required before further public publication.
+A static pattern scan did not identify obvious GitHub personal access tokens, AWS access keys, or WordPress authentication salts. The PEM marker found in `helpcenter/vendor/web-token/jwt-library/Core/Util/ECKey.php` was inspected: the vendor code constructs PEM header/footer strings as part of a key-encoding function; it is not an embedded private-key value. A full secret review is still required before source publication or deployment.
 
 ## Cloudflare scope confirmed by bundled documentation
 
@@ -50,4 +50,4 @@ It must not replace the Elessi child theme root, `functions.php`, `style.css`, W
 
 ## Validation status
 
-This audit covers ZIP structure, selected version declarations, bundled project documentation, and a preliminary static secret-pattern scan. It is not a PHP/JavaScript runtime test, not a live WordPress test, not a Cloudflare deployment test, and not a confirmation that this archive exactly matches the production files currently on the server.
+This audit covers ZIP structure, selected version declarations, bundled project documentation, and a preliminary static secret-pattern scan. Local syntax checks are recorded in [SOURCE-VALIDATION.md](SOURCE-VALIDATION.md). No live WordPress, database, Ably, browser, or Cloudflare deployment test has been performed.
