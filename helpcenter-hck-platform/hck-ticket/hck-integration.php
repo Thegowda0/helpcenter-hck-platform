@@ -84,7 +84,9 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
  *
  * Existing explicit HelpCenter capacity remains authoritative because it
  * already controlled automatic HelpCenter assignment. HCK's saved per-user
- * capacity is used when no HelpCenter value exists; new agents default to 15.
+ * capacity is used when no HelpCenter value exists. Unconfigured HelpCenter
+ * agents retain their former one-conversation default; HCK-only staff retain
+ * the HCK workspace's former default planning capacity of 15.
  */
 function hck_get_agent_shared_capacity($agent_id) {
     $agent_id = absint($agent_id);
@@ -102,7 +104,14 @@ function hck_get_agent_shared_capacity($agent_id) {
         return max(1, min(500, absint($legacy_capacity)));
     }
 
-    return 15;
+    $user = get_userdata($agent_id);
+    $is_helpcenter_agent = $user && in_array('hc_support_agent', (array) ($user->roles ?? array()), true);
+    if (!$is_helpcenter_agent && class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
+        $configured_ids = preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''));
+        $is_helpcenter_agent = in_array($agent_id, array_map('absint', (array) $configured_ids), true);
+    }
+
+    return $is_helpcenter_agent ? 1 : 15;
 }
 
 /** Write capacity to both legacy settings locations to keep every admin screen in sync. */
