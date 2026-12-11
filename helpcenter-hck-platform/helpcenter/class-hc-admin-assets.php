@@ -44,6 +44,15 @@ class HC_Admin_Assets {
             );
         }
 
+        // Later UI layers refine the legacy admin stylesheet without changing page markup.
+        foreach (array('admin-refresh.css', 'admin-final.css') as $layer) {
+            $layer_file = HC_PATH . 'assets/css/' . $layer;
+            if (file_exists($layer_file)) {
+                $handle = 'hc-' . sanitize_title(str_replace('.css', '', $layer));
+                wp_enqueue_style($handle, HC_ASSETS . 'css/' . $layer, array('hc-admin-css'), filemtime($layer_file));
+            }
+        }
+
         wp_enqueue_script('jquery');
 
         // Admin JS
@@ -73,7 +82,7 @@ class HC_Admin_Assets {
     private static function strip_theme_assets() {
         global $wp_styles, $wp_scripts;
 
-        $keep_styles = array('hc-fontawesome-admin', 'hc-google-fonts-admin', 'hc-admin-css', 'admin-bar', 'dashicons');
+        $keep_styles = array('hc-fontawesome-admin', 'hc-google-fonts-admin', 'hc-admin-css', 'hc-admin-refresh', 'hc-admin-final', 'admin-bar', 'dashicons');
         $keep_scripts = array('jquery', 'jquery-core', 'jquery-migrate', 'admin-bar', 'hc-admin-js');
 
         if (isset($wp_styles->queue) && is_array($wp_styles->queue)) {
