@@ -711,6 +711,13 @@ function hck_ajax_send_reply() {
 
     hck_add_log($ticket_id, $user_id, $internal ? 'internal_note' : 'replied', $internal ? 'Internal note added' : 'Reply posted');
 
+    // A customer reply can make an unassigned ticket actionable again. Re-route
+    // only genuinely unowned tickets; never disturb an existing ticket owner.
+    $existing_owner = max((int)($ticket->agent_id ?? 0), (int)($ticket->assigned_to ?? 0));
+    if (!$is_admin && !$internal && !$existing_owner && function_exists('hck_dispatch_unassigned_tickets')) {
+        hck_dispatch_unassigned_tickets(20);
+    }
+
     // Public realtime delivery was durably queued in the message transaction.
 
     wp_send_json_success(array(
