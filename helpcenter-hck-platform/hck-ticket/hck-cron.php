@@ -89,5 +89,6 @@ function hck_run_maintenance() {
         if (strpos((string)$path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($path,5));
         elseif ($path !== '' && file_exists($path)) @unlink($path);
         $wpdb->delete($wpdb->prefix . 'hck_ticket_attachments', array('id' => (int) $att->id), array('%d'));
+        if (function_exists('hck_cf_live_enqueue_tombstone')) hck_cf_live_enqueue_tombstone('hck_attachment', (int)$att->id);
     }
 }
