@@ -480,6 +480,8 @@ $cf_names = get_option('hck_cf_resource_config', array());
 if (!is_array($cf_names)) $cf_names = array();
 $cf_status = get_option('hck_cf_provision_status', array());
 if (!is_array($cf_status)) $cf_status = array();
+$cf_last_read = get_option('hck_cf_live_last_read_route', array());
+if (!is_array($cf_last_read)) $cf_last_read = array();
 $cf_live_state = function_exists('hck_cf_live_migration_state') ? hck_cf_live_migration_state() : array();
 $cf_worker_url = function_exists('hck_cf_get_worker_url') ? hck_cf_get_worker_url() : '';
 $cf_token_saved = function_exists('hck_cf_cf_token') && (bool) hck_cf_cf_token();
@@ -522,13 +524,16 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             <div><small>Cloudflare API token</small><strong><?php echo $cf_token_saved ? 'Encrypted and saved' : 'Not saved'; ?></strong></div>
             <div><small>Worker API secret</small><strong><?php echo $cf_secret_saved ? 'Encrypted and saved' : 'Not configured'; ?></strong></div>
             <div><small>Last successful provisioning</small><strong><?php echo !empty($cf_status['completed_at']) ? esc_html($cf_status['completed_at']) : 'Not recorded'; ?></strong></div>
+            <div><small>D1 regional read replication</small><strong id="hckCfReplicaMode"><?php echo esc_html((string)($cf_status['read_replication'] ?? 'not verified')); ?></strong></div>
+            <div><small>Last D1 transcript read route</small><strong id="hckCfReadRoute"><?php echo !empty($cf_last_read['served_by_primary']) ? 'Primary' : (!empty($cf_last_read['served_by_region']) ? esc_html($cf_last_read['served_by_region']) : 'Not tested'); ?></strong></div>
         </div>
         <div class="hck-r2-actions" style="margin-top:14px">
             <button type="button" class="hck-admin-btn hck-admin-btn-primary" id="hckCfProvision" <?php disabled(!$cf_account || !$cf_token_saved); ?>><i class="fas fa-wand-magic-sparkles"></i> Verify, provision and deploy Worker</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfHealth"><i class="fas fa-heart-pulse"></i> Test Worker / D1 / R2 / Queue</button>
             <span id="hckCfProvisionResult" class="hck-muted" role="status" aria-live="polite"></span>
         </div>
-        <p class="hck-r2-help">Provisioning is idempotent: it reuses matching resources and does not delete existing data. It will stop rather than replace a Queue consumer owned by another Worker.</p>
+        <p class="hck-r2-help">Provisioning is idempotent: it reuses matching resources and does not delete existing data. It will stop rather than replace a Queue consumer owned by another Worker. D1 regional read replication is requested automatically; the Worker uses D1 Sessions and bookmarks for sequential consistency. The reported read route shows whether Cloudflare actually served the request from a replica or primary.</p>
+        <?php if (!empty($cf_status['read_replication_warning'])): ?><p class="hck-r2-warning"><?php echo esc_html($cf_status['read_replication_warning']); ?> The Worker remains safe on the primary; check that your Cloudflare token has D1 Edit permission and run provisioning again.</p><?php endif; ?>
     </div>
 </div>
 
@@ -581,6 +586,9 @@ $cf_names = array_merge($cf_defaults, $cf_names);
         if($('hckCfLivePending'))$('hckCfLivePending').textContent=Number(data.pending_outbox||0).toLocaleString();
         var reads=!!data.reads_enabled;
         if($('hckCfLiveReadMode'))$('hckCfLiveReadMode').textContent=reads?'Cloudflare D1 pilot active':'MySQL';
+        if($('hckCfReplicaMode'))$('hckCfReplicaMode').textContent=String(data.read_replication||'not verified');
+        var route=data.last_read_route||{};
+        if($('hckCfReadRoute'))$('hckCfReadRoute').textContent=route.served_by_primary?'Primary':(route.served_by_region||'Not tested');
         if($('hckCfLiveEnableReads'))$('hckCfLiveEnableReads').disabled=reads||String(state.status||'')!=='complete';
         if($('hckCfLiveDisableReads'))$('hckCfLiveDisableReads').disabled=!reads;
         if($('hckCfLiveParity')&&worker.total_records!==undefined)$('hckCfLiveParity').textContent='Cloudflare currently holds '+Number(worker.total_records||0).toLocaleString()+' live mirror records.';
