@@ -215,9 +215,15 @@ function hck_cf_live_bookmark_transient_key($type = '', $parent_id = '') {
 }
 
 function hck_cf_live_store_bookmark($type, $parent_id, $bookmark) {
-    $bookmark = sanitize_text_field((string)$bookmark);
-    if ($bookmark === '') return false;
-    set_transient(hck_cf_live_bookmark_transient_key(), $bookmark, 180 * DAY_IN_SECONDS);
+    $bookmark = trim((string)$bookmark);
+    if ($bookmark === '' || strlen($bookmark) > 512 || preg_match('/[\\x00-\\x1F\\x7F]/', $bookmark)) return false;
+    $key = hck_cf_live_bookmark_transient_key();
+    $current = (string)get_transient($key);
+    // Cloudflare D1 bookmarks are lexicographically sortable. Concurrent cron
+    // flushes may finish out of order; never replace a newer bookmark with an
+    // older one or a later replica read could move backwards.
+    if ($current !== '' && strcmp($bookmark, $current) < 0) return false;
+    set_transient($key, $bookmark, 180 * DAY_IN_SECONDS);
     return true;
 }
 
