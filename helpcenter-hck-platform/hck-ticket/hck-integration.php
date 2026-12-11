@@ -20,7 +20,8 @@ function hck_support_table_exists($table) {
     if ($table === '') return false;
     if (array_key_exists($table, $cache)) return $cache[$table];
 
-    $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table));
+    $like = method_exists($wpdb, 'esc_like') ? $wpdb->esc_like($table) : addcslashes($table, '_%\\\\');
+    $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
     $cache[$table] = ($found === $table);
     return $cache[$table];
 }
@@ -478,6 +479,13 @@ class HCK_HelpCenter_Integration {
         $has_capacity_lock = $default_agent_id && function_exists('hck_acquire_agent_capacity_lock');
         if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($default_agent_id, 3)) {
             return new WP_Error('agent_workload_busy','The selected agent workload is being updated. Please retry the conversion shortly.');
+        }
+        // Another identical conversion may have completed while this request
+        // waited for the agent lock. Return that ticket before testing capacity.
+        $existing_after_lock = self::linked($hc_id);
+        if ($existing_after_lock) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+            return self::response_for_link($existing_after_lock);
         }
         if ($default_agent_id && function_exists('hck_get_agent_combined_workload_count')) {
             $combined_load = hck_get_agent_combined_workload_count($default_agent_id, (int)$hc_id, 0);
