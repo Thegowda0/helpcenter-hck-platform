@@ -707,9 +707,18 @@ class HC_Live_Support {
                     $message_id, $now, $now, (int)$ticket_id
                 ));
                 if($updated===false){$wpdb->query('ROLLBACK');return 0;}
+                if (function_exists('hck_cf_live_enqueue_record')) {
+                    hck_cf_live_enqueue_record('hc_message', $message_id);
+                    hck_cf_live_enqueue_record('hc_conversation', $ticket_id);
+                }
                 if($publish_event&&class_exists('HC_Realtime')&&!HC_Realtime::enqueue_ticket_event((int)$ticket_id,'message.created',$message_id)){$wpdb->query('ROLLBACK');return 0;}
                 if($wpdb->query('COMMIT')===false){$wpdb->query('ROLLBACK');return 0;}
                 if($publish_event&&class_exists('HC_Realtime'))HC_Realtime::schedule_outbox_flush();
+            }
+            if (!$update_ticket && function_exists('hck_cf_live_enqueue_record')) {
+                // The caller owns the surrounding transaction; enqueue before it commits.
+                hck_cf_live_enqueue_record('hc_message', $message_id);
+                hck_cf_live_enqueue_record('hc_conversation', $ticket_id);
             }
             if ($publish_event && !$owns_transaction && class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event((int)$ticket_id, 'message.created', $message_id);
             if (in_array((string)$sender_type, array('visitor','agent'), true) && !wp_next_scheduled('hc_agent_generate_handover_summary', array((int)$ticket_id))) {
