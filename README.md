@@ -1,37 +1,39 @@
 # HelpCenter + HCK Support Platform
 
-This repository is the dedicated source-control home for the HelpCenter and HCK Ticket Center implementation used with the Elessi WordPress child theme.
+Dedicated source-control repository for the HelpCenter and HCK Ticket implementation used inside the existing Elessi WordPress child theme.
 
-## Source baseline
+## Current baseline
 
-The currently identified latest full child-theme archive in the project library is:
+The baseline is the latest archive supplied directly by the site owner:
 
-- `elessi-theme-child-ai-support-agents-v157-responsive-ticket-header.zip`
-- Archive size: 3,066,750 bytes
-- Baseline identified: 2026-11-17
-- Intended installation location: the existing Elessi child-theme directory.
+- Archive: `elessi-theme-child-3 (1)(2).zip`
+- SHA-256: `46c4830087bacfa6dcde4f15e292b1e9a6d6759845ccad224ab9455f861d8e0c`
+- Components: HelpCenter 3.10.50, HCK Ticket 3.0.8, Cloudflare Worker `hck-cloudflare-api`
+- Archive structure and limitations: [Source audit](docs/SOURCE-AUDIT.md)
 
-**Important:** This initial repository bootstrap does not yet contain the extracted application source tree. The source archive must be imported and reviewed before this repository can be used for code changes or WordPress deployments. Do not install or deploy from this repository yet.
+**Important:** The supplied ZIP contains the `helpcenter/`, `hck-ticket/`, and `cloudflare-worker/` component directories, but not the child-theme root `style.css` or `functions.php`. It is not a complete child-theme package. The WordPress updater must therefore be a companion plugin that updates only these managed component folders and leaves the theme root and unrelated WooCommerce/theme files untouched.
 
 ## Architecture constraints
 
-- Preserve the existing HelpCenter and HCK ticket workflows, schemas, transcript formats, permissions, and access checks.
-- Keep Ably as the realtime transport unless a separately reviewed change explicitly replaces it.
-- Keep WordPress/WooCommerce functionality intact.
-- Cloudflare Worker, D1, R2, and Queues changes must be versioned with the application code and deployed only after validation.
-- Never commit credentials, API tokens, Worker secrets, customer data, database dumps, or production logs.
+- Preserve HelpCenter and HCK as separate workflows with their existing tables, transcript formats, customer journeys, authorization checks and permissions.
+- Preserve shared agent identity, availability, assignment and combined workload behaviour.
+- Keep Ably as the realtime transport until a separately reviewed migration is completed.
+- Keep WordPress/MySQL as the current live system of record. The bundled Cloudflare Worker is an archive/storage layer, not proof of a completed live database migration.
+- Never commit access tokens, Worker secrets, customer data, database exports, or production logs.
 
-## Planned delivery pipeline
+## Release pipeline (planned)
 
-1. Import and audit the complete source baseline.
-2. Develop changes on a development branch.
-3. Run PHP lint, JavaScript syntax checks, package integrity checks, and targeted tests.
-4. Build a versioned release ZIP preserving the existing child-theme folder structure.
-5. Install approved releases through a WordPress updater with backup and rollback protection.
-6. Deploy Cloudflare Worker changes through GitHub Actions using encrypted GitHub secrets.
+1. Keep source changes on `development` until validated.
+2. Run PHP lint, JavaScript syntax checks, Worker checks, package integrity and targeted tests.
+3. Create a clean versioned release ZIP containing only the managed component folders.
+4. Publish the ZIP as a GitHub Release asset.
+5. Let a companion WordPress updater install approved versions with pre-update backup, integrity verification, rollback and an admin-visible changelog.
+6. Deploy Worker changes only from reviewed release versions, using encrypted GitHub Actions secrets.
 
 ## Current status
 
-- Repository created and write access verified.
-- Initial project documentation added.
-- Source import, updater implementation, CI validation, and Cloudflare deployment workflow are not yet complete.
+- Repository access verified; `main` and `development` branches exist.
+- Current uploaded source archive structurally audited and recorded in `docs/SOURCE-AUDIT.md`.
+- The raw application source files have **not yet been imported into Git history**.
+- CI, clean release packaging, GitHub Release automation, WordPress updater and Cloudflare deployment workflow are not yet implemented.
+- Do not connect this repository to production auto-deploy until source import and updater tests are complete.
