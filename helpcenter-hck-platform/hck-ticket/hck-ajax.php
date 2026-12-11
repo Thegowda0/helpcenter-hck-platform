@@ -930,7 +930,7 @@ function hck_ajax_admin_change_agent() {
     $ticket_requires_capacity = in_array((string) $current_ticket->status, array('open','in_progress'), true);
     $has_capacity_lock = $agent_id && $ticket_requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
     if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
-        wp_send_json_error(array('message' => 'The selected agent's HCK workload is being updated. Please retry shortly.'), 409);
+        wp_send_json_error(array('message' => 'The selected agent HCK workload is being updated. Please retry shortly.'), 409);
     }
     if ($agent_id && $ticket_requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
         $ticket_load = hck_get_agent_ticket_workload_count($agent_id,$ticket_id);
