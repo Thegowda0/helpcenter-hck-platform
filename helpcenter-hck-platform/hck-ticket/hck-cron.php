@@ -68,11 +68,15 @@ function hck_run_maintenance() {
             $wpdb->update($t, array(
                 'status' => 'closed', 'closed_at' => $now, 'updated_at' => $now,
             ), array('id' => $tid));
-            $wpdb->insert($wpdb->prefix . 'hck_ticket_messages', array(
+            $message_saved = $wpdb->insert($wpdb->prefix . 'hck_ticket_messages', array(
                 'ticket_id' => $tid, 'user_id' => 0,
                 'message'   => 'Ticket closed automatically after ' . $close_days . ' days of inactivity.',
                 'is_admin'  => 0, 'is_system' => 1, 'created_at' => $now,
             ));
+            if ($message_saved && function_exists('hck_cf_live_enqueue_record')) {
+                hck_cf_live_enqueue_record('hck_ticket', $tid);
+                hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
+            }
             hck_add_log($tid, 0, 'auto_closed', 'Closed after ' . $close_days . ' days of inactivity');
             if (function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($tid);
             if (class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status($tid,'closed');
