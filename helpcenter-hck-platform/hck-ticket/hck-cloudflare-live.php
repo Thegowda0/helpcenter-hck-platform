@@ -210,6 +210,51 @@ function hck_cf_live_worker_status() {
     return hck_cf_live_worker_request('GET', 'v1/live/status', null, 8);
 }
 
+/**
+ * Read a scoped set of mirrored records from D1. This helper is deliberately
+ * server-side: the Worker secret never reaches the browser and callers must
+ * perform their normal WordPress ticket/customer permission checks first.
+ */
+function hck_cf_live_get_records($type, $parent_id, $args = array()) {
+    if (get_option('hck_cf_live_reads_enabled', '0') !== '1') {
+        return new WP_Error('hck_cf_live_reads_off', 'Cloudflare reads are not enabled.');
+    }
+    if (!hck_cf_live_is_enabled()) {
+        return new WP_Error('hck_cf_live_not_configured', 'Cloudflare live synchronization is not active.');
+    }
+    $type = sanitize_key($type);
+    $parent_id = (string) $parent_id;
+    if (!isset(hck_cf_live_entities()[$type]) || $parent_id === '') {
+        return new WP_Error('hck_cf_live_invalid_query', 'Invalid Cloudflare record query.');
+    }
+
+    $params = array(
+        'type' => $type,
+        'parent_id' => $parent_id,
+        'limit' => max(1, min(200, absint($args['limit'] ?? 50) ?: 50)),
+    );
+    if (!empty($args['before_sort'])) $params['before_sort'] = absint($args['before_sort']);
+    if (!empty($args['after_sort'])) $params['after_sort'] = absint($args['after_sort']);
+    if (!empty($args['latest'])) $params['latest'] = '1';
+    if (!empty($args['exclude_internal'])) $params['exclude_internal'] = '1';
+
+    $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+    $result = hck_cf_live_worker_request('GET', 'v1/live/records?' . $query, null, 8);
+    if (is_wp_error($result)) {
+        error_log('[HCK Cloudflare live] Read fallback to MySQL for ' . $type . ': ' . $result->get_error_message());
+        return $result;
+    }
+    if (!isset($result['items']) || !is_array($result['items'])) {
+        return new WP_Error('hck_cf_live_bad_response', 'Cloudflare returned an invalid live-record response.');
+    }
+    $records = array();
+    foreach ($result['items'] as $item) {
+        if (!is_array($item) || empty($item['payload']) || !is_array($item['payload'])) continue;
+        $records[] = (object) $item['payload'];
+    }
+    return $records;
+}
+
 function hck_cf_live_source_counts() {
     global $wpdb;
     $counts = array();
@@ -230,7 +275,7 @@ function hck_cf_live_verify_parity() {
         $destination[(string)$row['record_type']] = (int)$row['records'];
     }
     $outbox = hck_cf_live_outbox_table();
-    $pending = hck_cf_live_table_exists($outbox) ? (int)$wpdb->get_var("SELECT COUNT(*) FROM {$outbox} WHERE status='pending'") : 0;
+    $pending = hck_cf_live_table_exists($outbox) ? (int)$wpdb->get_var("SELECT COUNT(*) FROM {$outbox} WHERE status IN ('pending','failed')") : 0;
     $comparison = array();
     $matches = true;
     foreach ($source as $type=>$count) {
