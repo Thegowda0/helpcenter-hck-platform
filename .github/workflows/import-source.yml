@@ -1,12 +1,12 @@
-name: Import current HelpCenter + HCK source
+name: Import working WordPress plugin source
 
 on:
   workflow_dispatch:
     inputs:
       archive_path:
-        description: "Upload the current source ZIP to this exact path on the development branch"
+        description: "Plugin ZIP uploaded to the development branch"
         required: true
-        default: "incoming/elessi-theme-child-3 (1)(2).zip"
+        default: "incoming/helpcenter-hck-platform-0.1.1.zip"
         type: string
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Safely import archive into managed folders
+      - name: Safely import the plugin ZIP
         env:
           ARCHIVE_PATH: ${{ inputs.archive_path }}
         run: |
@@ -45,117 +45,116 @@ jobs:
           from pathlib import Path, PurePosixPath
 
           archive = Path(os.environ["ARCHIVE_PATH"])
-          if archive.as_posix() != "incoming/elessi-theme-child-3 (1)(2).zip":
-              raise SystemExit("For safety, archive_path must be incoming/elessi-theme-child-3 (1)(2).zip")
+          if archive.as_posix() != "incoming/helpcenter-hck-platform-0.1.1.zip":
+              raise SystemExit("For the initial import, use incoming/helpcenter-hck-platform-0.1.1.zip")
           if not archive.is_file():
-              raise SystemExit("Missing incoming/elessi-theme-child-3 (1)(2).zip on the development branch.")
+              raise SystemExit("Plugin archive was not found on development branch.")
 
-          expected = {
-              "helpcenter/helpcenter.php",
-              "hck-ticket/hck-loader.php",
-              "cloudflare-worker/wrangler.toml",
-          }
-          managed = ("helpcenter", "hck-ticket", "cloudflare-worker")
           digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-
           with zipfile.ZipFile(archive) as z:
-              names = [i.filename for i in z.infolist() if not i.is_dir()]
-              clean_names = {PurePosixPath(n).as_posix().lstrip("./") for n in names}
-              missing = expected - clean_names
+              infos = [i for i in z.infolist() if not i.is_dir()]
+              if len(infos) > 5000:
+                  raise SystemExit("Archive contains an unexpected number of files.")
+              total = sum(i.file_size for i in infos)
+              if total > 80 * 1024 * 1024:
+                  raise SystemExit("Expanded archive exceeds the 80 MiB safety limit.")
+
+              required = {
+                  "helpcenter-hck-platform/helpcenter-hck-platform.php",
+                  "helpcenter-hck-platform/helpcenter/helpcenter.php",
+                  "helpcenter-hck-platform/hck-ticket/hck-loader.php",
+                  "helpcenter-hck-platform/cloudflare-worker/wrangler.toml",
+              }
+              names = {PurePosixPath(i.filename).as_posix() for i in infos}
+              missing = required - names
               if missing:
-                  raise SystemExit("Archive is missing required files: " + ", ".join(sorted(missing)))
+                  raise SystemExit("Plugin ZIP is missing required files: " + ", ".join(sorted(missing)))
 
               with tempfile.TemporaryDirectory() as td:
                   temp = Path(td)
-                  extracted = set()
-                  for info in z.infolist():
-                      if info.is_dir():
-                          continue
-                      raw = info.filename
-                      rel = PurePosixPath(raw)
+                  root = temp / "helpcenter-hck-platform"
+                  for info in infos:
+                      rel = PurePosixPath(info.filename)
                       if rel.is_absolute() or ".." in rel.parts or not rel.parts:
-                          raise SystemExit("Unsafe ZIP path: " + raw)
-                      if rel.parts[0] not in managed:
+                          raise SystemExit("Unsafe ZIP path: " + info.filename)
+                      if rel.parts[0] != "helpcenter-hck-platform":
+                          raise SystemExit("Unexpected top-level ZIP entry: " + info.filename)
+                      if any(part in (".git", ".svn") for part in rel.parts):
                           continue
-                      low = raw.lower()
+                      low = info.filename.lower()
                       if ".bak" in low or low.endswith((".old", ".orig", ".zip", ".log", ".sql~")):
                           continue
                       mode = (info.external_attr >> 16) & 0o170000
                       if mode == 0o120000:
-                          raise SystemExit("Symbolic links are not accepted in source archive: " + raw)
+                          raise SystemExit("Symbolic links are not accepted: " + info.filename)
                       target = temp.joinpath(*rel.parts)
                       target.parent.mkdir(parents=True, exist_ok=True)
-                      with z.open(info) as src, target.open("wb") as dst:
-                          shutil.copyfileobj(src, dst)
-                      extracted.add(rel.parts[0])
+                      with z.open(info) as source, target.open("wb") as dest:
+                          shutil.copyfileobj(source, dest)
 
-                  if extracted != set(managed):
-                      raise SystemExit("Import did not produce all three managed directories.")
+                  plugin_file = root / "helpcenter-hck-platform.php"
+                  header = plugin_file.read_text(errors="replace")
+                  match = re.search(r"^\s*\*\s*Version:\s*([^\s]+)", header, re.M)
+                  if not match:
+                      raise SystemExit("Could not read the plugin version header.")
+                  version = match.group(1)
+                  if version != "0.1.1":
+                      raise SystemExit("Expected updater bootstrap version 0.1.1, found " + version)
 
-                  for root in managed:
-                      dest = Path(root)
-                      if dest.exists():
-                          shutil.rmtree(dest)
-                      shutil.copytree(temp / root, dest)
+                  destination = Path("helpcenter-hck-platform")
+                  if destination.exists():
+                      shutil.rmtree(destination)
+                  shutil.copytree(root, destination)
 
-          # Remove the temporary upload from the branch once imported.
           archive.unlink()
-
-          hc = Path("helpcenter/helpcenter.php").read_text(errors="replace")
-          hck = Path("hck-ticket/hck-loader.php").read_text(errors="replace")
-          hc_version = re.search(r"define\(\s*['\"]HC_VERSION['\"]\s*,\s*['\"]([^'\"]+)", hc)
-          hck_version = re.search(r"define\(\s*['\"]HCK_VERSION['\"]\s*,\s*['\"]([^'\"]+)", hck)
-          if not hc_version or not hck_version:
-              raise SystemExit("Could not detect both application versions after import.")
-
           Path("docs").mkdir(exist_ok=True)
-          Path("docs/SOURCE-IMPORT-RESULT.md").write_text(
-              "# Source import result\n\n"
-              f"- Uploaded archive SHA-256: `{digest}`\n"
-              f"- HelpCenter version: `{hc_version.group(1)}`\n"
-              f"- HCK Ticket version: `{hck_version.group(1)}`\n"
-              "- Managed folders imported: `helpcenter/`, `hck-ticket/`, `cloudflare-worker/`\n"
-              "- Historical .bak files and embedded ZIP archives were excluded from the working source tree.\n"
-              "- The original child-theme root was not part of this archive and was not changed.\n"
-              "\nThis is an archive import and static validation record, not a production deployment.\n"
+          Path("docs/PLUGIN-IMPORT-RESULT.md").write_text(
+              "# Plugin source import result\n\n"
+              f"- Archive SHA-256: `{digest}`\n"
+              f"- Plugin version: `0.1.1`\n"
+              "- Imported directory: `helpcenter-hck-platform/`\n"
+              "- Existing HelpCenter and HCK component folders are retained inside the plugin.\n"
+              "- No production site or Cloudflare environment was changed.\n"
           )
-          print(f"Imported archive {digest}; HelpCenter {hc_version.group(1)}; HCK {hck_version.group(1)}.")
+          print("Imported HelpCenter + HCK plugin version 0.1.1; SHA-256 " + digest)
           PY
 
       - name: PHP syntax validation
         run: |
-          find helpcenter hck-ticket -type f -name '*.php' -print0 |
+          find helpcenter-hck-platform -type f -name '*.php' -print0 |
             xargs -0 -n1 php -l
 
-      - name: JavaScript and Worker syntax validation
+      - name: JavaScript syntax validation
         run: |
-          find helpcenter hck-ticket cloudflare-worker -type f -name '*.js' -print0 |
+          find helpcenter-hck-platform -type f -name '*.js' -print0 |
             while IFS= read -r -d '' file; do node --check "$file"; done
 
-      - name: Verify Cloudflare Worker TOML and SQL files
+      - name: Verify Worker config and migration files
         run: |
           python - <<'PY'
           import pathlib, tomllib
-          tomllib.loads(pathlib.Path("cloudflare-worker/wrangler.toml").read_text())
-          for path in pathlib.Path("cloudflare-worker/migrations").glob("*.sql"):
+          root = pathlib.Path("helpcenter-hck-platform/cloudflare-worker")
+          tomllib.loads((root / "wrangler.toml").read_text())
+          for path in (root / "migrations").glob("*.sql"):
               if not path.read_text().strip():
                   raise SystemExit(f"Empty migration: {path}")
-          print("Worker configuration and migration files are present.")
+          print("Worker config and SQL migration files checked.")
           PY
 
-      - name: Verify packaged source integrity
+      - name: Verify clean plugin package
         run: |
-          zip -qr /tmp/helpcenter-hck-source-validation.zip helpcenter hck-ticket cloudflare-worker
-          unzip -t /tmp/helpcenter-hck-source-validation.zip
+          mkdir -p dist
+          zip -qr -X dist/helpcenter-hck-platform-validation.zip helpcenter-hck-platform
+          unzip -t dist/helpcenter-hck-platform-validation.zip
 
-      - name: Commit imported source to development
+      - name: Commit imported plugin source to development
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- helpcenter hck-ticket cloudflare-worker docs/SOURCE-IMPORT-RESULT.md incoming
+          git add -A -- helpcenter-hck-platform docs/PLUGIN-IMPORT-RESULT.md incoming
           if git diff --cached --quiet; then
-            echo "No source changes detected."
+            echo "No changes to import."
           else
-            git commit -m "chore: import current HelpCenter and HCK source baseline"
+            git commit -m "chore: import working HelpCenter HCK plugin source"
             git push origin HEAD:development
           fi
