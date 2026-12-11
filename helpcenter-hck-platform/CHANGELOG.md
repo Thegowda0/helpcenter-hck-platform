@@ -1,3 +1,8 @@
+## 0.1.8 — Keep live mirror count and parity results visible
+
+- Separated the live Cloudflare D1 record total from the parity-verification output so status refreshes cannot overwrite verification details or make the record count flash and disappear.
+- Added regression assertions for the separate display targets and their update paths.
+
 ## 0.1.7 — Automatic admin nonce recovery
 
 - Added a read-only, administrator-only AJAX endpoint that issues a fresh WordPress security nonce without requiring the expired nonce.
