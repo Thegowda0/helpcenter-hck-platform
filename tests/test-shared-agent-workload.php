@@ -81,6 +81,9 @@ class HCK_Test_WPDB {
             if (strpos($normalized, 'wp_hck_tickets') !== false) return 'wp_hck_tickets';
             return null;
         }
+        if (strpos($query, 'SELECT setting_value FROM wp_hc_settings') === 0) {
+            return HC_Core::$settings['hc_ai_support_agent_capacity_json'] ?? null;
+        }
         if (strpos($query, 'SELECT GET_LOCK(') === 0 || strpos($query, 'SELECT RELEASE_LOCK(') === 0) {
             return '1';
         }
