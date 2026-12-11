@@ -1,0 +1,161 @@
+name: Import current HelpCenter + HCK source
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_path:
+        description: "Upload the current source ZIP to this exact path on the development branch"
+        required: true
+        default: "incoming/current-source.zip"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  import-and-validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          tools: none
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Safely import archive into managed folders
+        env:
+          ARCHIVE_PATH: ${{ inputs.archive_path }}
+        run: |
+          python - <<'PY'
+          import hashlib, os, re, shutil, tempfile, zipfile
+          from pathlib import Path, PurePosixPath
+
+          archive = Path(os.environ["ARCHIVE_PATH"])
+          if archive.as_posix() != "incoming/current-source.zip":
+              raise SystemExit("For safety, archive_path must be incoming/current-source.zip")
+          if not archive.is_file():
+              raise SystemExit("Missing incoming/current-source.zip on the development branch.")
+
+          expected = {
+              "helpcenter/helpcenter.php",
+              "hck-ticket/hck-loader.php",
+              "cloudflare-worker/wrangler.toml",
+          }
+          managed = ("helpcenter", "hck-ticket", "cloudflare-worker")
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+          with zipfile.ZipFile(archive) as z:
+              names = [i.filename for i in z.infolist() if not i.is_dir()]
+              clean_names = {PurePosixPath(n).as_posix().lstrip("./") for n in names}
+              missing = expected - clean_names
+              if missing:
+                  raise SystemExit("Archive is missing required files: " + ", ".join(sorted(missing)))
+
+              with tempfile.TemporaryDirectory() as td:
+                  temp = Path(td)
+                  extracted = set()
+                  for info in z.infolist():
+                      if info.is_dir():
+                          continue
+                      raw = info.filename
+                      rel = PurePosixPath(raw)
+                      if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+                          raise SystemExit("Unsafe ZIP path: " + raw)
+                      if rel.parts[0] not in managed:
+                          continue
+                      low = raw.lower()
+                      if ".bak" in low or low.endswith((".old", ".orig", ".zip", ".log", ".sql~")):
+                          continue
+                      mode = (info.external_attr >> 16) & 0o170000
+                      if mode == 0o120000:
+                          raise SystemExit("Symbolic links are not accepted in source archive: " + raw)
+                      target = temp.joinpath(*rel.parts)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with z.open(info) as src, target.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
+                      extracted.add(rel.parts[0])
+
+                  if extracted != set(managed):
+                      raise SystemExit("Import did not produce all three managed directories.")
+
+                  for root in managed:
+                      dest = Path(root)
+                      if dest.exists():
+                          shutil.rmtree(dest)
+                      shutil.copytree(temp / root, dest)
+
+          # Remove the temporary upload from the branch once imported.
+          archive.unlink()
+
+          hc = Path("helpcenter/helpcenter.php").read_text(errors="replace")
+          hck = Path("hck-ticket/hck-loader.php").read_text(errors="replace")
+          hc_version = re.search(r"define\(\s*['\"]HC_VERSION['\"]\s*,\s*['\"]([^'\"]+)", hc)
+          hck_version = re.search(r"define\(\s*['\"]HCK_VERSION['\"]\s*,\s*['\"]([^'\"]+)", hck)
+          if not hc_version or not hck_version:
+              raise SystemExit("Could not detect both application versions after import.")
+
+          Path("docs").mkdir(exist_ok=True)
+          Path("docs/SOURCE-IMPORT-RESULT.md").write_text(
+              "# Source import result\n\n"
+              f"- Uploaded archive SHA-256: `{digest}`\n"
+              f"- HelpCenter version: `{hc_version.group(1)}`\n"
+              f"- HCK Ticket version: `{hck_version.group(1)}`\n"
+              "- Managed folders imported: `helpcenter/`, `hck-ticket/`, `cloudflare-worker/`\n"
+              "- Historical .bak files and embedded ZIP archives were excluded from the working source tree.\n"
+              "- The original child-theme root was not part of this archive and was not changed.\n"
+              "\nThis is an archive import and static validation record, not a production deployment.\n"
+          )
+          print(f"Imported archive {digest}; HelpCenter {hc_version.group(1)}; HCK {hck_version.group(1)}.")
+          PY
+
+      - name: PHP syntax validation
+        run: |
+          find helpcenter hck-ticket -type f -name '*.php' -print0 |
+            xargs -0 -n1 php -l
+
+      - name: JavaScript and Worker syntax validation
+        run: |
+          find helpcenter hck-ticket cloudflare-worker -type f -name '*.js' -print0 |
+            while IFS= read -r -d '' file; do node --check "$file"; done
+
+      - name: Verify Cloudflare Worker TOML and SQL files
+        run: |
+          python - <<'PY'
+          import pathlib, tomllib
+          tomllib.loads(pathlib.Path("cloudflare-worker/wrangler.toml").read_text())
+          for path in pathlib.Path("cloudflare-worker/migrations").glob("*.sql"):
+              if not path.read_text().strip():
+                  raise SystemExit(f"Empty migration: {path}")
+          print("Worker configuration and migration files are present.")
+          PY
+
+      - name: Verify packaged source integrity
+        run: |
+          zip -qr /tmp/helpcenter-hck-source-validation.zip helpcenter hck-ticket cloudflare-worker
+          unzip -t /tmp/helpcenter-hck-source-validation.zip
+
+      - name: Commit imported source to development
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add helpcenter hck-ticket cloudflare-worker docs/SOURCE-IMPORT-RESULT.md incoming/current-source.zip
+          if git diff --cached --quiet; then
+            echo "No source changes detected."
+          else
+            git commit -m "chore: import current HelpCenter and HCK source baseline"
+            git push origin HEAD:development
+          fi
