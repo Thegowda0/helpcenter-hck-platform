@@ -1,48 +1,51 @@
 # HelpCenter + HCK Support Platform
 
-Dedicated source-control repository for the HelpCenter and HCK Ticket implementation used inside the existing Elessi WordPress child theme.
+This repository contains the standalone WordPress plugin that hosts the HelpCenter and HCK Ticket system previously loaded from the Elessi child theme.
 
-## Current baseline
+## Product architecture
 
-The current source archive was supplied directly by the site owner:
+- Installable plugin folder: `helpcenter-hck-platform/`
+- Plugin entry point: `helpcenter-hck-platform/helpcenter-hck-platform.php`
+- The HelpCenter and HCK codebases remain separate. Their ticket tables, transcript formats, customer journeys, permissions, access checks, and workspace wrappers are preserved.
+- Existing admin and customer workspaces render through their own wrappers and remain visually isolated from the Elessi theme.
+- Ably remains the realtime transport.
+- WordPress/MySQL remains the live system of record. The bundled Cloudflare Worker is not evidence of a completed live support-data migration.
+- The child theme retains unrelated functionality such as WooCommerce review customizations, product feedback, OTP and RMA code.
 
-- Archive: `elessi-theme-child-3 (1)(2).zip`
-- SHA-256: `46c4830087bacfa6dcde4f15e292b1e9a6d6759845ccad224ab9455f861d8e0c`
-- HelpCenter version: `3.10.50`
-- HCK Ticket version: `3.0.8`
-- Cloudflare Worker: `hck-cloudflare-api`
-- Detailed archive audit: [docs/SOURCE-AUDIT.md](docs/SOURCE-AUDIT.md)
+## Current versions
 
-The archive contains `helpcenter/`, `hck-ticket/`, and `cloudflare-worker/`. It does **not** contain the child-theme root `style.css` or `functions.php`. It is therefore a component overlay, not a complete child-theme ZIP.
+- Installed working baseline confirmed by the site owner: `0.1.0-alpha1`
+- Updater bootstrap package prepared: `0.1.1`
+- The updater-enabled source package is not yet committed to this repository. See [one-time source import](incoming/README.md).
 
-## One-time source import
+## GitHub updater
 
-1. On the `development` branch, upload the supplied ZIP to `incoming/elessi-theme-child-3 (1)(2).zip`.
-2. Open **Actions** and run **Import current HelpCenter + HCK source** from the `main` branch.
-3. The workflow imports only the three managed component folders, excludes historical backup files and the nested ZIP, runs static syntax/configuration checks, then commits the source to `development`.
+Version 0.1.1 adds an updater inside the plugin:
 
-The import workflow is in [`.github/workflows/import-source.yml`](.github/workflows/import-source.yml). It does not deploy to production.
+- Checks the latest published stable GitHub Release.
+- Publishes updates through the native WordPress Plugins / Dashboard → Updates system.
+- Requires both the versioned plugin ZIP and matching `.sha256` sidecar asset.
+- Downloads the package and verifies SHA-256 before WordPress unpacks it.
+- Uses the public GitHub repository; no GitHub token is stored in WordPress.
+- Automatic installation is enabled by default and can be disabled at **Tools → HelpCenter Platform Updates**.
 
-## Safe update boundary
+The updater bootstrap itself must be installed once manually over 0.1.0-alpha1. After that, future published stable releases can be installed automatically by WordPress.
 
-A future companion WordPress updater must update only:
+## Development and releases
 
-- `helpcenter/`
-- `hck-ticket/`
-- `cloudflare-worker/` (deployment source/config only)
+1. Upload the updater-enabled 0.1.1 ZIP to `incoming/` on the `development` branch.
+2. Run **Import working WordPress plugin source** from GitHub Actions on `main`. This imports and validates the plugin source into `helpcenter-hck-platform/` on `development`.
+3. Review the source and its validation workflow result.
+4. Run **Build and publish WordPress plugin release** from `main`, providing the exact version in the plugin header and release notes.
+5. GitHub Actions builds `helpcenter-hck-platform-VERSION.zip`, calculates its SHA-256 checksum, and publishes both as a GitHub Release asset.
 
-It must preserve the child-theme root, WooCommerce code, and unrelated theme files. It must create and verify a pre-update backup, provide rollback, and show the release changelog before any production files are changed.
+Only the release workflow publishes a version that WordPress can install. A normal commit does not deploy to the website.
 
-## Architecture constraints
+## Current status
 
-- Preserve separate HelpCenter and HCK workflows, tables, transcript formats, customer paths and permissions.
-- Preserve shared agent identity, availability, assignment and combined workload behaviour.
-- Keep Ably as the realtime transport until a separately reviewed migration is complete.
-- Keep WordPress/MySQL as the current live system of record. The bundled Worker documentation describes archive storage, not a completed live database migration.
-- Never commit credentials, Worker secrets, customer data, production logs or database exports.
-
-## Status
-
-- Repository and `main` / `development` branches created and write access verified.
-- Current archive structurally audited; audit and import workflow committed.
-- The application source tree has **not yet been imported**. Production auto-updates, release packaging, WordPress updater and Cloudflare deployment are not enabled.
+- Public repository and `main` / `development` branches are ready.
+- Import and release workflows are configured on `main`.
+- The working 0.1.1 updater bootstrap ZIP has been built and statically validated locally.
+- One-time plugin source upload/import is pending.
+- The first 0.1.1 GitHub Release is not yet published.
+- The installed 0.1.0-alpha1 plugin does not yet contain the updater; install 0.1.1 once after the first release is published.
