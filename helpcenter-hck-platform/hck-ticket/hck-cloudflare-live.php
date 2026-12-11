@@ -107,6 +107,7 @@ function hck_cf_live_is_enabled() {
 }
 
 function hck_cf_live_record_from_row($type, $row, $revision = 0) {
+    global $wpdb;
     $entities = hck_cf_live_entities();
     if (!isset($entities[$type]) || !is_object($row) || !isset($row->id)) return null;
     $map = $entities[$type];
@@ -217,18 +218,39 @@ function hck_cf_live_bookmark_transient_key($type = '', $parent_id = '') {
 function hck_cf_live_store_bookmark($type, $parent_id, $bookmark) {
     $bookmark = trim((string)$bookmark);
     if ($bookmark === '' || strlen($bookmark) > 512 || preg_match('/[\\x00-\\x1F\\x7F]/', $bookmark)) return false;
-    $key = hck_cf_live_bookmark_transient_key();
-    $current = (string)get_transient($key);
-    // Cloudflare D1 bookmarks are lexicographically sortable. Concurrent cron
-    // flushes may finish out of order; never replace a newer bookmark with an
-    // older one or a later replica read could move backwards.
-    if ($current !== '' && strcmp($bookmark, $current) < 0) return false;
-    set_transient($key, $bookmark, 180 * DAY_IN_SECONDS);
+    // D1 bookmarks are opaque tokens, not sortable version numbers. The write
+    // caller holds the shared D1 writer lock until this value is persisted, so
+    // save it in the exact order in which our D1 write sessions complete.
+    set_transient(hck_cf_live_bookmark_transient_key(), $bookmark, 180 * DAY_IN_SECONDS);
     return true;
 }
 
 function hck_cf_live_get_bookmark($type = '', $parent_id = '') {
     return (string)get_transient(hck_cf_live_bookmark_transient_key());
+}
+
+/**
+ * Serialize D1 write sessions across cron, admin-triggered backfill and manual
+ * flushes. D1 bookmarks are opaque, so we cannot compare them to reject a late
+ * response; holding this lock through bookmark persistence prevents downgrade.
+ */
+function hck_cf_live_with_d1_write_lock($callback) {
+    global $wpdb;
+    if (!is_callable($callback)) return new WP_Error('hck_cf_live_lock_callback', 'Invalid D1 writer callback.');
+    $scope = (defined('DB_NAME') ? DB_NAME : '') . '|' . (string)$wpdb->prefix;
+    $lock_name = 'hckcf_d1_' . substr(hash('sha256', $scope), 0, 40);
+    $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 20)', $lock_name));
+    if ((string)$locked !== '1') {
+        return new WP_Error('hck_cf_live_writer_busy', 'Another Cloudflare mirror batch is still running. This batch will be retried.');
+    }
+    try {
+        return call_user_func($callback);
+    } catch (Throwable $error) {
+        error_log('[HCK Cloudflare live] D1 writer exception: ' . $error->getMessage());
+        return new WP_Error('hck_cf_live_writer_exception', 'Cloudflare mirror batch failed unexpectedly and will be retried.');
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+    }
 }
 
 function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12, $extra_headers = array()) {
@@ -290,13 +312,16 @@ function hck_cf_live_send_records($records, $source = 'wordpress') {
 
     $summary = array('accepted'=>0,'rows_written'=>0,'batches'=>0);
     foreach ($chunks as $chunk) {
-        $result = hck_cf_live_worker_request('POST', 'v1/live/upsert', array('source'=>$source,'records'=>$chunk), 15);
+        $result = hck_cf_live_with_d1_write_lock(function () use ($chunk, $source) {
+            $response = hck_cf_live_worker_request('POST', 'v1/live/upsert', array('source'=>$source,'records'=>$chunk), 15);
+            if (!is_wp_error($response) && !empty($response['_d1_bookmark'])) {
+                hck_cf_live_store_bookmark('', '', $response['_d1_bookmark']);
+            }
+            return $response;
+        });
         if (is_wp_error($result)) return $result;
         $summary['accepted'] += (int)($result['accepted'] ?? count($chunk));
         $summary['rows_written'] += (int)($result['rows_written'] ?? 0);
-        if (!empty($result['_d1_bookmark'])) {
-            hck_cf_live_store_bookmark('', '', $result['_d1_bookmark']);
-        }
         $summary['batches']++;
     }
     return $summary;
@@ -304,11 +329,13 @@ function hck_cf_live_send_records($records, $source = 'wordpress') {
 
 function hck_cf_live_send_deletes($records, $source = 'wordpress') {
     if (!$records) return array('accepted'=>0,'rows_deleted'=>0);
-    $result = hck_cf_live_worker_request('POST', 'v1/live/delete', array('source'=>$source,'records'=>array_values($records)), 15);
-    if (!is_wp_error($result) && !empty($result['_d1_bookmark'])) {
-        hck_cf_live_store_bookmark('', '', $result['_d1_bookmark']);
-    }
-    return $result;
+    return hck_cf_live_with_d1_write_lock(function () use ($records, $source) {
+        $result = hck_cf_live_worker_request('POST', 'v1/live/delete', array('source'=>$source,'records'=>array_values($records)), 15);
+        if (!is_wp_error($result) && !empty($result['_d1_bookmark'])) {
+            hck_cf_live_store_bookmark('', '', $result['_d1_bookmark']);
+        }
+        return $result;
+    });
 }
 
 /** Flush an oldest-first batch of durable MySQL outbox events to D1. */
@@ -460,9 +487,8 @@ function hck_cf_live_get_records($type, $parent_id, $args = array()) {
         if (!is_array($item) || empty($item['payload']) || !is_array($item['payload'])) continue;
         $records[] = (object) $item['payload'];
     }
-    if (!empty($result['_d1_bookmark'])) {
-        hck_cf_live_store_bookmark($type, $parent_id, $result['_d1_bookmark']);
-    }
+    // Keep the last confirmed write bookmark. Read sessions are not allowed
+    // to overwrite it because an older in-flight read could finish after a write.
     update_option('hck_cf_live_last_read_route', array(
         'record_type'=>$type,
         'served_by_region'=>(string)($result['served_by_region'] ?? ''),
