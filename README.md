@@ -17,7 +17,7 @@ The archive contains `helpcenter/`, `hck-ticket/`, and `cloudflare-worker/`. It 
 
 ## One-time source import
 
-1. On the `development` branch, upload the supplied ZIP to `incoming/current-source.zip`.
+1. On the `development` branch, upload the supplied ZIP to `incoming/elessi-theme-child-3 (1)(2).zip`.
 2. Open **Actions** and run **Import current HelpCenter + HCK source** from the `main` branch.
 3. The workflow imports only the three managed component folders, excludes historical backup files and the nested ZIP, runs static syntax/configuration checks, then commits the source to `development`.
 
