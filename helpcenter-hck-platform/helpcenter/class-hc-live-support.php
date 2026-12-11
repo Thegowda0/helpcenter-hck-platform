@@ -255,6 +255,86 @@ class HC_Live_Support {
 
     public static function dispatch_queue() { self::auto_assign_waiting_tickets(); }
 
+    /**
+     * Let an available agent claim an unassigned live conversation from the
+     * agent workspace. This uses the same eligibility, presence, cooldown and
+     * cross-product workload rules as automatic assignment.
+     */
+    public static function claim_queued_ticket($ticket_id, $agent_id) {
+        global $wpdb;
+        $ticket_id = absint($ticket_id);
+        $agent_id = absint($agent_id);
+        if (!$ticket_id || !$agent_id || !in_array($agent_id, self::eligible_agent_ids(), true)) {
+            return new WP_Error('hc_queue_claim_forbidden', 'You are not enabled to claim this support conversation.');
+        }
+
+        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
+        if (!$ticket || !in_array((string) $ticket->status, array('queued', 'pending_email'), true) || (int) $ticket->assigned_agent_id !== 0) {
+            return new WP_Error('hc_queue_claim_unavailable', 'This conversation has already been assigned or is no longer waiting in the queue.');
+        }
+        if (!self::agent_is_online($agent_id)) {
+            return new WP_Error('hc_queue_claim_offline', 'Set your availability to Available before claiming an incoming conversation.');
+        }
+        if (self::agent_in_cooldown($agent_id)) {
+            return new WP_Error('hc_queue_claim_cooldown', 'You are temporarily in a workload cooldown. Please retry shortly.');
+        }
+
+        $has_capacity_lock = function_exists('hck_acquire_agent_capacity_lock');
+        if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
+            return new WP_Error('hc_queue_claim_busy', 'Your shared HelpCenter + HCK workload is being updated. Please retry shortly.');
+        }
+
+        $current_load = self::agent_active_count($agent_id);
+        $current_capacity = self::agent_capacity($agent_id);
+        if ($current_load >= $current_capacity || !self::agent_is_online($agent_id) || self::agent_in_cooldown($agent_id)) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_capacity', 'You have reached your shared HelpCenter + HCK active workload limit (' . $current_capacity . '). Finish or transfer a conversation before claiming another.');
+        }
+
+        $user = get_userdata($agent_id);
+        if (!$user) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_agent_missing', 'Your agent account could not be verified. Please sign in again.');
+        }
+
+        $now = current_time('mysql');
+        $changed = $wpdb->query($wpdb->prepare(
+            "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','pending_email')",
+            $agent_id, ($user->display_name ?: $user->user_login), $now, $now, $ticket_id
+        ));
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        if ($changed !== 1) {
+            return new WP_Error('hc_queue_claim_race', 'Another agent or the automatic dispatcher claimed this conversation first. Refresh the queue.');
+        }
+
+        wp_clear_scheduled_hook('hc_ai_escalation_timeout', array($ticket_id));
+        $agent_name = $user->display_name ?: $user->user_login;
+        $message_id = self::insert_message(
+            $ticket_id,
+            (int) $ticket->conversation_id,
+            'system',
+            0,
+            'System',
+            $agent_name . ' has claimed this support conversation and will join shortly.'
+        );
+        if (class_exists('HC_Realtime')) {
+            HC_Realtime::publish_ticket_event($ticket_id, 'ticket.assigned', (int) $message_id);
+        }
+        if (class_exists('HC_Web_Push')) {
+            HC_Web_Push::send(
+                'agent',
+                $agent_id,
+                'Support conversation claimed',
+                'You have claimed a new customer conversation.',
+                home_url('/support-agent/?tab=assigned&ticket=' . $ticket_id),
+                'hc-agent-claim-' . $ticket_id . '-' . $agent_id . '-' . sanitize_key(str_replace(array(' ', ':', '-'), '', $now)),
+                $ticket_id,
+                $now
+            );
+        }
+        return true;
+    }
+
     private static function auto_assign_waiting_tickets() {
         global $wpdb;
         if (!self::online_agent_ids()) return;
