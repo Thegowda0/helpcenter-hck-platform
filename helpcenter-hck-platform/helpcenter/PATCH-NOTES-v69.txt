@@ -1,0 +1,31 @@
+HelpCenter v69 — AI assistant recovery, agent desk messaging and attachment lifecycle
+
+1. Frontend AI assistant
+- Floating assistant is rendered when either the dedicated chatbot switch or the main AI assistant switch is enabled. This handles older installations where the chatbot-specific setting was not migrated.
+- Added visibility, stacking, panel flex and mobile viewport safeguards to the assistant widget.
+- Preserved existing mobile full-screen panel, scrolling conversation and fixed composer behaviour.
+
+2. Agent desk message synchronization
+- Reworked agent portal incremental polling to maintain a set of already-rendered message IDs and a stable key for AI context rows.
+- Only genuinely new visitor messages trigger the agent notification sound.
+- Poll requests are serialized and use the maximum persisted ticket message ID.
+- Reply submission uses AJAX with explicit button type, disabled/loading state and no browser form navigation/reload.
+
+3. Agent desk attachments
+- Selecting a file now asks for confirmation before upload.
+- Upload uses XMLHttpRequest progress events and displays percentage progress.
+- Image and video attachments open in an in-dashboard preview modal; other files show an open/download action.
+- Replaced attachment emojis with Font Awesome icons.
+
+4. Attachment retention
+- Added an administrator retention control under Support Agents.
+- Daily WP-Cron cleanup removes private attachment binaries after the configured number of days (default 30; selectable 7–365 days).
+- Ticket message and attachment metadata are retained. Expired attachment previews show an explanatory message; direct retrieval returns HTTP 410 after authorization checks.
+- Database schema version increased to 11; existing tickets/messages are preserved.
+
+Validation performed:
+- PHP syntax check: all 41 PHP files passed.
+- Node syntax check: agent portal inline JavaScript and chatbot widget inline JavaScript passed.
+- ZIP archive integrity checked after packaging.
+
+Not live-tested: WordPress runtime, WP-Cron execution, SMTP, provider APIs, multi-agent concurrency and browser-specific media codecs. WP-Cron cleanup runs when WordPress traffic triggers scheduled events.

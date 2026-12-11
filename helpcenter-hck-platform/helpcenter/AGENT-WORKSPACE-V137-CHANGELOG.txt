@@ -1,0 +1,13 @@
+HelpCenter Agent Workspace v137
+
+Conversation loading: replaces the plain-text loading placeholder with a centered, branded single-spinner panel. The same loader is used for HelpCenter live conversations and HCK follow-up ticket opens.
+
+Background refresh: removes 2.2-second ticket polling and 3-second inbox polling. Realtime events remain the primary update path. Quiet AJAX reconciliation runs only while the agent is Available (15–30 seconds for inbox; 12 seconds for an open HelpCenter conversation). Offline mode stops fallback polling while leaving an established realtime subscription active. Background list refreshes do not replace content, show spinners, or disable queue controls. HCK follow-up refresh now runs every 15 seconds only while Available and appends only new messages instead of rebuilding the transcript.
+
+Follow-up workflow: after an agent converts a HelpCenter conversation, the new HCK ticket opens directly in this same agent workspace. A structured handoff receipt appears above the transcript. Back returns to Home because the original conversation is now read-only.
+
+Handoff context: conversion now transfers an additional private, agent-only handoff brief containing the original concern, handoff reason/actor/time, counts of customer/AI/agent/private-note/system events, the latest customer update, latest human-agent response, and any saved AI summary. The complete chronological AI + human-support transcript and transferred attachments remain separate entries. The brief is stored with is_internal=1 and never appears in customer-facing ticket messages.
+
+Transcript rendering: AI messages remain identified as AI; system events have their own centered event style; private notes remain internal-note styled. HCK background refresh appends only new message IDs and preserves the current scroll position.
+
+No database schema changes. Live production ticket operations and actual email delivery still require validation on the site.

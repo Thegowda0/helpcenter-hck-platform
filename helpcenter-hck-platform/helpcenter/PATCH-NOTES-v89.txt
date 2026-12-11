@@ -1,0 +1,17 @@
+HelpCenter v89 — Conversation Alignment, Ticket Search, Image Lightbox & Agent Connectivity
+
+Changes
+- Conversation history transcripts now use a two-sided layout: visitor/customer messages align right; AI and human-agent replies align left. Mobile no longer forces visitor messages into full-width centered rows.
+- Conversation history search includes linked human-support ticket IDs; numeric ticket searches return matching conversations, and cards display linked ticket IDs.
+- Agent Desk image attachments open in a blurred lightbox with Download, Cancel, and X close controls. Download uses the existing signed attachment URL with attachment disposition.
+- AI Platform live conversation attachment images open in a matching blurred lightbox with Download, Cancel, and close controls.
+- Agent Desk shows internet/heartbeat state (connected, unstable, disconnected) and a live session timer. Network loss triggers an immediate warning; repeated heartbeat failures escalate the warning.
+- Agent Desk initial ticket load fetches the latest 100 ticket messages and latest 100 AI messages first, rather than replaying the entire transcript from the beginning. A loading indicator appears while restoring recent messages.
+- Mobile Agent Desk composer uses visualViewport height tracking to remain anchored above the on-screen keyboard, similar to a native messaging app.
+- Customer chatbot now keeps the header at the top, message history independently scrollable, and input/send composer anchored above the mobile keyboard using visualViewport sizing. Opening the launcher no longer forces the mobile keyboard open.
+- Fixed hidden chatbot controls being forced visible by CSS: the attachment and conversation-history buttons now appear only when their state makes them available.
+- Customer chatbot history shows a loading progress indicator and restores the latest messages first. Human-support restoration now loads the latest 100 ticket messages and latest 100 AI messages rather than a large historical transcript.
+- Version bumped to 3.8.5.
+
+Validation
+- Static syntax checks only; no live VPS, browser, database, or network interruption test has been performed.

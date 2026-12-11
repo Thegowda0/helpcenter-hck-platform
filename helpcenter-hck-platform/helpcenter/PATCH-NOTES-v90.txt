@@ -1,0 +1,11 @@
+HelpCenter v90 – Customer Image Lightbox, Mobile Keyboard Composer, Attachment Layout & Live Clock
+
+Changes:
+- Added a customer-facing image lightbox for human-support message attachments, with blurred backdrop, close (X), Cancel and Download actions.
+- Image preview uses contain sizing to show the complete image without scrolling the lightbox; desktop wheel zoom is supported and mobile pinch zoom remains enabled.
+- Attachment filename is rendered as a full-width label above the image; preview image is a separate block and opens the lightbox.
+- Forced customer chatbot panel to track the mobile visual viewport and keep the composer at the bottom edge above the keyboard. Footer helper text is hidden while the keyboard is open to prevent an extra gap.
+- Agent Desk connection status remains independent from the live local wall clock; the clock updates every second and does not depend on network connectivity.
+- Admin AI conversation attachment previews use a vertical filename/image layout to avoid side-by-side whitespace.
+
+Version: 3.8.6

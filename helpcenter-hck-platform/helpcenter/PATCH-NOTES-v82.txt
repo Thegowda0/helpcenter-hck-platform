@@ -1,0 +1,25 @@
+HelpCenter v82 (3.7.8) — Direct Ably Message Delivery
+
+- Sends actual text messages over private Ably channels instead of using Ably only as a signal to start another WordPress AJAX fetch.
+- Added a private ticket channel. Token issuance verifies that the agent is assigned to the ticket (or is a site administrator) before granting subscribe-only access.
+- The visitor receives message payloads only on their session-bound private channel. Ticket message text is not broadcast on the staff-wide channel.
+- Agent Desk subscribes to its selected ticket channel and displays incoming text messages directly from Ably.
+- Visitor and Agent Desk sends render immediately as optimistic bubbles and reconcile with the saved message using client_message_id.
+- Fixed realtime-triggered refresh loss when a REST catch-up request is already in progress by queueing the follow-up sync.
+- AI assistant message events now include saved content and validated source links, allowing a second visitor tab/device to render the message without another AJAX request.
+- Attachment delivery remains on the authenticated WordPress fetch/download path, because attachment URLs require viewer-specific nonces.
+- Database incremental sync remains enabled as reconnect/backfill protection; it is no longer the normal delivery mechanism for plain text messages.
+
+Security
+- Staff-wide Ably events contain ticket/event metadata only.
+- Ticket private channel text is available only to the assigned agent or a site administrator.
+- Visitor private channel text is available only to the holder of that visitor's session-derived nonce/session ID.
+
+Validation
+- Static syntax and ZIP integrity checks are required before distribution.
+- Live Ably, browser WebSocket, PHP-FPM and end-to-end two-client tests still require deployment on the VPS.
+
+
+v82 correction: Root cause fixed: the Agent Desk requested its private ticket channel without sending ticket_id. WordPress therefore rejected that ticket-channel token request. The global staff channel still connected, which made the UI appear realtime-connected while ticket messages themselves fell back to periodic transcript polling. The realtime token client now sends ticket_id on initial authentication and token renewal.
+
+v82 latency correction: Human ticket metadata and private message payloads are sent using one Ably batch-publish HTTP request instead of two sequential REST publish requests; Ably executes the batch channel operations in parallel. Ticket-transcript fallback polling now follows the private ticket channel connection state, not the global staff channel state. AI realtime setup no longer marks a connection active before Ably reports the connected state. AI realtime source links are validated before publication.

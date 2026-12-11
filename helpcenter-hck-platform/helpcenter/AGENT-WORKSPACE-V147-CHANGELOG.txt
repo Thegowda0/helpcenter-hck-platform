@@ -1,0 +1,5 @@
+HelpCenter + HCK Combined v147
+
+Fix: enforce a strict two-line height cap for the agent inbox sidebar <small class="hc-ticket-preview"> and the WordPress Human Support admin inbox preview. The rules now target the actual rendered selectors with high specificity, fixed 2-line height, overflow clipping, and line clamping so long AI summaries or customer replies cannot expand the ticket row.
+
+No ticket data, message content, or summary generation logic was changed in this patch.

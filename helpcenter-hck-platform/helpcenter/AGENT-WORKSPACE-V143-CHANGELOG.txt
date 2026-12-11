@@ -1,0 +1,30 @@
+HelpCenter + HCK Combined v143
+
+Send-response latency
+- Added an early JSON response flush for HelpCenter visitor messages, staged messages, and agent replies. The message is persisted first; the HTTP response is flushed with PHP-FPM fastcgi_finish_request before shutdown hooks publish realtime events.
+- Added a Server-Timing app duration header to these send responses so the PHP processing time can be separated from browser/network wait in DevTools.
+- Removed one unnecessary message-row SELECT from the normal visitor text-send path. Duplicate retries still reload the original stored row to preserve idempotent response data.
+
+Live timeline
+- Active ticket timeline reconciliation now runs every 2.2 seconds regardless of the agent's availability toggle or Ably connection state. Realtime remains the primary path; this is the recovery path when an event is missed.
+- Linked live-conversation transcript refresh no longer stops when the agent toggles Offline.
+
+Title and cards
+- New conversations keep ai_title empty until the AI title job finishes. The title area displays a compact animated placeholder instead of exposing the full original concern as a temporary title.
+- Previous ticket/conversation history cards now use the subject/title as the headline, move IDs and metadata below it, and use Font Awesome icons with a restrained indigo/teal theme and status chips.
+- Homepage and sidebar ticket cards show Font Awesome metadata icons, consistent status styling, and clamp message previews to two lines.
+
+Closed-ticket summary
+- Closing/resolving a HelpCenter conversation schedules a final AI summary. Once generated, it is saved to the conversation and inserted as an internal_note in the agent timeline; it is not customer-visible.
+- For linked HCK tickets, the same summary is stored in the HCK ticket summary record.
+- Standalone HCK tickets schedule a background AI summary on close/resolve.
+- HCK summary UI and manual generation endpoint are restricted to support agents; administrators and WooCommerce managers are excluded.
+
+Reliability fixes
+- Corrected the Ably outbox fallback payload extraction so failed batch publishes retain the actual message data for replay.
+
+Validation
+- PHP syntax checks passed for all modified PHP files.
+- Node.js syntax checks passed for extracted agent workspace and HCK ticket-view inline JavaScript.
+- ZIP integrity check performed on the generated package.
+- Production send timings, Ably delivery, WP-Cron summary execution and browser rendering still require post-install verification.

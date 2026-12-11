@@ -1,0 +1,11 @@
+HelpCenter v91 – Production Polish
+
+- Compact attachment filenames with ellipsis and file size when supplied; full name remains in the tooltip.
+- Removed packaged .htaccess to avoid file-manager hidden-file extraction failures; added non-hidden index.php and Nginx/Apache deployment instructions. Nginx deny rule is mandatory for private attachments.
+- Right-aligned homepage desktop navigation/contact link.
+- Hero search backdrop activates on focus, not only after typing; background wheel/touch scrolling is blocked while search is active, dropdown scroll remains available.
+- Live-search debounce reduced to 110 ms; first typed characters retain focus/backdrop and stale-response checks.
+- Added configurable hero-only placeholder phrases in HelpCenter > Settings > General. One phrase per line; idle typewriter types, pauses, erases and rotates.
+- Version 3.8.7.
+
+Production validation note: syntax checks are not live VPS/browser/database/CDN tests. Deploy the Nginx private-attachment deny rule separately and test on staging before production.

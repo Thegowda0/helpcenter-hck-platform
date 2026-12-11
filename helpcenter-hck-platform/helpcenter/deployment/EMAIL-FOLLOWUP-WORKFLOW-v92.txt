@@ -1,0 +1,22 @@
+HelpCenter v92 – Email follow-up behavior
+
+CURRENT OUTGOING FLOW
+1. A visitor creates a ticket and the ticket is saved in the WordPress database.
+2. If no support specialist joins before the configured wait timeout, the ticket is moved to pending_email.
+3. The customer receives a follow-up acknowledgement email and configured support recipients are notified.
+4. An agent can accept/claim the pending_email ticket in Human Support.
+5. An agent reply is saved as a ticket message with email_status tracking.
+6. The email outbox attempts delivery through wp_mail(). A successful wp_mail() result is recorded as sent; a failed attempt is marked failed and retried with backoff, up to five attempts.
+7. The admin polling path also scans stale pending/failed/sending email messages and retries eligible messages.
+
+IMPORTANT EMAIL DELIVERY DISTINCTION
+WordPress wp_mail() returning true means the configured mail transport accepted the message for processing; it is not proof that the recipient's mailbox received or displayed it. Configure authenticated SMTP or a transactional email provider and verify delivery using provider logs.
+
+INBOUND EMAIL REPLIES
+This release does not implement inbound mailbox parsing/webhooks. A customer reply to the outgoing email will reach the mailbox configured by the mail provider, but it is not automatically appended to the HelpCenter ticket. To support that, configure an inbound email webhook or IMAP worker, verify the sender and ticket reference, and append the reply to the existing ticket. Do not claim inbound email threading is active until that component is installed and tested.
+
+PRODUCTION CHECKS
+- Configure SMTP and send a test message.
+- Confirm the provider accepts the acknowledgement and agent reply.
+- Test a forced mail failure and confirm retry status/attempt count.
+- Check email_attempts, email_status, email_error and email_sent_at in wp_hc_ai_escalation_messages (replace wp_ with the site's table prefix).

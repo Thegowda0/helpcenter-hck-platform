@@ -1,0 +1,51 @@
+HELP CENTER v95 / 3.9.1 — FIVE-MINUTE FOLLOW-UP + GUEST OTP PORTAL
+
+CUSTOMER HUMAN-SUPPORT JOURNEY
+- Before creating a human-support request, the chatbot asks the customer to write the complete concern in detail. The description must be at least 100 characters and can be up to 5,000 characters.
+- Before an agent connects, the customer may send three messages in total, including the detailed initial concern (so two additional messages while waiting). This limit applies whether the request is queued or assigned but not yet opened by the agent.
+- The limit is removed permanently for that conversation once an assigned agent opens/joins it. The connection timestamp is persisted so an agent going offline later does not incorrectly restart the five-minute timeout.
+- If no agent connects within five minutes from the original request time, HelpCenter automatically creates an HCK follow-up ticket. The timer is not reset by customer messages or agent assignment.
+- The full AI conversation, detailed concern, human messages, timestamps, sender names and attachments are transferred. If any transfer step fails, the transaction rolls back and the original live conversation remains available for retry.
+- The original HelpCenter conversation becomes read-only after conversion. The customer can start a separate AI conversation, but cannot reply in the converted chat.
+- An agent can also use the Agent Desk action “Convert to Follow-up Ticket” at any time. The ticket is assigned to the converting agent.
+
+TICKET FOLLOW-UP AND RE-ESCALATION
+- HCK is the only reply channel after conversion. The chatbot displays the ticket reference and a direct ticket-access link.
+- A new AI chat remains available while a follow-up ticket is open.
+- Before showing the new human-escalation form, HelpCenter checks for an open HCK follow-up ticket associated with the account, guest email or same browser visitor identity.
+- While the ticket has no public agent reply, the chatbot directs the customer to the existing ticket instead of creating another human conversation or duplicate ticket.
+- A public agent reply in HCK unlocks the option to request human support again. Internal notes do not unlock it. Closed/resolved tickets do not block a new request.
+
+GUEST / NON-ACCOUNT CUSTOMERS
+- A customer without a WordPress account can access and reply to the HCK ticket without creating an account.
+- Each HCK ticket email notification receives its own unique access link (valid for seven days). Opening the link sends a six-digit OTP to the ticket email address. The OTP expires after ten minutes; a verified guest session lasts fourteen days for that ticket.
+- The OTP page displays the email as fixed, non-editable text. OTP expires after ten minutes and is limited to five attempts per code.
+- If no WordPress account exists, the customer can optionally tick “Create a website account”. If selected, an account is created and the ticket plus HelpCenter identity mapping are linked to that account. If not selected, a ticket-scoped, HttpOnly guest session allows viewing, replying and uploading attachments without an account.
+- If an account already exists for that email, successful OTP verification signs the customer into that matching account and links the ticket.
+- Guest session cookies are ticket-specific, so one guest can access more than one ticket in the same browser. Ticket IDs and email addresses alone never grant access.
+- Guest replies, attachment uploads and downloads are authorized only for the ticket bound to the verified guest session.
+
+EMAILS
+- HCK sends its configured “New Ticket – Customer” template with a unique ticket-access link.
+- HelpCenter separately sends a follow-up email explaining why the conversation moved to a ticket, the ticket reference, and where all future replies must be made.
+- These two emails use different guest access links. Each later agent-reply email also gets a new unique link.
+- The email copy explains that replies to email are not added to the ticket; customers must use the ticket portal.
+- Automatic timeout conversion also notifies configured HelpCenter support recipients and the HCK support address.
+
+ADDITIONAL FIXES
+- Added persistent `agent_connected_at` tracking and a migration/backfill for older live conversations.
+- Re-scheduled existing unconnected queue entries to the five-minute timeout during migration.
+- Corrected transcript attachment copying so database insert failures are detected and failed conversions roll back cleanly.
+- Added sender metadata to HCK portal replies so guest names display correctly and only public agent replies release the re-escalation lock.
+- Added guest ticket portal attachment upload support with exact-ticket session checks.
+- Registered the guest access rewrite before HCK's rewrite flush so the new OTP route is available immediately after the version migration.
+
+IMPORTANT
+- Historical closed HelpCenter conversations and HCK tickets are preserved. Active legacy `pending_email` follow-ups are migrated into HCK during the v14 migration; queued legacy email sends are cancelled after conversion. New conversions use the HCK mapping tables.
+- Customer email replies are not ingested. This is intentional: after conversion, the customer must reply in the HCK portal.
+- WordPress Cron can run late on a low-traffic site. Configure a server cron to call wp-cron.php every minute for reliable five-minute auto-conversion.
+- Nginx does not enforce .htaccess. Direct access to /wp-content/uploads/hck-tickets/ must be denied by Nginx; downloads go through the authenticated HCK file route.
+
+VALIDATION
+- PHP syntax, external JavaScript syntax, chatbot inline JavaScript syntax and ZIP integrity checks are performed.
+- This package has not been run against the live WordPress database, live browser sessions, SMTP provider or production Nginx. Perform the staged acceptance checklist before production use.

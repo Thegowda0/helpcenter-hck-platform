@@ -1,0 +1,13 @@
+HelpCenter v3.10.45 — Message ordering and realtime cursor repair
+
+Confirmed source defects repaired:
+1. Customer human-support messages were created as detached DOM nodes, but the ordering helper returned early when a node had no parent. Newly received/confirmed human-support messages could therefore be silently omitted from the visible transcript. The helper now attaches new nodes to the message container before positioning them.
+2. Customer optimistic messages used the browser clock as their temporary chronological position. Clock/timezone differences could place an uncommitted outgoing bubble above older messages. Pending bubbles now remain at the bottom until MySQL returns the committed row and ticket sequence.
+3. Customer support polling cursors were advanced by individual realtime/optimistic message objects. A late/out-of-order event could move the sequence cursor beyond an unseen earlier message. Cursors now advance only from the ordered status endpoint response, including the initial restore snapshot.
+4. Customer realtime events and successful sends now trigger an authoritative catch-up poll so any messages missed by the socket event are reconciled promptly.
+5. Agent portal realtime callbacks and send responses no longer advance incremental polling cursors. They trigger an ordered server refresh instead, preventing gaps when events arrive out of order.
+6. Agent optimistic messages are held after committed messages until a saved row is returned; committed rows are then sorted by ticket sequence.
+
+No database schema changes are required. MySQL remains the source of truth; Ably remains the delivery transport and HTTP polling remains the recovery path.
+
+Validation: PHP lint and JavaScript syntax checks are run during package creation. Runtime behavior still requires deployment and a live customer/agent two-browser test.

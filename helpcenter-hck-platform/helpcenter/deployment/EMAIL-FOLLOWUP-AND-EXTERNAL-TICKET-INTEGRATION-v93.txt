@@ -1,0 +1,77 @@
+HelpCenter v93 – Email follow-up and separate ticket-system integration plan
+
+A. CURRENT BUILT-IN HELP CENTER BEHAVIOR (verified from this source tree)
+
+1. The live-support ticket and its messages are stored in WordPress database tables (the hc_ai_escalations and hc_ai_escalation_messages tables, using the configured WordPress table prefix). The ticket is not only a browser-local object.
+2. A ticket is moved to pending_email by the existing timeout path when either:
+   - it is queued without an assigned agent for the configured wait period; or
+   - an agent has been assigned but has not joined within the configured wait period.
+   The timeout handler sends a customer acknowledgement and notifies the configured support recipients.
+3. When the ticket is pending_email, the customer chatbot disables live message sending and attachment uploads for that ticket. It tells the customer that live chat is closed and support will reply to the email address on the ticket.
+4. An agent/supervisor can assign or claim a pending_email ticket. An agent reply is saved to the ticket message table. For pending_email tickets the outgoing message uses an email_status outbox state and wp_mail(). Failed sends are eligible for scheduled retries (up to five attempts). Admin polling also scans stale failed/sending messages for retry.
+5. The browser chatbot does not currently provide a reply composer for pending_email mode. A customer's reply to the acknowledgement email is not currently parsed/imported into the same ticket. A normal email reply simply arrives in the recipient mailbox unless a separate inbound mail processor is configured.
+6. wp_mail() returning true means WordPress handed the message to its configured mail transport; it is not proof of inbox delivery. Configure authenticated SMTP or a transactional email provider and verify provider delivery/bounce logs.
+
+B. RECOMMENDED CUSTOMER EXPERIENCE
+
+When an existing live ticket is deliberately converted to email follow-up, do not silently discard or recreate it.
+
+1. The same ticket ID remains the reference. Store status=email_followup/pending_email, selected channel=email, follow-up owner, response deadline, and conversion reason/time.
+2. In the chatbot, replace the live composer with a compact status card:
+   - “Ticket #123 is now being handled by email.”
+   - Masked destination email (for example m***@domain.com).
+   - “We sent an acknowledgement. Reply to that email to continue.”
+   - Buttons: “View ticket” and “Start a new AI chat”.
+   Keep the bot available for an independent new AI conversation. Do not make the customer's entire chatbot unusable just because one ticket is waiting for an email reply.
+3. For customers who are signed in, My Tickets should list all their tickets and open the saved transcript. For anonymous customers, use an email OTP or single-use magic link with short expiry, attempt limits, rate limiting and generic responses. Never authorize a ticket from its numeric ID or an email address alone.
+4. If the business wants customers to reply inside the HelpCenter website instead of their email client, provide a verified My Ticket page with a reply box. Both website replies and inbound email replies must append to the same ticket thread.
+
+C. CUSTOMER EMAIL REPLY THREADING (not implemented in this package)
+
+1. Outbound acknowledgement/reply includes a unique opaque signed reply token in Reply-To, or a provider-supported inbound route. Do not put a guessable ticket ID in an unauthenticated endpoint.
+2. Configure an inbound email webhook (preferred) or an IMAP worker to receive replies. Verify webhook signatures/provider authentication, validate the token, validate the sender against the ticket contact or an approved alternate contact, enforce rate/size limits, and scan/sanitize attachments.
+3. Use Message-ID, In-Reply-To and References headers. Add the validated reply to the existing ticket, not a new ticket. Preserve original sender, received timestamp, message body and safe attachment metadata.
+4. If a ticket is closed, apply a defined policy: reopen the same ticket for a configurable period, or create a linked follow-up ticket and show the relationship. Never silently create an unrelated ticket.
+5. Record inbound processing outcome and provider event ID so webhook retries do not create duplicate messages.
+
+D. AGENT EXPERIENCE
+
+1. Add a separate Email Follow-ups view/queue, backed by the same authoritative ticket system. Display ticket ID, customer, masked email, current owner, age, SLA due time, last reply and delivery state.
+2. An agent opens the ticket and sees the chronological AI conversation, live chat messages, system events, outbound emails and customer email replies in one transcript.
+3. The agent replies from Agent Desk. The server stores the reply first, queues the email in a durable outbox, then sends it. Show queued/sending/sent/failed and attempt count. A retry must not duplicate an already accepted message.
+4. Notify the assigned agent/supervisor when the customer replies. Keep assignment ownership unless an explicit reassignment occurs. Track first response and next response deadlines.
+5. When the agent resolves the ticket, send a resolution email and record it. If the customer replies within the reopen window, reopen the same ticket and notify the owner.
+
+E. INTEGRATION WITH THE SEPARATE TICKET SYSTEM THE SITE OWNER WILL PROVIDE
+
+The separate ticket system should be the source of truth for ticket ID, status, assignment, priority, SLA, messages, attachments and email threading. HelpCenter should be the chat/AI/handoff interface, not a parallel competing ticket database.
+
+Before implementing the connector, inspect the separate system's schema and public service methods. Then build a narrow adapter with operations equivalent to:
+- create_or_link_ticket(customer, issue, conversation_context, attachments, idempotency_key)
+- get_ticket(ticket_reference, verified_customer_or_agent_context)
+- append_customer_message(ticket_reference, message, attachments, idempotency_key)
+- append_agent_reply(ticket_reference, agent, message, attachments, idempotency_key)
+- set_followup_channel(ticket_reference, email, reason, due_at)
+- get_ticket_timeline(ticket_reference, cursor)
+- verify_inbound_email(inbound_payload)
+
+Persist a mapping between the HelpCenter conversation/session and external ticket ID. Use idempotency keys and source event IDs for retries. Do not copy/migrate old tickets or change active ticket ownership until the external system's schema, roles, auth checks, message model, attachment storage and APIs have been reviewed. Never write directly into the other system's database without its own supported API/service layer.
+
+F. WHEN SHOULD AN ACTIVE TICKET MOVE TO EMAIL FOLLOW-UP?
+
+Do not automatically move every active ticket merely because it exists. Convert only on one of these explicit conditions:
+- the existing no-agent-joined timeout expires;
+- the assigned agent selects “Convert to email follow-up” and confirms the destination email;
+- the customer chooses “Continue by email”.
+
+If an agent and customer are actively exchanging messages, retain live mode. Before conversion, save all messages and attachments, write a system event explaining who converted it and why, release live assignment according to the external ticket system's rules, set the SLA/deadline and send the acknowledgement. The ticket ID and conversation context must remain linked.
+
+G. PRODUCTION ACCEPTANCE TESTS
+
+- Customer opens the same ticket on a second authenticated device and sees the same thread.
+- Customer starts a new AI chat while a ticket is active; the active ticket remains intact and can be reopened using the ticket shortcut.
+- Conversion to email follow-up creates no duplicate ticket and preserves all pre-conversion messages.
+- Agent claims the pending follow-up and sends an email; status and provider delivery event are recorded.
+- A customer email reply is imported into the same ticket exactly once (only after inbound processing is implemented).
+- Failed outgoing delivery is visible and retry does not duplicate a successful send.
+- Customer can still start a separate AI conversation while an email follow-up is pending.

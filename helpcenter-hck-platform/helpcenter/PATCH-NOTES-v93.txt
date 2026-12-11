@@ -1,0 +1,25 @@
+HelpCenter v93 – Independent AI chats during active support + agent/history attachment layout
+
+1. New AI chat while a human-support ticket is active
+- New Chat no longer blocks when a live-support ticket is open.
+- Starting a new AI conversation preserves the existing support ticket and its original session key; it does not close or overwrite the ticket.
+- The widget shows a ticket shortcut button (ticket icon and #ID) so the visitor can return to the existing support conversation.
+- Returning to the ticket restores its transcript/status and reconnects support polling/realtime.
+- An isolated AI session is not automatically redirected into the active support ticket by the browser visitor hash or signed-in account fallback.
+- A new escalation from the isolated AI chat reuses an existing active ticket for that visitor rather than silently creating a duplicate ticket; the active ticket is rebound to the current conversation using the existing create-ticket behavior.
+
+2. Agent Desk image previews
+- Removed the filename caption above customer images.
+- Image preview is a shrink-wrapped vertical block; filename remains in image alt/title and the lightbox.
+- Corrected mobile CSS that previously stretched the image preview button across the whole message row.
+
+3. AI Platform conversation history
+- Forced image attachment controls to use a compact vertical image-only card.
+- Prevents flex/button styles from creating the large empty side-by-side filename/image gap.
+- Image remains clickable for lightbox; original filename remains in title/alt and lightbox header.
+
+Validation in this build is static only. It does not include a live browser test, a real agent/customer session, or a production database test.
+
+4. Email follow-up and external ticket-system integration notes
+- Added deployment/EMAIL-FOLLOWUP-AND-EXTERNAL-TICKET-INTEGRATION-v93.txt documenting the verified current behavior, customer/agent flow, inbound reply requirements, email outbox, conversion triggers, and integration contract for the separate ticket system.
+- No new parallel ticket store or unverified inbound-email integration was introduced. The external ticket-system file/schema is required before building that connector safely.

@@ -1,0 +1,10 @@
+HelpCenter v87 — Upload authorization and responsive UI patch
+
+1. Fixed staged-upload authorization for logged-in customers. The shared public chatbot endpoint now validates the public chatbot nonce for non-agent visitors, even if the visitor also has WordPress manage_options capability. Only Agent Desk users with hc_agent_portal_access use the agent nonce and assigned-agent ownership check. This resolves the false “You are not allowed to manage human support” error caused by treating an admin-capable customer session as an admin AJAX request.
+2. Improved customer chatbot upload progress with a labeled percentage, clearer track, compact responsive layout and indigo styling.
+3. Stabilized mobile chatbot viewport while the keyboard is open: the panel remains anchored at the top of the visual viewport, header stays visible, composer remains in the bottom layout, and focus uses preventScroll where applicable.
+4. Rebuilt Support Agents → Storage Governance as a structured private-storage policy panel with retention, scheduled cleanup, manual cleanup, and last-run status. Existing setting keys and cleanup behavior are preserved.
+5. Improved AI Platform conversation-history cards and detail layout for narrow/mobile widths, long names, long titles, and timestamps.
+
+Validation: PHP/JavaScript syntax and ZIP integrity checked in build environment. No live WordPress, mobile browser, upload, database, or Cron execution test performed.
+6. Hardened the legacy one-step attachment endpoint as well: it selects the admin nonce path only when a valid hc_nonce is actually supplied. A logged-in administrator using the customer widget is therefore not incorrectly rejected by admin_nonce.

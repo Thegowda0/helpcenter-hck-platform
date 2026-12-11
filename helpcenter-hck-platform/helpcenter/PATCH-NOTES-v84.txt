@@ -1,0 +1,16 @@
+HelpCenter v84 — AI Conversation History, Markdown, and AI UI Refresh
+
+Scope: AI Platform settings, AI conversation history, and customer-facing AI chatbot only. No unrelated knowledge-base or support-agent workflows intentionally changed.
+
+Fixes:
+- Fixed conversation history card URLs. The AJAX list endpoint previously generated links using the current admin-ajax.php request URL, causing clicks to navigate to /wp-admin/admin-ajax.php?hc_ai_conversation=ID and return HTTP 400. Links now target /helpcenter/admin/ai-platform/.
+- Added safe Markdown rendering for stored and live AI conversation messages in the admin transcript.
+- Put the transcript inside its own bounded, scrollable panel; it opens at the latest message and continues to scroll internally.
+- Added configurable follow-up context (2–30 prior messages; default 12). Follow-up intent and references are included in retrieval query construction when appropriate.
+- Added configurable approximate maximum AI output tokens (256–4096; default 900) for Gemini, OpenAI and DeepSeek chat completions.
+- Article source links are now displayed after every answer that uses retrieved HelpCenter articles, not only when the visitor explicitly asks for references.
+- Added a scoped customer chatbot visual refresh, corrected icon centering/alignment, improved message typography, welcome prompts, composer, sources, mobile layout, and dark-mode styling.
+- Added scoped AI settings/analytics/history spacing, form controls, tabs, and responsive layout refinements.
+- Version bumped to 3.8.0.
+
+Validation: PHP and JavaScript syntax and ZIP integrity checked. Live WordPress, browser, database, Cloudflare and provider tests remain required.

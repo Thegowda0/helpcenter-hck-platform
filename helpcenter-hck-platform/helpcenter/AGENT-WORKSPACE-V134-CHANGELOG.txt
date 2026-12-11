@@ -1,0 +1,62 @@
+HelpCenter Agent Workspace v134
+================================
+Base package: HelpCenter Phase 2 Agent Workspace Priority UI v133
+
+DESIGN / NAVIGATION
+- Rebuilt the Support Agent portal's own layout and CSS as one consistent design system.
+- Added two explicit states: Home Workspace and Ticket Workspace.
+- Home: sticky header, global search, Assigned to Me / Closed by Me queue selector, overview metrics, and central ticket cards.
+- Ticket: same sticky header/footer, Assigned to Me list on the left, conversation in the centre, and one right-side customer/ticket information panel.
+- The right panel is a single independently scrollable stack of native collapsible sections: Customer Information, Overview, Previous Tickets, AI Summary, Attachments, History Timeline, and Internal Notes / Side Conversations.
+- Removed the Details / Notes / History tab controls.
+- Removed automatic opening of the first ticket; Home is the initial state unless a ticket is explicitly requested in the URL.
+- Incremental ticket refresh no longer forces the right panel back to Overview.
+- Added Next Ticket navigation and a mobile Assigned inbox drawer.
+- Header and footer remain visible while the three work areas scroll independently.
+- Font Awesome icons are used consistently; primary actions use the HelpCenter indigo and navy palette.
+
+FEATURE MAP (EXISTING FUNCTIONS RETAINED)
+- Assigned / Closed queues: Home left workspace selector.
+- Ticket overview cards: Home centre; compact assigned-ticket cards in Ticket Workspace left panel.
+- Customer / AI / agent transcript and original concern: centre conversation.
+- Reply, internal note, quick replies, AI writing tools and normal HelpCenter attachments: conversation composer.
+- Priority, status, sub-status, tags, assignment and original issue: right Overview section.
+- Customer name, email, available phone, edit and email actions: Customer Information section.
+- Follow-up ticket conversion: Customer Information section (existing endpoint retained).
+- AI summary: collapsible AI Summary section (existing endpoint retained).
+- Attachments: collapsible Attachments section and message-level previews.
+- Customer history: Previous Tickets section.
+- Message/system timeline: History Timeline section.
+- Private notes and side conversations: Internal Notes / Side Conversations section.
+- Realtime, Ably fallback, heartbeat and availability: existing services retained; connection state and session duration are shown in the sticky footer.
+
+HCK PREVIOUS TICKETS
+- Added authenticated AJAX actions hc_agent_hck_ticket and hc_agent_hck_claim.
+- A previous HCK ticket opens in the same workspace, after verifying it belongs to the currently assigned customer by the existing user/customer relationship or matching email.
+- An unassigned open HCK ticket can be taken atomically by the current agent.
+- A ticket assigned to the current agent can be replied to, including private notes and attachments, using existing HCK AJAX actions.
+- A ticket assigned to another agent or already resolved/closed is view-only.
+- HCK priority/status, saved AI summary, attachment links and HCK activity log are loaded from existing HCK data.
+- Previous HCK ticket polling refreshes the transcript without resetting its scroll position or unsaved metadata selection.
+
+SLA / UNREAD
+- Inbox unread state is calculated from the latest customer message compared with last_agent_seen_at; opening an assigned ticket marks it seen.
+- SLA countdown is displayed only when the HelpCenter conversation has a linked HCK ticket with an existing SLA deadline. Unlinked chats show "SLA not scheduled"; no deadline is fabricated.
+- Countdown uses server-calculated remaining seconds so the UI follows the existing HCK SLA timestamp convention.
+
+DATABASE / COMPATIBILITY
+- No new database tables or migrations are introduced.
+- Existing HelpCenter and HCK schemas, message endpoints, assignment logic, attachments, private notes, side conversations, email actions and realtime services are retained.
+- Existing HCK ticket ownership rules are enforced: only the assigned agent can reply; unassigned open tickets may be claimed; tickets owned by another agent are read-only.
+
+VALIDATION PERFORMED
+- PHP syntax: all 73 PHP files passed php -l.
+- JavaScript syntax: all 8 shipped JS assets and the embedded agent portal script passed node --check.
+- CSS parsing: all 12 CSS assets and the new inline dashboard stylesheet parsed without errors.
+- Static preview HTML: 124 IDs, no duplicate IDs, all required workspace IDs present.
+- Static checks confirmed old context-tab controls and automatic first-ticket opening are absent.
+- ZIP integrity is verified at packaging time.
+
+VALIDATION LIMITS
+- These checks are source-level/static checks. The package has not been exercised against the live WordPress database, logged-in browser sessions, SMTP, Ably, or the production HCK ticket records.
+- The HCK previous-ticket view and status/reply actions therefore still require a live staging/production smoke test after installation.

@@ -1,0 +1,24 @@
+HelpCenter v72 — Ably Realtime Foundation
+
+Base: v71 Support Console Reliability. Version: 3.7.0.
+
+Realtime architecture
+- Added a provider adapter for Ably Realtime. WordPress/MySQL remain the source of truth for messages, ticket status, ownership, assignment and history.
+- Added encrypted-at-rest storage for the Ably API key using WordPress authentication salts. The API secret is never localized to browser JavaScript. If WordPress authentication salts are rotated, re-enter the Ably key in Human Support settings.
+- Added server-issued, one-hour Ably tokens with restricted channel capability. Customers can subscribe only to their own active visitor channel; authenticated support staff subscribe to a generic staff channel.
+- Added a connection test in HelpCenter Admin → Human Support → Support Settings.
+- Added a durable event outbox for transient Ably publish failures, with scheduled retry. REST polling remains the recovery path and source of truth.
+- Uses Ably batch publishing to notify staff and the specific visitor channel in one request.
+- Added event invalidation for ticket creation, assignment, messages, attachments, typing, priority, transfer, closure, archive/restore and agent availability. Broadcast events contain no customer message text, ticket ID, or personal details.
+- Customer, admin and agent clients now subscribe to Ably and immediately re-fetch authorized incremental data from WordPress.
+- Adaptive REST fallback remains active: faster polling while Ably is unavailable, slower safety reconciliation while Ably is connected.
+- Ably SDK is loaded from Ably's hosted v2 browser bundle. Each independent website must configure its own Ably API key.
+
+Ticket-system reference review
+- Adopted the useful generic interaction patterns: clear ticket identity, customer/contact context, priority/status visibility, attachments, searchable ticket list, readable conversation timeline and distinct resolution/closure events.
+- Existing HelpCenter-specific workflows remain authoritative: Assigned to Me / Closed by Me, queue and capacity-based assignment, cooldown, exclusive ownership, private notes, AI transcript/summary, media attachments and email fallback.
+- Did not copy vendor-specific BigBasket order lookup, internal disposition taxonomy, or proprietary branding/workflow. Those require each site's own business rules and integrations.
+
+Validation
+- Static PHP lint and JavaScript syntax checks are run before packaging.
+- No live WordPress runtime, Ably account/API request, browser multi-client test, hosting latency test, or ticket assignment concurrency test is claimed by this build.

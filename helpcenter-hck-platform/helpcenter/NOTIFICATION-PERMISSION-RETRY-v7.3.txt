@@ -1,0 +1,31 @@
+HelpCenter Notifications v7.3 — Permission Recovery + Agent Push Bootstrap
+
+CHANGES
+- When a customer or agent previously blocked browser notifications, the Enable control now explains how to change this site's permission to Allow.
+- After the user changes the permission in browser settings and returns to the page, HelpCenter detects the new permission state. The user can click Retry/Enable to finish registering the push subscription.
+- Permission granted is no longer treated as proof that push is active. The interface distinguishes blocked, permission granted but subscription incomplete, and push active.
+- The agent notification settings button now invokes the shared Web Push subscription flow instead of only requesting browser permission.
+- The standalone agent portal now prints the Web Push configuration and client script directly. Its custom HTML response does not run the normal WordPress wp_footer hook, so the previous footer-only bootstrap was not reliably included on that page.
+- Customer and agent flows share the same Web Push client; Ably realtime transport and ticket/message storage are unchanged.
+- Browser push can only be enabled by a user gesture. A site cannot re-open the browser prompt after the user selected Block; the user must first change the site permission to Allow in browser settings.
+
+FILES CHANGED
+- helpcenter/assets/js/hc-web-push.js
+- helpcenter/class-hc-web-push.php
+- helpcenter/class-hc-agent-portal.php
+- helpcenter/class-hc-ai.php
+
+VALIDATION
+- PHP syntax checks passed for all four changed PHP files.
+- Standalone Web Push JavaScript passed Node syntax validation.
+- Extracted inline scripts in the agent portal and customer widget passed Node syntax validation (non-script/empty script blocks excluded).
+- ZIP integrity checked after packaging.
+- Not live-tested against the user's WordPress server, database, browser profiles, or push service. After deployment, test with two browsers/profiles and verify that the browser has a service-worker registration and a saved subscription.
+
+INSTALL
+- Back up the active child theme and database first.
+- Extract this archive over the active child theme, preserving the helpcenter/ directory structure.
+- Purge WordPress and Cloudflare cache for the customer HelpCenter and Support Agent pages.
+- Confirm HelpCenter Admin > Settings > Notifications & Web Push reports setup complete and VAPID keys exist.
+- Test a browser profile where Notifications are Blocked: click Enable, change the site's permission to Allow using the browser site settings, return to the page, then click Retry/Enable again.
+- Confirm the service worker /hc-web-push-sw.js registers and PushManager.getSubscription() returns a subscription.

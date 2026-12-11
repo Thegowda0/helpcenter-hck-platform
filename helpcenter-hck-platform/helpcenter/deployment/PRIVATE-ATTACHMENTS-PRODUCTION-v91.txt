@@ -1,0 +1,21 @@
+HelpCenter plugin migration — private attachment storage
+
+New attachment binaries from the standalone HelpCenter plugin are stored under:
+  wp-content/uploads/helpcenter-private/
+
+Nginx (required): add inside the active HTTPS server block:
+    location ^~ /wp-content/uploads/helpcenter-private/ {
+        return 404;
+    }
+
+Keep the previous legacy block while old theme-folder attachment files remain:
+    location ^~ /wp-content/themes/elessi-theme-child/helpcenter/storage/attachments/ {
+        return 404;
+    }
+
+Nginx does not read .htaccess. Validate and reload:
+    sudo nginx -t && sudo systemctl reload nginx
+
+Downloads and previews continue through the authenticated HelpCenter admin-ajax.php handler. Do not expose either directory through an alias or static-file route.
+
+Existing attachment files are read from the old theme folder and old uploads-private folder as fallback. New uploads are kept outside the plugin code tree so plugin updates cannot overwrite customer files.

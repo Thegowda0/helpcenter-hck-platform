@@ -1,0 +1,19 @@
+HelpCenter + HCK Combined v146
+
+AI summary refresh and resolution accuracy
+- Reopened, reclaimed, reassigned, or newly resolved tickets no longer keep presenting the previous resolution summary as current.
+- Clearing/reopening a ticket invalidates the previous HelpCenter/HCK summary; the next resolution schedules a fresh summary.
+- Summary jobs replace pending jobs and discard stale results if the ticket changes while AI generation is running.
+- Summaries now use explicit Markdown sections: customer's original issue, investigation and agent actions, final resolution and outcome, and outstanding items.
+- The prompt distinguishes completed actions from promises and explicitly states when no final resolution is recorded.
+- Internal agent notes can inform the summary but are identified as staff-only and not presented as customer-facing statements.
+- Previous generated summary notes are excluded from the source transcript to prevent self-referential summaries.
+
+Agent UI
+- The right-side summary action now shows a spinner and animated shimmer/progress state while generation runs.
+- The standalone HCK ticket summary button and content panel also show a visible generation animation.
+- The HelpCenter agent sidebar last-reply preview is force-clamped to two lines with ellipsis, including against the existing one-line small-text rule.
+
+Validation
+- PHP syntax validation and JavaScript syntax validation are performed for the shipped files.
+- Production WordPress cron execution, AI provider output, and browser appearance still require live verification after deployment.

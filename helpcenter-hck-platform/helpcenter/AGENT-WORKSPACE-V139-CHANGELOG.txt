@@ -1,0 +1,11 @@
+HelpCenter Agent Workspace v139
+
+- First-load conversation state now uses an animated orbit and message skeletons rather than instructional loading text.
+- New assigned conversations and new customer replies are detected from queue reconciliation and shown as in-app toast notifications; browser notifications are used when permission is granted.
+- Availability toggle now requests browser notification permission as a direct user action.
+- Quiet AJAX reconciliation is 5 seconds when Ably is unavailable (e.g. blocked by CSP) and 20 seconds when realtime is connected; it runs only while Available and visible.
+- Live-conversation informational text is displayed as a compact information card.
+- Grammar check and Expand are draft-only transformations with no conversation context; only Rewrite using context retrieves ticket history. The editor uses the fast AI request profile and explicit no-question/no-additional-information instructions.
+- Assistant action labels are hidden by default and shown as hover/focus tooltips.
+- Homepage ticket cards are one per row.
+- No database schema changes. Ably CSP must still be amended in the server's existing CSP header to allow the CDN script and Ably realtime connections.

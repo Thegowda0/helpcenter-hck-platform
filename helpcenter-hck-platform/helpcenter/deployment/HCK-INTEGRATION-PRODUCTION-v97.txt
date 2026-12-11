@@ -1,0 +1,8 @@
+HCK INTEGRATION PRODUCTION NOTES — v97
+
+- HelpCenter 3.9.3; HCK 2.3.1; integration 1.4.0.
+- Before conversion, integration checks required HCK tables and extension columns, and ensures the annual ticket sequence table.
+- Conversion errors are logged with source HelpCenter conversation ID, actor ID, mode and underlying database/PHP error.
+- Customer ticket-created and HelpCenter follow-up messages are separate email attempts. Confirm actual delivery in SMTP/provider logs.
+- The Agent Desk right-side Customer Information panel includes a manual follow-up email composer. Its send is stored as an internal note.
+- Production staging validation remains required.

@@ -1,0 +1,19 @@
+HelpCenter v155 — Refresh recovery, fast transcript opening, and bot header cleanup
+
+Files changed:
+- class-hc-ai.php
+- class-hc-agent-portal.php
+- class-hc-realtime.php
+- assets/js/hc-realtime-client.js
+
+Changes:
+1. Added per-context Ably connection recovery across browser refreshes. Recovery keys are isolated by connection role/ticket/session in sessionStorage; each connection reattaches its authorized channels after recovery. Intentional close clears only that connection's recovery key.
+2. Added closeOnUnload=false so a normal page refresh can attempt Ably recovery instead of deliberately terminating the old connection.
+3. Assigned stable recovery scopes to customer support, agent inbox, agent ticket, and HCK agent ticket connections to prevent recovery-key collisions between multiple Ably clients on the same origin.
+4. Agent Desk now renders the primary ticket transcript as soon as its main ticket request returns. The supplemental linked HelpCenter transcript loads and merges in the background, so a slow supplemental endpoint cannot leave the entire chat stuck on the loading screen.
+5. Removed the bot widget notification-settings gear and settings panel. The existing mute/unmute control remains.
+6. Corrected the server's direct_publish response so it reflects the actual token publish capability rather than reporting publish access when the token is subscribe-only.
+
+Preserved: message persistence, client message IDs, per-ticket save ordering, retries, deduplication, attachments, private notes, ticket authorization, channel permissions, and AI/bot conversation storage.
+
+Validation performed: PHP syntax checks, JavaScript syntax checks for external and extracted inline scripts, ZIP integrity. No live WordPress/MySQL/Ably/browser load test was possible in this environment. Millisecond delivery cannot be guaranteed during network, browser suspension, server saturation, or Ably outages; this patch enables refresh recovery and removes the identified serial/blocking paths.

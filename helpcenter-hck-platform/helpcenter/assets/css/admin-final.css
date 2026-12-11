@@ -1,0 +1,56 @@
+/* Help Center admin v2.6 — responsive safety and layout layer. */
+.hc-admin-body,.hc-admin-body *{box-sizing:border-box}
+.hc-admin-body{overflow-x:hidden;background:#f5f7fb;color:#182235}
+.hc-admin-layout{width:100%;max-width:100%;min-width:0}
+.hc-admin-main,.hc-admin-content,.hc-admin-card,.hc-admin-card-body,.hc-edit-main,.hc-edit-side{min-width:0;max-width:100%}
+.hc-admin-content{width:100%;padding:28px!important}
+.hc-admin-page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hc-admin-toolbar,.hc-admin-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.hc-admin-toolbar input,.hc-admin-toolbar select,.hc-admin-filters input,.hc-admin-filters select,.hc-admin-field input,.hc-admin-field select,.hc-admin-field textarea{max-width:100%;min-width:0}
+.hc-admin-table{width:100%;border-collapse:separate;border-spacing:0}
+.hc-admin-card-body.hc-flush,.hc-search-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hc-admin-table th,.hc-admin-table td{vertical-align:middle}
+.hc-admin-stats,.hc-search-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.hc-admin-grid-2,.hc-search-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.hc-edit-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+.hc-edit-side-inner{position:sticky;top:24px}
+.hc-revision-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.hc-revision-aligned-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hc-admin-btn{max-width:100%;white-space:normal}
+.hc-admin-field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:1000px){
+ .hc-admin-content{padding:22px!important}
+ .hc-admin-stats,.hc-search-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hc-edit-layout{grid-template-columns:minmax(0,1fr) 250px;gap:16px}
+}
+@media(max-width:767px){
+ .hc-admin-content{padding:18px 14px 32px!important}
+ .hc-admin-topbar{padding:12px 14px!important;gap:10px;flex-wrap:wrap}
+ .hc-admin-page-head{align-items:flex-start;flex-direction:column}
+ .hc-admin-page-head>*{max-width:100%}
+ .hc-admin-toolbar,.hc-admin-filters{width:100%;align-items:stretch}
+ .hc-admin-toolbar>* ,.hc-admin-filters>*{flex:1 1 140px;min-width:0;max-width:100%}
+ .hc-edit-layout{grid-template-columns:minmax(0,1fr)}
+ .hc-edit-side-inner{position:static}
+ .hc-admin-grid-2,.hc-admin-field-row,.hc-revision-grid,.hc-search-panels{grid-template-columns:minmax(0,1fr)}
+ .hc-admin-card{min-width:0;max-width:100%}
+ .hc-admin-table{min-width:700px}
+ .hc-admin-card-body.hc-flush{overflow-x:auto}
+ .hc-revision-meta-row{grid-template-columns:100px minmax(0,1fr)}
+ .hc-admin-pagination{display:flex;flex-wrap:wrap;gap:6px}
+}
+@media(max-width:520px){
+ .hc-admin-content{padding:14px 10px 28px!important}
+ .hc-admin-stats,.hc-search-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .hc-admin-stat{padding:12px!important;gap:8px;min-width:0}
+ .hc-admin-stat-icon{width:34px;height:34px;flex-basis:34px}
+ .hc-admin-stat-value{font-size:19px}
+ .hc-admin-topbar-title{font-size:15px}
+ .hc-admin-btn{font-size:12px!important;padding:8px 10px!important}
+ .hc-bulk-bar{align-items:stretch;flex-direction:column}
+ .hc-bulk-bar-actions{display:flex;flex-wrap:wrap;gap:7px}
+ .hc-revision-aligned-row{grid-template-columns:minmax(0,1fr)}
+ .hc-revision-meta-row{grid-template-columns:1fr;gap:3px}
+ .hc-admin-notice{overflow-wrap:anywhere}
+}
+@media(max-width:360px){.hc-admin-stats,.hc-search-kpis{grid-template-columns:minmax(0,1fr)}.hc-admin-content{padding-inline:8px!important}}

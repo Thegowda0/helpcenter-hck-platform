@@ -1,0 +1,25 @@
+HelpCenter v160 — isolated Ably connection recovery after refresh
+
+Files changed:
+- assets/js/hc-realtime-client.js
+- class-hc-agent-portal.php
+- class-hc-ai.php
+- assets/js/live-support-admin.js
+
+Fix:
+1. Enables the Ably JavaScript SDK v2 `recover` callback and its built-in sessionStorage persistence. `closeOnUnload` is disabled only for contexts where safe recovery storage is available.
+2. Assigns a separate recoveryKeyStorageName to each logical realtime connection: HelpCenter agent inbox, agent ticket, customer support session, AI session, and live-support admin. HCK Ticket connections also receive a distinct scope from the shared client using their channel type and ticket ID.
+3. Uses a per-tab identity plus a short localStorage lease. A duplicated tab that inherits a copy of sessionStorage detects the original tab's active lease and creates a different recovery identity, so two tabs do not attempt to recover one Ably connection. A normal page refresh releases the lease while preserving the tab's sessionStorage identity.
+4. Explicitly closing a connection clears only that connection's recovery key. An initial connection failure also clears its unusable key so the caller can retry with a fresh connection.
+5. Existing token authentication, channel authorization, subscriptions, message publishing, persistence queues, client message IDs, deduplication, and REST/database fallback behavior are retained.
+
+Compatibility note:
+- Refresh recovery requires browser sessionStorage and localStorage access. When either is unavailable, the client deliberately starts a fresh Ably connection rather than risking recovery-key sharing between duplicated tabs.
+- Ably connection recovery is time-limited by the service. A stale key or changed authorization is discarded and the existing caller retry/fallback logic remains in place.
+
+Validation performed for this package:
+- JavaScript syntax check for the shared realtime client and live-support admin client.
+- PHP syntax checks for both edited HelpCenter PHP files.
+- ZIP integrity and patch-presence checks.
+
+No live WordPress, browser, or Ably account integration test was possible in this environment. Install the archive, then verify customer-to-agent and agent-to-customer delivery after refreshing each side, and verify that duplicated tabs remain independently connected.

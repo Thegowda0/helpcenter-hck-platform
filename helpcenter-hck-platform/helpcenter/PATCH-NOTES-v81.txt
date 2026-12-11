@@ -1,0 +1,18 @@
+HelpCenter v81 (3.7.7) — Realtime Delivery and Message-Loss Fix
+
+- Added a dedicated, subscribe-only Ably channel for each visitor's AI conversation.
+- AI assistant messages publish a lightweight invalidation event after the HTTP response is flushed; message content remains in MySQL and is fetched through the authenticated conversation-sync endpoint.
+- Kept database polling as a recovery fallback when Ably is disconnected, blocked by CSP, or unavailable. Connected clients poll less often; disconnected clients continue fast catch-up polling.
+- Fixed visitor support-chat cursor handling: optimistically displayed customer messages and uploaded-file messages no longer advance the confirmed polling cursor. The next poll fetches all messages inserted before them.
+- Fixed admin support transcript cursor handling: optimistic agent replies, private notes, and uploads no longer skip earlier messages; polled rows deduplicate against already-rendered message IDs.
+- Fixed Agent Desk catch-up cursor: it now advances only to the largest human-message ID included in the returned 100-row batch, rather than the newest ID in the entire ticket. This prevents message gaps after reconnects/backlogs.
+- Added saved assistant fallback messages when embedding, Pinecone retrieval, or chat-provider calls fail, preventing user questions from remaining unanswered in the persisted transcript.
+- Bounded retries/timeouts specifically for visitor chat embedding, Pinecone retrieval, and LLM generation. Indexing retains its existing longer retry policy.
+- Removed retention cleanup from conversation creation and made message_count an atomic increment instead of a full COUNT(*) on each message save.
+- Reduced redundant REST polling frequency across visitor, agent, supervisor and conversation-admin screens; Ably remains the primary instant update path, while REST polling is a recovery mechanism. This reduces PHP-FPM worker pressure on the low-memory server.
+- All incremental sync endpoints now report the highest ID actually included in the returned batch, never a ticket/conversation-wide MAX that could skip undelivered rows.
+- Conversation sync now returns validated saved source links along with message content.
+
+Validation
+- PHP syntax checks and JavaScript syntax checks are required before deployment.
+- This package has not been exercised against the live VPS, MySQL data, Ably credentials, or provider APIs. Verify realtime and fallback delivery after installation.
