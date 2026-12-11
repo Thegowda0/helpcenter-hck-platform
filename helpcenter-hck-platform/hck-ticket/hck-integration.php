@@ -847,6 +847,8 @@ class HCK_HelpCenter_Integration {
             return new WP_Error('conversion_failed','Ticket conversion could not be completed. Your original conversation is preserved. Please retry; if it fails again, share the matching [HCK integration] error from the server log.');
         }
         if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+        // Timeout/unowned conversions enter the same automatic HCK assignment queue as customer-created tickets.
+        if (!$default_agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
         $ticket=hck_get_ticket($hck_id);
         if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($hck_id);
         $portal_url=$wp_user_id?hck_customer_url('view/'.$hck_id.'/'):$guest_access_url;
