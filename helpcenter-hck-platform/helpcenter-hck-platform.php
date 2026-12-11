@@ -36,6 +36,7 @@ if (!defined('HC_PLATFORM_VERSION')) {
 
 // v0.1.12: automatic assignment diagnostics, connection-scoped dispatch locking,
 // direct-assignment-only agent workspace and removal of supervisor self-claim.
+// Waiting tickets remain visible in supervisor All tickets; they are not a manual agent queue.
 // Support writes remain in WordPress/MySQL; the existing D1 transcript-read pilot is unchanged.
 }
 
