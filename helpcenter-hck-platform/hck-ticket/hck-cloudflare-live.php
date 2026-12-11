@@ -208,7 +208,24 @@ function hck_cf_live_enqueue_tombstone($type, $record_id, $parent_id = '', $sort
     return (int)$wpdb->insert_id;
 }
 
-function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12) {
+function hck_cf_live_bookmark_transient_key($type, $parent_id) {
+    return 'hck_cf_d1_bm_' . substr(hash('sha256', sanitize_key($type) . '|' . (string)$parent_id), 0, 32);
+}
+
+function hck_cf_live_store_bookmark($type, $parent_id, $bookmark) {
+    $type = sanitize_key($type);
+    $parent_id = (string)$parent_id;
+    $bookmark = sanitize_text_field((string)$bookmark);
+    if ($type === '' || $parent_id === '' || $bookmark === '') return false;
+    set_transient(hck_cf_live_bookmark_transient_key($type, $parent_id), $bookmark, 180 * DAY_IN_SECONDS);
+    return true;
+}
+
+function hck_cf_live_get_bookmark($type, $parent_id) {
+    return (string)get_transient(hck_cf_live_bookmark_transient_key($type, $parent_id));
+}
+
+function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12, $extra_headers = array()) {
     if (!function_exists('hck_cf_is_configured') || !hck_cf_is_configured()) {
         return new WP_Error('hck_cf_live_not_configured', 'Cloudflare Worker URL and API secret are not configured.');
     }
@@ -225,6 +242,11 @@ function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12)
         $args['headers']['Content-Type'] = 'application/json';
         $args['body'] = wp_json_encode($body);
     }
+    foreach ((array)$extra_headers as $header_name=>$header_value) {
+        if (is_scalar($header_value) && (string)$header_value !== '') {
+            $args['headers'][(string)$header_name] = (string)$header_value;
+        }
+    }
     $response = wp_remote_request(hck_cf_worker_url($path), $args);
     if (is_wp_error($response)) return $response;
     $status = (int) wp_remote_retrieve_response_code($response);
@@ -233,6 +255,8 @@ function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12)
         $message = is_array($decoded) && !empty($decoded['error']) ? sanitize_text_field($decoded['error']) : 'Cloudflare live-data API returned HTTP ' . $status . '.';
         return new WP_Error('hck_cf_live_http', $message, array('status'=>$status));
     }
+    $bookmark = (string)wp_remote_retrieve_header($response, 'x-d1-bookmark');
+    if ($bookmark !== '') $decoded['_d1_bookmark'] = $bookmark;
     return $decoded;
 }
 
@@ -264,6 +288,11 @@ function hck_cf_live_send_records($records, $source = 'wordpress') {
         if (is_wp_error($result)) return $result;
         $summary['accepted'] += (int)($result['accepted'] ?? count($chunk));
         $summary['rows_written'] += (int)($result['rows_written'] ?? 0);
+        if (!empty($result['_d1_bookmark'])) {
+            foreach ($chunk as $record) {
+                hck_cf_live_store_bookmark((string)$record['type'], (string)($record['parent_id'] ?? ''), $result['_d1_bookmark']);
+            }
+        }
         $summary['batches']++;
     }
     return $summary;
@@ -271,7 +300,13 @@ function hck_cf_live_send_records($records, $source = 'wordpress') {
 
 function hck_cf_live_send_deletes($records, $source = 'wordpress') {
     if (!$records) return array('accepted'=>0,'rows_deleted'=>0);
-    return hck_cf_live_worker_request('POST', 'v1/live/delete', array('source'=>$source,'records'=>array_values($records)), 15);
+    $result = hck_cf_live_worker_request('POST', 'v1/live/delete', array('source'=>$source,'records'=>array_values($records)), 15);
+    if (!is_wp_error($result) && !empty($result['_d1_bookmark'])) {
+        foreach ($records as $record) {
+            hck_cf_live_store_bookmark((string)$record['type'], (string)($record['parent_id'] ?? ''), $result['_d1_bookmark']);
+        }
+    }
+    return $result;
 }
 
 /** Flush an oldest-first batch of durable MySQL outbox events to D1. */
@@ -298,6 +333,7 @@ function hck_cf_live_flush_outbox($limit = 50) {
             $deletes[] = array(
                 'type'=>(string)$row->record_type,
                 'id'=>(string)$row->record_id,
+                'parent_id'=>(string)$row->parent_id,
                 'revision'=>$revision,
             );
         } else {
@@ -403,7 +439,9 @@ function hck_cf_live_get_records($type, $parent_id, $args = array()) {
     if (!empty($args['exclude_internal'])) $params['exclude_internal'] = '1';
 
     $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
-    $result = hck_cf_live_worker_request('GET', 'v1/live/records?' . $query, null, 8);
+    $bookmark = hck_cf_live_get_bookmark($type, $parent_id);
+    $headers = $bookmark !== '' ? array('x-d1-bookmark'=>$bookmark) : array();
+    $result = hck_cf_live_worker_request('GET', 'v1/live/records?' . $query, null, 8, $headers);
     if (is_wp_error($result)) {
         error_log('[HCK Cloudflare live] Read fallback to MySQL for ' . $type . ': ' . $result->get_error_message());
         return $result;
@@ -416,6 +454,15 @@ function hck_cf_live_get_records($type, $parent_id, $args = array()) {
         if (!is_array($item) || empty($item['payload']) || !is_array($item['payload'])) continue;
         $records[] = (object) $item['payload'];
     }
+    if (!empty($result['_d1_bookmark'])) {
+        hck_cf_live_store_bookmark($type, $parent_id, $result['_d1_bookmark']);
+    }
+    update_option('hck_cf_live_last_read_route', array(
+        'record_type'=>$type,
+        'served_by_region'=>(string)($result['served_by_region'] ?? ''),
+        'served_by_primary'=>array_key_exists('served_by_primary',$result) ? (bool)$result['served_by_primary'] : null,
+        'checked_at'=>current_time('mysql')
+    ), false);
     return $records;
 }
 
