@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.11
+ * Version: 0.1.12
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -32,11 +32,10 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.11');
+    define('HC_PLATFORM_VERSION', '0.1.12');
 
-// v0.1.11: align dispatch eligibility with both supported agent-portal capabilities.
-// Agent portal access and automatic assignment now share the same eligibility pool.
-// Also align the lower-level queue-claim guard with every live waiting state.
+// v0.1.12: automatic assignment diagnostics, connection-scoped dispatch locking,
+// direct-assignment-only agent workspace and removal of supervisor self-claim.
 // Support writes remain in WordPress/MySQL; the existing D1 transcript-read pilot is unchanged.
 }
 
