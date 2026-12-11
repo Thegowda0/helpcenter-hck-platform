@@ -29,14 +29,14 @@ function hc_handoff_check($condition, $label) {
 }
 
 hc_handoff_check(strpos($portal, 'data-tab="queue"') !== false, 'agent workspace exposes an Unassigned Queue tab');
-hc_handoff_check(strpos($portal, "elseif(\$tab==='queue')") !== false && strpos($portal, "t.status IN ('queued','pending_email') AND t.assigned_agent_id=0") !== false, 'queue endpoint returns only unassigned waiting conversations');
+hc_handoff_check(strpos($portal, "elseif($tab==='queue')") !== false && strpos($portal, "t.status IN ('queued','pending_email') AND t.assigned_agent_id=0") !== false, 'queue endpoint returns only unassigned waiting conversations');
 hc_handoff_check(strpos($portal, 'data-claim-id=') !== false && strpos($portal, 'claimQueueTicket(claim.dataset.claimId,claim)') !== false, 'queue cards provide a claim action');
-hc_handoff_check(strpos($portal, 'HC_Live_Support::claim_queued_ticket(\$id,\$uid)') !== false, 'agent claim endpoint delegates to the live-support assignment service');
-hc_handoff_check(strpos($live, 'public static function claim_queued_ticket(\$ticket_id, \$agent_id)') !== false, 'live-support exposes a guarded queued-conversation claim service');
-hc_handoff_check(strpos($live, 'hck_acquire_agent_capacity_lock(\$agent_id, 3)') !== false && strpos($live, 'hck_get_agent_combined_workload_count') !== false, 'manual claim respects the shared HelpCenter and HCK capacity lock/workload');
+hc_handoff_check(strpos($portal, 'HC_Live_Support::claim_queued_ticket($id,$uid)') !== false, 'agent claim endpoint delegates to the live-support assignment service');
+hc_handoff_check(strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id)') !== false, 'live-support exposes a guarded queued-conversation claim service');
+hc_handoff_check(strpos($live, 'hck_acquire_agent_capacity_lock($agent_id, 3)') !== false && strpos($live, 'hck_get_agent_combined_workload_count') !== false, 'manual claim respects the shared HelpCenter and HCK capacity lock/workload');
 hc_handoff_check(strpos($live, 'WHERE id=%d AND assigned_agent_id=0 AND status IN (\'queued\',\'pending_email\')') !== false, 'claim update is conditional so only one agent can win a queue race');
-hc_handoff_check(strpos($live, 'self::agent_is_online(\$agent_id)') !== false, 'manual claim requires a fresh available-agent presence record');
-hc_handoff_check(strpos($portal, 'if(\$state && class_exists(\'HC_Live_Support\')) HC_Live_Support::dispatch_queue();') !== false, 'available-agent heartbeats retry missed queue dispatches');
+hc_handoff_check(strpos($live, 'self::agent_is_online($agent_id)') !== false, 'manual claim requires a fresh available-agent presence record');
+hc_handoff_check(strpos($portal, 'if($state && class_exists(\'HC_Live_Support\')) HC_Live_Support::dispatch_queue();') !== false, 'available-agent heartbeats retry missed queue dispatches');
 hc_handoff_check(strpos($ai, "var existing=msgs.querySelector('[data-hc-message-id=\"'+id+'\"]')") !== false, 'AI realtime handler deduplicates by persisted assistant message ID');
 hc_handoff_check(strpos($ai, 'applyAiRealtimeMessage({id:assistantId,role:\'assistant\',content:answer,sources:') !== false, 'HTTP assistant response is reconciled through the same message-ID dedupe path');
 hc_handoff_check(strpos($ai, 'if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector(\'.hc-ai-sources\'))') !== false, 'realtime-first assistant bubbles retain sources returned by the HTTP response');
