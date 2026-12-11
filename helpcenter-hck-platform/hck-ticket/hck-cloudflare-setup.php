@@ -119,6 +119,8 @@ function hck_cf_cf_apply_schema($account, $database_id) {
         "CREATE INDEX IF NOT EXISTS idx_queue_failures_created ON queue_failures(created_at)",
         "CREATE TABLE IF NOT EXISTS queue_dlq_probes (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'queued', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), dead_lettered_at TEXT, source_message_id TEXT, dlq_attempts INTEGER, error_text TEXT)",
         "CREATE TABLE IF NOT EXISTS live_records (record_type TEXT NOT NULL, record_id TEXT NOT NULL, parent_id TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT '', deleted_at TEXT, payload_json TEXT NOT NULL, checksum_sha256 TEXT NOT NULL, synced_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), PRIMARY KEY (record_type,record_id))",
+        "CREATE TABLE IF NOT EXISTS live_record_tombstones (record_type TEXT NOT NULL, record_id TEXT NOT NULL, revision INTEGER NOT NULL, deleted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), PRIMARY KEY (record_type,record_id))",
+        'CREATE INDEX IF NOT EXISTS idx_live_record_tombstones_revision ON live_record_tombstones(record_type,revision)',
         'CREATE INDEX IF NOT EXISTS idx_live_records_parent_order ON live_records(record_type,parent_id,sort_order,record_id)',
         'CREATE INDEX IF NOT EXISTS idx_live_records_updated ON live_records(record_type,updated_at)',
         'CREATE INDEX IF NOT EXISTS idx_live_records_revision ON live_records(record_type,revision)',
