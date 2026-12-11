@@ -33,6 +33,9 @@ if (!defined('HC_PLATFORM_URL')) {
 }
 if (!defined('HC_PLATFORM_VERSION')) {
     define('HC_PLATFORM_VERSION', '0.1.9');
+
+// v0.1.9: reliable unassigned HelpCenter handoff and idempotent chatbot replies.
+// Support writes remain in WordPress/MySQL; the existing D1 transcript-read pilot is unchanged.
 }
 
 /*
