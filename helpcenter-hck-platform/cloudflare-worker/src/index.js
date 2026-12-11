@@ -228,6 +228,7 @@ async function upsertLiveRecords(request, env) {
   const totalBytes = normalized.reduce((total, record) => total + new TextEncoder().encode(record.payloadJson).byteLength, 0);
   if (totalBytes > 3 * 1024 * 1024) return response({ ok: false, error: 'Live record batch exceeds 3 MiB' }, 413);
 
+  const session = env.DB.withSession ? env.DB.withSession('first-primary') : env.DB;
   const statements = [];
   for (const record of normalized) {
     record.checksum = await sha256Hex(new TextEncoder().encode(record.payloadJson));
@@ -248,13 +249,15 @@ async function upsertLiveRecords(request, env) {
   }
 
   try {
-    const results = await env.DB.batch(statements);
-    return response({
+    const results = await session.batch(statements);
+    const output = response({
       ok: true,
       accepted: normalized.length,
       source: String(input.source || 'wordpress').slice(0, 60),
       rows_written: results.reduce((total, result, index) => total + (index % 2 === 0 ? Number(result && result.meta && result.meta.changes || 0) : 0), 0)
     }, 202);
+    output.headers.set('x-d1-bookmark', session.getBookmark ? (session.getBookmark() || '') : '');
+    return output;
   } catch (error) {
     console.error('[HCK Live] D1 upsert batch failed', String(error && error.message || error));
     return response({ ok: false, error: 'D1 could not commit the live-data batch' }, 503);
@@ -277,22 +280,25 @@ async function deleteLiveRecords(request, env) {
   if (normalized.some(record => !record)) return response({ ok: false, error: 'One or more delete records are invalid' }, 400);
 
   try {
+    const session = env.DB.withSession ? env.DB.withSession('first-primary') : env.DB;
     const statements = [];
     for (const record of normalized) {
-      statements.push(env.DB.prepare(
+      statements.push(session.prepare(
         "INSERT INTO live_record_tombstones (record_type,record_id,revision,deleted_at) VALUES (?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) " +
         "ON CONFLICT(record_type,record_id) DO UPDATE SET revision=MAX(live_record_tombstones.revision,excluded.revision),deleted_at=excluded.deleted_at"
       ).bind(record.type, record.id, record.revision));
-      statements.push(env.DB.prepare(
+      statements.push(session.prepare(
         'DELETE FROM live_records WHERE record_type=? AND record_id=? AND revision<=?'
       ).bind(record.type, record.id, record.revision));
     }
-    const results = await env.DB.batch(statements);
-    return response({
+    const results = await session.batch(statements);
+    const output = response({
       ok: true,
       accepted: normalized.length,
       rows_deleted: results.reduce((total, result, index) => total + (index % 2 === 1 ? Number(result && result.meta && result.meta.changes || 0) : 0), 0)
     }, 202);
+    output.headers.set('x-d1-bookmark', session.getBookmark ? (session.getBookmark() || '') : '');
+    return output;
   } catch (error) {
     console.error('[HCK Live] D1 delete batch failed', String(error && error.message || error));
     return response({ ok: false, error: 'D1 could not commit the live-data delete batch' }, 503);
@@ -316,7 +322,7 @@ async function liveDataStatus(env) {
   }
 }
 
-async function listLiveRecords(url, env) {
+async function listLiveRecords(url, env, requestBookmark = '') {
   const type = url.searchParams.get('type') || '';
   const parentId = url.searchParams.get('parent_id') || '';
   if (!LIVE_RECORD_TYPES.has(type)) return response({ ok: false, error: 'A supported record type is required' }, 400);
@@ -340,14 +346,24 @@ async function listLiveRecords(url, env) {
     ' ORDER BY sort_order ' + direction + ',CAST(record_id AS INTEGER) ' + direction + ',record_id ' + direction + ' LIMIT ?';
   args.push(limit);
   try {
-    const result = await env.DB.prepare(sql).bind(...args).all();
+    const bookmark = requestBookmark || 'first-primary';
+    const session = env.DB.withSession ? env.DB.withSession(bookmark) : env.DB;
+    const result = await session.prepare(sql).bind(...args).all();
     let items = (result.results || []).map(row => ({
       id: row.record_id, parent_id: row.parent_id, sort_order: Number(row.sort_order || 0),
       revision: Number(row.revision || 0), updated_at: row.updated_at || '', deleted_at: row.deleted_at || null,
       checksum_sha256: row.checksum_sha256, payload: JSON.parse(row.payload_json)
     }));
     if (descending) items.reverse();
-    return response({ ok: true, items, count: items.length });
+    const output = response({
+      ok: true,
+      items,
+      count: items.length,
+      served_by_region: result.meta && result.meta.served_by_region || '',
+      served_by_primary: result.meta && result.meta.served_by_primary
+    });
+    output.headers.set('x-d1-bookmark', session.getBookmark ? (session.getBookmark() || '') : '');
+    return output;
   } catch (error) {
     console.error('[HCK Live] D1 record read failed', String(error && error.message || error));
     return response({ ok: false, error: 'Live records could not be read from D1' }, 503);
@@ -362,7 +378,10 @@ export default {
     if (request.method === 'POST' && url.pathname === '/v1/live/upsert') return upsertLiveRecords(request, env);
     if (request.method === 'POST' && url.pathname === '/v1/live/delete') return deleteLiveRecords(request, env);
     if (request.method === 'GET' && url.pathname === '/v1/live/status') return liveDataStatus(env);
-    if (request.method === 'GET' && url.pathname === '/v1/live/records') return listLiveRecords(url, env);
+    if (request.method === 'GET' && url.pathname === '/v1/live/records') {
+      const bookmark = request.headers.get('x-d1-bookmark') || '';
+      return listLiveRecords(url, env, bookmark);
+    }
     if (request.method === 'POST' && url.pathname === '/v1/archive') return createArchive(request, env);
     if (request.method === 'POST' && url.pathname === '/v1/archive/async') return enqueueArchive(request, env);
     if (request.method === 'POST' && url.pathname === '/v1/queue/probe') {
