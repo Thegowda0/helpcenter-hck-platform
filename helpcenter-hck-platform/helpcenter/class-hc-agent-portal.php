@@ -3378,7 +3378,21 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if (!(($current_uid>0 && $old_uid===$current_uid) || ($ce!=='' && $oe!=='' && hash_equals($ce,$oe)))) wp_send_json_error(array('message'=>'This ticket does not belong to the current customer.'),403);
         if (!in_array((string)$ticket->status,array('open','in_progress','awaiting_reply'),true)) wp_send_json_error(array('message'=>'Only an open ticket can be taken.'),409);
         $uid=get_current_user_id(); $now=current_time('mysql');
+        // Only actionable HCK statuses consume capacity. awaiting_reply is
+        // waiting for the customer and can be claimed without taking an action slot.
+        $requires_capacity=in_array((string)$ticket->status,array('open','in_progress'),true);
+        $has_capacity_lock=$requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
+        if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
+        if($requires_capacity && function_exists('hck_get_agent_combined_workload_count')) {
+            $load=hck_get_agent_combined_workload_count($uid,0,$hck_id);
+            $capacity=hck_get_agent_shared_capacity($uid);
+            if($load >= $capacity) {
+                if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+                wp_send_json_error(array('message'=>'You have reached your shared HelpCenter + HCK active workload limit (' . $capacity . '). Finish or transfer an actionable ticket before taking this one.'),409);
+            }
+        }
         $changed=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}hck_tickets SET agent_id=%d,assigned_to=%d,updated_at=%s WHERE id=%d AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0) AND status IN ('open','in_progress','awaiting_reply')",$uid,$uid,$now,$hck_id));
+        if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
         if (!$changed) wp_send_json_error(array('message'=>'Another agent may have taken this ticket. Refresh the ticket list and try again.'),409);
         if (function_exists('hck_add_log')) hck_add_log($hck_id,$uid,'agent_transferred','Ticket taken by '.wp_get_current_user()->display_name.' from the customer history workspace.');
         wp_send_json_success(array('message'=>'Ticket assigned to you.'));
