@@ -2906,6 +2906,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $agents=array();
         if($agent_ids){
             $presence=$wpdb->prefix.'hc_ai_support_presence';
+            $fallback_capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
+            if(!is_array($fallback_capacity_map))$fallback_capacity_map=array();
             foreach(get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC')) as $agent_user){
                 $agent_id=(int)$agent_user->ID;
                 $presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$agent_id),ARRAY_A);
@@ -2915,7 +2917,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                     : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$agent_id));
                 $capacity=function_exists('hck_get_agent_shared_capacity')
                     ? hck_get_agent_shared_capacity($agent_id)
-                    : max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_agent_capacity_json','')[$agent_id]??1)));
+                    : max(1,min(500,absint($fallback_capacity_map[(string)$agent_id]??1)));
                 $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity);
             }
         }
