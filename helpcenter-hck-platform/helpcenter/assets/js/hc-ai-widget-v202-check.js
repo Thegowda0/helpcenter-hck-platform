@@ -409,7 +409,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    if(supportPollAgain){supportPollAgain=false;window.setTimeout(pollSupport,0);}else if(ackBatchAccepted&&supportReadAckIds.length&&!panel.hidden&&!document.hidden&&document.hasFocus()&&(msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight)<90){window.setTimeout(pollSupport,120);}
   });
  }
- function supportFallbackMs(){return Math.max(1200,Math.min(5000,parseInt(root.dataset.supportPoll||'1500',10)||1500));}
+ function supportFallbackMs(){return Math.max(2000,Math.min(8000,parseInt(root.dataset.supportPoll||'2500',10)||2500));}
  function scheduleSupportRealtimeRestart(delay){
   if(supportRealtimeRestartTimer)clearTimeout(supportRealtimeRestartTimer);
   var fallback=Math.min(30000,1000*Math.pow(2,Math.min(supportRealtimeRetryAttempt++,5)));
