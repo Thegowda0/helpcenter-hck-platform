@@ -35,10 +35,15 @@ jobs:
           set -euo pipefail
           find helpcenter-hck-platform -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l tests/test-shared-agent-workload.php
+          php -l tests/test-cloudflare-settings-section.php
+          php -l tests/test-cloudflare-ajax-diagnostics.php
 
-      - name: Run shared workload regression tests
-        run: php tests/test-shared-agent-workload.php
+      - name: Run PHP regression tests
+        run: |
+          set -euo pipefail
+          php tests/test-shared-agent-workload.php
           php tests/test-cloudflare-settings-section.php
+          php tests/test-cloudflare-ajax-diagnostics.php
 
       - name: Validate JavaScript syntax
         run: |
