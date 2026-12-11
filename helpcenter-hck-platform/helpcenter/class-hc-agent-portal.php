@@ -2904,7 +2904,21 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
         $agent_ids=array_values(array_unique(array_merge($agent_ids,array_map('absint',(array)$role_agent_ids))));
         $agents=array();
-        if($agent_ids){$presence=$wpdb->prefix.'hc_ai_support_presence';$capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);if(!is_array($capacity_map))$capacity_map=array();foreach(get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC')) as $agent_user){$agent_id=(int)$agent_user->ID;$presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$agent_id),ARRAY_A);$online=!empty($presence_row['is_available'])&&!empty($presence_row['last_seen'])&&strtotime($presence_row['last_seen'])>=time()-35;$active_count=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$agent_id));$capacity=max(1,min(100,absint($capacity_map[(string)$agent_id]??1)));$agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity);}}
+        if($agent_ids){
+            $presence=$wpdb->prefix.'hc_ai_support_presence';
+            foreach(get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC')) as $agent_user){
+                $agent_id=(int)$agent_user->ID;
+                $presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$agent_id),ARRAY_A);
+                $online=!empty($presence_row['is_available'])&&!empty($presence_row['last_seen'])&&strtotime($presence_row['last_seen'])>=time()-35;
+                $active_count=function_exists('hck_get_agent_combined_workload_count')
+                    ? hck_get_agent_combined_workload_count($agent_id)
+                    : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$agent_id));
+                $capacity=function_exists('hck_get_agent_shared_capacity')
+                    ? hck_get_agent_shared_capacity($agent_id)
+                    : max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_agent_capacity_json','')[$agent_id]??1)));
+                $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity);
+            }
+        }
         $sla=array('due_at'=>'','overdue'=>false,'due_soon'=>false,'label'=>'SLA not scheduled','detail'=>'A linked HCK ticket is required for an SLA countdown.');
         $links=$wpdb->prefix.'hck_hc_links';$hck=$wpdb->prefix.'hck_tickets';
         if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links))===$links && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hck))===$hck){$hr=$wpdb->get_row($wpdb->prepare("SELECT ht.* FROM {$links} hl INNER JOIN {$hck} ht ON ht.id=hl.hck_ticket_id WHERE hl.hc_ticket_id=%d",$id));if($hr){$due=!empty($hr->sla_first_responded_at)?(string)$hr->sla_resolution_due_at:(string)($hr->sla_first_response_due_at?:$hr->sla_resolution_due_at);$ts=$due?strtotime($due.' UTC'):0;$completed=in_array((string)$hr->status,array('closed','resolved'),true);$over=$ts && $ts<current_time('timestamp') && !$completed;$soon=$ts && $ts>=current_time('timestamp') && $ts<=current_time('timestamp')+HOUR_IN_SECONDS;$sla=array('due_at'=>$due,'remaining_seconds'=>(int)($ts?($ts-current_time('timestamp')):0),'overdue'=>(bool)$over,'due_soon'=>(bool)$soon,'completed'=>(bool)$completed,'label'=>$completed?'SLA completed':($over?'SLA overdue':($due?'SLA due '.$due:'SLA not scheduled')),'detail'=>$due?'HCK ticket '.(string)$hr->ticket_number:'No HCK SLA deadline is recorded.');}}
