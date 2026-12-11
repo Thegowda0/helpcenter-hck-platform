@@ -189,6 +189,16 @@ const LIVE_RECORD_TYPES = new Set([
   'hck_log', 'hck_rating', 'hck_customer_note'
 ]);
 
+function canonicalLiveValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalLiveValue);
+  if (value && typeof value === 'object') {
+    const output = {};
+    Object.keys(value).sort().forEach(key => { output[key] = canonicalLiveValue(value[key]); });
+    return output;
+  }
+  return value;
+}
+
 function normalizeLiveRecord(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
   const type = String(record.type || '');
@@ -202,7 +212,7 @@ function normalizeLiveRecord(record) {
   if (!Number.isSafeInteger(revision) || revision < 0 || !Number.isSafeInteger(sortOrder) || sortOrder < 0) return null;
   const updatedAt = String(record.updated_at || '').slice(0, 64);
   const deletedAt = record.deleted_at ? String(record.deleted_at).slice(0, 64) : null;
-  const payloadJson = JSON.stringify(payload);
+  const payloadJson = JSON.stringify(canonicalLiveValue(payload));
   if (payloadJson.length > 700000) return null;
   return { type, id, parentId, revision, sortOrder, updatedAt, deletedAt, payloadJson, checksum: null };
 }
