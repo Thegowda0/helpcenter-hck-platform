@@ -209,7 +209,7 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
 
                 if ($is_new_ticket && $user_id > 0) {
                     // New ticket: claim only this user's unattached upload.
-                    $wpdb->query($wpdb->prepare(
+                    $attached = $wpdb->query($wpdb->prepare(
                         "UPDATE {$att_table}
                          SET ticket_id = %d, message_id = %d
                          WHERE id = %d
@@ -218,9 +218,10 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                            AND message_id = 0",
                         $ticket_id, $message_id, $att_id, $user_id
                     ));
+                    if ($attached && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', $att_id);
                 } elseif (!$is_new_ticket && $ticket_id > 0) {
                     // Existing ticket: upload was already bound to this ticket.
-                    $wpdb->query($wpdb->prepare(
+                    $attached = $wpdb->query($wpdb->prepare(
                         "UPDATE {$att_table}
                          SET message_id = %d
                          WHERE id = %d
@@ -229,6 +230,7 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                            AND message_id = 0",
                         $message_id, $att_id, $user_id, $ticket_id
                     ));
+                    if ($attached && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', $att_id);
                 }
             }
         }
@@ -250,7 +252,7 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
             ));
 
             if (!isset($up['error'])) {
-                $wpdb->insert($att_table, array(
+                $inserted = $wpdb->insert($att_table, array(
                     'ticket_id'   => $ticket_id,
                     'message_id'  => $message_id,
                     'filename'    => $up['filename'],
@@ -260,6 +262,7 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                     'uploaded_by' => $user_id,
                     'created_at'  => current_time('mysql'),
                 ));
+                if ($inserted && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', (int) $wpdb->insert_id);
             }
         }
     }
