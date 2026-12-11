@@ -1,3 +1,10 @@
+## 0.1.7 — Automatic admin nonce recovery
+
+- Added a read-only, administrator-only AJAX endpoint that issues a fresh WordPress security nonce without requiring the expired nonce.
+- Updated Cloudflare infrastructure actions to request a fresh nonce and retry the rejected action once; a second rejection is reported clearly instead of looping.
+- Disabled caching for Cloudflare admin AJAX requests and updates the shared page nonce after a successful refresh.
+- Extended the Cloudflare AJAX diagnostics regression test to cover nonce refresh, authentication and single-retry behavior.
+
 ## 0.1.6 — Cloudflare connection diagnostics
 
 - Replaced the generic Cloudflare request failure with action-specific WordPress AJAX diagnostics, including HTTP status, expired nonce, missing handler, non-JSON/PHP response and network failure cases.
