@@ -166,6 +166,10 @@ function hck_ajax_create_ticket() {
         'created_at' => current_time('mysql'),
     ));
     $message_id = (int) $wpdb->insert_id;
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+        if ($message_id) hck_cf_live_enqueue_record('hck_message', $message_id);
+    }
 
     hck_attach_uploads($ticket_id, $message_id, $user_id, true);
 
@@ -648,6 +652,12 @@ function hck_ajax_send_reply() {
     }
     $ticket_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', $update, array('id' => $ticket_id));
     if ($ticket_updated === false) { $wpdb->query('ROLLBACK'); error_log('[HCK] Reply transaction rolled back because ticket status update failed for ticket ' . $ticket_id . ': ' . $wpdb->last_error); wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500); }
+    // The Cloudflare mirror intent is part of the same MySQL transaction as
+    // the message and status update. No network request runs in this request.
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_message', $msg_id);
+        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+    }
     // Queue the committed-message event while the ticket transaction is still
     // open. The outbox row commits or rolls back with the message and status.
     if(!$internal && function_exists('hck_publish_saved_message_realtime'))hck_publish_saved_message_realtime($ticket_id,$msg_id);
@@ -753,6 +763,10 @@ function hck_ajax_rate_ticket() {
             'rating'=>$rating, 'rating_comment'=>$comment, 'rated_at'=>$now, 'updated_at'=>$now,
         ), array('id'=>$ticket_id));
         if ($ticket_rating_update===false) { $wpdb->delete($wpdb->prefix.'hck_ticket_ratings',array('id'=>$rating_id)); if($created_reopen_request) $wpdb->delete($reopen_table,array('ticket_id'=>$ticket_id,'status'=>'pending')); wp_send_json_error(array('message'=>'Your feedback could not be attached to the ticket. Please try again.')); }
+        if (function_exists('hck_cf_live_enqueue_record')) {
+            hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+            hck_cf_live_enqueue_record('hck_rating', $rating_id);
+        }
         hck_add_log($ticket_id, $user_id, 'reopen_requested', "Customer rated {$rating}/5 and reported the issue is not resolved.");
         if ($created_reopen_request && function_exists('hck_phase2_notify_reopen_request')) hck_phase2_notify_reopen_request($ticket);
         if (function_exists('hck_notify_admin_on_reply')) hck_notify_admin_on_reply($ticket_id);
@@ -764,6 +778,10 @@ function hck_ajax_rate_ticket() {
         'status' => 'closed', 'closed_at' => $now, 'updated_at' => $now,
     ), array('id' => $ticket_id));
     if ($ticket_rating_update===false) { $wpdb->delete($wpdb->prefix.'hck_ticket_ratings',array('id'=>$rating_id)); wp_send_json_error(array('message'=>'Your feedback could not be attached to the ticket. Please try again.')); }
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+        hck_cf_live_enqueue_record('hck_rating', $rating_id);
+    }
 
     hck_add_log($ticket_id, $user_id, 'rated', "Rated {$rating}/5");
     if (class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status($ticket_id,'closed');
@@ -816,6 +834,7 @@ function hck_ajax_admin_change_status() {
     $status_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', $data, array('id' => $ticket_id));
     if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
     if ($status_updated === false) wp_send_json_error(array('message'=>'Ticket status could not be updated. Please retry.'),500);
+    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
     hck_add_log($ticket_id, get_current_user_id(), 'status_changed', 'Status: ' . $ticket->status . ' -> ' . $status);
     $links=$wpdb->prefix.'hck_hc_links';
     $linked_hc=($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links))===$links)?(int)$wpdb->get_var($wpdb->prepare("SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d LIMIT 1",$ticket_id)):0;
@@ -901,6 +920,7 @@ function hck_ajax_admin_change_agent() {
     ), array('id' => $ticket_id));
     if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
     if ($changed === false) wp_send_json_error(array('message' => 'Ticket reassignment failed. Please retry.'), 500);
+    if (function_exists('hck_cf_live_enqueue_record') && $ticket_is_active) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
 
     hck_add_log($ticket_id, get_current_user_id(), 'agent_transferred', sprintf('Ticket transferred from %s to %s by %s.', $old_name, $new_name, wp_get_current_user()->display_name));
     if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($ticket_id,$agent_id);
@@ -954,6 +974,7 @@ function hck_ajax_bulk_assign_tickets() {
         $ok=$wpdb->update($table,array('agent_id'=>$agent_id?:null,'assigned_to'=>$agent_id?:null,'updated_at'=>current_time('mysql')),array('id'=>$id));
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
         if ($ok===false) { $skipped++; continue; }
+        if ($ticket_is_active && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $id);
         $old_user=$old?get_userdata($old):false; $new_user=$agent_id?get_userdata($agent_id):false;
         hck_add_log($id,$actor,'agent_transferred',sprintf('Bulk assignment changed from %s to %s by %s.', $old_user?($old_user->display_name?:$old_user->user_login):'Unassigned', $new_user?($new_user->display_name?:$new_user->user_login):'Unassigned', wp_get_current_user()->display_name));
         if ($new_user && function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($id,$agent_id);
@@ -1013,6 +1034,10 @@ function hck_ajax_create_ticket_on_behalf() {
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
         wp_send_json_error(array('message'=>'Ticket was not created because its opening message could not be saved.'),500);
     }
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+        hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
+    }
     if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
     if(function_exists('hck_sla_initialize_ticket'))hck_sla_initialize_ticket($ticket_id);
     hck_add_log($ticket_id,$actor,'created_on_behalf','Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.');
@@ -1038,9 +1063,10 @@ function hck_ajax_admin_change_priority() {
     if (!hck_user_can_handle_ticket($current_ticket)) wp_send_json_error(array('message'=>'Only the assigned agent can change this ticket.'),403);
 
     global $wpdb;
-    $wpdb->update($wpdb->prefix . 'hck_tickets', array(
+    $priority_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', array(
         'priority' => $priority, 'updated_at' => current_time('mysql'),
     ), array('id' => $ticket_id));
+    if ($priority_updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
 
     hck_add_log($ticket_id, get_current_user_id(), 'priority_changed', 'Priority: ' . $priority);
     wp_send_json_success(array('message' => 'Priority updated'));
