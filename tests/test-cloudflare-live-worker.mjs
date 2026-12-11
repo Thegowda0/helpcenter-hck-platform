@@ -12,8 +12,18 @@ class MockD1 {
   constructor() {
     this.live = new Map();
     this.tombstones = new Map();
+    this.lastSessionBookmark = '';
+    this.bookmarkVersion = 0;
   }
   key(type, id) { return type + ':' + id; }
+  withSession(bookmark) {
+    this.lastSessionBookmark = bookmark || '';
+    return this;
+  }
+  getBookmark() {
+    this.bookmarkVersion++;
+    return 'mock-d1-bookmark-' + this.bookmarkVersion;
+  }
   prepare(sql) { return new MockStatement(this, sql); }
   async batch(statements) {
     const results = [];
@@ -103,9 +113,10 @@ class MockD1 {
 
 const db=new MockD1();
 const env={HCK_API_SECRET:'test-secret',DB:db};
-async function call(path,method='GET',body,authorized=true) {
+async function call(path,method='GET',body,authorized=true,bookmark='') {
   const headers={};
   if (authorized) headers.Authorization='Bearer test-secret';
+  if (bookmark) headers['x-d1-bookmark']=bookmark;
   if (body!==undefined) headers['Content-Type']='application/json';
   return worker.fetch(new Request('https://worker.test'+path,{
     method,headers,body:body===undefined?undefined:JSON.stringify(body)
@@ -118,6 +129,7 @@ assert.equal(unauthorized.status,401,'live API must reject unauthenticated reque
 const original={type:'hck_message',id:'77',parent_id:'12',sort_order:77,revision:0,updated_at:'2026-12-11 10:00:00',payload:{id:'77',ticket_id:'12',message:'original'}};
 const upsert=await call('/v1/live/upsert','POST',{records:[original]});
 assert.equal(upsert.status,202,'initial upsert should be accepted');
+assert.equal(upsert.headers.get('x-d1-bookmark'),'mock-d1-bookmark-1','D1 write should return its session bookmark');
 assert.equal(db.live.size,1,'initial record should be stored');
 
 const deletion=await call('/v1/live/delete','POST',{records:[{type:'hck_message',id:'77',revision:5}]});
@@ -132,10 +144,14 @@ assert.equal(db.tombstones.get('hck_message:77').revision,5,'newer tombstone mus
 
 const newer=await call('/v1/live/upsert','POST',{records:[{...original,revision:6,payload:{id:'77',ticket_id:'12',message:'new version'}}]});
 assert.equal(newer.status,202,'newer source revision should be accepted');
+assert.ok(newer.headers.get('x-d1-bookmark'),'newer write should return a D1 session bookmark');
 assert.equal(db.live.size,1,'newer revision may recreate the record');
 assert.equal(db.tombstones.size,0,'newer revision should retire the old tombstone');
 
-const read=await call('/v1/live/records?type=hck_message&parent_id=12&limit=10');
+const bookmark=newer.headers.get('x-d1-bookmark');
+const read=await call('/v1/live/records?type=hck_message&parent_id=12&limit=10','GET',undefined,true,bookmark);
+assert.equal(db.lastSessionBookmark,bookmark,'read session must continue from the previous write bookmark');
+assert.ok(read.headers.get('x-d1-bookmark'),'read response should return the next bookmark');
 assert.equal(read.status,200,'authenticated transcript read should succeed');
 const readBody=await read.json();
 assert.equal(readBody.count,1);
