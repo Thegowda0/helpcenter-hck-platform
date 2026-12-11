@@ -437,6 +437,9 @@ function hck_cf_live_get_records($type, $parent_id, $args = array()) {
     );
     if (!empty($args['before_sort'])) $params['before_sort'] = absint($args['before_sort']);
     if (!empty($args['after_sort'])) $params['after_sort'] = absint($args['after_sort']);
+    if (!empty($args['before_id'])) $params['before_id'] = absint($args['before_id']);
+    if (!empty($args['after_id'])) $params['after_id'] = absint($args['after_id']);
+    if (!empty($args['order_by_id'])) $params['order_by_id'] = '1';
     if (!empty($args['latest'])) $params['latest'] = '1';
     if (!empty($args['exclude_internal'])) $params['exclude_internal'] = '1';
 
