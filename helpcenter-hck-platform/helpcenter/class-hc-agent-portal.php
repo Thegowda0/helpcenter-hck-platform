@@ -2828,7 +2828,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if((int)$ticket->assigned_agent_id===$uid&&$initial_latest&&$can_handle&&in_array((string)$ticket->status,array('queued','active','waiting_agent','waiting_customer'),true)&&empty($ticket->agent_connected_at)){$seen=current_time('mysql');$wpdb->update($t,array('agent_connected_at'=>$seen),array('id'=>$id),array('%s'),array('%d'));$ticket->agent_connected_at=$seen;}
         if(!$is_assigned&&!$is_own_closed&&!$is_supervisor)wp_send_json_error(array('message'=>'This ticket is not assigned to you. Only your assigned tickets and tickets you closed are available in this workspace.'),403);
         $d1_human_rows = null;
-        if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1' && !$before_id && !$after) {
+        $can_read_d1_messages = !$before_id && !$after && ($initial_latest || $before_sequence > 0 || $after_sequence > 0);
+        if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1' && $can_read_d1_messages) {
             $d1_args = array('limit'=>($initial_latest || $older_page) ? 101 : 100);
             if ($before_sequence) $d1_args['before_sort'] = $before_sequence;
             elseif ($after_sequence > 0 && !$initial_latest) $d1_args['after_sort'] = $after_sequence;
