@@ -19,7 +19,7 @@ function hck_cf_live_entities() {
         'hc_ai_conversation' => array('table'=>$wpdb->prefix.'hc_ai_conversations','parent'=>'session_hash','sort'=>'id','updated'=>'updated_at'),
         'hc_ai_message' => array('table'=>$wpdb->prefix.'hc_ai_messages','parent'=>'conversation_id','sort'=>'conversation_sequence','updated'=>'created_at'),
         'hc_conversation' => array('table'=>$wpdb->prefix.'hc_ai_escalations','parent'=>'user_id','sort'=>'id','updated'=>'last_activity'),
-        'hc_message' => array('table'=>$wpdb->prefix.'hc_ai_escalation_messages','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
+        'hc_message' => array('table'=>$wpdb->prefix.'hc_ai_escalation_messages','parent'=>'ticket_id','sort'=>'ticket_sequence','updated'=>'created_at'),
         'hck_ticket' => array('table'=>$wpdb->prefix.'hck_tickets','parent'=>'user_id','sort'=>'id','updated'=>'updated_at'),
         'hck_message' => array('table'=>$wpdb->prefix.'hck_ticket_messages','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
         'hck_attachment' => array('table'=>$wpdb->prefix.'hck_ticket_attachments','parent'=>'ticket_id','sort'=>'id','updated'=>'created_at'),
