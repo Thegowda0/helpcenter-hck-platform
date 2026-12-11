@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.3 — Cloudflare live-data mirror and agent transcript-read pilot
+
+- Added a Worker/D1 API for authenticated live-record upserts, reads, status and revision-safe deletes.
+- Added D1 live_records schema provisioning, separate from the existing archive-object tables.
+- Added a durable MySQL outbox for HelpCenter and HCK source writes, asynchronous batched delivery, retries, and permanent-delete tombstones.
+- Added resumable backfill of HelpCenter articles/categories/FAQs, AI conversation history, human-support transcripts and revisions, plus HCK tickets/messages/attachment metadata/audit logs/ratings/private customer notes.
+- Kept WordPress users, roles, capabilities, passwords, agent identity and availability in WordPress. HelpCenter and HCK remain separate products and record types.
+- Added parity verification using per-type row counts and latest-three sample SHA-256 payload checksums. D1 read enablement is blocked while counts/samples differ or pending/failed outbox rows remain.
+- Added an opt-in D1 transcript-read pilot for the HelpCenter Agent Desk and HCK agent ticket view, retaining WordPress access checks and MySQL fallback for Worker failures or unreplicated ticket updates.
+- Added an immediate admin rollback to MySQL transcript reads.
+- Added revision-ordered tombstones for hard deletes and retention cleanups so older queued upserts cannot restore deleted D1 records.
+- Added safer live replication request batching and D1 payload size checks.
+
+**Migration boundary:** This release does not make D1 the authoritative database. Customer ticket pages, article/search reads, AI context reads, most dashboards and all WordPress identity/permission lookups remain on their existing paths. Writes still commit to MySQL first and are mirrored asynchronously. The attachment destination remains controlled separately on HCK Settings → R2 File Storage. No production data is switched until an administrator provisions Cloudflare, completes the backfill, passes parity verification and explicitly enables the read pilot.
+
 ## 0.1.2 — Shared agent workload
 
 - Added a shared workload count across active HelpCenter conversations and active HCK tickets without merging their tables, queues, transcripts, routes or customer workflows.
