@@ -37,6 +37,7 @@ jobs:
           php -l tests/test-shared-agent-workload.php
           php -l tests/test-cloudflare-settings-section.php
           php -l tests/test-cloudflare-ajax-diagnostics.php
+          php -l tests/test-human-handoff-and-ai-dedupe.php
 
       - name: Run PHP regression tests
         run: |
@@ -44,6 +45,7 @@ jobs:
           php tests/test-shared-agent-workload.php
           php tests/test-cloudflare-settings-section.php
           php tests/test-cloudflare-ajax-diagnostics.php
+          php tests/test-human-handoff-and-ai-dedupe.php
 
       - name: Validate JavaScript syntax
         run: |
