@@ -440,6 +440,7 @@ function hck_cf_live_get_records($type, $parent_id, $args = array()) {
     if (!empty($args['before_id'])) $params['before_id'] = absint($args['before_id']);
     if (!empty($args['after_id'])) $params['after_id'] = absint($args['after_id']);
     if (!empty($args['order_by_id'])) $params['order_by_id'] = '1';
+    if (!empty($args['roles'])) $params['roles'] = implode(',', array_values(array_intersect(array('user','assistant'), (array)$args['roles'])));
     if (!empty($args['latest'])) $params['latest'] = '1';
     if (!empty($args['exclude_internal'])) $params['exclude_internal'] = '1';
 
