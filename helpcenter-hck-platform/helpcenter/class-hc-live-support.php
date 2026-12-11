@@ -2096,8 +2096,8 @@ class HC_Live_Support {
             );
         }
         $counts = array(
-            'queued' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email')"),
-            'active' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('active','waiting_agent','waiting_customer')"),
+            'queued' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0"),
+            'active' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('active','waiting_agent','waiting_customer') AND assigned_agent_id>0"),
             'mine' => (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE assigned_agent_id=%d AND status NOT IN ('closed','archived')", get_current_user_id())),
             'unread' => (int) $wpdb->get_var("SELECT COUNT(*) FROM " . self::messages_table() . " m INNER JOIN {$table} t ON t.id=m.ticket_id WHERE m.sender_type='visitor' AND m.read_by_agent_at IS NULL AND t.status NOT IN ('closed','archived')"),
             'closed' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='closed'"),
