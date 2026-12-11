@@ -243,7 +243,7 @@ async function upsertLiveRecords(request, env) {
       record.type, record.id, record.parentId, record.sortOrder, record.revision,
       record.updatedAt, record.deletedAt, record.payloadJson, record.checksum, record.type, record.id
     ));
-    statements.push(env.DB.prepare(
+    statements.push(session.prepare(
       'DELETE FROM live_record_tombstones WHERE record_type=? AND record_id=? AND revision<?'
     ).bind(record.type, record.id, record.revision));
   }
