@@ -923,7 +923,7 @@ function hck_ajax_admin_change_agent() {
     $ticket_requires_capacity = in_array((string) $current_ticket->status, array('open','in_progress'), true);
     $has_capacity_lock = $agent_id && $ticket_requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
     if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
-        wp_send_json_error(array('message' => 'The selected agent workload is being updated. Please retry shortly.'), 409);
+        wp_send_json_error(array('message' => 'The selected agent's HCK workload is being updated. Please retry shortly.'), 409);
     }
     if ($agent_id && $ticket_requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
         $combined_load = hck_get_agent_ticket_workload_count($agent_id,$ticket_id);
@@ -1007,7 +1007,7 @@ function hck_ajax_bulk_assign_tickets() {
         delete_option('hck_ticket_ai_summary_'.$id); $changed++;
     }
     $message=sprintf('%d ticket(s) updated. %d skipped.',$changed,$skipped);
-    if ($capacity_skipped) $message .= ' ' . $capacity_skipped . ' skipped because the selected agent reached the shared HelpCenter + HCK capacity.';
+    if ($capacity_skipped) $message .= ' ' . $capacity_skipped . ' skipped because the selected agent reached their HCK ticket capacity.';
     wp_send_json_success(array('message'=>$message,'updated'=>$changed,'skipped'=>$skipped,'capacity_skipped'=>$capacity_skipped));
 }
 
