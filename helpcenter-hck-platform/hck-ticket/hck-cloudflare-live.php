@@ -117,7 +117,10 @@ function hck_cf_live_enqueue_record($type, $record_id) {
         'created_at' => current_time('mysql'),
     ), array('%s','%s','%s','%s','%s','%s'));
     if (!$saved) {
-        error_log('[HCK Cloudflare live] Could not enqueue ' . $type . ' #' . $record_id . ': ' . $wpdb->last_error);
+        // Fail closed: the source write must still complete, but D1 must not
+        // serve transcripts while a committed write could not be mirrored.
+        update_option('hck_cf_live_reads_enabled', '0', false);
+        error_log('[HCK Cloudflare live] Could not enqueue ' . $type . ' #' . $record_id . ': ' . $wpdb->last_error . ' D1 reads have been disabled.');
         return false;
     }
     if (!wp_next_scheduled('hck_cf_live_flush_outbox')) {
@@ -194,6 +197,7 @@ function hck_cf_live_flush_outbox($limit = 50) {
             $wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'", $result->get_error_message(), (int)$row->id));
         }
         error_log('[HCK Cloudflare live] Outbox flush failed: ' . $result->get_error_message());
+        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 120, 'hck_cf_live_flush_outbox');
         return $result;
     }
     $ids = array_values(array_filter(array_map('absint', $sent_ids)));
@@ -307,6 +311,12 @@ function hck_cf_live_verify_parity() {
     $pending = hck_cf_live_table_exists($outbox) ? (int)$wpdb->get_var("SELECT COUNT(*) FROM {$outbox} WHERE status IN ('pending','failed')") : 0;
     $comparison = array();
     $matches = true;
+    foreach ($destination as $remote_type=>$remote_count) {
+        if (!array_key_exists($remote_type, $source) && (int)$remote_count > 0) {
+            $matches = false;
+            $comparison[$remote_type] = array('mysql'=>0,'cloudflare'=>(int)$remote_count,'count_matches'=>false,'sample_matches'=>false,'sampled'=>0);
+        }
+    }
     $sample_matches = true;
     $sample_details = array();
     $entities = hck_cf_live_entities();
