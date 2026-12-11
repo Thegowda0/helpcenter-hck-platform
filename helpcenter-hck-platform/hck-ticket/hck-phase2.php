@@ -95,6 +95,12 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     $target_log=$wpdb->insert($t.'hck_ticket_logs', array('ticket_id'=>$target_id,'user_id'=>$actor_id,'action'=>'ticket_merge_received','details'=>'Received history from '.hck_get_ticket_number($source).'.','created_at'=>$now));
     if (!$source_log || !$target_log) { $wpdb->query('ROLLBACK'); return new WP_Error('merge_failed', 'Merge audit history could not be saved. No merge was committed.'); }
     $wpdb->query('COMMIT');
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket', (int)$source_id);
+        hck_cf_live_enqueue_record('hck_ticket', (int)$target_id);
+        hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
+        foreach ($map as $new_message_id) hck_cf_live_enqueue_record('hck_message', (int)$new_message_id);
+    }
     return true;
 }
 
@@ -217,6 +223,10 @@ function hck_ajax_phase2_review_reopen() {
             $wpdb->query('ROLLBACK');
             if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
             wp_send_json_error(array('message'=>'The reopen event could not be recorded. No changes were committed.'));
+        }
+        if (function_exists('hck_cf_live_enqueue_record')) {
+            hck_cf_live_enqueue_record('hck_ticket', (int)$ticket->id);
+            hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
         }
     }
     hck_add_log((int)$ticket->id,get_current_user_id(),$decision==='approve'?'reopen_approved':'reopen_rejected',$note ?: ('Reopen request '.$decision.'.'));
