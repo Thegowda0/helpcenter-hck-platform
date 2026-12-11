@@ -860,15 +860,31 @@ function hck_ajax_admin_change_agent() {
     global $wpdb;
     $old_agent_id = hck_get_ticket_agent_id($current_ticket);
     if ($old_agent_id === $agent_id) wp_send_json_success(array('message' => 'Ticket is already assigned to that agent.'));
+
+    $has_capacity_lock = $agent_id && function_exists('hck_acquire_agent_capacity_lock');
+    if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
+        wp_send_json_error(array('message' => 'The selected agent workload is being updated. Please retry shortly.'), 409);
+    }
+    if ($agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+        $combined_load = hck_get_agent_combined_workload_count($agent_id, 0, $ticket_id);
+        $combined_capacity = hck_get_agent_shared_capacity($agent_id);
+        if ($combined_load >= $combined_capacity) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            wp_send_json_error(array('message' => 'That agent has reached their shared active workload limit across HelpCenter and HCK (' . $combined_capacity . '). Choose another agent.'), 409);
+        }
+    }
+
     $old_agent = $old_agent_id ? get_userdata($old_agent_id) : false;
     $new_agent = $agent_id ? get_userdata($agent_id) : false;
     $old_name = $old_agent ? $old_agent->display_name : 'Unassigned';
     $new_name = $new_agent ? $new_agent->display_name : 'Unassigned';
-    $wpdb->update($wpdb->prefix . 'hck_tickets', array(
+    $changed = $wpdb->update($wpdb->prefix . 'hck_tickets', array(
         'agent_id'   => $agent_id ? $agent_id : null,
         'assigned_to'=> $agent_id ? $agent_id : null,
         'updated_at' => current_time('mysql'),
     ), array('id' => $ticket_id));
+    if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+    if ($changed === false) wp_send_json_error(array('message' => 'Ticket reassignment failed. Please retry.'), 500);
 
     hck_add_log($ticket_id, get_current_user_id(), 'agent_transferred', sprintf('Ticket transferred from %s to %s by %s.', $old_name, $new_name, wp_get_current_user()->display_name));
     if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($ticket_id,$agent_id);
@@ -901,19 +917,34 @@ function hck_ajax_bulk_assign_tickets() {
         $eligible = $agent && (array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$agent->roles) || user_can($agent_id,'hck_reply_tickets') || user_can($agent_id,'hc_manage_ai_escalations'));
         if (!$eligible) wp_send_json_error(array('message'=>'Choose a valid support agent.'),400);
     }
-    $table=$wpdb->prefix.'hck_tickets'; $changed=0; $skipped=0; $actor=get_current_user_id();
+    $table=$wpdb->prefix.'hck_tickets'; $changed=0; $skipped=0; $capacity_skipped=0; $actor=get_current_user_id();
     foreach($ids as $id) {
         $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d",$id));
         if (!$ticket || !empty($ticket->merged_into)) { $skipped++; continue; }
         $old=hck_get_ticket_agent_id($ticket); if ($old===$agent_id) { $skipped++; continue; }
+
+        $has_capacity_lock = $agent_id && function_exists('hck_acquire_agent_capacity_lock');
+        if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 2)) { $capacity_skipped++; $skipped++; continue; }
+        if ($agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+            $combined_load = hck_get_agent_combined_workload_count($agent_id, 0, $id);
+            $combined_capacity = hck_get_agent_shared_capacity($agent_id);
+            if ($combined_load >= $combined_capacity) {
+                if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+                $capacity_skipped++; $skipped++; continue;
+            }
+        }
+
         $ok=$wpdb->update($table,array('agent_id'=>$agent_id?:null,'assigned_to'=>$agent_id?:null,'updated_at'=>current_time('mysql')),array('id'=>$id));
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
         if ($ok===false) { $skipped++; continue; }
         $old_user=$old?get_userdata($old):false; $new_user=$agent_id?get_userdata($agent_id):false;
         hck_add_log($id,$actor,'agent_transferred',sprintf('Bulk assignment changed from %s to %s by %s.', $old_user?($old_user->display_name?:$old_user->user_login):'Unassigned', $new_user?($new_user->display_name?:$new_user->user_login):'Unassigned', wp_get_current_user()->display_name));
         if ($new_user && function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($id,$agent_id);
         delete_option('hck_ticket_ai_summary_'.$id); $changed++;
     }
-    wp_send_json_success(array('message'=>sprintf('%d ticket(s) updated. %d skipped.',$changed,$skipped),'updated'=>$changed,'skipped'=>$skipped));
+    $message=sprintf('%d ticket(s) updated. %d skipped.',$changed,$skipped);
+    if ($capacity_skipped) $message .= ' ' . $capacity_skipped . ' skipped because the selected agent reached the shared HelpCenter + HCK capacity.';
+    wp_send_json_success(array('message'=>$message,'updated'=>$changed,'skipped'=>$skipped,'capacity_skipped'=>$capacity_skipped));
 }
 
 // =============================================
@@ -938,15 +969,34 @@ function hck_ajax_create_ticket_on_behalf() {
     $requested_agent=absint($_POST['agent_id']??0);
     $agent_id=$supervisor?$requested_agent:$actor;
     if($agent_id){$a=get_userdata($agent_id);$eligible=$a&&(array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$a->roles)||user_can($agent_id,'hck_reply_tickets')||user_can($agent_id,'hc_manage_ai_escalations'));if(!$eligible)wp_send_json_error(array('message'=>'The selected assignee is not an eligible support agent.'),400);}
+    $has_capacity_lock = $agent_id && function_exists('hck_acquire_agent_capacity_lock');
+    if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) wp_send_json_error(array('message'=>'The selected agent workload is being updated. Please retry shortly.'),409);
+    if ($agent_id && function_exists('hck_get_agent_combined_workload_count')) {
+        $combined_load = hck_get_agent_combined_workload_count($agent_id);
+        $combined_capacity = hck_get_agent_shared_capacity($agent_id);
+        if ($combined_load >= $combined_capacity) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            wp_send_json_error(array('message'=>'The selected agent has reached their shared active workload limit across HelpCenter and HCK (' . $combined_capacity . ').'),409);
+        }
+    }
     $customer=get_user_by('email',$email); $customer_id=$customer?(int)$customer->ID:0;
     if($customer_id && $name==='')$name=$customer->display_name?:$customer->user_login;
     $year=0;$sequence=0;$number=hck_generate_ticket_number('tc',$sequence,$year);$now=current_time('mysql');
     $row=array('ticket_number'=>$number,'ticket_type'=>'tc','ticket_sequence'=>$sequence,'user_id'=>$customer_id,'customer_id'=>$customer_id?:null,'subject'=>$subject,'category'=>$category,'priority'=>$priority,'status'=>'open','agent_id'=>$agent_id?:null,'assigned_to'=>$agent_id?:null,'customer_email'=>$email,'customer_name'=>$name,'source'=>'agent_created','created_at'=>$now,'updated_at'=>$now);
     $inserted=$wpdb->insert($wpdb->prefix.'hck_tickets',$row);
-    if(!$inserted){error_log('[HCK] Create-on-behalf ticket insert failed: '.$wpdb->last_error);wp_send_json_error(array('message'=>'Ticket could not be created. Please try again or contact an administrator.'),500);}
+    if(!$inserted){
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        error_log('[HCK] Create-on-behalf ticket insert failed: '.$wpdb->last_error);
+        wp_send_json_error(array('message'=>'Ticket could not be created. Please try again or contact an administrator.'),500);
+    }
     $ticket_id=(int)$wpdb->insert_id;
     $message_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array('ticket_id'=>$ticket_id,'user_id'=>$customer_id,'message'=>$message,'is_admin'=>0,'is_internal'=>0,'is_system'=>0,'sender_name'=>$name,'sender_type'=>'customer','created_at'=>$now));
-    if(!$message_saved){$wpdb->delete($wpdb->prefix.'hck_tickets',array('id'=>$ticket_id));wp_send_json_error(array('message'=>'Ticket was not created because its opening message could not be saved.'),500);}
+    if(!$message_saved){
+        $wpdb->delete($wpdb->prefix.'hck_tickets',array('id'=>$ticket_id));
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        wp_send_json_error(array('message'=>'Ticket was not created because its opening message could not be saved.'),500);
+    }
+    if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
     if(function_exists('hck_sla_initialize_ticket'))hck_sla_initialize_ticket($ticket_id);
     hck_add_log($ticket_id,$actor,'created_on_behalf','Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.');
     if(function_exists('hck_notify_new_ticket_customer'))hck_notify_new_ticket_customer($ticket_id);
@@ -998,8 +1048,11 @@ function hck_ajax_save_agent_capacity() {
     $staff_roles = array('administrator', 'shop_manager', 'hc_support_agent');
     $eligible = (bool)array_intersect($staff_roles, (array)$agent->roles) || user_can($agent_id, 'hc_manage_ai_escalations') || user_can($agent_id, 'hck_reply_tickets');
     if (!$eligible) wp_send_json_error(array('message' => 'This user is not an eligible support agent.'), 400);
-    update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
-    wp_send_json_success(array('message' => 'Capacity updated.', 'capacity' => $capacity));
+    $saved = function_exists('hck_sync_agent_shared_capacity')
+        ? hck_sync_agent_shared_capacity($agent_id, $capacity)
+        : update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
+    if (!$saved) wp_send_json_error(array('message' => 'Shared agent capacity could not be saved.'), 500);
+    wp_send_json_success(array('message' => 'Shared HelpCenter + HCK capacity updated.', 'capacity' => $capacity));
 }
 
 // =============================================
