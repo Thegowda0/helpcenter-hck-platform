@@ -136,14 +136,19 @@ class HC_Live_Support {
     private static function eligible_agent_ids() {
         $raw = HC_Core::get_setting('hc_ai_support_agent_ids', '');
         $ids = array_values(array_unique(array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $raw)))));
-        // Agent-role accounts are always eligible. This avoids a stale/missing saved
-        // ID list silently preventing newly-created agents from receiving tickets.
+        // The agent portal accepts both the custom role and either of these
+        // capabilities. Assignment must use that exact same eligibility rule:
+        // otherwise a capability-only agent can sign in and show Available but
+        // will never be considered by the automatic dispatcher.
         $role_users = get_users(array('role' => 'hc_support_agent', 'fields' => 'ID', 'number' => 500));
-        // The agent portal also supports users granted the dedicated agent
-        // capabilities without assigning the custom role. Include those same
-        // accounts here so portal availability and assignment eligibility agree.
-        $capability_users = get_users(array('capability' => 'hc_manage_ai_escalations', 'fields' => 'ID', 'number' => 500));
-        $ids = array_values(array_unique(array_merge($ids, array_map('absint', (array) $role_users), array_map('absint', (array) $capability_users))));
+        $portal_capability_users = get_users(array('capability' => 'hc_agent_portal_access', 'fields' => 'ID', 'number' => 500));
+        $manage_capability_users = get_users(array('capability' => 'hc_manage_ai_escalations', 'fields' => 'ID', 'number' => 500));
+        $ids = array_values(array_unique(array_merge(
+            $ids,
+            array_map('absint', (array) $role_users),
+            array_map('absint', (array) $portal_capability_users),
+            array_map('absint', (array) $manage_capability_users)
+        )));
         if (!$ids) {
             $users = get_users(array('role' => 'administrator', 'fields' => 'ID', 'number' => 200));
             $ids = array_map('absint', (array) $users);
@@ -273,7 +278,7 @@ class HC_Live_Support {
         }
 
         $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
-        if (!$ticket || !in_array((string) $ticket->status, array('queued', 'pending_email'), true) || (int) $ticket->assigned_agent_id !== 0) {
+        if (!$ticket || !in_array((string) $ticket->status, array('queued', 'active', 'waiting_agent', 'waiting_customer', 'pending_email'), true) || (int) $ticket->assigned_agent_id !== 0) {
             return new WP_Error('hc_queue_claim_unavailable', 'This conversation has already been assigned or is no longer waiting in the queue.');
         }
         if (!self::agent_is_online($agent_id)) {
