@@ -3137,7 +3137,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // Retry queue dispatch during normal agent heartbeats as well as manual
         // availability changes. A missed cron event or a short-lived capacity
         // lock must not leave an available agent's queue idle indefinitely.
-        if($state && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+        if($state && class_exists('HC_Live_Support')) {
+            $queue_table=$wpdb->prefix.'hc_ai_escalations';
+            $waiting_id=$wpdb->get_var("SELECT id FROM {$queue_table} WHERE status IN ('queued','pending_email') AND assigned_agent_id=0 ORDER BY created_at ASC LIMIT 1");
+            if($waiting_id) HC_Live_Support::dispatch_queue();
+        }
         $totals=self::availability_totals($uid);
         wp_send_json_success(array_merge(array('online'=>(bool)$state,'available'=>(bool)$state,'server_time'=>$now,'forced_logout'=>!empty($row->force_logged_out)), $totals));
     }
