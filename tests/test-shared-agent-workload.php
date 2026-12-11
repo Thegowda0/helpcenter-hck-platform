@@ -62,6 +62,7 @@ class HCK_Test_WPDB {
     public $prefix = 'wp_';
     public $last_error = '';
     public $fail_hck_count = false;
+    public $queries = array();
 
     public function esc_like($value) {
         return addcslashes($value, '_%\\\\');
@@ -83,6 +84,7 @@ class HCK_Test_WPDB {
 
     public function get_var($query) {
         $this->last_error = '';
+        $this->queries[] = (string) $query;
         if (strpos($query, 'SHOW TABLES LIKE') === 0) {
             $normalized = str_replace('\\', '', $query);
             if (strpos($normalized, 'wp_hc_ai_escalations') !== false) return 'wp_hc_ai_escalations';
@@ -96,14 +98,14 @@ class HCK_Test_WPDB {
             return '1';
         }
         if (strpos($query, 'SELECT COUNT(*) FROM wp_hc_ai_escalations') === 0) {
-            return preg_match('/\\bid\\s*<>\\s*\\d+/', $query) ? '2' : '3';
+            return preg_match('/\\bid\\s*<>\\s*\\d+/', $query) ? '1' : '2';
         }
         if (strpos($query, 'SELECT COUNT(*) FROM wp_hck_tickets') === 0) {
             if ($this->fail_hck_count) {
                 $this->last_error = 'Simulated HCK count query failure';
                 return null;
             }
-            return preg_match('/\\bid\\s*<>\\s*\\d+/', $query) ? '3' : '4';
+            return preg_match('/\\bid\\s*<>\\s*\\d+/', $query) ? '2' : '3';
         }
         return null;
     }
@@ -125,8 +127,10 @@ function check_result($condition, $message) {
     echo "PASS: {$message}\n";
 }
 
-check_result(hck_get_agent_combined_workload_count(42) === 7, 'active workload adds HelpCenter and HCK counts');
-check_result(hck_get_agent_combined_workload_count(42, 123, 456) === 5, 'assignment check excludes the record being reassigned');
+check_result(hck_get_agent_combined_workload_count(42) === 5, 'actionable workload adds HelpCenter and HCK counts');
+check_result(strpos($GLOBALS['wpdb']->queries[2], "status IN ('active','waiting_agent')") !== false, 'HelpCenter workload excludes waiting_customer and legacy pending_email states');
+check_result(strpos($GLOBALS['wpdb']->queries[3], "status IN ('open','in_progress')") !== false, 'HCK workload excludes awaiting_reply while the customer is expected to respond');
+check_result(hck_get_agent_combined_workload_count(42, 123, 456) === 3, 'assignment check excludes the record being reassigned');
 check_result(hck_get_agent_shared_capacity(42) === 5, 'explicit HelpCenter capacity is used as the existing shared limit');
 check_result(hck_get_agent_shared_capacity(43) === 7, 'HCK per-user capacity is used when no HelpCenter override exists');
 check_result(hck_get_agent_shared_capacity(44) === 15, 'unconfigured HCK-only staff retain the 15-ticket default');
