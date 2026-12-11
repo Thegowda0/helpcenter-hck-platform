@@ -265,6 +265,20 @@ function hck_cf_live_source_counts() {
     return $counts;
 }
 
+function hck_cf_live_canonical_value($value) {
+    if (is_object($value)) $value = get_object_vars($value);
+    if (!is_array($value)) return $value;
+    $is_list = function_exists('array_is_list') ? array_is_list($value) : array_keys($value) === range(0, count($value) - 1);
+    if (!$is_list) ksort($value, SORT_STRING);
+    foreach ($value as $key=>$item) $value[$key] = hck_cf_live_canonical_value($item);
+    return $value;
+}
+
+function hck_cf_live_payload_checksum($payload) {
+    $json = json_encode(hck_cf_live_canonical_value($payload), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    return is_string($json) ? hash('sha256', $json) : '';
+}
+
 function hck_cf_live_verify_parity() {
     global $wpdb;
     $remote = hck_cf_live_worker_status();
@@ -278,13 +292,57 @@ function hck_cf_live_verify_parity() {
     $pending = hck_cf_live_table_exists($outbox) ? (int)$wpdb->get_var("SELECT COUNT(*) FROM {$outbox} WHERE status IN ('pending','failed')") : 0;
     $comparison = array();
     $matches = true;
+    $sample_matches = true;
+    $sample_details = array();
+    $entities = hck_cf_live_entities();
     foreach ($source as $type=>$count) {
         $target = (int)($destination[$type] ?? 0);
         $same = $count === $target;
-        $comparison[$type] = array('mysql'=>$count,'cloudflare'=>$target,'matches'=>$same);
+        $comparison[$type] = array('mysql'=>$count,'cloudflare'=>$target,'count_matches'=>$same,'sample_matches'=>null);
         if (!$same) $matches = false;
+
+        // Compare up to three newest source rows per record type against the
+        // Worker's canonical payload checksum. Counts alone can miss stale rows.
+        if ($count > 0 && isset($entities[$type])) {
+            $map = $entities[$type];
+            $table = $map['table'];
+            $sort_column = preg_replace('/[^A-Za-z0-9_]/', '', (string)($map['sort'] ?? 'id'));
+            if ($sort_column === '') $sort_column = 'id';
+            $source_rows = $wpdb->get_results("SELECT * FROM {$table} ORDER BY {$sort_column} DESC,id DESC LIMIT 3");
+            $remote_sample = hck_cf_live_worker_request('GET', 'v1/live/records?' . http_build_query(array('type'=>$type,'limit'=>3,'latest'=>'1'), '', '&', PHP_QUERY_RFC3986), null, 8);
+            if (is_wp_error($remote_sample)) return $remote_sample;
+            $remote_by_id = array();
+            foreach ((array)($remote_sample['items'] ?? array()) as $item) {
+                if (is_array($item) && isset($item['id'])) $remote_by_id[(string)$item['id']] = $item;
+            }
+            $type_sample_ok = true;
+            $checked = 0;
+            foreach ((array)$source_rows as $source_row) {
+                $record_id = (string) absint($source_row->id);
+                $source_checksum = hck_cf_live_payload_checksum($source_row);
+                $remote_item = $remote_by_id[$record_id] ?? null;
+                if (!$source_checksum || !$remote_item || empty($remote_item['checksum_sha256']) || !hash_equals($source_checksum, (string)$remote_item['checksum_sha256'])) {
+                    $type_sample_ok = false;
+                }
+                $checked++;
+            }
+            $comparison[$type]['sample_matches'] = $type_sample_ok;
+            $comparison[$type]['sampled'] = $checked;
+            if (!$type_sample_ok) $sample_matches = false;
+            $sample_details[$type] = array('checked'=>$checked,'matches'=>$type_sample_ok);
+        }
     }
-    return array('matches'=>$matches && $pending===0,'mysql_counts'=>$source,'cloudflare_counts'=>$destination,'comparison'=>$comparison,'pending_outbox'=>$pending,'total_cloudflare_records'=>(int)($remote['total_records']??0));
+    return array(
+        'matches'=>$matches && $sample_matches && $pending===0,
+        'count_matches'=>$matches,
+        'sample_matches'=>$sample_matches,
+        'sample_details'=>$sample_details,
+        'mysql_counts'=>$source,
+        'cloudflare_counts'=>$destination,
+        'comparison'=>$comparison,
+        'pending_outbox'=>$pending,
+        'total_cloudflare_records'=>(int)($remote['total_records']??0)
+    );
 }
 
 function hck_cf_live_migration_state() {
