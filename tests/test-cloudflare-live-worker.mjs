@@ -14,7 +14,7 @@ class MockD1Session {
   batch(statements) { return this.db.batch(statements, 'session'); }
   getBookmark() {
     this.db.bookmarkVersion++;
-    return 'mock-d1-bookmark-' + this.db.bookmarkVersion;
+    return { bookmark: 'mock-d1-bookmark-' + this.db.bookmarkVersion };
   }
 }
 
