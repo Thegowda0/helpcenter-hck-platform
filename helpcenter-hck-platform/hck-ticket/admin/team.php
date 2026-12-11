@@ -33,7 +33,7 @@ $rows = array();
 foreach ($staff as $person) {
     $uid = (int)$person->ID;
     $active = function_exists('hck_get_agent_ticket_workload_count')
-        ? hck_get_agent_combined_workload_count($uid)
+        ? hck_get_agent_ticket_workload_count($uid)
         : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE (agent_id=%d OR assigned_to=%d) AND status IN {$active_statuses}", $uid, $uid));
     $overdue = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE agent_id=%d AND status IN {$active_statuses} AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at < %s) OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at < %s))", $uid, $now, $now));
     $resolved = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE agent_id=%d AND status IN ('resolved','closed') AND COALESCE(resolved_at,closed_at) >= %s", $uid, $since));
@@ -48,7 +48,7 @@ foreach ($staff as $person) {
          WHERE agent_id=%d AND COALESCE(resolved_at,closed_at) >= %s AND COALESCE(resolved_at,closed_at) > created_at", $uid, $since
     ));
     $capacity = function_exists('hck_get_agent_ticket_capacity')
-        ? hck_get_agent_shared_capacity($uid)
+        ? hck_get_agent_ticket_capacity($uid)
         : max(1, (int)get_user_meta($uid, 'hck_agent_capacity', true) ?: 15);
     $rows[] = array('user'=>$person, 'active'=>$active, 'overdue'=>$overdue, 'resolved'=>$resolved, 'capacity'=>$capacity, 'response'=>$avg_response !== null ? (float)$avg_response : null, 'resolution'=>$avg_resolution !== null ? (float)$avg_resolution : null);
 }
