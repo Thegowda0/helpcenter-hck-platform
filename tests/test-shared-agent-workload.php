@@ -73,7 +73,7 @@ class HCK_Test_WPDB {
     public function get_var($query) {
         $this->last_error = '';
         if (strpos($query, 'SHOW TABLES LIKE') === 0) {
-            $normalized = str_replace('\\\\', '', $query);
+            $normalized = str_replace('\\', '', $query);
             if (strpos($normalized, 'wp_hc_ai_escalations') !== false) return 'wp_hc_ai_escalations';
             if (strpos($normalized, 'wp_hck_tickets') !== false) return 'wp_hck_tickets';
             return null;
@@ -105,10 +105,10 @@ require_once __DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.p
 
 function check_result($condition, $message) {
     if (!$condition) {
-        fwrite(STDERR, "FAIL: {$message}\\n");
+        fwrite(STDERR, "FAIL: {$message}\n");
         exit(1);
     }
-    echo "PASS: {$message}\\n";
+    echo "PASS: {$message}\n";
 }
 
 check_result(hck_get_agent_combined_workload_count(42) === 7, 'active workload adds HelpCenter and HCK counts');
@@ -127,4 +127,4 @@ check_result(hck_release_agent_capacity_lock(42) === true, 'shared agent workloa
 $GLOBALS['wpdb']->fail_hck_count = true;
 check_result(hck_get_agent_combined_workload_count(42) === PHP_INT_MAX, 'database errors fail closed instead of allowing over-assignment');
 
-echo "All shared agent workload tests passed.\\n";
+echo "All shared agent workload tests passed.\n";
