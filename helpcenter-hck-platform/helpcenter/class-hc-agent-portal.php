@@ -2910,7 +2910,34 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links))===$links && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hck))===$hck){$hr=$wpdb->get_row($wpdb->prepare("SELECT ht.* FROM {$links} hl INNER JOIN {$hck} ht ON ht.id=hl.hck_ticket_id WHERE hl.hc_ticket_id=%d",$id));if($hr){$due=!empty($hr->sla_first_responded_at)?(string)$hr->sla_resolution_due_at:(string)($hr->sla_first_response_due_at?:$hr->sla_resolution_due_at);$ts=$due?strtotime($due.' UTC'):0;$completed=in_array((string)$hr->status,array('closed','resolved'),true);$over=$ts && $ts<current_time('timestamp') && !$completed;$soon=$ts && $ts>=current_time('timestamp') && $ts<=current_time('timestamp')+HOUR_IN_SECONDS;$sla=array('due_at'=>$due,'remaining_seconds'=>(int)($ts?($ts-current_time('timestamp')):0),'overdue'=>(bool)$over,'due_soon'=>(bool)$soon,'completed'=>(bool)$completed,'label'=>$completed?'SLA completed':($over?'SLA overdue':($due?'SLA due '.$due:'SLA not scheduled')),'detail'=>$due?'HCK ticket '.(string)$hr->ticket_number:'No HCK SLA deadline is recorded.');}}
         wp_send_json_success(array('ticket'=>array('id'=>(int)$ticket->id,'visitor_name'=>self::visitor_label($ticket->visitor_name,$ticket->visitor_email),'visitor_email'=>$ticket->visitor_email,'customer_phone'=>$customer_phone,'title'=>(string)$ticket->ai_title,'issue'=>$ticket->issue,'priority'=>$ticket->priority,'status'=>$ticket->status,'assigned_agent_id'=>(int)$ticket->assigned_agent_id,'assigned_agent_name'=>(string)$ticket->assigned_agent_name,'created_at'=>(string)$ticket->created_at,'ai_summary'=>$ticket->ai_summary,'closed_by'=>$closed_by),'messages'=>$msgs,'last_id'=>$last_message_cursor,'last_ai_id'=>$ai_last,'last_sequence'=>$last_message_sequence,'last_ai_sequence'=>$ai_last_sequence,'has_older_messages'=>$has_older_messages,'has_older_ai_messages'=>$has_older_ai_messages,'next_before_id'=>$next_before_id,'next_ai_before_id'=>$next_ai_before_id,'agents'=>$agents,'can_handle'=>$can_handle,'sla'=>$sla,'customer_history'=>self::customer_history((int)$ticket->user_id,(string)$ticket->visitor_email,0)));
     }
-    public static function claim() { self::agent_guard();global $wpdb;list($t,$m)=self::tables();$id=absint($_POST['ticket_id']??0);$uid=get_current_user_id();$ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));if(!$ticket||$ticket->status!=='closed')wp_send_json_error(array('message'=>'Only a closed ticket can be claimed from search.'),409);$u=wp_get_current_user();$now=current_time('mysql');$ok=$wpdb->query($wpdb->prepare("UPDATE {$t} SET assigned_agent_id=%d,assigned_agent_name=%s,status='active',closed_at=NULL,closed_by_agent_id=0,last_activity=%s,accepted_at=%s WHERE id=%d AND status='closed'",$uid,$u->display_name,$now,$now,$id));if(!$ok)wp_send_json_error(array('message'=>'Another agent claimed this ticket first. Refresh and try again.'),409);if(function_exists('wp_clear_scheduled_hook'))wp_clear_scheduled_hook('hc_ai_escalation_timeout',array((int)$id));$mid=class_exists('HC_Live_Support')?HC_Live_Support::insert_message($id,(int)$ticket->conversation_id,'system',0,'System','Ticket reopened and claimed by '.$u->display_name.'. Previous conversation history is retained.'):0;if($mid&&class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event($id,'ticket.claimed',$mid);wp_send_json_success(array('message'=>'Ticket reopened and assigned to you.')); }
+    public static function claim() {
+        self::agent_guard(); global $wpdb; list($t,$m)=self::tables();
+        $id=absint($_POST['ticket_id']??0); $uid=get_current_user_id();
+        $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
+        if(!$ticket||$ticket->status!=='closed') wp_send_json_error(array('message'=>'Only a closed ticket can be claimed from search.'),409);
+
+        $has_capacity_lock=function_exists('hck_acquire_agent_capacity_lock');
+        if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) {
+            wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
+        }
+        if(function_exists('hck_get_agent_combined_workload_count')) {
+            $load=hck_get_agent_combined_workload_count($uid);
+            $capacity=hck_get_agent_shared_capacity($uid);
+            if($load >= $capacity) {
+                if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+                wp_send_json_error(array('message'=>'You have reached your shared HelpCenter + HCK active workload limit (' . $capacity . '). Finish or transfer a ticket before claiming another.'),409);
+            }
+        }
+
+        $u=wp_get_current_user(); $now=current_time('mysql');
+        $ok=$wpdb->query($wpdb->prepare("UPDATE {$t} SET assigned_agent_id=%d,assigned_agent_name=%s,status='active',closed_at=NULL,closed_by_agent_id=0,last_activity=%s,accepted_at=%s WHERE id=%d AND status='closed'",$uid,$u->display_name,$now,$now,$id));
+        if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+        if(!$ok) wp_send_json_error(array('message'=>'Another agent claimed this ticket first. Refresh and try again.'),409);
+        if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_ai_escalation_timeout',array($id));
+        $mid=class_exists('HC_Live_Support')?HC_Live_Support::insert_message($id,(int)$ticket->conversation_id,'system',0,'System','Ticket reopened and claimed by '.$u->display_name.'. Previous conversation history is retained.'):0;
+        if($mid&&class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.claimed',$mid);
+        wp_send_json_success(array('message'=>'Ticket reopened and assigned to you.'));
+    }
     private static function send_json_success_fast($data, $started_at = 0) {
         if (!function_exists('fastcgi_finish_request')) wp_send_json_success($data);
         if (!headers_sent()) {
