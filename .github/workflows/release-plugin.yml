@@ -72,6 +72,7 @@ jobs:
           php -l tests/test-shared-agent-workload.php
           php tests/test-shared-agent-workload.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
+          node tests/test-cloudflare-live-worker.mjs
           python - <<'PY'
           import pathlib, tomllib
           tomllib.loads(pathlib.Path("helpcenter-hck-platform/cloudflare-worker/wrangler.toml").read_text())
