@@ -475,7 +475,7 @@ add_action('wp_ajax_hck_cf_auto_provision', function () {
     check_ajax_referer('hck_nonce', 'nonce');
     if (!hck_cf_cf_token()) wp_send_json_error(array('message' => 'Save the Cloudflare API token and Account ID first.'), 400);
     $result = hck_cf_auto_provision();
-    if (is_wp_error($result)) wp_send_json_error(array('message' => $result->get_error_message()), 503);
+    if (is_wp_error($result)) wp_send_json_error(array('message' => $result->get_error_message(), 'code' => sanitize_key($result->get_error_code())), 503);
     wp_send_json_success(array('message' => 'Cloudflare resources, Worker deployment, queue consumer and health verification completed.', 'details' => $result));
 });
 
