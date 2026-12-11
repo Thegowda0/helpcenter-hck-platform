@@ -139,7 +139,11 @@ class HC_Live_Support {
         // Agent-role accounts are always eligible. This avoids a stale/missing saved
         // ID list silently preventing newly-created agents from receiving tickets.
         $role_users = get_users(array('role' => 'hc_support_agent', 'fields' => 'ID', 'number' => 500));
-        $ids = array_values(array_unique(array_merge($ids, array_map('absint', (array) $role_users))));
+        // The agent portal also supports users granted the dedicated agent
+        // capabilities without assigning the custom role. Include those same
+        // accounts here so portal availability and assignment eligibility agree.
+        $capability_users = get_users(array('capability' => 'hc_manage_ai_escalations', 'fields' => 'ID', 'number' => 500));
+        $ids = array_values(array_unique(array_merge($ids, array_map('absint', (array) $role_users), array_map('absint', (array) $capability_users))));
         if (!$ids) {
             $users = get_users(array('role' => 'administrator', 'fields' => 'ID', 'number' => 200));
             $ids = array_map('absint', (array) $users);
@@ -235,7 +239,7 @@ class HC_Live_Support {
 
             $now = current_time('mysql');
             $changed = $wpdb->query($wpdb->prepare(
-                "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','pending_email')",
+                "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
                 $agent_id, $user->display_name ?: $user->user_login, $now, $now, $ticket_id
             ));
 
@@ -299,7 +303,7 @@ class HC_Live_Support {
 
         $now = current_time('mysql');
         $changed = $wpdb->query($wpdb->prepare(
-            "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','pending_email')",
+            "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
             $agent_id, ($user->display_name ?: $user->user_login), $now, $now, $ticket_id
         ));
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
@@ -345,13 +349,13 @@ class HC_Live_Support {
         if ($lock_at && (time() - $lock_at) < 30) return;
         if ($lock_at) delete_option($lock_key);
         if (!add_option($lock_key, time(), '', false)) return;
-        $ids = $wpdb->get_col("SELECT id FROM " . self::table() . " WHERE status IN ('queued','pending_email') AND assigned_agent_id=0 ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC,created_at ASC,id ASC LIMIT 40");
+        $ids = $wpdb->get_col("SELECT id FROM " . self::table() . " WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC,created_at ASC,id ASC LIMIT 40");
         foreach ((array)$ids as $id) {
             $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", (int)$id));
             if (!$ticket) continue;
             // Queue dispatch must not close/convert a live queue item. The timeout
             // handler is responsible for the no-agent timeout independently.
-            if ($ticket && in_array($ticket->status, array('queued','pending_email'), true) && !(int)$ticket->assigned_agent_id) self::assign_available_agent((int)$id);
+            if ($ticket && in_array($ticket->status, array('queued','active','waiting_agent','waiting_customer','pending_email'), true) && !(int)$ticket->assigned_agent_id) self::assign_available_agent((int)$id);
         }
         delete_option($lock_key);
     }
@@ -1396,6 +1400,10 @@ class HC_Live_Support {
         // Do not make the customer's connect request wait on agent assignment, push or realtime fan-out.
         // Queue dispatch runs after the response; the normal agent heartbeat is a second recovery trigger.
         if (!wp_next_scheduled('hc_ai_dispatch_support_queue')) wp_schedule_single_event(time() + 1, 'hc_ai_dispatch_support_queue');
+        // Attempt assignment immediately after the ticket transaction commits.
+        // The cron event remains a recovery path, but a working agent must not
+        // depend on WP-Cron being triggered by another page request.
+        self::dispatch_queue();
         $fresh = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
         $assigned_id = $fresh ? (int)$fresh->assigned_agent_id : 0;
         $assigned_user = $assigned_id ? get_userdata($assigned_id) : false;
@@ -1947,7 +1955,7 @@ class HC_Live_Support {
         $message_table = self::messages_table();
         $ticket_select = "SELECT t.*, (SELECT COUNT(*) FROM {$message_table} m WHERE m.ticket_id=t.id AND m.sender_type='visitor' AND m.read_by_agent_at IS NULL) AS unread_count, (SELECT sender_type FROM {$message_table} lm WHERE lm.ticket_id=t.id ORDER BY lm.id DESC LIMIT 1) AS last_sender_type, (SELECT content FROM {$message_table} lm2 WHERE lm2.ticket_id=t.id ORDER BY lm2.id DESC LIMIT 1) AS last_message_preview FROM {$table} t";
         // Keep archived tickets independently retrievable even when the active inbox is busy.
-        $rows = $wpdb->get_results($ticket_select . " WHERE t.status<>'archived' ORDER BY CASE WHEN t.status IN ('queued','pending_email') THEN 0 WHEN t.status NOT IN ('closed') THEN 1 ELSE 2 END, CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC, CASE WHEN t.status IN ('queued','pending_email') THEN t.created_at ELSE t.last_activity END ASC, t.id ASC LIMIT 150");
+        $rows = $wpdb->get_results($ticket_select . " WHERE t.status<>'archived' ORDER BY CASE WHEN t.status IN ('queued','active','waiting_agent','waiting_customer','pending_email') THEN 0 WHEN t.status NOT IN ('closed') THEN 1 ELSE 2 END, CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC, CASE WHEN t.status IN ('queued','active','waiting_agent','waiting_customer','pending_email') THEN t.created_at ELSE t.last_activity END ASC, t.id ASC LIMIT 150");
         $archived_rows = $wpdb->get_results($ticket_select . " WHERE t.status='archived' ORDER BY t.archived_at DESC,t.id DESC LIMIT 150");
         $rows = array_merge((array)$rows, (array)$archived_rows);
         $tickets = array();
@@ -1977,7 +1985,7 @@ class HC_Live_Support {
             );
         }
         $counts = array(
-            'queued' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','pending_email')"),
+            'queued' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email')"),
             'active' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('active','waiting_agent','waiting_customer')"),
             'mine' => (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE assigned_agent_id=%d AND status NOT IN ('closed','archived')", get_current_user_id())),
             'unread' => (int) $wpdb->get_var("SELECT COUNT(*) FROM " . self::messages_table() . " m INNER JOIN {$table} t ON t.id=m.ticket_id WHERE m.sender_type='visitor' AND m.read_by_agent_at IS NULL AND t.status NOT IN ('closed','archived')"),
