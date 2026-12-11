@@ -305,7 +305,7 @@ async function deleteLiveRecords(request, env) {
       accepted: normalized.length,
       rows_deleted: results.reduce((total, result, index) => total + (index % 2 === 1 ? Number(result && result.meta && result.meta.changes || 0) : 0), 0)
     }, 202);
-    output.headers.set('x-d1-bookmark', session.getBookmark ? (session.getBookmark() || '') : '');
+    output.headers.set('x-d1-bookmark', getD1SessionBookmark(session));
     return output;
   } catch (error) {
     console.error('[HCK Live] D1 delete batch failed', String(error && error.message || error));
@@ -338,20 +338,26 @@ async function listLiveRecords(url, env, requestBookmark = '') {
   const limit = Math.max(1, Math.min(200, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
   const after = Math.max(0, Number.parseInt(url.searchParams.get('after_sort') || '0', 10) || 0);
   const before = Math.max(0, Number.parseInt(url.searchParams.get('before_sort') || '0', 10) || 0);
+  const afterId = Math.max(0, Number.parseInt(url.searchParams.get('after_id') || '0', 10) || 0);
+  const beforeId = Math.max(0, Number.parseInt(url.searchParams.get('before_id') || '0', 10) || 0);
   const latest = url.searchParams.get('latest') === '1';
+  const orderById = url.searchParams.get('order_by_id') === '1';
   const excludeInternal = url.searchParams.get('exclude_internal') === '1';
   const where = ['record_type = ?'];
   const args = [type];
   if (parentId) { where.push('parent_id = ?'); args.push(parentId); }
   if (after) { where.push('sort_order > ?'); args.push(after); }
   if (before) { where.push('sort_order < ?'); args.push(before); }
+  if (afterId) { where.push('CAST(record_id AS INTEGER) > ?'); args.push(afterId); }
+  if (beforeId) { where.push('CAST(record_id AS INTEGER) < ?'); args.push(beforeId); }
   if (excludeInternal && type === 'hck_message') where.push("COALESCE(json_extract(payload_json, '$.is_internal'), 0) = 0");
   if (excludeInternal && type === 'hc_message') where.push("COALESCE(json_extract(payload_json, '$.sender_type'), '') <> 'internal_note'");
-  const descending = latest || before > 0;
+  const descending = latest || before > 0 || beforeId > 0;
   const direction = descending ? 'DESC' : 'ASC';
+  const orderColumn = orderById ? 'CAST(record_id AS INTEGER)' : 'sort_order';
   const sql = 'SELECT record_id,parent_id,sort_order,revision,updated_at,deleted_at,payload_json,checksum_sha256 ' +
     'FROM live_records WHERE ' + where.join(' AND ') +
-    ' ORDER BY sort_order ' + direction + ',CAST(record_id AS INTEGER) ' + direction + ',record_id ' + direction + ' LIMIT ?';
+    ' ORDER BY ' + orderColumn + ' ' + direction + ',CAST(record_id AS INTEGER) ' + direction + ',record_id ' + direction + ' LIMIT ?';
   args.push(limit);
   try {
     const bookmark = requestBookmark || 'first-primary';
