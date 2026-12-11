@@ -38,6 +38,7 @@ jobs:
 
       - name: Run shared workload regression tests
         run: php tests/test-shared-agent-workload.php
+          php tests/test-cloudflare-settings-section.php
 
       - name: Validate JavaScript syntax
         run: |
