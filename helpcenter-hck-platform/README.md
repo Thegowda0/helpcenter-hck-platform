@@ -48,6 +48,38 @@ Starting with version 0.1.1, the plugin checks the public GitHub repository `The
 - Agent workload indicators show the combined total. Product-specific ticket lists, queues and team analytics remain scoped to their own product.
 - If either workload table is unavailable or its count query fails, new assignments fail closed rather than assuming capacity is available.
 
+## Cloudflare live-data mirror and transcript-read pilot
+
+The Cloudflare integration now has two distinct layers:
+
+1. **Provisioning and private file storage.** The existing Worker, D1, R2, primary Queue and dead-letter Queue are provisioned and health-checked from HCK Settings → Cloudflare Infrastructure. The separate HCK Settings → R2 File Storage page controls whether new attachments are stored in R2. Provisioning the bucket does not silently change the attachment destination.
+2. **Live-data shadow migration.** The plugin can copy existing HelpCenter and HCK records into D1 and mirror later changes through a durable MySQL outbox. The source tables remain intact and authoritative during this phase. WordPress users, roles, capabilities, passwords, agent identity and availability stay in WordPress.
+
+The mirrored record types include HelpCenter categories, articles, FAQs, AI conversations/messages, human-support conversations/messages and revisions, plus HCK tickets, messages, attachment metadata, audit logs, ratings and private customer notes. HelpCenter article-category membership is included in the article snapshot. Permanent deletions and retention cleanups use revision-ordered tombstones so a late old upsert cannot resurrect a deleted record.
+
+### What reads use Cloudflare today
+
+After the backfill is complete and the parity check passes, an administrator can enable the reversible **agent transcript-read pilot**. It offloads the transcript-page queries for the HelpCenter Agent Desk and HCK agent ticket view to D1. The normal WordPress permission checks still run first. If the Worker is unavailable, or that ticket has a pending/failed mirror event, the request automatically uses MySQL instead.
+
+This is deliberately **not a full database cutover**. Customer ticket pages, the chatbot's AI context/history reads, article/search queries, most dashboard analytics and WordPress account/agent lookups still use their existing WordPress paths. New customer/agent writes still commit in MySQL first and are copied to D1 asynchronously. The outbox adds a small MySQL write during this shadow phase, so it is not accurate to claim that this phase eliminates MySQL load. It reduces the selected agent-transcript read load after the pilot is enabled while preserving a live rollback route.
+
+### Safe connection and migration sequence
+
+1. Install the latest plugin release using the normal WordPress updater.
+2. Open **HCK → Settings → Cloudflare Infrastructure**. Enter the Cloudflare Account ID, a scoped Cloudflare API token, and keep the existing resource names if they are already provisioned (hck-ticket-db, hck-ticket-archive, hck-ticket-archive-queue, hck-support-archive-dlq, hck-cloudflare-api). Save the connection.
+3. Click **Verify, provision and deploy Worker**, then run **Test Worker / D1 / R2 / Queue**. The setup reuses matching resources; it does not delete existing tables or files.
+4. Click **Start / resume shadow migration**. Backfill runs in bounded batches and resumes from its saved cursor. Keep WordPress cron/server cron reliably running so backfill and outbox jobs continue.
+5. When the migration state is complete, click **Flush pending updates**, then **Verify counts + sample checksums**. The check compares per-type row counts, samples the latest three source payloads per type for SHA-256 equality, and requires no pending or failed outbox rows. This is a strong rollout gate, but not a full hash of every record.
+6. Only after verification passes, click **Enable D1 transcript reads**. To roll back, click **Revert transcript reads to MySQL**. The mirror continues to receive updates while the pilot runs.
+
+Do not delete WordPress/MySQL data, disable the WordPress database, or change the attachment destination merely because provisioning succeeded. Do not paste Cloudflare API tokens or Worker secrets into chats, GitHub source, or browser JavaScript; they are saved encrypted/secret-side by the plugin.
+
+### Performance scope and next steps
+
+The shadow phase still writes to MySQL, so the first measurable server reduction is limited to the transcript-read pilot. Bigger reductions require separately migrating and validating customer ticket/detail reads, knowledge-base reads, AI context reads, and direct-to-R2 uploads, then making Cloudflare authoritative for those data paths. Those are not switched on by this release.
+
+Cloudflare D1 read replication is also not automatically enabled here. Cloudflare documents that Workers must use D1 Sessions/bookmarks for sequentially consistent replica reads; without that, queries continue to route to the primary. Session/bookmark integration should be a separate measured optimization, not assumed from creating a D1 database.
+
 ## Validation boundaries
 
-Automated checks cover source syntax, packaging, worker configuration and the helper-level shared-workload regression tests. They do not replace live-site integration testing of WordPress permissions, real database concurrency, browser behaviour, email, Ably delivery or Cloudflare services.
+The development workflow checks plugin PHP and JavaScript syntax, the Worker TOML and the shared-agent workload regression tests. It does not replace a real-account Cloudflare provisioning test, full-row migration audit, WordPress permission review, real database concurrency testing, or end-to-end browser/email/Ably testing.
