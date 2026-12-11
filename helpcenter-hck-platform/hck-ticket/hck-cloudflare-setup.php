@@ -139,7 +139,7 @@ function hck_cf_cf_apply_schema($account, $database_id) {
 
 function hck_cf_cf_upload_worker($account, $script, $database_id, $bucket_name, $queue_name, $dlq_name) {
     $source = dirname(HCK_PATH) . '/cloudflare-worker/src/index.js';
-    if (!is_readable($source)) return new WP_Error('hck_cf_worker_source_missing', 'Worker source file is missing from the installed theme package.');
+    if (!is_readable($source)) return new WP_Error('hck_cf_worker_source_missing', 'Worker source file is missing from the installed HelpCenter + HCK plugin package.');
     $code = file_get_contents($source);
     if (!is_string($code) || $code === '') return new WP_Error('hck_cf_worker_source_empty', 'Worker source file is empty.');
     $metadata = array(
