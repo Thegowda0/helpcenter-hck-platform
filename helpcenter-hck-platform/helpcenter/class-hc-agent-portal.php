@@ -2973,7 +2973,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $capacity=hck_get_agent_helpcenter_capacity($uid);
             if($load >= $capacity) {
                 if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-                wp_send_json_error(array('message'=>'You have reached your shared HelpCenter + HCK active workload limit (' . $capacity . '). Finish or transfer a ticket before claiming another.'),409);
+                wp_send_json_error(array('message'=>'You have reached your HelpCenter live conversation limit (' . $capacity . '). Finish or transfer a conversation before claiming another.'),409);
             }
         }
 
@@ -3152,14 +3152,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($target_id,3)) wp_send_json_error(array('message'=>'The selected agent workload is being updated. Please retry shortly.'),409);
         if($target_requires_capacity) {
             $active=function_exists('hck_get_agent_helpcenter_workload_count')
-                ? hck_get_agent_helpcenter_workload_count($target_id,$id,0)
+                ? hck_get_agent_helpcenter_workload_count($target_id,$id)
                 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent') AND id<>%d",$target_id,$id));
             $capacity=function_exists('hck_get_agent_helpcenter_capacity')
                 ? hck_get_agent_helpcenter_capacity($target_id)
                 : 1;
             if($active >= $capacity) {
                 if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
-                wp_send_json_error(array('message'=>'That agent has reached their shared active workload limit across HelpCenter and HCK (' . $capacity . ').'),409);
+                wp_send_json_error(array('message'=>'That agent has reached their HelpCenter live conversation limit (' . $capacity . ').'),409);
             }
         }
         $old_name=$ticket->assigned_agent_name?:'Unassigned';
