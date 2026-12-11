@@ -51,3 +51,8 @@ It must not replace the Elessi child theme root, `functions.php`, `style.css`, W
 ## Validation status
 
 This audit covers ZIP structure, selected version declarations, bundled project documentation, and a preliminary static secret-pattern scan. Local syntax checks are recorded separately in [SOURCE-VALIDATION.md](SOURCE-VALIDATION.md). No live WordPress, database, Ably, browser, or Cloudflare deployment test has been performed.
+
+
+## Version metadata discrepancy
+
+In `hck-ticket/hck-loader.php`, the file header comment says `@version 3.0.7`, while the runtime constant is `HCK_VERSION = 3.0.8`. The audit records the runtime constant as the current HCK version; the stale header should be reconciled during the first source cleanup, not silently changed as part of this import.
