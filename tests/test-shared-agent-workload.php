@@ -51,7 +51,7 @@ class HCK_Test_WPDB {
         $this->last_error = '';
         $this->queries[] = (string) $query;
         if (strpos($query, 'SHOW TABLES LIKE') === 0) {
-            $normalized = str_replace('\\\\', '', $query);
+            $normalized = str_replace('\\', '', $query);
             if (strpos($normalized, 'wp_hc_ai_escalations') !== false) return 'wp_hc_ai_escalations';
             if (strpos($normalized, 'wp_hck_tickets') !== false) return 'wp_hck_tickets';
             if (strpos($normalized, 'wp_hc_settings') !== false) return 'wp_hc_settings';
