@@ -542,19 +542,19 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             <div><small>Current record type</small><strong id="hckCfLiveCurrent"><?php echo esc_html((string)($cf_live_state['current']??'—')); ?></strong></div>
             <div><small>Backfilled records</small><strong id="hckCfLiveSent"><?php echo number_format_i18n((int)($cf_live_state['sent']??0)); ?></strong></div>
             <div><small>Pending outbox events</small><strong id="hckCfLivePending">—</strong></div>
-            <div><small>HCK transcript reads</small><strong id="hckCfLiveReadMode"><?php echo $cf_reads_enabled ? 'Cloudflare D1 pilot active' : 'MySQL'; ?></strong></div>
+            <div><small>Agent transcript read pilot</small><strong id="hckCfLiveReadMode"><?php echo $cf_reads_enabled ? 'Cloudflare D1 pilot active' : 'MySQL'; ?></strong></div>
         </div>
         <?php if ($cf_last_error !== ''): ?><p class="hck-r2-live-result" id="hckCfLiveError"><?php echo esc_html($cf_last_error); ?></p><?php else: ?><p class="hck-r2-live-result" id="hckCfLiveError" role="status" aria-live="polite"></p><?php endif; ?>
         <div class="hck-r2-actions">
             <button type="button" class="hck-admin-btn hck-admin-btn-primary" id="hckCfLiveStart" <?php disabled(!$cf_worker_url || !$cf_secret_saved); ?>><i class="fas fa-play"></i> Start / resume shadow migration</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveBatch"><i class="fas fa-forward"></i> Run next batch</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveFlush"><i class="fas fa-cloud-arrow-up"></i> Flush pending updates</button>
-            <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveVerify"><i class="fas fa-scale-balanced"></i> Verify record-count parity</button>
+            <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveVerify"><i class="fas fa-scale-balanced"></i> Verify counts + sample checksums</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-primary" id="hckCfLiveEnableReads" <?php disabled(!$cf_sync_enabled || $cf_reads_enabled); ?>><i class="fas fa-cloud-arrow-down"></i> Enable D1 transcript reads</button>
             <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveDisableReads" <?php disabled(!$cf_reads_enabled); ?>><i class="fas fa-database"></i> Revert transcript reads to MySQL</button>
         </div>
         <div id="hckCfLiveParity" class="hck-r2-last-batch" aria-live="polite"></div>
-        <p class="hck-r2-help">The migration is resumable and runs in small batches. Keep reliable WP-Cron/server cron enabled so outbox delivery and backfill continue. A matching row count is an initial checkpoint, not proof of full message/attachment/permission equivalence.</p>
+        <p class="hck-r2-help">The migration is resumable and runs in small batches. Keep reliable WP-Cron/server cron enabled so outbox delivery and backfill continue. Parity checks compare per-type row counts and the latest three sampled payload checksums per type. This is a controlled pilot, not a full all-row audit or a migration of customer pages, attachments, AI context or WordPress users.</p>
     </div>
 </div>
 
@@ -615,7 +615,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
     if($('hckCfLiveFlush'))$('hckCfLiveFlush').addEventListener('click',function(){run(this,'hck_cf_live_flush','Outbox flushed.','hckCfLiveError');});
     if($('hckCfLiveEnableReads'))$('hckCfLiveEnableReads').addEventListener('click',function(){
         var button=this;
-        if(!window.confirm('Enable Cloudflare D1 for HCK transcript page reads? WordPress will still verify ticket access first and fall back to MySQL when Cloudflare is unavailable.'))return;
+        if(!window.confirm('Enable Cloudflare D1 for agent transcript pages in HelpCenter and HCK? WordPress still checks ticket access first; reads fall back to MySQL when D1 is unavailable or the ticket has pending mirror writes.'))return;
         busy(button,true);setResult('hckCfLiveError','Checking migration parity before enabling D1 reads…',false);
         call('hck_cf_live_enable_reads').then(function(data){
             setResult('hckCfLiveError',data.message||'Cloudflare transcript reads enabled.',false);
@@ -624,7 +624,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
     });
     if($('hckCfLiveDisableReads'))$('hckCfLiveDisableReads').addEventListener('click',function(){
         var button=this;
-        if(!window.confirm('Revert HCK transcript page reads to WordPress/MySQL?'))return;
+        if(!window.confirm('Revert HelpCenter and HCK agent transcript reads to WordPress/MySQL?'))return;
         busy(button,true);setResult('hckCfLiveError','Reverting transcript reads to MySQL…',false);
         call('hck_cf_live_disable_reads').then(function(data){
             setResult('hckCfLiveError',data.message||'MySQL reads restored.',false);
@@ -632,10 +632,10 @@ $cf_names = array_merge($cf_defaults, $cf_names);
         }).catch(function(e){setResult('hckCfLiveError',e.message||'Could not revert to MySQL.',true);}).finally(function(){busy(button,false);});
     });
     if($('hckCfLiveVerify'))$('hckCfLiveVerify').addEventListener('click',function(){
-        busy(this,true);setResult('hckCfLiveError','Comparing MySQL and D1 record counts…',false);
+        busy(this,true);setResult('hckCfLiveError','Comparing per-type record counts and latest sample checksums…',false);
         call('hck_cf_live_verify').then(function(data){
             var result=data.result||{},rows=result.comparison||{},out=[];
-            Object.keys(rows).forEach(function(k){out.push(k+': MySQL '+rows[k].mysql+' / D1 '+rows[k].cloudflare+(rows[k].matches?' ✓':' — mismatch'));});
+            Object.keys(rows).forEach(function(k){var item=rows[k],countOK=!!item.count_matches,sampleOK=item.sample_matches===null||item.sample_matches===undefined||!!item.sample_matches;out.push(k+': MySQL '+item.mysql+' / D1 '+item.cloudflare+(countOK?' counts ✓':' count mismatch')+(sampleOK?' · sample ✓':' · sample mismatch'));});
             if($('hckCfLiveParity'))$('hckCfLiveParity').textContent=out.join(' · ')+' | Pending outbox: '+Number(result.pending_outbox||0);
             setResult('hckCfLiveError',data.message||'Verification complete.',!result.matches);
             return call('hck_cf_live_status').then(showLive).catch(function(){});
