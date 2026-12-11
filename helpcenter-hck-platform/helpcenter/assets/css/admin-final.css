@@ -54,3 +54,25 @@
  .hc-admin-notice{overflow-wrap:anywhere}
 }
 @media(max-width:360px){.hc-admin-stats,.hc-search-kpis{grid-template-columns:minmax(0,1fr)}.hc-admin-content{padding-inline:8px!important}}
+
+/* HelpCenter admin workspace refinement layer. Keep selectors inside the isolated admin shell. */
+.hc-admin-body .hc-saas-hub{max-width:1440px;margin-inline:auto}
+.hc-admin-body .hc-saas-grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.hc-admin-body .hc-saas-card{min-height:205px;padding:20px;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.hc-admin-body .hc-saas-card:focus-within{outline:3px solid rgba(99,91,219,.16);outline-offset:2px}
+.hc-admin-body .hc-saas-card-link{margin-top:auto}
+.hc-admin-body .hc-settings-workspace-nav,.hc-admin-body .hc-agents-workspace-nav{position:sticky;top:70px;z-index:18;display:flex;gap:7px;max-width:100%;overflow-x:auto;padding:8px;margin:0 0 18px;border:1px solid #e5eaf2;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 5px 18px rgba(20,32,55,.05);scrollbar-width:thin}
+.hc-admin-body .hc-settings-workspace-nav a,.hc-admin-body .hc-agents-workspace-nav a{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid transparent;border-radius:8px;color:#586579;text-decoration:none;font-size:12px;font-weight:700}
+.hc-admin-body .hc-settings-workspace-nav a:hover,.hc-admin-body .hc-settings-workspace-nav a.is-active,.hc-admin-body .hc-agents-workspace-nav a:hover{background:#f0efff;border-color:#dfdcff;color:#5149c6}
+.hc-admin-body .hc-settings-workspace-intro{margin:0 0 18px;padding:17px 19px;border:1px solid #e6ebf2;border-radius:12px;background:#fff}
+.hc-admin-body .hc-settings-workspace-intro h2{margin:0 0 4px;color:#172033;font-size:19px;font-weight:800}
+.hc-admin-body .hc-settings-workspace-intro p{margin:0;color:#788497;font-size:12px}
+.hc-admin-body .hc-admin-settings .hc-admin-card{scroll-margin-top:100px}
+.hc-admin-body .hc-admin-page-intro{border:1px solid #e6ebf2;border-radius:14px;box-shadow:0 3px 14px rgba(20,32,55,.035)}
+.hc-admin-body .hc-admin-card-head h2,.hc-admin-body .hc-admin-card-head h3{letter-spacing:-.01em}
+.hc-admin-body .hc-admin-notice[role="alert"],.hc-admin-body .hc-admin-notice.is-error{border-left-color:#d64b58;background:#fff8f8}
+.hc-admin-body .hc-admin-notice.is-success{border-left-color:#15956a;background:#f4fbf7}
+.hc-admin-body button:disabled,.hc-admin-body input:disabled,.hc-admin-body select:disabled{cursor:not-allowed;opacity:.58}
+.hc-admin-body .hc-admin-table-wrap,.hc-admin-body .hc-agent-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:780px){.hc-admin-body .hc-settings-workspace-nav,.hc-admin-body .hc-agents-workspace-nav{top:58px}.hc-admin-body .hc-saas-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.hc-admin-body *{scroll-behavior:auto!important;transition:none!important}}
