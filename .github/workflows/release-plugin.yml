@@ -69,6 +69,8 @@ jobs:
             echo "release_needed=true" >> "$GITHUB_OUTPUT"
           fi
           find helpcenter-hck-platform -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l tests/test-shared-agent-workload.php
+          php tests/test-shared-agent-workload.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           python - <<'PY'
           import pathlib, tomllib
