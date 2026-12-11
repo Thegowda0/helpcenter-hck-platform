@@ -27,7 +27,13 @@ function hck_support_table_exists($table) {
 }
 
 /**
- * Count active work across both products.
+ * Count work that currently requires agent action across both products.
+ *
+ * A case waiting for the customer does not consume an active-work slot:
+ * HelpCenter waiting_customer/pending_email and HCK awaiting_reply are excluded.
+ * When the customer replies, the status returns to an actionable state and
+ * the case starts consuming a slot again. Linked HelpCenter conversions are
+ * counted only as their live HCK ticket because the source becomes converted.
  *
  * @param int $agent_id
  * @param int $exclude_hc_ticket_id Exclude an HC conversation while checking a transfer/claim.
@@ -47,7 +53,7 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
         return PHP_INT_MAX;
     }
     {
-        $sql = "SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')";
+        $sql = "SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')";
         $args = array($agent_id);
         if (absint($exclude_hc_ticket_id)) {
             $sql .= ' AND id<>%d';
@@ -70,7 +76,7 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
         $sql = "SELECT COUNT(*) FROM {$hck_table}
                 WHERE (agent_id=%d OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))
                   AND (merged_into IS NULL OR merged_into=0)
-                  AND status IN ('open','in_progress','awaiting_reply')";
+                  AND status IN ('open','in_progress')";
         $args = array($agent_id, $agent_id);
         if (absint($exclude_hck_ticket_id)) {
             $sql .= ' AND id<>%d';
