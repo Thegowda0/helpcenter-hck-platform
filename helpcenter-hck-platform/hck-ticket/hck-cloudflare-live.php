@@ -68,6 +68,38 @@ add_action('init', 'hck_cf_live_install', 8);
 add_action('hck_cf_live_flush_outbox', 'hck_cf_live_flush_outbox');
 add_action('hck_cf_live_migration_event', 'hck_cf_live_migration_cron');
 
+/**
+ * Enqueue a category plus all articles whose visibility or category membership
+ * can be affected by it. Safe to call after any category lifecycle operation.
+ */
+function hck_cf_live_enqueue_category_tree($category_id) {
+    global $wpdb;
+    $category_id = absint($category_id);
+    if (!$category_id || !hck_cf_live_is_enabled()) return 0;
+
+    $category_ids = class_exists('HC_Lifecycle') && method_exists('HC_Lifecycle', 'tree_ids')
+        ? HC_Lifecycle::tree_ids($category_id)
+        : array($category_id);
+    $category_ids = array_values(array_filter(array_unique(array_map('absint', (array)$category_ids))));
+    if (!$category_ids) return 0;
+
+    foreach ($category_ids as $id) hck_cf_live_enqueue_record('hc_category', $id);
+    $marks = implode(',', array_fill(0, count($category_ids), '%d'));
+    $article_table = $wpdb->prefix . 'hc_articles';
+    $relation_table = $wpdb->prefix . 'hc_article_categories';
+    $sql = "SELECT DISTINCT a.id FROM {$article_table} a
+            LEFT JOIN {$relation_table} rel ON rel.article_id=a.id
+            WHERE a.category_id IN ({$marks}) OR a.subcategory_id IN ({$marks})";
+    $args = array_merge($category_ids, $category_ids);
+    if (hck_cf_live_table_exists($relation_table)) {
+        $sql .= " OR rel.category_id IN ({$marks})";
+        $args = array_merge($args, $category_ids);
+    }
+    $article_ids = $wpdb->get_col($wpdb->prepare($sql, $args));
+    foreach ((array)$article_ids as $article_id) hck_cf_live_enqueue_record('hc_article', (int)$article_id);
+    return count($category_ids) + count((array)$article_ids);
+}
+
 function hck_cf_live_is_enabled() {
     return get_option('hck_cf_live_sync_enabled', '0') === '1' && function_exists('hck_cf_is_configured') && hck_cf_is_configured();
 }
@@ -79,6 +111,22 @@ function hck_cf_live_record_from_row($type, $row, $revision = 0) {
     $parent = isset($map['parent']) && isset($row->{$map['parent']}) ? (string) $row->{$map['parent']} : '';
     $sort = isset($map['sort']) && isset($row->{$map['sort']}) ? absint($row->{$map['sort']}) : absint($row->id);
     $updated = isset($map['updated']) && !empty($row->{$map['updated']}) ? (string) $row->{$map['updated']} : (string) ($row->created_at ?? '');
+    $payload = get_object_vars($row);
+    if ($type === 'hc_article') {
+        // Article-category membership is a composite-key relation table. Store
+        // its IDs in the article snapshot so D1 receives one complete article
+        // record without inventing a fake auto-increment key for the relation.
+        $relation_table = $wpdb->prefix . 'hc_article_categories';
+        if (hck_cf_live_table_exists($relation_table)) {
+            $payload['category_ids'] = array_values(array_map('absint', (array)$wpdb->get_col($wpdb->prepare(
+                "SELECT category_id FROM {$relation_table} WHERE article_id=%d ORDER BY category_id ASC",
+                (int)$row->id
+            ))));
+        } else {
+            $payload['category_ids'] = array_values(array_filter(array(absint($row->category_id ?? 0), absint($row->subcategory_id ?? 0))));
+        }
+    }
+
     return array(
         'type' => $type,
         'id' => (string) absint($row->id),
@@ -86,7 +134,7 @@ function hck_cf_live_record_from_row($type, $row, $revision = 0) {
         'sort_order' => $sort,
         'revision' => max(0, (int) $revision),
         'updated_at' => $updated,
-        'payload' => get_object_vars($row),
+        'payload' => $payload,
     );
 }
 
