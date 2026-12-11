@@ -19,6 +19,10 @@ $active_sql = "status IN ('open','in_progress','awaiting_reply')";
 
 // Summary counts are calculated from the agent's current assignment, never from all staff tickets.
 $active_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND {$active_sql}");
+// Keep HCK queue counts product-specific; use the combined total only for workload/capacity.
+$combined_active_count = function_exists('hck_get_agent_combined_workload_count')
+    ? hck_get_agent_combined_workload_count($user_id)
+    : $active_count;
 $action_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND status IN ('open','in_progress')");
 $waiting_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND status='awaiting_reply'");
 $completed_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND status IN ('resolved','closed')");
@@ -97,9 +101,10 @@ $views = array(
     'completed' => array('Completed', $completed_count),
     'all' => array('All assigned', $active_count + $completed_count),
 );
-$capacity = (int) get_user_meta($user_id, 'hck_agent_capacity', true);
-if ($capacity < 1) $capacity = 15;
-$load_pct = min(100, (int) round(($active_count / $capacity) * 100));
+$capacity = function_exists('hck_get_agent_shared_capacity')
+    ? hck_get_agent_shared_capacity($user_id)
+    : max(1, (int) get_user_meta($user_id, 'hck_agent_capacity', true) ?: 15);
+$load_pct = min(100, (int) round(($combined_active_count / $capacity) * 100));
 $categories = function_exists('hck_get_ticket_categories') ? hck_get_ticket_categories() : array();
 ?>
 <style>
@@ -189,7 +194,7 @@ $categories = function_exists('hck_get_ticket_categories') ? hck_get_ticket_cate
           <div class="hck-aw-side-title"><h2>Workload balance</h2><span>Current load</span></div>
           <div class="hck-aw-load-ring">
             <div class="hck-aw-ring" style="--load:<?php echo (int)$load_pct; ?>%"><strong><?php echo (int)$load_pct; ?>%</strong></div>
-            <div class="hck-aw-ring-copy"><strong><?php echo number_format_i18n($active_count); ?> active tickets</strong><span>Capacity: <?php echo number_format_i18n($capacity); ?> tickets<br><?php echo esc_html($active_count >= $capacity ? 'You are at or above your configured capacity.' : number_format_i18n(max(0,$capacity-$active_count)).' available capacity remaining.'); ?></span></div>
+            <div class="hck-aw-ring-copy"><strong><?php echo number_format_i18n($combined_active_count); ?> active assignments</strong><span>Shared HelpCenter + HCK capacity: <?php echo number_format_i18n($capacity); ?><br><?php echo esc_html($combined_active_count >= $capacity ? 'You are at or above your shared workload limit.' : number_format_i18n(max(0,$capacity-$combined_active_count)).' shared capacity remaining.'); ?></span></div>
           </div>
           <div class="hck-aw-side-divider"></div>
           <div class="hck-aw-side-title"><h2>Priority focus</h2><span>Live counts</span></div>
