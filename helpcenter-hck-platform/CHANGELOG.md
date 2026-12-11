@@ -1,3 +1,13 @@
+## 0.1.10 — Direct assignment to available agents
+
+- New human-support requests now run the queue dispatcher immediately after the MySQL transaction commits. WP-Cron remains a recovery mechanism, not the only trigger.
+- Agent eligibility now includes accounts granted the dedicated HelpCenter agent capability, even when they do not have the custom agent role. This aligns the assignment pool with accounts that can actually enter the agent portal.
+- Assignment, queue visibility, queue counts, heartbeat dispatch and manual claiming now recognise the same live waiting states: queued, active, waiting_agent, waiting_customer and pending_email, while still requiring an unassigned ticket.
+- Manual availability changes and normal available-agent heartbeats both retry queue dispatch.
+- Shared HelpCenter + HCK capacity checks, capacity locking and conditional single-winner assignment remain in place.
+
+**Migration boundary:** MySQL remains the live support write store, Ably remains realtime, and Cloudflare D1 remains a mirror plus the existing transcript-read pilot with MySQL fallback.
+
 ## 0.1.9 — Reliable human handoff and single bot replies
 
 - Added a dedicated Unassigned Queue to the HelpCenter agent workspace. Waiting live conversations are visible to enabled agents instead of being hidden until automatic assignment succeeds.
