@@ -73,8 +73,9 @@ class HCK_Test_WPDB {
     public function get_var($query) {
         $this->last_error = '';
         if (strpos($query, 'SHOW TABLES LIKE') === 0) {
-            if (strpos($query, 'wp_hc_ai_escalations') !== false) return 'wp_hc_ai_escalations';
-            if (strpos($query, 'wp_hck_tickets') !== false) return 'wp_hck_tickets';
+            $normalized = str_replace('\\\\', '', $query);
+            if (strpos($normalized, 'wp_hc_ai_escalations') !== false) return 'wp_hc_ai_escalations';
+            if (strpos($normalized, 'wp_hck_tickets') !== false) return 'wp_hck_tickets';
             return null;
         }
         if (strpos($query, 'SELECT GET_LOCK(') === 0 || strpos($query, 'SELECT RELEASE_LOCK(') === 0) {
