@@ -178,6 +178,35 @@ function hck_cf_live_enqueue_record($type, $record_id) {
     return (int) $wpdb->insert_id;
 }
 
+/**
+ * Queue a physical D1 delete after a source record is permanently removed.
+ * Revision is the outbox sequence, so an older queued upsert cannot resurrect
+ * the record after this tombstone has been applied.
+ */
+function hck_cf_live_enqueue_tombstone($type, $record_id, $parent_id = '', $sort_order = 0) {
+    global $wpdb;
+    if (!hck_cf_live_is_enabled()) return false;
+    if (!isset(hck_cf_live_entities()[$type])) return false;
+    $record_id = absint($record_id);
+    if (!$record_id) return false;
+    $outbox = hck_cf_live_outbox_table();
+    $saved = $wpdb->insert($outbox, array(
+        'record_type' => $type,
+        'record_id' => (string)$record_id,
+        'parent_id' => (string)$parent_id,
+        'payload_json' => wp_json_encode(array('__cf_operation'=>'delete','sort_order'=>absint($sort_order))),
+        'status' => 'pending',
+        'created_at' => current_time('mysql'),
+    ), array('%s','%s','%s','%s','%s','%s'));
+    if (!$saved) {
+        update_option('hck_cf_live_reads_enabled', '0', false);
+        error_log('[HCK Cloudflare live] Could not enqueue delete tombstone for ' . $type . ' #' . $record_id . ': ' . $wpdb->last_error . ' D1 reads have been disabled.');
+        return false;
+    }
+    if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 15, 'hck_cf_live_flush_outbox');
+    return (int)$wpdb->insert_id;
+}
+
 function hck_cf_live_worker_request($method, $path, $body = null, $timeout = 12) {
     if (!function_exists('hck_cf_is_configured') || !hck_cf_is_configured()) {
         return new WP_Error('hck_cf_live_not_configured', 'Cloudflare Worker URL and API secret are not configured.');
@@ -211,6 +240,11 @@ function hck_cf_live_send_records($records, $source = 'wordpress') {
     return hck_cf_live_worker_request('POST', 'v1/live/upsert', array('source'=>$source,'records'=>array_values($records)), 15);
 }
 
+function hck_cf_live_send_deletes($records, $source = 'wordpress') {
+    if (!$records) return array('accepted'=>0,'rows_deleted'=>0);
+    return hck_cf_live_worker_request('POST', 'v1/live/delete', array('source'=>$source,'records'=>array_values($records)), 15);
+}
+
 /** Flush an oldest-first batch of durable MySQL outbox events to D1. */
 function hck_cf_live_flush_outbox($limit = 50) {
     global $wpdb;
@@ -219,8 +253,10 @@ function hck_cf_live_flush_outbox($limit = 50) {
     $table = hck_cf_live_outbox_table();
     $limit = max(1, min(50, absint($limit) ?: 50));
     $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE status='pending' ORDER BY id ASC LIMIT %d", $limit));
-    if (!$rows) return array('sent'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
+    if (!$rows) return array('sent'=>0,'deleted'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
+
     $records = array();
+    $deletes = array();
     $sent_ids = array();
     foreach ($rows as $row) {
         $payload = json_decode((string)$row->payload_json, true);
@@ -228,27 +264,52 @@ function hck_cf_live_flush_outbox($limit = 50) {
             $wpdb->update($table, array('status'=>'failed','last_error'=>'Outbox JSON payload is invalid.'), array('id'=>(int)$row->id), array('%s','%s'), array('%d'));
             continue;
         }
-        $records[] = array(
-            'type'=>(string)$row->record_type,
-            'id'=>(string)$row->record_id,
-            'parent_id'=>(string)$row->parent_id,
-            'sort_order'=>absint($payload['ticket_sequence'] ?? $payload['conversation_sequence'] ?? $payload['sort_order'] ?? $row->record_id),
-            'revision'=>(int)$row->id,
-            'updated_at'=>(string)($payload['updated_at'] ?? $payload['last_activity'] ?? $payload['created_at'] ?? ''),
-            'payload'=>$payload,
-        );
-        $sent_ids[] = (int) $row->id;
-    }
-    if (!$records) return array('sent'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
-    $result = hck_cf_live_send_records($records, 'wordpress-outbox');
-    if (is_wp_error($result)) {
-        foreach ($rows as $row) {
-            $wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'", $result->get_error_message(), (int)$row->id));
+        $revision = (int)$row->id;
+        if (($payload['__cf_operation'] ?? '') === 'delete') {
+            $deletes[] = array(
+                'type'=>(string)$row->record_type,
+                'id'=>(string)$row->record_id,
+                'revision'=>$revision,
+            );
+        } else {
+            $records[] = array(
+                'type'=>(string)$row->record_type,
+                'id'=>(string)$row->record_id,
+                'parent_id'=>(string)$row->parent_id,
+                'sort_order'=>absint($payload['ticket_sequence'] ?? $payload['conversation_sequence'] ?? $payload['sort_order'] ?? $row->record_id),
+                'revision'=>$revision,
+                'updated_at'=>(string)($payload['updated_at'] ?? $payload['last_activity'] ?? $payload['created_at'] ?? ''),
+                'payload'=>$payload,
+            );
         }
-        error_log('[HCK Cloudflare live] Outbox flush failed: ' . $result->get_error_message());
-        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 120, 'hck_cf_live_flush_outbox');
-        return $result;
+        $sent_ids[] = $revision;
     }
+    if (!$records && !$deletes) {
+        return array('sent'=>0,'deleted'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
+    }
+
+    // An upsert batch and a delete batch are separate Worker transactions. If
+    // the second fails, replaying the first is safe because revisions are monotonic.
+    $upsert_result = $records ? hck_cf_live_send_records($records, 'wordpress-outbox') : array('accepted'=>0,'rows_written'=>0);
+    if (is_wp_error($upsert_result)) {
+        foreach ($rows as $row) {
+            $wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'", $upsert_result->get_error_message(), (int)$row->id));
+        }
+        error_log('[HCK Cloudflare live] Outbox upsert flush failed: ' . $upsert_result->get_error_message());
+        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 120, 'hck_cf_live_flush_outbox');
+        return $upsert_result;
+    }
+
+    $delete_result = $deletes ? hck_cf_live_send_deletes($deletes, 'wordpress-outbox') : array('accepted'=>0,'rows_deleted'=>0);
+    if (is_wp_error($delete_result)) {
+        foreach ($rows as $row) {
+            $wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'", $delete_result->get_error_message(), (int)$row->id));
+        }
+        error_log('[HCK Cloudflare live] Outbox delete flush failed: ' . $delete_result->get_error_message());
+        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 120, 'hck_cf_live_flush_outbox');
+        return $delete_result;
+    }
+
     $ids = array_values(array_filter(array_map('absint', $sent_ids)));
     if ($ids) {
         $marks = implode(',', array_fill(0, count($ids), '%d'));
@@ -256,7 +317,13 @@ function hck_cf_live_flush_outbox($limit = 50) {
     }
     $pending = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'");
     if ($pending > 0 && !wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 30, 'hck_cf_live_flush_outbox');
-    return array('sent'=>count($records),'pending'=>$pending,'worker'=>$result);
+    return array(
+        'sent'=>count($records),
+        'deleted'=>count($deletes),
+        'pending'=>$pending,
+        'upsert_worker'=>$upsert_result,
+        'delete_worker'=>$delete_result
+    );
 }
 
 function hck_cf_live_worker_status() {
