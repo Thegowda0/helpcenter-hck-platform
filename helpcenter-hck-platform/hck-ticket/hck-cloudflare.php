@@ -79,11 +79,37 @@ function hck_cf_health_check() {
         'timeout' => 8, 'redirection' => 0,
         'headers' => array('Authorization' => 'Bearer ' . hck_cf_get_api_secret()),
     ));
-    if (is_wp_error($result)) return $result;
-    $code = wp_remote_retrieve_response_code($result);
-    $body = json_decode(wp_remote_retrieve_body($result), true);
-    if ($code !== 200 || empty($body['ok']) || empty($body['d1']) || empty($body['r2']) || empty($body['queue_binding'])) {
-        return new WP_Error('hck_cf_health_failed', 'Worker responded, but D1, R2 or Queue binding verification did not pass.');
+    if (is_wp_error($result)) {
+        return new WP_Error('hck_cf_worker_unreachable', 'WordPress could not reach the Cloudflare Worker health endpoint: ' . sanitize_text_field($result->get_error_message()));
+    }
+
+    $code = (int) wp_remote_retrieve_response_code($result);
+    $raw_body = (string) wp_remote_retrieve_body($result);
+    if ($code !== 200) {
+        if ($code === 401 || $code === 403) {
+            return new WP_Error('hck_cf_worker_auth', 'The Worker rejected the saved API secret (HTTP ' . $code . '). Run “Verify, provision and deploy Worker” again to synchronize the Worker secret.');
+        }
+        if ($code === 404) {
+            return new WP_Error('hck_cf_worker_route', 'The Worker health route returned HTTP 404. Verify that the configured Worker URL points to the deployed HCK Worker.');
+        }
+        return new WP_Error('hck_cf_worker_http', 'The Cloudflare Worker health endpoint returned HTTP ' . $code . '. Check that the Worker is deployed and inspect its Cloudflare logs.');
+    }
+
+    $body = json_decode($raw_body, true);
+    if (!is_array($body)) {
+        return new WP_Error('hck_cf_worker_invalid_json', 'The Worker health endpoint returned invalid JSON (HTTP 200). Check the Worker deployment and its logs.');
+    }
+    if (empty($body['ok'])) {
+        $worker_message = sanitize_text_field((string) ($body['message'] ?? $body['error'] ?? ''));
+        return new WP_Error('hck_cf_worker_health_error', $worker_message ? 'The Worker health check failed: ' . $worker_message : 'The Worker returned ok=false from its health endpoint.');
+    }
+
+    $missing = array();
+    foreach (array('d1' => 'D1 database binding', 'r2' => 'R2 bucket binding', 'queue_binding' => 'Queue binding') as $key => $label) {
+        if (empty($body[$key])) $missing[] = $label;
+    }
+    if ($missing) {
+        return new WP_Error('hck_cf_health_bindings', 'The Worker is reachable, but these bindings failed verification: ' . implode(', ', $missing) . '. Check the Worker bindings and run provisioning again.');
     }
     return $body;
 }
@@ -155,7 +181,8 @@ add_action('wp_ajax_hck_cf_health_check', function () {
 
     if (is_wp_error($result)) {
         wp_send_json_error(array(
-            'message' => $result->get_error_message()
+            'message' => $result->get_error_message(),
+            'code' => sanitize_key($result->get_error_code())
         ), 503);
     }
 
