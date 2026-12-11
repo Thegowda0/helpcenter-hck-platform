@@ -473,6 +473,7 @@ $r2cron_url = site_url('/wp-cron.php?doing_wp_cron=1');
         </div>
     </div>
 </div>
+<?php endif; ?>
 <?php if ($hck_settings_section === 'cloudflare'): ?>
 <?php
 $cf_account = (string) get_option('hck_cf_account_id', '');
@@ -656,7 +657,6 @@ $cf_names = array_merge($cf_defaults, $cf_names);
     if(window.hckData&&nonce)call('hck_cf_live_status').then(showLive).catch(function(){});
 })();
 </script>
-<?php endif; ?>
 <?php endif; ?>
 
 <style>.hck-settings-workspace-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.hck-settings-workspace-nav a{display:inline-flex;padding:9px 13px;border:1px solid #e2e7f0;border-radius:9px;background:#fff;color:#475467;text-decoration:none;font-size:12px;font-weight:650}.hck-settings-workspace-nav a.is-active{background:#29265f;border-color:#29265f;color:#fff}.hck-settings-workspace-intro{margin:0 0 18px}.hck-settings-workspace-intro h2{margin:0 0 5px;font-size:21px}.hck-settings-workspace-intro p{margin:0;color:#778196;font-size:12px}</style>
