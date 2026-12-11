@@ -320,7 +320,7 @@ async function listLiveRecords(url, env) {
   const direction = descending ? 'DESC' : 'ASC';
   const sql = 'SELECT record_id,parent_id,sort_order,revision,updated_at,deleted_at,payload_json,checksum_sha256 ' +
     'FROM live_records WHERE ' + where.join(' AND ') +
-    ' ORDER BY sort_order ' + direction + ',record_id ' + direction + ' LIMIT ?';
+    ' ORDER BY sort_order ' + direction + ',CAST(record_id AS INTEGER) ' + direction + ',record_id ' + direction + ' LIMIT ?';
   args.push(limit);
   try {
     const result = await env.DB.prepare(sql).bind(...args).all();
