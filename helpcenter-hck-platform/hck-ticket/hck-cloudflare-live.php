@@ -300,9 +300,7 @@ function hck_cf_live_send_deletes($records, $source = 'wordpress') {
     if (!$records) return array('accepted'=>0,'rows_deleted'=>0);
     $result = hck_cf_live_worker_request('POST', 'v1/live/delete', array('source'=>$source,'records'=>array_values($records)), 15);
     if (!is_wp_error($result) && !empty($result['_d1_bookmark'])) {
-        foreach ($records as $record) {
-            hck_cf_live_store_bookmark((string)$record['type'], (string)($record['parent_id'] ?? ''), $result['_d1_bookmark']);
-        }
+        hck_cf_live_store_bookmark('', '', $result['_d1_bookmark']);
     }
     return $result;
 }
@@ -659,13 +657,15 @@ add_action('wp_ajax_hck_cf_live_status', function () {
     check_ajax_referer('hck_nonce','nonce');
     $remote = hck_cf_live_worker_status();
     if (is_wp_error($remote)) wp_send_json_error(array('message'=>$remote->get_error_message()),503);
+    $provision_status = get_option('hck_cf_provision_status', array());
+    if (!is_array($provision_status)) $provision_status = array();
     wp_send_json_success(array(
         'state'=>hck_cf_live_migration_state(),
         'worker'=>$remote,
         'source_counts'=>hck_cf_live_source_counts(),
         'reads_enabled'=>get_option('hck_cf_live_reads_enabled','0')==='1',
-        'read_replication'=>(string)(get_option('hck_cf_provision_status',array())['read_replication'] ?? 'not_verified'),
-        'read_replication_warning'=>(string)(get_option('hck_cf_provision_status',array())['read_replication_warning'] ?? ''),
+        'read_replication'=>(string)($provision_status['read_replication'] ?? 'not_verified'),
+        'read_replication_warning'=>(string)($provision_status['read_replication_warning'] ?? ''),
         'last_read_route'=>get_option('hck_cf_live_last_read_route',array()),
         'pending_outbox'=>hck_cf_live_table_exists(hck_cf_live_outbox_table())?(int)$GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM '.hck_cf_live_outbox_table()." WHERE status IN ('pending','failed')"):0
     ));
