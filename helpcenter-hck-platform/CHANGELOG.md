@@ -1,3 +1,13 @@
+## 0.1.9 — Reliable human handoff and single bot replies
+
+- Added a dedicated Unassigned Queue to the HelpCenter agent workspace. Waiting live conversations are visible to enabled agents instead of being hidden until automatic assignment succeeds.
+- Added a claim action for unassigned waiting conversations. The server verifies enabled-agent status, fresh availability, cooldown and shared HelpCenter + HCK workload capacity, then uses a conditional database update so only one agent can claim a conversation.
+- Retried queue dispatch during normal available-agent heartbeats, so missed one-time cron dispatches and short-lived assignment-lock contention do not leave the queue idle until an agent manually toggles availability again.
+- Reconciled the chatbot's HTTP assistant response through the same persisted-message-ID deduplication path used by Ably/history sync, preventing the same stored assistant reply from appearing twice when realtime arrives first. HTTP sources are retained when realtime created the bubble first.
+- Added regression checks for queue visibility, safe claiming, heartbeat dispatch and AI message deduplication.
+
+**Migration boundary:** Support writes remain in WordPress/MySQL, Ably remains the realtime transport, and Cloudflare D1 remains a mirror plus the existing limited transcript-read pilot with MySQL fallback. This release does not switch customer traffic or support writes to Cloudflare.
+
 ## 0.1.8 — Keep live mirror count and parity results visible
 
 - Separated the live Cloudflare D1 record total from the parity-verification output so status refreshes cannot overwrite verification details or make the record count flash and disappear.
