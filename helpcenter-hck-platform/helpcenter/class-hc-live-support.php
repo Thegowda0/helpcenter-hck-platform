@@ -2103,7 +2103,11 @@ class HC_Live_Support {
             'active_pending' => (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email')"),
             'online_agents' => count(self::online_agent_ids()),
         );
-        wp_send_json_success(array('tickets' => $tickets, 'counts' => $counts, 'server_time' => current_time('mysql')));
+        // Include an actionable assignment snapshot for supervisors. It reports
+        // readiness and capacity blockers without exposing customer transcript data.
+        $assignment = self::assignment_snapshot();
+        $last_dispatch = get_option('hc_ai_support_last_dispatch', array());
+        wp_send_json_success(array('tickets' => $tickets, 'counts' => $counts, 'assignment' => $assignment, 'last_dispatch' => is_array($last_dispatch) ? $last_dispatch : array(), 'server_time' => current_time('mysql')));
     }
 
     public static function admin_ticket() {
