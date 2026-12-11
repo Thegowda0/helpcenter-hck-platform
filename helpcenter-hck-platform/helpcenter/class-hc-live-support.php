@@ -304,7 +304,7 @@ class HC_Live_Support {
 
             $now = current_time('mysql');
             $changed = $wpdb->query($wpdb->prepare(
-                "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
+                "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END,accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
                 $agent_id, $user->display_name ?: $user->user_login, $now, $now, $ticket_id
             ));
 
@@ -368,7 +368,7 @@ class HC_Live_Support {
 
         $now = current_time('mysql');
         $changed = $wpdb->query($wpdb->prepare(
-            "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
+            "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END,accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
             $agent_id, ($user->display_name ?: $user->user_login), $now, $now, $ticket_id
         ));
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
@@ -2243,7 +2243,7 @@ class HC_Live_Support {
 
             $now = current_time('mysql');
             $updated = $wpdb->query($wpdb->prepare(
-                "UPDATE {$table} SET assigned_agent_id=%d,assigned_agent_name=%s,status=IF(status='pending_email','pending_email','active'),accepted_at=%s,last_activity=%s,last_agent_seen_at=%s WHERE id=%d AND assigned_agent_id=0 AND status<>'closed'",
+                "UPDATE {$table} SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END,accepted_at=%s,last_activity=%s,last_agent_seen_at=%s WHERE id=%d AND assigned_agent_id=0 AND status<>'closed'",
                 $agent_id, $user->display_name ?: $user->user_login, $now, $now, $now, $id
             ));
             if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
