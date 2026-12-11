@@ -1,3 +1,12 @@
+## 0.1.14 — Consistent capacity admission across assignment paths
+
+- Preserved HelpCenter `waiting_customer` and legacy `pending_email` states when auto-assigning or transferring a conversation. Those records stay assigned but do not consume an agent action slot.
+- HCK transfer and bulk-transfer checks now enforce capacity only for `open` and `in_progress`; `awaiting_reply` remains assigned but does not consume a slot.
+- Reopening an HCK ticket into `awaiting_reply` no longer fails because the agent is at capacity. Reopening into `open` or `in_progress` still checks the shared limit.
+- HCK tickets claimed from customer history now use the same shared capacity lock and actionable-work check.
+- Preserved Cloudflare outbox updates for HCK status/assignment changes, HelpCenter force-logout queue handling, and the existing direct-assignment flow.
+- Full PHP, JavaScript, Cloudflare mirror/tombstone and Worker configuration validation passed.
+
 ## 0.1.13 — Actionable-work capacity accounting
 
 - Shared agent capacity now counts only records requiring an agent action: HelpCenter `active` and `waiting_agent`; HCK `open` and `in_progress`.
