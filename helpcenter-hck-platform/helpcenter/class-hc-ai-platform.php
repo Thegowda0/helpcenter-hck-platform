@@ -207,7 +207,14 @@ class HC_AI_Platform {
             "SELECT id FROM {$table} WHERE session_hash=%s ORDER BY updated_at DESC,id DESC LIMIT 1",
             $session_hash
         ));
-        if ($id) { $update=array('status'=>'active','user_id'=>get_current_user_id(),'updated_at'=>current_time('mysql'));$formats=array('%s','%d','%s');if($visitor_hash){$update['visitor_hash']=$visitor_hash;$formats[]='%s';}$wpdb->update($table,$update,array('id'=>$id),$formats,array('%d')); return $id; }
+        if ($id) {
+            $update=array('status'=>'active','user_id'=>get_current_user_id(),'updated_at'=>current_time('mysql'));
+            $formats=array('%s','%d','%s');
+            if($visitor_hash){$update['visitor_hash']=$visitor_hash;$formats[]='%s';}
+            $updated = $wpdb->update($table,$update,array('id'=>$id),$formats,array('%d'));
+            if ($updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_ai_conversation', $id);
+            return $id;
+        }
         $now = current_time('mysql');
         $wpdb->insert($table, array(
             'session_hash' => $session_hash,
@@ -220,6 +227,7 @@ class HC_AI_Platform {
             'updated_at' => $now
         ), array('%s','%s','%d','%s','%s','%d','%s','%s'));
         $new_id = (int) $wpdb->insert_id;
+        if ($new_id && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_ai_conversation', $new_id);
         // Retention cleanup is handled by the scheduled maintenance job. Never run a
         // full-table cleanup scan inside a visitor's message-send request.
         return $new_id;
@@ -315,7 +323,14 @@ class HC_AI_Platform {
         $title = (string) $parent['title'];
         $new_title = ($role === 'user' && ($title === '' || $title === 'New conversation')) ? (wp_trim_words($safe_content, 9, '…') ?: 'New conversation') : $title;
         $updated = $wpdb->query($wpdb->prepare("UPDATE {$conversations} SET last_committed_sequence=%d,message_count=message_count+1,updated_at=%s,title=%s WHERE id=%d", $sequence, current_time('mysql'), $new_title, $conversation_id));
-        if ($updated === false || $wpdb->query('COMMIT') === false) { $wpdb->query('ROLLBACK'); return 0; }
+        if ($updated === false) { $wpdb->query('ROLLBACK'); return 0; }
+        // The D1 mirror intent is committed atomically with the AI message and
+        // parent sequence update; the actual Cloudflare request runs in cron.
+        if (function_exists('hck_cf_live_enqueue_record')) {
+            hck_cf_live_enqueue_record('hc_ai_message', $message_id);
+            hck_cf_live_enqueue_record('hc_ai_conversation', $conversation_id);
+        }
+        if ($wpdb->query('COMMIT') === false) { $wpdb->query('ROLLBACK'); return 0; }
         if ($session_hash && class_exists('HC_Realtime') && $role === 'assistant') HC_Realtime::publish_ai_message_event($session_hash, $conversation_id, $message_id, $role);
         return $message_id;
     }
