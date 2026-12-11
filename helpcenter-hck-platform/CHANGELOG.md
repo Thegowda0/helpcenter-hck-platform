@@ -1,3 +1,13 @@
+## 0.1.12 — Direct assignment and actionable diagnostics
+
+- Removed the Unassigned Queue tab and manual queue-claim controls from the agent workspace. New conversations are intended to be assigned to an eligible Available agent automatically.
+- Removed the supervisor inbox's misleading self-claim button. Supervisors monitor and route; the assignment dispatcher chooses the agent based on current availability and shared capacity.
+- Replaced the dispatcher option lock with a connection-scoped MySQL advisory lock released in a `finally` block, avoiding stale queue locks after PHP errors.
+- Queue-dispatch exceptions are caught after ticket commit so a saved customer request is not converted into an HTTP 500 solely because assignment failed.
+- Added a supervisor-safe assignment snapshot showing eligible agents, fresh Available presence, shared workload/capacity blockers and cooldowns.
+- The supervisor inbox now displays assignment readiness and waiting counts. AJAX errors include the actual HTTP status and WordPress error message/body excerpt instead of hiding it behind a generic error.
+- Preserved combined HelpCenter + HCK capacity enforcement, WordPress/MySQL live writes, Ably realtime, and the existing Cloudflare D1 mirror/read pilot.
+
 ## 0.1.11 — Agent capability parity and reliable queue claiming
 
 - Automatic assignment now includes users granted either supported agent-portal capability: `hc_agent_portal_access` and `hc_manage_ai_escalations`, as well as the HelpCenter Support Agent role and explicitly configured agent IDs. This matches the portal's own access check.
