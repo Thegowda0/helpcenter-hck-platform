@@ -3,14 +3,14 @@ if (!defined('ABSPATH')) exit;
 
 $s = hck_get_all_settings();
 $hck_settings_section = sanitize_key(get_query_var('hck_settings_section') ?: 'general');
-$hck_settings_sections = array('general'=>'General & Branding','categories'=>'Ticket Categories','identity'=>'Ticket Identity','email'=>'Email & Notifications','automation'=>'Automation & Lifecycle','attachments'=>'Attachments','r2-storage'=>'R2 File Storage');
+$hck_settings_sections = array('general'=>'General & Branding','categories'=>'Ticket Categories','identity'=>'Ticket Identity','email'=>'Email & Notifications','automation'=>'Automation & Lifecycle','attachments'=>'Attachments','r2-storage'=>'R2 File Storage','cloudflare'=>'Cloudflare Infrastructure');
 if (!isset($hck_settings_sections[$hck_settings_section])) $hck_settings_section = 'general';
 $categories_value = hck_get_setting('hck_ticket_categories', 'General, Order, Technical, Billing');
 if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim($categories_value, ' ,') . ', HelpCenter';
 ?>
 
 <div class="hck-settings-workspace-nav"><a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>">All settings</a><?php foreach ($hck_settings_sections as $key=>$label): ?><a class="<?php echo $hck_settings_section === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(hck_admin_url('settings/' . $key . '/')); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></div><div class="hck-settings-workspace-intro"><h2><?php echo esc_html($hck_settings_sections[$hck_settings_section]); ?></h2><p>Changes are saved only for this configuration area. Other ticket settings remain untouched.</p></div>
-<?php if (!in_array($hck_settings_section, array('email','r2-storage'), true)): ?>
+<?php if (!in_array($hck_settings_section, array('email','r2-storage','cloudflare'), true)): ?>
 <div class="hck-admin-card">
     <div class="hck-admin-card-head"><h2><i class="fas fa-cog"></i> Settings</h2></div>
     <div class="hck-admin-card-body">
@@ -473,6 +473,152 @@ $r2cron_url = site_url('/wp-cron.php?doing_wp_cron=1');
         </div>
     </div>
 </div>
+<?php if ($hck_settings_section === 'cloudflare'): ?>
+<?php
+$cf_account = (string) get_option('hck_cf_account_id', '');
+$cf_names = get_option('hck_cf_resource_config', array());
+if (!is_array($cf_names)) $cf_names = array();
+$cf_status = get_option('hck_cf_provision_status', array());
+if (!is_array($cf_status)) $cf_status = array();
+$cf_live_state = function_exists('hck_cf_live_migration_state') ? hck_cf_live_migration_state() : array();
+$cf_worker_url = function_exists('hck_cf_get_worker_url') ? hck_cf_get_worker_url() : '';
+$cf_token_saved = function_exists('hck_cf_cf_token') && (bool) hck_cf_cf_token();
+$cf_secret_saved = function_exists('hck_cf_get_api_secret') && (bool) hck_cf_get_api_secret();
+$cf_sync_enabled = get_option('hck_cf_live_sync_enabled', '0') === '1';
+$cf_last_error = (string) get_option('hck_cf_live_migration_last_error', '');
+$cf_defaults = array(
+    'database_name'=>'hck-ticket-db',
+    'bucket_name'=>'hck-ticket-archive',
+    'queue_name'=>'hck-ticket-archive-queue',
+    'dead_letter_queue_name'=>'hck-support-archive-dlq',
+    'worker_name'=>'hck-cloudflare-api'
+);
+$cf_names = array_merge($cf_defaults, $cf_names);
+?>
+<div class="hck-admin-card">
+    <div class="hck-admin-card-head"><h2><i class="fas fa-cloud"></i> Connect Cloudflare</h2><span class="hck-r2-pill <?php echo !empty($cf_status['completed_at']) ? 'is-active' : 'is-idle'; ?>"><?php echo !empty($cf_status['completed_at']) ? 'Infrastructure provisioned' : 'Setup required'; ?></span></div>
+    <div class="hck-admin-card-body">
+        <p class="hck-muted">Connect the existing Cloudflare account and provision the Worker, D1 database, private R2 bucket and Queue consumers. Your Cloudflare token is encrypted in WordPress and never sent to customer or agent browsers.</p>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" autocomplete="off">
+            <input type="hidden" name="action" value="hck_cf_save_cloudflare_account"><?php wp_nonce_field('hck_cf_save_cloudflare_account'); ?>
+            <div class="hck-admin-field-row">
+                <div class="hck-admin-field"><label for="hckCfAccountId">Cloudflare Account ID</label><input id="hckCfAccountId" class="hck-admin-input-full" name="account_id" required value="<?php echo esc_attr($cf_account); ?>" autocomplete="off"></div>
+                <div class="hck-admin-field"><label for="hckCfApiToken">Scoped Cloudflare API token</label><input id="hckCfApiToken" class="hck-admin-input-full" name="cloudflare_token" type="password" autocomplete="new-password" placeholder="<?php echo $cf_token_saved ? 'Saved securely — leave blank to keep current token' : 'Paste scoped API token'; ?>"><small><?php echo $cf_token_saved ? 'A token is already saved. Enter a new token only when rotating it.' : 'Create a token scoped to this account with Account Read, D1 Read/Edit, R2 Read/Write, Queues Read/Write and Workers Scripts Read/Write.'; ?></small></div>
+            </div>
+            <h3 style="margin:18px 0 8px">Existing resource names</h3>
+            <p class="hck-muted">These defaults match the existing HCK Cloudflare resources. Keep them unchanged to reuse those resources.</p>
+            <div class="hck-admin-field-row">
+                <div class="hck-admin-field"><label>D1 database</label><input class="hck-admin-input-full" name="database_name" required value="<?php echo esc_attr($cf_names['database_name']); ?>"></div>
+                <div class="hck-admin-field"><label>Private R2 bucket</label><input class="hck-admin-input-full" name="bucket_name" required value="<?php echo esc_attr($cf_names['bucket_name']); ?>"></div>
+                <div class="hck-admin-field"><label>Primary Queue</label><input class="hck-admin-input-full" name="queue_name" required value="<?php echo esc_attr($cf_names['queue_name']); ?>"></div>
+                <div class="hck-admin-field"><label>Dead-letter Queue</label><input class="hck-admin-input-full" name="dead_letter_queue_name" required value="<?php echo esc_attr($cf_names['dead_letter_queue_name']); ?>"></div>
+                <div class="hc-admin-field"><label>Worker name</label><input class="hck-admin-input-full" name="worker_name" required value="<?php echo esc_attr($cf_names['worker_name']); ?>"></div>
+            </div>
+            <div class="hck-admin-form-actions"><button type="submit" class="hck-admin-btn hck-admin-btn-primary"><i class="fas fa-lock"></i> Save Cloudflare connection</button></div>
+        </form>
+        <div class="hck-r2-status-grid" style="margin-top:16px">
+            <div><small>Worker URL</small><strong style="overflow-wrap:anywhere"><?php echo $cf_worker_url ? esc_html($cf_worker_url) : 'Not deployed'; ?></strong></div>
+            <div><small>Cloudflare API token</small><strong><?php echo $cf_token_saved ? 'Encrypted and saved' : 'Not saved'; ?></strong></div>
+            <div><small>Worker API secret</small><strong><?php echo $cf_secret_saved ? 'Encrypted and saved' : 'Not configured'; ?></strong></div>
+            <div><small>Last successful provisioning</small><strong><?php echo !empty($cf_status['completed_at']) ? esc_html($cf_status['completed_at']) : 'Not recorded'; ?></strong></div>
+        </div>
+        <div class="hck-r2-actions" style="margin-top:14px">
+            <button type="button" class="hck-admin-btn hck-admin-btn-primary" id="hckCfProvision" <?php disabled(!$cf_account || !$cf_token_saved); ?>><i class="fas fa-wand-magic-sparkles"></i> Verify, provision and deploy Worker</button>
+            <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfHealth"><i class="fas fa-heart-pulse"></i> Test Worker / D1 / R2 / Queue</button>
+            <span id="hckCfProvisionResult" class="hck-muted" role="status" aria-live="polite"></span>
+        </div>
+        <p class="hck-r2-help">Provisioning is idempotent: it reuses matching resources and does not delete existing data. It will stop rather than replace a Queue consumer owned by another Worker.</p>
+    </div>
+</div>
+
+<div class="hck-admin-card">
+    <div class="hck-admin-card-head"><h2><i class="fas fa-database"></i> Live support data · shadow migration</h2><span class="hck-r2-pill <?php echo $cf_sync_enabled ? 'is-active' : 'is-idle'; ?>"><?php echo $cf_sync_enabled ? 'Shadow sync enabled' : 'Not started'; ?></span></div>
+    <div class="hck-admin-card-body">
+        <p class="hck-muted">This phase copies separate HelpCenter and HCK record types into D1 and mirrors later changes through a durable MySQL outbox. WordPress/MySQL remains the live source of truth while we reconcile counts. Agent accounts, passwords, capabilities and availability remain in WordPress.</p>
+        <div class="hck-r2-warning"><i class="fas fa-shield-halved"></i><span><strong>This does not switch customer traffic to Cloudflare yet.</strong> It is a safe mirror/backfill stage. Do not disable MySQL, remove tables or change the existing WordPress database.</span></div>
+        <div class="hck-r2-status-grid" style="margin-top:14px">
+            <div><small>Migration state</small><strong id="hckCfLiveState"><?php echo esc_html(ucwords(str_replace('_',' ',(string)($cf_live_state['status']??'not started')))); ?></strong></div>
+            <div><small>Current record type</small><strong id="hckCfLiveCurrent"><?php echo esc_html((string)($cf_live_state['current']??'—')); ?></strong></div>
+            <div><small>Backfilled records</small><strong id="hckCfLiveSent"><?php echo number_format_i18n((int)($cf_live_state['sent']??0)); ?></strong></div>
+            <div><small>Pending outbox events</small><strong id="hckCfLivePending">—</strong></div>
+        </div>
+        <?php if ($cf_last_error !== ''): ?><p class="hck-r2-live-result" id="hckCfLiveError"><?php echo esc_html($cf_last_error); ?></p><?php else: ?><p class="hck-r2-live-result" id="hckCfLiveError" role="status" aria-live="polite"></p><?php endif; ?>
+        <div class="hck-r2-actions">
+            <button type="button" class="hck-admin-btn hck-admin-btn-primary" id="hckCfLiveStart" <?php disabled(!$cf_worker_url || !$cf_secret_saved); ?>><i class="fas fa-play"></i> Start / resume shadow migration</button>
+            <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveBatch"><i class="fas fa-forward"></i> Run next batch</button>
+            <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveFlush"><i class="fas fa-cloud-arrow-up"></i> Flush pending updates</button>
+            <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckCfLiveVerify"><i class="fas fa-scale-balanced"></i> Verify record-count parity</button>
+        </div>
+        <div id="hckCfLiveParity" class="hck-r2-last-batch" aria-live="polite"></div>
+        <p class="hck-r2-help">The migration is resumable and runs in small batches. Keep reliable WP-Cron/server cron enabled so outbox delivery and backfill continue. A matching row count is an initial checkpoint, not proof of full message/attachment/permission equivalence.</p>
+    </div>
+</div>
+
+<script id="hck-cloudflare-infrastructure-ui">
+(function(){
+    var ajax=(window.hckData&&window.hckData.ajaxUrl)||'<?php echo esc_js(admin_url('admin-ajax.php')); ?>';
+    var nonce=(window.hckData&&window.hckData.nonce)||'';
+    var $=function(id){return document.getElementById(id);};
+    function call(action,extra){
+        var fd=new FormData();fd.append('action',action);fd.append('nonce',nonce);
+        Object.keys(extra||{}).forEach(function(k){fd.append(k,extra[k]);});
+        return fetch(ajax,{method:'POST',credentials:'same-origin',body:fd}).then(function(r){return r.json();}).then(function(r){
+            if(!r||!r.success)throw new Error(r&&r.data&&r.data.message?r.data.message:'Cloudflare request failed.');
+            return r.data||{};
+        });
+    }
+    function setResult(id,message,error){var el=$(id);if(!el)return;el.textContent=message||'';el.style.color=error?'#b42318':'';}
+    function busy(button,on){if(button){button.disabled=!!on;button.dataset.busy=on?'1':'0';}}
+    function showLive(data){
+        var state=data.state||{},worker=data.worker||{};
+        if($('hckCfLiveState'))$('hckCfLiveState').textContent=String(state.status||'not started').replace(/_/g,' ');
+        if($('hckCfLiveCurrent'))$('hckCfLiveCurrent').textContent=state.current||'—';
+        if($('hckCfLiveSent'))$('hckCfLiveSent').textContent=Number(state.sent||0).toLocaleString();
+        if($('hckCfLivePending'))$('hckCfLivePending').textContent=Number(data.pending_outbox||0).toLocaleString();
+        if($('hckCfLiveParity')&&worker.total_records!==undefined)$('hckCfLiveParity').textContent='Cloudflare currently holds '+Number(worker.total_records||0).toLocaleString()+' live mirror records.';
+    }
+    function run(button,action,successText,id){
+        if(!button||button.dataset.busy==='1')return;
+        busy(button,true);setResult(id,'Working…',false);
+        call(action).then(function(data){
+            setResult(id,(data.message||successText||'Completed.')+(data.result&&data.result.entity?' · '+data.result.entity:'')+(data.result&&data.result.sent!==undefined?' · '+data.result.sent+' records sent':''),false);
+            if(data.state){showLive({state:data.state});}
+            return call('hck_cf_live_status').then(showLive).catch(function(){});
+        }).catch(function(e){setResult(id,e.message||'Request failed.',true);}).finally(function(){busy(button,false);});
+    }
+    var provision=$('hckCfProvision'),health=$('hckCfHealth');
+    if(provision)provision.addEventListener('click',function(){
+        busy(provision,true);setResult('hckCfProvisionResult','Verifying token and provisioning Cloudflare resources…',false);
+        call('hck_cf_auto_provision').then(function(data){
+            var details=data.details||{};setResult('hckCfProvisionResult',data.message+' Worker: '+(details.worker_url||'deployed')+'.',false);
+            if($('hckCfLiveStart'))$('hckCfLiveStart').disabled=false;
+            if($('hckCfLiveBatch'))$('hckCfLiveBatch').disabled=false;
+            if($('hckCfLiveFlush'))$('hckCfLiveFlush').disabled=false;
+            if($('hckCfLiveVerify'))$('hckCfLiveVerify').disabled=false;
+            return call('hck_cf_live_status').then(showLive).catch(function(e){setResult('hckCfProvisionResult','Worker provisioned, but live D1 status failed: '+e.message,true);});
+        }).catch(function(e){setResult('hckCfProvisionResult',e.message||'Provisioning failed.',true);}).finally(function(){busy(provision,false);});
+    });
+    if(health)health.addEventListener('click',function(){
+        busy(health,true);setResult('hckCfProvisionResult','Running health checks…',false);
+        call('hck_cf_health_check').then(function(data){setResult('hckCfProvisionResult',data.message||'Worker, D1, R2 and Queue checks passed.',false);}).catch(function(e){setResult('hckCfProvisionResult',e.message||'Health check failed.',true);}).finally(function(){busy(health,false);});
+    });
+    if($('hckCfLiveStart'))$('hckCfLiveStart').addEventListener('click',function(){run(this,'hck_cf_live_migrate_start','Shadow migration started.','hckCfLiveError');});
+    if($('hckCfLiveBatch'))$('hckCfLiveBatch').addEventListener('click',function(){run(this,'hck_cf_live_migrate_batch','Migration batch completed.','hckCfLiveError');});
+    if($('hckCfLiveFlush'))$('hckCfLiveFlush').addEventListener('click',function(){run(this,'hck_cf_live_flush','Outbox flushed.','hckCfLiveError');});
+    if($('hckCfLiveVerify'))$('hckCfLiveVerify').addEventListener('click',function(){
+        busy(this,true);setResult('hckCfLiveError','Comparing MySQL and D1 record counts…',false);
+        call('hck_cf_live_verify').then(function(data){
+            var result=data.result||{},rows=result.comparison||{},out=[];
+            Object.keys(rows).forEach(function(k){out.push(k+': MySQL '+rows[k].mysql+' / D1 '+rows[k].cloudflare+(rows[k].matches?' ✓':' — mismatch'));});
+            if($('hckCfLiveParity'))$('hckCfLiveParity').textContent=out.join(' · ')+' | Pending outbox: '+Number(result.pending_outbox||0);
+            setResult('hckCfLiveError',data.message||'Verification complete.',!result.matches);
+            return call('hck_cf_live_status').then(showLive).catch(function(){});
+        }).catch(function(e){setResult('hckCfLiveError',e.message||'Parity verification failed.',true);}).finally(function(){busy(this,false);}.bind(this));
+    });
+    if(window.hckData&&nonce)call('hck_cf_live_status').then(showLive).catch(function(){});
+})();
+</script>
+<?php endif; ?>
 <?php endif; ?>
 
 <style>.hck-settings-workspace-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.hck-settings-workspace-nav a{display:inline-flex;padding:9px 13px;border:1px solid #e2e7f0;border-radius:9px;background:#fff;color:#475467;text-decoration:none;font-size:12px;font-weight:650}.hck-settings-workspace-nav a.is-active{background:#29265f;border-color:#29265f;color:#fff}.hck-settings-workspace-intro{margin:0 0 18px}.hck-settings-workspace-intro h2{margin:0 0 5px;font-size:21px}.hck-settings-workspace-intro p{margin:0;color:#778196;font-size:12px}</style>
