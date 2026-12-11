@@ -569,40 +569,74 @@ $cf_names = array_merge($cf_defaults, $cf_names);
     var ajax=(window.hckData&&window.hckData.ajaxUrl)||'<?php echo esc_js(admin_url('admin-ajax.php')); ?>';
     var nonce=(window.hckData&&window.hckData.nonce)||'';
     var $=function(id){return document.getElementById(id);};
-    function call(action,extra){
-        var fd=new FormData();fd.append('action',action);fd.append('nonce',nonce);
+    function request(action,extra,requestNonce){
+        var fd=new FormData();fd.append('action',action);
+        if(requestNonce!==false)fd.append('nonce',typeof requestNonce==='string'?requestNonce:nonce);
         Object.keys(extra||{}).forEach(function(k){fd.append(k,extra[k]);});
-        return fetch(ajax,{method:'POST',credentials:'same-origin',body:fd}).then(function(response){
+        return fetch(ajax,{method:'POST',credentials:'same-origin',cache:'no-store',body:fd}).then(function(response){
             return response.text().then(function(raw){
-                var body=String(raw||'').trim();
-                var contentType=(response.headers.get('content-type')||'unknown response type').split(';')[0].toLowerCase();
-                var status=Number(response.status||0);
-                if(body==='-1'){
-                    throw new Error('WordPress rejected the security nonce for "'+action+'" (HTTP '+status+'). Reload this settings page and try again. No Cloudflare change was confirmed.');
-                }
-                if(body==='0'){
-                    throw new Error('WordPress did not find the AJAX handler for "'+action+'" (HTTP '+status+'). The HCK Cloudflare handler may not have loaded. Check for a plugin/PHP loading error.');
-                }
-                var payload=null;
-                try{payload=body?JSON.parse(body):null;}catch(parseError){}
-                if(response.ok&&payload&&payload.success===true)return payload.data||{};
-                var data=payload&&payload.data?payload.data:{};
-                var message=data&&typeof data.message==='string'?data.message.trim():'';
-                var code=data&&typeof data.code==='string'?data.code.trim():'';
-                var prefix='WordPress AJAX action "'+action+'" failed';
-                if(message){
-                    throw new Error(prefix+' (HTTP '+status+')'+(code?' ['+code+']':'')+': '+message);
-                }
-                if(!payload||typeof payload!=='object'){
-                    if(status===401||status===403){
-                        throw new Error(prefix+' (HTTP '+status+'). WordPress, the admin session or a security/firewall layer rejected the request. Reload the page; if it repeats, check security and server logs.');
-                    }
-                    throw new Error(prefix+' returned a non-JSON response (HTTP '+status+', '+contentType+'). This points to a WordPress/PHP/server response or a rule blocking admin-ajax.php, not a confirmed Cloudflare API error. Check the WordPress/PHP error log.');
-                }
-                throw new Error(prefix+' (HTTP '+status+')'+(code?' ['+code+']':'')+': WordPress returned an error without a message. The failure is in the AJAX response path; Cloudflare itself has not been identified as the cause.');
+                return {
+                    ok:!!response.ok,
+                    status:Number(response.status||0),
+                    contentType:(response.headers.get('content-type')||'unknown response type').split(';')[0].toLowerCase(),
+                    body:String(raw||'').trim()
+                };
             });
-        },function(){
+        }).catch(function(){
             throw new Error('The browser could not reach WordPress admin-ajax.php for "'+action+'". Check the site connection and any firewall/CDN rule protecting admin-ajax.php.');
+        });
+    }
+    function decodeResponse(action,result){
+        var body=result.body,status=result.status,contentType=result.contentType;
+        if(body==='-1')return {nonceRejected:true};
+        if(body==='0'){
+            throw new Error('WordPress did not find the AJAX handler for "'+action+'" (HTTP '+status+'). The HCK Cloudflare handler may not have loaded. Check for a plugin/PHP loading error.');
+        }
+        var payload=null;
+        try{payload=body?JSON.parse(body):null;}catch(parseError){}
+        if(result.ok&&payload&&payload.success===true)return {data:payload.data||{}};
+        var data=payload&&payload.data?payload.data:{};
+        var message=data&&typeof data.message==='string'?data.message.trim():'';
+        var code=data&&typeof data.code==='string'?data.code.trim():'';
+        var prefix='WordPress AJAX action "'+action+'" failed';
+        if(message){
+            throw new Error(prefix+' (HTTP '+status+')'+(code?' ['+code+']':'')+': '+message);
+        }
+        if(!payload||typeof payload!=='object'){
+            if(status===401||status===403){
+                throw new Error(prefix+' (HTTP '+status+'). WordPress, the admin session or a security/firewall layer rejected the request. Reload the page; if it repeats, check security and server logs.');
+            }
+            throw new Error(prefix+' returned a non-JSON response (HTTP '+status+', '+contentType+'). This points to a WordPress/PHP/server response or a rule blocking admin-ajax.php, not a confirmed Cloudflare API error. Check the WordPress/PHP error log.');
+        }
+        throw new Error(prefix+' (HTTP '+status+')'+(code?' ['+code+']':'')+': WordPress returned an error without a message. The failure is in the AJAX response path; Cloudflare itself has not been identified as the cause.');
+    }
+    function refreshNonce(){
+        return request('hck_cf_refresh_nonce',{},false).then(function(result){
+            var payload=null;
+            try{payload=result.body?JSON.parse(result.body):null;}catch(parseError){}
+            var data=payload&&payload.data?payload.data:{};
+            if(!result.ok||!payload||payload.success!==true||typeof data.nonce!=='string'||!data.nonce){
+                var message=data&&typeof data.message==='string'?data.message.trim():'';
+                throw new Error('WordPress could not issue a fresh security nonce (HTTP '+result.status+'). '+(message?message+' ':'')+'Confirm that you are still logged in as an administrator and that a security plugin or firewall is not blocking admin-ajax.php.');
+            }
+            nonce=data.nonce;
+            if(window.hckData)window.hckData.nonce=nonce;
+            return nonce;
+        });
+    }
+    function call(action,extra){
+        return request(action,extra,nonce).then(function(result){
+            var decoded=decodeResponse(action,result);
+            if(!decoded.nonceRejected)return decoded.data;
+            return refreshNonce().then(function(){
+                return request(action,extra,nonce).then(function(retryResult){
+                    var retried=decodeResponse(action,retryResult);
+                    if(retried.nonceRejected){
+                        throw new Error('WordPress rejected the request nonce again after a fresh nonce was issued. Your administrator session, page cache or a security/firewall rule may be interfering. No Cloudflare change was confirmed.');
+                    }
+                    return retried.data;
+                });
+            });
         });
     }
     function setResult(id,message,error){var el=$(id);if(!el)return;el.textContent=message||'';el.style.color=error?'#b42318':'';}
