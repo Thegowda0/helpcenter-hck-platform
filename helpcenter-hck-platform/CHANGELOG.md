@@ -1,3 +1,16 @@
+## 0.1.4 — Cloudflare consistency, migration and portal-read hardening
+
+- Fixed article snapshot creation to load the WordPress database handle before reading HelpCenter article-category membership.
+- Serialized D1 outbox/backfill write sessions with a MySQL advisory lock while persisting the returned D1 bookmark; removed unsupported lexical comparisons between opaque bookmark tokens.
+- Kept the last confirmed write bookmark authoritative. D1 read-session responses do not overwrite it, preventing a late read from replacing a newer write bookmark.
+- Normalized the D1 Sessions bookmark return value whether Cloudflare returns a string or an object containing a bookmark.
+- Paginated large HelpCenter AI handoff histories in bounded 200-row D1 pages. If any page fails, the request uses the complete MySQL history instead of returning a partial transcript.
+- Corrected the D1 regional read-replication configuration update to use Cloudflare's partial-update API and verify the resulting mode.
+- Audited HCK customer/guest ownership, agent ticket access, linked HelpCenter ticket checks, HelpCenter assignment/closed-history/supervisor access and exact AI conversation scoping before D1 transcript/history reads.
+- Added regression assertions for bookmark propagation and D1 tombstone ordering. Existing MySQL fallback and explicit read-pilot rollback remain in place.
+
+**Migration boundary:** This remains a shadow mirror and a limited transcript-read pilot. WordPress/MySQL still receives support writes first; D1 does not replace the full customer portal, knowledge-base search, AI retrieval system, user/agent identity or permissions. Real-account Cloudflare provisioning and production browser/portal testing are still required before enabling the D1 read pilot.
+
 # Changelog
 
 ## 0.1.3 — Cloudflare live-data mirror and agent transcript-read pilot
