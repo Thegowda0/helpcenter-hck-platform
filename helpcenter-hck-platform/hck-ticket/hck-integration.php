@@ -163,7 +163,7 @@ function hck_get_online_support_agents() {
     $out = array();
     foreach ((array) $rows as $row) {
         $uid = absint($row->user_id);
-        if ($uid) $out[$uid] = (string) $row->last_seen;
+        if ($uid && get_userdata($uid)) $out[$uid] = (string) $row->last_seen;
     }
     return $out;
 }
