@@ -256,6 +256,37 @@ async function upsertLiveRecords(request, env) {
   }
 }
 
+async function deleteLiveRecords(request, env) {
+  let input;
+  try { input = await request.json(); } catch (_) { return response({ ok: false, error: 'Invalid JSON body' }, 400); }
+  const records = input && Array.isArray(input.records) ? input.records : [];
+  if (!records.length || records.length > 50) return response({ ok: false, error: 'Provide between 1 and 50 delete records per batch' }, 400);
+  const normalized = records.map(record => {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+    const type = String(record.type || '');
+    const id = String(record.id ?? '');
+    const revision = Number(record.revision || 0);
+    if (!LIVE_RECORD_TYPES.has(type) || !safeId(id) || !Number.isSafeInteger(revision) || revision < 0) return null;
+    return { type, id, revision };
+  });
+  if (normalized.some(record => !record)) return response({ ok: false, error: 'One or more delete records are invalid' }, 400);
+
+  try {
+    const statements = normalized.map(record => env.DB.prepare(
+      'DELETE FROM live_records WHERE record_type=? AND record_id=? AND revision<=?'
+    ).bind(record.type, record.id, record.revision));
+    const results = await env.DB.batch(statements);
+    return response({
+      ok: true,
+      accepted: normalized.length,
+      rows_deleted: results.reduce((total, result) => total + Number(result && result.meta && result.meta.changes || 0), 0)
+    }, 202);
+  } catch (error) {
+    console.error('[HCK Live] D1 delete batch failed', String(error && error.message || error));
+    return response({ ok: false, error: 'D1 could not commit the live-data delete batch' }, 503);
+  }
+}
+
 async function liveDataStatus(env) {
   try {
     const rows = await env.DB.prepare("SELECT record_type,COUNT(*) AS records,MAX(updated_at) AS newest_updated_at,MAX(revision) AS highest_revision FROM live_records GROUP BY record_type ORDER BY record_type ASC").all();
@@ -311,6 +342,7 @@ export default {
     if (!authorized(request, env)) return response({ ok: false, error: 'Unauthorized' }, 401);
     if (request.method === 'GET' && url.pathname === '/health') return health(env);
     if (request.method === 'POST' && url.pathname === '/v1/live/upsert') return upsertLiveRecords(request, env);
+    if (request.method === 'POST' && url.pathname === '/v1/live/delete') return deleteLiveRecords(request, env);
     if (request.method === 'GET' && url.pathname === '/v1/live/status') return liveDataStatus(env);
     if (request.method === 'GET' && url.pathname === '/v1/live/records') return listLiveRecords(url, env);
     if (request.method === 'POST' && url.pathname === '/v1/archive') return createArchive(request, env);
