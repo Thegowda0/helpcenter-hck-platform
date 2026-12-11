@@ -381,7 +381,13 @@ add_action('wp_ajax_hck_cf_live_status', function () {
     check_ajax_referer('hck_nonce','nonce');
     $remote = hck_cf_live_worker_status();
     if (is_wp_error($remote)) wp_send_json_error(array('message'=>$remote->get_error_message()),503);
-    wp_send_json_success(array('state'=>hck_cf_live_migration_state(),'worker'=>$remote,'source_counts'=>hck_cf_live_source_counts(),'pending_outbox'=>hck_cf_live_table_exists(hck_cf_live_outbox_table())?(int)$GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM '.hck_cf_live_outbox_table()." WHERE status='pending'"):0));
+    wp_send_json_success(array(
+        'state'=>hck_cf_live_migration_state(),
+        'worker'=>$remote,
+        'source_counts'=>hck_cf_live_source_counts(),
+        'reads_enabled'=>get_option('hck_cf_live_reads_enabled','0')==='1',
+        'pending_outbox'=>hck_cf_live_table_exists(hck_cf_live_outbox_table())?(int)$GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM '.hck_cf_live_outbox_table()." WHERE status IN ('pending','failed')"):0
+    ));
 });
 
 add_action('wp_ajax_hck_cf_live_migrate_start', function () {
@@ -408,6 +414,31 @@ add_action('wp_ajax_hck_cf_live_flush', function () {
     $result = hck_cf_live_flush_outbox(50);
     if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),503);
     wp_send_json_success(array('message'=>'Pending Cloudflare updates flushed.','result'=>$result));
+});
+
+
+add_action('wp_ajax_hck_cf_live_enable_reads', function () {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    $state = hck_cf_live_migration_state();
+    if (($state['status'] ?? '') !== 'complete') {
+        wp_send_json_error(array('message'=>'Finish the resumable backfill before enabling Cloudflare transcript reads.'),409);
+    }
+    $parity = hck_cf_live_verify_parity();
+    if (is_wp_error($parity)) wp_send_json_error(array('message'=>$parity->get_error_message()),503);
+    if (empty($parity['matches'])) {
+        wp_send_json_error(array('message'=>'Record counts do not match or pending/failed outbox events remain. MySQL stays in use.'),409);
+    }
+    update_option('hck_cf_live_read_verified_at', current_time('mysql'), false);
+    update_option('hck_cf_live_reads_enabled', '1', false);
+    wp_send_json_success(array('message'=>'Cloudflare D1 transcript reads enabled for the HCK transcript-page pilot. MySQL fallback remains automatic.','result'=>$parity));
+});
+
+add_action('wp_ajax_hck_cf_live_disable_reads', function () {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    update_option('hck_cf_live_reads_enabled', '0', false);
+    wp_send_json_success(array('message'=>'Cloudflare transcript reads disabled. HCK will read transcripts from MySQL.'));
 });
 
 add_action('wp_ajax_hck_cf_live_verify', function () {
