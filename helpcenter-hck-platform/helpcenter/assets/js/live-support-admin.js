@@ -462,7 +462,7 @@
           restoreButton.disabled = true;
           request('hc_ai_escalation_restore', { ticket_id: ticket.id, agent_id: targetId }).then(function (response) {
             if (!response.success) throw new Error(response.data && response.data.message || 'Could not restore ticket.');
-            filter = targetId ? (targetId === currentUserId ? 'mine' : 'all') : 'queue';
+            filter = targetId ? (targetId === currentUserId ? 'mine' : 'all') : 'all';
             document.querySelectorAll('[data-support-filter]').forEach(function (item) { item.classList.toggle('is-active', item.dataset.supportFilter === filter); });
             return refreshQueue().then(function () { return openTicket(ticket.id); });
           }).catch(function (error) { window.alert(error.message); }).finally(function () { restoreButton.disabled = false; });
