@@ -636,7 +636,39 @@ class HCK_HelpCenter_Integration {
         if (!$wp_user_id && $guest_access_url) set_transient('hc_hck_guest_url_'.(int)$hc_id,$guest_access_url,DAY_IN_SECONDS);
         $customer_message='Your concern has been moved to follow-up ticket '.hck_get_ticket_number($ticket).'. The original chatbot conversation is now read-only. Please use your secure ticket link for all further replies.';
         $system_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array('ticket_id'=>$hck_id,'user_id'=>(int)$actor_id,'message'=>$customer_message,'is_admin'=>1,'is_system'=>1,'sender_name'=>'Support','sender_type'=>'system','created_at'=>current_time('mysql')));
+        $system_message_id = $system_saved ? (int)$wpdb->insert_id : 0;
         if (!$system_saved) error_log('[HCK integration] Could not add post-conversion system message for HCK ticket '.$hck_id.': '.$wpdb->last_error);
+
+        // The conversion transaction creates a new HCK ticket and copies the
+        // whole transcript/attachments in one operation. Queue those snapshots
+        // after commit, and also mirror the converted HC parent and its system
+        // conversion notice. This covers conversions occurring after backfill.
+        if (function_exists('hck_cf_live_enqueue_record')) {
+            hck_cf_live_enqueue_record('hck_ticket', $hck_id);
+            if ($system_message_id) hck_cf_live_enqueue_record('hck_message', $system_message_id);
+            $copied_message_ids = $wpdb->get_col($wpdb->prepare(
+                "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d ORDER BY id ASC",
+                $hck_id
+            ));
+            foreach ((array)$copied_message_ids as $copied_message_id) {
+                hck_cf_live_enqueue_record('hck_message', (int)$copied_message_id);
+            }
+            $copied_attachment_ids = $wpdb->get_col($wpdb->prepare(
+                "SELECT id FROM {$wpdb->prefix}hck_ticket_attachments WHERE ticket_id=%d ORDER BY id ASC",
+                $hck_id
+            ));
+            foreach ((array)$copied_attachment_ids as $copied_attachment_id) {
+                hck_cf_live_enqueue_record('hck_attachment', (int)$copied_attachment_id);
+            }
+            hck_cf_live_enqueue_record('hc_conversation', (int)$hc_id);
+            $conversion_message_id = (int)$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$wpdb->prefix}hc_ai_escalation_messages
+                 WHERE ticket_id=%d AND sender_type='system' AND content=%s
+                 ORDER BY id DESC LIMIT 1",
+                (int)$hc_id, $conversion_note
+            ));
+            if ($conversion_message_id) hck_cf_live_enqueue_record('hc_message', $conversion_message_id);
+        }
         // HCK's ticket-created notification and HelpCenter's follow-up notification are deliberately separate.
         // HCK's configured new-ticket email template is used for both account and guest customers.
         // Guest tickets receive a unique OTP access link through the template's {ticket_url} tag.
@@ -682,10 +714,14 @@ class HCK_HelpCenter_Integration {
             $now=current_time('mysql');
             // A converted HelpCenter chat becomes formally closed when its HCK source
             // ticket is resolved/closed. The link keeps it identifiable as migrated.
-            $wpdb->update($hc,array('status'=>'closed','closed_at'=>$closed_at,'closed_by_agent_id'=>$closed_by,'last_activity'=>$now),array('id'=>(int)$hc_id));
+            $hc_updated=$wpdb->update($hc,array('status'=>'closed','closed_at'=>$closed_at,'closed_by_agent_id'=>$closed_by,'last_activity'=>$now),array('id'=>(int)$hc_id));
+            if ($hc_updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', (int)$hc_id);
             $note='The linked HCK ticket has been '.$status.'. This HelpCenter conversation remains closed and read-only. Start a new conversation for a new concern.';
             $already=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_ai_escalation_messages WHERE ticket_id=%d AND sender_type='system' AND content=%s",(int)$hc_id,$note));
-            if(!$already)$wpdb->insert($wpdb->prefix.'hc_ai_escalation_messages',array('ticket_id'=>(int)$hc_id,'sender_type'=>'system','sender_user_id'=>0,'sender_name'=>'System','content'=>$note,'created_at'=>$now));
+            if(!$already) {
+                $note_saved=$wpdb->insert($wpdb->prefix.'hc_ai_escalation_messages',array('ticket_id'=>(int)$hc_id,'sender_type'=>'system','sender_user_id'=>0,'sender_name'=>'System','content'=>$note,'created_at'=>$now));
+                if ($note_saved && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_message', (int)$wpdb->insert_id);
+            }
         }
     }
 
