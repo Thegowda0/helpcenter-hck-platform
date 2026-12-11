@@ -2294,8 +2294,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if($on && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
         } elseif ($task==='capacity') {
             $cap=max(1,min(500,absint($_POST['capacity']??1)));
-            if (function_exists('hck_sync_agent_shared_capacity')) {
-                if (!hck_sync_agent_shared_capacity($id,$cap)) wp_send_json_error(array('message'=>'Shared HelpCenter + HCK capacity could not be saved.'),500);
+            if (function_exists('hck_sync_agent_helpcenter_capacity')) {
+                if (!hck_sync_agent_helpcenter_capacity($id,$cap)) wp_send_json_error(array('message'=>'HelpCenter live conversation capacity could not be saved.'),500);
             } else {
                 $map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
                 if(!is_array($map))$map=array();
@@ -2328,11 +2328,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         foreach($users as $u){
             $pr=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$u->ID),ARRAY_A);
             $online=!empty($pr['is_available'])&&!empty($pr['last_seen'])&&strtotime($pr['last_seen'])>=time()-35;
-            $active=function_exists('hck_get_agent_combined_workload_count')
-                ? hck_get_agent_combined_workload_count((int)$u->ID)
+            $active=function_exists('hck_get_agent_helpcenter_workload_count')
+                ? hck_get_agent_helpcenter_workload_count((int)$u->ID)
                 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_ai_escalations WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$u->ID));
-            $capacity=function_exists('hck_get_agent_shared_capacity')
-                ? hck_get_agent_shared_capacity((int)$u->ID)
+            $capacity=function_exists('hck_get_agent_helpcenter_capacity')
+                ? hck_get_agent_helpcenter_capacity((int)$u->ID)
                 : 1;
             $out[]=array('id'=>(int)$u->ID,'name'=>$u->display_name?:$u->user_login,'email'=>$u->user_email,'login'=>$u->user_login,'online'=>$online,'active'=>$active,'capacity'=>$capacity);
         }
@@ -2938,11 +2938,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $agent_id=(int)$agent_user->ID;
                 $presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$agent_id),ARRAY_A);
                 $online=!empty($presence_row['is_available'])&&!empty($presence_row['last_seen'])&&strtotime($presence_row['last_seen'])>=time()-35;
-                $active_count=function_exists('hck_get_agent_combined_workload_count')
-                    ? hck_get_agent_combined_workload_count($agent_id)
+                $active_count=function_exists('hck_get_agent_helpcenter_workload_count')
+                    ? hck_get_agent_helpcenter_workload_count($agent_id)
                     : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$agent_id));
-                $capacity=function_exists('hck_get_agent_shared_capacity')
-                    ? hck_get_agent_shared_capacity($agent_id)
+                $capacity=function_exists('hck_get_agent_helpcenter_capacity')
+                    ? hck_get_agent_helpcenter_capacity($agent_id)
                     : max(1,min(500,absint($fallback_capacity_map[(string)$agent_id]??1)));
                 $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity);
             }
@@ -2968,9 +2968,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) {
             wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
         }
-        if(function_exists('hck_get_agent_combined_workload_count')) {
-            $load=hck_get_agent_combined_workload_count($uid);
-            $capacity=hck_get_agent_shared_capacity($uid);
+        if(function_exists('hck_get_agent_helpcenter_workload_count')) {
+            $load=hck_get_agent_helpcenter_workload_count($uid);
+            $capacity=hck_get_agent_helpcenter_capacity($uid);
             if($load >= $capacity) {
                 if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
                 wp_send_json_error(array('message'=>'You have reached your shared HelpCenter + HCK active workload limit (' . $capacity . '). Finish or transfer a ticket before claiming another.'),409);
@@ -3109,6 +3109,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // Retry queue dispatch during normal agent heartbeats as well as manual
         // availability changes. A missed cron event or a short-lived capacity
         // lock must not leave an available agent's queue idle indefinitely.
+        if($state && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
         if($state && class_exists('HC_Live_Support')) {
             // Manual availability changes should trigger assignment immediately;
             // heartbeats also retry the dispatcher to recover missed cron events.
@@ -3150,11 +3151,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $has_capacity_lock = $target_requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($target_id,3)) wp_send_json_error(array('message'=>'The selected agent workload is being updated. Please retry shortly.'),409);
         if($target_requires_capacity) {
-            $active=function_exists('hck_get_agent_combined_workload_count')
-                ? hck_get_agent_combined_workload_count($target_id,$id,0)
+            $active=function_exists('hck_get_agent_helpcenter_workload_count')
+                ? hck_get_agent_helpcenter_workload_count($target_id,$id,0)
                 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent') AND id<>%d",$target_id,$id));
-            $capacity=function_exists('hck_get_agent_shared_capacity')
-                ? hck_get_agent_shared_capacity($target_id)
+            $capacity=function_exists('hck_get_agent_helpcenter_capacity')
+                ? hck_get_agent_helpcenter_capacity($target_id)
                 : 1;
             if($active >= $capacity) {
                 if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
@@ -3383,12 +3384,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $requires_capacity=in_array((string)$ticket->status,array('open','in_progress'),true);
         $has_capacity_lock=$requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
-        if($requires_capacity && function_exists('hck_get_agent_combined_workload_count')) {
-            $load=hck_get_agent_combined_workload_count($uid,0,$hck_id);
-            $capacity=hck_get_agent_shared_capacity($uid);
+        if($requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
+            $load=hck_get_agent_ticket_workload_count($uid,$hck_id);
+            $capacity=hck_get_agent_ticket_capacity($uid);
             if($load >= $capacity) {
                 if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-                wp_send_json_error(array('message'=>'You have reached your shared HelpCenter + HCK active workload limit (' . $capacity . '). Finish or transfer an actionable ticket before taking this one.'),409);
+                wp_send_json_error(array('message'=>'You have reached your HCK ticket capacity (' . $capacity . '). Finish or transfer an actionable ticket before taking this one.'),409);
             }
         }
         $changed=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}hck_tickets SET agent_id=%d,assigned_to=%d,updated_at=%s WHERE id=%d AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0) AND status IN ('open','in_progress','awaiting_reply')",$uid,$uid,$now,$hck_id));
