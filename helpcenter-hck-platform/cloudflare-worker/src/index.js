@@ -180,11 +180,129 @@ async function processPrimaryMessage(message, env) {
   throw new Error('Unsupported queue message');
 }
 
+
+const LIVE_RECORD_TYPES = new Set([
+  'hc_category', 'hc_article', 'hc_faq',
+  'hc_ai_conversation', 'hc_ai_message',
+  'hc_conversation', 'hc_message',
+  'hck_ticket', 'hck_message', 'hck_attachment',
+  'hck_log', 'hck_rating', 'hck_customer_note'
+]);
+
+function normalizeLiveRecord(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+  const type = String(record.type || '');
+  const id = String(record.id ?? '');
+  const parentId = record.parent_id == null ? '' : String(record.parent_id);
+  const payload = record.payload;
+  if (!LIVE_RECORD_TYPES.has(type) || !safeId(id) || (parentId && !safeId(parentId))) return null;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const revision = Number(record.revision || 0);
+  const sortOrder = Number(record.sort_order || 0);
+  if (!Number.isSafeInteger(revision) || revision < 0 || !Number.isSafeInteger(sortOrder) || sortOrder < 0) return null;
+  const updatedAt = String(record.updated_at || '').slice(0, 64);
+  const deletedAt = record.deleted_at ? String(record.deleted_at).slice(0, 64) : null;
+  const payloadJson = JSON.stringify(payload);
+  if (payloadJson.length > 700000) return null;
+  return { type, id, parentId, revision, sortOrder, updatedAt, deletedAt, payloadJson, checksum: null };
+}
+
+async function upsertLiveRecords(request, env) {
+  let input;
+  try { input = await request.json(); } catch (_) { return response({ ok: false, error: 'Invalid JSON body' }, 400); }
+  const records = input && Array.isArray(input.records) ? input.records : [];
+  if (!records.length || records.length > 50) return response({ ok: false, error: 'Provide between 1 and 50 live records per batch' }, 400);
+  const normalized = records.map(normalizeLiveRecord);
+  if (normalized.some(record => !record)) return response({ ok: false, error: 'One or more live records have invalid type, id, parent, revision, or payload' }, 400);
+  const totalBytes = normalized.reduce((total, record) => total + new TextEncoder().encode(record.payloadJson).byteLength, 0);
+  if (totalBytes > 3 * 1024 * 1024) return response({ ok: false, error: 'Live record batch exceeds 3 MiB' }, 413);
+
+  const statements = [];
+  for (const record of normalized) {
+    record.checksum = await sha256Hex(new TextEncoder().encode(record.payloadJson));
+    const sql = "INSERT INTO live_records (record_type,record_id,parent_id,sort_order,revision,updated_at,deleted_at,payload_json,checksum_sha256,synced_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) " +
+      "ON CONFLICT(record_type,record_id) DO UPDATE SET parent_id=excluded.parent_id,sort_order=excluded.sort_order," +
+      "revision=excluded.revision,updated_at=excluded.updated_at,deleted_at=excluded.deleted_at,payload_json=excluded.payload_json," +
+      "checksum_sha256=excluded.checksum_sha256,synced_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
+      "WHERE excluded.revision >= live_records.revision";
+    statements.push(env.DB.prepare(sql).bind(
+      record.type, record.id, record.parentId, record.sortOrder, record.revision,
+      record.updatedAt, record.deletedAt, record.payloadJson, record.checksum
+    ));
+  }
+
+  try {
+    const results = await env.DB.batch(statements);
+    return response({
+      ok: true,
+      accepted: normalized.length,
+      source: String(input.source || 'wordpress').slice(0, 60),
+      rows_written: results.reduce((total, result) => total + Number(result && result.meta && result.meta.changes || 0), 0)
+    }, 202);
+  } catch (error) {
+    console.error('[HCK Live] D1 upsert batch failed', String(error && error.message || error));
+    return response({ ok: false, error: 'D1 could not commit the live-data batch' }, 503);
+  }
+}
+
+async function liveDataStatus(env) {
+  try {
+    const rows = await env.DB.prepare("SELECT record_type,COUNT(*) AS records,MAX(updated_at) AS newest_updated_at,MAX(revision) AS highest_revision FROM live_records GROUP BY record_type ORDER BY record_type ASC").all();
+    const total = await env.DB.prepare('SELECT COUNT(*) AS records FROM live_records').first();
+    return response({ ok: true, total_records: Number(total && total.records || 0), types: rows.results || [] });
+  } catch (error) {
+    console.error('[HCK Live] D1 status read failed', String(error && error.message || error));
+    return response({ ok: false, error: 'Live-data status is unavailable' }, 503);
+  }
+}
+
+async function listLiveRecords(url, env) {
+  const type = url.searchParams.get('type') || '';
+  const parentId = url.searchParams.get('parent_id') || '';
+  if (!LIVE_RECORD_TYPES.has(type)) return response({ ok: false, error: 'A supported record type is required' }, 400);
+  if (parentId && !safeId(parentId)) return response({ ok: false, error: 'Invalid parent_id' }, 400);
+  const limit = Math.max(1, Math.min(200, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+  const after = Math.max(0, Number.parseInt(url.searchParams.get('after_sort') || '0', 10) || 0);
+  const before = Math.max(0, Number.parseInt(url.searchParams.get('before_sort') || '0', 10) || 0);
+  const latest = url.searchParams.get('latest') === '1';
+  const excludeInternal = url.searchParams.get('exclude_internal') === '1';
+  const where = ['record_type = ?'];
+  const args = [type];
+  if (parentId) { where.push('parent_id = ?'); args.push(parentId); }
+  if (after) { where.push('sort_order > ?'); args.push(after); }
+  if (before) { where.push('sort_order < ?'); args.push(before); }
+  if (excludeInternal && type === 'hck_message') where.push("COALESCE(json_extract(payload_json, '$.is_internal'), 0) = 0");
+  if (excludeInternal && type === 'hc_message') where.push("COALESCE(json_extract(payload_json, '$.sender_type'), '') <> 'internal_note'");
+  const descending = latest || before > 0;
+  const direction = descending ? 'DESC' : 'ASC';
+  const sql = 'SELECT record_id,parent_id,sort_order,revision,updated_at,deleted_at,payload_json,checksum_sha256 ' +
+    'FROM live_records WHERE ' + where.join(' AND ') +
+    ' ORDER BY sort_order ' + direction + ',record_id ' + direction + ' LIMIT ?';
+  args.push(limit);
+  try {
+    const result = await env.DB.prepare(sql).bind(...args).all();
+    let items = (result.results || []).map(row => ({
+      id: row.record_id, parent_id: row.parent_id, sort_order: Number(row.sort_order || 0),
+      revision: Number(row.revision || 0), updated_at: row.updated_at || '', deleted_at: row.deleted_at || null,
+      checksum_sha256: row.checksum_sha256, payload: JSON.parse(row.payload_json)
+    }));
+    if (descending) items.reverse();
+    return response({ ok: true, items, count: items.length });
+  } catch (error) {
+    console.error('[HCK Live] D1 record read failed', String(error && error.message || error));
+    return response({ ok: false, error: 'Live records could not be read from D1' }, 503);
+  }
+}
+
 export default {
   fetch: async function(request, env) {
     const url = new URL(request.url);
     if (!authorized(request, env)) return response({ ok: false, error: 'Unauthorized' }, 401);
     if (request.method === 'GET' && url.pathname === '/health') return health(env);
+    if (request.method === 'POST' && url.pathname === '/v1/live/upsert') return upsertLiveRecords(request, env);
+    if (request.method === 'GET' && url.pathname === '/v1/live/status') return liveDataStatus(env);
+    if (request.method === 'GET' && url.pathname === '/v1/live/records') return listLiveRecords(url, env);
     if (request.method === 'POST' && url.pathname === '/v1/archive') return createArchive(request, env);
     if (request.method === 'POST' && url.pathname === '/v1/archive/async') return enqueueArchive(request, env);
     if (request.method === 'POST' && url.pathname === '/v1/queue/probe') {
