@@ -102,8 +102,8 @@
       hcRealtimeConnected = !!connected;
       if (hcQueueTimer) window.clearInterval(hcQueueTimer);
       if (hcTicketTimer) window.clearInterval(hcTicketTimer);
-      hcQueueTimer = window.setInterval(function () { refreshQueue(); }, hcRealtimeConnected ? 10000 : 3000);
-      hcTicketTimer = window.setInterval(function () { if (selected && !document.hidden) updateSelected(); }, hcRealtimeConnected ? 8000 : 2500);
+      hcQueueTimer = window.setInterval(function () { if (!document.hidden) refreshQueue(); }, hcRealtimeConnected ? 15000 : 3500);
+      hcTicketTimer = window.setInterval(function () { if (selected && !document.hidden) updateSelected(); }, hcRealtimeConnected ? 12000 : 3000);
     }
     if (window.HCRealtimeClient && window.Ably) {
       window.HCRealtimeClient.connect({ajaxUrl: ajax, nonce: nonce}, function (event) {
