@@ -87,11 +87,12 @@ function hck_cf_live_enqueue_category_tree($category_id) {
     $marks = implode(',', array_fill(0, count($category_ids), '%d'));
     $article_table = $wpdb->prefix . 'hc_articles';
     $relation_table = $wpdb->prefix . 'hc_article_categories';
-    $sql = "SELECT DISTINCT a.id FROM {$article_table} a
-            LEFT JOIN {$relation_table} rel ON rel.article_id=a.id
+    $has_relation = hck_cf_live_table_exists($relation_table);
+    $join = $has_relation ? " LEFT JOIN {$relation_table} rel ON rel.article_id=a.id" : '';
+    $sql = "SELECT DISTINCT a.id FROM {$article_table} a{$join}
             WHERE a.category_id IN ({$marks}) OR a.subcategory_id IN ({$marks})";
     $args = array_merge($category_ids, $category_ids);
-    if (hck_cf_live_table_exists($relation_table)) {
+    if ($has_relation) {
         $sql .= " OR rel.category_id IN ({$marks})";
         $args = array_merge($args, $category_ids);
     }
