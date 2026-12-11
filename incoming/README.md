@@ -1,15 +1,17 @@
-# One-time source import
+# One-time upload of the updater-enabled plugin
 
-On the `development` branch, upload the current archive supplied in this conversation into this folder without renaming it:
+The installed version 0.1.0-alpha1 is working, but it does not contain the GitHub updater. This is the one-time source import needed to publish version 0.1.1.
 
-`elessi-theme-child-3 (1)(2).zip`
+1. Open this folder while the repository branch selector is set to **development**.
+2. Choose **Add file → Upload files**.
+3. Upload the ZIP file `helpcenter-hck-platform-0.1.1.zip` without renaming it.
+4. Commit the upload to `development`.
+5. Open **Actions** and run **Import working WordPress plugin source**. Select the `main` branch for the workflow, and keep the default archive path.
 
-The full repository path must be:
+Expected repository path:
 
-`incoming/elessi-theme-child-3 (1)(2).zip`
+`incoming/helpcenter-hck-platform-0.1.1.zip`
 
-Then open the repository's **Actions** tab, select **Import current HelpCenter + HCK source**, keep the workflow branch set to `main`, and run it with the default archive path.
+The workflow imports the package to `helpcenter-hck-platform/` and runs static checks. It does not install or deploy anything to the live website.
 
-The workflow checks ZIP paths, imports only `helpcenter/`, `hck-ticket/`, and `cloudflare-worker/`, excludes historical backup files and the nested ZIP archive, runs PHP/JavaScript/Worker configuration checks, then commits the imported source to `development`.
-
-It does not deploy to WordPress or Cloudflare.
+After a successful import, run **Build and publish WordPress plugin release** from `main` with version `0.1.1`. Then install that release once over the existing plugin to activate automatic update support.
