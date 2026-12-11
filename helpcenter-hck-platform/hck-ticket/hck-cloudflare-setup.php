@@ -112,7 +112,7 @@ function hck_cf_cf_find_or_create_dlq($account, $name) {
  */
 function hck_cf_cf_enable_d1_read_replication($account, $database_id) {
     $path = '/accounts/' . rawurlencode($account) . '/d1/database/' . rawurlencode($database_id);
-    $updated = hck_cf_cf_api('PUT', $path, array('read_replication'=>array('mode'=>'auto')));
+    $updated = hck_cf_cf_api('PATCH', $path, array('read_replication'=>array('mode'=>'auto')));
     if (is_wp_error($updated)) return $updated;
 
     $verified = hck_cf_cf_api('GET', $path);
