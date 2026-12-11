@@ -48,18 +48,18 @@ jobs:
       - name: Validate version and source
         id: validate
         env:
-          RELEASE_VERSION_INPUT: ${{ inputs.version || '' }}
+          RELEASE_VERSION_INPUT: \${{ inputs.version || '' }}
         run: |
           set -euo pipefail
           RELEASE_VERSION="$RELEASE_VERSION_INPUT"
           if [ -z "$RELEASE_VERSION" ]; then
-            RELEASE_VERSION="$(sed -n 's/^ \\* Version: //p' helpcenter-hck-platform/helpcenter-hck-platform.php | head -n1 | tr -d '\\r')"
+            RELEASE_VERSION="$(sed -n 's/^ \* Version: //p' helpcenter-hck-platform/helpcenter-hck-platform.php | head -n1 | tr -d '\r')"
           fi
-          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "Invalid version format: $RELEASE_VERSION"
             exit 1
           fi
-          HEADER_VERSION="$(sed -n 's/^ \\* Version: //p' helpcenter-hck-platform/helpcenter-hck-platform.php | head -n1 | tr -d '\\r')"
+          HEADER_VERSION="$(sed -n 's/^ \* Version: //p' helpcenter-hck-platform/helpcenter-hck-platform.php | head -n1 | tr -d '\r')"
           if [ "$HEADER_VERSION" != "$RELEASE_VERSION" ]; then
             echo "Plugin header is $HEADER_VERSION but workflow requested $RELEASE_VERSION."
             exit 1
@@ -81,7 +81,7 @@ jobs:
 
       - name: Build WordPress install ZIP and checksum
         env:
-          RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
+          RELEASE_VERSION: \${{ steps.validate.outputs.release_version }}
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -97,18 +97,18 @@ jobs:
 
       - name: Publish GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: ${{ inputs.release_notes || 'First validated GitHub-managed release. Includes the standalone HelpCenter + HCK plugin package and SHA-256-verified WordPress updater.' }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: \${{ steps.validate.outputs.release_version }}
+          RELEASE_NOTES_INPUT: \${{ inputs.release_notes || 'First validated GitHub-managed release. Includes the standalone HelpCenter + HCK plugin package and SHA-256-verified WordPress updater.' }}
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
           PACKAGE="dist/helpcenter-hck-platform-$RELEASE_VERSION.zip"
           NOTES_FILE="dist/release-notes.md"
-          printf '%s\\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"
-          gh release create "$TAG" "$PACKAGE" "$PACKAGE.sha256" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" \\
-            --notes-file "$NOTES_FILE" \\
-            --target development \\
+          printf '%s\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"
+          gh release create "$TAG" "$PACKAGE" "$PACKAGE.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" \
+            --notes-file "$NOTES_FILE" \
+            --target development \
             --latest
