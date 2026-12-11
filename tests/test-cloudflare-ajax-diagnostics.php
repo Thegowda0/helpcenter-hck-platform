@@ -1,0 +1,48 @@
+<?php
+/**
+ * Regression test for Cloudflare AJAX and Worker health diagnostics.
+ */
+$settings_file = __DIR__ . '/../helpcenter-hck-platform/hck-ticket/admin/settings.php';
+$cloudflare_file = __DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cloudflare.php';
+$setup_file = __DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cloudflare-setup.php';
+
+$settings = file_get_contents($settings_file);
+$cloudflare = file_get_contents($cloudflare_file);
+$setup = file_get_contents($setup_file);
+if ($settings === false || $cloudflare === false || $setup === false) {
+    fwrite(STDERR, "Could not read Cloudflare diagnostic source files.\n");
+    exit(1);
+}
+
+$script_start = strpos($settings, '<script id="hck-cloudflare-infrastructure-ui">');
+$script_end = $script_start === false ? false : strpos($settings, '</script>', $script_start);
+if ($script_start === false || $script_end === false) {
+    fwrite(STDERR, "Cloudflare infrastructure UI script was not found.\n");
+    exit(1);
+}
+$script = substr($settings, $script_start, $script_end - $script_start);
+
+$checks = array(
+    'reads the response body before parsing JSON' => strpos($script, 'response.text()') !== false,
+    'checks HTTP success status' => strpos($script, 'response.ok') !== false,
+    'identifies the failing AJAX action' => strpos($script, 'WordPress AJAX action "') !== false,
+    'distinguishes an expired or invalid nonce response' => strpos($script, 'WordPress rejected the security nonce') !== false,
+    'distinguishes a missing AJAX handler' => strpos($script, 'did not find the AJAX handler') !== false,
+    'reports non-JSON PHP/server responses without echoing raw response bodies' => strpos($script, 'returned a non-JSON response') !== false && strpos($script, 'response.text()') !== false,
+    'does not retain the generic Cloudflare request error' => strpos($script, 'Cloudflare request failed.') === false,
+    'health check identifies Worker HTTP failures' => strpos($cloudflare, 'health endpoint returned HTTP ') !== false,
+    'health check identifies the exact missing Cloudflare binding' => strpos($cloudflare, 'these bindings failed verification:') !== false,
+    'health AJAX response includes a safe error code' => strpos($cloudflare, "'code' => sanitize_key($result->get_error_code())") !== false,
+    'provision AJAX response includes a safe error code' => strpos($setup, "'code' => sanitize_key($result->get_error_code())") !== false,
+);
+
+$failed = false;
+foreach ($checks as $label => $passed) {
+    if (!$passed) {
+        fwrite(STDERR, "FAIL: {$label}\n");
+        $failed = true;
+    }
+}
+if ($failed) exit(1);
+
+echo "Cloudflare AJAX diagnostics distinguish nonce, missing-handler, HTTP, PHP/server and Worker binding failures.\n";
