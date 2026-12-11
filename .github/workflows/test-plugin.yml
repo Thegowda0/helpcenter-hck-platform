@@ -45,6 +45,9 @@ jobs:
           find helpcenter-hck-platform -type f -name '*.js' -print0 |
             while IFS= read -r -d '' file; do node --check "$file"; done
 
+      - name: Run Cloudflare live-data and tombstone regression tests
+        run: node tests/test-cloudflare-live-worker.mjs
+
       - name: Validate Cloudflare Worker configuration
         run: |
           python - <<'PY'
