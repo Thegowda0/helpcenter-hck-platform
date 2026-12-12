@@ -7,13 +7,14 @@
 define('ABSPATH', __DIR__ . '/../');
 
 function absint($value) { return abs((int) $value); }
+function user_can($user_id, $capability) { return !empty($GLOBALS['test_user_caps'][(int)$user_id][$capability]); }
 function wp_json_encode($value) { return json_encode($value); }
 function add_action($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 
 function get_userdata($user_id) {
     $user_id = (int) $user_id;
-    if (!in_array($user_id, array(42, 43, 44, 45, 46), true)) return false;
+    if (!in_array($user_id, array(42, 43, 44, 45, 46, 47), true)) return false;
     return (object) array('ID' => $user_id, 'roles' => $user_id === 45 ? array('hc_support_agent') : array());
 }
 function get_user_meta($user_id, $key, $single = true) {
@@ -73,6 +74,7 @@ class HCK_Test_WPDB {
 }
 
 $GLOBALS['wpdb'] = new HCK_Test_WPDB();
+$GLOBALS['test_user_caps'] = array(47 => array('hc_manage_ai_escalations' => true));
 $GLOBALS['test_user_meta'] = array(
     42 => array('hck_agent_capacity' => 9),
     43 => array('hck_agent_capacity' => 7),
@@ -116,6 +118,7 @@ check_result(hck_get_agent_shared_capacity(44) === 15, 'unconfigured HCK-only ag
 check_result(hck_get_agent_shared_capacity(45) === 1, 'unconfigured HelpCenter agents retain their former default');
 HC_Core::$settings['hc_ai_support_agent_ids'] = '46';
 check_result(hck_get_agent_shared_capacity(46) === 1, 'explicitly enabled HelpCenter agents retain their one-slot default');
+check_result(hck_get_agent_shared_capacity(47) === 1, 'capability-only HelpCenter agents retain their one-slot default');
 
 check_result(hck_sync_agent_workload_capacity(42, 8) === true, 'shared workload capacity can be saved through the canonical helper');
 check_result(hck_get_agent_workload_capacity(42) === 8, 'shared capacity returns the newly saved value');
