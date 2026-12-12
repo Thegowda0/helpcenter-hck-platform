@@ -450,7 +450,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   try{
    var doc=configFrame.contentDocument;if(!doc||!doc.documentElement)return;
    if(window.ResizeObserver){
-    configResizeObserver=new ResizeObserver(scheduleConfigFrameResize);
+    configResizeObserver=new window.ResizeObserver(scheduleConfigFrameResize);
     configResizeObserver.observe(doc.documentElement);
     if(doc.body)configResizeObserver.observe(doc.body);
    }else if(window.MutationObserver){
@@ -487,7 +487,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    configButtons[next].focus();chooseConfigEditor(configButtons[next]);
   });
  });
- if(configFrame){configFrame.addEventListener('load',observeConfigFrame);if(configButtons.length)chooseConfigEditor(configButtons[0]);}
+ if(configFrame){configFrame.addEventListener('load',observeConfigFrame);if(configButtons.length)chooseConfigEditor(configButtons[0]);try{if(configFrame.contentDocument&&configFrame.contentDocument.readyState==='complete')observeConfigFrame();}catch(error){}}
  function req(action,data,nonce){var p=new URLSearchParams();p.set('action',action);p.set('nonce',nonce||opsNonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){p.append(k+'[]',v)});else p.set(k,data[k])});return fetch(ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:p.toString()}).then(function(r){return r.json()}).then(function(r){if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Request failed');return r.data})}
  function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
  function duration(seconds){seconds=Math.max(0,Number(seconds||0));var d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);if(d)return d+'d '+h+'h';if(h)return h+'h '+m+'m';return m+'m'}
