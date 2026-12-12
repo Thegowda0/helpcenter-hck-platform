@@ -242,8 +242,10 @@ hc_ops_check(
 hc_ops_check(
     strpos($ui, 'id="hcops-workload-intelligence"') !== false
     && strpos($ui, 'function renderWorkloadIntelligence()') !== false
-    && strpos($ui, 'Auto-assignment has no eligible agent with free capacity right now.') !== false
-    && strpos($ui, 'Oldest unassigned wait') !== false
+    && strpos($ui, 'function productQueue(prefix,label,count,oldest,enabled)') !== false
+    && strpos($ui, 'HelpCenter actionable queue') !== false
+    && strpos($ui, 'HCK actionable queue') !== false
+    && strpos($ui, 'Oldest wait:') !== false
     && strpos($ui, 'Resolved · 7d / prior 7d') !== false,
     'operations dashboard displays queue age, routing blockers and recent resolution trends'
 );
