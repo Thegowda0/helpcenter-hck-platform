@@ -66,11 +66,17 @@ final class HC_Operations_Console {
                      INNER JOIN (SELECT ticket_id,MIN(created_at) AS first_reply_at FROM {$hck_messages} WHERE is_admin=1 AND is_internal=0 GROUP BY ticket_id) fr ON fr.ticket_id=x.id
                      WHERE COALESCE(NULLIF(x.agent_id,0),NULLIF(x.assigned_to,0))=%d AND x.created_at>=%s AND fr.first_reply_at>=x.created_at",$id,$cutoff
                 ));
+                $avg_resolution=$wpdb->get_var($wpdb->prepare(
+                    "SELECT AVG(TIMESTAMPDIFF(SECOND,created_at,COALESCE(resolved_at,closed_at)))/60 FROM {$hck_table}
+                     WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d
+                       AND COALESCE(resolved_at,closed_at)>=%s
+                       AND COALESCE(resolved_at,closed_at)>created_at",$id,$cutoff
+                ));
             }
             $out[]=array('id'=>$id,'name'=>(string)($u->display_name?:$u->user_login),'login'=>(string)$u->user_login,'email'=>(string)$u->user_email,
                 'online'=>(bool)$online,'cooldown'=>(bool)$cooldown,'active'=>$load>=PHP_INT_MAX?null:(int)$load,'capacity'=>(int)$capacity,
                 'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
-                'resolved_30d'=>$resolved,'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null);
+                'resolved_30d'=>$resolved,'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null,'avg_resolution_minutes'=>$avg_resolution!==null?(float)$avg_resolution:null);
         }
         return $out;
     }
