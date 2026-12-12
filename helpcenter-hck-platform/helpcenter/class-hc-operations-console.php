@@ -242,6 +242,18 @@ final class HC_Operations_Console {
 
         $availability_sessions = self::availability_sessions();
         $resolution_trends = self::resolution_trends();
+        $followup_counts = array();
+        $followup_table = $wpdb->prefix . 'hck_hc_links';
+        if (self::table_exists($followup_table)) {
+            $followup_since = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (30 * DAY_IN_SECONDS));
+            $followup_rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT converted_by,COUNT(*) AS followups FROM {$followup_table} WHERE converted_by>0 AND created_at >= %s GROUP BY converted_by",
+                $followup_since
+            ), ARRAY_A);
+            foreach ((array)$followup_rows as $followup_row) {
+                $followup_counts[(int)$followup_row['converted_by']] = (int)$followup_row['followups'];
+            }
+        }
         $out = array();
         $hc_table = $wpdb->prefix . 'hc_ai_escalations';
         $hck_table = $wpdb->prefix . 'hck_tickets';
@@ -439,6 +451,7 @@ final class HC_Operations_Console {
                 'available_since' => $online ? $session['available_since'] : null,
                 'utilisation' => $workload_verified ? min(100, (int) round(($load / max(1, $capacity)) * 100)) : null,
                 'resolved_30d' => $resolved,
+                'followups_30d' => (int) ($followup_counts[$id] ?? 0),
                 'resolved_7d' => (int) $trend['resolved_7d'],
                 'resolved_previous_7d' => (int) $trend['resolved_previous_7d'],
                 'overdue' => $overdue,
