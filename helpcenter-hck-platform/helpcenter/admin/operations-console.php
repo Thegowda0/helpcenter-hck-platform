@@ -495,7 +495,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php include HC_ADMIN_PATH.'human-support.php'; ?>
    <div class="hcops-link-grid" style="margin-top:14px">
     <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-gear"></i><span><strong>HCK general & attachment settings</strong><small>Ticket-specific attachment limits, storage and customer workflow controls.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/web-push/')); ?>"><i class="fa-solid fa-bell"></i><span><strong>Notification delivery diagnostics</strong><small>Browser permission, subscription, delivery and sound setup.</small></span></a>
+
    </div>
   </section>
   <p class="hcops-footer-note">Support Command Center · Existing MySQL records remain the live source of truth. Ably remains the realtime transport. Cloudflare remains the mirror / limited-read pilot.</p>
