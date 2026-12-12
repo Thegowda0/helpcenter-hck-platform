@@ -35,7 +35,7 @@ if (!defined('HC_PLATFORM_VERSION')) {
     define('HC_PLATFORM_VERSION', '0.1.37');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
-// Existing installations retain their previous auto-assignment behavior unless an administrator changes a policy.
+// Missing per-product assignment policies now default to manual queues; explicit saved values remain unchanged.
 // Agent-created HelpCenter follow-ups remain pinned to their creating agent; timeout follow-ups use HCK policy.
 // WordPress/MySQL remains the live write store, Ably realtime and Cloudflare the mirror/limited-read pilot.
 }
