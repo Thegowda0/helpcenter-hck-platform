@@ -163,3 +163,57 @@ $hc_support_attachment_tokens = array_values(array_unique($hc_support_attachment
 #hc-support-email-templates .hc-support-email-warning{margin:13px 0 0;padding:10px 12px;border:1px solid #e5e9f2;border-radius:9px;background:#fafbfe;color:#738097;font-size:10px;line-height:1.5}
 @media(max-width:900px){#hc-support-email-templates .hc-support-email-template-grid{grid-template-columns:1fr}}
 </style>
+<?php
+$hc_contact_email_defaults = array(
+ 'customer_subject' => 'We received your message — {site_name}',
+ 'customer_body' => '<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,sans-serif"><table role="presentation" width="100%" style="max-width:600px;margin:auto;background:#fff;border-radius:14px;padding:28px"><tr><td><h1 style="color:#4f46e5">We received your message</h1><p>Hi {customer_name},</p><p>Thanks for contacting {site_name}. We have received your message and our team will reply within 24 hours.</p><h3>Your message</h3><p><strong>Subject:</strong> {subject}</p><div>{message}</div>{attachment_row}<p><a href="{helpcenter_url}">Visit Help Center</a></p><small>This email was sent by {site_name}.</small></td></tr></table></body></html>',
+ 'admin_subject' => '[New Inquiry] {subject}',
+ 'admin_body' => '<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,sans-serif"><table role="presentation" width="100%" style="max-width:600px;margin:auto;background:#fff;border-radius:12px;padding:24px"><tr><td><h2>New Help Center inquiry</h2><p><strong>From:</strong> {customer_name}</p><p><strong>Email:</strong> <a href="mailto:{customer_email}">{customer_email}</a></p><p><strong>Subject:</strong> {subject}</p>{attachment_row}<h3>Message</h3><div>{message}</div><p>Reply from your mail client — the response goes to {customer_email}.</p><small>Received {sent_at} UTC · {site_name}</small></td></tr></table></body></html>'
+);
+$hc_contact_email_values = array();
+foreach ($hc_contact_email_defaults as $key=>$default) $hc_contact_email_values[$key] = (string)get_option('hc_contact_email_'.$key, $default);
+$hc_contact_email_notice = '';
+if (isset($_POST['hc_contact_email_templates']) && check_admin_referer('hc_contact_email_templates')) {
+ foreach ($hc_contact_email_defaults as $key=>$default) {
+  $field = 'hc_contact_'.$key;
+  if (strpos($key, 'subject') !== false) {
+   $hc_contact_email_values[$key] = sanitize_text_field(wp_unslash($_POST[$field] ?? ''));
+  } else {
+   $allowed = wp_kses_allowed_html('post');
+   foreach (array('table','thead','tbody','tfoot','tr','td','th') as $tag) $allowed[$tag] = array('role'=>true,'width'=>true,'height'=>true,'align'=>true,'valign'=>true,'cellpadding'=>true,'cellspacing'=>true,'border'=>true,'style'=>true,'class'=>true);
+   foreach (array('html','head','body','meta') as $tag) $allowed[$tag] = array('charset'=>true,'name'=>true,'content'=>true,'style'=>true);
+   foreach (array('p','div','span','small','strong','b','i','h1','h2','h3','a') as $tag) { if (!isset($allowed[$tag])) $allowed[$tag] = array(); $allowed[$tag]['style']=true; }
+   $hc_contact_email_values[$key] = wp_kses(wp_unslash($_POST[$field] ?? ''), $allowed);
+  }
+  update_option('hc_contact_email_'.$key, $hc_contact_email_values[$key]);
+ }
+ $hc_contact_email_notice = 'HelpCenter contact-form email templates saved.';
+}
+foreach ($hc_contact_email_defaults as $key=>$default) {
+ preg_match_all('/\\{[a-z0-9_]+\\}/i', $hc_contact_email_values[$key], $hc_contact_email_matches[$key]);
+ $hc_contact_email_tokens[$key] = array_values(array_unique($hc_contact_email_matches[$key][0] ?? array()));
+}
+?>
+<section class="hc-ops-email-card" id="hc-contact-email-templates">
+ <div class="hc-ops-email-card-head"><div><span>HELPCENTER PUBLIC CONTACT FORM</span><h2>Contact confirmation & team notification</h2><p>Customize the customer confirmation and the internal inquiry email. Leave the existing layout and message placeholders intact unless you are deliberately changing the email markup.</p></div><i class="fa-regular fa-envelope"></i></div>
+ <?php if ($hc_contact_email_notice): ?><div class="hc-ops-email-notice" role="status"><?php echo esc_html($hc_contact_email_notice); ?></div><?php endif; ?>
+ <form method="post" id="hc-contact-email-template-form">
+  <?php wp_nonce_field('hc_contact_email_templates'); ?><input type="hidden" name="hc_contact_email_templates" value="1">
+  <div class="hc-support-email-template-grid">
+   <div class="hc-support-email-template">
+    <h3>Customer confirmation</h3>
+    <label><span>Email subject</span><input name="hc_contact_customer_subject" value="<?php echo esc_attr($hc_contact_email_values['customer_subject']); ?>"></label>
+    <label><span>Email body (HTML)</span><textarea rows="13" name="hc_contact_customer_body" spellcheck="false"><?php echo esc_textarea($hc_contact_email_values['customer_body']); ?></textarea></label>
+    <div class="hc-template-tokens"><strong>Shortcodes for customer confirmation</strong><div><?php foreach ($hc_contact_email_tokens['customer_subject'] as $token): ?><code><?php echo esc_html($token); ?></code><?php endforeach; ?><?php foreach ($hc_contact_email_tokens['customer_body'] as $token): ?><code><?php echo esc_html($token); ?></code><?php endforeach; ?></div></div>
+   </div>
+   <div class="hc-support-email-template">
+    <h3>Internal team notification</h3>
+    <label><span>Email subject</span><input name="hc_contact_admin_subject" value="<?php echo esc_attr($hc_contact_email_values['admin_subject']); ?>"></label>
+    <label><span>Email body (HTML)</span><textarea rows="13" name="hc_contact_admin_body" spellcheck="false"><?php echo esc_textarea($hc_contact_email_values['admin_body']); ?></textarea></label>
+    <div class="hc-template-tokens"><strong>Shortcodes for team notification</strong><div><?php foreach ($hc_contact_email_tokens['admin_subject'] as $token): ?><code><?php echo esc_html($token); ?></code><?php endforeach; ?><?php foreach ($hc_contact_email_tokens['admin_body'] as $token): ?><code><?php echo esc_html($token); ?></code><?php endforeach; ?></div></div>
+   </div>
+  </div>
+  <p class="hc-support-email-warning">HTML is sanitized when saved. Script tags and inline JavaScript are removed. Keep the required message and attachment placeholders so customer details and secure attachment links appear.</p>
+  <div class="hc-template-save"><span>Existing branded messages remain in use until this template is saved.</span><button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Save contact-form emails</button></div>
+ </form>
+</section>
