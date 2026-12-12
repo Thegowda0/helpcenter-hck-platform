@@ -42,41 +42,45 @@ var data = window.hcAdmin || {};
 
     // SETTINGS FORM — persist settings over authenticated AJAX.
     function initSettingsForm() {
-        var form = document.getElementById('hcSettingsForm');
-        if (!form || form.dataset.hcBound === '1') return;
-        form.dataset.hcBound = '1';
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
-            var btn = document.getElementById('hcSettingsSaveBtn');
-            var original = btn ? btn.innerHTML : '';
-            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…'; }
-            var fd = new FormData(form);
-            fd.append('action', 'hc_save_settings'); fd.append('nonce', data.nonce || '');
-            function submitSettings(retried) {
-                return fetch(data.ajaxUrl || '/wp-admin/admin-ajax.php', {method:'POST', credentials:'same-origin', body:fd})
-                    .then(function(r){return r.json();})
-                    .then(function(r){
-                        var msg = (r.data && r.data.message) || '';
-                        if (!r.success && !retried && /nonce failed|invalid nonce|security check/i.test(msg)) {
-                            var nf = new FormData(); nf.append('action','hc_refresh_nonce');
-                            return fetch(data.ajaxUrl || '/wp-admin/admin-ajax.php',{method:'POST',credentials:'same-origin',body:nf}).then(function(x){return x.json();}).then(function(n){
-                                if (!n.success || !n.data || !n.data.nonce) throw new Error((n.data && n.data.message) || 'Could not refresh security token. Reload the page.');
-                                data.nonce = n.data.nonce; fd.set('nonce', data.nonce); return submitSettings(true);
-                            });
-                        }
-                        if (!r.success) throw new Error(msg || 'Settings could not be saved.');
-                        showSettingsNotice(msg || 'Settings saved successfully.', false);
-                    });
-            }
-            submitSettings(false)
-                .catch(function(err){showSettingsNotice(err.message || 'Settings could not be saved.', true);})
-                .finally(function(){if(btn){btn.disabled=false;btn.innerHTML=original;}});
+        var forms = document.querySelectorAll('form#hcSettingsForm,form#hcOpsAiSettingsForm');
+        Array.prototype.forEach.call(forms, function(form) {
+            if (form.dataset.hcBound === '1') return;
+            form.dataset.hcBound = '1';
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                var btn = form.querySelector('#hcSettingsSaveBtn');
+                var original = btn ? btn.innerHTML : '';
+                if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…'; }
+                var fd = new FormData(form);
+                fd.append('action', 'hc_save_settings'); fd.append('nonce', data.nonce || '');
+                function submitSettings(retried) {
+                    return fetch(data.ajaxUrl || '/wp-admin/admin-ajax.php', {method:'POST', credentials:'same-origin', body:fd})
+                        .then(function(r){return r.json();})
+                        .then(function(r){
+                            var msg = (r.data && r.data.message) || '';
+                            if (!r.success && !retried && /nonce failed|invalid nonce|security check/i.test(msg)) {
+                                var nf = new FormData(); nf.append('action','hc_refresh_nonce');
+                                return fetch(data.ajaxUrl || '/wp-admin/admin-ajax.php',{method:'POST',credentials:'same-origin',body:nf}).then(function(x){return x.json();}).then(function(n){
+                                    if (!n.success || !n.data || !n.data.nonce) throw new Error((n.data && n.data.message) || 'Could not refresh security token. Reload the page.');
+                                    data.nonce = n.data.nonce; fd.set('nonce', data.nonce); return submitSettings(true);
+                                });
+                            }
+                            if (!r.success) throw new Error(msg || 'Settings could not be saved.');
+                            showSettingsNotice(msg || 'Settings saved successfully.', false, form);
+                        });
+                }
+                submitSettings(false)
+                    .catch(function(err){showSettingsNotice(err.message || 'Settings could not be saved.', true, form);})
+                    .finally(function(){if(btn){btn.disabled=false;btn.innerHTML=original;}});
+            });
         });
     }
-    function showSettingsNotice(message, error) {
-        var old = document.getElementById('hcSettingsSaveNotice'); if(old) old.remove();
-        var n = document.createElement('div'); n.id='hcSettingsSaveNotice'; n.className='hc-admin-notice '+(error?'hc-notice-error':'hc-notice-success'); n.textContent=message;
-        var form=document.getElementById('hcSettingsForm'); if(form) form.insertBefore(n, form.firstChild);
+    function showSettingsNotice(message, error, form) {
+        form = form || document.getElementById('hcSettingsForm');
+        if (!form) return;
+        var old = form.querySelector('.hc-settings-save-notice'); if(old) old.remove();
+        var n = document.createElement('div'); n.className='hc-admin-notice hc-settings-save-notice '+(error?'hc-notice-error':'hc-notice-success'); n.textContent=message;
+        form.insertBefore(n, form.firstChild);
     }
 
     // =============================================
