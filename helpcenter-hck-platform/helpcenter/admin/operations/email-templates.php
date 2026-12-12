@@ -16,18 +16,6 @@ $hc_agent_email_values = array(
     'reset_body' => get_option('hc_escalation_reset_body', $hc_agent_email_defaults['reset_body'])
 );
 $hc_agent_email_notice = '';
-$hc_agent_email_error = false;
-if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_email_templates')) {
-    $hc_agent_email_values['welcome_subject'] = sanitize_text_field(wp_unslash($_POST['welcome_subject'] ?? ''));
-    $hc_agent_email_values['welcome_body'] = sanitize_textarea_field(wp_unslash($_POST['welcome_body'] ?? ''));
-    $hc_agent_email_values['reset_subject'] = sanitize_text_field(wp_unslash($_POST['reset_subject'] ?? ''));
-    $hc_agent_email_values['reset_body'] = sanitize_textarea_field(wp_unslash($_POST['reset_body'] ?? ''));
-    update_option('hc_escalation_agent_welcome_subject', $hc_agent_email_values['welcome_subject']);
-    update_option('hc_escalation_agent_welcome_body', $hc_agent_email_values['welcome_body']);
-    update_option('hc_escalation_reset_subject', $hc_agent_email_values['reset_subject']);
-    update_option('hc_escalation_reset_body', $hc_agent_email_values['reset_body']);
-    $hc_agent_email_notice = 'HelpCenter agent email templates saved.';
-}
 
 $hc_agent_email_templates = array(
     'welcome' => array(
@@ -47,8 +35,8 @@ $hc_agent_email_templates = array(
 <section class="hcops-card hcops-email-template-module" id="hcops-agent-email-templates">
  <div class="hcops-card-head"><div><h3>HelpCenter agent email templates</h3><p>Welcome and secure password-reset messages. Each template shows only the shortcodes used by its own subject and body.</p></div></div>
  <div class="hcops-card-body">
-  <?php if ($hc_agent_email_notice): ?><p class="hcops-template-notice" role="status"><?php echo esc_html($hc_agent_email_notice); ?></p><?php endif; ?>
-  <form method="post" class="hcops-agent-email-form">
+  <p class="hcops-template-notice" id="hcopsAgentEmailNotice" role="status" hidden></p>
+  <form method="post" id="hcopsAgentEmailForm" class="hcops-agent-email-form">
    <?php wp_nonce_field('hc_agent_email_templates'); ?>
    <input type="hidden" name="hc_agent_email_templates" value="1">
    <div class="hcops-email-template-grid">
@@ -96,3 +84,27 @@ $hc_agent_email_templates = array(
 .hcops-email-template-actions>span{color:#8793a6;font-size:10px}
 .hcops-template-notice{padding:10px 12px;border:1px solid #d8eee2;border-radius:9px;background:#f4fbf6;color:#26734f;font-size:11px}
 </style>
+
+<script>
+(function(){
+ var form=document.getElementById('hcopsAgentEmailForm');
+ if(!form)return;
+ form.addEventListener('submit',function(event){
+  event.preventDefault();
+  var button=form.querySelector('button[type="submit"]');
+  var notice=document.getElementById('hcopsAgentEmailNotice');
+  var payload=new URLSearchParams();
+  payload.set('action','hc_ops_save_agent_email_templates');
+  payload.set('nonce',<?php echo wp_json_encode(wp_create_nonce('hc_ops_console')); ?>);
+  var formData=new FormData(form);
+  payload.set('form_nonce',String(formData.get('_wpnonce')||''));
+  ['welcome_subject','welcome_body','reset_subject','reset_body'].forEach(function(key){payload.set(key,String(formData.get(key)||''));});
+  button.disabled=true;notice.hidden=false;notice.textContent='Saving email templates…';
+  fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:payload.toString()})
+   .then(function(response){return response.json();})
+   .then(function(result){if(!result||!result.success)throw new Error(result&&result.data&&result.data.message?result.data.message:'Could not save templates.');notice.textContent=result.data.message||'Templates saved.';})
+   .catch(function(error){notice.textContent=error.message||'Could not save templates.';})
+   .finally(function(){button.disabled=false;});
+ });
+})();
+</script>
