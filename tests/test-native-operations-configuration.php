@@ -174,7 +174,7 @@ hc_native_ops_check(
     'the moved AI form has a unique identity and the shared settings saver binds Human Support and AI forms independently'
 );
 $support_start = strpos($src['hc_ajax'], '$support_settings_keys = array(');
-$support_end = $support_start !== false ? strpos($src['hc_ajax'], '$ai_platform_keys = array(', $support_start) : false;
+$support_end = $support_start !== false ? strpos($src['hc_ajax'], '$ai_platform_keys = array_values(array_diff', $support_start) : false;
 $support_scope = ($support_start !== false && $support_end !== false)
     ? substr($src['hc_ajax'], $support_start, $support_end - $support_start)
     : '';
