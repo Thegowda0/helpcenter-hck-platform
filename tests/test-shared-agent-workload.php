@@ -129,6 +129,10 @@ check_result(
 HC_Core::$settings['hc_ai_support_queue_aging_interval_minutes'] = '2000';
 check_result(hck_get_support_queue_aging_interval_minutes() === 1440, 'queue aging interval is capped at 24 hours');
 HC_Core::$settings['hc_ai_support_queue_aging_enabled'] = '0';
+check_result(
+    strpos(hck_get_support_queue_priority_order_sql('created_at'), 'TIMESTAMPDIFF') === false,
+    'disabled queue aging retains the original priority-then-created-time ordering'
+);
 
 $combined = hck_get_agent_combined_workload_count(42);
 check_result($combined === 5, 'combined actionable workload counts 2 HelpCenter items plus 3 HCK tickets');
