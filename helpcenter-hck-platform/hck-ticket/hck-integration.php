@@ -372,6 +372,15 @@ function hck_get_agent_shared_capacity($agent_id) {
         return max(1, min(500, absint($legacy_capacity)));
     }
 
+    // The optional platform default applies only when no per-agent capacity exists.
+    // Existing HelpCenter maps and HCK user-meta limits always remain authoritative.
+    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
+        $configured_default = HC_Core::get_setting('hc_ai_support_default_workload_capacity', '');
+        if ($configured_default !== '') {
+            return max(1, min(500, absint($configured_default)));
+        }
+    }
+
     $user = get_userdata($agent_id);
     $is_helpcenter_agent = $user && (
         in_array('hc_support_agent', (array) ($user->roles ?? array()), true)
