@@ -7,6 +7,7 @@ final class HC_Operations_Console {
         add_action('wp_ajax_hc_ops_snapshot', array(__CLASS__,'snapshot_ajax'));
         add_action('wp_ajax_hc_ops_save_capacity', array(__CLASS__,'save_capacity_ajax'));
         add_action('wp_ajax_hc_ops_save_assignment', array(__CLASS__,'save_assignment_ajax'));
+        add_action('wp_ajax_hc_ops_history_search', array(__CLASS__,'history_search_ajax'));
     }
     private static function allowed() {
         return current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user());
@@ -946,6 +947,169 @@ final class HC_Operations_Console {
                 $build_queue('hck'),
             ),
         );
+    }
+
+    /**
+     * Search the three independent transcript stores for supervisors.
+     * Results contain compact metadata and a preview only; opening a record
+     * still uses that product's existing permission-checked workspace.
+     */
+    public static function history_search_ajax() {
+        self::guard();
+        global $wpdb;
+        $source = sanitize_key(wp_unslash($_POST['source'] ?? 'all'));
+        if (!in_array($source, array('all','chatbot','helpcenter','hck'), true)) $source = 'all';
+        $query = trim(sanitize_text_field(wp_unslash($_POST['q'] ?? '')));
+        if (strlen($query) > 120) $query = substr($query, 0, 120);
+        $like = '%' . $wpdb->esc_like($query) . '%';
+        $results = array();
+        $limit = 20;
+
+        if (in_array($source, array('all','chatbot'), true)) {
+            $conversations = $wpdb->prefix . 'hc_ai_conversations';
+            $messages = $wpdb->prefix . 'hc_ai_messages';
+            if (self::table_exists($conversations)) {
+                $message_preview = self::table_exists($messages)
+                    ? "(SELECT m.content FROM {$messages} m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1)"
+                    : "''";
+                $message_search = self::table_exists($messages)
+                    ? " OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.conversation_id=c.id AND sm.content LIKE %s)"
+                    : '';
+                $sql = "SELECT c.id,c.title,c.status,c.message_count,c.created_at,c.updated_at,
+                               u.display_name AS customer,u.user_email AS email,
+                               {$message_preview} AS preview
+                        FROM {$conversations} c
+                        LEFT JOIN {$wpdb->users} u ON u.ID=c.user_id
+                        WHERE (c.title LIKE %s OR u.display_name LIKE %s OR u.user_email LIKE %s{$message_search})
+                        ORDER BY c.updated_at DESC,c.id DESC LIMIT {$limit}";
+                $args = array($like,$like,$like);
+                if ($message_search !== '') $args[] = $like;
+                if ($query === '') {
+                    $sql = "SELECT c.id,c.title,c.status,c.message_count,c.created_at,c.updated_at,
+                                   u.display_name AS customer,u.user_email AS email,
+                                   {$message_preview} AS preview
+                            FROM {$conversations} c
+                            LEFT JOIN {$wpdb->users} u ON u.ID=c.user_id
+                            ORDER BY c.updated_at DESC,c.id DESC LIMIT {$limit}";
+                    $rows = $wpdb->get_results($sql, ARRAY_A);
+                } else {
+                    $rows = $wpdb->get_results($wpdb->prepare($sql, $args), ARRAY_A);
+                }
+                foreach ((array) $rows as $row) {
+                    $results[] = array(
+                        'source'=>'chatbot','source_label'=>'HelpCenter chatbot','id'=>(int)$row['id'],
+                        'title'=>(string)($row['title'] ?: 'New chatbot conversation'),
+                        'status'=>(string)$row['status'],'customer'=>(string)($row['customer'] ?: 'Guest visitor'),
+                        'email'=>(string)($row['email'] ?? ''),'message_count'=>(int)$row['message_count'],
+                        'created_at'=>(string)$row['created_at'],'updated_at'=>(string)$row['updated_at'],
+                        'preview'=>wp_trim_words(wp_strip_all_tags((string)($row['preview'] ?? '')),24,'…'),
+                        'url'=>home_url('/support-operations/#ai-history'),
+                    );
+                }
+            }
+        }
+
+        if (in_array($source, array('all','helpcenter'), true)) {
+            $tickets = $wpdb->prefix . 'hc_ai_escalations';
+            $messages = $wpdb->prefix . 'hc_ai_escalation_messages';
+            if (self::table_exists($tickets)) {
+                $message_preview = self::table_exists($messages)
+                    ? "(SELECT m.message FROM {$messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1)"
+                    : "''";
+                $message_search = self::table_exists($messages)
+                    ? " OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.ticket_id=t.id AND sm.message LIKE %s)"
+                    : '';
+                $sql = "SELECT t.id,t.ai_title,t.visitor_name,t.visitor_email,t.issue,t.status,t.created_at,
+                               COALESCE(t.last_activity,t.created_at) AS updated_at,
+                               (SELECT COUNT(*) FROM {$messages} cm WHERE cm.ticket_id=t.id) AS message_count,
+                               {$message_preview} AS preview
+                        FROM {$tickets} t
+                        WHERE (t.ai_title LIKE %s OR t.visitor_name LIKE %s OR t.visitor_email LIKE %s OR t.issue LIKE %s{$message_search})
+                        ORDER BY updated_at DESC,t.id DESC LIMIT {$limit}";
+                $has_messages = self::table_exists($messages);
+                if (!$has_messages) {
+                    $sql = "SELECT t.id,t.ai_title,t.visitor_name,t.visitor_email,t.issue,t.status,t.created_at,
+                                   COALESCE(t.last_activity,t.created_at) AS updated_at,0 AS message_count,'' AS preview
+                            FROM {$tickets} t
+                            WHERE (t.ai_title LIKE %s OR t.visitor_name LIKE %s OR t.visitor_email LIKE %s OR t.issue LIKE %s)
+                            ORDER BY updated_at DESC,t.id DESC LIMIT {$limit}";
+                }
+                if ($query === '') {
+                    $sql = "SELECT t.id,t.ai_title,t.visitor_name,t.visitor_email,t.issue,t.status,t.created_at,
+                                   COALESCE(t.last_activity,t.created_at) AS updated_at,
+                                   " . ($has_messages ? "(SELECT COUNT(*) FROM {$messages} cm WHERE cm.ticket_id=t.id)" : "0") . " AS message_count,
+                                   {$message_preview} AS preview
+                            FROM {$tickets} t
+                            ORDER BY updated_at DESC,t.id DESC LIMIT {$limit}";
+                    $rows = $wpdb->get_results($sql, ARRAY_A);
+                } else {
+                    $args = array($like,$like,$like,$like);
+                    if ($has_messages) $args[] = $like;
+                    $rows = $wpdb->get_results($wpdb->prepare($sql, $args), ARRAY_A);
+                }
+                foreach ((array) $rows as $row) {
+                    $results[] = array(
+                        'source'=>'helpcenter','source_label'=>'HelpCenter human support','id'=>(int)$row['id'],
+                        'number'=>'HC-'.(int)$row['id'],'title'=>(string)($row['ai_title'] ?: wp_trim_words((string)$row['issue'],12,'…')),
+                        'status'=>(string)$row['status'],'customer'=>(string)($row['visitor_name'] ?: 'Visitor'),
+                        'email'=>(string)$row['visitor_email'],'message_count'=>(int)$row['message_count'],
+                        'created_at'=>(string)$row['created_at'],'updated_at'=>(string)$row['updated_at'],
+                        'preview'=>wp_trim_words(wp_strip_all_tags((string)($row['preview'] ?? $row['issue'] ?? '')),24,'…'),
+                        'url'=>home_url('/support-operations/#escalations'),
+                    );
+                }
+            }
+        }
+
+        if (in_array($source, array('all','hck'), true)) {
+            $tickets = $wpdb->prefix . 'hck_tickets';
+            $messages = $wpdb->prefix . 'hck_ticket_messages';
+            if (self::table_exists($tickets)) {
+                $has_messages = self::table_exists($messages);
+                $message_preview = $has_messages
+                    ? "(SELECT m.message FROM {$messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1)"
+                    : "''";
+                $message_search = $has_messages
+                    ? " OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.ticket_id=t.id AND sm.message LIKE %s)"
+                    : '';
+                $where = "(t.ticket_number LIKE %s OR t.subject LIKE %s OR t.customer_name LIKE %s OR t.customer_email LIKE %s{$message_search})";
+                $sql = "SELECT t.id,t.ticket_number,t.subject,t.customer_name,t.customer_email,t.status,t.created_at,t.updated_at,
+                               " . ($has_messages ? "(SELECT COUNT(*) FROM {$messages} cm WHERE cm.ticket_id=t.id)" : "0") . " AS message_count,
+                               {$message_preview} AS preview
+                        FROM {$tickets} t
+                        WHERE (t.merged_into IS NULL OR t.merged_into=0) AND {$where}
+                        ORDER BY t.updated_at DESC,t.id DESC LIMIT {$limit}";
+                if ($query === '') {
+                    $sql = "SELECT t.id,t.ticket_number,t.subject,t.customer_name,t.customer_email,t.status,t.created_at,t.updated_at,
+                                   " . ($has_messages ? "(SELECT COUNT(*) FROM {$messages} cm WHERE cm.ticket_id=t.id)" : "0") . " AS message_count,
+                                   {$message_preview} AS preview
+                            FROM {$tickets} t
+                            WHERE (t.merged_into IS NULL OR t.merged_into=0)
+                            ORDER BY t.updated_at DESC,t.id DESC LIMIT {$limit}";
+                    $rows = $wpdb->get_results($sql, ARRAY_A);
+                } else {
+                    $args = array($like,$like,$like,$like);
+                    if ($has_messages) $args[] = $like;
+                    $rows = $wpdb->get_results($wpdb->prepare($sql, $args), ARRAY_A);
+                }
+                foreach ((array) $rows as $row) {
+                    $results[] = array(
+                        'source'=>'hck','source_label'=>'HCK ticket','id'=>(int)$row['id'],
+                        'number'=>(string)$row['ticket_number'],'title'=>(string)$row['subject'],
+                        'status'=>(string)$row['status'],'customer'=>(string)($row['customer_name'] ?: 'Customer'),
+                        'email'=>(string)$row['customer_email'],'message_count'=>(int)$row['message_count'],
+                        'created_at'=>(string)$row['created_at'],'updated_at'=>(string)$row['updated_at'],
+                        'preview'=>wp_trim_words(wp_strip_all_tags((string)($row['preview'] ?? '')),24,'…'),
+                        'url'=>home_url('/ticket/admin/view/'.(int)$row['id'].'/'),
+                    );
+                }
+            }
+        }
+
+        usort($results, function($a,$b) {
+            return strcmp((string)($b['updated_at'] ?? ''),(string)($a['updated_at'] ?? ''));
+        });
+        wp_send_json_success(array('results'=>array_slice($results,0,60),'searched_at'=>current_time('mysql')));
     }
 
     public static function snapshot_ajax() {
