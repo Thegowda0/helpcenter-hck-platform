@@ -56,7 +56,7 @@ assignment_policy_check(
 );
 assignment_policy_check(
     strpos($ops, "'routing_strategy'=>") !== false
-    && strpos($ops, "HC_Core::update_setting('hc_ai_support_assignment_strategy',$strategy)") !== false
+    && strpos($ops, "HC_Core::update_setting('hc_ai_support_assignment_strategy',\$strategy)") !== false
     && strpos($ops, '$hc_strategy_verify !== $strategy') !== false,
     'routing strategy is loaded, saved and read back from the canonical HelpCenter settings store'
 );
