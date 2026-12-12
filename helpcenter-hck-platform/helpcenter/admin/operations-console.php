@@ -139,11 +139,10 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 @media(max-width:780px){.hcops-app{display:block}.hcops-sidebar{position:sticky;top:0;height:auto;min-height:0;padding:7px 10px;background:#202a43;box-shadow:0 4px 18px #141d3020}.hcops-brand,.hcops-nav-label,.hcops-sidebar-foot{display:none}.hcops-nav{display:flex;overflow-x:auto;gap:6px;scrollbar-width:none}.hcops-nav button{width:auto;flex:0 0 auto;min-height:39px;padding:8px 10px;white-space:nowrap}.hcops-nav button span{display:inline}.hcops-nav button i{font-size:12px}.hcops-sidebar-foot{display:none}.hcops-main{padding:0 13px 30px}.hcops-topbar{min-height:63px;margin:0 -13px 17px;padding:10px 14px}.hcops-topbar-title h1{font-size:17px}.hcops-topbar-title p{display:none}.hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.hcops-kpi{padding:12px}.hcops-kpi strong{font-size:23px}.hcops-ticket-grid,.hcops-agent-performance,.hcops-settings-grid{grid-template-columns:1fr}.hcops-page-heading{align-items:flex-start;flex-direction:column}.hcops-live-state{display:none}}
 @media(max-width:460px){.hcops-main{padding:0 9px 24px}.hcops-topbar{margin-left:-9px;margin-right:-9px;padding:9px}.hcops-refresh{padding:7px 9px}.hcops-refresh span{display:none}.hcops-kpi{padding:10px}.hcops-kpi-head{font-size:9px}.hcops-kpi strong{font-size:21px}.hcops-ticket-toolbar{align-items:stretch}.hcops-ticket-toolbar .hcops-segment{width:100%;justify-content:stretch}.hcops-ticket-toolbar .hcops-segment button{flex:1}.hcops-ticket-toolbar .hcops-input{flex-basis:100%}.hcops-ticket-assignment{flex-wrap:wrap}.hcops-ticket-assignment .hcops-select{flex:1 1 100%;width:100%}.hcops-agent-metrics{gap:5px}.hcops-agent-metrics>div{padding:7px}}
 
-<style id="hcops-performance-responsive">
+/* Agent metric density follows the same responsive breakpoint as the cards. */
 .hcops-agent-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:1100px){.hcops-agent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:780px){.hcops-agent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
