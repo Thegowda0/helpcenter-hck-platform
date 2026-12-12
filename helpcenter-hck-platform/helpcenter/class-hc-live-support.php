@@ -466,7 +466,16 @@ class HC_Live_Support {
                 $status = !empty($snapshot['capacity_blocked_agents']) ? 'agents_at_capacity' : 'agents_in_cooldown';
             }
 
-            $ids = $wpdb->get_col("SELECT id FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC,created_at ASC,id ASC LIMIT 40");
+            $aging_interval = function_exists('hck_get_support_queue_aging_interval_minutes')
+                ? hck_get_support_queue_aging_interval_minutes()
+                : 0;
+            $priority_order = function_exists('hck_get_support_queue_priority_order_sql')
+                ? hck_get_support_queue_priority_order_sql('COALESCE(queue_started_at,created_at)')
+                : "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC, COALESCE(queue_started_at,created_at) ASC";
+            $queue_query = "SELECT id FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY {$priority_order},id ASC LIMIT 40";
+            $ids = $aging_interval > 0
+                ? $wpdb->get_col($wpdb->prepare($queue_query, current_time('mysql')))
+                : $wpdb->get_col($queue_query);
             foreach ((array) $ids as $id) {
                 $before = $wpdb->get_var($wpdb->prepare("SELECT assigned_agent_id FROM {$table} WHERE id=%d", (int) $id));
                 if ($before === null || (int) $before > 0) continue;
