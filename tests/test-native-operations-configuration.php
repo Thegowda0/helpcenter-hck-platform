@@ -170,7 +170,16 @@ hc_native_ops_check(
 hc_native_ops_check(
     strpos($src['ai_module'], 'id="hcOpsAiSettingsForm"') !== false
     && strpos($src['admin_js'], 'form#hcSettingsForm,form#hcOpsAiSettingsForm') !== false
-    && strpos($src['admin_js'], "form.querySelector('#hcSettingsSaveBtn')") !== false,
+    && strpos($src['admin_js'], "form.querySelector('#hcSettingsSaveBtn, #hcOpsAiSettingsSaveBtn')") !== false,
     'the moved AI form has a unique identity and the shared settings saver binds Human Support and AI forms independently'
+);
+$support_start = strpos($src['hc_ajax'], '$support_settings_keys = array(');
+$support_end = $support_start !== false ? strpos($src['hc_ajax'], '$ai_platform_keys = array(', $support_start) : false;
+$support_scope = ($support_start !== false && $support_end !== false)
+    ? substr($src['hc_ajax'], $support_start, $support_end - $support_start)
+    : '';
+hc_native_ops_check(
+    $support_scope !== '' && strpos($support_scope, 'hc_realtime_ably_key') === false,
+    'Ably no longer belongs to the old Human Support settings allowlist'
 );
 echo "All native Support Operations configuration relocation checks passed.\n";
