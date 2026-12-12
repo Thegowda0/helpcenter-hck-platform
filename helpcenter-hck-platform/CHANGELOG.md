@@ -1,3 +1,54 @@
+## 0.1.27 — Agent workload intelligence
+
+- Added live combined-capacity visibility: active workload, total shared capacity, free slots from online eligible agents outside cooldown, utilisation, near-capacity agents and at-capacity agents.
+- Added queue-age intelligence for HelpCenter and HCK using each product's own actionable-unassigned statuses and recorded queue timestamps. The dashboard reports actual oldest wait age, not a speculative future ETA.
+- Added per-agent routing readiness explanations for offline, cooldown, at-capacity, near-capacity, unavailable workload counts and agents ready to receive new work.
+- Added cross-product resolution trend comparisons for the last seven days versus the preceding seven days, aggregated once per product and agent without merging ticket stores.
+- Kept telemetry read-only; assignment order, capacity enforcement, availability, cooldown, locks, statuses, ownership and transcripts are unchanged.
+- Added regression coverage for queue-age metrics, spare-capacity counts, agent routing explanations and seven-day trend data.
+
+## 0.1.26 — Sample-qualified response-aware routing
+
+- Added an opt-in shared distribution strategy that uses capacity utilization and active workload first, then compares recent first-response speed only when otherwise-tied agents each have at least five first-response samples in the last 30 days.
+- Combines first-response evidence from the separate HelpCenter message ledger and HCK first-response SLA timestamp; no transcript, ticket, status, SLA or ownership data is changed.
+- No response-speed preference is applied when either candidate lacks sufficient samples; the existing deterministic tie-break is retained. Response performance never overrides workload/capacity ordering. Existing routing modes and the legacy default remain unchanged.
+- Added regression coverage for cross-product aggregation, minimum-sample neutrality, workload precedence and legacy strategy behavior.
+
+## 0.1.25 — Cross-product queue recovery
+
+- Added a deduplicated single-event recovery request that retries both existing HCK and HelpCenter dispatchers after workload capacity changes, public staff replies, ticket status transitions, transfers and closes.
+- Added a one-minute HelpCenter recovery schedule to complement HCK's existing one-minute retry. This recovers missed availability events and unassigned tickets waiting for an agent cooldown to expire.
+- Preserved separate product queues, automatic-assignment switches and ticket workflows. Both dispatchers continue to enforce shared capacity, presence, cooldown and per-agent locks before assignment.
+- Added regression coverage for recovery-event coalescing, dual-dispatch coordination, HelpCenter periodic recovery and the slot-release trigger paths.
+
+## 0.1.24 — Queue-age priority escalation
+
+- Added opt-in age-based routing priority to unassigned HelpCenter and HCK queues. Each full configured interval promotes a waiting ticket one effective level, capped at Urgent.
+- Uses HelpCenter `COALESCE(queue_started_at,created_at)` and HCK `created_at` queue clocks. The normal priority-first, oldest-first order remains unchanged when disabled.
+- Computes effective priority at dispatch time; stored priority, ticket status, ownership, transcripts and independent ticket tables are never rewritten.
+- Added a shared 1–1440 minute interval control, disabled by default for existing installations, with regression coverage for both queue clocks, bounds and dispatcher wiring.
+
+## 0.1.23 — Capacity-aware routing controls
+
+- Added a shared agent-distribution strategy for HelpCenter and HCK: capacity-balanced routing compares each agent's active workload as a share of their individual capacity; the legacy lowest-active-count strategy remains selectable.
+- Preserved each product's priority-first, oldest-first queue order. The selected strategy only chooses among eligible agents and does not bypass availability, cooldown, capacity limits or the cross-product assignment lock.
+- Kept existing installations on their previous raw-count behavior by mapping the historical `least_workload` value to the legacy `lowest_count` option until an administrator changes the strategy.
+- Added runtime regression checks for both distribution modes and source-level checks proving both dispatchers use the same comparator.
+
+## 0.1.22 — Configurable workload controls and configuration workspace
+
+- Added an administrator-controlled default shared active-work capacity (1–500). It applies to newly created agents and agents without a personal limit; saved per-agent HelpCenter and HCK capacities remain authoritative.
+- Added a configurable HelpCenter human-handoff wait (1–60 minutes). The watchdog cutoff, scheduled timeout, fallback eligibility, customer countdown and queue message all use the same setting. Assigned or connected conversations are not automatically converted.
+- Kept the existing shared post-conversation cooldown (0–240 minutes), and preserved the existing priority-first / lowest-active-count assignment behavior as the legacy distribution option. Independent HelpCenter and HCK automatic-assignment switches remain intact.
+- Embedded the existing R2 file-storage, Cloudflare infrastructure, AI/Pinecone provider and knowledge-base, and Ably settings editors in the unified Configuration workspace. Same-origin module frames remove only the outer admin shell; the original routed forms, nonces, save handlers, encryption and settings stores remain authoritative.
+- Added direct-open fallbacks for each embedded editor. Browser push and notification delivery settings remain a top-level link so browser permission and service-worker actions run in a normal page context.
+- Updated the Human Support settings page to display the configured handoff timeout instead of fixed five-minute copy.
+- Updated new-agent capacity defaults to inherit the platform default and added regression coverage for shared-capacity precedence, dynamic handoff timing, embedded editors and reconnect countdown continuity.
+
+**Architecture boundary:** HelpCenter and HCK retain separate ticket tables, statuses, transcripts, permissions and customer workflows. Shared agent identity, availability and actionable-work capacity remain common. WordPress/MySQL remains the live write store; Ably remains realtime; Cloudflare remains the mirror / limited-read pilot.
+
+**Scope note:** The Configuration workspace embeds the existing settings editors rather than introducing a new credential-management layer. Additional routing strategies and further admin-editor consolidation remain follow-on work.
+
 ## 0.1.21 — Independent HelpCenter and HCK assignment policies
 
 - Added separate automatic-assignment switches for HelpCenter human escalations and HCK actionable tickets in Support Operations → Workload & Assignment.

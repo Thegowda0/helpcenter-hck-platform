@@ -5,10 +5,30 @@
  */
 
 define('ABSPATH', __DIR__ . '/../');
+if (!defined('ARRAY_A')) define('ARRAY_A', 'ARRAY_A');
+if (!defined('DAY_IN_SECONDS')) define('DAY_IN_SECONDS', 86400);
+function current_time($type = 'mysql', $gmt = false) {
+    if ($type === 'timestamp') return time();
+    if ($type === 'Y-m-d') return gmdate('Y-m-d');
+    return gmdate('Y-m-d H:i:s');
+}
+function wp_date($format, $timestamp = null, $timezone = null) { return gmdate($format, $timestamp ?: time()); }
 
 function absint($value) { return abs((int) $value); }
 function user_can($user_id, $capability) { return !empty($GLOBALS['test_user_caps'][(int)$user_id][$capability]); }
 function wp_json_encode($value) { return json_encode($value); }
+$GLOBALS['test_cron_events'] = array();
+function wp_next_scheduled($hook, $args = array()) {
+    foreach ((array) $GLOBALS['test_cron_events'] as $event) {
+        if ($event['hook'] === $hook && $event['args'] === $args) return $event['timestamp'];
+    }
+    return false;
+}
+function wp_schedule_single_event($timestamp, $hook, $args = array(), $wp_error = false) {
+    $GLOBALS['test_cron_events'][] = array('timestamp'=>(int)$timestamp,'hook'=>$hook,'args'=>$args);
+    return true;
+}
+function is_wp_error($value) { return false; }
 function add_action($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 
@@ -53,7 +73,9 @@ class HCK_Test_WPDB {
         $this->queries[] = (string) $query;
         if (strpos($query, 'SHOW TABLES LIKE') === 0) {
             $normalized = str_replace('\\', '', $query);
+            if (strpos($normalized, 'wp_hc_ai_escalation_messages') !== false) return 'wp_hc_ai_escalation_messages';
             if (strpos($normalized, 'wp_hc_ai_escalations') !== false) return 'wp_hc_ai_escalations';
+            if (strpos($normalized, 'wp_hck_ticket_messages') !== false) return 'wp_hck_ticket_messages';
             if (strpos($normalized, 'wp_hck_tickets') !== false) return 'wp_hck_tickets';
             if (strpos($normalized, 'wp_hc_settings') !== false) return 'wp_hc_settings';
             return null;
@@ -70,6 +92,20 @@ class HCK_Test_WPDB {
             return preg_match('/\\bid\\s*<>\\s*\\d+/', $query) ? '2' : '3';
         }
         return null;
+    }
+    public function get_results($query, $output = null) {
+        $this->queries[] = (string) $query;
+        if (strpos($query, 'FROM wp_hck_tickets') !== false) {
+            return array(array('agent_id'=>42,'sample_count'=>4,'avg_seconds'=>120));
+        }
+        if (strpos($query, 'FROM wp_hc_ai_escalations') !== false) {
+            return array(
+                array('agent_id'=>42,'sample_count'=>1,'avg_seconds'=>60),
+                array('agent_id'=>43,'sample_count'=>5,'avg_seconds'=>240),
+                array('agent_id'=>44,'sample_count'=>2,'avg_seconds'=>30),
+            );
+        }
+        return array();
     }
 }
 
@@ -95,6 +131,91 @@ function check_result($condition, $message) {
     echo "PASS: {$message}\n";
 }
 
+check_result(hck_request_support_assignment_recovery(0) === true, 'workload event can request a shared queue-recovery retry');
+check_result(count($GLOBALS['test_cron_events']) === 1, 'first recovery request schedules one event');
+check_result(hck_request_support_assignment_recovery(5) === true && count($GLOBALS['test_cron_events']) === 1, 'simultaneous recovery requests coalesce instead of creating duplicate events');
+check_result($GLOBALS['test_cron_events'][0]['timestamp'] >= time() + 1 && $GLOBALS['test_cron_events'][0]['hook'] === 'hck_support_assignment_recovery', 'recovery event is scheduled at a bounded future time on the shared hook');
+
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'capacity_balanced';
+$capacity_candidates = array(
+    'id' => 101, 'load' => 2, 'capacity' => 10,
+);
+$lower_utilization_candidate = array(
+    'id' => 102, 'load' => 1, 'capacity' => 2,
+);
+check_result(
+    hck_get_support_routing_strategy() === 'capacity_balanced'
+    && hck_compare_support_routing_candidates($capacity_candidates, $lower_utilization_candidate) < 0,
+    'capacity-balanced strategy prefers the lower utilization ratio when active counts differ'
+);
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'least_workload';
+check_result(
+    hck_get_support_routing_strategy() === 'lowest_count'
+    && hck_compare_support_routing_candidates($capacity_candidates, $lower_utilization_candidate) > 0,
+    'legacy least_workload setting keeps lowest raw active count behavior'
+);
+
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'capacity_performance';
+$routing_performance = hck_get_support_agent_response_performance(array(42,43,44));
+check_result(
+    isset($routing_performance[42], $routing_performance[43], $routing_performance[44])
+    && $routing_performance[42]['samples'] === 5
+    && abs($routing_performance[42]['avg_response_seconds'] - 108) < 0.001
+    && $routing_performance[43]['samples'] === 5
+    && $routing_performance[44]['samples'] === 2,
+    'routing response samples combine HelpCenter and HCK first-response records over one 30-day window'
+);
+check_result(
+    hck_get_support_routing_strategy() === 'capacity_performance'
+    && hck_compare_support_routing_candidates(
+        array('id'=>103,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>240),
+        array('id'=>102,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>108)
+    ) > 0,
+    'proven faster first response wins only after utilization and active load are tied'
+);
+check_result(
+    hck_compare_support_routing_candidates(
+        array('id'=>104,'load'=>1,'capacity'=>5,'response_samples'=>2,'avg_response_seconds'=>1),
+        array('id'=>103,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>108)
+    ) > 0,
+    'low-sample agents are neutral and are not ranked by response performance'
+);
+check_result(
+    hck_compare_support_routing_candidates(
+        array('id'=>103,'load'=>2,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>1),
+        array('id'=>102,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>600)
+    ) > 0,
+    'response performance can never override a lower active workload'
+);
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'capacity_balanced';
+check_result(
+    hck_compare_support_routing_candidates(
+        array('id'=>103,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>1),
+        array('id'=>102,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>600)
+    ) > 0,
+    'existing capacity-balanced routing ignores performance metadata and remains deterministic'
+);
+
+check_result(hck_get_support_queue_aging_interval_minutes() === 0, 'queue age escalation is disabled by default for existing installations');
+HC_Core::$settings['hc_ai_support_queue_aging_enabled'] = '1';
+HC_Core::$settings['hc_ai_support_queue_aging_interval_minutes'] = '30';
+$aged_order = hck_get_support_queue_priority_order_sql('created_at');
+$hc_aged_order = hck_get_support_queue_priority_order_sql('COALESCE(queue_started_at,created_at)');
+check_result(
+    hck_get_support_queue_aging_interval_minutes() === 30
+    && strpos($aged_order, 'TIMESTAMPDIFF(MINUTE,created_at,%s)') !== false
+    && strpos($aged_order, 'FLOOR') !== false
+    && strpos($hc_aged_order, 'COALESCE(queue_started_at,created_at)') !== false,
+    'queue aging builds timestamp-aware effective-priority ordering for both product queues'
+);
+HC_Core::$settings['hc_ai_support_queue_aging_interval_minutes'] = '2000';
+check_result(hck_get_support_queue_aging_interval_minutes() === 1440, 'queue aging interval is capped at 24 hours');
+HC_Core::$settings['hc_ai_support_queue_aging_enabled'] = '0';
+check_result(
+    strpos(hck_get_support_queue_priority_order_sql('created_at'), 'TIMESTAMPDIFF') === false,
+    'disabled queue aging retains the original priority-then-created-time ordering'
+);
+
 $combined = hck_get_agent_combined_workload_count(42);
 check_result($combined === 5, 'combined actionable workload counts 2 HelpCenter items plus 3 HCK tickets');
 $combined_queries = array_values(array_filter($GLOBALS['wpdb']->queries, function($query) { return strpos($query, 'SELECT COUNT(*) FROM') === 0; }));
@@ -119,6 +240,11 @@ check_result(hck_get_agent_shared_capacity(45) === 1, 'unconfigured HelpCenter a
 HC_Core::$settings['hc_ai_support_agent_ids'] = '46';
 check_result(hck_get_agent_shared_capacity(46) === 1, 'explicitly enabled HelpCenter agents retain their one-slot default');
 check_result(hck_get_agent_shared_capacity(47) === 1, 'capability-only HelpCenter agents retain their one-slot default');
+HC_Core::$settings['hc_ai_support_default_workload_capacity'] = '4';
+check_result(hck_get_agent_shared_capacity(44) === 4, 'configured platform default applies to unconfigured HCK-only agents');
+check_result(hck_get_agent_shared_capacity(45) === 4, 'configured platform default applies to unconfigured HelpCenter agents');
+check_result(hck_get_agent_shared_capacity(43) === 7, 'configured platform default never overrides a saved HCK capacity');
+check_result(hck_get_agent_shared_capacity(42) === 5, 'configured platform default never overrides a saved HelpCenter capacity');
 
 check_result(hck_sync_agent_workload_capacity(42, 8) === true, 'shared workload capacity can be saved through the canonical helper');
 check_result(hck_get_agent_workload_capacity(42) === 8, 'shared capacity returns the newly saved value');
@@ -155,9 +281,17 @@ check_result(
 check_result(
     strpos($hc_agents_admin_source, 'Shared active-work capacity') !== false
     && strpos($hc_agents_admin_source, 'name="live_capacity"') !== false
+    && strpos($hc_agents_admin_source, 'hc_ai_support_default_workload_capacity') !== false
+    && strpos($hc_agents_admin_source, 'value="<?php echo esc_attr($default_live_capacity); ?>"') !== false
     && strpos($hc_agents_admin_source, 'hc-agent-storage') === false
     && strpos($hc_agents_admin_source, '<details class="hc-agents-disclosure"') !== false,
-    'agent console shows one capacity number and removes the unrelated storage card'
+    'agent console seeds new accounts from the configurable shared capacity default'
+);
+
+check_result(
+    strpos($hc_portal_source, "HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')") !== false
+    && strpos($hck_integration_source, 'hc_ai_support_default_workload_capacity') !== false,
+    'agent creation and workload admission use the same shared default-capacity setting'
 );
 
 $dispatcher_start = strpos($hck_integration_source, 'function hck_dispatch_unassigned_tickets(');

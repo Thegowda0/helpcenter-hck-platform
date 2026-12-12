@@ -62,6 +62,53 @@ final class HC_Operations_Console {
             $ids=array_merge($ids,array_map('absint',(array)get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
         return array_values(array_unique(array_filter($ids)));
     }
+
+    /**
+     * Resolution throughput for the last seven days and the preceding seven-day
+     * period. Both products are aggregated once, separately, without per-agent
+     * query loops or changes to their ticket records.
+     */
+    private static function resolution_trends() {
+        global $wpdb;
+        $seven_days_ago = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (7 * DAY_IN_SECONDS));
+        $fourteen_days_ago = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (14 * DAY_IN_SECONDS));
+        $out = array();
+        $merge = function($rows) use (&$out) {
+            foreach ((array) $rows as $row) {
+                $agent_id = (int) ($row['agent_id'] ?? 0);
+                if (!$agent_id) continue;
+                if (!isset($out[$agent_id])) $out[$agent_id] = array('resolved_7d'=>0,'resolved_previous_7d'=>0);
+                $out[$agent_id]['resolved_7d'] += max(0, (int) ($row['resolved_7d'] ?? 0));
+                $out[$agent_id]['resolved_previous_7d'] += max(0, (int) ($row['resolved_previous_7d'] ?? 0));
+            }
+        };
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        if (self::table_exists($hc_table)) {
+            $resolved_at = 'COALESCE(closed_at,archived_at,last_activity,created_at)';
+            $sql = "SELECT assigned_agent_id AS agent_id,
+                           SUM(CASE WHEN {$resolved_at}>=%s THEN 1 ELSE 0 END) AS resolved_7d,
+                           SUM(CASE WHEN {$resolved_at}>=%s AND {$resolved_at}<%s THEN 1 ELSE 0 END) AS resolved_previous_7d
+                    FROM {$hc_table}
+                    WHERE assigned_agent_id>0 AND status IN ('closed','archived') AND {$resolved_at}>=%s
+                    GROUP BY assigned_agent_id";
+            $merge($wpdb->get_results($wpdb->prepare($sql, array($seven_days_ago,$fourteen_days_ago,$seven_days_ago,$fourteen_days_ago)), ARRAY_A));
+        }
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        if (self::table_exists($hck_table)) {
+            $agent_expression = 'COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))';
+            $resolved_at = 'COALESCE(resolved_at,closed_at,updated_at)';
+            $sql = "SELECT {$agent_expression} AS agent_id,
+                           SUM(CASE WHEN {$resolved_at}>=%s THEN 1 ELSE 0 END) AS resolved_7d,
+                           SUM(CASE WHEN {$resolved_at}>=%s AND {$resolved_at}<%s THEN 1 ELSE 0 END) AS resolved_previous_7d
+                    FROM {$hck_table}
+                    WHERE {$agent_expression}>0 AND (merged_into IS NULL OR merged_into=0)
+                      AND status IN ('resolved','closed') AND {$resolved_at}>=%s
+                    GROUP BY {$agent_expression}";
+            $merge($wpdb->get_results($wpdb->prepare($sql, array($seven_days_ago,$fourteen_days_ago,$seven_days_ago,$fourteen_days_ago)), ARRAY_A));
+        }
+        return $out;
+    }
+
     private static function agents() {
         global $wpdb;
         $ids=self::staff_ids();
@@ -77,6 +124,7 @@ final class HC_Operations_Console {
         $now_mysql=current_time('mysql');
         $heartbeat_cutoff=wp_date('Y-m-d H:i:s',time()-35);
         $availability_sessions = self::availability_sessions();
+        $resolution_trends = self::resolution_trends();
         $out=array();
         $hc_table=$wpdb->prefix.'hc_ai_escalations'; $hck_table=$wpdb->prefix.'hck_tickets';
         $hck_messages=$wpdb->prefix.'hck_ticket_messages';
@@ -116,15 +164,44 @@ final class HC_Operations_Console {
             }
             $hck_eligible=user_can($id,'manage_options') || user_can($id,'hck_reply_tickets') || user_can($id,'hc_manage_ai_escalations')
                 || array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$u->roles);
+            $eligible_for_any_product = in_array($id,$hc_ids,true) || (bool)$hck_eligible;
+            $can_receive = (bool)($eligible_for_any_product && $online && !$cooldown && $load < $capacity && $load < PHP_INT_MAX);
+            $capacity_remaining = $can_receive ? max(0,(int)$capacity-(int)$load) : 0;
+            if (!$eligible_for_any_product) {
+                $routing_state='not_eligible';
+                $routing_reason='Not configured as an eligible agent for either queue.';
+            } elseif (!$online) {
+                $routing_state='offline';
+                $routing_reason='Agent availability heartbeat is offline or stale.';
+            } elseif ($load >= PHP_INT_MAX) {
+                $routing_state='workload_unavailable';
+                $routing_reason='Shared workload could not be verified; assignments are held safely.';
+            } elseif ($cooldown) {
+                $routing_state='cooldown';
+                $routing_reason='Post-conversation cooldown prevents a new assignment.';
+            } elseif ($load >= $capacity) {
+                $routing_state='at_capacity';
+                $routing_reason='All shared active-work slots are occupied.';
+            } elseif (($load / max(1,$capacity)) >= 0.8) {
+                $routing_state='near_capacity';
+                $routing_reason='Agent is near the shared workload limit.';
+            } else {
+                $routing_state='ready';
+                $routing_reason=$capacity_remaining.' spare shared slot'.($capacity_remaining===1?'':'s').'.';
+            }
             $session = $availability_sessions[$id] ?? array('available_seconds_today'=>0,'current_available_seconds'=>0,'available_since'=>null);
+            $trend = $resolution_trends[$id] ?? array('resolved_7d'=>0,'resolved_previous_7d'=>0);
             $out[]=array('id'=>$id,'name'=>(string)($u->display_name?:$u->user_login),'login'=>(string)$u->user_login,'email'=>(string)$u->user_email,
                 'online'=>(bool)$online,'cooldown'=>(bool)$cooldown,'active'=>$load>=PHP_INT_MAX?null:(int)$load,'capacity'=>(int)$capacity,
+                'capacity_remaining'=>$capacity_remaining,'can_receive'=>$can_receive,'routing_state'=>$routing_state,
+                'routing_label'=>ucwords(str_replace('_',' ',$routing_state)),'routing_reason'=>$routing_reason,
                 'available_seconds_today'=>(int)$session['available_seconds_today'],
                 'current_available_seconds'=>(int)$session['current_available_seconds'],
                 'available_since'=>$online ? $session['available_since'] : null,
-                'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'hc_eligible'=>in_array($id,$hc_ids,true),'hck_eligible'=>(bool)$hck_eligible,
+                'hc_eligible'=>in_array($id,$hc_ids,true),'hck_eligible'=>(bool)$hck_eligible,
                 'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
-                'resolved_30d'=>$resolved,'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null,'avg_resolution_minutes'=>$avg_resolution!==null?(float)$avg_resolution:null);
+                'resolved_30d'=>$resolved,'resolved_7d'=>(int)$trend['resolved_7d'],'resolved_previous_7d'=>(int)$trend['resolved_previous_7d'],
+                'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null,'avg_resolution_minutes'=>$avg_resolution!==null?(float)$avg_resolution:null);
         }
         return $out;
     }
@@ -318,13 +395,47 @@ final class HC_Operations_Console {
             : 0;
         $online=count(array_filter($agents,function($a){return !empty($a['online']);}));
         $ready=count(array_filter($agents,function($a){return !empty($a['can_receive']);}));
-        $workload=0; foreach($agents as $a) if(is_numeric($a['active']))$workload+=(int)$a['active'];
+        $workload=0; $capacity_total=0; $spare_capacity=0;
+        $near_capacity=0; $at_capacity=0; $cooldown_agents=0; $offline_agents=0; $workload_unavailable=0;
+        foreach($agents as $a) {
+            if(is_numeric($a['active'])) $workload+=(int)$a['active'];
+            $capacity_total+=max(0,(int)($a['capacity']??0));
+            $spare_capacity+=max(0,(int)($a['capacity_remaining']??0));
+            if(($a['routing_state']??'')==='near_capacity') $near_capacity++;
+            if(($a['routing_state']??'')==='at_capacity') $at_capacity++;
+            if(($a['routing_state']??'')==='cooldown') $cooldown_agents++;
+            if(($a['routing_state']??'')==='offline') $offline_agents++;
+            if(($a['routing_state']??'')==='workload_unavailable') $workload_unavailable++;
+        }
+        $now=current_time('mysql');
+        $hc_oldest_wait=null;
+        if(self::table_exists($ht)) {
+            $hc_oldest_wait=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COALESCE(GREATEST(0,TIMESTAMPDIFF(SECOND,MIN(COALESCE(queue_started_at,created_at)),%s)),0)
+                 FROM {$ht} WHERE assigned_agent_id=0 AND status IN ('queued','active','waiting_agent')",$now
+            ));
+        }
+        $hck_oldest_wait=null;
+        if(self::table_exists($tt)) {
+            $hck_oldest_wait=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COALESCE(GREATEST(0,TIMESTAMPDIFF(SECOND,MIN(created_at),%s)),0)
+                 FROM {$tt} WHERE (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
+                   AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress')",$now
+            ));
+        }
         return array('queue_total'=>$hc_queue_total+$hck_queue_total,'hc_queue_total'=>$hc_queue_total,'hck_queue_total'=>$hck_queue_total,
             'unassigned'=>$hu+$tu,'active'=>$ha+$ta,'waiting_customer'=>$hw+$tw,'overdue'=>$overdue,'online_agents'=>$online,'assignable_agents'=>$ready,
             'agent_count'=>count($agents),'hc_unassigned'=>$hu,'hck_unassigned'=>$tu,'hc_active'=>$ha,'hck_active'=>$ta,'hc_waiting'=>$hw,'hck_waiting'=>$tw,
             'combined_workload'=>$workload,'completed'=>$tickets['completed']['total'],
             'unassigned_actionable'=>$hu_actionable+$tu,
-            'active_ai_chats'=>(int)$active_ai_chats,'waiting_escalations'=>$hc_waiting_escalations);
+            'active_ai_chats'=>(int)$active_ai_chats,'waiting_escalations'=>$hc_waiting_escalations,
+            'capacity_total'=>$capacity_total,'spare_capacity_slots'=>$spare_capacity,
+            'capacity_utilisation'=>$capacity_total>0?min(100,(int)round(($workload/$capacity_total)*100)):null,
+            'near_capacity_agents'=>$near_capacity,'at_capacity_agents'=>$at_capacity,
+            'cooldown_agents'=>$cooldown_agents,'offline_agents'=>$offline_agents,
+            'workload_unavailable_agents'=>$workload_unavailable,
+            'hc_unassigned_actionable'=>$hu_actionable,'hc_oldest_wait_seconds'=>$hc_oldest_wait,
+            'hck_oldest_wait_seconds'=>$hck_oldest_wait);
     }
     public static function snapshot_ajax() {
         self::guard(); $days=absint($_POST['range']??30); if(!in_array($days,array(7,30,90),true))$days=30;
@@ -332,8 +443,16 @@ final class HC_Operations_Console {
         wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions)),'agents'=>$agents,'tickets'=>$tickets,
             'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
             'settings'=>array(
+                // Keep the prior response field for integrations; expose the normalized selector separately.
                 'assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
+                'routing_strategy'=>function_exists('hck_get_support_routing_strategy')
+                    ? hck_get_support_routing_strategy()
+                    : (class_exists('HC_Core') && in_array((string)HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'), array('capacity_balanced','capacity_performance'), true) ? (string)HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') : 'lowest_count'),
+                'queue_aging_enabled'=>class_exists('HC_Core') ? (string) HC_Core::get_setting('hc_ai_support_queue_aging_enabled','0') === '1' : false,
+                'queue_aging_interval_minutes'=>class_exists('HC_Core') ? max(1,min(1440,absint(HC_Core::get_setting('hc_ai_support_queue_aging_interval_minutes','30')) ?: 30)) : 30,
                 'cooldown_minutes'=>class_exists('HC_Core')?absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7')):7,
+                'handoff_timeout_minutes'=>class_exists('HC_Core')?max(1,min(60,absint(HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes','5'))?:5)):5,
+                'default_workload_capacity'=>class_exists('HC_Core')?max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1'))?:1)):1,
                 'helpcenter_auto_assign'=>class_exists('HC_Core')
                     ? (string)HC_Core::get_setting('hc_ai_support_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('helpcenter'):'1') === '1'
                     : true,
@@ -354,14 +473,21 @@ final class HC_Operations_Console {
     public static function save_assignment_ajax() {
         self::guard();
         global $wpdb;
-        $strategy = sanitize_key(wp_unslash($_POST['strategy'] ?? 'least_workload'));
+        $strategy = sanitize_key(wp_unslash($_POST['strategy'] ?? 'lowest_count'));
+        $queue_aging_enabled = isset($_POST['queue_aging_enabled']) ? (string) wp_unslash($_POST['queue_aging_enabled']) : '';
+        $queue_aging_interval = absint($_POST['queue_aging_interval_minutes'] ?? 30);
         $cooldown = absint($_POST['cooldown'] ?? 7);
+        $handoff_timeout = absint($_POST['handoff_timeout_minutes'] ?? 5);
+        $default_capacity = absint($_POST['default_workload_capacity'] ?? 1);
         $hc_auto = isset($_POST['helpcenter_auto_assign']) ? (string) wp_unslash($_POST['helpcenter_auto_assign']) : '';
         $hck_auto = isset($_POST['hck_auto_assign']) ? (string) wp_unslash($_POST['hck_auto_assign']) : '';
-        if ($strategy !== 'least_workload' || $cooldown > 240
+        if (!in_array($strategy, array('capacity_balanced','capacity_performance','lowest_count'), true)
+            || !in_array($queue_aging_enabled, array('0','1'), true) || $queue_aging_interval < 1 || $queue_aging_interval > 1440
+            || $cooldown > 240 || $handoff_timeout < 1 || $handoff_timeout > 60
+            || $default_capacity < 1 || $default_capacity > 500
             || !in_array($hc_auto, array('0','1'), true)
             || !in_array($hck_auto, array('0','1'), true)) {
-            wp_send_json_error(array('message'=>'Choose valid independent assignment policies and a cooldown from 0 to 240 minutes.'),400);
+            wp_send_json_error(array('message'=>'Choose a valid agent distribution strategy, a queue-aging interval from 1 to 1440 minutes, a cooldown from 0 to 240 minutes, a handoff wait from 1 to 60 minutes and a default capacity from 1 to 500.'),400);
         }
         if (!class_exists('HC_Core') || !function_exists('hck_update_setting')) {
             wp_send_json_error(array('message'=>'Support settings are unavailable.'),503);
@@ -374,29 +500,62 @@ final class HC_Operations_Console {
         }
 
         $wpdb->query('START TRANSACTION');
-        HC_Core::update_setting('hc_ai_support_assignment_strategy','least_workload');
+        HC_Core::update_setting('hc_ai_support_assignment_strategy',$strategy);
+        HC_Core::update_setting('hc_ai_support_queue_aging_enabled',$queue_aging_enabled);
+        HC_Core::update_setting('hc_ai_support_queue_aging_interval_minutes',(string)$queue_aging_interval);
         HC_Core::update_setting('hc_ai_support_assignment_interval_minutes',(string)$cooldown);
+        HC_Core::update_setting('hc_ai_support_handoff_timeout_minutes',(string)$handoff_timeout);
+        HC_Core::update_setting('hc_ai_support_default_workload_capacity',(string)$default_capacity);
         HC_Core::update_setting('hc_ai_support_auto_assign_enabled',$hc_auto);
         $hck_updated = hck_update_setting('hck_auto_assign_enabled',$hck_auto);
 
+        $hc_strategy_verify = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
+            'hc_ai_support_assignment_strategy'
+        ));
+        $hc_queue_aging_verify = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
+            'hc_ai_support_queue_aging_enabled'
+        ));
+        $hc_queue_interval_verify = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
+            'hc_ai_support_queue_aging_interval_minutes'
+        ));
         $hc_verify = (string) $wpdb->get_var($wpdb->prepare(
             "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
             'hc_ai_support_auto_assign_enabled'
+        ));
+        $hc_timeout_verify = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
+            'hc_ai_support_handoff_timeout_minutes'
+        ));
+        $hc_capacity_verify = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
+            'hc_ai_support_default_workload_capacity'
         ));
         $hck_verify = (string) $wpdb->get_var($wpdb->prepare(
             "SELECT setting_value FROM {$hck_table} WHERE setting_key=%s LIMIT 1",
             'hck_auto_assign_enabled'
         ));
-        if (!$hck_updated || $hc_verify !== $hc_auto || $hck_verify !== $hck_auto) {
+        if (!$hck_updated || $hc_strategy_verify !== $strategy || $hc_queue_aging_verify !== $queue_aging_enabled
+            || $hc_queue_interval_verify !== (string)$queue_aging_interval
+            || $hc_verify !== $hc_auto || $hck_verify !== $hck_auto
+            || $hc_timeout_verify !== (string)$handoff_timeout
+            || $hc_capacity_verify !== (string)$default_capacity) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The assignment policies could not be verified. No policy change was accepted; retry after checking the database connection.'),500);
         }
         $wpdb->query('COMMIT');
         wp_send_json_success(array(
             'message'=>'HelpCenter and HCK assignment policies saved independently.',
+            'routing_strategy'=>$strategy,
+            'queue_aging_enabled'=>$queue_aging_enabled === '1',
+            'queue_aging_interval_minutes'=>$queue_aging_interval,
             'helpcenter_auto_assign'=>$hc_auto === '1',
             'hck_auto_assign'=>$hck_auto === '1',
-            'cooldown_minutes'=>$cooldown
+            'cooldown_minutes'=>$cooldown,
+            'handoff_timeout_minutes'=>$handoff_timeout,
+            'default_workload_capacity'=>$default_capacity
         ));
     }
 }

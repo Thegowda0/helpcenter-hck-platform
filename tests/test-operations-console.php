@@ -12,6 +12,11 @@ $live_file = $root . 'helpcenter/class-hc-live-support.php';
 $ai_file = $root . 'helpcenter/class-hc-ai-platform.php';
 $router_file = $root . 'helpcenter/helpcenter.php';
 $hck_router_file = $root . 'hck-ticket/hck-loader.php';
+$hc_admin_wrapper_file = $root . 'helpcenter/admin/wrapper.php';
+$hck_admin_wrapper_file = $root . 'hck-ticket/admin/wrapper.php';
+$support_admin_file = $root . 'helpcenter/admin/human-support.php';
+$r2_storage_file = $root . 'hck-ticket/hck-r2-storage.php';
+$cloudflare_setup_file = $root . 'hck-ticket/hck-cloudflare-setup.php';
 
 $sources = array(
     'operations data service' => file_get_contents($ops_file),
@@ -21,6 +26,11 @@ $sources = array(
     'AI platform' => file_get_contents($ai_file),
     'HelpCenter router' => file_get_contents($router_file),
     'HCK router' => file_get_contents($hck_router_file),
+    'HelpCenter admin wrapper' => file_get_contents($hc_admin_wrapper_file),
+    'HCK admin wrapper' => file_get_contents($hck_admin_wrapper_file),
+    'Human Support settings page' => file_get_contents($support_admin_file),
+    'R2 settings handlers' => file_get_contents($r2_storage_file),
+    'Cloudflare settings handlers' => file_get_contents($cloudflare_setup_file),
 );
 foreach ($sources as $label => $source) {
     if ($source === false) {
@@ -44,6 +54,11 @@ $live = $sources['human support'];
 $ai = $sources['AI platform'];
 $hc_router = $sources['HelpCenter router'];
 $hck_router = $sources['HCK router'];
+$hc_admin_wrapper = $sources['HelpCenter admin wrapper'];
+$hck_admin_wrapper = $sources['HCK admin wrapper'];
+$support_admin = $sources['Human Support settings page'];
+$r2_storage = $sources['R2 settings handlers'];
+$cloudflare_setup = $sources['Cloudflare settings handlers'];
 
 hc_ops_check(
     strpos($ops, '$wpdb->prefix . \'support_agent_availability_sessions\'') !== false
@@ -113,11 +128,15 @@ hc_ops_check(
 hc_ops_check(
     strpos($ui, 'data-ops-tab="workload"') !== false
     && strpos($ui, 'data-ops-tab="sla"') !== false
-    && strpos($ui, 'data-ops-tab="ai"') !== false
+    && strpos($ui, 'data-ops-tab="configuration"') !== false
     && strpos($ui, 'data-ops-tab="history"') !== false
-    && strpos($ui, 'data-ops-tab="integrations"') !== false
-    && strpos($ui, 'data-ops-tab="email"') !== false,
-    'central workspace exposes workload, SLA, AI, history, infrastructure and email sections'
+    && strpos($ui, 'data-ops-tab="email"') !== false
+    && strpos($ui, 'R2 file storage') !== false
+    && strpos($ui, 'Cloudflare infrastructure') !== false
+    && strpos($ui, 'AI & knowledge base') !== false
+    && strpos($ui, 'Ably realtime') !== false
+    && strpos($ui, 'id="hcops-config-frame"') !== false,
+    'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'
 );
 hc_ops_check(
     strpos($ui, '/helpcenter/admin/human-support/#support-inbox') !== false
@@ -142,16 +161,91 @@ hc_ops_check(
     'the original HelpCenter and HCK route dispatchers remain in place'
 );
 hc_ops_check(
-    strpos($ui, 'The cooldown is still shared and applies after an agent closes a HelpCenter human-support conversation') !== false
+    strpos($ui, 'Cooldown begins after an agent closes a HelpCenter human-support conversation') !== false
     && strpos($ui, 'hcops-helpcenter-auto-assign') !== false
-    && strpos($ui, 'hcops-hck-auto-assign') !== false,
-    'cooldown purpose is explicit and independent product assignment switches are present'
+    && strpos($ui, 'hcops-hck-auto-assign') !== false
+    && strpos($ui, 'hcops-handoff-timeout-minutes') !== false
+    && strpos($ui, 'hcops-default-capacity') !== false
+    && strpos($ui, 'hcops-cooldown-minutes') !== false
+    && strpos($ui, 'hcops-assignment-strategy') !== false
+    && strpos($ui, 'capacity_balanced') !== false
+    && strpos($ui, 'capacity_performance') !== false
+    && strpos($ui, 'lowest_count') !== false
+    && strpos($ui, 'hcops-queue-aging-enabled') !== false
+    && strpos($ui, 'hcops-queue-aging-interval') !== false
+    && strpos($ui, 'queue_aging_enabled:queueAgingEnabled&&queueAgingEnabled.checked') !== false
+    && strpos($ui, 'queue_aging_interval_minutes:queueAgingInterval') !== false,
+    'workload editor exposes handoff, capacity, cooldown, agent distribution and queue aging controls'
+);
+hc_ops_check(
+    strpos($ui, 'data-config-editor="r2"') !== false
+    && strpos($ui, 'data-config-editor="cloudflare"') !== false
+    && strpos($ui, 'data-config-editor="ai"') !== false
+    && strpos($ui, 'data-config-editor="ably"') !== false
+    && strpos($ui, 'id="hcops-config-frame"') !== false
+    && strpos($ui, 'id="hcops-config-open"') !== false
+    && strpos($ui, "add_query_arg('hcops_embed', '1'") !== false
+    && strpos($ui, '#hc-ai-tab-knowledge') !== false
+    && strpos($ui, '#support-settings') !== false,
+    'Configuration embeds the actual R2, Cloudflare, AI/Pinecone and Ably editors with direct-open fallbacks'
+);
+hc_ops_check(
+    strpos($hc_admin_wrapper, 'hcops-embedded-helpcenter-admin') !== false
+    && strpos($hck_admin_wrapper, 'hcops-embedded-hck-admin') !== false
+    && strpos($hc_admin_wrapper, 'sanitize_text_field(wp_unslash($_GET[\'hcops_embed\']))') !== false
+    && strpos($hck_admin_wrapper, 'sanitize_text_field(wp_unslash($_GET[\'hcops_embed\']))') !== false,
+    'HelpCenter and HCK wrappers support a clean authenticated embedded admin layout'
+);
+hc_ops_check(
+    strpos($support_admin, '$hc_handoff_timeout_label') !== false
+    && strpos($support_admin, 'within <?php echo esc_html($hc_handoff_timeout_label); ?>') !== false
+    && strpos($support_admin, 'value="<?php echo esc_attr($hc_handoff_timeout_label); ?>"') !== false
+    && strpos($support_admin, 'within five minutes') === false
+    && strpos($support_admin, 'value="5 minutes"') === false,
+    'Human Support describes the configured handoff timeout instead of a stale fixed five-minute value'
+);
+hc_ops_check(
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',wp_get_referer()?:admin_url()))") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', wp_get_referer() ?: admin_url()))") !== false
+    && strpos($r2_storage, "wp_safe_redirect(wp_get_referer()?:admin_url())") !== false,
+    'existing R2 and Cloudflare save handlers return to the embedded editor URL without replacing their credential stores'
+);
+hc_ops_check(
+    strpos($ops, "'assignment_strategy'=>") !== false
+    && strpos($ops, "'routing_strategy'=>") !== false,
+    'operations snapshot retains its legacy strategy field and adds the normalized routing selector'
 );
 hc_ops_check(
     strpos($ops, "status IN ('active','waiting_agent')") !== false
     && strpos($ops, "status IN ('open','in_progress')") !== false
     && strpos($ops, "status='awaiting_reply'") !== false,
     'dashboard keeps the established actionable-capacity status rules'
+);
+
+
+hc_ops_check(
+    strpos($ops, 'private static function resolution_trends()') !== false
+    && strpos($ops, "'resolved_7d'=>") !== false
+    && strpos($ops, "'resolved_previous_7d'=>") !== false
+    && strpos($ops, "'capacity_remaining'=>\$capacity_remaining") !== false
+    && strpos($ops, "'routing_reason'=>\$routing_reason") !== false
+    && substr_count($ops, "'can_receive'=>") === 1,
+    'agent telemetry includes routing blockers, spare capacity and comparable seven-day resolution periods'
+);
+hc_ops_check(
+    strpos($ops, "'hc_oldest_wait_seconds'=>\$hc_oldest_wait") !== false
+    && strpos($ops, "'hck_oldest_wait_seconds'=>\$hck_oldest_wait") !== false
+    && strpos($ops, "'spare_capacity_slots'=>\$spare_capacity") !== false
+    && strpos($ops, "'capacity_utilisation'=>") !== false,
+    'workload snapshot reports actual queue age and live shared-capacity headroom without speculative ETAs'
+);
+hc_ops_check(
+    strpos($ui, 'id="hcops-workload-intelligence"') !== false
+    && strpos($ui, 'function renderWorkloadIntelligence()') !== false
+    && strpos($ui, 'Auto-assignment has no eligible agent with free capacity right now.') !== false
+    && strpos($ui, 'Oldest unassigned wait') !== false
+    && strpos($ui, 'Resolved · 7d / prior 7d') !== false,
+    'operations dashboard displays queue age, routing blockers and recent resolution trends'
 );
 
 echo "All Support Operations dashboard regression checks passed.\n";

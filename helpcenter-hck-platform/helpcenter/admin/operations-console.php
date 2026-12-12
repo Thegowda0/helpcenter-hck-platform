@@ -7,6 +7,12 @@ $ajax_url = admin_url('admin-ajax.php');
 $ops_nonce = wp_create_nonce('hc_ops_console');
 $hc_nonce = wp_create_nonce('hc_nonce');
 $hck_nonce = wp_create_nonce('hck_nonce');
+$config_editor_urls = array(
+    'r2' => add_query_arg('hcops_embed', '1', function_exists('hck_admin_url') ? hck_admin_url('settings/r2-storage/') : home_url('/ticket/admin/settings/r2-storage/')),
+    'cloudflare' => add_query_arg('hcops_embed', '1', function_exists('hck_admin_url') ? hck_admin_url('settings/cloudflare/') : home_url('/ticket/admin/settings/cloudflare/')),
+    'ai' => add_query_arg('hcops_embed', '1', home_url('/helpcenter/admin/ai-platform/')) . '#hc-ai-tab-knowledge',
+    'ably' => add_query_arg('hcops_embed', '1', home_url('/helpcenter/admin/human-support/')) . '#support-settings',
+);
 $css_files = array('admin.css','admin-refresh.css','admin-final.css');
 ?><!doctype html>
 <html lang="en">
@@ -174,6 +180,23 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 @media(max-width:780px){#hcops-performance-panel .hcops-kpis,#hcops-workload-panel .hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hcops-config-intro h2{margin:4px 0;color:#26344b;font-size:17px}
 .hcops-config-intro p{margin:0;color:#8591a4;font-size:10px;line-height:1.6}
+.hcops-config-shell{display:grid;gap:12px;min-width:0}
+.hcops-config-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.hcops-config-tab{display:flex;align-items:center;gap:10px;min-width:0;min-height:54px;padding:10px 12px;border:1px solid #e5eaf1;border-radius:11px;background:#fff;color:#58657a;text-align:left;font:650 11px Inter,sans-serif;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.hcops-config-tab i{display:grid;place-items:center;width:31px;height:31px;flex:0 0 31px;border-radius:9px;background:#f0efff;color:#5146bd;font-size:13px}
+.hcops-config-tab:hover{border-color:#c8c3f0;background:#fcfbff}
+.hcops-config-tab.is-active{border-color:#aaa4e7;background:#f7f6ff;color:#37317c;box-shadow:0 0 0 2px #5146bd12}
+.hcops-config-frame-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid #e5eaf1;border-bottom:0;border-radius:12px 12px 0 0;background:#fff}
+.hcops-config-frame-head strong{display:block;color:#2c3a51;font-size:12px}
+.hcops-config-frame-head small{display:block;margin-top:3px;color:#8994a7;font-size:9px;line-height:1.45}
+.hcops-config-open{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;color:#4d45a8;font-size:10px;font-weight:750;text-decoration:none}
+.hcops-config-frame-wrap{overflow:hidden;border:1px solid #e5eaf1;border-radius:0 0 12px 12px;background:#f5f7fb}
+.hcops-config-frame{display:block;width:100%;height:920px;border:0;background:#f5f7fb}
+.hcops-config-footnote{margin:0;color:#8a95a7;font-size:9px;line-height:1.55}
+.hcops-config-push-link{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #e5eaf1;border-radius:10px;background:#fff;color:#4b5680;text-decoration:none;font-size:10px;font-weight:700}
+.hcops-config-push-link i{color:#5146bd}
+@media(max-width:900px){.hcops-config-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.hcops-config-tabs{grid-template-columns:1fr 1fr;gap:7px}.hcops-config-tab{align-items:flex-start;gap:7px;padding:9px;font-size:10px}.hcops-config-tab i{width:27px;height:27px;flex-basis:27px}.hcops-config-frame-head{align-items:flex-start;flex-direction:column}.hcops-config-open{align-self:flex-end}.hcops-config-frame{height:1100px}}
 @media(max-width:1350px){.hcops-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:780px){.hcops-link-grid{grid-template-columns:1fr}.hcops-policy-form{grid-template-columns:1fr}.hcops-live-row{grid-template-columns:minmax(0,1fr)}.hcops-live-row-side{justify-items:start;text-align:left}}
 #hcops-agents-panel #hc-agents-admin>.hc-agents-hero{margin-top:0}
@@ -186,6 +209,20 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-agent-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:1100px){.hcops-agent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:780px){.hcops-agent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.hcops-intelligence-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px 16px}
+.hcops-intel-stat{min-width:0;padding:12px;border:1px solid #e8edf4;border-radius:11px;background:#fbfcfe}
+.hcops-intel-stat small{display:block;color:#7e8ba0;font-size:9px;font-weight:700;letter-spacing:.03em}
+.hcops-intel-stat strong{display:block;margin-top:6px;color:#25344b;font-size:20px;font-weight:850}
+.hcops-intel-stat span{display:block;margin-top:3px;color:#8995a6;font-size:9px}
+.hcops-intelligence-queues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 16px 14px}
+.hcops-intel-queue{padding:11px 12px;border-radius:10px;background:#f7f8fb}
+.hcops-intel-queue strong{display:block;color:#2d3b52;font-size:10px}
+.hcops-intel-queue span{display:block;margin-top:4px;color:#748197;font-size:9px}
+.hcops-routing-explanation{margin:0 16px 15px;padding:11px 12px;border:1px solid #e3e9f1;border-radius:10px;color:#59677c;background:#fff;font-size:10px;line-height:1.55}
+.hcops-agent-routing-reason{display:block;margin-top:4px;color:#8994a6;font-size:8px;line-height:1.35;white-space:normal;text-align:right;max-width:132px}
+@media(max-width:780px){.hcops-intelligence-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:11px}.hcops-intelligence-queues{grid-template-columns:1fr;padding:0 11px 11px}.hcops-routing-explanation{margin-left:11px;margin-right:11px}}
+
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
@@ -204,9 +241,8 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <button type="button" data-ops-tab="workload"><i class="fa-solid fa-scale-balanced"></i><span>Workload & assignment</span></button>
    <button type="button" data-ops-tab="performance"><i class="fa-solid fa-chart-line"></i><span>Analytics & feedback</span></button>
    <button type="button" data-ops-tab="sla"><i class="fa-solid fa-stopwatch"></i><span>SLA monitoring</span></button>
-   <button type="button" data-ops-tab="ai"><i class="fa-solid fa-brain"></i><span>AI & knowledge base</span></button>
+   <button type="button" data-ops-tab="configuration"><i class="fa-solid fa-sliders"></i><span>Configuration</span></button>
    <button type="button" data-ops-tab="history"><i class="fa-solid fa-clock-rotate-left"></i><span>Conversation history</span></button>
-   <button type="button" data-ops-tab="integrations"><i class="fa-solid fa-plug"></i><span>Infrastructure</span></button>
    <button type="button" data-ops-tab="email"><i class="fa-solid fa-envelope-open-text"></i><span>Email templates</span></button>
    <button type="button" data-ops-tab="settings"><i class="fa-solid fa-sliders"></i><span>General settings</span></button>
   </nav>
@@ -236,6 +272,21 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>HelpCenter live conversations <span class="hcops-source-count" data-kpi="hc_queue_total">—</span></h3><p>Current open and waiting conversations</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hc"><div class="hcops-empty">Loading HelpCenter queue…</div></div></div></article>
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>HCK tickets <span class="hcops-source-count" data-kpi="hck_queue_total">—</span></h3><p>Current open and awaiting-reply tickets</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hck"><div class="hcops-empty">Loading HCK queue…</div></div></div></article>
    </div>
+   <article class="hcops-card" id="hcops-workload-intelligence" style="margin-top:14px">
+    <div class="hcops-card-head"><div><h3>Workload intelligence</h3><p>Live shared-capacity headroom, routing readiness and actual queue age across both products.</p></div><a class="hcops-link" href="#agents" data-ops-go="agents">Review agents <i class="fa-solid fa-arrow-right"></i></a></div>
+    <div class="hcops-intelligence-grid">
+     <div class="hcops-intel-stat"><small>Active work / total capacity</small><strong id="hcops-intel-load">—</strong><span id="hcops-intel-utilisation">Combined workload utilisation</span></div>
+     <div class="hcops-intel-stat"><small>Spare slots right now</small><strong data-kpi="spare_capacity_slots">—</strong><span>Online, eligible agents outside cooldown</span></div>
+     <div class="hcops-intel-stat"><small>Agents near capacity</small><strong data-kpi="near_capacity_agents">—</strong><span>At least 80% of shared limit used</span></div>
+     <div class="hcops-intel-stat"><small>Agents at capacity</small><strong data-kpi="at_capacity_agents">—</strong><span>No spare active-work slots</span></div>
+    </div>
+    <div class="hcops-intelligence-queues" id="hcops-intelligence-queues">
+     <div class="hcops-intel-queue"><strong>HelpCenter unassigned</strong><span>Loading current queue age…</span></div>
+     <div class="hcops-intel-queue"><strong>HCK unassigned</strong><span>Loading current queue age…</span></div>
+    </div>
+    <div class="hcops-routing-explanation" id="hcops-routing-explanation">Checking live agent eligibility, availability, cooldown and shared capacity…</div>
+   </article>
+
    <div class="hcops-overview-grid" style="margin-top:14px">
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Unassigned human escalations <span class="hcops-source-count" data-kpi="waiting_escalations">—</span></h3><p>Oldest HelpCenter handoffs first, with elapsed queue time</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-live-list" id="hcops-escalation-queue-list"><div class="hcops-empty">Loading human escalation queue…</div></div></div></article>
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Recent chatbot activity <span class="hcops-source-count" data-kpi="active_ai_chats">—</span></h3><p>Active AI conversations updated within 10 minutes</p></div><a class="hcops-link" href="/helpcenter/admin/ai-platform/#hc-ai-tab-conversations">Conversation history <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-live-list" id="hcops-ai-session-list"><div class="hcops-empty">Loading recent chatbot activity…</div></div><p class="hcops-policy-note">Current visitor page path is not stored in existing AI session records, so it is not displayed or inferred here.</p></div></article>
@@ -295,7 +346,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-kpi"><div class="hcops-kpi-head">Unassigned tickets</div><strong data-kpi="unassigned">—</strong><small>Both queues</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents ready to receive</div><strong data-kpi="assignable_agents">—</strong><small>Available, not cooling down, with capacity</small></article>
    </div>
-   <article class="hcops-card"><div class="hcops-card-head"><div><h3>Post-conversation agent cooldown</h3><p>Cooldown applied after closing a HelpCenter human-support conversation</p></div></div><div class="hcops-card-body">
+   <article class="hcops-card"><div class="hcops-card-head"><div><h3>Queue timing & workload defaults</h3><p>Control how long a human handoff waits, how soon agents can receive follow-up work and the default shared capacity.</p></div></div><div class="hcops-card-body">
     <form class="hcops-policy-form" id="hcops-assignment-form">
      <div class="hcops-settings-grid">
       <div class="hcops-setting-card">
@@ -308,12 +359,30 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
        <label><input type="checkbox" id="hcops-hck-auto-assign" <?php checked(function_exists('hck_get_setting') ? hck_get_setting('hck_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('hck'):'1') : '1','1'); ?>> Automatically assign new actionable tickets</label>
        <p>Off: new open tickets remain unassigned for manual routing. This setting does not disable HelpCenter escalation assignment.</p>
       </div>
+      <div class="hcops-setting-card">
+       <h3>Queue age escalation</h3>
+       <label><input type="checkbox" id="hcops-queue-aging-enabled" <?php checked(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_queue_aging_enabled','0') : '0','1'); ?>> Raise effective priority while unassigned</label>
+       <label for="hcops-queue-aging-interval">Minutes per priority level</label>
+       <input id="hcops-queue-aging-interval" type="number" min="1" max="1440" step="1" value="<?php echo esc_attr(max(1,min(1440,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_queue_aging_interval_minutes','30') : 30) ?: 30))); ?>" required>
+       <p>Each full interval waiting promotes an unassigned ticket one level, up to Urgent. This changes routing order only; saved ticket priority is never overwritten.</p>
+      </div>
+      <div class="hcops-setting-card">
+       <h3>Default shared capacity</h3>
+       <label for="hcops-default-capacity">Active work per agent</label>
+       <input id="hcops-default-capacity" type="number" min="1" max="500" step="1" value="<?php echo esc_attr(max(1,min(500,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_default_workload_capacity','1') : 1) ?: 1))); ?>" required>
+       <p>Used for new agent accounts and agents without an individual capacity. Existing per-agent capacity settings remain unchanged.</p>
+      </div>
      </div>
-     <div><label for="hcops-assignment-strategy">Assignment strategy</label><select id="hcops-assignment-strategy" disabled><option value="least_workload">Balanced workload (current)</option></select></div>
-     <div><label for="hcops-cooldown-minutes">Cooldown (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="7" required></div>
-     <button type="submit" id="hcops-save-assignment">Save assignment policies</button>
+     <div><label for="hcops-assignment-strategy">Agent distribution</label><select id="hcops-assignment-strategy">
+      <option value="capacity_balanced" <?php selected(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') : 'least_workload', 'capacity_balanced'); ?>>Balance by capacity usage (recommended)</option>
+      <option value="capacity_performance" <?php selected(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') : 'least_workload', 'capacity_performance'); ?>>Capacity balance + proven response speed</option>
+      <option value="lowest_count" <?php selected(class_exists('HC_Core') && !in_array((string)HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'), array('capacity_balanced','capacity_performance'), true) ? 'lowest_count' : 'capacity_balanced', 'lowest_count'); ?>>Lowest active count first (legacy)</option>
+     </select><p>Ticket priority and queue age still decide which ticket is next. Capacity balance ranks utilization and active load first. The response-speed option is only a tie-breaker and requires at least five first-response samples per tied agent in the last 30 days; agents without enough history are not compared on response speed.</p></div>
+     <div><label for="hcops-handoff-timeout-minutes">Human handoff wait (minutes)</label><input id="hcops-handoff-timeout-minutes" type="number" min="1" max="60" step="1" value="<?php echo esc_attr(max(1,min(60,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes','5') : 5) ?: 5))); ?>" required></div>
+     <div><label for="hcops-cooldown-minutes">Agent cooldown after closing (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="<?php echo esc_attr(max(0,min(240,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7') : 7)))); ?>" required></div>
+     <button type="submit" id="hcops-save-assignment">Save workload policy</button>
     </form>
-    <p class="hcops-policy-note">Agent Available / Unavailable status remains shared across both products. These switches control only automatic routing: one product can auto-assign while the other remains manual. Turning automation off does not unassign current owners or remove tickets from queues. The cooldown is still shared and applies after an agent closes a HelpCenter human-support conversation; it is not the five-minute handoff timeout or an HCK reply SLA. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until an administrator changes them.</p>
+    <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. Cooldown begins after an agent closes a HelpCenter human-support conversation. Each queue keeps priority-first, oldest-first ticket ordering. Capacity modes rank utilization and active load first; the optional response-speed tie-break is used only when both tied agents have at least five recent first-response samples. Agents without enough history are not compared on response speed. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until changed here.</p>
     <div class="hcops-toast" id="hcops-assignment-feedback" role="status"></div>
    </div></article>
    <div class="hcops-link-grid" style="margin-top:14px">
@@ -330,13 +399,24 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php endif; ?>
   </section>
 
-  <section class="hcops-panel" id="hcops-ai-panel" data-ops-panel="ai">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">AI & KNOWLEDGE BASE</span><h2>AI platform workspace</h2><p>Existing provider credentials, Pinecone index settings, model selection, usage limits, chatbot identity, appearance, indexing and training tools remain the source of configuration.</p></div>
-   <div class="hcops-link-grid">
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/ai-platform/#hc-ai-panel-experience')); ?>"><i class="fa-solid fa-wand-magic-sparkles"></i><span><strong>Bot identity & appearance</strong><small>Assistant name, avatar, launcher, colors, welcome copy and chat experience.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/ai-platform/#hc-ai-panel-knowledge')); ?>"><i class="fa-solid fa-brain"></i><span><strong>AI providers & models</strong><small>Gemini, OpenAI, DeepSeek, Pinecone credentials, model and token limits.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/ai-platform/#hc-ai-panel-indexing')); ?>"><i class="fa-solid fa-layer-group"></i><span><strong>Indexing & knowledge health</strong><small>Existing indexing jobs, manifests, retrieval diagnostics and knowledge controls.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/ai-platform/#hc-ai-panel-training')); ?>"><i class="fa-solid fa-graduation-cap"></i><span><strong>AI training</strong><small>Existing curated training material and review controls.</small></span></a>
+  <section class="hcops-panel" id="hcops-configuration-panel" data-ops-panel="configuration">
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">PLATFORM CONFIGURATION</span><h2>Configuration workspace</h2><p>Open and edit the live settings in this workspace. These are the existing protected HelpCenter and HCK editors, embedded here without duplicating API keys or changing their save permissions.</p></div>
+   <div class="hcops-config-shell">
+    <nav class="hcops-config-tabs" role="tablist" aria-label="Platform configuration modules">
+     <button type="button" class="hcops-config-tab is-active" role="tab" aria-selected="true" data-config-editor="r2" data-config-url="<?php echo esc_url($config_editor_urls['r2']); ?>" data-config-title="R2 file storage" data-config-description="Encrypted R2 credentials, connection verification, attachment destination and verified migration controls."><i class="fa-solid fa-database"></i><span>R2 file storage</span></button>
+     <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="cloudflare" data-config-url="<?php echo esc_url($config_editor_urls['cloudflare']); ?>" data-config-title="Cloudflare infrastructure" data-config-description="Account token, Worker, D1, archive bucket, Queues, mirror health, parity and read-pilot diagnostics."><i class="fa-solid fa-cloud"></i><span>Cloudflare infrastructure</span></button>
+     <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="ai" data-config-url="<?php echo esc_url($config_editor_urls['ai']); ?>" data-config-title="AI providers & knowledge base" data-config-description="OpenAI, Gemini, DeepSeek, Pinecone, model selection, retrieval, token and spend limits, indexing and training."><i class="fa-solid fa-brain"></i><span>AI & knowledge base</span></button>
+     <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="ably" data-config-url="<?php echo esc_url($config_editor_urls['ably']); ?>" data-config-title="Ably realtime" data-config-description="Ably API key, encrypted save flow, support delivery settings and realtime configuration."><i class="fa-solid fa-tower-broadcast"></i><span>Ably realtime</span></button>
+    </nav>
+    <div class="hcops-config-frame-head">
+     <div><strong id="hcops-config-frame-title">R2 file storage</strong><small id="hcops-config-frame-description">Encrypted R2 credentials, connection verification, attachment destination and verified migration controls.</small></div>
+     <a class="hcops-config-open" id="hcops-config-open" href="<?php echo esc_url($config_editor_urls['r2']); ?>" target="_blank" rel="noopener noreferrer">Open separately <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+    </div>
+    <div class="hcops-config-frame-wrap">
+     <iframe class="hcops-config-frame" id="hcops-config-frame" src="<?php echo esc_url($config_editor_urls['r2']); ?>" title="R2 file storage settings" loading="eager" referrerpolicy="same-origin"></iframe>
+    </div>
+    <p class="hcops-config-footnote">Changes are saved by each product’s original handler. HCK R2 and Cloudflare tokens remain encrypted in WordPress; AI provider and Ably keys retain their existing protected settings paths. WordPress/MySQL remains the live record store, and this configuration workspace does not enable Cloudflare live writes.</p>
+    <a class="hcops-config-push-link" href="<?php echo esc_url(add_query_arg('hcops_embed','1',home_url('/helpcenter/admin/web-push/'))); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-bell"></i> Open browser push & notification delivery settings <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
    </div>
   </section>
 
@@ -349,15 +429,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
   </section>
 
-  <section class="hcops-panel" id="hcops-integrations-panel" data-ops-panel="integrations">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">INFRASTRUCTURE & INTEGRATIONS</span><h2>Storage, realtime & delivery</h2><p>Credentials stay in their existing encrypted/server-side settings. This workspace routes to those controls without duplicating or overwriting the underlying options.</p></div>
-   <div class="hcops-link-grid">
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-cloud"></i><span><strong>Cloudflare & D1 / R2 / Queues</strong><small>Provisioning, mirror health, parity, read pilot and resource bindings. MySQL remains the live writer.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-database"></i><span><strong>R2 file storage</strong><small>Existing private object storage and attachment migration controls.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/human-support/#support-settings')); ?>"><i class="fa-solid fa-tower-broadcast"></i><span><strong>Ably realtime</strong><small>Existing server-side key, token authentication and realtime diagnostics.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/web-push/')); ?>"><i class="fa-solid fa-bell"></i><span><strong>Browser push & notifications</strong><small>VAPID, subscriptions, delivery diagnostics and notification testing.</small></span></a>
-   </div>
-  </section>
+  
 
   <section class="hcops-panel" id="hcops-email-panel" data-ops-panel="email">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">EMAIL TEMPLATES & AUTOMATION</span><h2>Email communications</h2><p>The original template editors remain authoritative while the central registry is being built. Template-specific variable mapping and lifecycle automation consolidation are a follow-on implementation phase.</p></div>
@@ -384,14 +456,80 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var root=document.getElementById('hc-support-command-center');if(!root)return;
  var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
  var snapshot=null,product='all',range=30,assignmentPolicyDirty=false;
- var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents',workload:'Workload & assignment',performance:'Analytics & feedback',sla:'SLA monitoring',ai:'AI & knowledge base',history:'Conversation history',integrations:'Infrastructure',email:'Email templates',settings:'General settings'};
+ var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents',workload:'Workload & assignment',performance:'Analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',history:'Conversation history',email:'Email templates',settings:'General settings'};
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
  function setTab(key,write){if(!names[key])key='overview';root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===key)});if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
  root.querySelectorAll('[data-ops-go]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();setTab(b.dataset.opsGo,true)})});
- var initial=(location.hash||'').replace('#','');setTab(names[initial]?initial:'overview',false);
+ var initial=(location.hash||'').replace('#','');if(initial==='ai'||initial==='integrations')initial='configuration';setTab(names[initial]?initial:'overview',false);
+ var configButtons=Array.prototype.slice.call(root.querySelectorAll('[data-config-editor]'));
+ var configFrame=document.getElementById('hcops-config-frame');
+ var configOpen=document.getElementById('hcops-config-open');
+ var configTitle=document.getElementById('hcops-config-frame-title');
+ var configDescription=document.getElementById('hcops-config-frame-description');
+ var configResizeObserver=null,configMutationObserver=null,configResizeTimer=0;
+ function fitConfigFrame(){
+  if(!configFrame)return;
+  try{
+   var doc=configFrame.contentDocument;if(!doc)return;
+   var body=doc.body,html=doc.documentElement;
+   if(!body||!html)return;
+   var height=Math.max(body.scrollHeight,body.offsetHeight,html.scrollHeight);
+   var nextHeight=Math.max(760,Math.min(12000,height+24));
+   var currentHeight=parseInt(configFrame.style.height,10)||920;
+   if(Math.abs(nextHeight-currentHeight)>30)configFrame.style.height=nextHeight+'px';
+  }catch(error){configFrame.style.height='1100px';}
+ }
+ function scheduleConfigFrameResize(){
+  if(configResizeTimer)window.clearTimeout(configResizeTimer);
+  configResizeTimer=window.setTimeout(fitConfigFrame,120);
+ }
+ function observeConfigFrame(){
+  if(configResizeObserver){configResizeObserver.disconnect();configResizeObserver=null;}
+  if(configMutationObserver){configMutationObserver.disconnect();configMutationObserver=null;}
+  try{
+   var doc=configFrame.contentDocument;if(!doc||!doc.documentElement)return;
+   if(window.ResizeObserver){
+    configResizeObserver=new window.ResizeObserver(scheduleConfigFrameResize);
+    configResizeObserver.observe(doc.documentElement);
+    if(doc.body)configResizeObserver.observe(doc.body);
+   }else if(window.MutationObserver){
+    configMutationObserver=new MutationObserver(scheduleConfigFrameResize);
+    configMutationObserver.observe(doc.documentElement,{childList:true,subtree:true,attributes:true,characterData:true});
+   }
+   if(doc.fonts&&doc.fonts.ready)doc.fonts.ready.then(scheduleConfigFrameResize);
+  }catch(error){}
+  scheduleConfigFrameResize();
+ }
+ function chooseConfigEditor(button){
+  if(!button||!configFrame)return;
+  configButtons.forEach(function(item){
+   var active=item===button;
+   item.classList.toggle('is-active',active);
+   item.setAttribute('aria-selected',active?'true':'false');
+   item.setAttribute('tabindex',active?'0':'-1');
+  });
+  var url=button.getAttribute('data-config-url')||'';
+  configTitle.textContent=button.getAttribute('data-config-title')||'Configuration';
+  configDescription.textContent=button.getAttribute('data-config-description')||'';
+  configFrame.title=(configTitle.textContent||'Configuration')+' settings';
+  if(configOpen)configOpen.href=url;
+  if(url&&configFrame.getAttribute('src')!==url){configFrame.style.height='920px';configFrame.src=url;}
+  else scheduleConfigFrameResize();
+ }
+ configButtons.forEach(function(button,index){
+  button.setAttribute('tabindex',index===0?'0':'-1');
+  button.addEventListener('click',function(){chooseConfigEditor(button)});
+  button.addEventListener('keydown',function(event){
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();
+   var next=event.key==='Home'?0:(event.key==='End'?configButtons.length-1:(index+(event.key==='ArrowRight'?1:-1)+configButtons.length)%configButtons.length);
+   configButtons[next].focus();chooseConfigEditor(configButtons[next]);
+  });
+ });
+ if(configFrame){configFrame.addEventListener('load',observeConfigFrame);if(configButtons.length)chooseConfigEditor(configButtons[0]);try{if(configFrame.contentDocument&&configFrame.contentDocument.readyState==='complete')observeConfigFrame();}catch(error){}}
  function req(action,data,nonce){var p=new URLSearchParams();p.set('action',action);p.set('nonce',nonce||opsNonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){p.append(k+'[]',v)});else p.set(k,data[k])});return fetch(ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:p.toString()}).then(function(r){return r.json()}).then(function(r){if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Request failed');return r.data})}
  function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
  function duration(seconds){seconds=Math.max(0,Number(seconds||0));var d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);if(d)return d+'d '+h+'h';if(h)return h+'h '+m+'m';return m+'m'}
@@ -405,7 +543,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   if(breach)breach.innerHTML=rows.length?rows.slice(0,8).map(function(t){return '<div class="hcops-live-row"><div class="hcops-live-row-main"><strong>'+esc(t.number)+' · '+esc(t.subject||'Support ticket')+'</strong><small>'+esc(t.customer)+' · '+esc(t.agent_name||'Unassigned')+' · '+esc(t.priority.toUpperCase())+'</small></div><div class="hcops-live-row-side"><span class="hcops-badge" style="background:#fff0f0;color:#b42318">'+esc(t.sla_breach_type||'SLA breach')+'</span><a class="hcops-link" href="'+esc(t.url)+'" target="_blank" rel="noopener">Open ticket <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div></div>'}).join(''):'<div class="hcops-empty">No currently overdue HCK first-response or resolution deadlines.</div>';
  }
  function renderMini(target,rows){var el=document.getElementById(target);if(!rows.length){el.innerHTML='<div class="hcops-empty">No current tickets in this queue.</div>';return;}el.innerHTML=rows.slice(0,5).map(function(t){return '<div class="hcops-mini-item"><div class="hcops-mini-item-main"><strong>'+esc(t.number)+' · '+esc(t.subject||'Support ticket')+'</strong><small>'+esc(t.customer)+' · '+esc(t.agent_name||'Unassigned')+'</small></div><span class="hcops-badge status-'+esc(t.status)+'">'+esc(statusLabel(t.status))+'</span></div>'}).join('')}
- function agentOptions(ticket){var agents=(snapshot&&snapshot.agents)||[];return '<option value="0" '+(!ticket.agent_id?'selected':'')+'>Unassigned</option>'+agents.map(function(a){var selected=Number(ticket.agent_id)===Number(a.id);var eligible=ticket.source==='helpcenter'?a.hc_eligible:a.hck_eligible;if(!eligible&&!selected)return '';var disabled=ticket.source==='helpcenter'&&!a.online&&!selected;return '<option value="'+a.id+'" '+(selected?'selected':'')+(disabled?' disabled':'')+'>'+esc(a.name)+(a.online?' · Available':' · Offline')+' · '+(a.active==null?'?':a.active)+'/'+a.capacity+'</option>'}).join('')}
+ function agentOptions(ticket){var agents=(snapshot&&snapshot.agents)||[];return '<option value="0" '+(!ticket.agent_id?'selected':'')+'>Unassigned</option>'+agents.map(function(a){var selected=Number(ticket.agent_id)===Number(a.id);var eligible=ticket.source==='helpcenter'?a.hc_eligible:a.hck_eligible;if(!eligible&&!selected)return '';var disabled=ticket.source==='helpcenter'&&!a.online&&!selected;return '<option value="'+a.id+'" '+(selected?'selected':'')+(disabled?' disabled':'')+''+esc(a.name)+' · '+esc(a.routing_label||(a.online?'Online':'Offline'))+' · '+(a.active==null?'?':a.active)+'/'+a.capacity+'</option>'}).join('')}
  function renderTicketList(){
   var box=document.getElementById('hcops-ticket-list');if(!snapshot){box.innerHTML='<div class="hcops-empty">Loading…</div>';return;}
   var rows=(product==='all'?(snapshot.tickets.helpcenter||[]).concat(snapshot.tickets.hck||[]):(snapshot.tickets[product]||[])).slice(),q=(document.getElementById('hcops-ticket-search').value||'').toLowerCase();if(product==='all')rows.sort(function(a,b){return String(b.updated_at||'').localeCompare(String(a.updated_at||''))});
@@ -419,15 +557,50 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  function renderPerformance(){
   var el=document.getElementById('hcops-performance-grid'),agents=snapshot?snapshot.agents:[];
   if(!agents.length){el.innerHTML='<div class="hcops-empty">No eligible support agents were found.</div>';return}
-  el.innerHTML=agents.map(function(a){var load=a.active==null?'Unavailable':a.active;var avg=a.avg_response_minutes==null?'—':(a.avg_response_minutes<60?Math.round(a.avg_response_minutes)+' min':Math.floor(a.avg_response_minutes/60)+'h '+Math.round(a.avg_response_minutes%60)+'m');var resolution=a.avg_resolution_minutes==null?'—':(a.avg_resolution_minutes<60?Math.round(a.avg_resolution_minutes)+' min':Math.floor(a.avg_resolution_minutes/60)+'h '+Math.round(a.avg_resolution_minutes%60)+'m');var available=a.online?'Available for '+duration(a.current_available_seconds):'Offline';return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span class="hcops-agent-status '+(a.online?'is-online':'')+'">'+(a.online?'Available':'Offline')+'</span></div><div class="hcops-meter"><span style="width:'+(a.utilisation==null?0:a.utilisation)+'%"></span></div><div class="hcops-agent-load"><span>Shared workload</span><strong>'+esc(load)+' / '+fmt(a.capacity)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div><div><strong>'+esc(available)+'</strong><small>Current availability session</small></div></div><div class="hcops-agent-capacity-edit"><label for="hcops-cap-'+a.id+'">Shared limit</label><input id="hcops-cap-'+a.id+'" type="number" min="1" max="500" value="'+a.capacity+'" data-capacity-input="'+a.id+'"><button class="hcops-small-btn" type="button" data-capacity-save="'+a.id+'">Save</button><span class="hcops-assignment-state" data-capacity-status="'+a.id+'"></span></div></article>'}).join('');
+  el.innerHTML=agents.map(function(a){
+   var load=a.active==null?'Unavailable':a.active;
+   var avg=a.avg_response_minutes==null?'—':(a.avg_response_minutes<60?Math.round(a.avg_response_minutes)+' min':Math.floor(a.avg_response_minutes/60)+'h '+Math.round(a.avg_response_minutes%60)+'m');
+   var resolution=a.avg_resolution_minutes==null?'—':(a.avg_resolution_minutes<60?Math.round(a.avg_resolution_minutes)+' min':Math.floor(a.avg_resolution_minutes/60)+'h '+Math.round(a.avg_resolution_minutes%60)+'m');
+   var available=a.online?'Available for '+duration(a.current_available_seconds):'Offline';
+   var state=a.routing_label||'Unknown',ready=a.routing_state==='ready'||a.routing_state==='near_capacity';
+   var trend=fmt(a.resolved_7d)+' / '+fmt(a.resolved_previous_7d);
+   return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span><span class="hcops-agent-status '+(ready?'is-online':'')+'">'+esc(state)+'</span><small class="hcops-agent-routing-reason">'+esc(a.routing_reason||'')+'</small></span></div><div class="hcops-meter"><span style="width:'+(a.utilisation==null?0:a.utilisation)+'%"></span></div><div class="hcops-agent-load"><span>Shared workload</span><strong>'+esc(load)+' / '+fmt(a.capacity)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+esc(trend)+'</strong><small>Resolved · 7d / prior 7d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div><div><strong>'+esc(available)+'</strong><small>Current availability session</small></div></div><div class="hcops-agent-capacity-edit"><label for="hcops-cap-'+a.id+'">Shared limit</label><input id="hcops-cap-'+a.id+'" type="number" min="1" max="500" value="'+a.capacity+'" data-capacity-input="'+a.id+'"><button class="hcops-small-btn" type="button" data-capacity-save="'+a.id+'">Save</button><span class="hcops-assignment-state" data-capacity-status="'+a.id+'"></span></div></article>';
+  }).join('');
+ }
+ function renderWorkloadIntelligence(){
+  var s=snapshot&&snapshot.summary?snapshot.summary:{};
+  var load=document.getElementById('hcops-intel-load'),util=document.getElementById('hcops-intel-utilisation');
+  if(load)load.textContent=fmt(s.combined_workload)+' / '+fmt(s.capacity_total);
+  if(util)util.textContent=s.capacity_utilisation==null?'Utilisation unavailable':'Combined capacity utilisation · '+fmt(s.capacity_utilisation)+'%';
+  var queues=document.getElementById('hcops-intelligence-queues');
+  if(queues){
+   var hcCount=Number(s.hc_unassigned_actionable)||0,hckCount=Number(s.hck_unassigned)||0;
+   queues.innerHTML='<div class="hcops-intel-queue"><strong>HelpCenter actionable queue · '+fmt(hcCount)+'</strong><span>'+(hcCount?'Oldest unassigned wait · '+duration(s.hc_oldest_wait_seconds||0):'No unassigned actionable work')+'</span></div>'+'<div class="hcops-intel-queue"><strong>HCK actionable queue · '+fmt(hckCount)+'</strong><span>'+(hckCount?'Oldest unassigned wait · '+duration(s.hck_oldest_wait_seconds||0):'No unassigned actionable work')+'</span></div>';
+  }
+  var explanation=document.getElementById('hcops-routing-explanation');
+  if(explanation){
+   var waiting=Number(s.unassigned_actionable)||0,ready=Number(s.assignable_agents)||0;
+   if(waiting>0&&ready===0){
+    var blockers=[];
+    if(Number(s.offline_agents)>0)blockers.push(fmt(s.offline_agents)+' offline');
+    if(Number(s.cooldown_agents)>0)blockers.push(fmt(s.cooldown_agents)+' in cooldown');
+    if(Number(s.at_capacity_agents)>0)blockers.push(fmt(s.at_capacity_agents)+' at capacity');
+    if(Number(s.workload_unavailable_agents)>0)blockers.push(fmt(s.workload_unavailable_agents)+' with unverified workload');
+    explanation.textContent='Auto-assignment has no eligible agent with free capacity right now. '+(blockers.length?blockers.join(' · ')+'. ':'')+'Review the agent status details below; automatic assignment will retry when eligibility and capacity allow.';
+   }else if(waiting>0){
+    explanation.textContent=fmt(ready)+' agent(s) can currently receive new work, with '+fmt(s.spare_capacity_slots)+' shared slot(s) available. Queue priority and age still determine which ticket is selected first.';
+   }else{
+    explanation.textContent='No unassigned actionable work is currently waiting. Spare-slot counts include only online eligible agents outside cooldown.';
+   }
+  }
  }
  function render(){
   if(!snapshot)return;paintKpis(snapshot.summary||{});
   document.getElementById('hcops-last-updated').textContent='Updated '+ago(snapshot.generated_at);
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
-  renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
-  var cooldown=document.getElementById('hcops-cooldown-minutes');if(cooldown&&snapshot.settings)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(!assignmentPolicyDirty&&snapshot.settings){var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
+  renderWorkloadIntelligence();renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
+  if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy'),agingEnabled=document.getElementById('hcops-queue-aging-enabled'),agingInterval=document.getElementById('hcops-queue-aging-interval');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);if(routing){var strategy=snapshot.settings.routing_strategy||'lowest_count';routing.value=['capacity_balanced','capacity_performance'].indexOf(strategy)!==-1?strategy:'lowest_count';}if(agingEnabled)agingEnabled.checked=!!snapshot.settings.queue_aging_enabled;if(agingInterval)agingInterval.value=Number(snapshot.settings.queue_aging_interval_minutes||30);var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
  
  }
  function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){document.getElementById('hcops-last-updated').textContent=e.message}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
@@ -435,19 +608,30 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;refresh()});
  var assignmentForm=document.getElementById('hcops-assignment-form');
  if(assignmentForm){
-  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign'].forEach(function(id){var input=document.getElementById(id);if(input)input.addEventListener('change',function(){assignmentPolicyDirty=true;});});
+  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity','hcops-assignment-strategy','hcops-queue-aging-enabled','hcops-queue-aging-interval'].forEach(function(id){var input=document.getElementById(id);if(input){input.addEventListener('change',function(){assignmentPolicyDirty=true;});input.addEventListener('input',function(){assignmentPolicyDirty=true;});}});
   assignmentForm.addEventListener('submit',function(e){
    e.preventDefault();
    var button=document.getElementById('hcops-save-assignment'),feedback=document.getElementById('hcops-assignment-feedback'),cooldown=parseInt(document.getElementById('hcops-cooldown-minutes').value,10);
+   var handoffTimeout=parseInt(document.getElementById('hcops-handoff-timeout-minutes').value,10),defaultCapacity=parseInt(document.getElementById('hcops-default-capacity').value,10);
+   var routingStrategy=document.getElementById('hcops-assignment-strategy').value;
+   var queueAgingEnabled=document.getElementById('hcops-queue-aging-enabled'),queueAgingInterval=parseInt(document.getElementById('hcops-queue-aging-interval').value,10);
    var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');
    if(!Number.isFinite(cooldown)||cooldown<0||cooldown>240){feedback.textContent='Enter a cooldown between 0 and 240 minutes.';return;}
-   button.disabled=true;feedback.textContent='Saving independent assignment policies…';
+   if(!Number.isFinite(handoffTimeout)||handoffTimeout<1||handoffTimeout>60){feedback.textContent='Enter a human handoff wait between 1 and 60 minutes.';return;}
+   if(!Number.isFinite(defaultCapacity)||defaultCapacity<1||defaultCapacity>500){feedback.textContent='Enter a default capacity between 1 and 500.';return;}
+   if(['capacity_balanced','capacity_performance','lowest_count'].indexOf(routingStrategy)===-1){feedback.textContent='Choose a valid agent distribution strategy.';return;}
+   if(!Number.isFinite(queueAgingInterval)||queueAgingInterval<1||queueAgingInterval>1440){feedback.textContent='Enter a queue-aging interval between 1 and 1440 minutes.';return;}
+   button.disabled=true;feedback.textContent='Saving workload and assignment settings…';
    req('hc_ops_save_assignment',{
-    strategy:'least_workload',
+    strategy:routingStrategy,
+    queue_aging_enabled:queueAgingEnabled&&queueAgingEnabled.checked?'1':'0',
+    queue_aging_interval_minutes:queueAgingInterval,
     cooldown:cooldown,
+    handoff_timeout_minutes:handoffTimeout,
+    default_workload_capacity:defaultCapacity,
     helpcenter_auto_assign:hcAuto&&hcAuto.checked?'1':'0',
     hck_auto_assign:hckAuto&&hckAuto.checked?'1':'0'
-   }).then(function(data){assignmentPolicyDirty=false;feedback.textContent=data.message||'Assignment policies saved.';refresh()})
+   }).then(function(data){assignmentPolicyDirty=false;feedback.textContent=data.message||'Workload policy saved.';refresh()})
     .catch(function(err){feedback.textContent=err.message})
     .finally(function(){button.disabled=false;});
   });
