@@ -7,6 +7,9 @@ final class HC_Operations_Console {
         add_action('wp_ajax_hc_ops_snapshot', array(__CLASS__,'snapshot_ajax'));
         add_action('wp_ajax_hc_ops_save_capacity', array(__CLASS__,'save_capacity_ajax'));
         add_action('wp_ajax_hc_ops_save_assignment', array(__CLASS__,'save_assignment_ajax'));
+        add_action('wp_ajax_hc_ops_history_search', array(__CLASS__,'history_search_ajax'));
+        add_action('wp_ajax_hc_ops_history_detail', array(__CLASS__,'history_detail_ajax'));
+        add_action('wp_ajax_hc_ops_save_agent_email_templates', array(__CLASS__,'save_agent_email_templates_ajax'));
     }
     private static function allowed() {
         return current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user());
@@ -551,7 +554,7 @@ final class HC_Operations_Console {
                 'visitor' => $user ? (string) ($user->display_name ?: $user->user_login) : 'Guest visitor',
                 'created_at' => (string) $row['created_at'],
                 'updated_at' => (string) $row['updated_at'],
-                'url' => home_url('/helpcenter/admin/ai-platform/#hc-ai-tab-conversations'),
+                'url' => home_url('/support-operations/#history'),
             );
         }
         return $out;
@@ -948,14 +951,261 @@ final class HC_Operations_Console {
         );
     }
 
+    /**
+     * Search all three conversation stores without merging their ownership,
+     * status or transcript formats. The unified result is read-only.
+     */
+    public static function history_search_ajax() {
+        self::guard();
+        global $wpdb;
+        $query = trim(sanitize_text_field(wp_unslash($_POST['q'] ?? '')));
+        if (mb_strlen($query) > 120) $query = mb_substr($query, 0, 120);
+        $source = sanitize_key(wp_unslash($_POST['source'] ?? 'all'));
+        if (!in_array($source, array('all','ai','helpcenter','hck'), true)) $source = 'all';
+        $like = '%' . $wpdb->esc_like($query) . '%';
+        $results = array();
+
+        if (in_array($source, array('all','ai'), true)) {
+            $conversations = $wpdb->prefix . 'hc_ai_conversations';
+            $messages = $wpdb->prefix . 'hc_ai_messages';
+            if (self::table_exists($conversations) && self::table_exists($messages)) {
+                $where = '1=1';
+                $args = array();
+                if ($query !== '') {
+                    $where .= " AND (CAST(c.id AS CHAR) LIKE %s OR c.title LIKE %s OR CAST(c.user_id AS CHAR) LIKE %s
+                        OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.conversation_id=c.id AND sm.content LIKE %s))";
+                    $args = array($like,$like,$like,$like);
+                }
+                $sql = "SELECT c.id,c.title,c.status,c.message_count,c.created_at,c.updated_at,c.user_id,
+                        (SELECT m.content FROM {$messages} m WHERE m.conversation_id=c.id AND m.role IN ('user','assistant') ORDER BY m.conversation_sequence DESC,m.id DESC LIMIT 1) AS preview
+                        FROM {$conversations} c WHERE {$where} ORDER BY c.updated_at DESC,c.id DESC LIMIT 30";
+                $rows = $args ? $wpdb->get_results($wpdb->prepare($sql,$args), ARRAY_A) : $wpdb->get_results($sql, ARRAY_A);
+                foreach ((array) $rows as $row) {
+                    $user = !empty($row['user_id']) ? get_userdata((int)$row['user_id']) : false;
+                    $results[] = array(
+                        'type'=>'ai','id'=>(int)$row['id'],'number'=>'AI-'.$row['id'],
+                        'title'=>(string)($row['title'] ?: 'AI chatbot conversation'),
+                        'customer'=>$user ? (string)($user->display_name ?: $user->user_login) : 'Guest visitor',
+                        'status'=>(string)$row['status'],'message_count'=>(int)$row['message_count'],
+                        'created_at'=>(string)$row['created_at'],'updated_at'=>(string)$row['updated_at'],
+                        'preview'=>wp_trim_words(wp_strip_all_tags((string)$row['preview']),24,'…')
+                    );
+                }
+            }
+        }
+
+        if (in_array($source, array('all','helpcenter'), true)) {
+            $tickets = $wpdb->prefix . 'hc_ai_escalations';
+            $messages = $wpdb->prefix . 'hc_ai_escalation_messages';
+            if (self::table_exists($tickets)) {
+                $has_messages = self::table_exists($messages);
+                $where = '1=1';
+                $args = array();
+                if ($query !== '') {
+                    $where .= " AND (CAST(t.id AS CHAR) LIKE %s OR t.ai_title LIKE %s OR t.visitor_name LIKE %s OR t.visitor_email LIKE %s OR t.issue LIKE %s";
+                    array_push($args,$like,$like,$like,$like,$like);
+                    if ($has_messages) {
+                        $where .= " OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.ticket_id=t.id AND sm.content LIKE %s)";
+                        $args[] = $like;
+                    }
+                    $where .= ')';
+                }
+                $preview = $has_messages
+                    ? "(SELECT m.content FROM {$messages} m WHERE m.ticket_id=t.id AND m.sender_type<>'internal_note' ORDER BY m.id DESC LIMIT 1)"
+                    : "t.issue";
+                $sql = "SELECT t.id,t.ai_title,t.visitor_name,t.visitor_email,t.issue,t.status,t.priority,t.assigned_agent_name,t.created_at,t.last_activity,{$preview} AS preview
+                        FROM {$tickets} t WHERE {$where} ORDER BY COALESCE(t.last_activity,t.created_at) DESC,t.id DESC LIMIT 30";
+                $rows = $args ? $wpdb->get_results($wpdb->prepare($sql,$args), ARRAY_A) : $wpdb->get_results($sql, ARRAY_A);
+                foreach ((array) $rows as $row) {
+                    $results[] = array(
+                        'type'=>'helpcenter','id'=>(int)$row['id'],'number'=>'HC-'.$row['id'],
+                        'title'=>(string)($row['ai_title'] ?: wp_trim_words((string)$row['issue'],12,'…')),
+                        'customer'=>(string)($row['visitor_name'] ?: 'Visitor'),
+                        'status'=>(string)$row['status'],'message_count'=>null,
+                        'created_at'=>(string)$row['created_at'],'updated_at'=>(string)($row['last_activity'] ?: $row['created_at']),
+                        'preview'=>wp_trim_words(wp_strip_all_tags((string)$row['preview']),24,'…'),
+                        'agent_name'=>(string)$row['assigned_agent_name']
+                    );
+                }
+            }
+        }
+
+        if (in_array($source, array('all','hck'), true)) {
+            $tickets = $wpdb->prefix . 'hck_tickets';
+            $messages = $wpdb->prefix . 'hck_ticket_messages';
+            if (self::table_exists($tickets)) {
+                $has_messages = self::table_exists($messages);
+                $where = "(t.merged_into IS NULL OR t.merged_into=0)";
+                $args = array();
+                if ($query !== '') {
+                    $where .= " AND (CAST(t.id AS CHAR) LIKE %s OR t.ticket_number LIKE %s OR t.subject LIKE %s OR t.customer_name LIKE %s OR t.customer_email LIKE %s";
+                    array_push($args,$like,$like,$like,$like,$like);
+                    if ($has_messages) {
+                        $where .= " OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.ticket_id=t.id AND sm.message LIKE %s)";
+                        $args[] = $like;
+                    }
+                    $where .= ')';
+                }
+                $preview = $has_messages
+                    ? "(SELECT m.message FROM {$messages} m WHERE m.ticket_id=t.id AND m.is_internal=0 ORDER BY m.id DESC LIMIT 1)"
+                    : "t.subject";
+                $sql = "SELECT t.id,t.ticket_number,t.subject,t.customer_name,t.status,t.priority,t.created_at,t.updated_at,{$preview} AS preview
+                        FROM {$tickets} t WHERE {$where} ORDER BY t.updated_at DESC,t.id DESC LIMIT 30";
+                $rows = $args ? $wpdb->get_results($wpdb->prepare($sql,$args), ARRAY_A) : $wpdb->get_results($sql, ARRAY_A);
+                foreach ((array) $rows as $row) {
+                    $results[] = array(
+                        'type'=>'hck','id'=>(int)$row['id'],'number'=>(string)$row['ticket_number'],
+                        'title'=>(string)$row['subject'],'customer'=>(string)($row['customer_name'] ?: 'Customer'),
+                        'status'=>(string)$row['status'],'message_count'=>null,
+                        'created_at'=>(string)$row['created_at'],'updated_at'=>(string)$row['updated_at'],
+                        'preview'=>wp_trim_words(wp_strip_all_tags((string)$row['preview']),24,'…')
+                    );
+                }
+            }
+        }
+
+        usort($results, static function($a,$b) {
+            return strcmp((string)($b['updated_at'] ?? ''),(string)($a['updated_at'] ?? ''));
+        });
+        wp_send_json_success(array('results'=>array_slice($results,0,75),'count'=>count($results),'source'=>$source));
+    }
+
+    /** Return a bounded transcript page for the selected native history record. */
+    public static function history_detail_ajax() {
+        self::guard();
+        global $wpdb;
+        $type = sanitize_key(wp_unslash($_POST['type'] ?? ''));
+        $id = absint($_POST['id'] ?? 0);
+        if (!$id || !in_array($type,array('ai','helpcenter','hck'),true)) {
+            wp_send_json_error(array('message'=>'Choose a valid conversation.'),400);
+        }
+        $rows = array();
+        if ($type === 'ai') {
+            $table = $wpdb->prefix . 'hc_ai_messages';
+            if (self::table_exists($table)) {
+                $rows = $wpdb->get_results($wpdb->prepare(
+                    "SELECT id,role AS sender_type,role AS sender_name,content,created_at,0 AS is_internal FROM {$table}
+                     WHERE conversation_id=%d AND role IN ('user','assistant') ORDER BY conversation_sequence DESC,id DESC LIMIT 100",$id
+                ), ARRAY_A);
+            }
+        } elseif ($type === 'helpcenter') {
+            $table = $wpdb->prefix . 'hc_ai_escalation_messages';
+            if (self::table_exists($table)) {
+                $rows = $wpdb->get_results($wpdb->prepare(
+                    "SELECT id,sender_type,sender_name,content,created_at,0 AS is_internal FROM {$table}
+                     WHERE ticket_id=%d ORDER BY id DESC LIMIT 100",$id
+                ), ARRAY_A);
+            }
+        } else {
+            $table = $wpdb->prefix . 'hck_ticket_messages';
+            if (self::table_exists($table)) {
+                $rows = $wpdb->get_results($wpdb->prepare(
+                    "SELECT id,COALESCE(NULLIF(sender_type,''),CASE WHEN is_admin=1 THEN 'agent' ELSE 'customer' END) AS sender_type,
+                     sender_name,message AS content,created_at,is_internal FROM {$table}
+                     WHERE ticket_id=%d ORDER BY id DESC LIMIT 100",$id
+                ), ARRAY_A);
+            }
+        }
+        $rows = array_reverse((array)$rows);
+        $messages = array();
+        foreach ($rows as $row) {
+            $messages[] = array(
+                'id'=>(int)($row['id'] ?? 0),
+                'sender_type'=>sanitize_key((string)($row['sender_type'] ?? 'system')),
+                'sender_name'=>sanitize_text_field((string)($row['sender_name'] ?? '')),
+                'content'=>(string)($row['content'] ?? ''),
+                'created_at'=>(string)($row['created_at'] ?? ''),
+                'is_internal'=>!empty($row['is_internal'])
+            );
+        }
+        wp_send_json_success(array('type'=>$type,'id'=>$id,'messages'=>$messages,'count'=>count($messages)));
+    }
+
+    /** Save HelpCenter's existing welcome/reset email options from the central email workspace. */
+    public static function save_agent_email_templates_ajax() {
+        self::guard();
+        if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator access is required.'),403);
+        $nonce = sanitize_text_field(wp_unslash($_POST['form_nonce'] ?? ''));
+        if (!wp_verify_nonce($nonce,'hc_agent_email_templates')) wp_send_json_error(array('message'=>'The email editor session expired. Refresh and retry.'),403);
+        $welcome_subject = sanitize_text_field(wp_unslash($_POST['welcome_subject'] ?? ''));
+        $welcome_body = sanitize_textarea_field(wp_unslash($_POST['welcome_body'] ?? ''));
+        $reset_subject = sanitize_text_field(wp_unslash($_POST['reset_subject'] ?? ''));
+        $reset_body = sanitize_textarea_field(wp_unslash($_POST['reset_body'] ?? ''));
+        update_option('hc_escalation_agent_welcome_subject',$welcome_subject);
+        update_option('hc_escalation_agent_welcome_body',$welcome_body);
+        update_option('hc_escalation_reset_subject',$reset_subject);
+        update_option('hc_escalation_reset_body',$reset_body);
+        wp_send_json_success(array('message'=>'HelpCenter agent email templates saved.'));
+    }
+
+    /** Cross-product feedback totals used by the Analytics & Feedback workspace. */
+    private static function feedback_summary() {
+        global $wpdb;
+        $since = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (30 * DAY_IN_SECONDS));
+        $out = array(
+            'helpcenter'=>array('total'=>0,'helpful'=>0,'not_helpful'=>0,'recent'=>array()),
+            'hck'=>array('total'=>0,'average_rating'=>null,'positive'=>0,'needs_help'=>0,'recent'=>array())
+        );
+        $ai = $wpdb->prefix . 'hc_ai_feedback';
+        if (self::table_exists($ai)) {
+            $row = $wpdb->get_row($wpdb->prepare(
+                "SELECT COUNT(*) total,SUM(rating='helpful') helpful,SUM(rating='not_helpful') not_helpful
+                 FROM {$ai} WHERE created_at >= %s",$since
+            ), ARRAY_A);
+            if ($row) {
+                $out['helpcenter']['total'] = (int)$row['total'];
+                $out['helpcenter']['helpful'] = (int)$row['helpful'];
+                $out['helpcenter']['not_helpful'] = (int)$row['not_helpful'];
+            }
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id,conversation_id,rating,comment,question,created_at,status FROM {$ai}
+                 WHERE created_at >= %s ORDER BY created_at DESC,id DESC LIMIT 8",$since
+            ), ARRAY_A);
+            foreach ((array)$rows as $feedback) {
+                $out['helpcenter']['recent'][] = array(
+                    'id'=>(int)$feedback['id'],'conversation_id'=>(int)$feedback['conversation_id'],
+                    'rating'=>sanitize_key((string)$feedback['rating']),
+                    'comment'=>sanitize_textarea_field((string)($feedback['comment'] ?: $feedback['question'])),
+                    'created_at'=>(string)$feedback['created_at'],'status'=>sanitize_key((string)$feedback['status'])
+                );
+            }
+        }
+        $ratings = $wpdb->prefix . 'hck_ticket_ratings';
+        if (self::table_exists($ratings)) {
+            $row = $wpdb->get_row($wpdb->prepare(
+                "SELECT COUNT(*) total,ROUND(AVG(rating),2) average_rating,SUM(rating>=4) positive,SUM(resolved='no') needs_help
+                 FROM {$ratings} WHERE created_at >= %s",$since
+            ), ARRAY_A);
+            if ($row) {
+                $out['hck']['total'] = (int)$row['total'];
+                $out['hck']['average_rating'] = $row['average_rating'] !== null ? (float)$row['average_rating'] : null;
+                $out['hck']['positive'] = (int)$row['positive'];
+                $out['hck']['needs_help'] = (int)$row['needs_help'];
+            }
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id,ticket_id,rating,resolved,comment,created_at FROM {$ratings}
+                 WHERE created_at >= %s ORDER BY created_at DESC,id DESC LIMIT 8",$since
+            ), ARRAY_A);
+            foreach ((array)$rows as $feedback) {
+                $out['hck']['recent'][] = array(
+                    'id'=>(int)$feedback['id'],'ticket_id'=>(int)$feedback['ticket_id'],
+                    'rating'=>(int)$feedback['rating'],'resolved'=>sanitize_key((string)$feedback['resolved']),
+                    'comment'=>sanitize_textarea_field((string)$feedback['comment']),
+                    'created_at'=>(string)$feedback['created_at']
+                );
+            }
+        }
+        return $out;
+    }
+
     public static function snapshot_ajax() {
         self::guard(); $days=absint($_POST['range']??30); if(!in_array($days,array(7,30,90),true))$days=30;
         $auto_settings=self::auto_assignment_settings();
         $agents=self::agents($auto_settings); $tickets=self::tickets($days); $chatbot_sessions=self::chatbot_sessions(); $sla_breaches=self::sla_breaches();
-        $dispatch_diagnostics=self::dispatch_diagnostics($agents,$auto_settings);
+        $dispatch_diagnostics=self::dispatch_diagnostics($agents,$auto_settings); $feedback=self::feedback_summary();
         wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions),$auto_settings),'agents'=>$agents,'tickets'=>$tickets,
             'dispatch_diagnostics'=>$dispatch_diagnostics,
-            'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
+            'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,'feedback'=>$feedback,
             'settings'=>array(
                 // Keep the prior response field for integrations; expose the normalized selector separately.
                 'assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
