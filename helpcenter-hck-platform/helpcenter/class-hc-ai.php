@@ -291,6 +291,22 @@ class HC_AI {
   // Never substitute another conversation belonging to the same browser.
   // The selected session hash is the only valid conversation identity here.
   if(!$conversation_id) wp_send_json_success(array('conversation_id'=>0,'messages'=>array(),'last_message_id'=>0));
+  // Only retain a same-site path, never query strings, fragments or arbitrary URLs.
+  // Account, checkout, admin and ticket paths are deliberately hidden.
+  $page_path = sanitize_text_field(wp_unslash($_POST['page_path'] ?? ''));
+  $page_path = (string) (wp_parse_url($page_path, PHP_URL_PATH) ?: '');
+  if ($page_path === '' || $page_path[0] !== '/') $page_path = '/';
+  $private_page = (bool) preg_match('~/(?:wp-admin|wp-login\\.php|my-account|account|checkout|cart|ticket|support-agent|reset-password|login)(?:/|$)~i', $page_path);
+  $page_title = sanitize_text_field(wp_unslash($_POST['page_title'] ?? ''));
+  if ($private_page) {
+   $page_path = '';
+   $page_title = 'Private or restricted page';
+  }
+  $wpdb->update($conversation_table, array(
+   'current_page_path' => substr($page_path, 0, 500),
+   'current_page_title' => substr($page_title, 0, 255),
+   'last_seen_at' => current_time('mysql'),
+  ), array('id' => $conversation_id), array('%s','%s','%s'), array('%d'));
   $after_sequence=absint($_POST['after_sequence']??0);
   $after_id=absint($_POST['after_id']??0);
   // The committed per-conversation sequence is allocated while holding the
