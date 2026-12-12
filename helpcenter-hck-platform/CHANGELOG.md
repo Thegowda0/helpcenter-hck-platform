@@ -6,6 +6,9 @@
 - Agent creation and the HelpCenter agent directory now expose one shared capacity value. The HCK team workload editor writes the same setting and its per-agent workload column displays the cross-product actionable count.
 - Simplified the Support Agents workspace by removing the unrelated attachment-storage status card and making email templates collapsible; existing create, directory, account and template actions remain in place.
 - Added agent-targeted push testing: administrators can choose an agent with saved device subscriptions and send a server-side test to those devices. The result explicitly distinguishes push-service acceptance from OS display.
+- Enabled push enrollment, browser-presence updates and subscription maintenance for HCK-only staff with the existing `hck_reply_tickets` capability, not just HelpCenter portal users.
+- Automatically recreate the recurring push-outbox retry and cleanup schedules when WordPress has removed them, even if the subscription tables are already up to date.
+- Preserve the one-slot default for HelpCenter agents authenticated by capability without the dedicated support-agent role.
 - Corrected the plugin updater's internal version constant to match the 0.1.17 plugin header.
 - Added regression coverage for the shared workload, status exclusions, shared capacity synchronisation, agent console changes and per-agent push diagnostics.
 
