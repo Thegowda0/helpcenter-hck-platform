@@ -17,17 +17,21 @@
     try { hckAgentAlertMuted = localStorage.getItem(hckAgentMutedKey) === '1'; var savedVolume = localStorage.getItem(hckAgentVolumeKey); if (savedVolume !== null) hckAgentAlertVolume = Math.max(0, Math.min(1, Number(savedVolume) || 0)); } catch (e) {}
     function hckAgentUnlockAudio() { hckAgentAlertUnlocked = true; try { var C=window.AudioContext||window.webkitAudioContext; if(C&&!hckAgentAudio)hckAgentAudio=new C(); if(hckAgentAudio&&hckAgentAudio.state==='suspended')hckAgentAudio.resume(); } catch(e) {} }
     function hckAgentRefreshBrowserPermission() {
-        var label=document.getElementById('hckHeaderAlertPermission'),testButton=document.getElementById('hckHeaderAlertPushTest');
+        var label=document.getElementById('hckHeaderAlertPermission'),enableButton=document.getElementById('hckHeaderAlertDesktop'),testButton=document.getElementById('hckHeaderAlertPushTest');
         if(!label)return;
         var pushState=(window.HCWebPush&&typeof window.HCWebPush.state==='function')?window.HCWebPush.state():null;
         var permission=('Notification' in window)?Notification.permission:'unsupported';
+        var supported=permission!=='unsupported'&&('serviceWorker' in navigator)&&('PushManager' in window);
+        var enrolled=data.browserNotificationsEnabled!==false&&data.pushConfigured===true&&pushState&&pushState.subscribed;
         if(data.browserNotificationsEnabled===false)label.textContent='Disabled by the site administrator';
-        else if(permission==='unsupported'||!('serviceWorker' in navigator)||!('PushManager' in window))label.textContent='Push notifications are not supported by this browser';
-        else if(pushState&&pushState.subscribed)label.textContent='Push subscription saved on this device';
+        else if(data.pushConfigured!==true)label.textContent='Web Push is not configured · ask an administrator to finish setup';
+        else if(!supported)label.textContent='Push notifications are not supported by this browser';
+        else if(enrolled)label.textContent='Push subscription saved on this device';
         else if(permission==='denied')label.textContent='Blocked · allow this site in browser settings';
         else if(permission==='granted')label.textContent='Permission granted · finish device setup';
         else label.textContent='Not enabled on this device';
-        if(testButton){testButton.hidden=!(pushState&&pushState.subscribed);testButton.disabled=!(pushState&&pushState.subscribed);}
+        if(enableButton)enableButton.disabled=data.browserNotificationsEnabled===false||data.pushConfigured!==true||!supported;
+        if(testButton){testButton.hidden=!enrolled;testButton.disabled=!enrolled;}
     }
     function hckAgentDesktopNotify(sender,content) {
         if(!document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;if(window.HCWebPush&&typeof window.HCWebPush.isEnabled==='function'&&window.HCWebPush.isEnabled())return;
