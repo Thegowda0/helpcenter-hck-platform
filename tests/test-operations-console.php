@@ -297,3 +297,45 @@ hc_ops_check(
     && strpos($ui, 'function productQueue(prefix,label,count,oldest,enabled)') !== false,
     'supervisor interface surfaces per-product blockers, heartbeat age and capacity metadata differences'
 );
+
+
+hc_ops_check(
+    strpos($ops, 'private static function dispatch_diagnostics($agents, $auto_settings)') !== false
+    && strpos($ops, 'private static function queue_readiness_assessment($product, $agents, $auto_enabled)') !== false
+    && strpos($ops, "'dispatch_diagnostics'=>$dispatch_diagnostics") !== false,
+    'supervisor snapshot includes a separate read-only dispatch diagnosis for each product queue'
+);
+hc_ops_check(
+    strpos($ops, "status IN ('queued','active','waiting_agent','waiting_customer','pending_email')") !== false
+    && strpos($ops, "status IN ('open','in_progress')") !== false
+    && strpos($ops, "hck_get_support_queue_priority_order_sql(\$queue_clock)") !== false
+    && strpos($ops, "hck_get_support_queue_priority_order_sql('created_at')") !== false,
+    'diagnostic queue samples follow each original dispatcher status filter and priority/age ordering'
+);
+$diagnostics_start = strpos($ops, 'private static function dispatch_diagnostics(');
+$diagnostics_end = strpos($ops, 'public static function snapshot_ajax()', $diagnostics_start);
+$diagnostics_method = $diagnostics_start !== false && $diagnostics_end !== false
+    ? substr($ops, $diagnostics_start, $diagnostics_end - $diagnostics_start)
+    : '';
+hc_ops_check(
+    $diagnostics_method !== ''
+    && strpos($diagnostics_method, 'HC_Live_Support::dispatch_queue') === false
+    && strpos($diagnostics_method, 'hck_dispatch_unassigned_tickets') === false
+    && strpos($diagnostics_method, 'GET_LOCK') === false
+    && strpos($diagnostics_method, 'UPDATE ') === false,
+    'dispatch diagnostics never invoke a dispatcher, acquire assignment locks or mutate ticket rows'
+);
+hc_ops_check(
+    strpos($ops, "get_option('hc_ai_support_last_dispatch'") !== false
+    && strpos($ops, 'HCK does not currently persist a per-run dispatch trace') !== false
+    && strpos($ops, "'trace_note' =>") !== false,
+    'diagnostics distinguish HelpCenter last-run telemetry from HCK current-state-only telemetry'
+);
+hc_ops_check(
+    strpos($ui, 'id="hcops-dispatch-diagnostics"') !== false
+    && strpos($ui, 'function renderDispatchDiagnostics(data)') !== false
+    && strpos($ui, 'Queue position ') !== false
+    && strpos($ui, 'Saved priority ') !== false
+    && strpos($ui, 'This does not trigger assignment.') !== false,
+    'Operations UI shows read-only per-ticket queue position, wait time and assignment blockers'
+);

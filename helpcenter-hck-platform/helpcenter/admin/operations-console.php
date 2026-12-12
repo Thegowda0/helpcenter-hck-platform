@@ -232,6 +232,31 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-agent-product-route small{display:block;margin-top:5px;color:#8994a6;font-size:8px;line-height:1.4}
 .hcops-agent-capacity-warning{margin-top:9px;padding:8px 10px;border:1px solid #f2d8a8;border-radius:8px;background:#fffaf0;color:#8b641f;font-size:9px;line-height:1.5}
 @media(max-width:520px){.hcops-agent-product-routing{grid-template-columns:1fr}}
+.hcops-dispatch-diagnostics-card{margin-bottom:14px}
+.hcops-diagnostics-updated{color:#8a95a5;font-size:9px;white-space:nowrap}
+.hcops-dispatch-diagnostics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 16px 14px}
+.hcops-dispatch-queue{min-width:0;border:1px solid #e7ebf2;border-radius:11px;overflow:hidden;background:#fff}
+.hcops-dispatch-queue-head{padding:12px;background:#fafbfe;border-bottom:1px solid #edf0f5}
+.hcops-dispatch-queue-head>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hcops-dispatch-queue-head strong{color:#29384e;font-size:11px}
+.hcops-dispatch-queue-head small{color:#8994a6;font-size:8px}
+.hcops-dispatch-queue-counts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hcops-dispatch-queue-counts span{padding:4px 7px;border-radius:6px;background:#f0f3f8;color:#66748a;font-size:8px}
+.hcops-dispatch-assessment{padding:10px 12px;border-bottom:1px solid #edf0f5;color:#637187;font-size:9px;line-height:1.5}
+.hcops-dispatch-assessment strong{display:block;margin-bottom:3px;color:#3d4c62;font-size:10px}
+.hcops-dispatch-blockers{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.hcops-dispatch-blockers span{padding:3px 6px;border-radius:5px;background:#fff4e5;color:#93661f;font-size:8px}
+.hcops-dispatch-ticket{padding:10px 12px;border-bottom:1px solid #f0f2f6}
+.hcops-dispatch-ticket:last-child{border-bottom:0}
+.hcops-dispatch-ticket-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hcops-dispatch-ticket-top a{color:#294f83;font-size:9px;font-weight:800;text-decoration:none}
+.hcops-dispatch-ticket-top span{color:#8290a4;font-size:8px}
+.hcops-dispatch-ticket-subject{display:block;margin-top:4px;color:#44536a;font-size:9px;line-height:1.4}
+.hcops-dispatch-ticket-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;color:#8994a6;font-size:8px}
+.hcops-dispatch-ticket-reason{display:block;margin-top:6px;color:#8a5360;font-size:8px;line-height:1.45}
+.hcops-dispatch-last-run{margin-top:7px;color:#8490a2;font-size:8px}
+.hcops-dispatch-empty{padding:14px 12px;color:#8490a2;font-size:9px}
+@media(max-width:780px){.hcops-dispatch-diagnostics{grid-template-columns:1fr;padding:0 11px 11px}}
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
@@ -355,6 +380,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-kpi"><div class="hcops-kpi-head">Unassigned tickets</div><strong data-kpi="unassigned">—</strong><small>Both queues</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents ready to receive</div><strong data-kpi="assignable_agents">—</strong><small>At least one enabled queue; see product readiness below</small></article>
    </div>
+   <article class="hcops-card hcops-dispatch-diagnostics-card"><div class="hcops-card-head"><div><h3>Why tickets are still waiting</h3><p>Read-only snapshot of the next queued records, the product's routing eligibility and the current agent blockers. This does not trigger assignment.</p></div><span class="hcops-diagnostics-updated" id="hcops-diagnostics-updated"></span></div><div class="hcops-dispatch-diagnostics" id="hcops-dispatch-diagnostics"><div class="hcops-empty">Loading dispatch diagnostics…</div></div><p class="hcops-policy-note">Queue order follows each product's configured priority and queue-age rules. Agent readiness is a current snapshot, not proof that a past dispatcher run acquired its locks or completed a ticket write. HelpCenter exposes its last recorded dispatch summary; HCK does not yet persist an equivalent per-run trace.</p></article>
    <article class="hcops-card"><div class="hcops-card-head"><div><h3>Queue timing & workload defaults</h3><p>Control how long a human handoff waits, how soon agents can receive follow-up work and the default shared capacity.</p></div></div><div class="hcops-card-body">
     <form class="hcops-policy-form" id="hcops-assignment-form">
      <div class="hcops-settings-grid">
@@ -588,6 +614,36 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span><span class="hcops-agent-status '+(ready?'is-online':'')+'">'+esc(state)+'</span><small class="hcops-agent-routing-reason">'+esc(a.routing_reason||'')+'</small></span></div><div class="hcops-agent-product-routing">'+productLine('HelpCenter',a,'hc')+productLine('HCK',a,'hck')+'</div><div class="hcops-meter"><span style="width:'+(a.utilisation==null?0:a.utilisation)+'%"></span></div><div class="hcops-agent-load"><span>Shared workload</span><strong>'+esc(load)+' / '+fmt(a.capacity)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+esc(trend)+'</strong><small>Resolved · 7d / prior 7d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div><div><strong>'+esc(heartbeat)+'</strong><small>Last heartbeat · 35s freshness window</small></div><div><strong>'+esc(available)+'</strong><small>Current availability session</small></div></div>'+capacityWarning+'<div class="hcops-agent-capacity-edit"><label for="hcops-cap-'+a.id+'">Shared limit</label><input id="hcops-cap-'+a.id+'" type="number" min="1" max="500" value="'+a.capacity+'" data-capacity-input="'+a.id+'"><button class="hcops-small-btn" type="button" data-capacity-save="'+a.id+'">Save</button><span class="hcops-assignment-state" data-capacity-status="'+a.id+'"></span></div></article>';
   }).join('');
  }
+ function renderDispatchDiagnostics(data){
+  var box=document.getElementById('hcops-dispatch-diagnostics');
+  if(!box)return;
+  if(!data||!Array.isArray(data.queues)){
+   box.innerHTML='<div class="hcops-empty">Dispatch diagnostics are unavailable.</div>';return;
+  }
+  var updated=document.getElementById('hcops-diagnostics-updated');
+  if(updated)updated.textContent='Snapshot '+esc(data.generated_at||'');
+  function queueCard(q){
+   var assess=q.assessment||{},head='<div class="hcops-dispatch-queue-head"><div><strong>'+esc(q.label||'Queue')+'</strong><small>'+esc(q.status==='clear'?'Queue clear':q.status==='waiting'?'Unassigned work waiting':statusLabel(q.status||'Unavailable'))+'</small></div></div>';
+   if(!q.table_available||q.status==='query_error'){
+    return '<section class="hcops-dispatch-queue">'+head+'<div class="hcops-dispatch-empty">'+esc(q.message||'Queue diagnostics could not be read.')+'</div></section>';
+   }
+   var counts='<div class="hcops-dispatch-queue-counts"><span>'+fmt(q.total)+' unassigned</span><span>Oldest wait '+duration(q.oldest_wait_seconds||0)+'</span><span>'+fmt(assess.eligible_agents)+' eligible</span><span>'+fmt(assess.ready_agents)+' ready</span></div>';
+   var blockers=(assess.blockers||[]).map(function(b){return '<span>'+fmt(b.count)+' '+esc(b.label)+'</span>'}).join('');
+   var assessment='<div class="hcops-dispatch-assessment"><strong>'+esc(assess.label||'Current readiness unavailable')+'</strong>'+esc(assess.reason||'No assessment was returned.')+(blockers?'<div class="hcops-dispatch-blockers">'+blockers+'</div>':'')+'</div>';
+   var tickets=(q.tickets||[]).map(function(t){
+    return '<div class="hcops-dispatch-ticket"><div class="hcops-dispatch-ticket-top"><a href="'+esc(t.url)+'" target="_blank" rel="noopener">'+esc(t.number)+'</a><span>Queue position '+fmt(t.position)+'</span></div><span class="hcops-dispatch-ticket-subject">'+esc(t.subject||'Support request')+'</span><div class="hcops-dispatch-ticket-meta"><span>'+esc(statusLabel(t.status))+'</span><span>·</span><span>Saved priority '+esc((t.priority||'normal').toUpperCase())+'</span><span>·</span><span>Waiting '+duration(t.wait_seconds||0)+'</span></div><small class="hcops-dispatch-ticket-reason">'+esc(assess.label||'Current readiness')+': '+esc(assess.reason||'No diagnostic detail available.')+'</small></div>';
+   }).join('');
+   var last='';
+   if(q.last_dispatch){
+    last='<div class="hcops-dispatch-last-run">Last recorded HelpCenter dispatch: '+esc(statusLabel(q.last_dispatch.status||'unknown'))+' · '+esc(q.last_dispatch.checked_at||'time unavailable')+' · '+fmt(q.last_dispatch.assigned_this_run)+' assigned in that run · '+fmt(q.last_dispatch.waiting_unassigned)+' still waiting then.</div>';
+   }else if(q.trace_note){
+    last='<div class="hcops-dispatch-last-run">'+esc(q.trace_note)+'</div>';
+   }
+   var empty=q.total===0?'<div class="hcops-dispatch-empty">There are no unassigned actionable records in this product queue.</div>':(tickets||'<div class="hcops-dispatch-empty">No queue records were returned in the sample.</div>');
+   return '<section class="hcops-dispatch-queue">'+head+'<div style="padding:0 12px 10px">'+counts+'</div>'+assessment+empty+'<div style="padding:0 12px 10px">'+last+'</div></section>';
+  }
+  box.innerHTML=data.queues.map(queueCard).join('');
+ }
  function renderWorkloadIntelligence(){
   var s=snapshot&&snapshot.summary?snapshot.summary:{},agents=snapshot&&snapshot.agents?snapshot.agents:[];
   var load=document.getElementById('hcops-intel-load'),util=document.getElementById('hcops-intel-utilisation');
@@ -638,7 +694,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   document.getElementById('hcops-last-updated').textContent='Updated '+ago(snapshot.generated_at);
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
-  renderWorkloadIntelligence();renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
+  renderWorkloadIntelligence();renderDispatchDiagnostics(snapshot.dispatch_diagnostics);renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
   if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy'),agingEnabled=document.getElementById('hcops-queue-aging-enabled'),agingInterval=document.getElementById('hcops-queue-aging-interval');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);if(routing){var strategy=snapshot.settings.routing_strategy||'lowest_count';routing.value=['capacity_balanced','capacity_performance'].indexOf(strategy)!==-1?strategy:'lowest_count';}if(agingEnabled)agingEnabled.checked=!!snapshot.settings.queue_aging_enabled;if(agingInterval)agingInterval.value=Number(snapshot.settings.queue_aging_interval_minutes||30);var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
  
  }

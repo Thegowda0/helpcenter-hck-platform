@@ -695,11 +695,249 @@ final class HC_Operations_Console {
             'hc_unassigned_actionable'=>$hu_actionable,'hc_oldest_wait_seconds'=>$hc_oldest_wait,
             'hck_unassigned_actionable'=>$tu,'hck_oldest_wait_seconds'=>$hck_oldest_wait);
     }
+    /**
+     * Evaluate current queue blockers without dispatching, acquiring assignment
+     * locks, updating ticket rows, or changing availability.
+     */
+    private static function queue_readiness_assessment($product, $agents, $auto_enabled) {
+        $prefix = $product === 'hck' ? 'hck' : 'hc';
+        $label = $product === 'hck' ? 'HCK' : 'HelpCenter';
+        $eligible_key = $prefix . '_eligible';
+        $ready_key = $prefix . '_can_receive';
+        $state_key = $prefix . '_routing_state';
+        $eligible = array_values(array_filter((array) $agents, function($agent) use ($eligible_key) {
+            return !empty($agent[$eligible_key]);
+        }));
+
+        if (!$auto_enabled) {
+            return array(
+                'code' => 'manual_assignment',
+                'label' => 'Automatic assignment is off',
+                'reason' => 'Automatic assignment is disabled for ' . $label . '. New actionable records stay in its manual queue.',
+                'eligible_agents' => count($eligible),
+                'ready_agents' => 0,
+                'blockers' => array(),
+            );
+        }
+        if (!$eligible) {
+            return array(
+                'code' => 'no_eligible_agents',
+                'label' => 'No eligible agents',
+                'reason' => 'No WordPress account currently matches the ' . $label . ' dispatcher eligibility rules.',
+                'eligible_agents' => 0,
+                'ready_agents' => 0,
+                'blockers' => array(),
+            );
+        }
+
+        $ready = array_values(array_filter($eligible, function($agent) use ($ready_key) {
+            return !empty($agent[$ready_key]);
+        }));
+        if ($ready) {
+            return array(
+                'code' => 'ready_candidates',
+                'label' => 'Eligible agent capacity is available',
+                'reason' => count($ready) . ' eligible agent(s) currently have spare shared capacity. A ticket still waiting may be between dispatcher passes, in a concurrent assignment race, or have encountered a conditional write failure. This read-only snapshot cannot prove which occurred.',
+                'eligible_agents' => count($eligible),
+                'ready_agents' => count($ready),
+                'blockers' => array(),
+            );
+        }
+
+        $definitions = array(
+            'forced_logout' => array('label' => 'Forced logout', 'reason' => 'Supervisor-forced logout requires the agent to sign in again.'),
+            'offline' => array('label' => 'Manually offline', 'reason' => 'The agent has set availability to Offline.'),
+            'heartbeat_stale' => array('label' => 'Stale heartbeat', 'reason' => 'The agent workspace has not refreshed presence inside the 35-second window.'),
+            'heartbeat_missing' => array('label' => 'Missing heartbeat', 'reason' => 'No agent-workspace heartbeat is recorded.'),
+            'cooldown' => array('label' => 'Cooldown', 'reason' => 'The agent is still inside the shared post-conversation cooldown.'),
+            'at_capacity' => array('label' => 'At capacity', 'reason' => 'The agent has no free shared active-work slots.'),
+            'workload_unavailable' => array('label' => 'Workload unverified', 'reason' => 'The cross-product workload could not be verified, so assignment is held safely.'),
+            'no_enabled_queue' => array('label' => 'No enabled queue', 'reason' => 'No enabled assignment queue can accept this agent.'),
+        );
+        $counts = array();
+        foreach ($eligible as $agent) {
+            $state = sanitize_key((string) ($agent[$state_key] ?? 'unknown'));
+            if (!isset($definitions[$state])) $state = 'offline';
+            $counts[$state] = (int) ($counts[$state] ?? 0) + 1;
+        }
+        $blockers = array();
+        foreach ($definitions as $state => $definition) {
+            if (empty($counts[$state])) continue;
+            $blockers[] = array(
+                'code' => $state,
+                'label' => $definition['label'],
+                'count' => (int) $counts[$state],
+                'reason' => $definition['reason'],
+            );
+        }
+        $summary = array_map(function($blocker) {
+            return $blocker['count'] . ' ' . $blocker['label'];
+        }, $blockers);
+        return array(
+            'code' => 'no_ready_agents',
+            'label' => 'No eligible agent can receive work',
+            'reason' => $summary
+                ? implode(' · ', $summary) . '.'
+                : 'Eligible agents exist, but none currently passes the queue readiness checks.',
+            'eligible_agents' => count($eligible),
+            'ready_agents' => 0,
+            'blockers' => $blockers,
+        );
+    }
+
+    /**
+     * Read-only queue diagnostics. Queue selection order is copied from the
+     * corresponding dispatcher, but this method never calls either dispatcher.
+     */
+    private static function dispatch_diagnostics($agents, $auto_settings) {
+        global $wpdb;
+        $now = current_time('mysql');
+        $sample_limit = 12;
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        $aging_interval = function_exists('hck_get_support_queue_aging_interval_minutes')
+            ? hck_get_support_queue_aging_interval_minutes()
+            : 0;
+
+        $build_queue = function($product) use ($wpdb, $now, $sample_limit, $agents, $auto_settings, $aging_interval, $hc_table, $hck_table) {
+            $is_hck = $product === 'hck';
+            $label = $is_hck ? 'HCK' : 'HelpCenter';
+            $table = $is_hck ? $hck_table : $hc_table;
+            $queue = array(
+                'product' => $product,
+                'label' => $label,
+                'table_available' => self::table_exists($table),
+                'total' => 0,
+                'oldest_wait_seconds' => 0,
+                'sample_limit' => $sample_limit,
+                'sampled_count' => 0,
+                'assessment' => self::queue_readiness_assessment($product, $agents, !empty($auto_settings[$product === 'hck' ? 'hck' : 'helpcenter'])),
+                'tickets' => array(),
+                'last_dispatch' => null,
+                'trace_note' => $is_hck ? 'HCK does not currently persist a per-run dispatch trace; this panel reports current queue and agent state only.' : '',
+            );
+            if (!$queue['table_available']) {
+                $queue['status'] = 'table_unavailable';
+                $queue['message'] = 'The ' . $label . ' queue table is not available.';
+                return $queue;
+            }
+
+            if ($is_hck) {
+                $where = "(agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
+                          AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress')";
+                $aggregate = $wpdb->get_row($wpdb->prepare(
+                    "SELECT COUNT(*) AS queue_total,
+                            COALESCE(GREATEST(0,TIMESTAMPDIFF(SECOND,MIN(created_at),%s)),0) AS oldest_wait_seconds
+                     FROM {$table} WHERE {$where}",
+                    $now
+                ), ARRAY_A);
+                if (!is_array($aggregate)) {
+                    $queue['status'] = 'query_error';
+                    $queue['message'] = 'HCK queue state could not be read. Check the WordPress database error log.';
+                    return $queue;
+                }
+                $queue['total'] = max(0, (int) $aggregate['queue_total']);
+                $queue['oldest_wait_seconds'] = max(0, (int) $aggregate['oldest_wait_seconds']);
+                $priority_order = function_exists('hck_get_support_queue_priority_order_sql')
+                    ? hck_get_support_queue_priority_order_sql('created_at')
+                    : "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC, created_at ASC";
+                $query = "SELECT id,ticket_number,subject,priority,status,created_at,
+                                 GREATEST(0,TIMESTAMPDIFF(SECOND,created_at,%s)) AS wait_seconds
+                          FROM {$table} WHERE {$where}
+                          ORDER BY {$priority_order},id ASC LIMIT {$sample_limit}";
+                $args = $aging_interval > 0 ? array($now, $now) : array($now);
+                $rows = $wpdb->get_results($wpdb->prepare($query, $args), ARRAY_A);
+            } else {
+                $where = "assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')";
+                $aggregate = $wpdb->get_row($wpdb->prepare(
+                    "SELECT COUNT(*) AS queue_total,
+                            COALESCE(GREATEST(0,TIMESTAMPDIFF(SECOND,MIN(COALESCE(queue_started_at,created_at)),%s)),0) AS oldest_wait_seconds
+                     FROM {$table} WHERE {$where}",
+                    $now
+                ), ARRAY_A);
+                if (!is_array($aggregate)) {
+                    $queue['status'] = 'query_error';
+                    $queue['message'] = 'HelpCenter queue state could not be read. Check the WordPress database error log.';
+                    return $queue;
+                }
+                $queue['total'] = max(0, (int) $aggregate['queue_total']);
+                $queue['oldest_wait_seconds'] = max(0, (int) $aggregate['oldest_wait_seconds']);
+                $queue_clock = $aging_interval > 0 ? 'COALESCE(queue_started_at,created_at)' : 'created_at';
+                $priority_order = function_exists('hck_get_support_queue_priority_order_sql')
+                    ? hck_get_support_queue_priority_order_sql($queue_clock)
+                    : "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC, {$queue_clock} ASC";
+                $query = "SELECT id,ai_title,issue,priority,status,created_at,queue_started_at,
+                                 GREATEST(0,TIMESTAMPDIFF(SECOND,COALESCE(queue_started_at,created_at),%s)) AS wait_seconds
+                          FROM {$table} WHERE {$where}
+                          ORDER BY {$priority_order},id ASC LIMIT {$sample_limit}";
+                $args = $aging_interval > 0 ? array($now, $now) : array($now);
+                $rows = $wpdb->get_results($wpdb->prepare($query, $args), ARRAY_A);
+            }
+
+            if (!is_array($rows)) {
+                $queue['status'] = 'query_error';
+                $queue['message'] = $label . ' queue ticket sample could not be read. Check the WordPress database error log.';
+                return $queue;
+            }
+            $queue['status'] = $queue['total'] > 0 ? 'waiting' : 'clear';
+            $queue['sampled_count'] = count($rows);
+            foreach ($rows as $index => $row) {
+                $id = absint($row['id'] ?? 0);
+                if (!$id) continue;
+                if ($is_hck) {
+                    $number = (string) ($row['ticket_number'] ?? '');
+                    if ($number === '') $number = 'HCK-' . $id;
+                    $subject = (string) ($row['subject'] ?? '');
+                    $url = home_url('/ticket/admin/view/' . $id . '/');
+                } else {
+                    $number = 'HC-' . $id;
+                    $subject = (string) ($row['ai_title'] ?? '');
+                    if ($subject === '') $subject = wp_trim_words((string) ($row['issue'] ?? ''), 12, '…');
+                    $url = home_url('/support-agent/?tab=assigned&ticket=' . $id);
+                }
+                $queue['tickets'][] = array(
+                    'id' => $id,
+                    'number' => $number,
+                    'subject' => $subject !== '' ? $subject : 'Support request',
+                    'status' => sanitize_key((string) ($row['status'] ?? '')),
+                    'priority' => sanitize_key((string) ($row['priority'] ?? 'normal')),
+                    'position' => $index + 1,
+                    'wait_seconds' => max(0, (int) ($row['wait_seconds'] ?? 0)),
+                    'url' => $url,
+                );
+            }
+
+            if (!$is_hck) {
+                $last = get_option('hc_ai_support_last_dispatch', array());
+                if (is_array($last) && !empty($last['checked_at'])) {
+                    $queue['last_dispatch'] = array(
+                        'checked_at' => sanitize_text_field((string) $last['checked_at']),
+                        'status' => sanitize_key((string) ($last['status'] ?? 'unknown')),
+                        'waiting_unassigned' => max(0, (int) ($last['waiting_unassigned'] ?? 0)),
+                        'assigned_this_run' => max(0, (int) ($last['assigned_this_run'] ?? 0)),
+                    );
+                }
+            }
+            return $queue;
+        };
+
+        return array(
+            'generated_at' => $now,
+            'read_only' => true,
+            'queues' => array(
+                $build_queue('helpcenter'),
+                $build_queue('hck'),
+            ),
+        );
+    }
+
     public static function snapshot_ajax() {
         self::guard(); $days=absint($_POST['range']??30); if(!in_array($days,array(7,30,90),true))$days=30;
         $auto_settings=self::auto_assignment_settings();
         $agents=self::agents($auto_settings); $tickets=self::tickets($days); $chatbot_sessions=self::chatbot_sessions(); $sla_breaches=self::sla_breaches();
+        $dispatch_diagnostics=self::dispatch_diagnostics($agents,$auto_settings);
         wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions),$auto_settings),'agents'=>$agents,'tickets'=>$tickets,
+            'dispatch_diagnostics'=>$dispatch_diagnostics,
             'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
             'settings'=>array(
                 // Keep the prior response field for integrations; expose the normalized selector separately.
