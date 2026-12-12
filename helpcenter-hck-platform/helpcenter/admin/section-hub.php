@@ -16,16 +16,6 @@ $hubs = array(
   array('title'=>'SEO Audit','desc'=>'Review search visibility, metadata and technical SEO checks.','icon'=>'fa-chart-line','meta'=>'DISCOVERABILITY','url'=>$u('seo-audit/'),'links'=>array(array('label'=>'Open SEO audit','url'=>$u('seo-audit/')))),
   array('title'=>'Performance & Security','desc'=>'Review performance and security checks for the Help Center.','icon'=>'fa-shield-halved','meta'=>'SITE HEALTH','url'=>$u('performance-audit/'),'links'=>array(array('label'=>'Open site health','url'=>$u('performance-audit/')))),
  ),'actions'=>array(array('label'=>'Open search insights','url'=>$u('search-log/')))),
- 'support-operations'=>array('title'=>'Support Operations','eyebrow'=>'CUSTOMER EXPERIENCE','description'=>'Operate the live HelpCenter support inbox and configure the rules that govern agent access, assignment, notifications and attachments.','cards'=>array(
-  array('title'=>'Live Support Inbox','desc'=>'Work active conversations, review visitor context, claim requests and continue customer conversations.','icon'=>'fa-headset','meta'=>'LIVE OPERATIONS','url'=>$u('human-support/#support-inbox'),'links'=>array(array('label'=>'Open live inbox','url'=>$u('human-support/#support-inbox')))),
-  array('title'=>'Support Configuration','desc'=>'Configure agent eligibility and capacity, assignment strategy, waiting behaviour, notifications and attachment limits.','icon'=>'fa-sliders','meta'=>'OPERATIONS SETTINGS','url'=>$u('human-support/#support-settings'),'links'=>array(array('label'=>'Configure support','url'=>$u('human-support/#support-settings')))),
- ),'actions'=>array(array('label'=>'Open live inbox','url'=>$u('human-support/#support-inbox')),array('label'=>'Support settings','url'=>$u('human-support/#support-settings')))),
- 'agents-team'=>array('title'=>'Agents & Team','eyebrow'=>'PEOPLE AND ACCESS','description'=>'Manage the HelpCenter agent lifecycle, team directory, restricted portal, private attachment retention and agent email communications. HCK ticket permissions and workflows remain separate.','cards'=>array(
-  array('title'=>'Create Agent Accounts','desc'=>'Provision restricted HelpCenter agent accounts and share the separate Agent Desk sign-in.','icon'=>'fa-user-plus','meta'=>'ONBOARDING','url'=>$u('agents/#hc-agent-create'),'links'=>array(array('label'=>'Create an agent','url'=>$u('agents/#hc-agent-create')))),
-  array('title'=>'Agent Directory','desc'=>'Search team members, review availability and active workload, update capacity and manage account access.','icon'=>'fa-users','meta'=>'TEAM CONTROL','url'=>$u('agents/#hc-agent-directory'),'links'=>array(array('label'=>'Open directory','url'=>$u('agents/#hc-agent-directory')))),
-  array('title'=>'Private File Retention','desc'=>'Review protected attachment storage, retention periods and scheduled or manual cleanup.','icon'=>'fa-shield-halved','meta'=>'STORAGE GOVERNANCE','url'=>$u('agents/#hc-agent-storage'),'links'=>array(array('label'=>'Manage retention','url'=>$u('agents/#hc-agent-storage')))),
-  array('title'=>'Agent Email Templates','desc'=>'Edit and preview agent welcome and password-reset emails with supported placeholders.','icon'=>'fa-envelope','meta'=>'COMMUNICATION','url'=>$u('agents/#hc-agent-templates'),'links'=>array(array('label'=>'Edit templates','url'=>$u('agents/#hc-agent-templates')))),
- ),'actions'=>array(array('label'=>'Create agent','url'=>$u('agents/#hc-agent-create')),array('label'=>'Open directory','url'=>$u('agents/#hc-agent-directory')))),
  'settings'=>array('title'=>'Settings','eyebrow'=>'CONFIGURATION','description'=>'Choose a focused configuration area. Each configuration area opens its own focused page and saves independently.','cards'=>array(
   array('title'=>'General & Homepage','desc'=>'Site identity, hero search text, homepage limits and content display counts.','icon'=>'fa-house','meta'=>'SITE CONFIGURATION','url'=>$u('settings/general/'),'links'=>array(array('label'=>'Open general settings','url'=>$u('settings/general/')))),
   array('title'=>'Appearance','desc'=>'Manage the Help Center colour palette and visual theme.','icon'=>'fa-palette','meta'=>'BRANDING','url'=>$u('settings/appearance/'),'links'=>array(array('label'=>'Configure appearance','url'=>$u('settings/appearance/')))),
@@ -39,10 +29,6 @@ $hubs = array(
 );
 if (!isset($hubs[$hub])) { echo '<div class="hc-saas-empty">Workspace not found. <a href="'.esc_url($base).'">Return to dashboard</a>.</div>'; return; }
 $data=$hubs[$hub];
-if ($hub === 'support-operations' && !current_user_can('manage_options')) {
- $data['cards'] = array_values(array_filter($data['cards'], function($card) { return strpos($card['url'], '/human-support/#support-settings') === false; }));
- $data['actions'] = array_values(array_filter($data['actions'], function($action) { return strpos($action['url'], '/human-support/#support-settings') === false; }));
-}
 ?>
 <div class="hc-saas-hub">
  <div class="hc-saas-breadcrumb"><a href="<?php echo esc_url($base); ?>">Dashboard</a><span>/</span><span><?php echo esc_html($data['title']); ?></span></div>
