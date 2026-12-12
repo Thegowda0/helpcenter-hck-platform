@@ -119,6 +119,11 @@ check_result(hck_get_agent_shared_capacity(45) === 1, 'unconfigured HelpCenter a
 HC_Core::$settings['hc_ai_support_agent_ids'] = '46';
 check_result(hck_get_agent_shared_capacity(46) === 1, 'explicitly enabled HelpCenter agents retain their one-slot default');
 check_result(hck_get_agent_shared_capacity(47) === 1, 'capability-only HelpCenter agents retain their one-slot default');
+HC_Core::$settings['hc_ai_support_default_workload_capacity'] = '4';
+check_result(hck_get_agent_shared_capacity(44) === 4, 'configured platform default applies to unconfigured HCK-only agents');
+check_result(hck_get_agent_shared_capacity(45) === 4, 'configured platform default applies to unconfigured HelpCenter agents');
+check_result(hck_get_agent_shared_capacity(43) === 7, 'configured platform default never overrides a saved HCK capacity');
+check_result(hck_get_agent_shared_capacity(42) === 5, 'configured platform default never overrides a saved HelpCenter capacity');
 
 check_result(hck_sync_agent_workload_capacity(42, 8) === true, 'shared workload capacity can be saved through the canonical helper');
 check_result(hck_get_agent_workload_capacity(42) === 8, 'shared capacity returns the newly saved value');
@@ -155,9 +160,17 @@ check_result(
 check_result(
     strpos($hc_agents_admin_source, 'Shared active-work capacity') !== false
     && strpos($hc_agents_admin_source, 'name="live_capacity"') !== false
+    && strpos($hc_agents_admin_source, 'hc_ai_support_default_workload_capacity') !== false
+    && strpos($hc_agents_admin_source, 'value="<?php echo esc_attr($default_live_capacity); ?>"') !== false
     && strpos($hc_agents_admin_source, 'hc-agent-storage') === false
     && strpos($hc_agents_admin_source, '<details class="hc-agents-disclosure"') !== false,
-    'agent console shows one capacity number and removes the unrelated storage card'
+    'agent console seeds new accounts from the configurable shared capacity default'
+);
+
+check_result(
+    strpos($hc_portal_source, "HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')") !== false
+    && strpos($hck_integration_source, 'hc_ai_support_default_workload_capacity') !== false,
+    'agent creation and workload admission use the same shared default-capacity setting'
 );
 
 $dispatcher_start = strpos($hck_integration_source, 'function hck_dispatch_unassigned_tickets(');
