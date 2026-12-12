@@ -1,4 +1,4 @@
-name: Build and publish WordPress plugin release # Historical version snapshots use their own source branch
+name: Build and publish WordPress plugin release # Rerun release validation after historical assertion fixes
 
 on:
   workflow_dispatch:
