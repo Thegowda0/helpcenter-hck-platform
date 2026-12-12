@@ -327,9 +327,10 @@ hc_ops_check(
 );
 hc_ops_check(
     strpos($ops, "get_option('hc_ai_support_last_dispatch'") !== false
-    && strpos($ops, 'HCK does not currently persist a per-run dispatch trace') !== false
+    && strpos($ops, 'hck_get_dispatch_history(8)') !== false
+    && strpos($ops, "'dispatch_history' => array()") !== false
     && strpos($ops, "'trace_note' =>") !== false,
-    'diagnostics distinguish HelpCenter last-run telemetry from HCK current-state-only telemetry'
+    'diagnostics distinguish HelpCenter last-run telemetry from durable HCK dispatch history'
 );
 hc_ops_check(
     strpos($ui, 'id="hcops-dispatch-diagnostics"') !== false
