@@ -118,7 +118,7 @@ $hc_agent_email_templates = array(
   payload.set('nonce',<?php echo wp_json_encode(wp_create_nonce('hc_ops_console')); ?>);
   var formData=new FormData(form);
   payload.set('form_nonce',String(formData.get('_wpnonce')||''));
-  ['welcome_subject','welcome_body','reset_subject','reset_body'].forEach(function(key){payload.set(key,String(formData.get(key)||''));});
+  ['welcome_subject','welcome_body','reset_subject','reset_body','live_reply_subject','live_reply_body','live_attachment_subject','live_attachment_body'].forEach(function(key){payload.set(key,String(formData.get(key)||''));});
   button.disabled=true;notice.hidden=false;notice.textContent='Saving email templates…';
   fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:payload.toString()})
    .then(function(response){return response.json();})
