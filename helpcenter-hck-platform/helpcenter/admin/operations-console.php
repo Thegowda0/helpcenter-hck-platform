@@ -257,6 +257,15 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-dispatch-last-run{margin-top:7px;color:#8490a2;font-size:8px}
 .hcops-dispatch-empty{padding:14px 12px;color:#8490a2;font-size:9px}
 @media(max-width:780px){.hcops-dispatch-diagnostics{grid-template-columns:1fr;padding:0 11px 11px}}
+.hcops-dispatch-history{margin-top:9px;border-top:1px solid #edf0f5;padding-top:8px}
+.hcops-dispatch-history>strong{display:block;margin-bottom:6px;color:#5a687d;font-size:9px}
+.hcops-dispatch-history-row{padding:7px 0;border-bottom:1px solid #f0f2f6}
+.hcops-dispatch-history-row:last-child{border-bottom:0}
+.hcops-dispatch-history-row>div{display:flex;justify-content:space-between;gap:8px}
+.hcops-dispatch-history-row strong{color:#435168;font-size:9px}
+.hcops-dispatch-history-row b{color:#16835b;font-size:9px}
+.hcops-dispatch-history-row small{display:block;margin-top:3px;color:#8793a5;font-size:8px;line-height:1.4}
+.hcops-dispatch-history-row .hcops-dispatch-history-signals{color:#93661f}
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
@@ -635,12 +644,30 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    }).join('');
    var last='';
    if(q.last_dispatch){
-    last='<div class="hcops-dispatch-last-run">Last recorded HelpCenter dispatch: '+esc(statusLabel(q.last_dispatch.status||'unknown'))+' · '+esc(q.last_dispatch.checked_at||'time unavailable')+' · '+fmt(q.last_dispatch.assigned_this_run)+' assigned in that run · '+fmt(q.last_dispatch.waiting_unassigned)+' still waiting then.</div>';
+    var lastLabel=q.product==='hck'?'Last recorded HCK dispatch':'Last recorded HelpCenter dispatch';
+    last='<div class="hcops-dispatch-last-run">'+esc(lastLabel)+': '+esc(statusLabel(q.last_dispatch.status||'unknown'))+' · '+esc(q.last_dispatch.checked_at||'time unavailable')+' · '+fmt(q.last_dispatch.assigned_this_run)+' assigned · '+fmt(q.last_dispatch.waiting_unassigned)+' still waiting'+(q.last_dispatch.trigger_name?' · trigger '+esc(q.last_dispatch.trigger_name):'')+'.</div>';
    }else if(q.trace_note){
     last='<div class="hcops-dispatch-last-run">'+esc(q.trace_note)+'</div>';
    }
+   var history='';
+   if(q.product==='hck'){
+    var runs=Array.isArray(q.dispatch_history)?q.dispatch_history:[];
+    var runRows=runs.map(function(r){
+     var signals=[];
+     if(Number(r.capacity_blocked))signals.push(fmt(r.capacity_blocked)+' capacity blocks');
+     if(Number(r.workload_unavailable))signals.push(fmt(r.workload_unavailable)+' workload unavailable');
+     if(Number(r.lock_conflicts))signals.push(fmt(r.lock_conflicts)+' lock conflicts');
+     if(Number(r.presence_rechecks_failed))signals.push(fmt(r.presence_rechecks_failed)+' presence changes');
+     if(Number(r.capacity_rechecks_failed))signals.push(fmt(r.capacity_rechecks_failed)+' capacity changes');
+     if(Number(r.conditional_write_conflicts))signals.push(fmt(r.conditional_write_conflicts)+' conditional write conflicts');
+     if(Number(r.database_write_errors))signals.push(fmt(r.database_write_errors)+' database write errors');
+     var detail=signals.length?signals.join(' · '):'No assignment blockers recorded in this run.';
+     return '<div class="hcops-dispatch-history-row"><div><strong>'+esc(statusLabel(r.outcome||'unknown'))+'</strong><b>'+fmt(r.assigned_count)+' assigned</b></div><small>'+esc(r.finished_at||r.started_at||'Time unavailable')+' · '+esc(r.trigger_name||'event')+' · '+fmt(r.duration_ms)+' ms</small><small>'+fmt(r.tickets_examined)+' examined · '+fmt(r.online_agents)+' online · '+fmt(r.queue_after)+' left</small><small class="hcops-dispatch-history-signals">'+esc(detail)+'</small></div>';
+    }).join('');
+    history='<div class="hcops-dispatch-history"><strong>Recent HCK dispatch runs</strong>'+(runRows||'<div class="hcops-dispatch-empty">No automatic HCK dispatch runs have been recorded yet.</div>')+'</div>';
+   }
    var empty=q.total===0?'<div class="hcops-dispatch-empty">There are no unassigned actionable records in this product queue.</div>':(tickets||'<div class="hcops-dispatch-empty">No queue records were returned in the sample.</div>');
-   return '<section class="hcops-dispatch-queue">'+head+'<div style="padding:0 12px 10px">'+counts+'</div>'+assessment+empty+'<div style="padding:0 12px 10px">'+last+'</div></section>';
+   return '<section class="hcops-dispatch-queue">'+head+'<div style="padding:0 12px 10px">'+counts+'</div>'+assessment+empty+'<div style="padding:0 12px 10px">'+last+history+'</div></section>';
   }
   box.innerHTML=data.queues.map(queueCard).join('');
  }
