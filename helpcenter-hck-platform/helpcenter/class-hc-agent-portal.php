@@ -3434,7 +3434,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $requires_capacity=in_array((string)$ticket->status,array('open','in_progress'),true);
         $has_capacity_lock=$requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
-        if($requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
+        if($requires_capacity && function_exists('hck_get_agent_workload_count')) {
             $load=hck_get_agent_workload_count($uid,0,$hck_id);
             $capacity=hck_get_agent_workload_capacity($uid);
             if($load >= $capacity) {
