@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.20
+ * Version: 0.1.21
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -32,12 +32,12 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.20');
+    define('HC_PLATFORM_VERSION', '0.1.21');
 
-// v0.1.20: expand Support Operations with live queue, availability, chatbot activity and SLA monitoring.
-// Preserve all original HelpCenter/HCK routes and keep each product's ticket tables, transcripts and settings independent.
-// Existing assignment policies remain unchanged; this release adds observability and a cooldown editor only.
-// WordPress/MySQL remains the live write store, Ably realtime and Cloudflare the mirror/limited-read pilot.
+// v0.1.21: add separate automatic-assignment controls for HelpCenter escalations and HCK tickets.
+// New installations default to manual assignment; existing installations retain their prior routing until changed.
+// Explicit agent claims, supervisor assignments and creator-owned HelpCenter follow-up tickets remain intact.
+// HelpCenter/HCK ticket tables and settings remain separate; MySQL remains the live write store.
 }
 
 /*
