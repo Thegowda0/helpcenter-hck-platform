@@ -552,7 +552,10 @@ final class HC_Operations_Console {
                 'visitor' => $user ? (string) ($user->display_name ?: $user->user_login) : 'Guest visitor',
                 'created_at' => (string) $row['created_at'],
                 'updated_at' => (string) $row['updated_at'],
-                'url' => home_url('/helpcenter/admin/ai-platform/#hc-ai-tab-conversations'),
+                'current_page_path' => (string) ($row['current_page_path'] ?? ''),
+                'current_page_title' => (string) ($row['current_page_title'] ?? ''),
+                'last_seen_at' => (string) ($row['last_seen_at'] ?? ''),
+                'url' => add_query_arg('hc_ai_conversation', (int)$row['id'], home_url('/support-operations/')) . '#ai-history',
             );
         }
         return $out;
