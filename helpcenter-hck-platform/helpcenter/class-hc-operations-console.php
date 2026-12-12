@@ -136,7 +136,7 @@ final class HC_Operations_Console {
                 $message_fields = ",
                     (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS last_sender_type,
                     (SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS last_message_at,
-                    CASE WHEN (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) IN ('visitor','customer')
+                    CASE WHEN (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) IN ('visitor','customer','agent')
                          THEN GREATEST(0,TIMESTAMPDIFF(SECOND,(SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1),%s))
                          ELSE 0 END AS reply_wait_seconds";
             }
@@ -232,6 +232,54 @@ final class HC_Operations_Console {
         return $out;
     }
 
+    /**
+     * Return a dedicated oldest-first HCK SLA breach list. The queue snapshot is
+     * intentionally capped for responsiveness, so it must not determine which
+     * overdue tickets supervisors are shown.
+     */
+    private static function sla_breaches() {
+        global $wpdb;
+        $table = $wpdb->prefix . 'hck_tickets';
+        if (!self::table_exists($table)) return array();
+        $now = current_time('mysql');
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,ticket_number,subject,customer_name,priority,status,agent_id,assigned_to,created_at,updated_at,
+                    sla_first_response_due_at,sla_first_responded_at,sla_resolution_due_at
+             FROM {$table}
+             WHERE (merged_into IS NULL OR merged_into=0)
+               AND status IN ('open','in_progress','awaiting_reply')
+               AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at<%s)
+                    OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at<%s))
+             ORDER BY COALESCE(sla_first_response_due_at,sla_resolution_due_at) ASC,id ASC
+             LIMIT 100",
+            $now, $now
+        ), ARRAY_A);
+        $names = array();
+        foreach (self::staff_ids() as $user_id) {
+            $user = get_userdata($user_id);
+            if ($user) $names[$user_id] = $user->display_name ?: $user->user_login;
+        }
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $id = (int) $row['id'];
+            $agent = (int) ($row['agent_id'] ?: $row['assigned_to']);
+            $first_breached = empty($row['sla_first_responded_at']) && !empty($row['sla_first_response_due_at']) && strcmp((string)$row['sla_first_response_due_at'],$now)<0;
+            $resolution_breached = !empty($row['sla_resolution_due_at']) && strcmp((string)$row['sla_resolution_due_at'],$now)<0;
+            $out[] = array(
+                'id' => $id, 'source' => 'hck', 'number' => (string)$row['ticket_number'],
+                'subject' => (string)$row['subject'], 'customer' => (string)($row['customer_name'] ?: 'Customer'),
+                'status' => (string)$row['status'], 'priority' => (string)($row['priority'] ?: 'normal'),
+                'agent_id' => $agent, 'agent_name' => $agent ? ($names[$agent] ?? 'Agent #'.$agent) : 'Unassigned',
+                'sla_breach_type' => $first_breached && $resolution_breached ? 'First response + resolution' : ($first_breached ? 'First response' : 'Resolution'),
+                'sla_first_response_due_at' => (string)$row['sla_first_response_due_at'],
+                'sla_resolution_due_at' => (string)$row['sla_resolution_due_at'],
+                'sla_due' => $first_breached ? (string)$row['sla_first_response_due_at'] : (string)$row['sla_resolution_due_at'],
+                'url' => home_url('/ticket/admin/view/'.$id.'/'),
+            );
+        }
+        return $out;
+    }
+
     private static function summary($tickets,$agents,$active_ai_chats=0) {
         global $wpdb; $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
         $hu=$ha=$hw=$tu=$ta=$tw=$overdue=0;
@@ -268,9 +316,9 @@ final class HC_Operations_Console {
     }
     public static function snapshot_ajax() {
         self::guard(); $days=absint($_POST['range']??30); if(!in_array($days,array(7,30,90),true))$days=30;
-        $agents=self::agents(); $tickets=self::tickets($days); $chatbot_sessions=self::chatbot_sessions();
+        $agents=self::agents(); $tickets=self::tickets($days); $chatbot_sessions=self::chatbot_sessions(); $sla_breaches=self::sla_breaches();
         wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions)),'agents'=>$agents,'tickets'=>$tickets,
-            'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$tickets['sla_breaches'],
+            'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
             'settings'=>array('assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
                 'cooldown_minutes'=>class_exists('HC_Core')?absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7')):7,
                 'agent_ids'=>class_exists('HC_Core')?(string)HC_Core::get_setting('hc_ai_support_agent_ids',''):''),
