@@ -1,3 +1,12 @@
+## 0.1.27 — Agent workload intelligence
+
+- Added live combined-capacity visibility: active workload, total shared capacity, free slots from online eligible agents outside cooldown, utilisation, near-capacity agents and at-capacity agents.
+- Added queue-age intelligence for HelpCenter and HCK using each product's own actionable-unassigned statuses and recorded queue timestamps. The dashboard reports actual oldest wait age, not a speculative future ETA.
+- Added per-agent routing readiness explanations for offline, cooldown, at-capacity, near-capacity, unavailable workload counts and agents ready to receive new work.
+- Added cross-product resolution trend comparisons for the last seven days versus the preceding seven days, aggregated once per product and agent without merging ticket stores.
+- Kept telemetry read-only; assignment order, capacity enforcement, availability, cooldown, locks, statuses, ownership and transcripts are unchanged.
+- Added regression coverage for queue-age metrics, spare-capacity counts, agent routing explanations and seven-day trend data.
+
 ## 0.1.26 — Sample-qualified response-aware routing
 
 - Added an opt-in shared distribution strategy that uses capacity utilization and active workload first, then compares recent first-response speed only when otherwise-tied agents each have at least five first-response samples in the last 30 days.
