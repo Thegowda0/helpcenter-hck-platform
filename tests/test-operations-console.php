@@ -1,6 +1,6 @@
 <?php
 /**
- * Regression checks for the additive Support Operations workspace.
+ * Regression checks for the unified Support Operations workspace.
  * Run from the repository root with: php tests/test-operations-console.php
  */
 
@@ -157,12 +157,14 @@ hc_ops_check(
     'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'
 );
 hc_ops_check(
-    strpos($ui, '/helpcenter/admin/human-support/#support-inbox') !== false
-    && strpos($ui, '/helpcenter/admin/agents/') !== false
-    && strpos($ui, '/ticket/admin/section/tickets/') !== false
-    && strpos($ui, '/ticket/admin/section/agents-team/') !== false
-    && strpos($ui, '/ticket/admin/section/sla/') !== false,
-    'original HelpCenter and HCK workspaces remain linked and accessible'
+    strpos($ui, '/helpcenter/admin/human-support/#support-inbox') === false
+    && strpos($ui, '/helpcenter/admin/agents/') === false
+    && strpos($ui, '/ticket/admin/section/agents-team/') === false
+    && strpos($ui, '/ticket/admin/section/sla/') === false
+    && strpos($ui, "include HC_ADMIN_PATH.'agents.php'") !== false
+    && strpos($ui, "include HC_ADMIN_PATH.'human-support.php'") !== false
+    && strpos($ui, "include HCK_ADMIN.'sla.php'") !== false,
+    'agent, Human Support settings and HCK SLA editors render inside Operations without old-page links'
 );
 hc_ops_check(
     strpos($ui, "include HC_ADMIN_PATH.'human-support.php'") !== false
