@@ -1449,7 +1449,13 @@ class HC_Live_Support {
             }
             $agent_id = (int)($existing->assigned_agent_id ?? 0);
             $agent_user = $agent_id ? get_userdata($agent_id) : false;
-            wp_send_json_success(array('ticket_id' => (int) $existing->id, 'existing_ticket' => true, 'status' => $existing->status, 'agent_id'=>$agent_id, 'agent_name'=>$agent_user ? ($agent_user->display_name ?: $agent_user->user_login) : (string)$existing->assigned_agent_name, 'agent_connected'=>!empty($existing->agent_connected_at), 'queued_extra_messages'=>(int)$existing->queued_extra_messages, 'max_wait_messages'=>3, 'wait_minutes'=>self::handoff_timeout_minutes(), 'no_agents_online'=>!self::online_agent_ids(), 'message' => 'Your existing human-support request is still active. We have restored the same support conversation.'));
+            $wait_minutes = self::handoff_timeout_minutes();
+            $queue_start = $existing->queue_started_at ?: $existing->created_at;
+            $queue_epoch = self::mysql_timestamp($queue_start);
+            $wait_remaining = ($agent_id || !empty($existing->accepted_at) || !empty($existing->agent_connected_at))
+                ? 0
+                : ($queue_epoch ? max(0, ($queue_epoch + $wait_minutes * MINUTE_IN_SECONDS) - time()) : ($wait_minutes * MINUTE_IN_SECONDS));
+            wp_send_json_success(array('ticket_id' => (int) $existing->id, 'existing_ticket' => true, 'status' => $existing->status, 'agent_id'=>$agent_id, 'agent_name'=>$agent_user ? ($agent_user->display_name ?: $agent_user->user_login) : (string)$existing->assigned_agent_name, 'agent_connected'=>!empty($existing->agent_connected_at), 'agent_assigned'=>(bool)($agent_id || !empty($existing->accepted_at)), 'queue_started_at'=>$queue_start, 'wait_seconds_remaining'=>$wait_remaining, 'queued_extra_messages'=>(int)$existing->queued_extra_messages, 'max_wait_messages'=>3, 'wait_minutes'=>$wait_minutes, 'no_agents_online'=>!self::online_agent_ids(), 'message' => 'Your existing human-support request is still active. We have restored the same support conversation.'));
         }
         $name = sanitize_text_field(wp_unslash($_POST['name'] ?? ''));
         $email = sanitize_email(wp_unslash($_POST['email'] ?? ''));
