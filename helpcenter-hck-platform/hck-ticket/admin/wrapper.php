@@ -24,6 +24,10 @@ if ($hck_page === 'admin-settings') {
     wp_safe_redirect(home_url('/support-operations/#' . $target));
     exit;
 }
+if ($hck_page === 'admin-csat') {
+    wp_safe_redirect(home_url('/support-operations/#performance'));
+    exit;
+}
 if ($hck_page === 'admin-team' || ($hck_page === 'admin-hub' && $legacy_hck_hub === 'agents-team')) {
     wp_safe_redirect(home_url('/support-operations/#agents'));
     exit;
@@ -61,7 +65,6 @@ $menu = array(
     'admin-view'      => $is_agent_workspace ? 'agent-dashboard' : 'tickets',
     'admin-customer'  => 'customers',
     'admin-customers' => 'customers',
-    'admin-csat'      => 'csat',
 );
 $active = isset($menu[$hck_page]) ? $menu[$hck_page] : 'dashboard';
 if ($hck_page === 'admin-hub') {
@@ -161,7 +164,6 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                     'admin-view'      => 'Ticket Details',
                     'admin-customer'  => 'Customer 360',
                     'admin-customers' => 'Customers',
-                    'admin-csat'      => 'Customer Satisfaction',
                 );
                 echo isset($titles[$hck_page]) ? esc_html($titles[$hck_page]) : 'Admin';
                 ?>
@@ -197,7 +199,6 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                 case 'admin-view':      include HCK_ADMIN . 'ticket-view.php';   break;
                 case 'admin-customer':  include HCK_ADMIN . 'customer-view.php';  break;
                 case 'admin-customers': include HCK_ADMIN . 'customers.php';       break;
-                case 'admin-csat':      hck_phase2_admin_csat_page();             break;
                 default:
                     echo '<div class="hck-admin-empty"><h2>Page not found</h2></div>';
             }
