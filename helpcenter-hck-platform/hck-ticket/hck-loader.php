@@ -35,6 +35,7 @@ $hck_files = array(
     'hck-sla.php',
     'hck-phase2.php',
     'hck-integration.php',
+    'hck-dispatch-history.php',
     'hck-r2-storage.php',
     'hck-cloudflare.php',
     'hck-cloudflare-setup.php',

@@ -12,7 +12,12 @@
 if (!defined('ABSPATH')) exit;
 
 add_action('hck_daily_maintenance', 'hck_run_maintenance');
-add_action('hck_auto_assign_unassigned_tickets', 'hck_dispatch_unassigned_tickets');
+function hck_dispatch_unassigned_tickets_cron() {
+    if (function_exists('hck_dispatch_unassigned_tickets')) {
+        hck_dispatch_unassigned_tickets(20, 'minute_cron');
+    }
+}
+add_action('hck_auto_assign_unassigned_tickets', 'hck_dispatch_unassigned_tickets_cron');
 
 function hck_add_cron_schedules($schedules) {
     if (!isset($schedules['hck_every_minute'])) {

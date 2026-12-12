@@ -28,7 +28,7 @@ function assignment_policy_check($condition, $message) {
 }
 
 assignment_policy_check(
-    strpos($plugin, '* Version: 0.1.33') !== false
+    strpos($plugin, '* Version: 0.1.34') !== false
     && strpos($plugin, "add_option('hc_platform_manual_assignment_defaults', '1'") !== false
     && strpos($plugin, 'hc_platform_auto_assignment_default') !== false,
     'fresh-install manual default is recorded only when no legacy support tables exist'
@@ -52,7 +52,7 @@ assignment_policy_check(
 assignment_policy_check(
     strpos($hck_integration, 'function hck_request_support_assignment_recovery($delay_seconds = 2)') !== false
     && strpos($hck_integration, "add_action('hck_support_assignment_recovery', 'hck_run_support_assignment_recovery')") !== false
-    && strpos($hck_integration, 'hck_dispatch_unassigned_tickets(20)') !== false
+    && strpos($hck_integration, "hck_dispatch_unassigned_tickets(20, 'shared_recovery')") !== false
     && strpos($hck_integration, 'HC_Live_Support::dispatch_queue()') !== false,
     'one deduplicated recovery event retries both original product dispatchers'
 );
@@ -74,7 +74,7 @@ assignment_policy_check(
     strpos($hck_integration, 'function hck_get_support_routing_strategy()') !== false
     && strpos($hck_integration, 'function hck_compare_support_routing_candidates($a, $b)') !== false
     && strpos($hck_integration, 'function hck_get_support_agent_response_performance($agent_ids)') !== false
-    && strpos($hck_integration, '($ticket_ids && $initial_online && hck_get_support_routing_strategy()') !== false
+    && strpos($hck_integration, '($ticket_ids && $initial_online && function_exists(\'hck_get_support_routing_strategy\')') !== false
     && strpos($hck_integration, "'capacity_performance'") !== false
     && strpos($hck_integration, "usort(\$candidates, 'hck_compare_support_routing_candidates')") !== false
     && strpos($hc_live, "usort(\$candidates, 'hck_compare_support_routing_candidates')") !== false,

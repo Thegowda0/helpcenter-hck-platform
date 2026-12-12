@@ -814,7 +814,8 @@ final class HC_Operations_Console {
                 'assessment' => self::queue_readiness_assessment($product, $agents, !empty($auto_settings[$product === 'hck' ? 'hck' : 'helpcenter'])),
                 'tickets' => array(),
                 'last_dispatch' => null,
-                'trace_note' => $is_hck ? 'HCK does not currently persist a per-run dispatch trace; this panel reports current queue and agent state only.' : '',
+                'dispatch_history' => array(),
+                'trace_note' => $is_hck ? 'No HCK dispatch history has been recorded yet.' : '',
             );
             if (!$queue['table_available']) {
                 $queue['status'] = 'table_unavailable';
@@ -905,6 +906,22 @@ final class HC_Operations_Console {
                     'wait_seconds' => max(0, (int) ($row['wait_seconds'] ?? 0)),
                     'url' => $url,
                 );
+            }
+
+            if ($is_hck && function_exists('hck_get_dispatch_history')) {
+                $history = hck_get_dispatch_history(8);
+                $queue['dispatch_history'] = is_array($history) ? $history : array();
+                if (!empty($queue['dispatch_history'][0])) {
+                    $last = $queue['dispatch_history'][0];
+                    $queue['last_dispatch'] = array(
+                        'checked_at' => sanitize_text_field((string) ($last['finished_at'] ?? $last['started_at'] ?? '')),
+                        'status' => sanitize_key((string) ($last['outcome'] ?? 'unknown')),
+                        'waiting_unassigned' => max(0, (int) ($last['queue_after'] ?? 0)),
+                        'assigned_this_run' => max(0, (int) ($last['assigned_count'] ?? 0)),
+                        'trigger_name' => sanitize_key((string) ($last['trigger_name'] ?? 'event')),
+                    );
+                    $queue['trace_note'] = 'HCK dispatch history is stored in MySQL; showing the latest ' . count($queue['dispatch_history']) . ' runs.';
+                }
             }
 
             if (!$is_hck) {
