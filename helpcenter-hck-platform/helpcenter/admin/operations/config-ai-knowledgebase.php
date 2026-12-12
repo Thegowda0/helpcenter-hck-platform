@@ -52,7 +52,7 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
   <h2>AI & Knowledgebase Configuration</h2>
   <p>Manage AI providers, Pinecone knowledge retrieval, models, token/spend limits, indexing, training and analytics from Support Operations. Existing encrypted credentials and saved configuration are retained.</p>
 </div>
-<form id="hcSettingsForm" class="hc-admin-settings">
+<form id="hcOpsAiSettingsForm" class="hc-admin-settings">
   <nav class="hc-ai-tabs" role="tablist" aria-label="AI Platform sections">
     <button type="button" class="is-active" role="tab" aria-selected="true" data-hc-tab="experience" id="hc-ai-tab-experience" aria-controls="hc-ai-panel-experience" aria-selected="true" tabindex="0"><i class="fas fa-comments"></i> Experience</button>
     <button type="button" role="tab" aria-selected="false" data-hc-tab="knowledge" id="hc-ai-tab-knowledge" aria-controls="hc-ai-panel-knowledge" aria-selected="false" tabindex="-1"><i class="fas fa-sliders"></i> Providers & Models</button>
