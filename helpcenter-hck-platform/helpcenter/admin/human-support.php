@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 $hc_ops_settings_only = !empty($hc_ops_settings_only);
+$hc_ops_inbox_only = !empty($hc_ops_inbox_only);
 $s = HC_Core::get_all_settings();
 $hc_handoff_timeout_minutes = max(1, min(60, absint($s['hc_ai_support_handoff_timeout_minutes'] ?? '5') ?: 5));
 $hc_handoff_timeout_label = $hc_handoff_timeout_minutes . ' minute' . ($hc_handoff_timeout_minutes === 1 ? '' : 's');
@@ -104,7 +105,7 @@ $can_edit_support_settings = current_user_can('manage_options');
     </section>
 </div>
 <?php endif; ?>
-<?php if($can_edit_support_settings): ?>
+<?php if(!$hc_ops_inbox_only && $can_edit_support_settings): ?>
 <div class="hc-support-page-panel" id="support-settings" data-support-page-panel="settings" role="tabpanel" aria-labelledby="support-settings-tab">
 <nav class="hc-support-settings-nav" aria-label="Support configuration sections"><a href="#support-media">Files</a><a href="#support-agents">Agent access</a><a href="#support-routing">Assignment</a><a href="#support-followup">Follow-up</a><a href="#support-notifications">Notifications</a><a href="#support-attachments">Limits</a></nav>
 <form id="hcSettingsForm" class="hc-admin-settings hc-support-settings-form">
