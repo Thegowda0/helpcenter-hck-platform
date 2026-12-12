@@ -113,11 +113,14 @@ hc_ops_check(
 hc_ops_check(
     strpos($ui, 'data-ops-tab="workload"') !== false
     && strpos($ui, 'data-ops-tab="sla"') !== false
-    && strpos($ui, 'data-ops-tab="ai"') !== false
+    && strpos($ui, 'data-ops-tab="configuration"') !== false
     && strpos($ui, 'data-ops-tab="history"') !== false
-    && strpos($ui, 'data-ops-tab="integrations"') !== false
-    && strpos($ui, 'data-ops-tab="email"') !== false,
-    'central workspace exposes workload, SLA, AI, history, infrastructure and email sections'
+    && strpos($ui, 'data-ops-tab="email"') !== false
+    && strpos($ui, 'R2 file storage') !== false
+    && strpos($ui, 'Cloudflare infrastructure') !== false
+    && strpos($ui, 'AI providers & knowledge base') !== false
+    && strpos($ui, 'Ably realtime configuration') !== false,
+    'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'
 );
 hc_ops_check(
     strpos($ui, '/helpcenter/admin/human-support/#support-inbox') !== false
@@ -142,10 +145,13 @@ hc_ops_check(
     'the original HelpCenter and HCK route dispatchers remain in place'
 );
 hc_ops_check(
-    strpos($ui, 'The cooldown is still shared and applies after an agent closes a HelpCenter human-support conversation') !== false
+    strpos($ui, 'Cooldown begins after an agent closes a HelpCenter human-support conversation') !== false
     && strpos($ui, 'hcops-helpcenter-auto-assign') !== false
-    && strpos($ui, 'hcops-hck-auto-assign') !== false,
-    'cooldown purpose is explicit and independent product assignment switches are present'
+    && strpos($ui, 'hcops-hck-auto-assign') !== false
+    && strpos($ui, 'hcops-handoff-timeout-minutes') !== false
+    && strpos($ui, 'hcops-default-capacity') !== false
+    && strpos($ui, 'hcops-cooldown-minutes') !== false,
+    'workload editor explains cooldown and exposes handoff and default-capacity controls'
 );
 hc_ops_check(
     strpos($ops, "status IN ('active','waiting_agent')") !== false
