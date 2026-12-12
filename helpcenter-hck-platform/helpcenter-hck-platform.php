@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.19
+ * Version: 0.1.20
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -32,12 +32,12 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.19');
+    define('HC_PLATFORM_VERSION', '0.1.20');
 
-// v0.1.19: restore original HelpCenter Support Inbox/settings, Agents & Team and HCK ticket/team/SLA administration routes.
-// Support Overview is an additional dashboard with numeric queue totals and shortcuts; it does not replace existing workspaces.
-// Existing ticket settings, agent workflows, ticket tables, statuses, transcripts and permissions remain independent.
-// Shared actionable-work capacity remains common; WordPress/MySQL is live storage, Ably realtime and Cloudflare a mirror.
+// v0.1.20: expand Support Operations with live queue, availability, chatbot activity and SLA monitoring.
+// Preserve all original HelpCenter/HCK routes and keep each product's ticket tables, transcripts and settings independent.
+// Existing assignment policies remain unchanged; this release adds observability and a cooldown editor only.
+// WordPress/MySQL remains the live write store, Ably realtime and Cloudflare the mirror/limited-read pilot.
 }
 
 /*
