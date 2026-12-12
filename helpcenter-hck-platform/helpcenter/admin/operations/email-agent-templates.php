@@ -104,3 +104,62 @@ $hc_reset_tokens = array_values(array_unique($hc_reset_matches[0] ?? array()));
  choose('welcome');
 })();
 </script>
+<?php
+$hc_support_email_defaults = array(
+ 'reply_subject' => 'New reply to your Help Center support request #{ticket_id}',
+ 'reply_body' => "Hello {customer_name},\\n\\n{message}\\n\\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\\n\\nTicket #{ticket_id}",
+ 'attachment_subject' => 'File attached to your Help Center support request #{ticket_id}',
+ 'attachment_body' => "Hello {customer_name},\\n\\nOur support team sent you the file: {attachment_name}. Please find it attached.\\n\\nTicket #{ticket_id}"
+);
+$hc_support_email_values = array();
+foreach ($hc_support_email_defaults as $key=>$default) $hc_support_email_values[$key] = (string)get_option('hc_escalation_email_'.$key, $default);
+$hc_support_email_notice = '';
+if (isset($_POST['hc_support_email_templates']) && check_admin_referer('hc_support_email_templates')) {
+ foreach ($hc_support_email_defaults as $key=>$default) {
+  $field = 'hc_support_'.$key;
+  $hc_support_email_values[$key] = $key === 'reply_subject' || $key === 'attachment_subject'
+   ? sanitize_text_field(wp_unslash($_POST[$field] ?? ''))
+   : sanitize_textarea_field(wp_unslash($_POST[$field] ?? ''));
+  update_option('hc_escalation_email_'.$key, $hc_support_email_values[$key]);
+ }
+ $hc_support_email_notice = 'HelpCenter email-follow-up templates saved.';
+}
+preg_match_all('/\\{[a-z0-9_]+\\}/i', $hc_support_email_values['reply_subject']."\\n".$hc_support_email_values['reply_body'], $hc_support_reply_matches);
+preg_match_all('/\\{[a-z0-9_]+\\}/i', $hc_support_email_values['attachment_subject']."\\n".$hc_support_email_values['attachment_body'], $hc_support_attachment_matches);
+$hc_support_reply_tokens = array_values(array_unique($hc_support_reply_matches[0] ?? array()));
+$hc_support_attachment_tokens = array_values(array_unique($hc_support_attachment_matches[0] ?? array()));
+?>
+<section class="hc-ops-email-card" id="hc-support-email-templates">
+ <div class="hc-ops-email-card-head"><div><span>HELPCENTER HUMAN SUPPORT</span><h2>Email follow-up replies & attachments</h2><p>These messages are sent when an existing human-support conversation has moved to email follow-up mode. They do not affect live chat or HCK ticket mail.</p></div><i class="fa-solid fa-paper-plane"></i></div>
+ <?php if ($hc_support_email_notice): ?><div class="hc-ops-email-notice" role="status"><?php echo esc_html($hc_support_email_notice); ?></div><?php endif; ?>
+ <form method="post" id="hc-support-email-template-form">
+  <?php wp_nonce_field('hc_support_email_templates'); ?><input type="hidden" name="hc_support_email_templates" value="1">
+  <div class="hc-support-email-template-grid">
+   <div class="hc-support-email-template">
+    <h3>Agent text reply</h3>
+    <label><span>Email subject</span><input name="hc_support_reply_subject" value="<?php echo esc_attr($hc_support_email_values['reply_subject']); ?>"></label>
+    <label><span>Email message</span><textarea rows="8" name="hc_support_reply_body"><?php echo esc_textarea($hc_support_email_values['reply_body']); ?></textarea></label>
+    <div class="hc-template-tokens"><strong>Shortcodes for text reply</strong><p>Only variables present in this template are listed.</p><div><?php foreach ($hc_support_reply_tokens as $token): ?><code><?php echo esc_html($token); ?></code><?php endforeach; ?></div></div>
+   </div>
+   <div class="hc-support-email-template">
+    <h3>Agent file attachment</h3>
+    <label><span>Email subject</span><input name="hc_support_attachment_subject" value="<?php echo esc_attr($hc_support_email_values['attachment_subject']); ?>"></label>
+    <label><span>Email message</span><textarea rows="8" name="hc_support_attachment_body"><?php echo esc_textarea($hc_support_email_values['attachment_body']); ?></textarea></label>
+    <div class="hc-template-tokens"><strong>Shortcodes for attachment email</strong><p>Only variables present in this template are listed.</p><div><?php foreach ($hc_support_attachment_tokens as $token): ?><code><?php echo esc_html($token); ?></code><?php endforeach; ?></div></div>
+   </div>
+  </div>
+  <p class="hc-support-email-warning">Attachment emails keep the existing secure attachment retrieval and retry process. The template controls message text only; they do not expose a public file URL.</p>
+  <div class="hc-template-save"><span>Existing templates remain active until you save edits.</span><button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Save HelpCenter follow-up emails</button></div>
+ </form>
+</section>
+<style>
+#hc-support-email-templates .hc-support-email-template-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#hc-support-email-templates .hc-support-email-template{display:grid;align-content:start;gap:10px;padding:14px;border:1px solid #e8ebf2;border-radius:12px;background:#fafbfe}
+#hc-support-email-templates .hc-support-email-template h3{margin:0;color:#334158;font-size:12px}
+#hc-support-email-templates .hc-support-email-template label{display:grid;gap:5px;color:#566277;font-size:10px;font-weight:750}
+#hc-support-email-templates .hc-support-email-template input,#hc-support-email-templates .hc-support-email-template textarea{width:100%;box-sizing:border-box;border:1px solid #dfe4ed;border-radius:8px;padding:9px 10px;font:12px Inter,sans-serif;background:#fff}
+#hc-support-email-templates .hc-support-email-template textarea{line-height:1.55;resize:vertical}
+#hc-support-email-templates .hc-template-tokens code{display:inline-block;margin:3px 4px 3px 0;padding:4px 7px;border:1px solid #e2e5ee;border-radius:6px;background:#fff;color:#5146bd;font:600 10px monospace}
+#hc-support-email-templates .hc-support-email-warning{margin:13px 0 0;padding:10px 12px;border:1px solid #e5e9f2;border-radius:9px;background:#fafbfe;color:#738097;font-size:10px;line-height:1.5}
+@media(max-width:900px){#hc-support-email-templates .hc-support-email-template-grid{grid-template-columns:1fr}}
+</style>
