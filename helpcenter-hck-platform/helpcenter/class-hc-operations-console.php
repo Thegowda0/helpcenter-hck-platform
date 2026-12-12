@@ -1163,11 +1163,19 @@ final class HC_Operations_Console {
         $welcome_body = sanitize_textarea_field(wp_unslash($_POST['welcome_body'] ?? ''));
         $reset_subject = sanitize_text_field(wp_unslash($_POST['reset_subject'] ?? ''));
         $reset_body = sanitize_textarea_field(wp_unslash($_POST['reset_body'] ?? ''));
+        $live_reply_subject = sanitize_text_field(wp_unslash($_POST['live_reply_subject'] ?? ''));
+        $live_reply_body = sanitize_textarea_field(wp_unslash($_POST['live_reply_body'] ?? ''));
+        $live_attachment_subject = sanitize_text_field(wp_unslash($_POST['live_attachment_subject'] ?? ''));
+        $live_attachment_body = sanitize_textarea_field(wp_unslash($_POST['live_attachment_body'] ?? ''));
         update_option('hc_escalation_agent_welcome_subject',$welcome_subject);
         update_option('hc_escalation_agent_welcome_body',$welcome_body);
         update_option('hc_escalation_reset_subject',$reset_subject);
         update_option('hc_escalation_reset_body',$reset_body);
-        wp_send_json_success(array('message'=>'HelpCenter agent email templates saved.'));
+        update_option('hc_live_email_reply_subject',$live_reply_subject);
+        update_option('hc_live_email_reply_body',$live_reply_body);
+        update_option('hc_live_email_attachment_subject',$live_attachment_subject);
+        update_option('hc_live_email_attachment_body',$live_attachment_body);
+        wp_send_json_success(array('message'=>'HelpCenter email templates saved.'));
     }
 
     /** Cross-product feedback totals used by the Analytics & Feedback workspace. */
