@@ -501,9 +501,29 @@ function hck_notify_new_ticket_admin($ticket_id) {
 // NOTIFICATION: TICKET ASSIGNED TO AGENT
 // =============================================
 function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
-    if (!hck_emails_enabled()) return false;
-    $ticket=hck_get_ticket($ticket_id); $agent=get_userdata(absint($agent_id));
-    if(!$ticket || !$agent || !is_email($agent->user_email)) return false;
+    $ticket = hck_get_ticket($ticket_id);
+    $agent = get_userdata(absint($agent_id));
+    if (!$ticket || !$agent) return false;
+
+    // Browser push is a separate channel from email preferences. The HelpCenter
+    // service worker is shared by the agent portal, but HCK ticket records remain
+    // in HCK and are linked only by the notification URL/context ID.
+    if (class_exists('HC_Web_Push')) {
+        $assignment_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->updated_at ?? ''));
+        if ($assignment_stamp === '') $assignment_stamp = (string)current_time('timestamp');
+        HC_Web_Push::send(
+            'agent',
+            (int)$agent_id,
+            'HCK ticket assigned',
+            'HCK ticket #' . (int)$ticket_id . ' has been assigned to you.',
+            home_url('/support-agent/?tab=assigned&ticket=' . (int)$ticket_id),
+            'hck-agent-assigned-' . (int)$ticket_id . '-' . (int)$agent_id . '-' . $assignment_stamp,
+            (int)$ticket_id,
+            (string)($ticket->updated_at ?? '')
+        );
+    }
+
+    if (!hck_emails_enabled() || !is_email($agent->user_email)) return false;
     $customer=get_userdata(hck_get_ticket_user_id($ticket));
     $tags=hck_email_build_tags($ticket,$customer);
     $tags['{agent_name}']=$agent->display_name?:$agent->user_login;
@@ -538,13 +558,36 @@ function hck_notify_customer_on_reply($ticket_id) {
 // =============================================
 // NOTIFICATION: CUSTOMER REPLY (ADMIN)
 // =============================================
-function hck_notify_admin_on_reply($ticket_id) {
-    if (!hck_emails_enabled()) return false;
+function hck_notify_admin_on_reply($ticket_id, $message_id = 0) {
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) return false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $assigned_id = function_exists('hck_get_ticket_agent_id') ? hck_get_ticket_agent_id($ticket) : 0;
     $assigned_agent = $assigned_id ? get_userdata($assigned_id) : false;
+
+    // A public customer reply should reach the assigned agent even when HCK
+    // email notifications are disabled. Internal notes are filtered upstream.
+    // The message ID makes the durable push-outbox key idempotent on job retries.
+    if ($assigned_id && $assigned_agent && class_exists('HC_Web_Push')) {
+        $message_id = absint($message_id);
+        $reply_tag = $message_id
+            ? 'hck-agent-reply-' . (int)$ticket_id . '-' . $message_id
+            : 'hck-agent-reply-' . (int)$ticket_id . '-' . substr(md5((string)($ticket->updated_at ?? '') . '|' . (string)($ticket->status ?? '')), 0, 12);
+        HC_Web_Push::send(
+            'agent',
+            (int)$assigned_id,
+            'New customer reply on HCK ticket',
+            'A customer has replied to HCK ticket #' . (int)$ticket_id . '. Open the ticket to respond.',
+            home_url('/support-agent/?tab=assigned&ticket=' . (int)$ticket_id),
+            $reply_tag,
+            (int)$ticket_id,
+            (string)($ticket->updated_at ?? '')
+        );
+    }
+
+    // Browser push is independent; preserve the existing email preference and
+    // return value for callers that use this function to track mail delivery.
+    if (!hck_emails_enabled()) return false;
     // Customer replies go to the agent who currently owns the ticket. Only
     // unassigned tickets fall back to the configured support mailbox.
     $recipient = ($assigned_agent && is_email($assigned_agent->user_email))
