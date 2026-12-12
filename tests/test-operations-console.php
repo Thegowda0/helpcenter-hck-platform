@@ -127,7 +127,7 @@ hc_ops_check(
     && strpos($hc_router, 'human-support') !== false
     && strpos($hc_router, 'ai-platform') !== false
     && strpos($hc_router, 'web-push') !== false
-    && strpos($hck_router, 'section/tickets') !== false,
+    && strpos($hck_router, 'admin-tickets') !== false,
     'the original HelpCenter and HCK route dispatchers remain in place'
 );
 hc_ops_check(
