@@ -516,7 +516,7 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
             (int)$agent_id,
             'HCK ticket assigned',
             'HCK ticket #' . (int)$ticket_id . ' has been assigned to you.',
-            home_url('/support-agent/?tab=assigned&ticket=' . (int)$ticket_id),
+            hck_admin_url('view/' . (int)$ticket_id . '/'),
             'hck-agent-assigned-' . (int)$ticket_id . '-' . (int)$agent_id . '-' . $assignment_stamp,
             (int)$ticket_id,
             (string)($ticket->updated_at ?? '')
@@ -578,7 +578,7 @@ function hck_notify_admin_on_reply($ticket_id, $message_id = 0) {
             (int)$assigned_id,
             'New customer reply on HCK ticket',
             'A customer has replied to HCK ticket #' . (int)$ticket_id . '. Open the ticket to respond.',
-            home_url('/support-agent/?tab=assigned&ticket=' . (int)$ticket_id),
+            hck_admin_url('view/' . (int)$ticket_id . '/'),
             $reply_tag,
             (int)$ticket_id,
             (string)($ticket->updated_at ?? '')

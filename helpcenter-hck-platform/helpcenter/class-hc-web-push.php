@@ -30,6 +30,7 @@ final class HC_Web_Push {
         add_action('wp_ajax_hc_web_push_generate_keys', array(__CLASS__, 'generate_keys_ajax'));
         add_action('wp_ajax_hc_web_push_install_dependency', array(__CLASS__, 'install_dependency_ajax'));
         add_action('wp_ajax_hc_web_push_test_notification', array(__CLASS__, 'test_notification_ajax'));
+        add_action('wp_ajax_hc_web_push_agent_test', array(__CLASS__, 'agent_test_notification_ajax'));
         add_action('wp_footer', array(__CLASS__, 'print_client_bootstrap'), 99);
     }
 
@@ -150,7 +151,7 @@ self.addEventListener('pushsubscriptionchange',function(event){event.waitUntil(s
 HC_PUSH_RENEWAL_JS;
             echo str_replace('__HC_PUSH_PUBLIC_KEY__', wp_json_encode($keys['publicKey']), $renewal_worker) . "\n";
         }
-        echo "self.addEventListener('notificationclick',function(event){event.notification.close();var data=event.notification.data||{};var url=data.url||(data.ticketId?" . wp_json_encode($scope) . "+'?hc_support_ticket='+encodeURIComponent(data.ticketId):" . wp_json_encode($scope) . ");event.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(function(list){for(var i=0;i<list.length;i++){var sameSupportApp=false;try{var clientPath=new URL(list[i].url).pathname;sameSupportApp=clientPath.indexOf('/helpcenter')===0||clientPath.indexOf('/support-agent')===0}catch(e){}if(sameSupportApp&&'focus'in list[i])return list[i].focus().then(function(c){if(c&&'navigate'in c&&url)c.navigate(url);return c;});}return clients.openWindow?clients.openWindow(url):undefined;}));});\n";
+        echo "self.addEventListener('notificationclick',function(event){event.notification.close();var data=event.notification.data||{};var url=data.url||(data.ticketId?" . wp_json_encode($scope) . "+'?hc_support_ticket='+encodeURIComponent(data.ticketId):" . wp_json_encode($scope) . ");event.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(function(list){for(var i=0;i<list.length;i++){var sameSupportApp=false;try{var clientPath=new URL(list[i].url).pathname;sameSupportApp=clientPath.indexOf('/helpcenter')===0||clientPath.indexOf('/support-agent')===0||clientPath.indexOf('/ticket/')===0}catch(e){}if(sameSupportApp&&'focus'in list[i])return list[i].focus().then(function(c){if(c&&'navigate'in c&&url)c.navigate(url);return c;});}return clients.openWindow?clients.openWindow(url):undefined;}));});\n";
 
         exit;
     }
@@ -292,6 +293,66 @@ HC_PUSH_RENEWAL_JS;
         $agent_name = $user->display_name ?: $user->user_login;
         wp_send_json_success(array('accepted'=>(int)$result,'target'=>$user_id,'message'=>'The push service accepted the test for ' . $agent_name . ' on ' . (int)$result . ' registered device(s). Check the selected device notification centre; provider acceptance does not guarantee that the operating system displayed it.'));
     }
+    /** Send a server-originated push test to this signed-in agent's current browser only. */
+    public static function agent_test_notification_ajax() {
+        if (!is_user_logged_in() || !self::is_agent_user(get_current_user_id())) {
+            wp_send_json_error(array('message'=>'Support-agent login required.'),403);
+        }
+        if (!self::verify_request()) {
+            wp_send_json_error(array('message'=>'Session expired. Refresh the agent workspace and try again.'),403);
+        }
+        if (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_browser_notifications','1') !== '1') {
+            wp_send_json_error(array('message'=>'Browser notifications are disabled by the site administrator.'),409);
+        }
+        if (!class_exists('Minishlink\\WebPush\\WebPush')) {
+            wp_send_json_error(array('message'=>'The bundled Web Push engine is unavailable. Ask an administrator to check Notifications & Web Push setup.'),503);
+        }
+        $keys = self::keys();
+        if (empty($keys['publicKey']) || empty($keys['privateKey'])) {
+            wp_send_json_error(array('message'=>'Web Push security keys are not configured yet.'),409);
+        }
+
+        $endpoint = isset($_POST['endpoint']) ? esc_url_raw(wp_unslash($_POST['endpoint'])) : '';
+        $parts = $endpoint ? wp_parse_url($endpoint) : false;
+        if (!$parts || empty($parts['scheme']) || strtolower($parts['scheme']) !== 'https' || empty($parts['host'])) {
+            wp_send_json_error(array('message'=>'The current browser has no valid HTTPS push subscription. Enable notifications again.'),400);
+        }
+
+        global $wpdb;
+        $user_id = get_current_user_id();
+        $endpoint_hash = hash('sha256', $endpoint);
+        $saved = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM " . self::table() . " WHERE endpoint_hash=%s AND audience_type='agent' AND user_id=%d",
+            $endpoint_hash,
+            $user_id
+        ));
+        if (!$saved) {
+            wp_send_json_error(array('message'=>'This browser subscription is not saved to your agent account. Enable notifications on this device first.'),409);
+        }
+
+        $result = self::send_now(
+            'agent',
+            $user_id,
+            'Support push test',
+            'This is a server-originated test notification for this browser.',
+            home_url('/ticket/agent/'),
+            'hc-agent-self-test-' . wp_generate_uuid4(),
+            0,
+            '',
+            array($endpoint_hash)
+        );
+        if (is_wp_error($result)) {
+            wp_send_json_error(array('message'=>$result->get_error_message()),502);
+        }
+        if ((int)$result < 1) {
+            wp_send_json_error(array('message'=>'The push service did not accept the test. Check the Web Push delivery log and this browser subscription.'),502);
+        }
+        wp_send_json_success(array(
+            'accepted'=>(int)$result,
+            'message'=>'The push service accepted a test for this browser. Check its notification centre; provider acceptance does not guarantee that the operating system displayed it.'
+        ));
+    }
+
     private static function verify_request() {
         $nonce = isset($_REQUEST['nonce']) ? sanitize_text_field(wp_unslash($_REQUEST['nonce'])) : '';
         return $nonce && wp_verify_nonce($nonce, 'hc_web_push');

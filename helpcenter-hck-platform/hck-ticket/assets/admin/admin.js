@@ -17,16 +17,24 @@
     try { hckAgentAlertMuted = localStorage.getItem(hckAgentMutedKey) === '1'; var savedVolume = localStorage.getItem(hckAgentVolumeKey); if (savedVolume !== null) hckAgentAlertVolume = Math.max(0, Math.min(1, Number(savedVolume) || 0)); } catch (e) {}
     function hckAgentUnlockAudio() { hckAgentAlertUnlocked = true; try { var C=window.AudioContext||window.webkitAudioContext; if(C&&!hckAgentAudio)hckAgentAudio=new C(); if(hckAgentAudio&&hckAgentAudio.state==='suspended')hckAgentAudio.resume(); } catch(e) {} }
     function hckAgentRefreshBrowserPermission() {
-        var label=document.getElementById('hckHeaderAlertPermission'),button=document.getElementById('hckHeaderAlertDesktop');
-        if(!label||!button)return;
-        if(!('Notification' in window)){label.textContent='Not supported in this browser';button.disabled=true;button.textContent='Desktop notifications unavailable';return;}
-        var permission=Notification.permission;
-        label.textContent=permission==='granted'?'Enabled in this browser':(permission==='denied'?'Blocked · allow this site in browser settings':'Not enabled');
-        button.disabled=permission==='denied';
-        button.textContent=permission==='granted'?'Send test desktop notification':(permission==='denied'?'Blocked by browser settings':'Enable desktop notifications');
+        var label=document.getElementById('hckHeaderAlertPermission'),enableButton=document.getElementById('hckHeaderAlertDesktop'),testButton=document.getElementById('hckHeaderAlertPushTest');
+        if(!label)return;
+        var pushState=(window.HCWebPush&&typeof window.HCWebPush.state==='function')?window.HCWebPush.state():null;
+        var permission=('Notification' in window)?Notification.permission:'unsupported';
+        var supported=permission!=='unsupported'&&('serviceWorker' in navigator)&&('PushManager' in window);
+        var enrolled=data.browserNotificationsEnabled!==false&&data.pushConfigured===true&&pushState&&pushState.subscribed;
+        if(data.browserNotificationsEnabled===false)label.textContent='Disabled by the site administrator';
+        else if(data.pushConfigured!==true)label.textContent='Web Push is not configured · ask an administrator to finish setup';
+        else if(!supported)label.textContent='Push notifications are not supported by this browser';
+        else if(enrolled)label.textContent='Push subscription saved on this device';
+        else if(permission==='denied')label.textContent='Blocked · allow this site in browser settings';
+        else if(permission==='granted')label.textContent='Permission granted · finish device setup';
+        else label.textContent='Not enabled on this device';
+        if(enableButton)enableButton.disabled=data.browserNotificationsEnabled===false||data.pushConfigured!==true||!supported;
+        if(testButton){testButton.hidden=!enrolled;testButton.disabled=!enrolled;}
     }
     function hckAgentDesktopNotify(sender,content) {
-        if(!document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;
+        if(!document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;if(window.HCWebPush&&typeof window.HCWebPush.isEnabled==='function'&&window.HCWebPush.isEnabled())return;
         try{
             var snippet=String(content||'New customer message').replace(/[\s]+/g,' ').trim().slice(0,150);
             var notice=new Notification('New customer reply · Ticket #'+Number(data.ticketId||0),{body:(sender?String(sender)+': ':'')+snippet,tag:'hck-ticket-'+Number(data.ticketId||0),renotify:false});
@@ -50,16 +58,19 @@
         volume.addEventListener('input',function(){hckAgentAlertVolume=Math.max(0,Math.min(1,Number(volume.value)||0));output.value=Math.round(hckAgentAlertVolume*100)+'%';try{localStorage.setItem(hckAgentVolumeKey,String(hckAgentAlertVolume))}catch(e){}});
         document.getElementById('hckHeaderAlertTest').addEventListener('click',function(){hckAgentUnlockAudio();if(data.alertsEnabled!==false&&!hckAgentAlertMuted)hckAgentPlayAlert();});
         document.getElementById('hckHeaderAlertClose').addEventListener('click',function(){panel.hidden=true;toggle.setAttribute('aria-expanded','false');});
-        var desktopButton=document.getElementById('hckHeaderAlertDesktop');
-        if(desktopButton)desktopButton.addEventListener('click',function(){
-            hckAgentUnlockAudio();
-            if(!('Notification' in window)){hckAgentRefreshBrowserPermission();return;}
-            if(Notification.permission==='granted'){
-                try{var test=new Notification('HCK notifications are enabled',{body:'New customer replies can appear here when the ticket tab is in the background.',tag:'hck-notification-test'});test.onclick=function(){window.focus();test.close();};}catch(e){}
-                hckAgentRefreshBrowserPermission();return;
-            }
-            if(Notification.permission==='denied'){hckAgentRefreshBrowserPermission();return;}
-            Notification.requestPermission().then(function(){hckAgentRefreshBrowserPermission();}).catch(function(){hckAgentRefreshBrowserPermission();});
+        var pushTestButton=document.getElementById('hckHeaderAlertPushTest');
+        if(pushTestButton)pushTestButton.addEventListener('click',function(){
+            if(!window.HCWebPush||typeof window.HCWebPush.test!=='function'){status.textContent='The shared Web Push client is not available on this page.';return;}
+            pushTestButton.disabled=true;pushTestButton.textContent='Sending server push test…';
+            window.HCWebPush.test().then(function(result){status.textContent=result.message||'The push service accepted the test.';})
+                .catch(function(error){status.textContent=error&&error.message?error.message:'Push test failed. Check the Web Push setup.';})
+                .finally(function(){hckAgentRefreshBrowserPermission();});
+        });
+        window.addEventListener('hc-web-push-state',hckAgentRefreshBrowserPermission);
+        window.addEventListener('hc-web-push-enable-result',function(event){
+            var result=event.detail||{};
+            if(result.status==='error'&&result.error)status.textContent=result.error.message||'Browser push setup failed.';
+            hckAgentRefreshBrowserPermission();
         });
         hckAgentRefreshBrowserPermission();
         document.addEventListener('click',hckAgentUnlockAudio,{once:true});

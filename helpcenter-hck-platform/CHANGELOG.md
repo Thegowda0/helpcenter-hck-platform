@@ -1,3 +1,15 @@
+## 0.1.29 — HCK agent Web Push enrollment and delivery
+
+- Connected the standalone HCK Agent Workspace to the shared service-worker Web Push enrollment client. HCK-only staff can now save a browser subscription using their existing `hck_reply_tickets` capability instead of relying only on foreground JavaScript notifications.
+- Replaced the HCK header's local-only permission prompt with the shared opt-in flow and added a server-originated test push to the signed-in agent's exact current browser endpoint.
+- The HCK notification panel now distinguishes browser permission from a saved push subscription and exposes the server test only after enrollment is verified.
+- Avoided duplicate hidden-tab notifications when the service worker already has a verified subscription.
+- Passed the active HCK ticket into shared browser presence so a push for the exact visible ticket can be suppressed. Service-worker notification clicks now recognise existing `/ticket/` tabs.
+- Corrected HCK assignment and customer-reply notification destinations to open the HCK ticket detail route, including for HCK-only users who cannot use the HelpCenter Agent Desk.
+- Added regression coverage for HCK enrollment, exact-device self-testing, presence, notification click routing and HCK-only notification destinations.
+
+**Architecture boundary:** HCK tickets, transcripts, customer workflows and permissions remain in the HCK system. This reuses the shared agent identity and Web Push transport only. WordPress/MySQL remains the live write store; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot. No live deployment or Cloudflare write cutover is included.
+
 ## 0.1.28 — Web Push enrollment reliability
 
 - Fixed the standalone HelpCenter admin shell so the Notifications & Web Push setup page explicitly loads the shared browser push client. The page bypasses WordPress's normal footer hook, so its device opt-in button previously had no client bootstrap to handle the click.
