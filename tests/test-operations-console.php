@@ -228,7 +228,8 @@ hc_ops_check(
     && strpos($ops, "'resolved_7d'=>") !== false
     && strpos($ops, "'resolved_previous_7d'=>") !== false
     && strpos($ops, "'capacity_remaining'=>$capacity_remaining") !== false
-    && strpos($ops, "'routing_reason'=>$routing_reason") !== false,
+    && strpos($ops, "'routing_reason'=>$routing_reason") !== false
+    && substr_count($ops, "'can_receive'=>") === 1,
     'agent telemetry includes routing blockers, spare capacity and comparable seven-day resolution periods'
 );
 hc_ops_check(
