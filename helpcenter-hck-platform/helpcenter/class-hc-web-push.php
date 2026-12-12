@@ -40,7 +40,18 @@ final class HC_Web_Push {
     public static function outbox_cron_schedules($schedules) { $schedules['hc_web_push_minute']=array('interval'=>60,'display'=>'Every minute (HelpCenter push retry)'); return $schedules; }
 
     public static function maybe_create_table() {
-        if (get_option('hc_web_push_db_version') === self::VERSION) return;
+        if (get_option('hc_web_push_db_version') === self::VERSION) {
+            // WP-Cron events can be cleared independently of the subscription
+            // tables. Repair the delivery and retention schedules on init so
+            // a missing minute worker cannot silently strand pending pushes.
+            if (!wp_next_scheduled('hc_web_push_flush_outbox')) {
+                wp_schedule_event(time()+30, 'hc_web_push_minute', 'hc_web_push_flush_outbox');
+            }
+            if (!wp_next_scheduled('hc_web_push_cleanup_outbox')) {
+                wp_schedule_event(time()+300, 'daily', 'hc_web_push_cleanup_outbox');
+            }
+            return;
+        }
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table(); $charset = $wpdb->get_charset_collate();
