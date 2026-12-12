@@ -141,7 +141,9 @@ hc_notice_check(strpos($src['support_admin'], 'name="hc_settings_scope" value="s
 hc_notice_check(
     strpos($src['support_admin'], '<form id="hcSettingsForm"') !== false
     && strpos($src['ai_settings_admin'], '<form id="hcOpsAiSettingsForm"') !== false
-    && strpos($src['admin_js'], 'form#hcSettingsForm,form#hcOpsAiSettingsForm') !== false,
+    && strpos($src['admin_js'], 'form#hcSettingsForm,form#hcOpsAiSettingsForm') !== false
+    && strpos($src['ai_settings_admin'], 'id="hcOpsAiSettingsSaveBtn"') !== false
+    && strpos($src['admin_js'], '#hcOpsAiSettingsSaveBtn') !== false,
     'the relocated AI and existing Human Support forms have independent IDs and both are bound by the shared settings saver'
 );
 hc_notice_check(strpos($src['settings'], 'array_diff($ai_keys') !== false && strpos($src['settings'], '$support_settings_keys') !== false, 'AI allowlist explicitly excludes Human Support-only setting keys');
