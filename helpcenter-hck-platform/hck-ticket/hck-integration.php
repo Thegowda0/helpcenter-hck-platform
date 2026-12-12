@@ -177,6 +177,13 @@ function hck_get_online_support_agents() {
 function hck_dispatch_unassigned_tickets($limit = 20) {
     static $running = false;
     if ($running) return 0;
+    $assignment_default = function_exists('hc_platform_auto_assignment_default')
+        ? hc_platform_auto_assignment_default('hck')
+        : '1';
+    if (function_exists('hck_get_setting')
+        && (string) hck_get_setting('hck_auto_assign_enabled', $assignment_default) !== '1') {
+        return 0;
+    }
     $running = true;
     global $wpdb;
     $limit = max(1, min(50, absint($limit) ?: 20));
