@@ -297,11 +297,23 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
    <article class="hcops-card"><div class="hcops-card-head"><div><h3>Post-conversation agent cooldown</h3><p>Cooldown applied after closing a HelpCenter human-support conversation</p></div></div><div class="hcops-card-body">
     <form class="hcops-policy-form" id="hcops-assignment-form">
+     <div class="hcops-settings-grid">
+      <div class="hcops-setting-card">
+       <h3>HelpCenter human escalations</h3>
+       <label><input type="checkbox" id="hcops-helpcenter-auto-assign" <?php checked(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('helpcenter'):'1') : '1','1'); ?>> Automatically assign to available agents</label>
+       <p>Off: new human escalations stay in the HelpCenter supervisor / agent queue for manual assignment. Existing owners are not changed.</p>
+      </div>
+      <div class="hcops-setting-card">
+       <h3>HCK tickets</h3>
+       <label><input type="checkbox" id="hcops-hck-auto-assign" <?php checked(function_exists('hck_get_setting') ? hck_get_setting('hck_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('hck'):'1') : '1','1'); ?>> Automatically assign new actionable tickets</label>
+       <p>Off: new open tickets remain unassigned for manual routing. This setting does not disable HelpCenter escalation assignment.</p>
+      </div>
+     </div>
      <div><label for="hcops-assignment-strategy">Assignment strategy</label><select id="hcops-assignment-strategy" disabled><option value="least_workload">Balanced workload (current)</option></select></div>
      <div><label for="hcops-cooldown-minutes">Cooldown (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="7" required></div>
-     <button type="submit" id="hcops-save-assignment">Save cooldown</button>
+     <button type="submit" id="hcops-save-assignment">Save assignment policies</button>
     </form>
-    <p class="hcops-policy-note">This cooldown is applied when an agent closes a HelpCenter human-support conversation. While it is active, both HelpCenter and HCK dispatcher eligibility checks respect the shared presence cooldown. It is not the five-minute handoff timeout and not an HCK reply SLA. Existing assignment behavior remains unchanged by opening this dashboard. Product-specific automatic-assignment switches and new-install manual defaults will be introduced separately after both dispatchers are wired and regression-tested.</p>
+    <p class="hcops-policy-note">Agent Available / Unavailable status remains shared across both products. These switches control only automatic routing: one product can auto-assign while the other remains manual. Turning automation off does not unassign current owners or remove tickets from queues. The cooldown is still shared and applies after an agent closes a HelpCenter human-support conversation; it is not the five-minute handoff timeout or an HCK reply SLA. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until an administrator changes them.</p>
     <div class="hcops-toast" id="hcops-assignment-feedback" role="status"></div>
    </div></article>
    <div class="hcops-link-grid" style="margin-top:14px">
@@ -371,7 +383,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  'use strict';
  var root=document.getElementById('hc-support-command-center');if(!root)return;
  var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
- var snapshot=null,product='all',range=30;
+ var snapshot=null,product='all',range=30,assignmentPolicyDirty=false;
  var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents',workload:'Workload & assignment',performance:'Analytics & feedback',sla:'SLA monitoring',ai:'AI & knowledge base',history:'Conversation history',integrations:'Infrastructure',email:'Email templates',settings:'General settings'};
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
@@ -415,14 +427,31 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
   renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
-  var cooldown=document.getElementById('hcops-cooldown-minutes');if(cooldown&&snapshot.settings)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);
+  var cooldown=document.getElementById('hcops-cooldown-minutes');if(cooldown&&snapshot.settings)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(!assignmentPolicyDirty&&snapshot.settings){var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
  
  }
  function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){document.getElementById('hcops-last-updated').textContent=e.message}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
  document.getElementById('hcops-refresh').addEventListener('click',refresh);
  document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;refresh()});
  var assignmentForm=document.getElementById('hcops-assignment-form');
- if(assignmentForm)assignmentForm.addEventListener('submit',function(e){e.preventDefault();var button=document.getElementById('hcops-save-assignment'),feedback=document.getElementById('hcops-assignment-feedback'),cooldown=parseInt(document.getElementById('hcops-cooldown-minutes').value,10);if(!Number.isFinite(cooldown)||cooldown<0||cooldown>240){feedback.textContent='Enter a cooldown between 0 and 240 minutes.';return;}button.disabled=true;feedback.textContent='Saving…';req('hc_ops_save_assignment',{strategy:'least_workload',cooldown:cooldown}).then(function(data){feedback.textContent=data.message||'Cooldown saved.';refresh()}).catch(function(err){feedback.textContent=err.message}).finally(function(){button.disabled=false;});});
+ if(assignmentForm){
+  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign'].forEach(function(id){var input=document.getElementById(id);if(input)input.addEventListener('change',function(){assignmentPolicyDirty=true;});});
+  assignmentForm.addEventListener('submit',function(e){
+   e.preventDefault();
+   var button=document.getElementById('hcops-save-assignment'),feedback=document.getElementById('hcops-assignment-feedback'),cooldown=parseInt(document.getElementById('hcops-cooldown-minutes').value,10);
+   var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');
+   if(!Number.isFinite(cooldown)||cooldown<0||cooldown>240){feedback.textContent='Enter a cooldown between 0 and 240 minutes.';return;}
+   button.disabled=true;feedback.textContent='Saving independent assignment policies…';
+   req('hc_ops_save_assignment',{
+    strategy:'least_workload',
+    cooldown:cooldown,
+    helpcenter_auto_assign:hcAuto&&hcAuto.checked?'1':'0',
+    hck_auto_assign:hckAuto&&hckAuto.checked?'1':'0'
+   }).then(function(data){assignmentPolicyDirty=false;feedback.textContent=data.message||'Assignment policies saved.';refresh()})
+    .catch(function(err){feedback.textContent=err.message})
+    .finally(function(){button.disabled=false;});
+  });
+ }
  document.getElementById('hcops-product-switch').addEventListener('click',function(e){var b=e.target.closest('[data-product]');if(!b)return;product=b.dataset.product;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('is-active',x===b)});buildStatusFilter();renderTicketList()});
  ['hcops-ticket-search','hcops-ticket-status','hcops-ticket-priority'].forEach(function(id){document.getElementById(id).addEventListener(id==='hcops-ticket-search'?'input':'change',renderTicketList)});
  document.getElementById('hcops-ticket-list').addEventListener('click',function(e){

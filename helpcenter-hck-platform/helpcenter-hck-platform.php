@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.20
+ * Version: 0.1.21
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -32,12 +32,23 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.20');
+    define('HC_PLATFORM_VERSION', '0.1.21');
 
-// v0.1.20: expand Support Operations with live queue, availability, chatbot activity and SLA monitoring.
-// Preserve all original HelpCenter/HCK routes and keep each product's ticket tables, transcripts and settings independent.
-// Existing assignment policies remain unchanged; this release adds observability and a cooldown editor only.
+// v0.1.21: independent HelpCenter and HCK automatic-assignment policies with manual-by-default fresh installs.
+// Existing installations retain their previous auto-assignment behavior unless an administrator changes a policy.
+// Agent-created HelpCenter follow-ups remain pinned to their creating agent; timeout follow-ups use HCK policy.
 // WordPress/MySQL remains the live write store, Ably realtime and Cloudflare the mirror/limited-read pilot.
+}
+
+/**
+ * New installations default to manual assignment. Existing installations that
+ * already had HelpCenter or HCK tables keep legacy automatic assignment until
+ * an administrator explicitly changes the independent product policies.
+ */
+if (!function_exists('hc_platform_auto_assignment_default')) {
+    function hc_platform_auto_assignment_default($product = '') {
+        return get_option('hc_platform_manual_assignment_defaults', '') === '1' ? '0' : '1';
+    }
 }
 
 /*
@@ -56,6 +67,28 @@ new HC_Platform_GitHub_Updater(HC_PLATFORM_FILE, HC_PLATFORM_VERSION);
  * when the plugin is activated. No existing tables or settings are deleted.
  */
 function hc_platform_activate() {
+    global $wpdb;
+
+    // Detect a truly fresh support installation without mistaking an upgrade
+    // from the former theme-based HelpCenter/HCK installation for a new site.
+    $legacy_tables = array(
+        $wpdb->prefix . 'hc_settings',
+        $wpdb->prefix . 'hc_ai_escalations',
+        $wpdb->prefix . 'hck_ticket_settings',
+        $wpdb->prefix . 'hck_tickets',
+    );
+    $has_legacy_support = false;
+    foreach ($legacy_tables as $legacy_table) {
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($legacy_table)));
+        if ($found === $legacy_table) {
+            $has_legacy_support = true;
+            break;
+        }
+    }
+    if (!$has_legacy_support && get_option('hc_platform_manual_assignment_defaults', null) === null) {
+        add_option('hc_platform_manual_assignment_defaults', '1', '', false);
+    }
+
     if (function_exists('hck_register_rewrites')) {
         hck_register_rewrites();
     }

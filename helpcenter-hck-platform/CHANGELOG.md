@@ -1,3 +1,14 @@
+## 0.1.21 — Independent HelpCenter and HCK assignment policies
+
+- Added separate automatic-assignment switches for HelpCenter human escalations and HCK actionable tickets in Support Operations → Workload & Assignment.
+- Turning off one product's automatic assignment does not disable the other product's dispatcher; unassigned work remains visible for manual routing.
+- Fresh support installations start with automatic assignment disabled for both products. Existing installations retain their previous automatic-routing behavior until an administrator changes either switch.
+- Agent Available / Unavailable status and shared actionable-work capacity remain common across both products.
+- Preserved sticky ownership for agent-created HelpCenter follow-up tickets. Timeout-generated follow-ups remain unassigned and follow the HCK assignment policy.
+- Added regression coverage for independent dispatcher gates, separate settings persistence, fresh-install defaults, and follow-up ownership.
+
+**Architecture boundary:** HelpCenter and HCK retain separate ticket tables, statuses, transcripts, permissions and customer workflows. No existing owner is changed when automatic assignment is disabled. WordPress/MySQL remains the live write store; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot.
+
 ## 0.1.20 — Expanded Support Operations dashboard and live monitoring
 
 - Expanded the additive Support Operations workspace into dedicated sections for operational dashboard, unified queue, agents, workload and assignment, analytics, SLA monitoring, AI and knowledge base, conversation history, infrastructure, email templates, and general settings.

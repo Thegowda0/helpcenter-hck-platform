@@ -64,6 +64,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 <?php if ($hck_settings_section === 'automation'): ?>
             <div class="hck-admin-field-group" id="hck-setting-automation">
                 <h3>Automation</h3>
+                <p class="hck-muted">Automatic HCK ticket assignment is controlled independently in <a href="<?php echo esc_url(home_url('/support-operations/#workload')); ?>">Support Operations → Workload & Assignment</a>. Turning it off keeps new actionable tickets unassigned for manual routing and does not change HelpCenter human-escalation routing.</p>
                 <div class="hck-admin-field hck-admin-field-inline">
                     <label class="hck-admin-switch">
                         <input type="checkbox" name="hck_auto_close_enabled" value="1" <?php checked(($s['hck_auto_close_enabled'] ?? '1'), '1'); ?>>

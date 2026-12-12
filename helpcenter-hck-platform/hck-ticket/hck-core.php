@@ -30,6 +30,32 @@ function hck_get_all_settings() {
     return $out;
 }
 
+/** Update one HCK setting and invalidate the per-key object cache. */
+function hck_update_setting($key, $value) {
+    global $wpdb;
+    $key = sanitize_key($key);
+    if ($key === '') return false;
+    $table = $wpdb->prefix . 'hck_ticket_settings';
+    $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE setting_key=%s LIMIT 1", $key));
+    if ($exists) {
+        $result = $wpdb->update(
+            $table,
+            array('setting_value' => (string) $value, 'updated_at' => current_time('mysql')),
+            array('setting_key' => $key)
+        );
+    } else {
+        $now = current_time('mysql');
+        $result = $wpdb->insert($table, array(
+            'setting_key' => $key,
+            'setting_value' => (string) $value,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ));
+    }
+    wp_cache_delete('hck_setting_' . $key, 'hck');
+    return $result !== false;
+}
+
 // =============================================
 // TICKET HELPERS
 // =============================================

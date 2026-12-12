@@ -410,6 +410,22 @@ class HC_Live_Support {
         $waiting_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
         if ($waiting_count < 1) return array('status'=>'idle','waiting_unassigned'=>0);
 
+        $assignment_default = function_exists('hc_platform_auto_assignment_default')
+            ? hc_platform_auto_assignment_default('helpcenter')
+            : '1';
+        $auto_assignment = class_exists('HC_Core')
+            ? HC_Core::get_setting('hc_ai_support_auto_assign_enabled', $assignment_default)
+            : $assignment_default;
+        if ((string) $auto_assignment !== '1') {
+            $result = array(
+                'status' => 'manual_assignment',
+                'waiting_unassigned' => $waiting_count,
+                'assigned_this_run' => 0,
+            );
+            self::save_dispatch_result($result);
+            return $result;
+        }
+
         // Use a MySQL advisory lock instead of a transient option. MySQL releases
         // this automatically if PHP exits unexpectedly, so one failed dispatch
         // cannot leave the whole queue locked for the next 30 seconds.
