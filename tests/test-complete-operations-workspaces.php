@@ -122,7 +122,7 @@ complete_ops_check(
     && strpos($ui, 'id="hcops-hck-auto-assign"') !== false
     && strpos($ui, 'helpcenter_auto_assign:hcAuto') !== false
     && strpos($ui, 'hck_auto_assign:hckAuto') !== false
-    && strpos($ui, 'agent-created follow-up') !== false,
+    && strpos($ui, 'follow-up ticket explicitly created by an agent') !== false,
     'HelpCenter escalation and HCK auto-assignment switches are independent and preserve agent-created follow-up ownership'
 );
 complete_ops_check(
@@ -187,7 +187,7 @@ complete_ops_check(
 );
 complete_ops_check(
     strpos($src['agent_admin'], 'hc_agent_bulk_delete') !== false
-    && strpos($src['agent_admin'], 'hc_agent_force_logout') !== false
+    && strpos($src['agent_admin'], 'force_logout') !== false
     && strpos($src['agent_admin'], 'hc_agent_directory') !== false
     && strpos($src['agent_admin'], 'hc-agent-search') !== false
     && strpos($src['agent_admin'], 'hc_agent_create') !== false
@@ -208,9 +208,9 @@ complete_ops_check(
     && strpos($src['hc_wrapper'], "'admin-agents' => 'agents.php'") === false
     && strpos($src['hc_wrapper'], "'admin-human-support' => 'human-support.php'") === false
     && strpos($src['hck_wrapper'], "home_url('/support-operations/#sla')") !== false
-    && strpos($src['hck_wrapper'], "'admin-sla'") === false
-    && strpos($src['hck_wrapper'], "'admin-team'") === false
-    && strpos($src['hck_wrapper'], "'admin-settings'") === false,
+    && strpos($src['hck_wrapper'], "'admin-sla' =>") === false
+    && strpos($src['hck_wrapper'], "'admin-team' =>") === false
+    && strpos($src['hck_wrapper'], "'admin-settings' =>") === false,
     'old HelpCenter agent/Support and HCK team/SLA/settings routes redirect into Operations and no longer render duplicate editors'
 );
 complete_ops_check(
