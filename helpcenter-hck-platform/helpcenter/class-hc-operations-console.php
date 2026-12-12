@@ -495,7 +495,23 @@ final class HC_Operations_Console {
             }
         }
         if(self::table_exists($tt)) {
-            $rows=$wpdb->get_results("SELECT id,ticket_number,subject,customer_name,customer_email,priority,status,agent_id,assigned_to,created_at,updated_at,sla_first_response_due_at,sla_first_responded_at,sla_resolution_due_at,resolved_at,closed_at FROM {$tt} WHERE (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress','awaiting_reply','resolved','closed') ORDER BY updated_at DESC,id DESC LIMIT 150",ARRAY_A);
+            $hck_message_table = $wpdb->prefix . 'hck_ticket_messages';
+            $has_hck_messages = self::table_exists($hck_message_table);
+            $last_sender_select = $has_hck_messages
+                ? "(SELECT CASE WHEN hm.is_admin=1 THEN 'agent' ELSE 'customer' END FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1) AS last_sender_type"
+                : "'' AS last_sender_type";
+            $last_message_select = $has_hck_messages
+                ? "(SELECT hm.created_at FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1) AS last_message_at"
+                : "NULL AS last_message_at";
+            $reply_wait_select = $has_hck_messages
+                ? "CASE WHEN (SELECT hm.is_admin FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1)=0 THEN GREATEST(0,TIMESTAMPDIFF(SECOND,(SELECT hm.created_at FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1),%s)) ELSE 0 END AS reply_wait_seconds"
+                : "0 AS reply_wait_seconds";
+            $now_for_reply = current_time('mysql');
+            $sql = "SELECT t.id,t.ticket_number,t.subject,t.customer_name,t.customer_email,t.priority,t.status,t.agent_id,t.assigned_to,t.created_at,t.updated_at,t.sla_first_response_due_at,t.sla_first_responded_at,t.sla_resolution_due_at,t.resolved_at,t.closed_at,
+                    {$last_sender_select},{$last_message_select},{$reply_wait_select}
+                    FROM {$tt} t WHERE (t.merged_into IS NULL OR t.merged_into=0) AND t.status IN ('open','in_progress','awaiting_reply','resolved','closed')
+                    ORDER BY t.updated_at DESC,t.id DESC LIMIT 150";
+            $rows=$wpdb->get_results($has_hck_messages ? $wpdb->prepare($sql,$now_for_reply) : $sql,ARRAY_A);
             $names=array();
             foreach(self::staff_ids() as $id){$u=get_userdata($id);if($u)$names[$id]=$u->display_name?:$u->user_login;}
             foreach((array)$rows as $r) {
@@ -514,6 +530,9 @@ final class HC_Operations_Console {
                     'sla_first_response_due_at'=>(string)$r['sla_first_response_due_at'],
                     'sla_first_responded_at'=>(string)$r['sla_first_responded_at'],
                     'sla_resolution_due_at'=>(string)$r['sla_resolution_due_at'],
+                    'last_sender_type'=>(string)($r['last_sender_type'] ?? ''),
+                    'last_message_at'=>(string)($r['last_message_at'] ?? ''),
+                    'reply_wait_seconds'=>(int)($r['reply_wait_seconds'] ?? 0),
                     'url'=>home_url('/ticket/admin/view/'.$id.'/'));
             }
         }
