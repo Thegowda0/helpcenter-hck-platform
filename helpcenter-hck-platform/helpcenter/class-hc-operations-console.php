@@ -534,7 +534,7 @@ final class HC_Operations_Console {
         if (!self::table_exists($table)) return array();
         $cutoff = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (10 * MINUTE_IN_SECONDS));
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT id,user_id,title,status,message_count,created_at,updated_at
+            "SELECT id,user_id,title,status,message_count,current_page_path,current_page_title,last_seen_at,created_at,updated_at
              FROM {$table}
              WHERE status='active' AND updated_at >= %s
              ORDER BY updated_at DESC,id DESC LIMIT 20",
