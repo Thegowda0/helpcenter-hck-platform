@@ -267,6 +267,11 @@ hc_ops_check(
     'agent readiness matches independent HelpCenter and HCK eligibility, including capability-only agents'
 );
 hc_ops_check(
+    strpos($ops, "'no_enabled_queue'") !== false
+    && strpos($ops, "} elseif (!\$can_receive) {") !== false,
+    'global agent readiness cannot say Ready when no enabled product queue can receive the agent'
+);
+hc_ops_check(
     strpos($ops, "if (!\$workload_verified) \$load = PHP_INT_MAX;") !== false
     && strpos($ops, "'workload_verified' => (bool) \$workload_verified") !== false,
     'missing or failed shared workload helpers fail closed rather than reporting zero active work'
