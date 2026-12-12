@@ -88,7 +88,7 @@ final class HC_Operations_Console {
             $rows=$wpdb->get_results("SELECT id,ai_title,visitor_name,visitor_email,issue,priority,status,assigned_agent_id,assigned_agent_name,created_at,last_activity FROM {$ht} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') ORDER BY COALESCE(last_activity,created_at) DESC,id DESC LIMIT 150",ARRAY_A);
             foreach((array)$rows as $r) {
                 $id=(int)$r['id'];
-                $hc[]=array('id'=>$id,'number'=>'HC-'.$id,'subject'=>(string)($r['ai_title']?:wp_trim_words((string)$r['issue'],12,'…')),
+                $hc[]=array('id'=>$id,'source'=>'helpcenter','number'=>'HC-'.$id,'subject'=>(string)($r['ai_title']?:wp_trim_words((string)$r['issue'],12,'…')),
                     'customer'=>(string)($r['visitor_name']?:'Visitor'),'email'=>(string)$r['visitor_email'],'status'=>(string)$r['status'],
                     'priority'=>(string)($r['priority']?:'normal'),'agent_id'=>(int)$r['assigned_agent_id'],'agent_name'=>(string)$r['assigned_agent_name'],
                     'created_at'=>(string)$r['created_at'],'updated_at'=>(string)($r['last_activity']?:$r['created_at']),
@@ -104,7 +104,7 @@ final class HC_Operations_Console {
                 $due=!empty($r['sla_first_responded_at'])?(string)$r['sla_resolution_due_at']:(string)($r['sla_first_response_due_at']?:$r['sla_resolution_due_at']);
                 $complete=in_array((string)$r['status'],array('resolved','closed'),true);
                 $sla_overdue=!$complete && $due!=='' && strcmp($due,current_time('mysql'))<0;
-                $hck[]=array('id'=>$id,'number'=>(string)$r['ticket_number'],'subject'=>(string)$r['subject'],'customer'=>(string)($r['customer_name']?:'Customer'),
+                $hck[]=array('id'=>$id,'source'=>'hck','number'=>(string)$r['ticket_number'],'subject'=>(string)$r['subject'],'customer'=>(string)($r['customer_name']?:'Customer'),
                     'email'=>(string)$r['customer_email'],'status'=>(string)$r['status'],'priority'=>(string)($r['priority']?:'normal'),
                     'agent_id'=>$agent,'agent_name'=>$agent?($names[$agent]??'Agent #'.$agent):'Unassigned','created_at'=>(string)$r['created_at'],'updated_at'=>(string)$r['updated_at'],
                     'sla_due'=>$due,'sla_overdue'=>(bool)$sla_overdue,'url'=>home_url('/ticket/admin/view/'.$id.'/'));
