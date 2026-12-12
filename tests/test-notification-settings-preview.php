@@ -125,7 +125,6 @@ hc_notice_check(strpos($src['admin_final_css'], 'v0.1.18 premium responsive admi
 hc_notice_check(strpos($src['hck_admin_css'], 'v0.1.18 premium responsive HCK admin foundation') !== false && strpos($src['hck_admin_css'], '@media(max-width:782px)') !== false, 'HCK admin receives its own responsive layout and mobile sidebar layer');
 hc_notice_check(strpos($src['live_support'], '$is_supervisor = current_user_can(\'manage_options\')') !== false && strpos($src['live_support'], 'hck_is_supervisor_user') !== false, 'HelpCenter assignment endpoint recognises Command Center supervisors');
 
-echo "All capacity, notification, preview and settings regression tests passed.\n";
 hc_notice_check(strpos($src['ai_admin'], 'var(--pv-launcher-icon,var(--pv-launcher-text,#fff))') !== false, 'launcher preview uses its own icon colour instead of avatar icon colour');
 hc_notice_check(strpos($src['ai_admin'], 'border:1px solid var(--pv-divider-line,#c8d4e2)!important') !== false, 'preview system notice border maps to the divider-line colour');
 hc_notice_check(strpos($src['ai_admin'], 'color:var(--pv-divider-text,#3b5d83)!important') !== false && strpos($src['ai_admin'], 'background:var(--pv-divider-line,#c8d4e2)!important') !== false, 'handoff separator preview consumes its configured text and line colours');
