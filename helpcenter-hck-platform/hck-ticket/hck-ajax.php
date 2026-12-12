@@ -177,7 +177,7 @@ function hck_ajax_create_ticket() {
     if (function_exists('hck_notify_new_ticket_admin'))    hck_notify_new_ticket_admin($ticket_id);
 
     hck_add_log($ticket_id, $user_id, 'created', 'Ticket created');
-    if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
+    if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'new_customer_ticket');
 
     wp_send_json_success(array(
         'message'   => 'Ticket created',
@@ -720,7 +720,7 @@ function hck_ajax_send_reply() {
     // only genuinely unowned tickets; never disturb an existing ticket owner.
     $existing_owner = max((int)($ticket->agent_id ?? 0), (int)($ticket->assigned_to ?? 0));
     if (!$is_admin && !$internal && !$existing_owner && function_exists('hck_dispatch_unassigned_tickets')) {
-        hck_dispatch_unassigned_tickets(20);
+        hck_dispatch_unassigned_tickets(20, 'customer_reply');
     }
 
     // Public realtime delivery was durably queued in the message transaction.
@@ -1083,7 +1083,7 @@ function hck_ajax_create_ticket_on_behalf() {
     if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
     if(function_exists('hck_sla_initialize_ticket'))hck_sla_initialize_ticket($ticket_id);
     hck_add_log($ticket_id,$actor,'created_on_behalf','Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.');
-    if (!$agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
+    if (!$agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'agent_created_ticket');
     if(function_exists('hck_notify_new_ticket_customer'))hck_notify_new_ticket_customer($ticket_id);
     if(function_exists('hck_notify_new_ticket_admin'))hck_notify_new_ticket_admin($ticket_id);
     if($agent_id && function_exists('hck_notify_agent_ticket_assigned'))hck_notify_agent_ticket_assigned($ticket_id,$agent_id);
