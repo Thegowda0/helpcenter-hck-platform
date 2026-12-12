@@ -94,6 +94,7 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
                         <strong style="font-size:10px">Recent failed queue records</strong>
                         <?php foreach (array_slice((array)($outbox_health['failed_items']??array()),0,8) as $failed_item): ?>
                         <small>#<?php echo (int)$failed_item['id']; ?> · <?php echo (int)$failed_item['attempts']; ?> attempts · <?php echo esc_html($failed_item['last_error_code'] ?: 'unknown error'); ?> · <?php echo esc_html($failed_item['updated_at']); ?></small>
+                        <small>Last attempt: <?php echo (int)$failed_item['attempted']; ?> attempted · <?php echo (int)$failed_item['sent']; ?> accepted · <?php echo (int)$failed_item['failed']; ?> failed · <?php echo (int)$failed_item['expired']; ?> expired · <?php echo (int)$failed_item['suppressed']; ?> suppressed</small>
                         <?php endforeach; ?>
                     </div>
                     <button type="button" class="hc-webpush-primary" id="hc-webpush-retry-failed" style="margin-top:10px"><i class="fas fa-rotate"></i><span>Retry up to 50 failed notifications</span></button>
