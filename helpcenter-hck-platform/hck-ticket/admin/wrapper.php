@@ -15,9 +15,25 @@ if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-s
 }
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
 $ticket_id = get_query_var('hck_ticket');
+$legacy_hck_hub = sanitize_key(get_query_var('hck_hub'));
 
 $current_user = wp_get_current_user();
 $is_agent_workspace = !hck_is_supervisor_user();
+if (!$is_agent_workspace) {
+    if ($hck_page === 'admin-settings' || ($hck_page === 'admin-hub' && $legacy_hck_hub === 'settings')) {
+        $target = in_array($legacy_hck_settings, array('email','automation'), true) ? 'email' : 'general';
+        wp_safe_redirect(home_url('/support-operations/#' . $target));
+        exit;
+    }
+    if ($hck_page === 'admin-sla' || ($hck_page === 'admin-hub' && $legacy_hck_hub === 'sla')) {
+        wp_safe_redirect(home_url('/support-operations/#sla'));
+        exit;
+    }
+    if ($hck_page === 'admin-team' || ($hck_page === 'admin-hub' && $legacy_hck_hub === 'agents-team')) {
+        wp_safe_redirect(home_url('/support-operations/#agents'));
+        exit;
+    }
+}
 if ($hck_page === 'admin-dashboard' && $is_agent_workspace) { wp_safe_redirect(home_url('/ticket/agent/')); exit; }
 $site_name = hck_get_setting('hck_site_title', 'Support Center');
 
@@ -103,15 +119,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
             <a href="<?php echo esc_url(hck_admin_url('section/tickets/')); ?>" class="hck-sidebar-link <?php echo in_array($active,array('tickets','hub'),true) && sanitize_key(get_query_var('hck_hub')) === 'tickets' ? 'active' : ($active === 'tickets' ? 'active' : ''); ?>"><i class="fas fa-ticket-alt"></i><span>Ticket Management</span><?php if ($stats['unassigned'] > 0): ?><span class="hck-sidebar-badge"><?php echo (int)$stats['unassigned']; ?></span><?php endif; ?></a>
             <div class="hck-sidebar-section-label">CUSTOMERS</div>
             <a href="<?php echo esc_url(hck_admin_url('section/customers/')); ?>" class="hck-sidebar-link <?php echo $active === 'customers' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'customers') ? 'active' : ''; ?>"><i class="fas fa-users"></i><span>Customers</span></a>
-            <?php if (hck_is_supervisor_user()): ?>
-            <div class="hck-sidebar-section-label">TEAM & PERFORMANCE</div>
-            <a href="<?php echo esc_url(hck_admin_url('section/agents-team/')); ?>" class="hck-sidebar-link <?php echo $active === 'team' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'agents-team') ? 'active' : ''; ?>"><i class="fas fa-users-gear"></i><span>Agents & Team</span></a>
-            <?php if (current_user_can('manage_options')): ?>
-            <div class="hck-sidebar-section-label">ADMINISTRATION</div>
-            <a href="<?php echo esc_url(hck_admin_url('section/sla/')); ?>" class="hck-sidebar-link <?php echo $active === 'sla' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'sla') ? 'active' : ''; ?>"><i class="fas fa-stopwatch"></i><span>SLA Management</span></a>
-            <a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>" class="hck-sidebar-link <?php echo $active === 'settings' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'settings') ? 'active' : ''; ?>"><i class="fas fa-cog"></i><span>Settings</span></a>
-            <?php endif; ?>
-            <?php endif; ?>
+            <?php /* Agent administration, workload, SLA and configuration are now owned by Support Operations. */ ?>
             <?php endif; ?>
         </nav>
         
