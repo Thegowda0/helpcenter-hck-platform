@@ -19,6 +19,37 @@ final class HC_Operations_Console {
         global $wpdb;
         return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table))) === $table;
     }
+    /**
+     * Return availability-session evidence from the existing agent session ledger.
+     * The current presence heartbeat decides whether the agent is online; this
+     * table supplies elapsed available time and is never used to infer online state.
+     */
+    private static function availability_sessions() {
+        global $wpdb;
+        $table = $wpdb->prefix . 'support_agent_availability_sessions';
+        if (!self::table_exists($table)) return array();
+
+        $now = current_time('mysql');
+        $today_start = current_time('Y-m-d') . ' 00:00:00';
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT user_id,
+                    SUM(GREATEST(0,TIMESTAMPDIFF(SECOND,GREATEST(started_at,%s),LEAST(COALESCE(ended_at,%s),%s)))) AS available_seconds_today,
+                    MAX(CASE WHEN ended_at IS NULL AND status='available' THEN started_at ELSE NULL END) AS available_since
+             FROM {$table}
+             WHERE status='available' AND started_at<%s AND (ended_at IS NULL OR ended_at>%s)
+             GROUP BY user_id",
+            $today_start, $now, $now, $now, $today_start
+        ), ARRAY_A);
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $out[(int) $row['user_id']] = array(
+                'available_seconds_today' => max(0, (int) $row['available_seconds_today']),
+                'available_since' => !empty($row['available_since']) ? (string) $row['available_since'] : null,
+            );
+        }
+        return $out;
+    }
+
     private static function staff_ids() {
         $ids=array();
         $raw=class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_agent_ids',''):'';
@@ -43,6 +74,7 @@ final class HC_Operations_Console {
         if(self::table_exists($pt)) foreach((array)$wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$pt}",ARRAY_A) as $p) $presence[(int)$p['user_id']]=$p;
         $now_mysql=current_time('mysql');
         $heartbeat_cutoff=wp_date('Y-m-d H:i:s',time()-35);
+        $availability_sessions = self::availability_sessions();
         $out=array();
         $hc_table=$wpdb->prefix.'hc_ai_escalations'; $hck_table=$wpdb->prefix.'hck_tickets';
         $hck_messages=$wpdb->prefix.'hck_ticket_messages';
@@ -82,8 +114,11 @@ final class HC_Operations_Console {
             }
             $hck_eligible=user_can($id,'manage_options') || user_can($id,'hck_reply_tickets') || user_can($id,'hc_manage_ai_escalations')
                 || array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$u->roles);
+            $session = $availability_sessions[$id] ?? array('available_seconds_today'=>0,'available_since'=>null);
             $out[]=array('id'=>$id,'name'=>(string)($u->display_name?:$u->user_login),'login'=>(string)$u->user_login,'email'=>(string)$u->user_email,
                 'online'=>(bool)$online,'cooldown'=>(bool)$cooldown,'active'=>$load>=PHP_INT_MAX?null:(int)$load,'capacity'=>(int)$capacity,
+                'available_seconds_today'=>(int)$session['available_seconds_today'],
+                'available_since'=>$online ? $session['available_since'] : null,
                 'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'hc_eligible'=>in_array($id,$hc_ids,true),'hck_eligible'=>(bool)$hck_eligible,
                 'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
                 'resolved_30d'=>$resolved,'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null,'avg_resolution_minutes'=>$avg_resolution!==null?(float)$avg_resolution:null);
@@ -94,13 +129,40 @@ final class HC_Operations_Console {
         global $wpdb;
         $hc=array(); $hck=array(); $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
         if(self::table_exists($ht)) {
-            $rows=$wpdb->get_results("SELECT id,ai_title,visitor_name,visitor_email,issue,priority,status,assigned_agent_id,assigned_agent_name,created_at,last_activity FROM {$ht} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') ORDER BY COALESCE(last_activity,created_at) DESC,id DESC LIMIT 150",ARRAY_A);
+            $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
+            $now_mysql = current_time('mysql');
+            $message_fields = '';
+            if (self::table_exists($hc_messages)) {
+                $message_fields = ",
+                    (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS last_sender_type,
+                    (SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS last_message_at,
+                    CASE WHEN (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) IN ('visitor','customer')
+                         THEN GREATEST(0,TIMESTAMPDIFF(SECOND,(SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1),%s))
+                         ELSE 0 END AS reply_wait_seconds";
+            }
+            $query = "SELECT t.id,t.ai_title,t.visitor_name,t.visitor_email,t.issue,t.priority,t.status,t.assigned_agent_id,t.assigned_agent_name,
+                             t.created_at,t.queue_started_at,t.accepted_at,t.agent_connected_at,t.last_activity,t.last_visitor_seen_at,t.last_agent_seen_at
+                             {$message_fields},
+                             CASE WHEN t.assigned_agent_id=0 AND t.status IN ('queued','active','waiting_agent')
+                                  THEN GREATEST(0,TIMESTAMPDIFF(SECOND,COALESCE(t.queue_started_at,t.created_at),%s))
+                                  ELSE 0 END AS queue_wait_seconds
+                      FROM {$ht} t
+                      WHERE t.status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
+                      ORDER BY COALESCE(t.queue_started_at,t.created_at) ASC,t.id ASC LIMIT 150";
+            $query_args = self::table_exists($hc_messages) ? array($now_mysql,$now_mysql) : array($now_mysql);
+            $rows=$wpdb->get_results($wpdb->prepare($query,$query_args),ARRAY_A);
             foreach((array)$rows as $r) {
                 $id=(int)$r['id'];
                 $hc[]=array('id'=>$id,'source'=>'helpcenter','number'=>'HC-'.$id,'subject'=>(string)($r['ai_title']?:wp_trim_words((string)$r['issue'],12,'…')),
                     'customer'=>(string)($r['visitor_name']?:'Visitor'),'email'=>(string)$r['visitor_email'],'status'=>(string)$r['status'],
                     'priority'=>(string)($r['priority']?:'normal'),'agent_id'=>(int)$r['assigned_agent_id'],'agent_name'=>(string)$r['assigned_agent_name'],
                     'created_at'=>(string)$r['created_at'],'updated_at'=>(string)($r['last_activity']?:$r['created_at']),
+                    'queue_wait_seconds'=>(int)($r['queue_wait_seconds']??0),
+                    'last_sender_type'=>(string)($r['last_sender_type']??''),
+                    'last_message_at'=>(string)($r['last_message_at']??''),
+                    'reply_wait_seconds'=>(int)($r['reply_wait_seconds']??0),
+                    'last_visitor_seen_at'=>(string)($r['last_visitor_seen_at']??''),
+                    'last_agent_seen_at'=>(string)($r['last_agent_seen_at']??''),
                     'url'=>home_url('/support-agent/?tab=assigned&ticket='.$id));
             }
         }
@@ -112,19 +174,65 @@ final class HC_Operations_Console {
                 $id=(int)$r['id']; $agent=(int)($r['agent_id']?:$r['assigned_to']);
                 $due=!empty($r['sla_first_responded_at'])?(string)$r['sla_resolution_due_at']:(string)($r['sla_first_response_due_at']?:$r['sla_resolution_due_at']);
                 $complete=in_array((string)$r['status'],array('resolved','closed'),true);
-                $sla_overdue=!$complete && $due!=='' && strcmp($due,current_time('mysql'))<0;
+                $now_sql=current_time('mysql');
+                $first_breached=!$complete && empty($r['sla_first_responded_at']) && !empty($r['sla_first_response_due_at']) && strcmp((string)$r['sla_first_response_due_at'],$now_sql)<0;
+                $resolution_breached=!$complete && !empty($r['sla_resolution_due_at']) && strcmp((string)$r['sla_resolution_due_at'],$now_sql)<0;
+                $sla_overdue=$first_breached || $resolution_breached;
+                $breach_type=$first_breached && $resolution_breached ? 'First response + resolution' : ($first_breached ? 'First response' : ($resolution_breached ? 'Resolution' : ''));
                 $hck[]=array('id'=>$id,'source'=>'hck','number'=>(string)$r['ticket_number'],'subject'=>(string)$r['subject'],'customer'=>(string)($r['customer_name']?:'Customer'),
                     'email'=>(string)$r['customer_email'],'status'=>(string)$r['status'],'priority'=>(string)($r['priority']?:'normal'),
                     'agent_id'=>$agent,'agent_name'=>$agent?($names[$agent]??'Agent #'.$agent):'Unassigned','created_at'=>(string)$r['created_at'],'updated_at'=>(string)$r['updated_at'],
-                    'sla_due'=>$due,'sla_overdue'=>(bool)$sla_overdue,'url'=>home_url('/ticket/admin/view/'.$id.'/'));
+                    'sla_due'=>$due,'sla_overdue'=>(bool)$sla_overdue,'sla_breach_type'=>$breach_type,
+                    'sla_first_response_due_at'=>(string)$r['sla_first_response_due_at'],
+                    'sla_first_responded_at'=>(string)$r['sla_first_responded_at'],
+                    'sla_resolution_due_at'=>(string)$r['sla_resolution_due_at'],
+                    'url'=>home_url('/ticket/admin/view/'.$id.'/'));
             }
         }
         $cutoff=wp_date('Y-m-d H:i:s',current_time('timestamp',true)-($days*DAY_IN_SECONDS));
         $hc_done=self::table_exists($ht)?(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$ht} WHERE status IN ('closed','archived') AND COALESCE(closed_at,last_activity,created_at)>=%s",$cutoff)):0;
         $hck_done=self::table_exists($tt)?(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$tt} WHERE status IN ('resolved','closed') AND COALESCE(resolved_at,closed_at,updated_at)>=%s",$cutoff)):0;
-        return array('helpcenter'=>$hc,'hck'=>$hck,'completed'=>array('helpcenter'=>$hc_done,'hck'=>$hck_done,'total'=>$hc_done+$hck_done));
+        $sla_breaches = array_values(array_filter($hck, function($ticket) { return !empty($ticket['sla_overdue']); }));
+        return array('helpcenter'=>$hc,'hck'=>$hck,'sla_breaches'=>$sla_breaches,'completed'=>array('helpcenter'=>$hc_done,'hck'=>$hck_done,'total'=>$hc_done+$hck_done));
     }
-    private static function summary($tickets,$agents) {
+
+    /**
+     * A recently-updated AI conversation is evidence of recent chat activity,
+     * not proof that a visitor is still on a particular page. The platform does
+     * not currently persist visitor page context, so this snapshot avoids
+     * inventing that telemetry.
+     */
+    private static function chatbot_sessions() {
+        global $wpdb;
+        $table = $wpdb->prefix . 'hc_ai_conversations';
+        if (!self::table_exists($table)) return array();
+        $cutoff = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (10 * MINUTE_IN_SECONDS));
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,user_id,title,status,message_count,created_at,updated_at
+             FROM {$table}
+             WHERE status='active' AND updated_at >= %s
+             ORDER BY updated_at DESC,id DESC LIMIT 20",
+            $cutoff
+        ), ARRAY_A);
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $user_id = (int) $row['user_id'];
+            $user = $user_id ? get_userdata($user_id) : false;
+            $out[] = array(
+                'id' => (int) $row['id'],
+                'title' => (string) $row['title'],
+                'status' => (string) $row['status'],
+                'message_count' => (int) $row['message_count'],
+                'visitor' => $user ? (string) ($user->display_name ?: $user->user_login) : 'Guest visitor',
+                'created_at' => (string) $row['created_at'],
+                'updated_at' => (string) $row['updated_at'],
+                'url' => home_url('/helpcenter/admin/ai-platform/#hc-ai-tab-conversations'),
+            );
+        }
+        return $out;
+    }
+
+    private static function summary($tickets,$agents,$active_ai_chats=0) {
         global $wpdb; $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
         $hu=$ha=$hw=$tu=$ta=$tw=$overdue=0;
         $hc_queue_total=0; $hck_queue_total=0;
@@ -146,18 +254,23 @@ final class HC_Operations_Console {
             $now=current_time('mysql');
             $overdue=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$tt} WHERE (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress','awaiting_reply') AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at<%s) OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at<%s))",$now,$now));
         }
+        $hc_waiting_escalations = self::table_exists($ht)
+            ? (int) $wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE assigned_agent_id=0 AND status IN ('queued','active','waiting_agent')")
+            : 0;
         $online=count(array_filter($agents,function($a){return !empty($a['online']);}));
         $ready=count(array_filter($agents,function($a){return !empty($a['can_receive']);}));
         $workload=0; foreach($agents as $a) if(is_numeric($a['active']))$workload+=(int)$a['active'];
         return array('queue_total'=>$hc_queue_total+$hck_queue_total,'hc_queue_total'=>$hc_queue_total,'hck_queue_total'=>$hck_queue_total,
             'unassigned'=>$hu+$tu,'active'=>$ha+$ta,'waiting_customer'=>$hw+$tw,'overdue'=>$overdue,'online_agents'=>$online,'assignable_agents'=>$ready,
             'agent_count'=>count($agents),'hc_unassigned'=>$hu,'hck_unassigned'=>$tu,'hc_active'=>$ha,'hck_active'=>$ta,'hc_waiting'=>$hw,'hck_waiting'=>$tw,
-            'combined_workload'=>$workload,'completed'=>$tickets['completed']['total']);
+            'combined_workload'=>$workload,'completed'=>$tickets['completed']['total'],
+            'active_ai_chats'=>(int)$active_ai_chats,'waiting_escalations'=>$hc_waiting_escalations);
     }
     public static function snapshot_ajax() {
         self::guard(); $days=absint($_POST['range']??30); if(!in_array($days,array(7,30,90),true))$days=30;
-        $agents=self::agents(); $tickets=self::tickets($days);
-        wp_send_json_success(array('summary'=>self::summary($tickets,$agents),'agents'=>$agents,'tickets'=>$tickets,
+        $agents=self::agents(); $tickets=self::tickets($days); $chatbot_sessions=self::chatbot_sessions();
+        wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions)),'agents'=>$agents,'tickets'=>$tickets,
+            'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$tickets['sla_breaches'],
             'settings'=>array('assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
                 'cooldown_minutes'=>class_exists('HC_Core')?absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7')):7,
                 'agent_ids'=>class_exists('HC_Core')?(string)HC_Core::get_setting('hc_ai_support_agent_ids',''):''),
