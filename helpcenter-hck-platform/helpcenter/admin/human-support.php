@@ -6,15 +6,21 @@ if (!current_user_can('manage_options')) {
 }
 $s = HC_Core::get_all_settings();
 $enabled_ids = array_values(array_unique(array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string)($s['hc_ai_support_agent_ids'] ?? ''))))));
-$role_agent_ids = get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
-$enabled_ids = array_values(array_unique(array_merge($enabled_ids,array_map('absint',(array)$role_agent_ids))));
-$capacity_map = json_decode((string)($s['hc_ai_support_agent_capacity_json'] ?? '{}'), true);
-if (!is_array($capacity_map)) $capacity_map = array();
-$agent_users = get_users(array('role__in'=>array('hc_support_agent','administrator','editor','author','shop_manager'),'fields'=>array('ID','display_name','user_login','user_email'),'number'=>500,'orderby'=>'display_name','order'=>'ASC'));
+$candidate_ids = $enabled_ids;
+foreach (array('administrator','shop_manager','hc_support_agent') as $role) {
+    $candidate_ids = array_merge($candidate_ids,array_map('absint',(array)get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
+}
+foreach (array('hc_agent_portal_access','hc_manage_ai_escalations','hck_reply_tickets') as $capability) {
+    $candidate_ids = array_merge($candidate_ids,array_map('absint',(array)get_users(array('capability'=>$capability,'fields'=>'ID','number'=>500))));
+}
+$enabled_ids = array_values(array_unique(array_filter($enabled_ids)));
 if (!$enabled_ids) {
     $default_admins = get_users(array('role'=>'administrator','fields'=>'ID','number'=>300));
     $enabled_ids = array_map('absint',(array)$default_admins);
+    $candidate_ids = array_merge($candidate_ids,$enabled_ids);
 }
+$candidate_ids = array_values(array_unique(array_filter(array_map('absint',$candidate_ids))));
+$agent_users = $candidate_ids ? get_users(array('include'=>$candidate_ids,'fields'=>array('ID','display_name','user_login','user_email'),'number'=>500,'orderby'=>'display_name','order'=>'ASC')) : array();
 ?>
 <div class="hcops-config-intro"><span class="hcops-eyebrow">COMMAND CENTER CONFIGURATION</span><h2>Support settings</h2><p>Configure agent eligibility, workload assignment, notification behaviour, real-time delivery and attachment policies.</p></div>
 <nav class="hc-support-settings-nav" aria-label="Support configuration sections"><a href="#support-media">Files</a><a href="#support-agents">Agent access</a><a href="#support-routing">Assignment</a><a href="#support-followup">Follow-up</a><a href="#support-notifications">Notifications</a><a href="#support-realtime">Ably</a><a href="#support-attachments">Limits</a></nav>
