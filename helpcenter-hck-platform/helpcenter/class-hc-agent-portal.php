@@ -2828,8 +2828,22 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(!is_email($email)) wp_send_json_error(array('message'=>'This customer does not have a valid email address.'),400);
         $name=sanitize_text_field($ticket->visitor_name?:'Customer');
         $agent=wp_get_current_user();
-        $body='<p>Hello '.esc_html($name).',</p>'.wpautop(esc_html($message)).'<p>Regards,<br>'.esc_html($agent->display_name?:'Support Team').'</p>';
-        $html='<!doctype html><html><body style="font-family:Arial,sans-serif;color:#263044;line-height:1.6">'.$body.'<hr><p style="font-size:12px;color:#8992a3">'.esc_html(get_bloginfo('name')).' Support</p></body></html>';
+        $followup_tags = array(
+            '{customer_name}' => esc_html($name),
+            '{agent_name}' => esc_html($agent->display_name ?: 'Support Team'),
+            '{message}' => wpautop(esc_html($message)),
+            '{subject}' => sanitize_text_field($subject),
+            '{ticket_id}' => (string) $id,
+            '{ticket_url}' => esc_url(home_url('/support-agent/?tab=assigned&ticket=' . $id)),
+            '{portal_url}' => esc_url(home_url('/helpcenter/')),
+            '{site_name}' => esc_html(get_bloginfo('name'))
+        );
+        $subject_template = (string) get_option('hc_agent_followup_email_subject', '{subject}');
+        if (trim($subject_template) === '') $subject_template = '{subject}';
+        $subject = strtr($subject_template, $followup_tags);
+        $body_template = (string) get_option('hc_agent_followup_email_body', '<p>Hello {customer_name},</p><p>{message}</p><p>Regards,<br>{agent_name}</p>');
+        if (trim($body_template) === '') $body_template = '<p>Hello {customer_name},</p><p>{message}</p><p>Regards,<br>{agent_name}</p>';
+        $html = '<!doctype html><html><body style="font-family:Arial,sans-serif;color:#263044;line-height:1.6">' . strtr($body_template, $followup_tags) . '<hr><p style="font-size:12px;color:#8992a3">' . $followup_tags['{site_name}'] . ' Support</p></body></html>';
         $headers=array('Content-Type: text/html; charset=UTF-8');
         if(function_exists('hck_send_mail')) $sent=hck_send_mail($email,$subject,$html);
         else $sent=wp_mail($email,$subject,$html,$headers);
@@ -3629,8 +3643,19 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'The side conversation was not created because its first message could not be saved.'), 500);
         }
         $url = add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'));
-        $mail = 'A private side conversation was started about ticket #'.$ticket_id.'. Open the agent workspace: '.$url;
-        wp_mail($recipient->user_email, 'HelpCenter side conversation · Ticket #'.$ticket_id, $mail);
+        $side_tags = array(
+            '{ticket_id}' => (string) $ticket_id,
+            '{subject}' => $subject,
+            '{sender_name}' => (string) ($u->display_name ?: $u->user_login),
+            '{recipient_name}' => (string) ($recipient->display_name ?: $recipient->user_login),
+            '{site_name}' => wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES),
+            '{portal_url}' => $url
+        );
+        $side_subject = (string) get_option('hc_side_conversation_created_subject', 'HelpCenter side conversation · Ticket #{ticket_id}');
+        $side_body = (string) get_option('hc_side_conversation_created_body', "A private side conversation was started about ticket #{ticket_id}.\nSubject: {subject}\nFrom: {sender_name}\nOpen the agent workspace: {portal_url}");
+        if (trim($side_subject) === '') $side_subject = 'HelpCenter side conversation · Ticket #{ticket_id}';
+        if (trim($side_body) === '') $side_body = "A private side conversation was started about ticket #{ticket_id}.\nSubject: {subject}\nFrom: {sender_name}\nOpen the agent workspace: {portal_url}";
+        wp_mail($recipient->user_email, strtr($side_subject, $side_tags), strtr($side_body, $side_tags));
         wp_send_json_success(array('id'=>$side_id,'subject'=>$subject,'recipient_name'=>$recipient->display_name ?: $recipient->user_login,'message'=>'Private side conversation created.','url'=>$url));
     }
 
@@ -3656,7 +3681,21 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $wpdb->update($t['sides'], array('updated_at'=>$now), array('id'=>$side_id), array('%s'), array('%d'));
         $other_id = (int)$side->created_by === (int)$u->ID ? (int)$side->recipient_id : (int)$side->created_by;
         $other = get_userdata($other_id);
-        if ($other && is_email($other->user_email)) wp_mail($other->user_email, 'New reply · '.$side->subject, $u->display_name.' replied to side conversation for ticket #'.$side->ticket_id.'.');
+        if ($other && is_email($other->user_email)) {
+            $side_reply_tags = array(
+                '{ticket_id}' => (string) (int) $side->ticket_id,
+                '{subject}' => (string) $side->subject,
+                '{sender_name}' => (string) ($u->display_name ?: $u->user_login),
+                '{recipient_name}' => (string) ($other->display_name ?: $other->user_login),
+                '{site_name}' => wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES),
+                '{portal_url}' => add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'))
+            );
+            $reply_subject = (string) get_option('hc_side_conversation_reply_subject', 'New reply · {subject}');
+            $reply_body = (string) get_option('hc_side_conversation_reply_body', '{sender_name} replied to side conversation for ticket #{ticket_id}.\nOpen the agent workspace: {portal_url}');
+            if (trim($reply_subject) === '') $reply_subject = 'New reply · {subject}';
+            if (trim($reply_body) === '') $reply_body = '{sender_name} replied to side conversation for ticket #{ticket_id}.\nOpen the agent workspace: {portal_url}';
+            wp_mail($other->user_email, strtr($reply_subject, $side_reply_tags), strtr($reply_body, $side_reply_tags));
+        }
         wp_send_json_success(array('message'=>'Reply added to private side conversation.'));
     }
 
