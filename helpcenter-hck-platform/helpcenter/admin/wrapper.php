@@ -6,6 +6,11 @@
 if (!defined('ABSPATH')) exit;
 
 $page = get_query_var('hc_page') ?: 'admin-dashboard';
+$legacy_hub = sanitize_key(get_query_var('hc_hub'));
+if ($page === 'admin-ai-platform' || ($page === 'admin-hub' && $legacy_hub === 'ai-platform')) {
+    wp_safe_redirect(home_url('/support-operations/#configuration-ai'));
+    exit;
+}
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
 $user = wp_get_current_user();
 $site_name = HC_Core::get_setting('hc_site_title', 'Help Center');
@@ -14,7 +19,6 @@ $menu_items = array(
     array('id'=>'dashboard','group'=>'OVERVIEW','label'=>'Dashboard','url'=>home_url('/helpcenter/admin/'),'icon'=>'fa-chart-pie','pages'=>array('admin-dashboard')),
     array('id'=>'knowledge-base','group'=>'CONTENT','label'=>'Knowledge Base','url'=>home_url('/helpcenter/admin/section/knowledge-base/'),'icon'=>'fa-book-open','pages'=>array('admin-hub','admin-articles','admin-article-edit','admin-categories','admin-category-edit','admin-faqs','admin-faq-edit','admin-popular','admin-revisions')),
     array('id'=>'analytics-quality','group'=>'INSIGHTS','label'=>'Analytics & Quality','url'=>home_url('/helpcenter/admin/section/analytics-quality/'),'icon'=>'fa-chart-line','pages'=>array('admin-search-log','admin-seo-audit','admin-performance-audit')),
-    array('id'=>'ai-platform','group'=>'AUTOMATION','label'=>'AI Platform','url'=>home_url('/helpcenter/admin/section/ai-platform/'),'icon'=>'fa-brain','pages'=>array('admin-ai-platform')),
     array('id'=>'support-command-center','group'=>'SUPPORT','label'=>'Support Overview','url'=>home_url('/support-operations/'),'icon'=>'fa-gauge-high','pages'=>array('support-operations-console')),
     array('id'=>'support-operations','group'=>'SUPPORT','label'=>'Support Operations','url'=>home_url('/helpcenter/admin/section/support-operations/'),'icon'=>'fa-headset','pages'=>array('admin-human-support')),
     array('id'=>'agents-team','group'=>'SUPPORT','label'=>'Agents & Team','url'=>home_url('/helpcenter/admin/section/agents-team/'),'icon'=>'fa-users','pages'=>array('admin-agents')),
@@ -31,7 +35,7 @@ if (!current_user_can('manage_options') && class_exists('HC_Live_Support') && HC
 $current_id = '';
 if ($page === 'admin-hub') {
     $hub_key = sanitize_key(get_query_var('hc_hub'));
-    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','ai-platform','support-operations','agents-team','settings'), true) ? $hub_key : 'knowledge-base';
+    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','support-operations','agents-team','settings'), true) ? $hub_key : 'knowledge-base';
 } else {
     foreach ($menu_items as $item) {
         if (in_array($page, $item['pages'], true)) { $current_id = $item['id']; break; }
@@ -40,7 +44,7 @@ if ($page === 'admin-hub') {
 
 $page_titles = array(
     'admin-dashboard'      => 'Dashboard',
-    'admin-hub'            => array('knowledge-base'=>'Knowledge Base','analytics-quality'=>'Analytics & Quality','ai-platform'=>'AI Platform','support-operations'=>'Support Operations','agents-team'=>'Agents & Team','settings'=>'Settings')[sanitize_key(get_query_var('hc_hub'))] ?? 'Workspace',
+    'admin-hub'            => array('knowledge-base'=>'Knowledge Base','analytics-quality'=>'Analytics & Quality','support-operations'=>'Support Operations','agents-team'=>'Agents & Team','settings'=>'Settings')[sanitize_key(get_query_var('hc_hub'))] ?? 'Workspace',
     'admin-articles'       => 'Articles',
     'admin-article-edit'   => 'Edit Article',
     'admin-categories'     => 'Categories',
@@ -53,7 +57,6 @@ $page_titles = array(
     'admin-performance-audit' => 'Performance & Security',
     'admin-settings'       => 'Settings — ' . ucwords(str_replace('-', ' ', sanitize_key(get_query_var('hc_settings_section') ?: 'general'))),
     'admin-web-push'       => 'Notifications & Web Push',
-    'admin-ai-platform'    => 'AI Platform',
     'admin-human-support'  => 'Human Support',
     'admin-agents' => 'Support Agents',
 );
@@ -75,7 +78,6 @@ $template_map = array(
     'admin-performance-audit' => 'performance-audit.php',
     'admin-settings'      => 'settings.php',
     'admin-web-push'      => 'web-push.php',
-    'admin-ai-platform'   => 'ai-platform.php',
     'admin-human-support' => 'human-support.php',
     'admin-agents' => 'agents.php',
 );
