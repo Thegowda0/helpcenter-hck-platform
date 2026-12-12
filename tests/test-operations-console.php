@@ -57,6 +57,17 @@ hc_ops_check(
     'operations telemetry does not invent a replacement availability timer'
 );
 hc_ops_check(
+    strpos($ops, 'AS current_available_seconds') !== false
+    && strpos($ops, "'current_available_seconds'") !== false
+    && strpos($ui, 'duration(a.current_available_seconds)') !== false,
+    'agent status displays the current availability session duration, not the day total'
+);
+hc_ops_check(
+    strpos($ops, "'unassigned_actionable'=>$hu_actionable+$tu") !== false
+    && strpos($ui, 'data-kpi="unassigned_actionable"') !== false,
+    'unassigned headline excludes customer-waiting records that do not need an agent action'
+);
+hc_ops_check(
     strpos($ops, 'FROM {$ht} t') !== false
     && strpos($ops, 'FROM {$tt}') !== false
     && strpos($ops, 'hc_ai_escalations') !== false
