@@ -55,6 +55,17 @@ hck_history_check(
     && strpos($history, 'KEY started_at (started_at)') !== false,
     'history table persists trigger, outcome, contention and conditional-write telemetry'
 );
+$format_line_start = strpos($history, '$formats = array(');
+$format_line_end = $format_line_start !== false ? strpos($history, ';', $format_line_start) : false;
+$format_line = ($format_line_start !== false && $format_line_end !== false)
+    ? substr($history, $format_line_start, $format_line_end - $format_line_start)
+    : '';
+hck_history_check(
+    $format_line !== ''
+    && substr_count($format_line, "'%d'") === 15
+    && substr_count($format_line, "'%s'") === 6,
+    'HCK dispatch history insert format count matches every persisted column'
+);
 hck_history_check(
     strpos($history, 'function hck_record_dispatch_run($run)') !== false
     && strpos($history, 'wp_json_encode($details)') !== false
