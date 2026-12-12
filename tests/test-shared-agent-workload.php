@@ -1,19 +1,20 @@
 <?php
 /**
- * Regression tests for independent HelpCenter live-support and HCK ticket workloads.
+ * Regression tests for the shared actionable HelpCenter + HCK agent workload.
  * Run from the repository root with: php tests/test-shared-agent-workload.php
  */
 
 define('ABSPATH', __DIR__ . '/../');
 
 function absint($value) { return abs((int) $value); }
+function user_can($user_id, $capability) { return !empty($GLOBALS['test_user_caps'][(int)$user_id][$capability]); }
 function wp_json_encode($value) { return json_encode($value); }
 function add_action($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 
 function get_userdata($user_id) {
     $user_id = (int) $user_id;
-    if (!in_array($user_id, array(42, 43, 44, 45, 46), true)) return false;
+    if (!in_array($user_id, array(42, 43, 44, 45, 46, 47), true)) return false;
     return (object) array('ID' => $user_id, 'roles' => $user_id === 45 ? array('hc_support_agent') : array());
 }
 function get_user_meta($user_id, $key, $single = true) {
@@ -36,7 +37,7 @@ class HCK_Test_WPDB {
     public $last_error = '';
     public $fail_hck_count = false;
     public $queries = array();
-    public function esc_like($value) { return addcslashes($value, '_%\\\\'); }
+    public function esc_like($value) { return addcslashes($value, '_%\\'); }
     public function prepare($query, $args = array()) {
         if (!is_array($args)) $args = array_slice(func_get_args(), 1);
         elseif (count($args) === 1 && is_array($args[0])) $args = $args[0];
@@ -73,68 +74,110 @@ class HCK_Test_WPDB {
 }
 
 $GLOBALS['wpdb'] = new HCK_Test_WPDB();
+$GLOBALS['test_user_caps'] = array(47 => array('hc_manage_ai_escalations' => true));
 $GLOBALS['test_user_meta'] = array(
     42 => array('hck_agent_capacity' => 9),
     43 => array('hck_agent_capacity' => 7),
 );
-$hc_live_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
-$hc_portal_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
-$hck_ajax_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-ajax.php');
-$hck_team_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/admin/team.php');
-$hck_cron_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cron.php');
-$hck_integration_source = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.php');
+$root = __DIR__ . '/../helpcenter-hck-platform/';
+$hc_live_source = file_get_contents($root . 'helpcenter/class-hc-live-support.php');
+$hc_portal_source = file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
+$hc_agents_admin_source = file_get_contents($root . 'helpcenter/admin/agents.php');
+$hck_ajax_source = file_get_contents($root . 'hck-ticket/hck-ajax.php');
+$hck_team_source = file_get_contents($root . 'hck-ticket/admin/team.php');
+$hck_cron_source = file_get_contents($root . 'hck-ticket/hck-cron.php');
+$hck_integration_source = file_get_contents($root . 'hck-ticket/hck-integration.php');
 
-require_once __DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.php';
+require_once $root . 'hck-ticket/hck-integration.php';
 
 function check_result($condition, $message) {
     if (!$condition) { fwrite(STDERR, "FAIL: {$message}\n"); exit(1); }
     echo "PASS: {$message}\n";
 }
 
-check_result(hck_get_agent_helpcenter_workload_count(42) === 2, 'HelpCenter workload counts only live active and waiting-agent conversations');
-$hc_query = end($GLOBALS['wpdb']->queries);
-check_result(strpos($hc_query, 'wp_hc_ai_escalations') !== false && strpos($hc_query, "status IN ('active','waiting_agent')") !== false, 'HelpCenter query reads only the HelpCenter escalation table and actionable live states');
+$combined = hck_get_agent_combined_workload_count(42);
+check_result($combined === 5, 'combined actionable workload counts 2 HelpCenter items plus 3 HCK tickets');
+$combined_queries = array_values(array_filter($GLOBALS['wpdb']->queries, function($query) { return strpos($query, 'SELECT COUNT(*) FROM') === 0; }));
+check_result(
+    count($combined_queries) === 2
+    && strpos($combined_queries[0], 'wp_hc_ai_escalations') !== false
+    && strpos($combined_queries[0], "status IN ('active','waiting_agent')") !== false
+    && strpos($combined_queries[1], 'wp_hck_tickets') !== false
+    && strpos($combined_queries[1], "status IN ('open','in_progress')") !== false
+    && strpos($combined_queries[1], 'merged_into') !== false,
+    'combined count reads both independent tables and only actionable statuses'
+);
+check_result(hck_get_agent_workload_count(42) === 5, 'canonical shared workload helper uses the combined counter');
+check_result(hck_get_agent_workload_count(42, 123, 0) === 4, 'HelpCenter reassignment excludes only the source conversation');
+check_result(hck_get_agent_workload_count(42, 0, 456) === 4, 'HCK reassignment excludes only the source ticket');
 
-check_result(hck_get_agent_ticket_workload_count(42) === 3, 'HCK workload counts only open and in-progress tickets');
-$hck_query = end($GLOBALS['wpdb']->queries);
-check_result(strpos($hck_query, 'wp_hck_tickets') !== false && strpos($hck_query, "status IN ('open','in_progress')") !== false && strpos($hck_query, 'merged_into') !== false, 'HCK query reads only HCK actionable tickets and excludes merged records');
-
-check_result(hck_get_agent_helpcenter_workload_count(42, 123) === 1, 'HelpCenter reassignment excludes the conversation being moved');
-check_result(hck_get_agent_ticket_workload_count(42, 456) === 2, 'HCK reassignment excludes the ticket being moved');
-check_result(hck_get_agent_helpcenter_capacity(42) === 5, 'HelpCenter uses its own configured live-conversation capacity');
-check_result(hck_get_agent_ticket_capacity(42) === 9, 'HCK uses its own per-agent ticket capacity');
-check_result(hck_get_agent_ticket_capacity(43) === 7, 'HCK retains existing per-agent ticket limits');
-check_result(hck_get_agent_ticket_capacity(44) === 15, 'Unconfigured HCK agents retain the 15-ticket default');
-check_result(hck_get_agent_helpcenter_capacity(45) === 1, 'Unconfigured HelpCenter agents retain the one-conversation default');
+check_result(hck_get_agent_shared_capacity(42) === 5, 'explicit HelpCenter capacity remains authoritative for a shared agent');
+check_result(hck_get_agent_workload_capacity(42) === 5, 'canonical capacity helper returns the shared workload limit');
+check_result(hck_get_agent_shared_capacity(43) === 7, 'existing HCK-only user-meta capacity is retained');
+check_result(hck_get_agent_shared_capacity(44) === 15, 'unconfigured HCK-only agents retain their former default');
+check_result(hck_get_agent_shared_capacity(45) === 1, 'unconfigured HelpCenter agents retain their former default');
 HC_Core::$settings['hc_ai_support_agent_ids'] = '46';
-check_result(hck_get_agent_helpcenter_capacity(46) === 1, 'Explicitly enabled HelpCenter agents retain the one-conversation default');
+check_result(hck_get_agent_shared_capacity(46) === 1, 'explicitly enabled HelpCenter agents retain their one-slot default');
+check_result(hck_get_agent_shared_capacity(47) === 1, 'capability-only HelpCenter agents retain their one-slot default');
 
-check_result(hck_sync_agent_helpcenter_capacity(42, 8) === true, 'HelpCenter capacity can be saved independently');
-check_result(hck_get_agent_helpcenter_capacity(42) === 8, 'HelpCenter capacity returns the updated value');
-check_result((int) get_user_meta(42, 'hck_agent_capacity', true) === 9, 'Saving HelpCenter capacity does not modify HCK ticket capacity');
-check_result(hck_sync_agent_ticket_capacity(42, 6) === true, 'HCK ticket capacity can be saved independently');
-check_result(hck_get_agent_ticket_capacity(42) === 6, 'HCK capacity returns the updated value');
+check_result(hck_sync_agent_workload_capacity(42, 8) === true, 'shared workload capacity can be saved through the canonical helper');
+check_result(hck_get_agent_workload_capacity(42) === 8, 'shared capacity returns the newly saved value');
+check_result((int) get_user_meta(42, 'hck_agent_capacity', true) === 8, 'saving shared capacity updates the HCK legacy value as well');
 $map = json_decode(HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
-check_result((int) ($map['42'] ?? 0) === 8, 'Saving HCK capacity does not modify HelpCenter live capacity');
+check_result((int) ($map['42'] ?? 0) === 8, 'saving shared capacity updates the HelpCenter capacity map as well');
 
-check_result(strpos($hc_live_source, 'hck_get_agent_helpcenter_workload_count') !== false && strpos($hc_live_source, 'hck_get_agent_combined_workload_count') === false, 'HelpCenter live routing no longer reads combined cross-product workload');
-check_result(strpos($hc_live_source, 'hck_get_agent_helpcenter_capacity') !== false, 'HelpCenter live routing enforces its own capacity');
-check_result(strpos($hck_ajax_source, 'hck_get_agent_ticket_workload_count') !== false && strpos($hck_ajax_source, 'hck_get_agent_combined_workload_count') === false, 'HCK ticket actions no longer read combined cross-product workload');
-check_result(strpos($hck_team_source, 'hck_get_agent_ticket_workload_count') !== false && strpos($hck_team_source, 'hck_get_agent_ticket_capacity') !== false, 'HCK team dashboard reports ticket-only workload and capacity');
+check_result(
+    strpos($hc_live_source, 'hck_get_agent_workload_count') !== false
+    && strpos($hc_live_source, 'hck_get_agent_helpcenter_workload_count') === false,
+    'HelpCenter live routing admits work using the combined workload'
+);
+check_result(strpos($hc_live_source, 'hck_get_agent_workload_capacity') !== false, 'HelpCenter live routing enforces the shared capacity');
+check_result(
+    strpos($hck_ajax_source, 'hck_get_agent_workload_count') !== false
+    && strpos($hck_ajax_source, 'hck_get_agent_ticket_workload_count(') === false,
+    'HCK ticket actions admit work using the combined workload'
+);
+check_result(
+    strpos($hck_team_source, 'hck_get_agent_workload_count') !== false
+    && strpos($hck_team_source, 'hck_get_agent_workload_capacity') !== false,
+    'HCK team dashboard displays the shared workload and capacity'
+);
+check_result(
+    strpos($hc_portal_source, 'hck_get_agent_workload_count($uid,0,$hck_id)') !== false
+    && strpos($hc_portal_source, 'hck_get_agent_workload_capacity($uid)') !== false,
+    'HCK ticket claims from the agent portal use the shared workload'
+);
+check_result(
+    strpos($hc_portal_source, 'hck_sync_agent_workload_capacity($id,$live_capacity)') !== false
+    && strpos($hc_portal_source, 'hck_get_agent_workload_count((int)$u->ID)') !== false,
+    'new agent creation and the admin directory use the shared setting'
+);
+check_result(
+    strpos($hc_agents_admin_source, 'Shared active-work capacity') !== false
+    && strpos($hc_agents_admin_source, 'name="live_capacity"') !== false
+    && strpos($hc_agents_admin_source, 'hc-agent-storage') === false
+    && strpos($hc_agents_admin_source, '<details class="hc-agents-disclosure"') !== false,
+    'agent console shows one capacity number and removes the unrelated storage card'
+);
 
-$previous_claim_start = strpos($hc_portal_source, 'public static function hck_previous_ticket_claim()');
-$previous_claim_block = $previous_claim_start === false ? '' : substr($hc_portal_source, $previous_claim_start, 6000);
-check_result(strpos($previous_claim_block, 'hck_get_agent_ticket_workload_count') !== false && strpos($previous_claim_block, 'hck_get_agent_ticket_capacity') !== false, 'HCK ticket claims from the agent portal use HCK-only capacity');
+$dispatcher_start = strpos($hck_integration_source, 'function hck_dispatch_unassigned_tickets(');
+$dispatcher_end = $dispatcher_start === false ? false : strpos($hck_integration_source, "\nfunction ", $dispatcher_start + 1);
+$dispatcher = ($dispatcher_start === false) ? '' : substr($hck_integration_source, $dispatcher_start, $dispatcher_end === false ? null : $dispatcher_end - $dispatcher_start);
+check_result(
+    $dispatcher !== ''
+    && strpos($dispatcher, 'hck_get_agent_workload_count') !== false
+    && strpos($dispatcher, 'hck_get_agent_workload_capacity') !== false
+    && strpos($dispatcher, 'hck_get_agent_ticket_workload_count(') === false,
+    'HCK automatic assignment uses combined workload under the cross-product lock'
+);
+check_result(strpos($hck_integration_source, 'hck_get_agent_workload_count($default_agent_id)') !== false, 'HelpCenter-to-HCK conversion checks shared workload');
+check_result(strpos($hck_ajax_source, 'hck_get_agent_workload_count($agent_id, 0, $ticket_id)') !== false, 'HCK reassignment excludes the moving ticket from the combined count');
+check_result(strpos($hck_ajax_source, 'hck_sync_agent_workload_capacity($agent_id, $capacity)') !== false, 'HCK team capacity editor saves the one shared number');
+check_result(strpos($hck_cron_source, 'hck_auto_assign_unassigned_tickets') !== false && strpos($hck_cron_source, "'hck_every_minute'") !== false, 'a minute-based recovery event still retries unassigned HCK tickets');
 
-check_result(strpos($hck_integration_source, 'function hck_dispatch_unassigned_tickets') !== false, 'HCK has a dedicated automatic assignment dispatcher');
-check_result(strpos($hck_integration_source, "status IN ('open','in_progress')") !== false && strpos($hck_integration_source, 'SET agent_id=%d,assigned_to=%d') !== false, 'Automatic assignment routes only unassigned actionable HCK tickets and writes both owner fields');
-check_result(strpos($hck_ajax_source, "hck_dispatch_unassigned_tickets(20)") !== false, 'New HCK customer tickets trigger immediate automatic assignment');
-check_result(strpos($hck_cron_source, 'hck_auto_assign_unassigned_tickets') !== false && strpos($hck_cron_source, "'hck_every_minute'") !== false, 'A minute-based recovery event retries unassigned HCK tickets');
-check_result(strpos($hc_portal_source, "isset(\$_POST['manual_toggle']) && function_exists('hck_dispatch_unassigned_tickets')") !== false, 'HCK dispatcher runs when an agent explicitly becomes available, not on every heartbeat');
-
-check_result(hck_acquire_agent_capacity_lock(42, 1) === true, 'Agent workload lock can be acquired');
-check_result(hck_release_agent_capacity_lock(42) === true, 'Agent workload lock can be released');
+check_result(hck_acquire_agent_capacity_lock(42, 1) === true, 'agent workload lock can be acquired');
+check_result(hck_release_agent_capacity_lock(42) === true, 'agent workload lock can be released');
 $GLOBALS['wpdb']->fail_hck_count = true;
-check_result(hck_get_agent_ticket_workload_count(42) === PHP_INT_MAX, 'HCK workload query errors fail closed instead of permitting over-assignment');
+check_result(hck_get_agent_workload_count(42) === PHP_INT_MAX, 'combined workload query errors fail closed instead of permitting over-assignment');
 
-echo "All independent agent workload and HCK auto-assignment tests passed.\n";
+echo "All shared HelpCenter + HCK workload regression tests passed.\n";

@@ -40,7 +40,18 @@ final class HC_Web_Push {
     public static function outbox_cron_schedules($schedules) { $schedules['hc_web_push_minute']=array('interval'=>60,'display'=>'Every minute (HelpCenter push retry)'); return $schedules; }
 
     public static function maybe_create_table() {
-        if (get_option('hc_web_push_db_version') === self::VERSION) return;
+        if (get_option('hc_web_push_db_version') === self::VERSION) {
+            // WP-Cron events can be cleared independently of the subscription
+            // tables. Repair the delivery and retention schedules on init so
+            // a missing minute worker cannot silently strand pending pushes.
+            if (!wp_next_scheduled('hc_web_push_flush_outbox')) {
+                wp_schedule_event(time()+30, 'hc_web_push_minute', 'hc_web_push_flush_outbox');
+            }
+            if (!wp_next_scheduled('hc_web_push_cleanup_outbox')) {
+                wp_schedule_event(time()+300, 'daily', 'hc_web_push_cleanup_outbox');
+            }
+            return;
+        }
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table(); $charset = $wpdb->get_charset_collate();
@@ -160,6 +171,16 @@ HC_PUSH_RENEWAL_JS;
         } catch (Throwable $e) { return new WP_Error('hc_webpush_keys', $e->getMessage()); }
     }
 
+    /** Return whether a user can legitimately receive support-agent push alerts. */
+    private static function is_agent_user($user_id) {
+        $user_id = absint($user_id);
+        if (!$user_id || !get_userdata($user_id)) return false;
+        return user_can($user_id, 'manage_options')
+            || user_can($user_id, 'hc_agent_portal_access')
+            || user_can($user_id, 'hc_manage_ai_escalations')
+            || user_can($user_id, 'hck_reply_tickets');
+    }
+
     private static function subject() {
         $admin = get_option('admin_email');
         return 'mailto:' . (is_email($admin) ? $admin : 'admin@example.com');
@@ -251,21 +272,25 @@ HC_PUSH_RENEWAL_JS;
         wp_send_json_success(array('publicKey'=>$keys['publicKey'],'message'=>'VAPID keys generated. The private key is stored server-side.'));
     }
 
-    /** Send a one-device test from this administrator's saved subscription. */
+    /** Send a test push to a selected agent's registered devices. */
     public static function test_notification_ajax() {
         if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         check_ajax_referer('hc_web_push_admin','nonce');
         if (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_browser_notifications','1') !== '1') wp_send_json_error(array('message'=>'Browser notifications are switched off in Human Support settings. Enable them before testing.'),409);
         if (!class_exists('Minishlink\\WebPush\\WebPush')) wp_send_json_error(array('message'=>'The bundled Web Push library is not loaded. Complete the server setup check first.'),503);
-        if (!self::keys()) wp_send_json_error(array('message'=>'VAPID keys are not configured yet. Run the quick setup check first.'),409);
+        $keys = self::keys();
+        if (is_wp_error($keys) || empty($keys['publicKey'])) wp_send_json_error(array('message'=>'VAPID keys are not configured yet. Run the quick setup check first.'),409);
         global $wpdb;
-        $user_id = get_current_user_id();
+        $user_id = absint($_POST['agent_id'] ?? get_current_user_id());
+        $user = $user_id ? get_userdata($user_id) : false;
+        if (!$user || !self::is_agent_user($user_id)) wp_send_json_error(array('message'=>'Choose a valid support-agent account.'),400);
         $saved = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::table() . " WHERE audience_type='agent' AND user_id=%d", $user_id));
-        if (!$saved) wp_send_json_error(array('message'=>'This browser has no saved notification subscription for the current administrator. On this same browser, open the Support Agent portal, click Enable notifications, allow the browser prompt, and return here to test.'),409);
-        $result = self::send_now('agent', $user_id, 'HelpCenter test notification', 'Your browser push subscription received a test request from HelpCenter.', home_url('/helpcenter/admin/web-push/'), 'hc-webpush-test-' . wp_generate_uuid4(), 0, '');
+        if (!$saved) wp_send_json_error(array('message'=>'No browser subscription is saved for this agent. Ask the agent to sign in to the Support Agent portal on the device, choose Available, enable notifications and allow the browser prompt.'),409);
+        $result = self::send_now('agent', $user_id, 'HelpCenter test notification', 'Your browser push subscription received a test request from HelpCenter.', home_url('/support-agent/'), 'hc-webpush-test-' . wp_generate_uuid4(), 0, '');
         if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),502);
-        if ((int)$result < 1) wp_send_json_error(array('message'=>'The push service did not accept a test notification. Check the last delivery result and device subscription.'),502);
-        wp_send_json_success(array('accepted'=>(int)$result,'message'=>'The browser push service accepted the test notification. Check this device notification centre; provider acceptance does not guarantee that the operating system displayed it.'));
+        if ((int)$result < 1) wp_send_json_error(array('message'=>'The push service did not accept a test notification. Check the last delivery result and the selected agent device subscription.'),502);
+        $agent_name = $user->display_name ?: $user->user_login;
+        wp_send_json_success(array('accepted'=>(int)$result,'target'=>$user_id,'message'=>'The push service accepted the test for ' . $agent_name . ' on ' . (int)$result . ' registered device(s). Check the selected device notification centre; provider acceptance does not guarantee that the operating system displayed it.'));
     }
     private static function verify_request() {
         $nonce = isset($_REQUEST['nonce']) ? sanitize_text_field(wp_unslash($_REQUEST['nonce'])) : '';
@@ -287,7 +312,7 @@ HC_PUSH_RENEWAL_JS;
         $audience = (isset($_POST['audience']) && $_POST['audience'] === 'agent') ? 'agent' : 'customer';
         $user_id = 0; $visitor_id = '';
         if ($audience === 'agent') {
-            if (!is_user_logged_in() || !(current_user_can('hc_agent_portal_access') || current_user_can('manage_options'))) wp_send_json_error(array('message'=>'Agent login required.'),403);
+            if (!is_user_logged_in() || !self::is_agent_user(get_current_user_id())) wp_send_json_error(array('message'=>'Support-agent login required.'),403);
             $user_id = get_current_user_id();
         } else {
             $visitor_id = isset($_POST['visitor_id']) ? sanitize_text_field(wp_unslash($_POST['visitor_id'])) : '';
@@ -328,7 +353,7 @@ HC_PUSH_RENEWAL_JS;
         $subscription = $wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table().' WHERE endpoint_hash=%s LIMIT 1', $hash));
         if (!$subscription) wp_send_json_error(array('message'=>'This browser has no saved HelpCenter push subscription.'),404);
         if ($subscription->audience_type === 'agent') {
-            if (!is_user_logged_in() || get_current_user_id() !== (int)$subscription->user_id || !(current_user_can('hc_agent_portal_access') || current_user_can('manage_options'))) wp_send_json_error(array('message'=>'Agent session does not match this push subscription.'),403);
+            if (!is_user_logged_in() || get_current_user_id() !== (int)$subscription->user_id || !self::is_agent_user(get_current_user_id())) wp_send_json_error(array('message'=>'Agent session does not match this push subscription.'),403);
         } else {
             $visitor_id = isset($_POST['visitor_id']) ? sanitize_text_field(wp_unslash($_POST['visitor_id'])) : '';
             if (!$visitor_id || !hash_equals((string)$subscription->visitor_id, $visitor_id)) wp_send_json_error(array('message'=>'Customer session does not match this push subscription.'),403);
@@ -360,7 +385,7 @@ HC_PUSH_RENEWAL_JS;
         $subscription=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table().' WHERE endpoint_hash=%s LIMIT 1',$hash));
         if (!$subscription) wp_send_json_success(array('removed'=>true));
         if ($subscription->audience_type === 'agent') {
-            if (!is_user_logged_in() || (int)$subscription->user_id !== get_current_user_id() || !(current_user_can('hc_agent_portal_access') || current_user_can('manage_options'))) wp_send_json_error(array('message'=>'Agent session does not match this push subscription.'),403);
+            if (!is_user_logged_in() || (int)$subscription->user_id !== get_current_user_id() || !self::is_agent_user(get_current_user_id())) wp_send_json_error(array('message'=>'Agent session does not match this push subscription.'),403);
         } else {
             $visitor_id=isset($_POST['visitor_id'])?sanitize_text_field(wp_unslash($_POST['visitor_id'])):'';
             if (!$visitor_id || !hash_equals((string)$subscription->visitor_id,$visitor_id)) wp_send_json_error(array('message'=>'Customer session does not match this push subscription.'),403);
@@ -567,7 +592,7 @@ HC_PUSH_RENEWAL_JS;
         if (is_admin()) return;
         $keys=self::keys(); $public=$keys['publicKey']??'';
         $ajax=admin_url('admin-ajax.php'); $nonce=wp_create_nonce('hc_web_push');
-        $agent=is_user_logged_in() && (current_user_can('hc_agent_portal_access') || current_user_can('manage_options'));
+        $agent=is_user_logged_in() && self::is_agent_user(get_current_user_id());
         $config=array('enabled'=>(bool)$public,'browserEnabled'=>(HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'),'publicKey'=>$public,'ajax'=>$ajax,'nonce'=>$nonce,'agent'=>$agent,'userId'=>get_current_user_id(),'serviceWorker'=>home_url('/hc-web-push-sw.js'),'visitorKey'=>'hc_ai_visitor_v49','ticketKey'=>'hc_ai_sessions_v49_active_support_ticket');
         echo '<script>window.HCWebPushConfig='.wp_json_encode($config).';</script>';
         echo '<script src="'.esc_url(HC_URL.'assets/js/hc-web-push.js?ver='.self::VERSION).'" defer></script>';

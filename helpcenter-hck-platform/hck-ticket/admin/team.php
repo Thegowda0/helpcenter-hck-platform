@@ -32,8 +32,8 @@ $resolved_total = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} 
 $rows = array();
 foreach ($staff as $person) {
     $uid = (int)$person->ID;
-    $active = function_exists('hck_get_agent_ticket_workload_count')
-        ? hck_get_agent_ticket_workload_count($uid)
+    $active = function_exists('hck_get_agent_workload_count')
+        ? hck_get_agent_workload_count($uid)
         : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE (agent_id=%d OR assigned_to=%d) AND status IN {$active_statuses}", $uid, $uid));
     $overdue = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE agent_id=%d AND status IN {$active_statuses} AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at < %s) OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at < %s))", $uid, $now, $now));
     $resolved = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE agent_id=%d AND status IN ('resolved','closed') AND COALESCE(resolved_at,closed_at) >= %s", $uid, $since));
@@ -47,8 +47,8 @@ foreach ($staff as $person) {
         "SELECT AVG(TIMESTAMPDIFF(SECOND, created_at, COALESCE(resolved_at,closed_at)))/60 FROM {$t}
          WHERE agent_id=%d AND COALESCE(resolved_at,closed_at) >= %s AND COALESCE(resolved_at,closed_at) > created_at", $uid, $since
     ));
-    $capacity = function_exists('hck_get_agent_ticket_capacity')
-        ? hck_get_agent_ticket_capacity($uid)
+    $capacity = function_exists('hck_get_agent_workload_capacity')
+        ? hck_get_agent_workload_capacity($uid)
         : max(1, (int)get_user_meta($uid, 'hck_agent_capacity', true) ?: 15);
     $rows[] = array('user'=>$person, 'active'=>$active, 'overdue'=>$overdue, 'resolved'=>$resolved, 'capacity'=>$capacity, 'response'=>$avg_response !== null ? (float)$avg_response : null, 'resolution'=>$avg_resolution !== null ? (float)$avg_resolution : null);
 }
@@ -72,13 +72,13 @@ $format_minutes = function($minutes) {
                 <div><span>Currently overdue</span><strong><?php echo number_format_i18n($overdue_total); ?></strong></div>
                 <div><span>Resolved in period</span><strong><?php echo number_format_i18n($resolved_total); ?></strong></div>
             </div>
-            <p class="hck-muted">This workspace reports HCK tickets only. Capacity counts tickets that need an agent response (open or in progress); tickets waiting for the customer, resolved or closed do not consume a slot. HelpCenter live conversations use a separate capacity in HelpCenter admin.</p>
+            <p class="hck-muted">The summary totals below are HCK-only. Each agent’s workload and capacity are shared across HelpCenter live conversations and actionable HCK tickets; cases waiting for the customer, pending email, resolved or closed do not consume a slot.</p>
             <?php if ($rows): ?>
-            <div class="hck-team-table-wrap"><table class="hck-admin-table hck-team-table"><thead><tr><th>Agent</th><th>HCK tickets / capacity</th><th>Overdue</th><th>Resolved</th><th>Avg. first response</th><th>Avg. resolution</th></tr></thead><tbody>
+            <div class="hck-team-table-wrap"><table class="hck-admin-table hck-team-table"><thead><tr><th>Agent</th><th>Active workload / shared limit</th><th>Overdue</th><th>Resolved</th><th>Avg. first response</th><th>Avg. resolution</th></tr></thead><tbody>
             <?php foreach ($rows as $r): $pct = min(100, (int)round(($r['active'] / max(1,$r['capacity'])) * 100)); ?>
                 <tr>
                     <td><div class="hck-team-agent"><img src="<?php echo esc_url(hck_get_avatar($r['user']->ID,36)); ?>" alt=""><span><strong><?php echo esc_html($r['user']->display_name); ?></strong><small><?php echo esc_html($r['user']->user_email); ?></small></span></div></td>
-                    <td><strong><?php echo (int)$r['active']; ?></strong><div class="hck-team-meter"><span style="width:<?php echo $pct; ?>%"></span></div><form class="hck-agent-capacity-form" data-agent-id="<?php echo (int)$r['user']->ID; ?>"><label>Capacity <input type="number" min="1" max="500" name="capacity" value="<?php echo (int)$r['capacity']; ?>" aria-label="Maximum actionable HCK tickets for <?php echo esc_attr($r['user']->display_name); ?>"></label><button type="submit" class="hck-admin-btn hck-admin-btn-outline hck-admin-btn-xs">Save</button><span role="status"></span></form></td>
+                    <td><strong><?php echo (int)$r['active']; ?></strong><div class="hck-team-meter"><span style="width:<?php echo $pct; ?>%"></span></div><form class="hck-agent-capacity-form" data-agent-id="<?php echo (int)$r['user']->ID; ?>"><label>Capacity <input type="number" min="1" max="500" name="capacity" value="<?php echo (int)$r['capacity']; ?>" aria-label="Maximum shared actionable workload for <?php echo esc_attr($r['user']->display_name); ?>"></label><button type="submit" class="hck-admin-btn hck-admin-btn-outline hck-admin-btn-xs">Save</button><span role="status"></span></form></td>
                     <td><?php if ($r['overdue']): ?><span class="hck-team-overdue"><?php echo (int)$r['overdue']; ?></span><?php else: ?>0<?php endif; ?></td>
                     <td><?php echo (int)$r['resolved']; ?></td>
                     <td><?php echo esc_html($format_minutes($r['response'])); ?></td>

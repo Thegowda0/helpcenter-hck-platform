@@ -42,15 +42,28 @@ function hc_notice_method($source, $start, $end) {
     return $b === false ? substr($source, $a) : substr($source, $a, $b - $a);
 }
 
-hc_notice_check(strpos($src['agents'], 'name="live_capacity" min="1" max="500" step="1" value="1" required') !== false, 'agent creation exposes a live-conversation capacity defaulting to one');
+hc_notice_check(strpos($src['agents'], 'name="live_capacity" min="1" max="500" step="1" value="1" required') !== false && strpos($src['agents'], 'Shared active-work capacity') !== false, 'agent creation exposes one shared workload capacity defaulting to one');
 hc_notice_check(strpos($src['agents'], 'class="hc-agents-guide"') === false, 'redundant Agent Desk information card is removed from the create layout');
-hc_notice_check(strpos($src['portal'], "\$_POST['live_capacity']??1") !== false && strpos($src['portal'], "hc_ai_support_agent_capacity_json") !== false, 'new agent creation persists the HelpCenter capacity with a default of one');
+hc_notice_check(strpos($src['agents'], 'hc-agent-storage') === false && strpos($src['agents'], '<details class="hc-agents-disclosure"') !== false, 'agent workspace removes unrelated storage card and keeps email templates collapsible');
+hc_notice_check(strpos($src['portal'], "\$_POST['live_capacity']??1") !== false && strpos($src['portal'], 'hck_sync_agent_workload_capacity') !== false, 'new agent creation persists the shared workload capacity with a default of one');
+
+hc_notice_check(strpos($src['push'], 'private static function is_agent_user') !== false && strpos($src['push'], "'hck_reply_tickets'") !== false && strpos($src['push'], 'self::is_agent_user(get_current_user_id())') !== false, 'HCK-only support agents can register, maintain and receive push subscriptions');
+hc_notice_check(strpos($src['push'], '$agent=is_user_logged_in() && self::is_agent_user(get_current_user_id());') !== false, 'push client bootstrap also recognises HCK-only agent accounts');
+
+$push_schema = hc_notice_method($src['push'], 'public static function maybe_create_table()', 'public static function query_vars');
+$push_schema_version_check = strpos($push_schema, "get_option('hc_web_push_db_version') === self::VERSION");
+$push_retry_schedule = strpos($push_schema, "wp_next_scheduled('hc_web_push_flush_outbox')");
+$push_cleanup_schedule = strpos($push_schema, "wp_next_scheduled('hc_web_push_cleanup_outbox')");
+$push_schema_early_return = strpos($push_schema, 'return;');
+hc_notice_check($push_schema_version_check !== false && $push_retry_schedule !== false && $push_cleanup_schedule !== false && $push_schema_early_return !== false && $push_retry_schedule < $push_schema_early_return && $push_cleanup_schedule < $push_schema_early_return, 'missing background push retry and cleanup schedules are repaired even when the subscription schema is already current');
 
 $install = hc_notice_method($src['push'], 'public static function install_dependency_ajax()', 'private static function find_cli_php');
 hc_notice_check($install !== '' && strpos($install, 'Composer is deliberately not run') !== false, 'push setup explains missing bundled dependencies without running Composer');
 hc_notice_check(strpos($install, 'proc_open(') === false && strpos($install, 'exec(') === false && strpos($install, 'shell_exec(') === false, 'push setup AJAX performs no shell or process execution');
 hc_notice_check(strpos($src['push'], "add_action('wp_ajax_hc_web_push_test_notification'") !== false && strpos($src['push'], 'public static function test_notification_ajax()') !== false, 'administrator test-notification endpoint is registered');
 hc_notice_check(strpos($src['push_admin'], 'data-hc-enable-push') !== false && strpos($src['push_admin'], "action:'hc_web_push_test_notification'") !== false, 'push setup page has device opt-in and a test action');
+hc_notice_check(strpos($src['push_admin'], 'id="hc-webpush-test-agent"') !== false && strpos($src['push_admin'], "body.set('agent_id',target.value)") !== false, 'administrators can target a selected agent device for push testing');
+hc_notice_check(strpos($src['push'], "\$_POST['agent_id']") !== false && strpos($src['push'], 'self::send_now(\'agent\', $user_id') !== false && strpos($src['push'], 'Choose a valid support-agent account') !== false, 'push test endpoint validates an agent and sends to that agent’s saved subscriptions');
 hc_notice_check(strpos($src['push_js'], 'Notification.requestPermission()') !== false && strpos($src['push_js'], "navigator.serviceWorker.register(c.serviceWorker,{scope:'/'}") !== false, 'browser permission is requested through explicit opt-in and the service worker has root scope');
 
 $assigned = hc_notice_method($src['hck_emails'], 'function hck_notify_agent_ticket_assigned(', '// =============================================\n// NOTIFICATION: ADMIN REPLY');
