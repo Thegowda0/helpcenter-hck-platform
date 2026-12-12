@@ -1070,7 +1070,7 @@ class HC_Ajax {
         // and checkbox-reset sets completely separate.
         $support_settings_keys = array(
             'hc_ai_escalation_wait_minutes','hc_ai_escalation_recipients','hc_ai_escalation_offline_email','hc_ai_escalation_max_wait_messages',
-            'hc_ai_support_poll_seconds','hc_ai_support_agent_ids','hc_ai_support_agent_capacity_json','hc_ai_support_assignment_strategy','hc_ai_support_assignment_interval_minutes',
+            'hc_ai_support_poll_seconds','hc_ai_support_agent_ids','hc_ai_support_agent_capacity_json','hc_ai_support_assignment_strategy','hc_ai_support_assignment_interval_minutes','hc_ai_support_auto_assignment_enabled',
             'hc_ai_support_show_ai_history','hc_ai_support_ai_overview_enabled','hc_ai_support_media_enabled','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications',
             'hc_ai_support_alert_sound','hc_ai_support_alert_volume','hc_ai_support_image_max_mb','hc_ai_support_video_max_mb','hc_ai_support_text_max_mb',
             'hc_ai_support_file_max_mb','hc_ai_support_zip_max_mb','hc_ai_support_max_files_per_message','hc_realtime_ably_key'
