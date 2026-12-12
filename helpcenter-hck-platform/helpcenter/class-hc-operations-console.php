@@ -363,6 +363,7 @@ final class HC_Operations_Console {
             $session = $availability_sessions[$id] ?? array('available_seconds_today' => 0, 'current_available_seconds' => 0, 'available_since' => null);
             $trend = $resolution_trends[$id] ?? array('resolved_7d' => 0, 'resolved_previous_7d' => 0);
             $resolved = 0;
+            $followups_30d = 0;
             $overdue = 0;
             $avg_response = null;
             $avg_resolution = null;
@@ -400,6 +401,16 @@ final class HC_Operations_Console {
                 ));
             }
 
+            if (self::table_exists($hck_table)) {
+                $followups_30d = (int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$hck_table}
+                     WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d
+                       AND source IN ('helpcenter_chat','helpcenter_legacy_followup')
+                       AND created_at >= %s
+                       AND (merged_into IS NULL OR merged_into=0)",
+                    $id, $cutoff
+                ));
+            }
             $out[] = array(
                 'id' => $id,
                 'name' => (string) ($u->display_name ?: $u->user_login),
@@ -437,6 +448,7 @@ final class HC_Operations_Console {
                 'available_since' => $online ? $session['available_since'] : null,
                 'utilisation' => $workload_verified ? min(100, (int) round(($load / max(1, $capacity)) * 100)) : null,
                 'resolved_30d' => $resolved,
+                'followups_30d' => $followups_30d,
                 'resolved_7d' => (int) $trend['resolved_7d'],
                 'resolved_previous_7d' => (int) $trend['resolved_previous_7d'],
                 'overdue' => $overdue,
