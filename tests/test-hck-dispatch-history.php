@@ -112,6 +112,11 @@ hck_history_check(
     'dispatcher and per-agent locks are released through finally blocks after errors and rechecks'
 );
 hck_history_check(
+    strpos($dispatcher, "if (\$stats['online_agents'] > 0) \$stats['presence_rechecks_failed']++;") !== false
+    && strpos($dispatcher, "elseif (\$stats['online_agents'] < 1)") < strpos($dispatcher, "elseif (\$stats['presence_rechecks_failed'] > 0)"),
+    'an initially empty HCK online-agent set is recorded as no_online_agents, not a later presence race'
+);
+hck_history_check(
     strpos($dispatcher, "'candidate_checks'") !== false
     && strpos($dispatcher, "'capacity_blocked'") !== false
     && strpos($dispatcher, "'presence_rechecks_failed'") !== false
