@@ -362,7 +362,14 @@ class HC_Ajax {
         // branded HTML confirmation above is used unchanged.
         $cust_subject_template = (string) get_option('hc_contact_customer_subject', '');
         if (trim($cust_subject_template) !== '') {
-            $cust_subject = strtr($cust_subject_template, array('{site_name}' => sanitize_text_field($site_name)));
+            $cust_subject = strtr($cust_subject_template, array(
+                '{name}' => sanitize_text_field($name),
+                '{email}' => sanitize_email($email),
+                '{subject}' => sanitize_text_field($subject),
+                '{message}' => sanitize_text_field($message),
+                '{site_name}' => sanitize_text_field($site_name),
+                '{helpcenter_url}' => esc_url(home_url('/helpcenter/'))
+            ));
         }
         $cust_body_template = (string) get_option('hc_contact_customer_body', '');
         if (trim($cust_body_template) !== '') {
@@ -456,8 +463,12 @@ class HC_Ajax {
         $admin_subject_template = (string) get_option('hc_contact_admin_subject', '');
         if (trim($admin_subject_template) !== '') {
             $admin_subject = strtr($admin_subject_template, array(
+                '{name}' => sanitize_text_field($name),
+                '{email}' => sanitize_email($email),
                 '{subject}' => sanitize_text_field($subject),
-                '{site_name}' => sanitize_text_field($site_name)
+                '{message}' => sanitize_text_field($message),
+                '{site_name}' => sanitize_text_field($site_name),
+                '{date}' => sanitize_text_field(wp_date('M j, Y · H:i'))
             ));
         }
         $admin_body_template = (string) get_option('hc_contact_admin_body', '');
