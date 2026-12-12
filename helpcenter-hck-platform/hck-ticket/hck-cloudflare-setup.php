@@ -466,7 +466,7 @@ add_action('admin_post_hck_cf_save_cloudflare_account', function () {
         'worker_name' => sanitize_key($_POST['worker_name'] ?? 'hck-support-storage'),
     );
     update_option('hck_cf_resource_config', $names, false);
-    wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', wp_get_referer() ?: admin_url())); exit;
+    wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare'); exit;
 });
 
 add_action('wp_ajax_hck_cf_auto_provision', function () {

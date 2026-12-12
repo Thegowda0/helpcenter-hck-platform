@@ -7,6 +7,12 @@
 if (!defined('ABSPATH')) exit;
 
 $hck_page = get_query_var('hck_page') ?: 'admin-dashboard';
+$legacy_hck_settings = sanitize_key(get_query_var('hck_settings_section'));
+if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-storage','cloudflare'), true)) {
+    $target = $legacy_hck_settings === 'r2-storage' ? 'r2' : 'cloudflare';
+    wp_safe_redirect(home_url('/support-operations/#configuration-' . $target));
+    exit;
+}
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
 $ticket_id = get_query_var('hck_ticket');
 

@@ -2,7 +2,7 @@
 /**
  * Regression test for Cloudflare AJAX and Worker health diagnostics.
  */
-$settings_file = __DIR__ . '/../helpcenter-hck-platform/hck-ticket/admin/settings.php';
+$settings_file = __DIR__ . '/../helpcenter-hck-platform/hck-ticket/admin/operations/config-cloudflare.php';
 $cloudflare_file = __DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cloudflare.php';
 $setup_file = __DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cloudflare-setup.php';
 

@@ -17,6 +17,12 @@ $hck_admin_wrapper_file = $root . 'hck-ticket/admin/wrapper.php';
 $support_admin_file = $root . 'helpcenter/admin/human-support.php';
 $r2_storage_file = $root . 'hck-ticket/hck-r2-storage.php';
 $cloudflare_setup_file = $root . 'hck-ticket/hck-cloudflare-setup.php';
+$r2_module_file = $root . 'hck-ticket/admin/operations/config-r2-storage.php';
+$cloudflare_module_file = $root . 'hck-ticket/admin/operations/config-cloudflare.php';
+$ai_module_file = $root . 'helpcenter/admin/operations/config-ai-knowledgebase.php';
+$ably_module_file = $root . 'helpcenter/admin/operations/config-ably.php';
+$hck_settings_file = $root . 'hck-ticket/admin/settings.php';
+$hc_ajax_file = $root . 'helpcenter/class-hc-ajax.php';
 
 $sources = array(
     'operations data service' => file_get_contents($ops_file),
@@ -31,6 +37,12 @@ $sources = array(
     'Human Support settings page' => file_get_contents($support_admin_file),
     'R2 settings handlers' => file_get_contents($r2_storage_file),
     'Cloudflare settings handlers' => file_get_contents($cloudflare_setup_file),
+    'R2 configuration module' => file_get_contents($r2_module_file),
+    'Cloudflare configuration module' => file_get_contents($cloudflare_module_file),
+    'AI configuration module' => file_get_contents($ai_module_file),
+    'Ably configuration module' => file_get_contents($ably_module_file),
+    'HCK general settings page' => file_get_contents($hck_settings_file),
+    'HelpCenter settings save handler' => file_get_contents($hc_ajax_file),
 );
 foreach ($sources as $label => $source) {
     if ($source === false) {
@@ -59,6 +71,12 @@ $hck_admin_wrapper = $sources['HCK admin wrapper'];
 $support_admin = $sources['Human Support settings page'];
 $r2_storage = $sources['R2 settings handlers'];
 $cloudflare_setup = $sources['Cloudflare settings handlers'];
+$r2_module = $sources['R2 configuration module'];
+$cloudflare_module = $sources['Cloudflare configuration module'];
+$ai_module = $sources['AI configuration module'];
+$ably_module = $sources['Ably configuration module'];
+$hck_settings = $sources['HCK general settings page'];
+$hc_ajax = $sources['HelpCenter settings save handler'];
 
 hc_ops_check(
     strpos($ops, '$wpdb->prefix . \'support_agent_availability_sessions\'') !== false
@@ -135,7 +153,7 @@ hc_ops_check(
     && strpos($ui, 'Cloudflare infrastructure') !== false
     && strpos($ui, 'AI & knowledge base') !== false
     && strpos($ui, 'Ably realtime') !== false
-    && strpos($ui, 'id="hcops-config-frame"') !== false,
+    && strpos($ui, 'data-config-editor="push"') !== false,
     'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'
 );
 hc_ops_check(
@@ -182,19 +200,64 @@ hc_ops_check(
     && strpos($ui, 'data-config-editor="cloudflare"') !== false
     && strpos($ui, 'data-config-editor="ai"') !== false
     && strpos($ui, 'data-config-editor="ably"') !== false
-    && strpos($ui, 'id="hcops-config-frame"') !== false
-    && strpos($ui, 'id="hcops-config-open"') !== false
-    && strpos($ui, "add_query_arg('hcops_embed', '1'") !== false
-    && strpos($ui, '#hc-ai-tab-knowledge') !== false
-    && strpos($ui, '#support-settings') !== false,
-    'Configuration embeds the actual R2, Cloudflare, AI/Pinecone and Ably editors with direct-open fallbacks'
+    && strpos($ui, 'data-config-editor="push"') !== false
+    && strpos($ui, 'data-config-panel="r2"') !== false
+    && strpos($ui, 'data-config-panel="cloudflare"') !== false
+    && strpos($ui, 'data-config-panel="ai"') !== false
+    && strpos($ui, 'data-config-panel="ably"') !== false
+    && strpos($ui, 'data-config-panel="push"') !== false
+    && strpos($ui, "include HCK_ADMIN . 'operations/config-r2-storage.php'") !== false
+    && strpos($ui, "include HCK_ADMIN . 'operations/config-cloudflare.php'") !== false
+    && strpos($ui, "include HC_PATH . 'admin/operations/config-ai-knowledgebase.php'") !== false
+    && strpos($ui, "include HC_PATH . 'admin/operations/config-ably.php'") !== false
+    && strpos($ui, "include HC_PATH . 'admin/web-push.php'") !== false
+    && strpos($ui, 'id="hcops-config-frame"') === false
+    && strpos($ui, 'data-config-url=') === false
+    && strpos($ui, 'config_editor_urls') === false,
+    'Support Operations owns native R2, Cloudflare, AI/Pinecone, Ably and Web Push editors without iframe or shortcut links'
 );
 hc_ops_check(
-    strpos($hc_admin_wrapper, 'hcops-embedded-helpcenter-admin') !== false
-    && strpos($hck_admin_wrapper, 'hcops-embedded-hck-admin') !== false
-    && strpos($hc_admin_wrapper, 'sanitize_text_field(wp_unslash($_GET[\'hcops_embed\']))') !== false
-    && strpos($hck_admin_wrapper, 'sanitize_text_field(wp_unslash($_GET[\'hcops_embed\']))') !== false,
-    'HelpCenter and HCK wrappers support a clean authenticated embedded admin layout'
+    strpos($r2_module, 'hck_r2_save') !== false
+    && strpos($r2_module, 'hck_r2_set_mode') !== false
+    && strpos($cloudflare_module, 'hck_cf_save_cloudflare_account') !== false
+    && strpos($cloudflare_module, 'hckCfProvision') !== false
+    && strpos($cloudflare_module, 'hckCfLiveVerify') !== false
+    && strpos($ai_module, 'hc_settings_scope') !== false
+    && strpos($ai_module, 'hc_ai_pinecone_key') !== false
+    && strpos($ai_module, 'hc_ai_daily_token_limit') !== false
+    && strpos($ably_module, 'hc_settings_scope') !== false
+    && strpos($ably_module, 'operations_ably') !== false
+    && strpos($ably_module, 'hcRealtimeTest') !== false,
+    'moved configuration panels contain the complete original credential, model, migration and connection-test controls'
+);
+hc_ops_check(
+    strpos($hck_settings, "hck_settings_section === 'r2-storage'") === false
+    && strpos($hck_settings, "hck_settings_section === 'cloudflare'") === false
+    && strpos($support_admin, 'id="support-realtime"') === false
+    && strpos($support_admin, 'hcRealtimeAblyKey') === false
+    && strpos($hc_admin_wrapper, "'id'=>'ai-platform'") === false
+    && strpos($hc_admin_wrapper, "'admin-ai-platform'   => 'ai-platform.php'") === false,
+    'original HCK Settings, Human Support and HelpCenter Admin navigation no longer host the moved editors'
+);
+hc_ops_check(
+    strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
+    && strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false
+    && strpos($hck_admin_wrapper, "'r2-storage','cloudflare'") !== false
+    && strpos($hck_admin_wrapper, "home_url('/support-operations/#configuration-' . \$target)") !== false,
+    'legacy editor URLs redirect to the corresponding Support Operations configuration modules'
+);
+hc_ops_check(
+    strpos($hc_ajax, "'operations_ably' => array('hc_realtime_ably_key')") !== false
+    && strpos($hc_ajax, "'operations_ably' => array(),") !== false
+    && strpos($ably_module, 'hc_settings_scope" value="operations_ably"') !== false
+    && strpos($hc_ajax, 'HC_Realtime::save_api_key($value)') !== false,
+    'Ably saves use an isolated allowlist and preserve the encrypted credential handler without resetting Human Support checkboxes'
+);
+hc_ops_check(
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare')") !== false
+    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/#configuration-r2'))") !== false,
+    'R2 and Cloudflare save actions return to their native Operations editors without replacing encrypted credential stores'
 );
 hc_ops_check(
     strpos($support_admin, '$hc_handoff_timeout_label') !== false
@@ -205,10 +268,10 @@ hc_ops_check(
     'Human Support describes the configured handoff timeout instead of a stale fixed five-minute value'
 );
 hc_ops_check(
-    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',wp_get_referer()?:admin_url()))") !== false
-    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', wp_get_referer() ?: admin_url()))") !== false
-    && strpos($r2_storage, "wp_safe_redirect(wp_get_referer()?:admin_url())") !== false,
-    'existing R2 and Cloudflare save handlers return to the embedded editor URL without replacing their credential stores'
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare')") !== false
+    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/#configuration-r2'))") !== false,
+    'R2 and Cloudflare actions return to the relocated Support Operations modules instead of the retired settings routes'
 );
 hc_ops_check(
     strpos($ops, "'assignment_strategy'=>") !== false

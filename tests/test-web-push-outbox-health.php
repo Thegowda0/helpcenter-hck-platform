@@ -101,7 +101,7 @@ hc_push_health_check(
     && strpos($send, '$expired++') !== false
     && strpos($send, "'subscriptions_expired'") !== false
     && strpos($send, "'accepted_with_expired_subscriptions'") !== false
-    && strpos($send, "'expired'=>$expired") !== false,
+    && strpos($send, "'expired'=>\$expired") !== false,
     'expired browser endpoints are reported separately and removed instead of being labelled as accepted deliveries'
 );
 

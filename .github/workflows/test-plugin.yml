@@ -43,6 +43,7 @@ jobs:
           php -l tests/test-assignment-policies.php
           php -l tests/test-hck-dispatch-history.php
           php -l tests/test-web-push-outbox-health.php
+          php -l tests/test-native-operations-configuration.php
 
       - name: Run PHP regression tests
         run: |
@@ -56,6 +57,7 @@ jobs:
           php tests/test-assignment-policies.php
           php tests/test-hck-dispatch-history.php
           php tests/test-web-push-outbox-health.php
+          php tests/test-native-operations-configuration.php
 
       - name: Validate JavaScript syntax
         run: |
