@@ -332,6 +332,8 @@ final class HC_Operations_Console {
         wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions)),'agents'=>$agents,'tickets'=>$tickets,
             'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
             'settings'=>array(
+                // Keep the prior response field for integrations; expose the normalized selector separately.
+                'assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
                 'routing_strategy'=>function_exists('hck_get_support_routing_strategy')
                     ? hck_get_support_routing_strategy()
                     : (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') === 'capacity_balanced' ? 'capacity_balanced' : 'lowest_count'),
