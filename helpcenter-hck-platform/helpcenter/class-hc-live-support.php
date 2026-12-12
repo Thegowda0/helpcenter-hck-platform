@@ -157,8 +157,8 @@ class HC_Live_Support {
     }
 
     private static function agent_capacity($agent_id) {
-        if (function_exists('hck_get_agent_helpcenter_capacity')) {
-            return hck_get_agent_helpcenter_capacity((int) $agent_id);
+        if (function_exists('hck_get_agent_workload_capacity')) {
+            return hck_get_agent_workload_capacity((int) $agent_id);
         }
         $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
         if (!is_array($map)) $map = array();
@@ -175,8 +175,8 @@ class HC_Live_Support {
 
     private static function agent_active_count($agent_id) {
         global $wpdb;
-        if (function_exists('hck_get_agent_helpcenter_workload_count')) {
-            return hck_get_agent_helpcenter_workload_count((int) $agent_id);
+        if (function_exists('hck_get_agent_workload_count')) {
+            return hck_get_agent_workload_count((int) $agent_id);
         }
         return (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::table() . " WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')", (int)$agent_id));
     }
