@@ -49,7 +49,7 @@ final class HC_Operations_Console {
             $cooldown=!empty($p['cooldown_until']) && strcmp((string)$p['cooldown_until'],$now_mysql)>0;
             $load=function_exists('hck_get_agent_workload_count')?hck_get_agent_workload_count($id):0;
             $capacity=function_exists('hck_get_agent_workload_capacity')?hck_get_agent_workload_capacity($id):max(1,absint(get_user_meta($id,'hck_agent_capacity',true)?:1));
-            $resolved=0; $overdue=0; $avg_response=null;
+            $resolved=0; $overdue=0; $avg_response=null; $avg_resolution=null;
             if(self::table_exists($hc_table)) $resolved+=(int)$wpdb->get_var($wpdb->prepare(
                 "SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d AND status IN ('closed','archived') AND COALESCE(last_activity,created_at)>=%s",$id,$cutoff
             ));
@@ -69,6 +69,7 @@ final class HC_Operations_Console {
                 $avg_resolution=$wpdb->get_var($wpdb->prepare(
                     "SELECT AVG(TIMESTAMPDIFF(SECOND,created_at,COALESCE(resolved_at,closed_at)))/60 FROM {$hck_table}
                      WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d
+                       AND (merged_into IS NULL OR merged_into=0)
                        AND COALESCE(resolved_at,closed_at)>=%s
                        AND COALESCE(resolved_at,closed_at)>created_at",$id,$cutoff
                 ));
