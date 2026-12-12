@@ -41,6 +41,7 @@ $hc_files = array(
     'class-hc-live-support.php',
     'class-hc-realtime.php',
     'class-hc-agent-portal.php',
+    'class-hc-operations-console.php',
 );
 
 foreach ($hc_files as $file) {
@@ -67,6 +68,7 @@ function hc_boot() {
     if (class_exists('HC_Live_Support')) { HC_Live_Support::register(); }
     if (class_exists('HC_Realtime')) { HC_Realtime::register(); }
     if (class_exists('HC_Agent_Portal')) { HC_Agent_Portal::register(); }
+    if (class_exists('HC_Operations_Console')) { HC_Operations_Console::register(); }
     if (class_exists('HC_SEO')) {
         HC_SEO::register();
     }
@@ -80,6 +82,29 @@ function hc_router() {
     global $wp_query;
     $wp_query->is_404 = false;
     status_header(200);
+
+    // The Support Command Center is a standalone operations workspace, not
+    // another HelpCenter or HCK admin subsection.
+    if ($page === 'support-operations-console') {
+        $allowed = current_user_can('manage_options')
+            || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user());
+        if (!$allowed) {
+            wp_safe_redirect(home_url('/helpcenter/'));
+            exit;
+        }
+        include HC_ADMIN_PATH . 'operations-console.php';
+        exit;
+    }
+
+    // Backward-compatible entry points now lead to the single operations area.
+    if ($page === 'admin-human-support') {
+        wp_safe_redirect(home_url('/support-operations/#settings'));
+        exit;
+    }
+    if ($page === 'admin-agents') {
+        wp_safe_redirect(home_url('/support-operations/#agents'));
+        exit;
+    }
 
     $admin_pages = array(
         'admin-dashboard', 'admin-hub', 'admin-articles', 'admin-article-edit',
