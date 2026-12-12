@@ -2263,7 +2263,10 @@ class HC_Live_Support {
         $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $id));
         if (!$ticket || in_array($ticket->status, array('closed','converted'), true)) wp_send_json_error(array('message' => 'This ticket is closed, converted, or unavailable.'), 404);
         $is_owner = (int)$ticket->assigned_agent_id === get_current_user_id();
-        if (!$is_owner && !current_user_can('manage_options')) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can transfer this ticket.'),403);
+        $is_supervisor = current_user_can('manage_options')
+            || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())
+            || (current_user_can('hc_manage_ai_escalations') && !current_user_can('hc_agent_portal_access'));
+        if (!$is_owner && !$is_supervisor) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can transfer this ticket.'),403);
         $target = $target_id ? get_userdata($target_id) : false;
         if ($target_id && (!$target || !in_array($target_id, self::eligible_agent_ids(), true))) {
             wp_send_json_error(array('message' => 'Choose an enabled Human Support agent.'), 400);
