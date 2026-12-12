@@ -2,21 +2,24 @@
 if (!defined('ABSPATH')) exit;
 
 $s = hck_get_all_settings();
-$hck_settings_section = sanitize_key(get_query_var('hck_settings_section') ?: 'general');
-$hck_settings_sections = array('general'=>'General & Branding','categories'=>'Ticket Categories','identity'=>'Ticket Identity','email'=>'Email & Notifications','automation'=>'Automation & Lifecycle','attachments'=>'Attachments');
+$hck_settings_operations_embed = !empty($hck_settings_operations_embed);
+$hck_settings_email_embed = !empty($hck_settings_email_embed);
+$hck_settings_section = sanitize_key(isset($hck_settings_section_override) ? $hck_settings_section_override : (get_query_var('hck_settings_section') ?: 'general'));
+$hck_settings_sections = array('general'=>'General & Branding','categories'=>'Ticket Categories','identity'=>'Ticket Identity','email'=>'Email & Notifications','automation'=>'Automation & Lifecycle','attachments'=>'Attachments','operations'=>'General & ticket settings');
 if (!isset($hck_settings_sections[$hck_settings_section])) $hck_settings_section = 'general';
 $categories_value = hck_get_setting('hck_ticket_categories', 'General, Order, Technical, Billing');
 if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim($categories_value, ' ,') . ', HelpCenter';
 ?>
 
-<div class="hck-settings-workspace-nav"><a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>">All settings</a><?php foreach ($hck_settings_sections as $key=>$label): ?><a class="<?php echo $hck_settings_section === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(hck_admin_url('settings/' . $key . '/')); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></div><div class="hck-settings-workspace-intro"><h2><?php echo esc_html($hck_settings_sections[$hck_settings_section]); ?></h2><p>Changes are saved only for this configuration area. Other ticket settings remain untouched.</p></div>
-<?php if (!in_array($hck_settings_section, array('email'), true)): ?>
+<?php if (!$hck_settings_operations_embed): ?><div class="hck-settings-workspace-nav"><a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>">All settings</a><?php foreach ($hck_settings_sections as $key=>$label): ?><a class="<?php echo $hck_settings_section === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(hck_admin_url('settings/' . $key . '/')); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></div><div class="hck-settings-workspace-intro"><h2><?php echo esc_html($hck_settings_sections[$hck_settings_section]); ?></h2><p>Changes are saved only for this configuration area. Other ticket settings remain untouched.</p></div><?php endif; ?>
+
+<?php if (!in_array($hck_settings_section, array('email'), true) || $hck_settings_email_embed): ?>
 <div class="hck-admin-card">
     <div class="hck-admin-card-head"><h2><i class="fas fa-cog"></i> Settings</h2></div>
     <div class="hck-admin-card-body">
         <form id="hckSettingsForm">
             
-<?php if ($hck_settings_section === 'categories'): ?>
+<?php if ($hck_settings_section === 'categories' || $hck_settings_operations_embed): ?>
 	<div class="hck-admin-field-group" id="hck-setting-categories">
     <h3><i class="fas fa-tags"></i> Ticket Categories</h3>
     <p class="hck-muted" style="margin-bottom: 12px;">Enter a comma-separated list of categories customers can choose from.</p>
@@ -31,7 +34,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
     </div>
 </div>
 <?php endif; ?>
-<?php if ($hck_settings_section === 'identity'): ?>
+<?php if ($hck_settings_section === 'identity' || $hck_settings_operations_embed): ?>
 <div class="hck-admin-field-group" id="hck-setting-identity">
     <h3><i class="fas fa-hashtag"></i> Ticket Numbering</h3>
     <p class="hck-muted" style="margin-bottom:12px">Ticket Center and HelpCenter use separate sequences. Changing these values updates the displayed numbers on existing tickets too.</p>
@@ -47,7 +50,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 </div>
 
 <?php endif; ?>
-<?php if ($hck_settings_section === 'general'): ?>
+<?php if ($hck_settings_section === 'general' || $hck_settings_operations_embed): ?>
             <div class="hck-admin-field-group" id="hck-setting-general">
                 <h3>General</h3>
                 <div class="hck-admin-field">
@@ -61,7 +64,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             </div>
             
 <?php endif; ?>
-<?php if ($hck_settings_section === 'automation'): ?>
+<?php if ($hck_settings_section === 'automation' || $hck_settings_email_embed): ?>
             <div class="hck-admin-field-group" id="hck-setting-automation">
                 <h3>Automation</h3>
                 <p class="hck-muted">Automatic HCK ticket assignment is controlled independently in <a href="<?php echo esc_url(home_url('/support-operations/#workload')); ?>">Support Operations → Workload & Assignment</a>. Turning it off keeps new actionable tickets unassigned for manual routing and does not change HelpCenter human-escalation routing.</p>
@@ -90,7 +93,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             </div>
             
 <?php endif; ?>
-<?php if ($hck_settings_section === 'attachments'): ?>
+<?php if ($hck_settings_section === 'attachments' || $hck_settings_operations_embed): ?>
             <div class="hck-admin-field-group" id="hck-setting-attachments">
                 <h3>Attachments</h3>
                 <div class="hck-admin-field-row">
@@ -160,15 +163,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             
             <div class="hck-admin-field-group">
                 <h3>Email Templates</h3>
-                <p class="hck-muted" style="margin-bottom:14px;font-size:12px;">
-                    Edit each email's subject and HTML body. Available tags:
-                    <code>{ticket_number}</code> <code>{ticket_subject}</code> <code>{customer_name}</code>
-                    <code>{customer_email}</code> <code>{site_name}</code> <code>{status}</code>
-                    <code>{priority}</code> <code>{ticket_url}</code> <code>{admin_url}</code>
-                    <code>{verification_code}</code> <code>{reset_url}</code> <code>{reason}</code>
-                    <code>{followup_reason}</code> <code>{source_ticket_number}</code>
-                    <code>{target_ticket_number}</code> <code>{sla_label}</code>
-                </p>
+                <p class="hck-muted" style="margin-bottom:14px;font-size:12px;">Edit each email’s subject and HTML body. The reference tokens shown are specific to the selected template.</p>
                 
                 <?php
                 $template_defaults = function_exists('hck_get_default_email_templates') ? hck_get_default_email_templates() : array();
@@ -199,6 +194,9 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                 foreach ($templates as $key => $meta):
                     $subject = hck_get_email_subject($key);
                     $body    = hck_get_setting($key, '');
+                    if (trim($body) === '' && isset($template_defaults[$key])) $body = $template_defaults[$key];
+                    preg_match_all('/\\{[a-z0-9_]+\\}/i', $subject . "\\n" . $body, $hc_email_token_matches);
+                    $hc_email_tokens = array_values(array_unique($hc_email_token_matches[0] ?? array()));
                     if (trim($body) === '' && function_exists('hck_get_default_email_templates')) {
                         $defaults = hck_get_default_email_templates();
                         $body = isset($defaults[$key]) ? $defaults[$key] : '';
@@ -220,6 +218,10 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                         <div class="hck-admin-field">
     <label>Email Body (HTML)</label>
     <textarea name="<?php echo esc_attr($key); ?>" class="hck-admin-input-full hck-email-body" rows="12" style="font-family:'SF Mono',Monaco,monospace;font-size:12px;min-height:220px;"><?php echo esc_textarea($body); ?></textarea>
+</div>
+<div class="hck-email-template-shortcodes" style="margin:10px 0 14px;padding:11px 12px;border:1px solid #e6e9f1;border-radius:9px;background:#fafbfe;">
+    <strong style="display:block;margin-bottom:7px;font-size:11px;color:#475467;">Shortcodes for this email</strong>
+    <?php if ($hc_email_tokens): foreach ($hc_email_tokens as $hc_email_token): ?><code style="display:inline-block;margin:3px 5px 3px 0;padding:4px 7px;border:1px solid #e2e5ee;border-radius:6px;background:#fff;"><?php echo esc_html($hc_email_token); ?></code><?php endforeach; else: ?><small class="hck-muted">This template currently contains no placeholder tokens.</small><?php endif; ?>
 </div>
 
 <div class="hck-email-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
