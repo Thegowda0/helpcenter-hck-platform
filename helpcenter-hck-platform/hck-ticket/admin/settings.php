@@ -66,6 +66,14 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                 <h3>Automation</h3>
                 <div class="hck-admin-field hck-admin-field-inline">
                     <label class="hck-admin-switch">
+                        <input type="checkbox" name="hck_auto_assignment_enabled" value="1" <?php checked(($s['hck_auto_assignment_enabled'] ?? '1'), '1'); ?>>
+                        <span></span>
+                    </label>
+                    <label>Automatically assign new HCK tickets to available agents</label>
+                    <small class="hck-muted">When disabled, new HCK tickets stay unassigned until an agent claims them or a supervisor assigns them. This setting does not control HelpCenter human escalations.</small>
+                </div>
+                <div class="hck-admin-field hck-admin-field-inline">
+                    <label class="hck-admin-switch">
                         <input type="checkbox" name="hck_auto_close_enabled" value="1" <?php checked(($s['hck_auto_close_enabled'] ?? '1'), '1'); ?>>
                         <span></span>
                     </label>
