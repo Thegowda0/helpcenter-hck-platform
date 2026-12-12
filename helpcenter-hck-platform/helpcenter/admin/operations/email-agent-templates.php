@@ -107,9 +107,9 @@ $hc_reset_tokens = array_values(array_unique($hc_reset_matches[0] ?? array()));
 <?php
 $hc_support_email_defaults = array(
  'reply_subject' => 'New reply to your Help Center support request #{ticket_id}',
- 'reply_body' => "Hello {customer_name},\\n\\n{message}\\n\\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\\n\\nTicket #{ticket_id}",
+ 'reply_body' => "Hello {customer_name},\n\n{message}\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #{ticket_id}",
  'attachment_subject' => 'File attached to your Help Center support request #{ticket_id}',
- 'attachment_body' => "Hello {customer_name},\\n\\nOur support team sent you the file: {attachment_name}. Please find it attached.\\n\\nTicket #{ticket_id}"
+ 'attachment_body' => "Hello {customer_name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}"
 );
 $hc_support_email_values = array();
 foreach ($hc_support_email_defaults as $key=>$default) $hc_support_email_values[$key] = (string)get_option('hc_escalation_email_'.$key, $default);
@@ -124,8 +124,8 @@ if (isset($_POST['hc_support_email_templates']) && check_admin_referer('hc_suppo
  }
  $hc_support_email_notice = 'HelpCenter email-follow-up templates saved.';
 }
-preg_match_all('/\\{[a-z0-9_]+\\}/i', $hc_support_email_values['reply_subject']."\\n".$hc_support_email_values['reply_body'], $hc_support_reply_matches);
-preg_match_all('/\\{[a-z0-9_]+\\}/i', $hc_support_email_values['attachment_subject']."\\n".$hc_support_email_values['attachment_body'], $hc_support_attachment_matches);
+preg_match_all('/\\{[a-z0-9_]+\\}/i', $hc_support_email_values['reply_subject']."\n".$hc_support_email_values['reply_body'], $hc_support_reply_matches);
+preg_match_all('/\\{[a-z0-9_]+\\}/i', $hc_support_email_values['attachment_subject']."\n".$hc_support_email_values['attachment_body'], $hc_support_attachment_matches);
 $hc_support_reply_tokens = array_values(array_unique($hc_support_reply_matches[0] ?? array()));
 $hc_support_attachment_tokens = array_values(array_unique($hc_support_attachment_matches[0] ?? array()));
 ?>
