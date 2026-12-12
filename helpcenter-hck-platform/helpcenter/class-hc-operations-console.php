@@ -36,6 +36,9 @@ final class HC_Operations_Console {
         $pt=$wpdb->prefix.'hc_ai_support_presence'; $presence=array();
         if(self::table_exists($pt)) foreach((array)$wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$pt}",ARRAY_A) as $p) $presence[(int)$p['user_id']]=$p;
         $now=time(); $out=array();
+        $hc_table=$wpdb->prefix.'hc_ai_escalations'; $hck_table=$wpdb->prefix.'hck_tickets';
+        $hck_messages=$wpdb->prefix.'hck_ticket_messages';
+        $cutoff=wp_date('Y-m-d H:i:s',current_time('timestamp',true)-(30*DAY_IN_SECONDS));
         foreach($users as $u) {
             $id=(int)$u->ID; $p=$presence[$id]??array();
             $seen=!empty($p['last_seen'])?strtotime((string)$p['last_seen']):0;
@@ -43,9 +46,28 @@ final class HC_Operations_Console {
             $cooldown=!empty($p['cooldown_until']) && strtotime((string)$p['cooldown_until'])>$now;
             $load=function_exists('hck_get_agent_workload_count')?hck_get_agent_workload_count($id):0;
             $capacity=function_exists('hck_get_agent_workload_capacity')?hck_get_agent_workload_capacity($id):max(1,absint(get_user_meta($id,'hck_agent_capacity',true)?:1));
+            $resolved=0; $overdue=0; $avg_response=null;
+            if(self::table_exists($hc_table)) $resolved+=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d AND status IN ('closed','archived') AND COALESCE(last_activity,created_at)>=%s",$id,$cutoff
+            ));
+            if(self::table_exists($hck_table)) {
+                $resolved+=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$hck_table} WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d AND status IN ('resolved','closed') AND COALESCE(resolved_at,closed_at,updated_at)>=%s",$id,$cutoff
+                ));
+                $now_sql=current_time('mysql');
+                $overdue=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$hck_table} WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress','awaiting_reply') AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at<%s) OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at<%s))",$id,$now_sql,$now_sql
+                ));
+                if(self::table_exists($hck_messages)) $avg_response=$wpdb->get_var($wpdb->prepare(
+                    "SELECT AVG(TIMESTAMPDIFF(SECOND,x.created_at,fr.first_reply_at))/60 FROM {$hck_table} x
+                     INNER JOIN (SELECT ticket_id,MIN(created_at) AS first_reply_at FROM {$hck_messages} WHERE is_admin=1 AND is_internal=0 GROUP BY ticket_id) fr ON fr.ticket_id=x.id
+                     WHERE COALESCE(NULLIF(x.agent_id,0),NULLIF(x.assigned_to,0))=%d AND x.created_at>=%s AND fr.first_reply_at>=x.created_at",$id,$cutoff
+                ));
+            }
             $out[]=array('id'=>$id,'name'=>(string)($u->display_name?:$u->user_login),'login'=>(string)$u->user_login,'email'=>(string)$u->user_email,
                 'online'=>(bool)$online,'cooldown'=>(bool)$cooldown,'active'=>$load>=PHP_INT_MAX?null:(int)$load,'capacity'=>(int)$capacity,
-                'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null);
+                'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
+                'resolved_30d'=>$resolved,'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null);
         }
         return $out;
     }
