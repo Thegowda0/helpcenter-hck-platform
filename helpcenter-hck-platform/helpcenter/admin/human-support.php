@@ -24,7 +24,7 @@ if (!$enabled_ids) {
 <section class="hc-admin-card" id="support-agents"><div class="hc-admin-card-head"><h3><i class="fas fa-users-gear"></i> Agent eligibility</h3><span class="hc-support-section-tag">TEAM ACCESS</span></div><div class="hc-admin-card-body">
 <p class="hc-muted">Choose which support users may receive automatic assignments. Availability is shared across HelpCenter and HCK. Per-agent workload capacity is managed once in the Agents workspace.</p>
 <input type="hidden" id="hcAiSupportAgentIds" name="settings[hc_ai_support_agent_ids]" value="<?php echo esc_attr(implode(',', $enabled_ids)); ?>">
-<input type="hidden" id="hcAiSupportAgentCapacityJson" name="settings[hc_ai_support_agent_capacity_json]" value="<?php echo esc_attr(wp_json_encode($capacity_map)); ?>">
+
 <input type="search" id="hcAgentSettingsSearch" class="regular-text" placeholder="Find a support user…" aria-label="Search support users">
 <div class="hc-support-agent-settings-grid">
 <?php foreach($agent_users as $agent): $uid=(int)$agent->ID; ?>
@@ -60,7 +60,7 @@ if (!$enabled_ids) {
 </form>
 <script>
 (function(){
- var ids=document.getElementById('hcAiSupportAgentIds'),caps=document.getElementById('hcAiSupportAgentCapacityJson'),form=document.getElementById('hcSettingsForm');
+ var ids=document.getElementById('hcAiSupportAgentIds'),form=document.getElementById('hcSettingsForm');
  function sync(){if(ids)ids.value=Array.prototype.slice.call(document.querySelectorAll('.hc-support-agent-choice:checked')).map(function(x){return x.value}).join(',');}
  document.querySelectorAll('.hc-support-agent-choice').forEach(function(el){el.addEventListener('change',sync);});
  var search=document.getElementById('hcAgentSettingsSearch');
