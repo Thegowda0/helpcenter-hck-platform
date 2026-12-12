@@ -1,3 +1,15 @@
+## 0.1.32 — Product-aware agent readiness and heartbeat diagnostics
+
+- Corrected supervisor availability diagnostics to respect forced logout and show whether each agent has a fresh, stale or missing heartbeat plus its age in seconds.
+- Made HelpCenter and HCK eligibility diagnostics match their respective dispatchers, including capability-only agents and the configured support-agent list.
+- Added separate per-product readiness states for auto-assignment off, ineligible, forced logout, manually offline, missing/stale heartbeat, unverified workload, cooldown, at capacity, near capacity and ready.
+- Changed the supervisor snapshot to fail closed when shared workload functions are absent or return an error sentinel; it no longer displays an unverifiable workload as zero.
+- Added shared-map versus legacy HCK capacity metadata diagnostics. The shared capacity helper remains authoritative; a legacy mismatch is reported, not used to block dispatch or overwrite settings.
+- Updated queue intelligence to explain blockers independently for HelpCenter and HCK, using each product's own auto-assignment setting and actionable queue count.
+- Added regression checks for heartbeat freshness, forced logout, product-specific eligibility/readiness, fail-closed workload reporting and capacity metadata drift.
+
+**Architecture boundary:** These are supervisor diagnostics and presentation changes only. The existing HelpCenter and HCK dispatchers, queue ordering, independent auto-assignment switches, ticket tables, transcripts, assignment locks and shared capacity authority remain unchanged. WordPress/MySQL remains the live write system; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot. No production deployment or Cloudflare write cutover is included.
+
 ## 0.1.31 — Agent directory and workload visibility
 
 - Reduced the Support Agents directory from seven columns to five by bringing each agent’s name, email and login ID together, and combining active-work usage with its shared capacity.
