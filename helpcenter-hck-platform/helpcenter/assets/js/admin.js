@@ -48,7 +48,7 @@ var data = window.hcAdmin || {};
             form.dataset.hcBound = '1';
             form.addEventListener('submit', function(e) {
                 e.preventDefault();
-                var btn = form.querySelector('#hcSettingsSaveBtn');
+                var btn = form.querySelector('#hcSettingsSaveBtn, #hcOpsAiSettingsSaveBtn');
                 var original = btn ? btn.innerHTML : '';
                 if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…'; }
                 var fd = new FormData(form);
