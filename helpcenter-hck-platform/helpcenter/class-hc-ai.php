@@ -296,7 +296,7 @@ class HC_AI {
   $page_path = sanitize_text_field(wp_unslash($_POST['page_path'] ?? ''));
   $page_path = (string) (wp_parse_url($page_path, PHP_URL_PATH) ?: '');
   if ($page_path === '' || $page_path[0] !== '/') $page_path = '/';
-  $private_page = (bool) preg_match('~/(?:wp-admin|wp-login\\.php|my-account|account|checkout|cart|ticket|support-agent|reset-password|login)(?:/|$)~i', $page_path);
+  $private_page = (bool) preg_match('~/(?:wp-admin|admin|wp-login\\.php|my-account|account|checkout|cart|ticket|support-agent|reset-password|login)(?:/|$)~i', $page_path);
   $page_title = sanitize_text_field(wp_unslash($_POST['page_title'] ?? ''));
   if ($private_page) {
    $page_path = '';
