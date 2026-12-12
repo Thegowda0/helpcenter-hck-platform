@@ -588,7 +588,7 @@ HC_PUSH_RENEWAL_JS;
         } catch(Throwable $e) { self::record_delivery(array('status'=>'exception','audience'=>$audience,'target'=>absint($target),'ticket_id'=>$context_ticket_id,'attempted'=>count($deliver),'sent'=>0,'failed'=>count($deliver),'suppressed'=>$suppressed,'error'=>substr($e->getMessage(),0,240))); error_log('[HelpCenter Web Push] '.$e->getMessage()); return new WP_Error('hc_webpush_send',$e->getMessage()); }
     }
 
-    public static function print_client_bootstrap() {
+    public static function print_client_bootstrap($show_agent_prompt = true) {
         if (is_admin()) return;
         $keys=self::keys(); $public=$keys['publicKey']??'';
         $ajax=admin_url('admin-ajax.php'); $nonce=wp_create_nonce('hc_web_push');
@@ -596,7 +596,7 @@ HC_PUSH_RENEWAL_JS;
         $config=array('enabled'=>(bool)$public,'browserEnabled'=>(HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'),'publicKey'=>$public,'ajax'=>$ajax,'nonce'=>$nonce,'agent'=>$agent,'userId'=>get_current_user_id(),'serviceWorker'=>home_url('/hc-web-push-sw.js'),'visitorKey'=>'hc_ai_visitor_v49','ticketKey'=>'hc_ai_sessions_v49_active_support_ticket');
         echo '<script>window.HCWebPushConfig='.wp_json_encode($config).';</script>';
         echo '<script src="'.esc_url(HC_URL.'assets/js/hc-web-push.js?ver='.self::VERSION).'" defer></script>';
-        if ($agent) echo '<div id="hc-agent-push-optin" style="position:fixed;right:18px;bottom:18px;z-index:99999;background:#20243a;color:#fff;padding:10px 12px;border-radius:10px;font:13px system-ui;box-shadow:0 5px 20px #0003"><span>Get ticket alerts when away?</span> <button type="button" data-hc-enable-push style="margin-left:8px">Enable</button> <button type="button" aria-label="Dismiss" onclick="this.parentNode.remove()" style="margin-left:4px">×</button></div>';
+        if ($agent && $show_agent_prompt) echo '<div id="hc-agent-push-optin" style="position:fixed;right:18px;bottom:18px;z-index:99999;background:#20243a;color:#fff;padding:10px 12px;border-radius:10px;font:13px system-ui;box-shadow:0 5px 20px #0003"><span>Get ticket alerts when away?</span> <button type="button" data-hc-enable-push style="margin-left:8px">Enable</button> <button type="button" aria-label="Dismiss" onclick="this.parentNode.remove()" style="margin-left:4px">×</button></div>';
     }
 
 }
