@@ -141,7 +141,7 @@ hc_ops_check(
     'the original HelpCenter and HCK route dispatchers remain in place'
 );
 hc_ops_check(
-    strpos($ui, 'The cooldown is still shared and applies after an agent closes a HelpCenter human-support conversation') !== false
+    strpos($ui, 'Cooldown begins after an agent closes a HelpCenter human-support conversation.') !== false
     && strpos($ui, 'hcops-helpcenter-auto-assign') !== false
     && strpos($ui, 'hcops-hck-auto-assign') !== false,
     'cooldown purpose is explicit and independent product assignment switches are present'
