@@ -614,14 +614,17 @@ HC_PUSH_RENEWAL_JS;
                 COALESCE(SUM(CASE WHEN status='pending' AND next_attempt_at<=%s AND (locked_until IS NULL OR locked_until<=%s) THEN 1 ELSE 0 END),0) AS ready_count,
                 COALESCE(SUM(CASE WHEN status='pending' AND locked_until>%s THEN 1 ELSE 0 END),0) AS leased_count,
                 COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0) AS failed_count,
-                COALESCE(SUM(CASE WHEN status='sent' AND updated_at>=%s THEN 1 ELSE 0 END),0) AS sent_last_24h,
+                COALESCE(SUM(CASE WHEN status='sent' AND updated_at>=%s THEN last_sent ELSE 0 END),0) AS accepted_endpoints_last_24h,
                 MIN(CASE WHEN status='pending' THEN created_at ELSE NULL END) AS oldest_pending_at,
                 MIN(CASE WHEN status='pending' THEN next_attempt_at ELSE NULL END) AS next_retry_at
              FROM {$table}",
             $now, $now, $now, $since
         ), ARRAY_A);
-        if (!is_array($summary)) $summary = array();
-        foreach (array('pending_count','ready_count','leased_count','failed_count','sent_last_24h') as $key) {
+        if (!is_array($summary)) {
+            return array('available'=>false,'pending_count'=>0,'ready_count'=>0,'leased_count'=>0,'failed_count'=>0,'accepted_endpoints_last_24h'=>0,'oldest_pending_at'=>'','next_retry_at'=>'','failed_items'=>array());
+        }
+        $summary['available'] = true;
+        foreach (array('pending_count','ready_count','leased_count','failed_count','accepted_endpoints_last_24h') as $key) {
             $summary[$key] = max(0, (int) ($summary[$key] ?? 0));
         }
         $failed_rows = $wpdb->get_results(
@@ -629,6 +632,7 @@ HC_PUSH_RENEWAL_JS;
              FROM {$table} WHERE status='failed' ORDER BY updated_at DESC,id DESC LIMIT 8",
             ARRAY_A
         );
+        $summary['failed_items_available'] = is_array($failed_rows);
         $items = array();
         foreach ((array) $failed_rows as $row) {
             $items[] = array(
