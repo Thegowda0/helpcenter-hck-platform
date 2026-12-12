@@ -260,7 +260,7 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
 #hc-agents-admin .hc-agent-menu>summary{display:grid;place-items:center;width:34px;height:34px;border:1px solid #e1e5ed;border-radius:9px;background:#fff;color:#596176;cursor:pointer;list-style:none}
 #hc-agents-admin .hc-agent-menu>summary::-webkit-details-marker{display:none}
 #hc-agents-admin .hc-agent-menu>summary:hover,#hc-agents-admin .hc-agent-menu[open]>summary{border-color:#cecaf1;background:#f6f5ff;color:#5146bd}
-#hc-agents-admin .hc-agent-menu-panel{position:absolute;top:calc(100% + 6px);right:0;z-index:100;display:grid;gap:3px;width:190px;padding:6px;border:1px solid #e2e6ee;border-radius:11px;background:#fff;box-shadow:0 12px 28px rgba(24,34,58,.15)}
+#hc-agents-admin .hc-agent-menu-panel{position:static;display:grid;gap:3px;width:190px;max-width:min(190px,100%);margin:7px 0 0 auto;padding:6px;border:1px solid #e2e6ee;border-radius:11px;background:#fff;box-shadow:0 8px 20px rgba(24,34,58,.10)}
 #hc-agents-admin .hc-agent-menu-panel button{display:flex;align-items:center;gap:9px;width:100%;min-height:35px;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:#4c5368;text-align:left;font-size:11px;font-weight:650;cursor:pointer}
 #hc-agents-admin .hc-agent-menu-panel button:hover{background:#f5f6fa;color:#443aa8}
 #hc-agents-admin .hc-agent-menu-panel button i{width:14px;text-align:center;color:#858ca0}
@@ -279,12 +279,12 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:first-child{position:absolute!important;top:12px!important;right:12px!important;width:auto!important;padding:0!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td[data-label="Agent"]{grid-column:1/-1!important;padding-right:38px!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td[data-label="Availability"],
- #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td[data-label="Workload &amp; capacity"]{grid-column:span 1!important}
+ #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td[data-label="Workload & capacity"]{grid-column:span 1!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td[data-label="Actions"]{grid-column:1/-1!important;padding-top:8px!important;border-top:1px solid #f0f2f6!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td[data-label]:before{content:attr(data-label);display:block;margin-bottom:5px;color:#9aa3b2;font-size:8px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
  #hc-agents-admin .hc-agent-workload{grid-template-columns:minmax(0,1fr) 78px;gap:8px}
  #hc-agents-admin .hc-agent-row-actions{justify-content:flex-end}
- #hc-agents-admin .hc-agent-menu-panel{right:0;left:auto}
+ #hc-agents-admin .hc-agent-menu-panel{margin-right:0}
  #hc-agents-admin .hc-agent-table-wrap tbody tr:not([data-agent-row]){display:block!important;width:100%!important}
 }
 </style>
