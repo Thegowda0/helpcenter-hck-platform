@@ -1,4 +1,4 @@
-name: Build and publish WordPress plugin release # Rerun release validation after historical assertion fixes
+name: Build and publish WordPress plugin release # Validate corrected historical assertions
 
 on:
   workflow_dispatch:
