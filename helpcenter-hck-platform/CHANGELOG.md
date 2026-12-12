@@ -2,7 +2,7 @@
 
 - Added an opt-in shared distribution strategy that uses capacity utilization and active workload first, then compares recent first-response speed only when otherwise-tied agents each have at least five first-response samples in the last 30 days.
 - Combines first-response evidence from the separate HelpCenter message ledger and HCK first-response SLA timestamp; no transcript, ticket, status, SLA or ownership data is changed.
-- Agents without sufficient samples remain neutral, and response performance never overrides the selected workload/capacity ordering. Existing routing modes and the legacy default remain unchanged.
+- No response-speed preference is applied when either candidate lacks sufficient samples; the existing deterministic tie-break is retained. Response performance never overrides workload/capacity ordering. Existing routing modes and the legacy default remain unchanged.
 - Added regression coverage for cross-product aggregation, minimum-sample neutrality, workload precedence and legacy strategy behavior.
 
 ## 0.1.25 — Cross-product queue recovery
