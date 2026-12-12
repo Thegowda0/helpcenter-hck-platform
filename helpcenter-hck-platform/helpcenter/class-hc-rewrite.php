@@ -29,8 +29,8 @@ class HC_Rewrite {
         // ============================================
         // ADMIN
         // ============================================
-        // ADMIN
-        add_rewrite_rule('^support-operations/?        add_rewrite_rule('^helpcenter/admin/?$', 'index.php?hc_page=admin-dashboard', 'top');
+        add_rewrite_rule('^support-operations/?$', 'index.php?hc_page=support-operations-console', 'top');
+        add_rewrite_rule('^helpcenter/admin/?$', 'index.php?hc_page=admin-dashboard', 'top');
         add_rewrite_rule('^helpcenter/admin/section/([a-z0-9-]+)/?$', 'index.php?hc_page=admin-hub&hc_hub=$matches[1]', 'top');
         add_rewrite_rule('^helpcenter/admin/articles/?$', 'index.php?hc_page=admin-articles', 'top');
         add_rewrite_rule('^helpcenter/admin/articles/new/?$', 'index.php?hc_page=admin-article-edit', 'top');
@@ -60,7 +60,7 @@ class HC_Rewrite {
         add_rewrite_rule('^support-agent/reset-password/?$', 'index.php?hc_page=agent-reset', 'top');
         add_rewrite_rule('^helpcenter/admin/settings/([a-z0-9-]+)/?$', 'index.php?hc_page=admin-settings&hc_settings_section=$matches[1]', 'top');
         add_rewrite_rule('^helpcenter/admin/settings/?$',   'index.php?hc_page=admin-settings&hc_settings_section=general', 'top');
-        add_rewrite_rule('^helpcenter/admin/web-push/?
+        add_rewrite_rule('^helpcenter/admin/web-push/?$', 'index.php?hc_page=admin-web-push', 'top');
 
         // Fallback
         add_rewrite_rule('^helpcenter/(.*)/?$', 'index.php?hc_page=404', 'top');
