@@ -1,3 +1,10 @@
+## 0.1.24 — Queue-age priority escalation
+
+- Added opt-in age-based routing priority to unassigned HelpCenter and HCK queues. Each full configured interval promotes a waiting ticket one effective level, capped at Urgent.
+- Uses HelpCenter `COALESCE(queue_started_at,created_at)` and HCK `created_at` queue clocks. The normal priority-first, oldest-first order remains unchanged when disabled.
+- Computes effective priority at dispatch time; stored priority, ticket status, ownership, transcripts and independent ticket tables are never rewritten.
+- Added a shared 1–1440 minute interval control, disabled by default for existing installations, with regression coverage for both queue clocks, bounds and dispatcher wiring.
+
 ## 0.1.23 — Capacity-aware routing controls
 
 - Added a shared agent-distribution strategy for HelpCenter and HCK: capacity-balanced routing compares each agent's active workload as a share of their individual capacity; the legacy lowest-active-count strategy remains selectable.
