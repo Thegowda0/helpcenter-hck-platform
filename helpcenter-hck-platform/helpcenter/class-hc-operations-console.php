@@ -336,7 +336,7 @@ final class HC_Operations_Console {
                 'assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
                 'routing_strategy'=>function_exists('hck_get_support_routing_strategy')
                     ? hck_get_support_routing_strategy()
-                    : (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') === 'capacity_balanced' ? 'capacity_balanced' : 'lowest_count'),
+                    : (class_exists('HC_Core') && in_array((string)HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'), array('capacity_balanced','capacity_performance'), true) ? (string)HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') : 'lowest_count'),
                 'queue_aging_enabled'=>class_exists('HC_Core') ? (string) HC_Core::get_setting('hc_ai_support_queue_aging_enabled','0') === '1' : false,
                 'queue_aging_interval_minutes'=>class_exists('HC_Core') ? max(1,min(1440,absint(HC_Core::get_setting('hc_ai_support_queue_aging_interval_minutes','30')) ?: 30)) : 30,
                 'cooldown_minutes'=>class_exists('HC_Core')?absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7')):7,
@@ -370,7 +370,7 @@ final class HC_Operations_Console {
         $default_capacity = absint($_POST['default_workload_capacity'] ?? 1);
         $hc_auto = isset($_POST['helpcenter_auto_assign']) ? (string) wp_unslash($_POST['helpcenter_auto_assign']) : '';
         $hck_auto = isset($_POST['hck_auto_assign']) ? (string) wp_unslash($_POST['hck_auto_assign']) : '';
-        if (!in_array($strategy, array('capacity_balanced','lowest_count'), true)
+        if (!in_array($strategy, array('capacity_balanced','capacity_performance','lowest_count'), true)
             || !in_array($queue_aging_enabled, array('0','1'), true) || $queue_aging_interval < 1 || $queue_aging_interval > 1440
             || $cooldown > 240 || $handoff_timeout < 1 || $handoff_timeout > 60
             || $default_capacity < 1 || $default_capacity > 500
