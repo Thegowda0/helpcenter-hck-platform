@@ -38,7 +38,7 @@ assignment_policy_check(
 assignment_policy_check(
     strpos($hc_live, "hc_ai_support_auto_assign_enabled") !== false
     && strpos($hc_live, "'status' => 'manual_assignment'") !== false
-    && strpos($hc_live, "'waiting_unassigned' => $waiting_count") !== false,
+    && strpos($hc_live, "'waiting_unassigned' => \$waiting_count") !== false,
     'HelpCenter dispatcher independently leaves its waiting escalations in the manual queue when disabled'
 );
 assignment_policy_check(
@@ -63,7 +63,7 @@ assignment_policy_check(
 );
 assignment_policy_check(
     strpos($hck_core, 'function hck_update_setting($key, $value)') !== false
-    && strpos($hck_core, "wp_cache_delete('hck_setting_' . $key, 'hck')") !== false,
+    && strpos($hck_core, "wp_cache_delete('hck_setting_' . \$key, 'hck')") !== false,
     'HCK setting writes invalidate their existing object-cache entry'
 );
 assignment_policy_check(
