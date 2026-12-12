@@ -21,7 +21,7 @@ $current_user = wp_get_current_user();
 $is_agent_workspace = !hck_is_supervisor_user();
 if (!$is_agent_workspace) {
     if ($hck_page === 'admin-settings' || ($hck_page === 'admin-hub' && $legacy_hck_hub === 'settings')) {
-        $target = in_array($legacy_hck_settings, array('email','automation'), true) ? 'email' : 'general';
+        $target = in_array($legacy_hck_settings, array('email','automation'), true) ? 'email' : 'settings';
         wp_safe_redirect(home_url('/support-operations/#' . $target));
         exit;
     }
