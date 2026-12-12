@@ -2317,7 +2317,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // New agents start with one shared actionable-work slot unless the
         // administrator explicitly selects another limit. The same number
         // applies to HelpCenter conversations and HCK tickets.
-        $live_capacity=max(1,min(500,absint($_POST['live_capacity']??1)));
+        $default_live_capacity=max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1'))?:1));
+        $live_capacity=max(1,min(500,absint($_POST['live_capacity']??$default_live_capacity)?:$default_live_capacity));
         $capacity_saved=false;
         if(function_exists('hck_sync_agent_workload_capacity')) $capacity_saved=hck_sync_agent_workload_capacity($id,$live_capacity);
         if(!$capacity_saved){
