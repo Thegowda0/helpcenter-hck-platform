@@ -41,13 +41,13 @@ if (!defined('HC_PLATFORM_VERSION')) {
 }
 
 /**
- * New installations default to manual assignment. Existing installations that
- * already had HelpCenter or HCK tables keep legacy automatic assignment until
- * an administrator explicitly changes the independent product policies.
+ * The first-install policy for both product queues is manual assignment.
+ * Existing explicitly saved per-product settings are read before this fallback,
+ * so changing this default never overwrites a supervisor's stored choice.
  */
 if (!function_exists('hc_platform_auto_assignment_default')) {
     function hc_platform_auto_assignment_default($product = '') {
-        return get_option('hc_platform_manual_assignment_defaults', '') === '1' ? '0' : '1';
+        return '0';
     }
 }
 
