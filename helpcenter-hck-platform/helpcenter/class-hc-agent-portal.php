@@ -3139,6 +3139,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(function_exists('wp_clear_scheduled_hook'))wp_clear_scheduled_hook('hc_agent_generate_handover_summary',array((int)$id));
         if(!wp_next_scheduled('hc_agent_generate_handover_summary',array((int)$id)))wp_schedule_single_event(time()+2,'hc_agent_generate_handover_summary',array((int)$id));
         if(class_exists('HC_Live_Support'))HC_Live_Support::dispatch_queue();
+        if(function_exists('hck_request_support_assignment_recovery'))hck_request_support_assignment_recovery(2);
         wp_send_json_success(array('message'=>'Ticket closed.'));
     }
     public static function presence() {
@@ -3230,6 +3231,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($target&&$target_id!==(int)$ticket->assigned_agent_id&&class_exists('HC_Web_Push'))HC_Web_Push::send('agent',$target_id,'Support ticket assigned','A customer conversation has been transferred to you.',home_url('/support-agent/?tab=assigned&ticket='.(int)$id),'hc-agent-transfer-'.$id.'-'.$now,$id,$now);
         if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.transferred',(int)$wpdb->insert_id);
         if(!$target && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+        if(function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
         if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_agent_generate_handover_summary',array($id));
         wp_schedule_single_event(time()+2,'hc_agent_generate_handover_summary',array($id));
         wp_send_json_success(array('message'=>'Ticket assigned to '.$new_name.'. A fresh AI handover summary is being prepared.','agent_id'=>$target?(int)$target->ID:0,'agent_name'=>$new_name));
