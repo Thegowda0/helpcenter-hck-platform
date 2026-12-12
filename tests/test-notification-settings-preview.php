@@ -1,0 +1,69 @@
+<?php
+/**
+ * Regression tests for agent capacity, Web Push, AI preview and isolated settings saves.
+ * Run from the repository root with: php tests/test-notification-settings-preview.php
+ */
+$root = __DIR__ . '/../helpcenter-hck-platform/';
+$paths = array(
+    'agents' => $root . 'helpcenter/admin/agents.php',
+    'portal' => $root . 'helpcenter/class-hc-agent-portal.php',
+    'push' => $root . 'helpcenter/class-hc-web-push.php',
+    'push_admin' => $root . 'helpcenter/admin/web-push.php',
+    'push_js' => $root . 'helpcenter/assets/js/hc-web-push.js',
+    'ai_admin' => $root . 'helpcenter/admin/ai-platform.php',
+    'ai_frontend' => $root . 'helpcenter/class-hc-ai.php',
+    'settings' => $root . 'helpcenter/class-hc-ajax.php',
+    'hck_emails' => $root . 'hck-ticket/hck-emails.php',
+    'hck_ajax' => $root . 'hck-ticket/hck-ajax.php',
+);
+$src = array();
+foreach ($paths as $key => $file) {
+    $src[$key] = file_get_contents($file);
+    if ($src[$key] === false) {
+        fwrite(STDERR, "FAIL: Could not read {$key} source.\n");
+        exit(1);
+    }
+}
+function hc_notice_check($condition, $message) {
+    if (!$condition) {
+        fwrite(STDERR, "FAIL: {$message}\n");
+        exit(1);
+    }
+    echo "PASS: {$message}\n";
+}
+function hc_notice_method($source, $start, $end) {
+    $a = strpos($source, $start);
+    if ($a === false) return '';
+    $b = strpos($source, $end, $a + strlen($start));
+    return $b === false ? substr($source, $a) : substr($source, $a, $b - $a);
+}
+
+hc_notice_check(strpos($src['agents'], 'name="live_capacity" min="1" max="500" step="1" value="1" required') !== false, 'agent creation exposes a live-conversation capacity defaulting to one');
+hc_notice_check(strpos($src['agents'], 'class="hc-agents-guide"') === false, 'redundant Agent Desk information card is removed from the create layout');
+hc_notice_check(strpos($src['portal'], "\$_POST['live_capacity']??1") !== false && strpos($src['portal'], "hc_ai_support_agent_capacity_json") !== false, 'new agent creation persists the HelpCenter capacity with a default of one');
+
+$install = hc_notice_method($src['push'], 'public static function install_dependency_ajax()', 'private static function find_cli_php');
+hc_notice_check($install !== '' && strpos($install, 'Composer is deliberately not run') !== false, 'push setup explains missing bundled dependencies without running Composer');
+hc_notice_check(strpos($install, 'proc_open(') === false && strpos($install, 'exec(') === false && strpos($install, 'shell_exec(') === false, 'push setup AJAX performs no shell or process execution');
+hc_notice_check(strpos($src['push'], "add_action('wp_ajax_hc_web_push_test_notification'") !== false && strpos($src['push'], 'public static function test_notification_ajax()') !== false, 'administrator test-notification endpoint is registered');
+hc_notice_check(strpos($src['push_admin'], 'data-hc-enable-push') !== false && strpos($src['push_admin'], "action:'hc_web_push_test_notification'") !== false, 'push setup page has device opt-in and a test action');
+hc_notice_check(strpos($src['push_js'], 'Notification.requestPermission()') !== false && strpos($src['push_js'], "navigator.serviceWorker.register(c.serviceWorker,{scope:'/'}") !== false, 'browser permission is requested through explicit opt-in and the service worker has root scope');
+
+$assigned = hc_notice_method($src['hck_emails'], 'function hck_notify_agent_ticket_assigned(', '// =============================================\n// NOTIFICATION: ADMIN REPLY');
+$customer_reply = hc_notice_method($src['hck_emails'], 'function hck_notify_admin_on_reply(', '// =============================================\n// NOTIFICATION: TICKET RESOLVED');
+hc_notice_check(strpos($assigned, 'HC_Web_Push::send(') !== false && strpos($assigned, 'if (!hck_emails_enabled()') > strpos($assigned, 'HC_Web_Push::send('), 'HCK assignment push is independent of email preferences');
+hc_notice_check(strpos($customer_reply, 'HC_Web_Push::send(') !== false && strpos($customer_reply, '$message_id') !== false && strpos($customer_reply, 'if (!hck_emails_enabled()') > strpos($customer_reply, 'HC_Web_Push::send('), 'HCK public customer-reply push is independent of email and includes message identity');
+hc_notice_check(strpos($src['hck_ajax'], 'hck_notify_admin_on_reply($ticket_id, $message_id)') !== false, 'HCK reply job passes its message ID for durable push deduplication');
+hc_notice_check(strpos($src['push'], "clientPath.indexOf('/support-agent')===0") !== false, 'service-worker push clicks can focus the HCK agent portal');
+
+hc_notice_check(strpos($src['ai_admin'], 'var(--pv-launcher-icon,var(--pv-launcher-text,#fff))') !== false, 'launcher preview uses its own icon colour instead of avatar icon colour');
+hc_notice_check(strpos($src['ai_admin'], 'border:1px solid var(--pv-divider-line,#c8d4e2)!important') !== false, 'preview system notice border maps to the divider-line colour');
+hc_notice_check(strpos($src['ai_admin'], 'minmax(270px,320px)!important') !== false, 'AI preview remains beside controls at medium desktop widths');
+hc_notice_check(strpos($src['ai_frontend'], '<?php echo esc_attr($bot_icon); ?>') !== false, 'frontend avatar fallback uses the selected bot icon');
+hc_notice_check(strpos($src['ai_frontend'], 'var(--hc-ai-system-notice-bg-color,#eff8f4)') !== false && strpos($src['ai_frontend'], 'var(--hc-ai-system-notice-text-color,#366d59)') !== false, 'frontend connected-status colours use the matching system-notice settings');
+
+hc_notice_check(strpos($src['settings'], "'ai_platform' => \$ai_platform_keys") !== false && strpos($src['settings'], "'support' => \$support_settings_keys") !== false, 'AI Platform and Human Support use different settings allowlists');
+hc_notice_check(strpos($src['settings'], "'hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications'") !== false, 'sound alerts and browser notifications remain separate checkbox keys');
+hc_notice_check(strpos($src['settings'], "if (!in_array(\$key, \$scope_allowed[\$scope], true)) continue;") !== false, 'settings save handler filters submitted keys by the selected section');
+
+echo "All capacity, notification, preview and settings regression tests passed.\n";
