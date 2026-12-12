@@ -310,13 +310,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
       <div class="hcops-setting-card">
        <h3>Default shared capacity</h3>
        <label for="hcops-default-capacity">Active work per agent</label>
-       <input id="hcops-default-capacity" type="number" min="1" max="500" step="1" value="1" required>
+       <input id="hcops-default-capacity" type="number" min="1" max="500" step="1" value="<?php echo esc_attr(max(1,min(500,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_default_workload_capacity','1') : 1) ?: 1)); ?>" required>
        <p>Used for new agent accounts and agents without an individual capacity. Existing per-agent capacity settings remain unchanged.</p>
       </div>
      </div>
      <div><label for="hcops-assignment-strategy">Assignment order</label><select id="hcops-assignment-strategy" disabled><option value="least_workload">Priority first, then least workload</option></select></div>
-     <div><label for="hcops-handoff-timeout-minutes">Human handoff wait (minutes)</label><input id="hcops-handoff-timeout-minutes" type="number" min="1" max="60" step="1" value="5" required></div>
-     <div><label for="hcops-cooldown-minutes">Agent cooldown after closing (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="7" required></div>
+     <div><label for="hcops-handoff-timeout-minutes">Human handoff wait (minutes)</label><input id="hcops-handoff-timeout-minutes" type="number" min="1" max="60" step="1" value="<?php echo esc_attr(max(1,min(60,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes','5') : 5) ?: 5)); ?>" required></div>
+     <div><label for="hcops-cooldown-minutes">Agent cooldown after closing (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="<?php echo esc_attr(max(0,min(240,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7') : 7))); ?>" required></div>
      <button type="submit" id="hcops-save-assignment">Save workload policy</button>
     </form>
     <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. Cooldown begins after an agent closes a HelpCenter human-support conversation. Queue order remains priority-first, then the least-loaded eligible agent. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until changed here.</p>
