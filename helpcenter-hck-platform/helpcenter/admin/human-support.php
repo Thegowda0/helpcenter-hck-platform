@@ -1,121 +1,43 @@
 <?php
 if (!defined('ABSPATH')) exit;
+if (!current_user_can('manage_options')) {
+    echo '<div class="hc-admin-notice">Only administrators can edit Support Settings.</div>';
+    return;
+}
 $s = HC_Core::get_all_settings();
-$enabled_ids = array_values(array_unique(array_filter(array_map('absint', preg_split('/[,;\s]+/', (string)($s['hc_ai_support_agent_ids'] ?? ''))))));
-$role_agent_ids = get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500)); $enabled_ids = array_values(array_unique(array_merge($enabled_ids,array_map('absint',(array)$role_agent_ids))));
-$capacity_map = json_decode((string)($s['hc_ai_support_agent_capacity_json'] ?? '{}'), true); if (!is_array($capacity_map)) $capacity_map = array();
-$agent_users = get_users(array('role__in'=>array('hc_support_agent','administrator','editor','author','shop_manager'), 'fields'=>array('ID','display_name','user_login','user_email'), 'number'=>300, 'orderby'=>'display_name', 'order'=>'ASC'));
-if (!$enabled_ids) { $default_admins = get_users(array('role'=>'administrator','fields'=>'ID','number'=>300)); $enabled_ids = array_map('absint', (array)$default_admins); }
-$can_edit_support_settings = current_user_can('manage_options');
+$enabled_ids = array_values(array_unique(array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string)($s['hc_ai_support_agent_ids'] ?? ''))))));
+$candidate_ids = $enabled_ids;
+foreach (array('administrator','shop_manager','hc_support_agent') as $role) {
+    $candidate_ids = array_merge($candidate_ids,array_map('absint',(array)get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
+}
+foreach (array('hc_agent_portal_access','hc_manage_ai_escalations','hck_reply_tickets') as $capability) {
+    $candidate_ids = array_merge($candidate_ids,array_map('absint',(array)get_users(array('capability'=>$capability,'fields'=>'ID','number'=>500))));
+}
+$enabled_ids = array_values(array_unique(array_filter($enabled_ids)));
+if (!$enabled_ids) {
+    $default_admins = get_users(array('role'=>'administrator','fields'=>'ID','number'=>300));
+    $enabled_ids = array_map('absint',(array)$default_admins);
+    $candidate_ids = array_merge($candidate_ids,$enabled_ids);
+}
+$candidate_ids = array_values(array_unique(array_filter(array_map('absint',$candidate_ids))));
+$agent_users = $candidate_ids ? get_users(array('include'=>$candidate_ids,'fields'=>array('ID','display_name','user_login','user_email'),'number'=>500,'orderby'=>'display_name','order'=>'ASC')) : array();
 ?>
-<div class="hc-admin-page-intro hc-support-page-intro"><div><h2>Human Support</h2><p>Manage visitor requests, agent ownership and complete support conversations from one workspace.</p></div><div class="hc-support-intro-live"><span class="hc-support-live-dot"></span> Live support console</div></div>
-<nav class="hc-support-page-tabs" role="tablist" aria-label="Human Support sections"><button type="button" class="is-active" data-support-page-tab="inbox" id="support-inbox-tab" aria-controls="support-inbox" aria-selected="true" role="tab"><i class="fas fa-inbox"></i> Support Inbox</button><?php if($can_edit_support_settings): ?><button type="button" data-support-page-tab="settings" id="support-settings-tab" aria-controls="support-settings" aria-selected="false" role="tab"><i class="fas fa-sliders"></i> Support Settings</button><?php endif; ?></nav>
-<style id="hc-live-support-admin-ui">
-#hc-ai-escalations-card{--hcs-ink:#20243a;--hcs-muted:#72798c;--hcs-line:#e8eaf1;--hcs-green:#12815f;--hcs-green-soft:#e8f6ef;--hcs-violet:#5d55bd;background:#fff;border:1px solid var(--hcs-line);border-radius:18px;overflow:hidden;box-shadow:0 12px 34px rgba(25,31,56,.055)}
-#hc-ai-escalations-card>.hc-admin-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;border-bottom:1px solid var(--hcs-line);background:linear-gradient(120deg,#fff 0%,#f9f9ff 70%,#f3fbf7 100%)}
-#hc-ai-escalations-card .hc-support-head-note{margin:5px 0 0;color:var(--hcs-muted);font-size:12px}#hc-ai-escalations-card .hc-support-head-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-#hc-ai-escalations-card .hc-support-connection{display:inline-flex;align-items:center;gap:6px;color:#8990a1;font-size:11px;white-space:nowrap}#hc-ai-escalations-card .hc-support-connection i{font-size:8px}#hc-ai-escalations-card .hc-support-connection.is-live{color:var(--hcs-green)}
-#hc-ai-escalations-card .hc-support-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:16px 20px;background:#fff;border-bottom:1px solid var(--hcs-line)}#hc-ai-escalations-card .hc-support-stats>div{min-width:0;padding:12px 14px;border:1px solid var(--hcs-line);border-radius:13px;background:#fbfcfe}#hc-ai-escalations-card .hc-support-stats small{display:block;color:var(--hcs-muted);font-size:11px}#hc-ai-escalations-card .hc-support-stats strong{display:block;margin-top:5px;font-size:23px;line-height:1.1;color:var(--hcs-ink);font-weight:750}
-#hc-ai-escalations-card .hc-support-filters{display:flex;gap:6px;flex-wrap:wrap;padding:12px 18px;background:#fbfcff;border-bottom:1px solid var(--hcs-line)}#hc-ai-escalations-card .hc-support-filters button{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:#697086;font-size:12px;font-weight:650;cursor:pointer}#hc-ai-escalations-card .hc-support-filters button:hover{background:#f1f1fb;color:#39346f}#hc-ai-escalations-card .hc-support-filters button.is-active{background:#eeedff;border-color:#dedbff;color:#4b43a1}#hc-ai-escalations-card .hc-support-filters button span{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#fff;font-size:10px}
-#hc-ai-escalations-card .hc-support-workspace{display:grid;grid-template-columns:minmax(230px,290px) minmax(360px,1fr) minmax(210px,255px);min-height:640px;background:#fff}
-#hc-ai-escalations-card .hc-support-ticket-pane{min-width:0;border-right:1px solid var(--hcs-line);background:#fbfcfe;display:flex;flex-direction:column;max-height:760px}#hc-ai-escalations-card .hc-support-pane-head{padding:13px 13px 10px;border-bottom:1px solid var(--hcs-line);display:grid;gap:10px}#hc-ai-escalations-card .hc-support-pane-head>div{display:flex;align-items:center;justify-content:space-between;gap:8px}#hc-ai-escalations-card .hc-support-pane-head strong{font-size:13px;color:var(--hcs-ink)}#hc-ai-escalations-card .hc-support-pane-head span{font-size:10px;color:#9298a8}#hc-ai-escalations-card #hcSupportSearch{width:100%;min-height:36px;padding:8px 10px;border:1px solid #e1e4ed;border-radius:9px;background:#fff;font-size:11px;outline:none}#hc-ai-escalations-card #hcSupportSearch:focus{border-color:#9c96e4;box-shadow:0 0 0 3px #776fe51a}
-#hc-ai-escalations-card .hc-support-ticket-list{padding:8px;overflow:auto;min-height:0}#hc-ai-escalations-card .hc-support-ticket-item{display:grid;width:100%;gap:7px;margin:0 0 7px;padding:12px;border:1px solid transparent;border-radius:12px;background:transparent;text-align:left;cursor:pointer;transition:background .16s,border-color .16s,box-shadow .16s}#hc-ai-escalations-card .hc-support-ticket-item:hover{background:#fff;border-color:#e7e8f2}#hc-ai-escalations-card .hc-support-ticket-item.is-selected{background:#fff;border-color:#c9c4f1;box-shadow:0 4px 14px #38317b10}#hc-ai-escalations-card .hc-support-ticket-item-top{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}#hc-ai-escalations-card .hc-support-ticket-item-top strong{font-size:11px;color:var(--hcs-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#hc-ai-escalations-card .hc-support-ticket-preview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11px;line-height:1.45;color:#687084;overflow-wrap:anywhere}#hc-ai-escalations-card .hc-support-ticket-item .hc-support-ticket-preview{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;white-space:normal!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:anywhere!important;word-break:break-word!important;line-height:1.4em!important;height:2.8em!important;min-height:2.8em!important;max-height:2.8em!important;block-size:2.8em!important;contain:paint!important}#hc-ai-escalations-card .hc-support-ticket-bottom{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}#hc-ai-escalations-card .hc-support-ticket-bottom small{font-size:10px;color:#8b91a0}#hc-ai-escalations-card .hc-support-unread{color:#16845f!important;font-weight:750}
-#hc-ai-escalations-card .hc-support-pill{display:inline-flex;align-items:center;padding:4px 8px;border-radius:99px;background:#f1f2f6;color:#667085;font-size:9px;font-style:normal;font-weight:800;white-space:nowrap}#hc-ai-escalations-card .status-queued{background:#fff4dc;color:#98620b}#hc-ai-escalations-card .status-pending_email{background:#f3edff;color:#6d43a5}#hc-ai-escalations-card .status-active{background:#e7f6ed;color:#16724e}#hc-ai-escalations-card .status-waiting_agent{background:#eaf2ff;color:#245cb5}#hc-ai-escalations-card .status-waiting_customer{background:#eef0f6;color:#606a7e}#hc-ai-escalations-card .status-closed{background:#f1f2f4;color:#747b88}#hc-ai-escalations-card .status-archived{background:#e9edf3;color:#657084}
-#hc-ai-escalations-card .hc-support-chat-pane{position:relative;min-width:0;min-height:640px;display:flex;flex-direction:column;background:#fff}#hc-ai-escalations-card .hc-support-chat-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 17px;border-bottom:1px solid var(--hcs-line);background:#fff}#hc-ai-escalations-card .hc-support-agent-id{display:flex;align-items:center;gap:10px;min-width:0}#hc-ai-escalations-card .hc-support-agent-avatar{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border-radius:13px;background:linear-gradient(135deg,#dff5e9,#eaf8f1);color:#13805d;font-weight:800}#hc-ai-escalations-card .hc-support-agent-id strong,#hc-ai-escalations-card .hc-support-agent-id small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#hc-ai-escalations-card .hc-support-agent-id strong{font-size:12px;color:var(--hcs-ink)}#hc-ai-escalations-card .hc-support-agent-id small{margin-top:3px;font-size:10px;color:var(--hcs-muted)}#hc-ai-escalations-card .hc-support-header-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-#hc-ai-escalations-card .hc-support-transcript{flex:1;min-height:0;max-height:540px;overflow:auto;padding:17px;background:linear-gradient(180deg,#fafbfe,#fff 55%);scroll-behavior:smooth}#hc-ai-escalations-card .hc-support-context{margin:0 0 14px;border:1px solid #e7e8f2;border-radius:11px;background:#fbfbff;overflow:hidden}#hc-ai-escalations-card .hc-support-context summary{padding:10px 12px;color:#5752a5;font-size:11px;font-weight:750;cursor:pointer}#hc-ai-escalations-card .hc-support-context-body{padding:0 12px 10px;max-height:220px;overflow:auto}#hc-ai-escalations-card .hc-support-handoff-divider{margin:15px 0;text-align:center;color:#778092;font-size:10px}#hc-ai-escalations-card .hc-support-message{display:grid;gap:5px;width:fit-content;max-width:82%;margin:9px 0;padding:10px 12px;border:1px solid #e7e9f0;border-radius:13px 13px 13px 4px;background:#fff;box-shadow:0 2px 8px #1e244009}#hc-ai-escalations-card .hc-support-message.visitor{margin-left:auto;border-color:#dcd8ff;border-radius:13px 13px 4px 13px;background:#f2f0ff}#hc-ai-escalations-card .hc-support-message.system{width:auto;max-width:95%;margin:13px auto;border:0;background:#eff8f3;color:#34715a;text-align:center;font-size:10px;box-shadow:none}#hc-ai-escalations-card .hc-support-message-meta{display:flex;align-items:center;gap:12px;font-size:10px;color:#5b55a7}#hc-ai-escalations-card .hc-support-message-meta time{color:#989eac;font-weight:400}#hc-ai-escalations-card .hc-support-message-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#34384a;font-size:12px;line-height:1.6}#hc-ai-escalations-card .hc-support-context-message{padding:7px 0;border-bottom:1px solid #eeeef4;font-size:11px;color:#62687a;white-space:pre-wrap}.hc-support-context-message:last-child{border-bottom:0}
-#hc-ai-escalations-card .hc-support-reply-box{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:13px 15px;border-top:1px solid var(--hcs-line);background:#fff}#hc-ai-escalations-card .hc-support-reply-box textarea{width:100%;min-height:46px;max-height:130px;padding:11px 12px;border:1px solid #dfe2ec;border-radius:11px;resize:vertical;font-size:12px;line-height:1.5}#hc-ai-escalations-card .hc-support-reply-box textarea:focus{outline:0;border-color:#8e86e0;box-shadow:0 0 0 3px #6e63da17}#hc-ai-escalations-card .hc-support-reply-box button{align-self:stretch;min-width:112px}#hc-ai-escalations-card .hc-support-reply-note{grid-column:1/-1;color:#858b9b;font-size:10px}
-#hc-ai-escalations-card .hc-support-visitor-pane{min-width:0;padding:14px;border-left:1px solid var(--hcs-line);background:#fcfcfe;max-height:760px;overflow:auto}#hc-ai-escalations-card .hc-support-visitor-card{text-align:center;padding:12px;border:1px solid var(--hcs-line);border-radius:13px;background:#fff}#hc-ai-escalations-card .hc-support-visitor-avatar{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 9px;border-radius:50%;background:#edeaff;color:#5c52b6;font-weight:800;font-size:17px}#hc-ai-escalations-card .hc-support-visitor-card h4{margin:0 0 4px;color:var(--hcs-ink);font-size:13px}#hc-ai-escalations-card .hc-support-visitor-card>p{margin:0 0 12px;font-size:10px;color:var(--hcs-muted);overflow-wrap:anywhere}#hc-ai-escalations-card .hc-support-visitor-fields{margin:0;text-align:left}#hc-ai-escalations-card .hc-support-visitor-fields>div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #f0f1f5;font-size:10px}#hc-ai-escalations-card .hc-support-visitor-fields dt{color:#83899a}#hc-ai-escalations-card .hc-support-visitor-fields dd{margin:0;color:#42485b;text-align:right;overflow-wrap:anywhere}#hc-ai-escalations-card .hc-support-related{margin-top:14px}#hc-ai-escalations-card .hc-support-related h4{font-size:11px;color:#454b60}#hc-ai-escalations-card .hc-support-related-item{display:block;padding:9px;margin:6px 0;border:1px solid var(--hcs-line);border-radius:9px;background:#fff}#hc-ai-escalations-card .hc-support-related-item strong,#hc-ai-escalations-card .hc-support-related-item small{display:block;font-size:10px;overflow-wrap:anywhere}#hc-ai-escalations-card .hc-support-related-item small{margin-top:4px;color:#8a90a0}#hc-ai-escalations-card .hc-support-empty,#hc-ai-escalations-card .hc-support-empty-state,#hc-ai-escalations-card .hc-support-loading{padding:35px 16px;text-align:center;color:#858b9a;font-size:12px}#hc-ai-escalations-card .hc-support-empty-state span{display:grid;place-items:center;width:50px;height:50px;margin:0 auto 12px;border-radius:16px;background:#f1f0ff;color:#655dc2;font-size:19px}#hc-ai-escalations-card .hc-support-empty-state h4{margin:0 0 7px;color:#333750;font-size:14px}#hc-ai-escalations-card .hc-support-empty-state p{max-width:340px;margin:0 auto;color:#858b9a;font-size:11px;line-height:1.55}#hc-ai-escalations-card .hc-support-typing{padding:5px 16px;color:#16815e;font-size:10px;font-style:italic}#hc-ai-escalations-card .hc-support-footnote{padding:11px 18px;border-top:1px solid var(--hcs-line);background:#fbfcfe;color:#7b8293;font-size:10px}
-@media(max-width:1180px){#hc-ai-escalations-card .hc-support-workspace{grid-template-columns:250px minmax(0,1fr)}#hc-ai-escalations-card .hc-support-visitor-pane{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:12px;max-height:240px;border-left:0;border-top:1px solid var(--hcs-line)}#hc-ai-escalations-card .hc-support-related{margin-top:0}}
-@media(max-width:760px){#hc-ai-escalations-card>.hc-admin-card-head{align-items:flex-start;flex-direction:column;padding:16px}#hc-ai-escalations-card .hc-support-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}#hc-ai-escalations-card .hc-support-stats>div:last-child{display:none}#hc-ai-escalations-card .hc-support-workspace{grid-template-columns:1fr;min-height:0}#hc-ai-escalations-card .hc-support-ticket-pane{max-height:260px;border-right:0;border-bottom:1px solid var(--hcs-line)}#hc-ai-escalations-card .hc-support-ticket-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#hc-ai-escalations-card .hc-support-chat-pane{min-height:520px}#hc-ai-escalations-card .hc-support-transcript{max-height:390px}#hc-ai-escalations-card .hc-support-visitor-pane{grid-template-columns:1fr;max-height:none}#hc-ai-escalations-card .hc-support-chat-header{align-items:flex-start;flex-direction:column}#hc-ai-escalations-card .hc-support-header-actions{justify-content:flex-start}#hc-ai-escalations-card .hc-support-reply-box{grid-template-columns:1fr}#hc-ai-escalations-card .hc-support-reply-box button{min-height:42px}}
-
-.hc-ai-tabs [data-hc-tab="escalations"]{position:relative}.hc-ai-escalation-nav-badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#dc2626;color:#fff!important;font-size:10px;font-weight:850;box-shadow:0 0 0 2px #fff}
-#hc-ai-escalations-card .hc-support-live-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;background:#fff;border-top:1px solid #eceef3;color:#72798c;font-size:10px;font-variant-numeric:tabular-nums}#hc-ai-escalations-card #hcSupportConnectivity{display:inline-flex;align-items:center;gap:7px;font-weight:700}#hc-ai-escalations-card #hcSupportConnectivity.is-live{color:#13835f}#hc-ai-escalations-card #hcSupportConnectivity.is-offline{color:#c03939}#hc-ai-escalations-card #hcSupportConnectivity.is-slow{color:#a56a12}#hc-ai-escalations-card #hcSupportClock{margin-left:auto;color:#35394f;font-size:12px;font-weight:800}
-#hc-ai-escalations-card .hc-support-availability.is-available{border-color:#bfe8d1;background:#effaf3;color:#16845f}#hc-ai-escalations-card .hc-support-availability.is-unavailable{border-color:#f1caca;background:#fff3f3;color:#b52b2b}
-#hc-ai-support-config-card{margin:0 0 16px;border:1px solid #e9ebf2;border-radius:16px}#hc-ai-support-config-card .hc-support-agent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}#hc-ai-support-config-card .hc-support-agent-grid label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 8px;padding:10px;border:1px solid #eceef4;border-radius:10px;background:#fbfcfe}#hc-ai-support-config-card .hc-support-agent-grid label input{grid-row:span 2}#hc-ai-support-config-card .hc-support-agent-grid label span{font-size:12px;font-weight:700;color:#30364c}#hc-ai-support-config-card .hc-support-agent-grid label small{font-size:10px;color:#858c9d}#hc-ai-support-config-card .hc-support-size-fields{margin-top:10px}
-#hc-ai-escalations-card .hc-support-upload-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#hc-ai-escalations-card .hc-support-upload-tools input[type=file]{display:none}#hc-ai-escalations-card .hc-support-upload-progress{height:6px;overflow:hidden;background:#edf0f5;border-radius:99px;grid-column:1/-1}#hc-ai-escalations-card .hc-support-upload-progress span{display:block;width:0;height:100%;background:linear-gradient(90deg,#16845f,#52c69a);transition:width .12s}#hc-ai-escalations-card .hc-support-attachment{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid #e1e6ee;border-radius:10px;background:#f8fafc;color:#34394d;text-decoration:none;font-size:11px}#hc-ai-escalations-card .hc-support-attachment i{font-size:17px;color:#4f5c84}#hc-ai-escalations-card .hc-support-attachment small{display:block;color:#838b9b;font-size:9px}
-@media(max-width:760px){#hc-ai-support-config-card .hc-support-agent-grid{grid-template-columns:1fr 1fr}#hc-ai-escalations-card .hc-support-live-footer{flex-wrap:wrap}}
-
-#hc-ai-escalations-card .hc-support-workspace{grid-template-columns:minmax(215px,270px) minmax(0,1fr) minmax(205px,235px);width:100%;max-width:100%;overflow:hidden}
-#hc-ai-escalations-card .hc-support-ticket-pane,#hc-ai-escalations-card .hc-support-chat-pane,#hc-ai-escalations-card .hc-support-visitor-pane{min-width:0;max-width:100%}
-#hc-ai-escalations-card .hc-support-visitor-pane{overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere}
-#hc-ai-escalations-card .hc-support-visitor-pane *{min-width:0;max-width:100%;overflow-wrap:anywhere}
-#hc-ai-escalations-card .hc-support-transcript{overflow-x:hidden;overflow-wrap:anywhere}
-#hc-ai-escalations-card .hc-support-message{max-width:min(82%,100%);overflow-wrap:anywhere;word-break:break-word}
-#hc-ai-escalations-card .hc-support-message-body{overflow-wrap:anywhere;word-break:break-word}
-@media(max-width:1200px){#hc-ai-escalations-card .hc-support-workspace{grid-template-columns:minmax(205px,245px) minmax(0,1fr)}#hc-ai-escalations-card .hc-support-visitor-pane{display:none}}
-@media(max-width:782px){#hc-ai-escalations-card .hc-support-workspace{grid-template-columns:minmax(0,1fr);min-height:0}#hc-ai-escalations-card .hc-support-ticket-pane{max-height:340px;border-right:0;border-bottom:1px solid var(--hcs-line)}#hc-ai-escalations-card .hc-support-chat-pane{min-height:560px}#hc-ai-escalations-card .hc-support-stats{grid-template-columns:repeat(2,minmax(0,1fr))}#hc-ai-escalations-card>.hc-admin-card-head{align-items:flex-start;flex-direction:column}}
-
-.hc-support-media-master-card{border:1px solid #c9c5f5!important;background:linear-gradient(135deg,#fbfaff,#fff)!important}.hc-support-media-master-card .hc-admin-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.hc-support-media-state{display:inline-flex;align-items:center;padding:6px 11px;border-radius:999px;background:#e8f8ef;color:#16734d;font-size:11px;font-weight:800}.hc-support-media-master-toggle{display:flex!important;align-items:flex-start;gap:12px!important;padding:14px 16px;border:1px solid #e2e0fb;border-radius:12px;background:#fff}.hc-support-media-master-toggle input{margin-top:3px}.hc-support-media-master-toggle span{display:grid;gap:5px}.hc-support-media-master-toggle strong{color:#27324a}.hc-support-media-master-toggle small{color:#69758b;line-height:1.5}
-</style>
-<style id="hc-live-support-admin-polish">
-#hc-ai-escalations-card{margin-top:4px;border-radius:20px;background:#fff;box-shadow:0 18px 50px rgba(26,32,60,.07)}
-#hc-ai-escalations-card>.hc-admin-card-head{padding:22px 24px;background:radial-gradient(ellipse at 92% 0%,rgba(108,101,214,.10),transparent 38%),linear-gradient(135deg,#fff 0%,#fbfcff 65%,#f2faf6 100%)}
-#hc-ai-escalations-card>.hc-admin-card-head h3{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:760;letter-spacing:-.02em;color:#242744}
-#hc-ai-escalations-card>.hc-admin-card-head h3 i{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:#edfaf3;color:#16845f}
-#hc-ai-escalations-card .hc-support-head-note{font-size:12px;line-height:1.5}
-#hc-ai-escalations-card .hc-support-stats>div{background:linear-gradient(145deg,#fff,#fafbfe);border-color:#e9ebf2;box-shadow:0 2px 7px rgba(28,34,60,.025)}
-#hc-ai-escalations-card .hc-support-stats strong{font-size:26px;letter-spacing:-.04em}
-#hc-ai-escalations-card .hc-support-workspace{grid-template-columns:minmax(245px,285px) minmax(380px,1fr) minmax(230px,265px);min-height:680px}
-#hc-ai-escalations-card .hc-support-ticket-pane{max-height:780px;background:#f8f9fc}
-#hc-ai-escalations-card .hc-support-pane-head{padding:16px 14px 12px;background:#fbfcff}
-#hc-ai-escalations-card .hc-support-ticket-item{padding:13px;margin-bottom:8px;background:#fff;border:1px solid #edf0f5;border-radius:13px}
-#hc-ai-escalations-card .hc-support-ticket-item:hover{border-color:#d9d6f3;box-shadow:0 5px 16px rgba(41,35,110,.05)}
-#hc-ai-escalations-card .hc-support-ticket-item.is-selected{border-color:#aaa4e7;background:#fff;box-shadow:0 5px 20px rgba(79,70,160,.09)}
-#hc-ai-escalations-card .hc-support-chat-pane{min-height:680px;background:#fff}
-#hc-ai-escalations-card .hc-support-chat-header{position:sticky;top:0;z-index:3;padding:16px 19px;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-bottom:1px solid #eceef3}
-#hc-ai-escalations-card .hc-support-transcript{max-height:560px;min-height:390px;padding:20px;background:radial-gradient(ellipse at 90% 5%,rgba(100,94,195,.045),transparent 35%),linear-gradient(180deg,#fafbfe,#fff 60%)}
-#hc-ai-escalations-card .hc-support-message{max-width:min(82%,560px);padding:12px 14px;border-radius:15px 15px 15px 5px}
-#hc-ai-escalations-card .hc-support-message.visitor{border-radius:15px 15px 5px 15px;background:#f1efff;border-color:#dedafc}
-#hc-ai-escalations-card .hc-support-message-body{font-size:13px;line-height:1.65}
-#hc-ai-escalations-card .hc-support-reply-box{position:sticky;bottom:0;z-index:2;padding:15px 17px;background:rgba(255,255,255,.97);backdrop-filter:blur(14px)}
-#hc-ai-escalations-card .hc-support-reply-box textarea{min-height:54px;border-radius:13px;background:#fbfcff}
-#hc-ai-escalations-card .hc-support-visitor-pane{padding:17px;background:#fafbfe}
-#hc-ai-escalations-card .hc-support-visitor-card{border-radius:15px;background:#fff;box-shadow:0 4px 14px rgba(25,32,58,.035)}
-#hc-ai-escalations-card .hc-support-assignment{display:grid;gap:9px;margin-top:12px;padding:13px;border:1px solid #e5e8f0;border-radius:14px;background:linear-gradient(145deg,#fff,#f8f9ff);box-shadow:0 4px 12px rgba(25,32,58,.025)}
-#hc-ai-escalations-card .hc-support-assignment h4{margin:0;color:#30344d;font-size:12px;font-weight:750}
-#hc-ai-escalations-card .hc-support-assignment p{margin:0;font-size:10px;line-height:1.45}
-#hc-ai-escalations-card .hc-support-assignment select{width:100%;min-height:38px;padding:7px 9px;border:1px solid #dfe3ed;border-radius:9px;background:#fff;color:#3c4256;font-size:11px}
-#hc-ai-escalations-card .hc-support-assignment .hc-admin-btn{width:100%;justify-content:center;min-height:36px;border-radius:9px;font-size:11px}
-#hc-ai-escalations-card .hc-support-visitor-fields [data-field=agent] dd{font-weight:700;color:#187b5b}
-#hc-ai-escalations-card .hc-support-chat-header .hc-support-pill{white-space:nowrap}
-#hc-ai-escalations-card .hc-support-related-item{padding:10px;border-radius:10px}
-#hc-ai-escalations-card .hc-support-typing{display:table;padding:7px 11px;border-radius:999px;background:#eaf7f0;color:#17805d;font-size:10px;font-weight:700}
-#hc-ai-escalations-card .hc-support-footnote{padding:12px 18px;background:#fbfcfe;border-top:1px solid #edf0f4}
-.hc-ai-conversation-detail{max-height:calc(100vh - 250px);overflow:auto;padding-right:7px;scroll-behavior:smooth;overscroll-behavior:contain}
-@media(max-width:1180px){#hc-ai-escalations-card .hc-support-workspace{grid-template-columns:250px minmax(0,1fr)}#hc-ai-escalations-card .hc-support-visitor-pane{grid-column:1/-1}}
-@media(max-width:760px){#hc-ai-escalations-card .hc-support-ticket-list{grid-template-columns:1fr}#hc-ai-escalations-card .hc-support-chat-pane{min-height:520px}#hc-ai-escalations-card .hc-support-transcript{min-height:300px;max-height:430px;padding:12px}#hc-ai-escalations-card .hc-support-message{max-width:94%}#hc-ai-escalations-card .hc-support-visitor-pane{display:block}#hc-ai-escalations-card .hc-support-stats>div:last-child{display:block}.hc-ai-conversation-detail{max-height:calc(100vh - 190px)}}
-</style>
-<div class="hc-support-page-panel is-active" id="support-inbox" data-support-page-panel="inbox" role="tabpanel" aria-labelledby="support-inbox-tab">
-<section class="hc-admin-card hc-support-shell" id="hc-ai-escalations-card" data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-nonce="<?php echo esc_attr(wp_create_nonce('hc_nonce')); ?>" data-current-user="<?php echo (int) get_current_user_id(); ?>" data-supervisor="<?php echo current_user_can('manage_options') ? '1' : '0'; ?>" data-show-ai-history="1" data-ai-overview="<?php echo esc_attr(($s['hc_ai_support_ai_overview_enabled'] ?? '1') === '1' ? '1' : '0'); ?>" data-alerts-enabled="<?php echo esc_attr($s['hc_ai_support_notifications_enabled']??'1'); ?>" data-browser-notifications="<?php echo esc_attr($s['hc_ai_support_browser_notifications']??'1'); ?>" data-alert-sound="<?php echo esc_attr($s['hc_ai_support_alert_sound']??'urgent'); ?>" data-alert-volume="<?php echo esc_attr(max(0.2,min(1,(float)($s['hc_ai_support_alert_volume']??'0.9')))); ?>">
-      <div class="hc-admin-card-head"><div><h3><i class="fas fa-headset"></i> Human Support</h3><p class="hc-support-head-note">A live, assigned-agent conversation workspace. Claim a ticket before replying.</p></div><div class="hc-support-head-actions"><button type="button" class="hc-admin-btn hc-admin-btn-small hc-support-availability is-available" id="hcAiAgentAvailability" aria-pressed="true"><i class="fas fa-circle"></i> Available</button><button type="button" class="hc-admin-btn hc-admin-btn-small" id="hcAiEnableAlerts"><i class="fas fa-bell"></i> Enable sound</button><span class="hc-support-connection" id="hcAiLiveStatus"><i class="fas fa-circle"></i> Connecting…</span></div></div>
-      <div class="hc-support-stats" id="hcSupportStats">
-        <div><small>Waiting</small><strong id="hcSupportCountQueued">—</strong></div><div><small>Active</small><strong id="hcSupportCountActive">—</strong></div><div><small>Assigned to me</small><strong id="hcSupportCountMine">—</strong></div><div><small>Unread</small><strong id="hcSupportCountUnread">—</strong></div><div><small>Closed</small><strong id="hcSupportCountClosed">—</strong></div><div><small>Archived</small><strong id="hcSupportCountArchived">—</strong></div><div><small>Agents online</small><strong id="hcSupportCountOnline">—</strong></div>
-      </div>
-      <div class="hc-support-filters" role="group" aria-label="Filter support tickets"><button type="button" data-support-filter="mine">My active</button><button type="button" class="is-active" data-support-filter="all">All tickets</button><button type="button" data-support-filter="closed">Closed</button><button type="button" data-support-filter="archived">Archived</button></div>
-      <div class="hc-support-workspace">
-        <aside class="hc-support-ticket-pane"><div class="hc-support-pane-head"><div><strong>Inbox</strong><span id="hcSupportQueueUpdated">Live updates</span></div><input type="search" id="hcSupportSearch" placeholder="Search name, email or ticket…" aria-label="Search support tickets"></div><div class="hc-support-ticket-list" id="hcSupportTicketList"><div class="hc-support-empty">Loading support queue…</div></div></aside>
-        <main class="hc-support-chat-pane" id="hcSupportChatPane"><div class="hc-support-empty-state"><span><i class="fas fa-comments"></i></span><h4>Select a support conversation</h4><p>Choose a ticket from the queue to review the AI context and continue the visitor conversation.</p></div></main>
-        <aside class="hc-support-visitor-pane" id="hcSupportVisitorPane"><div class="hc-support-empty-state"><span><i class="fas fa-user-circle"></i></span><h4>Visitor details</h4><p>Visitor identity and related tickets appear here after you open a conversation.</p></div></aside>
-      </div>
-      <div class="hc-support-live-footer"><span id="hcSupportConnectivity" class="is-connecting"><i class="fas fa-circle-notch fa-spin"></i> Connecting to support server…</span><span id="hcSupportLastSync">Last sync: —</span><strong id="hcSupportClock">--:--:--</strong></div><div class="hc-support-footnote"><i class="fas fa-shield-alt"></i> Only the assigned agent can reply. Transfer ownership to another enabled agent when needed. Normal live conversations stay in chat. If no agent connects within five minutes, HelpCenter automatically converts the full concern into an HCK follow-up ticket. Agents can also convert a live conversation manually.</div>
-    </section>
-</div>
-<?php if($can_edit_support_settings): ?>
-<div class="hc-support-page-panel" id="support-settings" data-support-page-panel="settings" role="tabpanel" aria-labelledby="support-settings-tab">
+<div class="hcops-config-intro"><span class="hcops-eyebrow">COMMAND CENTER CONFIGURATION</span><h2>Support settings</h2><p>Configure agent eligibility, workload assignment, notification behaviour, real-time delivery and attachment policies.</p></div>
 <nav class="hc-support-settings-nav" aria-label="Support configuration sections"><a href="#support-media">Files</a><a href="#support-agents">Agent access</a><a href="#support-routing">Assignment</a><a href="#support-followup">Follow-up</a><a href="#support-notifications">Notifications</a><a href="#support-realtime">Ably</a><a href="#support-attachments">Limits</a></nav>
 <form id="hcSettingsForm" class="hc-admin-settings hc-support-settings-form">
 <input type="hidden" name="hc_settings_scope" value="support">
 <section class="hc-admin-card hc-support-media-master-card" id="support-media"><div class="hc-admin-card-head"><h3><i class="fas fa-paperclip"></i> Conversation file sharing</h3><span class="hc-support-media-state" id="hcSupportMediaState"><?php echo (($s['hc_ai_support_media_enabled']??'1')==='1')?'Enabled':'Disabled'; ?></span></div><div class="hc-admin-card-body"><label class="hc-admin-switch hc-support-media-master-toggle"><input type="checkbox" name="settings[hc_ai_support_media_enabled]" value="1" <?php checked(($s['hc_ai_support_media_enabled']??'1'),'1'); ?> id="hcSupportMediaToggle"> <span><strong>Allow visitors and agents to exchange attachments</strong><small>When enabled, customers and assigned agents can upload and send images, documents and other permitted files in active conversations.</small></span></label><p class="hc-field-guide">This is the master switch for HelpCenter conversation attachments. Save Support Settings after changing it.</p></div></section>
-<section class="hc-admin-card" id="support-agents"><div class="hc-admin-card-head"><h3><i class="fas fa-users-gear"></i> Agent access and capacity</h3></div><div class="hc-admin-card-body">
-<p class="hc-muted">Only selected users can receive or reply to human-support tickets. Automatic assignment considers online status and each agent's maximum active live-conversation capacity.</p>
+<section class="hc-admin-card" id="support-agents"><div class="hc-admin-card-head"><h3><i class="fas fa-users-gear"></i> Agent eligibility</h3><span class="hc-support-section-tag">TEAM ACCESS</span></div><div class="hc-admin-card-body">
+<p class="hc-muted">Choose which support users may receive automatic assignments. Availability is shared across HelpCenter and HCK. Per-agent workload capacity is managed once in the Agents workspace.</p>
 <input type="hidden" id="hcAiSupportAgentIds" name="settings[hc_ai_support_agent_ids]" value="<?php echo esc_attr(implode(',', $enabled_ids)); ?>">
-<input type="hidden" id="hcAiSupportAgentCapacityJson" name="settings[hc_ai_support_agent_capacity_json]" value="<?php echo esc_attr(wp_json_encode($capacity_map)); ?>">
-<input type="search" id="hcAgentSettingsSearch" class="regular-text" placeholder="Search agents by name or email…" style="margin:10px 0;width:min(100%,420px)"><div class="hc-support-agent-settings-grid">
-<?php foreach($agent_users as $agent): $uid=(int)$agent->ID; $limit=function_exists('hck_get_agent_helpcenter_capacity') ? hck_get_agent_helpcenter_capacity($uid) : max(1,min(500,absint($capacity_map[(string)$uid]??1)));  ?>
-<label class="hc-support-agent-setting"><span class="hc-support-agent-setting-check"><input type="checkbox" class="hc-support-agent-choice" value="<?php echo $uid; ?>" <?php checked(in_array($uid,$enabled_ids,true)); ?>><strong><?php echo esc_html($agent->display_name ?: $agent->user_login); ?></strong></span><small><?php echo esc_html($agent->user_email); ?></small><span class="hc-support-agent-capacity-control"><span>Maximum active live conversations</span><input class="hc-support-agent-capacity" type="number" min="1" max="500" data-agent-id="<?php echo $uid; ?>" value="<?php echo $limit; ?>"></span><?php if(current_user_can('manage_options')): ?><button type="button" class="hc-admin-btn hc-admin-btn-small hc-support-force-logout" data-agent-id="<?php echo $uid; ?>"><i class="fas fa-right-from-bracket"></i> Force logout</button><?php endif; ?></label>
+
+<input type="search" id="hcAgentSettingsSearch" class="regular-text" placeholder="Find a support user…" aria-label="Search support users">
+<div class="hc-support-agent-settings-grid">
+<?php foreach($agent_users as $agent): $uid=(int)$agent->ID; ?>
+<label class="hc-support-agent-setting"><span class="hc-support-agent-setting-check"><input type="checkbox" class="hc-support-agent-choice" value="<?php echo $uid; ?>" <?php checked(in_array($uid,$enabled_ids,true)); ?>><strong><?php echo esc_html($agent->display_name ?: $agent->user_login); ?></strong></span><small><?php echo esc_html($agent->user_email); ?></small></label>
 <?php endforeach; ?>
-</div><script>(function(){var q=document.getElementById('hcAgentSettingsSearch');if(q)q.addEventListener('input',function(){document.querySelectorAll('.hc-support-agent-setting').forEach(function(card){card.hidden=card.textContent.toLowerCase().indexOf(q.value.toLowerCase())<0;});});})();</script>
-<p class="hc-field-guide">Agent availability is based on the support-console heartbeat. This setting controls HelpCenter human conversations only. HCK ticket capacity is configured separately in HCK Ticket → Team. Agent availability remains shared across both systems. Existing tickets stay assigned when an agent goes offline. Use Force logout only when a supervisor needs to release that agent’s active HelpCenter conversations.</p>
+</div>
+<p class="hc-field-guide">The Command Center displays online presence, shared active workload, capacity and assignment readiness. Existing ticket ownership is not removed when an agent goes offline.</p>
 </div></section>
 <section class="hc-admin-card" id="support-routing"><div class="hc-admin-card-head"><h3><i class="fas fa-shuffle"></i> Queue and automatic assignment</h3></div><div class="hc-admin-card-body">
 <div class="hc-admin-field-row"><div class="hc-admin-field"><label>Assignment strategy</label><select name="settings[hc_ai_support_assignment_strategy]"><option value="least_workload" <?php selected(($s['hc_ai_support_assignment_strategy']??'least_workload'),'least_workload'); ?>>Least workload · balanced</option></select><small>Tickets are distributed to the eligible agent with the lowest current active workload.</small></div><div class="hc-admin-field"><label>Cooldown after ticket resolution · minutes</label><input type="number" min="0" max="240" name="settings[hc_ai_support_assignment_interval_minutes]" value="<?php echo esc_attr($s['hc_ai_support_assignment_interval_minutes']??'7'); ?>"><small>Starts when an agent closes a ticket. Zero disables the cooldown.</small></div></div>
@@ -142,176 +64,35 @@ $can_edit_support_settings = current_user_can('manage_options');
 <div class="hc-support-save-dock"><span>Support settings apply to new assignments and future uploads.</span><button type="submit" class="hc-admin-btn hc-admin-btn-primary hc-admin-btn-lg" id="hcSettingsSaveBtn"><i class="fas fa-save"></i> Save Support Settings</button></div>
 <script>(function(){var t=document.getElementById('hcSupportMediaToggle'),s=document.getElementById('hcSupportMediaState');if(t&&s)t.addEventListener('change',function(){s.textContent=t.checked?'Enabled · save to apply':'Disabled · save to apply';s.style.background=t.checked?'#e8f8ef':'#fff1ed';s.style.color=t.checked?'#16734d':'#b54735';});})();</script>
 </form>
-</div>
-<?php endif; ?>
-
-<style>
-.hc-support-page-intro{display:flex;align-items:center;justify-content:space-between;gap:18px}.hc-support-page-intro h2{margin:0 0 6px}.hc-support-intro-live{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border-radius:999px;background:#eaf8f1;color:#167b5a;font-size:12px;font-weight:700;white-space:nowrap}.hc-support-live-dot{width:8px;height:8px;border-radius:50%;background:#20a36f;box-shadow:0 0 0 4px #20a36f22}.hc-support-page-tabs{display:flex;gap:7px;padding:6px;margin-bottom:16px;border:1px solid #e5e8f0;border-radius:13px;background:#f5f6fa}.hc-support-page-tabs button{border:0;border-radius:9px;background:transparent;color:#667085;padding:11px 16px;font-weight:700;cursor:pointer}.hc-support-page-tabs button.is-active{background:#fff;color:#353176;box-shadow:0 3px 10px #20205012}.hc-support-page-panel{display:none}.hc-support-page-panel.is-active{display:block}.hc-support-page-panel #hc-ai-escalations-card{margin:0;max-width:none}.hc-support-page-panel #hc-ai-escalations-card .hc-support-workspace{min-height:calc(100vh - 410px)}.hc-support-settings-form{padding-bottom:95px}.hc-support-agent-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.hc-support-agent-setting{display:grid;gap:7px;padding:13px;border:1px solid #e6e8f0;border-radius:12px;background:#fff;min-width:0}.hc-support-agent-setting-check{display:flex;align-items:center;gap:9px}.hc-support-agent-setting small{color:#80879a;overflow-wrap:anywhere}.hc-support-agent-capacity-control{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#626a7d;font-size:12px}.hc-support-agent-capacity-control input{width:82px;min-height:34px;border:1px solid #dfe3ec;border-radius:8px;padding:5px 8px}.hc-support-save-dock{position:fixed;right:28px;bottom:22px;z-index:45;display:flex;align-items:center;gap:16px;padding:12px 14px 12px 18px;background:rgba(255,255,255,.97);border:1px solid #e2e6ef;border-radius:14px;box-shadow:0 10px 35px rgba(19,30,60,.14);backdrop-filter:blur(14px)}.hc-support-save-dock span{font-size:11px;color:#737b8e}.hc-support-settings-form .hc-admin-card{margin-bottom:16px}@media(max-width:850px){.hc-support-page-intro{align-items:flex-start;flex-direction:column}.hc-support-agent-settings-grid{grid-template-columns:1fr}.hc-support-save-dock{left:12px;right:12px;bottom:12px;justify-content:space-between}.hc-support-save-dock span{max-width:42%}.hc-support-save-dock button{white-space:nowrap}}@media(max-width:760px){.hc-support-page-panel #hc-ai-escalations-card .hc-support-workspace{min-height:0}}
-
-.hc-support-page-panel #hc-ai-escalations-card .hc-support-stats{grid-template-columns:repeat(7,minmax(0,1fr))}.hc-support-page-panel #hc-ai-escalations-card{min-height:calc(100vh - 215px)}.hc-support-page-panel #hc-ai-escalations-card .hc-support-workspace{min-height:calc(100vh - 425px);grid-template-columns:minmax(245px,285px) minmax(420px,1fr) minmax(240px,280px)}.hc-support-save-dock{left:calc(260px + 28px)}@media(max-width:1250px){.hc-support-page-panel #hc-ai-escalations-card .hc-support-workspace{grid-template-columns:minmax(220px,260px) minmax(0,1fr)}.hc-support-page-panel #hc-ai-escalations-card .hc-support-visitor-pane{grid-column:1/-1;max-height:260px}.hc-support-page-panel #hc-ai-escalations-card .hc-support-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:850px){.hc-support-save-dock{left:12px}.hc-support-page-panel #hc-ai-escalations-card .hc-support-workspace{grid-template-columns:1fr}.hc-support-page-panel #hc-ai-escalations-card .hc-support-ticket-pane{max-height:260px;border-right:0;border-bottom:1px solid #e8eaf1}.hc-support-page-panel #hc-ai-escalations-card .hc-support-chat-pane{min-height:560px}.hc-support-page-panel #hc-ai-escalations-card .hc-support-visitor-pane{grid-column:auto;max-height:none}.hc-support-page-panel #hc-ai-escalations-card .hc-support-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-
-/* Human Support Desk: clear sender identity, private notes, scroll controls and mobile navigation. */
-#hc-ai-escalations-card .hc-support-message{position:relative;display:flex;align-items:flex-end;gap:8px;width:fit-content;max-width:88%;background:transparent;border:0;box-shadow:none;padding:0;margin:12px 0}
-#hc-ai-escalations-card .hc-support-message.visitor{margin-right:auto;margin-left:0;flex-direction:row}
-#hc-ai-escalations-card .hc-support-message.agent{margin-left:auto;margin-right:0;flex-direction:row-reverse}
-#hc-ai-escalations-card .hc-support-message .hc-support-message-avatar{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:50%;overflow:hidden;background:#e8ecf6;color:#38415e;font-size:11px;font-weight:800}
-#hc-ai-escalations-card .hc-support-message-avatar img{width:100%;height:100%;object-fit:cover}
-#hc-ai-escalations-card .hc-support-message .hc-support-message-content{display:grid;gap:5px;min-width:0;padding:11px 13px;border:1px solid #e7e9f0;border-radius:15px 15px 15px 5px;background:#fff;box-shadow:0 2px 8px #1e244009}
-#hc-ai-escalations-card .hc-support-message.visitor .hc-support-message-content{border-color:#d7e8fb;border-radius:15px 15px 5px 15px;background:#eaf5ff}
-#hc-ai-escalations-card .hc-support-message.agent .hc-support-message-content{border-color:#d8eee3;border-radius:15px 15px 5px 15px;background:#eaf8f0}
-#hc-ai-escalations-card .hc-support-message.internal_note{width:100%;max-width:100%;margin:14px 0;justify-content:center}
-#hc-ai-escalations-card .hc-support-message.internal_note .hc-support-message-avatar{display:none}
-#hc-ai-escalations-card .hc-support-message.internal_note .hc-support-message-content{width:100%;max-width:100%;border:1px solid #f1d38a;border-radius:12px;background:#fff8e6;box-shadow:none}
-#hc-ai-escalations-card .hc-support-message.internal_note .hc-support-message-meta{color:#946200}
-#hc-ai-escalations-card .hc-support-message.system{display:block;width:100%;max-width:100%;text-align:center}
-#hc-ai-escalations-card .hc-support-message-content .hc-support-message-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#34384a;font-size:12px;line-height:1.65}
-#hc-ai-escalations-card .hc-support-message-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:10px;color:#4e5c79}
-#hc-ai-escalations-card .hc-support-message-meta time{color:#989eac;font-weight:400;white-space:nowrap}
-#hc-ai-escalations-card .hc-support-context{background:#f8faff;border-color:#dce5f3}
-#hc-ai-escalations-card .hc-support-context[open] .hc-support-context-body{max-height:none;overflow:visible;padding:8px 12px 12px}
-#hc-ai-escalations-card .hc-support-context-message{margin:7px 0;padding:9px 11px;border:1px solid #e3e9f3;border-radius:10px;background:#fff;white-space:pre-wrap;line-height:1.55}
-#hc-ai-escalations-card .hc-support-context-message.is-user{margin-right:8%;background:#eaf5ff;border-color:#d7e8fb}
-#hc-ai-escalations-card .hc-support-context-message.is-assistant{margin-left:8%;background:#f0edff;border-color:#e0dcff}
-#hc-ai-escalations-card .hc-support-ai-overview{margin:12px 0;padding:13px;border:1px solid #dcdaf7;border-radius:13px;background:linear-gradient(145deg,#f8f7ff,#fff)}
-#hc-ai-escalations-card .hc-support-ai-overview h4{margin:0 0 8px;color:#403b8b;font-size:12px}
-#hc-ai-escalations-card .hc-support-ai-overview p{margin:0;color:#4f5367;font-size:11px;line-height:1.6;white-space:pre-wrap}
-#hc-ai-escalations-card .hc-support-ai-overview button{margin-top:9px}
-#hc-ai-escalations-card .hc-support-composer-modes{display:flex;gap:6px;grid-column:1/-1}
-#hc-ai-escalations-card .hc-support-composer-modes button{min-height:32px;padding:6px 11px;border:1px solid #e2e5ee;border-radius:8px;background:#f7f8fb;color:#60677b;font-size:11px;font-weight:700}
-#hc-ai-escalations-card .hc-support-composer-modes button.is-active{border-color:#c9c4f1;background:#efedff;color:#5149a4}
-#hc-ai-escalations-card .hc-support-composer-modes button[data-mode="note"].is-active{border-color:#efd28b;background:#fff5dc;color:#916000}
-#hc-ai-escalations-card .hc-support-scroll-latest{position:absolute;right:20px;bottom:92px;z-index:4;width:38px;height:38px;border:1px solid #dfe3ed;border-radius:50%;background:#fff;color:#4d4a9d;box-shadow:0 5px 18px #25234a22;cursor:pointer}
-#hc-ai-escalations-card .hc-support-scroll-latest[hidden]{display:none}
-.hc-support-force-logout{justify-self:start;color:#a32e2e!important;border-color:#f0cccc!important;background:#fff7f7!important}
-@media(max-width:760px){#hc-ai-escalations-card .hc-support-message{max-width:96%}#hc-ai-escalations-card .hc-support-message .hc-support-message-avatar{width:27px;height:27px;flex-basis:27px}#hc-ai-escalations-card .hc-support-message .hc-support-message-content{padding:9px 10px}#hc-ai-escalations-card .hc-support-chat-pane{position:relative}#hc-ai-escalations-card .hc-support-transcript{max-height:calc(100vh - 310px);min-height:360px;overscroll-behavior:contain}#hc-ai-escalations-card .hc-support-scroll-latest{position:sticky;float:right;bottom:86px;margin-top:-48px;margin-right:14px}}
-
-#hc-ai-escalations-card .hc-support-agent-avatar img,#hc-ai-escalations-card .hc-support-visitor-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
-#hc-ai-escalations-card .hc-support-agent-avatar{overflow:hidden}
-#hc-ai-escalations-card .hc-support-back-inbox{display:none}
-@media(max-width:760px){#hc-ai-escalations-card .hc-support-back-inbox{display:inline-flex}#hc-ai-escalations-card .hc-support-chat-header{position:sticky;top:0;z-index:8}#hc-ai-escalations-card .hc-support-transcript{scroll-padding-top:70px}}
-
-#hc-ai-escalations-card .hc-support-priority{display:inline-flex;padding:3px 6px;border-radius:6px;background:#eef0f5;color:#667085;font-size:9px;font-style:normal;font-weight:800}
-#hc-ai-escalations-card .hc-support-priority.priority-high{background:#fff0df;color:#a45b12}
-#hc-ai-escalations-card .hc-support-priority.priority-urgent{background:#ffe8e8;color:#b42318}
-#hc-ai-escalations-card .hc-support-priority.priority-low{background:#edf5ff;color:#31659a}
-#hc-ai-escalations-card .hc-support-queue-age{color:#a45b12;font-weight:750}
-#hc-ai-escalations-card .hc-support-quick-replies{grid-column:1/-1;width:100%;min-height:34px;padding:6px 9px;border:1px solid #e2e5ee;border-radius:8px;background:#fff;color:#697086;font-size:11px}
-
-#hc-ai-escalations-card .hc-support-agent-avatar img,#hc-ai-escalations-card .hc-support-visitor-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
-#hc-ai-escalations-card .hc-support-agent-avatar{overflow:hidden}
-#hc-ai-escalations-card .hc-support-back-inbox{display:none}
-@media(max-width:760px){#hc-ai-escalations-card .hc-support-back-inbox{display:inline-flex}#hc-ai-escalations-card .hc-support-chat-header{position:sticky;top:0;z-index:8}#hc-ai-escalations-card .hc-support-transcript{scroll-padding-top:70px}}
-
-#hc-ai-escalations-card .hc-support-context-message{display:flex;align-items:flex-start;gap:9px}
-#hc-ai-escalations-card .hc-support-context-avatar{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:50%;background:#e0edfb;color:#32628e;font-size:10px;font-weight:800}
-#hc-ai-escalations-card .hc-support-context-message.is-assistant .hc-support-context-avatar{background:#eceaff;color:#5b53a9}
-#hc-ai-escalations-card .hc-support-context-copy{min-width:0;flex:1}
-#hc-ai-escalations-card .hc-support-context-copy strong{display:block;margin-bottom:4px;color:#4f5870;font-size:10px}
-#hc-ai-escalations-card .hc-support-context-copy p{margin:0;color:#3e4559;font-size:11px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
-
-/* v88: make AI-originated replies visually distinct from human agents in the admin ticket transcript */
-#hc-ai-escalations-card .hc-support-message.ai .hc-support-message-avatar{background:#eee9ff!important;border:1px solid #ddd3fb!important;color:#6848b4!important}
-#hc-ai-escalations-card .hc-support-message.ai .hc-support-message-content{border:1px solid #ded5fb!important;border-left:4px solid #8060c7!important;border-radius:15px 15px 15px 5px!important;background:#f3efff!important;color:#40345e!important}
-#hc-ai-escalations-card .hc-support-message.ai .hc-support-message-meta strong{color:#6848b4!important}
-#hc-ai-escalations-card .hc-support-message.ai .hc-support-message-avatar i{font-size:13px}
-</style>
 <script>
-(function(){var tabs=document.querySelectorAll('[data-support-page-tab]'),panels=document.querySelectorAll('[data-support-page-panel]');function activate(key,writeHash){var target=document.querySelector('[data-support-page-tab="'+key+'"]');if(!target)return;tabs.forEach(function(t){var on=t===target;t.classList.toggle('is-active',on);t.setAttribute('aria-selected',on?'true':'false');t.setAttribute('tabindex',on?'0':'-1')});panels.forEach(function(p){p.classList.toggle('is-active',p.getAttribute('data-support-page-panel')===key)});try{sessionStorage.setItem('hcSupportAdminTab',key)}catch(e){}if(writeHash&&history.replaceState)history.replaceState(null,'',key==='settings'?'#support-settings':'#support-inbox')}tabs.forEach(function(tab){tab.setAttribute('role','tab');tab.addEventListener('click',function(){activate(tab.getAttribute('data-support-page-tab'),true)})});var initial=location.hash==='#support-settings'?'settings':(location.hash==='#support-inbox'?'inbox':'');if(!initial){try{initial=sessionStorage.getItem('hcSupportAdminTab')||'inbox'}catch(e){initial='inbox'}}activate(initial,false);
-var ids=document.getElementById('hcAiSupportAgentIds'),caps=document.getElementById('hcAiSupportAgentCapacityJson'),form=document.getElementById('hcSettingsForm');function sync(){if(ids)ids.value=Array.prototype.slice.call(document.querySelectorAll('.hc-support-agent-choice:checked')).map(function(x){return x.value}).join(',');if(caps){var map={};try{map=JSON.parse(caps.value||'{}')||{}}catch(e){map={}}document.querySelectorAll('.hc-support-agent-capacity').forEach(function(el){var id=el.getAttribute('data-agent-id');map[id]=Math.max(1,Math.min(500,parseInt(el.value,10)||1))});caps.value=JSON.stringify(map)}}document.querySelectorAll('.hc-support-agent-choice,.hc-support-agent-capacity').forEach(function(el){el.addEventListener('change',sync);el.addEventListener('input',sync)});if(form)form.addEventListener('submit',function(event){sync();if(!document.querySelector('.hc-support-agent-choice:checked')){event.preventDefault();window.alert('Select at least one Human Support agent before saving.');}});sync();})();
-</script>
-<script src="https://cdn.ably.com/lib/ably.min-2.js"></script><script src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>" defer></script>
-<script src="<?php echo esc_url(HC_ASSETS . 'js/live-support-admin.js?v=' . (file_exists(HC_PATH . 'assets/js/live-support-admin.js') ? filemtime(HC_PATH . 'assets/js/live-support-admin.js') : HC_VERSION)); ?>" defer></script>
-
-
-<style id="hc-scroll-boundary-containment">
-/* Keep wheel/touch scrolling inside the active Agent Desk panel at both edges. */
-#hc-ai-escalations-card .hc-support-transcript,
-#hc-ai-escalations-card .hc-support-ticket-list,
-#hc-ai-escalations-card .hc-support-visitor-pane,
-#hc-ai-escalations-card .hc-support-context-body,
-#hc-ai-escalations-card .hc-support-history,
-#hc-ai-escalations-card .hc-support-history-list,
-#hc-ai-escalations-card .hc-support-customer-history,
-.hc-ai-conversation-detail {
-    overscroll-behavior-y: none !important;
-    overscroll-behavior-x: none !important;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-}
-</style>
-<script id="hck-scroll-boundary-guard-v104">
 (function(){
-  if(window.__hckScrollBoundaryGuardV104)return;
-  window.__hckScrollBoundaryGuardV104=true;
-  var selector=[
-    '.hck-admin-thread','.hck-customer-history-body','.hc-history-list','.hc-history-items',
-    '#messages','.chatbody','.hc-support-transcript','.hc-support-ticket-list',
-    '.hc-support-visitor-pane','.hc-support-context-body','.hc-support-history',
-    '.hc-support-history-list','.hc-support-customer-history','.hc-ai-conversation-detail',
-    '.hc-ai-conversation-messages','.hc-chat-messages','.hc-chat-body',
-    '.hc-widget-messages','.hc-bot-messages','#hc-chat-messages','#hcMessages'
-  ].join(',');
-  function scrollBox(target){
-    var node=target&&target.nodeType===1?target:target&&target.parentElement;
-    while(node&&node!==document.body&&node!==document.documentElement){
-      if(node.matches&&node.matches(selector)){
-        var cs=window.getComputedStyle(node);
-        var oy=cs.overflowY;
-        if((oy==='auto'||oy==='scroll'||node.scrollHeight>node.clientHeight+1)&&node.scrollHeight>node.clientHeight+1)return node;
-      }
-      node=node.parentElement;
-    }
-    return null;
-  }
-  function atTop(el){return el.scrollTop<=1;}
-  function atBottom(el){return el.scrollTop+el.clientHeight>=el.scrollHeight-2;}
-  document.addEventListener('wheel',function(e){
-    if(!e||!e.cancelable||!e.deltaY)return;
-    var el=scrollBox(e.target);if(!el)return;
-    if((e.deltaY<0&&atTop(el))||(e.deltaY>0&&atBottom(el)))e.preventDefault();
-  },{capture:true,passive:false});
-  var lastTouchY=null;
-  document.addEventListener('touchstart',function(e){
-    if(e.touches&&e.touches.length)lastTouchY=e.touches[0].clientY;
-  },{capture:true,passive:true});
-  document.addEventListener('touchmove',function(e){
-    if(!e||!e.cancelable||!e.touches||!e.touches.length||lastTouchY===null)return;
-    var y=e.touches[0].clientY,dy=y-lastTouchY;lastTouchY=y;
-    if(Math.abs(dy)<0.5)return;
-    var el=scrollBox(e.target);if(!el)return;
-    /* Finger moving down requests scroll-up; finger moving up requests scroll-down. */
-    if((dy>0&&atTop(el))||(dy<0&&atBottom(el)))e.preventDefault();
-  },{capture:true,passive:false});
-  document.addEventListener('touchend',function(){lastTouchY=null;},{capture:true,passive:true});
-  document.addEventListener('touchcancel',function(){lastTouchY=null;},{capture:true,passive:true});
-  function apply(){document.querySelectorAll(selector).forEach(function(el){
-    if(el.scrollHeight>el.clientHeight+1){
-      el.style.overscrollBehaviorY='none';
-      el.style.overscrollBehaviorX='none';
-      el.style.webkitOverflowScrolling='touch';
-    }
-  });}
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});else apply();
-  window.addEventListener('load',apply,{once:true});
+ var ids=document.getElementById('hcAiSupportAgentIds'),form=document.getElementById('hcSettingsForm');
+ function sync(){if(ids)ids.value=Array.prototype.slice.call(document.querySelectorAll('.hc-support-agent-choice:checked')).map(function(x){return x.value}).join(',');}
+ document.querySelectorAll('.hc-support-agent-choice').forEach(function(el){el.addEventListener('change',sync);});
+ var search=document.getElementById('hcAgentSettingsSearch');
+ if(search)search.addEventListener('input',function(){var q=this.value.toLowerCase();document.querySelectorAll('.hc-support-agent-setting').forEach(function(row){row.hidden=row.textContent.toLowerCase().indexOf(q)===-1;});});
+ if(form)form.addEventListener('submit',function(event){sync();if(!document.querySelector('.hc-support-agent-choice:checked')){event.preventDefault();window.alert('Select at least one support agent before saving.');}});
+ var toggle=document.getElementById('hcSupportMediaToggle'),state=document.getElementById('hcSupportMediaState');
+ if(toggle&&state)toggle.addEventListener('change',function(){state.textContent=toggle.checked?'Enabled · save to apply':'Disabled · save to apply';});
+ sync();
 })();
 </script>
-
-<style id="hc-support-workspace-refinement">
-.hc-support-page-tabs{position:sticky;top:14px;z-index:30;display:flex;align-items:center;gap:7px;padding:7px;margin:0 0 18px;border:1px solid #e5e9f1;border-radius:13px;background:rgba(248,250,253,.96);box-shadow:0 4px 14px rgba(25,35,60,.04);backdrop-filter:blur(12px)}
-.hc-support-page-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:10px 15px;border:1px solid transparent;border-radius:9px;background:transparent;color:#667085;font-size:12px;font-weight:750;cursor:pointer}
-.hc-support-page-tabs button:hover{background:#fff;color:#49429f;border-color:#e6e7f3}.hc-support-page-tabs button.is-active{background:#fff;color:#433b9b;border-color:#dedcf7;box-shadow:0 2px 8px rgba(38,35,90,.07)}
-.hc-support-page-tabs button:focus-visible{outline:3px solid #aaa4ef;outline-offset:2px}
-.hc-support-page-panel{scroll-margin-top:82px}.hc-support-page-panel #hc-ai-escalations-card{border-radius:15px;box-shadow:0 4px 18px rgba(15,23,42,.045)}
-.hc-support-page-panel #hc-ai-escalations-card .hc-admin-card-head{min-height:74px}
-.hc-support-page-panel #hc-ai-escalations-card .hc-support-stats>div{transition:border-color .15s,background .15s}.hc-support-page-panel #hc-ai-escalations-card .hc-support-stats>div:hover{border-color:#d7d5f1;background:#fff}
-.hc-support-settings-form .hc-admin-card{border-radius:14px;overflow:hidden;border-color:#e5e9f1;box-shadow:0 3px 12px rgba(15,23,42,.03)}
-.hc-support-settings-form .hc-admin-card-head{padding:15px 18px;background:#fbfcff;border-bottom:1px solid #edf0f5}
-.hc-support-settings-form .hc-admin-card-body{padding:18px}
-.hc-support-save-dock{max-width:calc(100vw - 300px)}
-@media(max-width:850px){.hc-support-page-tabs{position:static}.hc-support-save-dock{max-width:none}.hc-support-settings-form .hc-admin-card-body{padding:13px}}
-@media(max-width:520px){.hc-support-page-tabs{display:grid;grid-template-columns:1fr 1fr}.hc-support-page-tabs button{justify-content:center;padding:9px 7px}.hc-support-save-dock{align-items:stretch;flex-direction:column;gap:8px}.hc-support-save-dock span{max-width:none}.hc-support-save-dock button{width:100%}}
-
-.hc-support-settings-nav{position:sticky;top:68px;z-index:20;display:flex;gap:6px;flex-wrap:wrap;padding:8px;margin:0 0 16px;border:1px solid #e7eaf1;border-radius:11px;background:rgba(250,251,254,.96);backdrop-filter:blur(10px)}
-.hc-support-settings-nav a{padding:8px 10px;border-radius:8px;color:#596278;text-decoration:none;font-size:11px;font-weight:750}.hc-support-settings-nav a:hover{background:#efefff;color:#4c45a4}.hc-support-settings-form section[id]{scroll-margin-top:132px}
-@media(max-width:850px){.hc-support-settings-nav{position:static}}
+<style>
+.hcops-config-intro{margin:0 0 18px;padding:0 0 16px;border-bottom:1px solid #e9edf3}.hcops-config-intro h2{margin:5px 0;color:#1c2a40;font-size:22px;letter-spacing:-.03em}.hcops-config-intro p{margin:0;color:#718096;font-size:13px;line-height:1.6}.hcops-config-intro .hcops-eyebrow{font-size:10px;letter-spacing:.12em;font-weight:800;color:#6461ba}
+.hc-support-settings-nav{position:sticky;top:12px;z-index:3;display:flex;flex-wrap:wrap;gap:6px;padding:7px;margin:0 0 16px;border:1px solid #e6eaf1;border-radius:12px;background:rgba(250,251,254,.95);backdrop-filter:blur(10px)}
+.hc-support-settings-nav a{padding:8px 11px;border-radius:8px;color:#647086;text-decoration:none;font-size:11px;font-weight:750}.hc-support-settings-nav a:hover{background:#efefff;color:#4c45a4}
+.hc-support-settings-form{padding-bottom:20px}.hc-support-settings-form .hc-admin-card{margin:0 0 14px;border:1px solid #e6eaf1;border-radius:15px;overflow:hidden;box-shadow:0 4px 14px rgba(25,39,66,.035)}
+.hc-support-settings-form .hc-admin-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 18px;background:#fafbff;border-bottom:1px solid #edf0f5}
+.hc-support-settings-form .hc-admin-card-head h3{margin:0;color:#253149;font-size:14px}.hc-support-settings-form .hc-admin-card-body{padding:18px}
+.hc-support-settings-form .hc-admin-field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.hc-support-settings-form .hc-admin-field{min-width:0}.hc-support-settings-form input:not([type=checkbox]):not([type=range]),.hc-support-settings-form select,.hc-support-settings-form textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.hc-support-settings-form .hc-support-agent-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
+.hc-support-settings-form .hc-support-agent-setting{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:11px 12px;border:1px solid #e8ebf1;border-radius:11px;background:#fff}
+.hc-support-settings-form .hc-support-agent-setting-check{display:flex;align-items:center;gap:8px;min-width:0}.hc-support-settings-form .hc-support-agent-setting-check strong{font-size:12px;overflow-wrap:anywhere}.hc-support-settings-form .hc-support-agent-setting small{font-size:10px;color:#8a94a5;overflow-wrap:anywhere}
+.hc-support-settings-form .hc-admin-switch{display:flex;align-items:flex-start;gap:10px;margin:10px 0;padding:12px;border:1px solid #e8ecf2;border-radius:11px;background:#fbfcfe}
+.hc-support-settings-form .hc-support-notification-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hc-support-settings-form .hc-support-save-dock{position:sticky;bottom:12px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:14px;width:fit-content;max-width:100%;margin:18px 0 0 auto;padding:12px 14px;background:rgba(255,255,255,.96);border:1px solid #e3e8f0;border-radius:13px;box-shadow:0 8px 24px rgba(20,30,55,.10);backdrop-filter:blur(12px)}
+.hc-support-settings-form .hc-support-save-dock span{font-size:11px;color:#778296}.hc-support-settings-form .hc-support-pill{font-size:10px}
+@media(max-width:900px){.hc-support-settings-form .hc-admin-field-row,.hc-support-settings-form .hc-support-notification-grid{grid-template-columns:1fr}.hc-support-settings-form .hc-support-settings-nav{position:static}}
+@media(max-width:600px){.hc-support-settings-form .hc-admin-card-body{padding:13px}.hc-support-settings-form .hc-admin-card-head{padding:13px}.hc-support-settings-form .hc-support-agent-settings-grid{grid-template-columns:1fr}.hc-support-settings-form .hc-support-save-dock{width:100%;flex-direction:column;align-items:stretch}.hc-support-settings-form .hc-support-save-dock span{max-width:none}.hc-support-settings-form .hc-support-save-dock button{width:100%;justify-content:center}}
 </style>

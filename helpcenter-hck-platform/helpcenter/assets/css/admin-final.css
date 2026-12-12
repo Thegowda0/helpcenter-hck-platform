@@ -76,3 +76,117 @@
 .hc-admin-body .hc-admin-table-wrap,.hc-admin-body .hc-agent-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 @media(max-width:780px){.hc-admin-body .hc-settings-workspace-nav,.hc-admin-body .hc-agents-workspace-nav{top:58px}.hc-admin-body .hc-saas-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.hc-admin-body *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* v0.1.18 premium responsive admin foundation. All selectors are scoped to admin UI. */
+.hc-admin-body .hc-admin-layout,.hc-admin-body .hc-admin-main,.hc-admin-body .hc-admin-content,
+.hck-admin-body .hck-admin-layout,.hck-admin-body .hck-admin-main{min-width:0;max-width:100%;box-sizing:border-box}
+.hc-admin-body .hc-admin-card,.hc-admin-body .hc-admin-card-body,.hck-admin-body .hck-admin-card,.hck-admin-body .hck-admin-card-body{min-width:0;max-width:100%}
+.hc-admin-body input,.hc-admin-body select,.hc-admin-body textarea,.hck-admin-body input,.hck-admin-body select,.hck-admin-body textarea{box-sizing:border-box;max-width:100%;font-family:inherit}
+.hc-admin-body input:focus-visible,.hc-admin-body select:focus-visible,.hc-admin-body textarea:focus-visible,
+.hc-admin-body button:focus-visible,.hc-admin-body a:focus-visible,
+.hck-admin-body input:focus-visible,.hck-admin-body select:focus-visible,.hck-admin-body textarea:focus-visible,
+.hck-admin-body button:focus-visible,.hck-admin-body a:focus-visible{outline:3px solid rgba(91,83,196,.22);outline-offset:2px}
+.hc-admin-body .hc-admin-card,.hck-admin-body .hck-admin-card{border-color:#e5eaf1;border-radius:15px;box-shadow:0 4px 16px rgba(25,39,66,.035)}
+.hc-admin-body .hc-admin-card-head,.hck-admin-body .hck-admin-card-head{gap:12px;flex-wrap:wrap}
+.hc-admin-body .hc-admin-btn,.hck-admin-body .hck-admin-btn{max-width:100%;white-space:normal;line-height:1.35}
+.hc-admin-body .hc-admin-table-wrap,.hc-admin-body .hc-agent-table-wrap,.hck-admin-body .hck-admin-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hc-admin-body .hc-admin-field-row,.hck-admin-body .hck-admin-field-row{min-width:0}
+.hc-admin-body .hc-admin-field,.hck-admin-body .hck-admin-field{min-width:0;max-width:100%}
+.hc-admin-body .hc-admin-field input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.hc-admin-body .hc-admin-field select,.hc-admin-body .hc-admin-field textarea,
+.hck-admin-body .hck-admin-field input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.hck-admin-body .hck-admin-field select,.hck-admin-body .hck-admin-field textarea{width:100%;min-width:0}
+.hc-admin-body .hc-admin-notice,.hck-admin-body .hck-admin-notice{max-width:100%;overflow-wrap:anywhere}
+.hc-admin-body .hc-admin-sidebar,.hck-admin-body .hck-sidebar{overscroll-behavior:contain}
+.hc-admin-body .hc-admin-nav-link,.hck-admin-body .hck-sidebar-link{min-width:0;overflow-wrap:anywhere}
+.hc-admin-body .hc-admin-content>*{min-width:0}
+.hc-admin-body .hc-agents-card,.hc-admin-body .hc-agents-hero,.hc-admin-body .hc-agents-disclosure{max-width:100%;min-width:0}
+.hc-admin-body .hc-agents-hero{flex-wrap:wrap;gap:14px}
+.hc-admin-body .hc-agent-directory-tools{min-width:0;max-width:100%;flex-wrap:wrap}
+.hc-admin-body .hc-agent-directory-tools>input{flex:1 1 220px;min-width:0;max-width:100%}
+.hc-admin-body .hc-agent-directory-tools>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.hc-admin-body #hc-agents-admin .hc-agent-table-wrap{max-width:100%;overflow-x:auto}
+.hc-admin-body #hc-agents-admin .hc-agent-actions{display:flex;flex-wrap:wrap;gap:6px}
+.hc-admin-body #hc-agents-admin .hc-agent-actions button{white-space:normal}
+.hc-admin-body #hc-agents-admin .hc-template-layout{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr)}
+.hc-admin-body #hc-agents-admin .hc-template-editor,.hc-admin-body #hc-agents-admin .hc-template-preview{min-width:0;max-width:100%}
+.hc-admin-body .hc-admin-topbar-user{min-width:0}
+.hc-admin-body .hc-admin-topbar-user span{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hck-admin-body .hck-admin-main,.hck-admin-body .hck-admin-content{min-width:0;max-width:100%}
+.hck-admin-body .hck-admin-table{width:100%;border-collapse:separate}
+.hck-admin-body .hck-admin-table-wrap{overflow-x:auto}
+.hck-admin-body .hck-admin-topbar,.hck-admin-body .hck-admin-topbar-title{min-width:0;flex-wrap:wrap}
+@media(max-width:1100px){
+ .hc-admin-body .hc-admin-content{padding:22px 20px!important}
+ .hc-admin-body .hc-admin-sidebar{width:240px}
+ .hc-admin-body .hc-admin-main{min-width:0}
+ .hc-admin-body #hc-agents-admin .hc-template-layout{grid-template-columns:minmax(0,1fr)}
+ .hc-admin-body #hc-agents-admin .hc-template-preview{max-width:620px}
+}
+@media(max-width:782px){
+ .hc-admin-body .hc-admin-content{padding:18px 14px 30px!important}
+ .hc-admin-body .hc-admin-sidebar{position:fixed!important;top:0;bottom:0;left:0;height:100dvh;max-height:100dvh;overflow-y:auto;z-index:100020}
+ .hc-admin-body .hc-admin-main{width:100%;min-width:0}
+ .hc-admin-body .hc-admin-topbar{display:flex;align-items:center;gap:10px;min-height:58px;padding:10px 14px!important}
+ .hc-admin-body .hc-admin-topbar-title{flex:1;min-width:0;font-size:15px}
+ .hc-admin-body .hc-admin-topbar-user span{display:none}
+ .hc-admin-body .hc-admin-grid-2,.hc-admin-body .hc-admin-field-row{grid-template-columns:minmax(0,1fr)}
+ .hc-admin-body .hc-admin-page-head{align-items:flex-start;flex-direction:column}
+ .hc-admin-body .hc-admin-actions,.hc-admin-body .hc-admin-toolbar,.hc-admin-body .hc-admin-filters{width:100%;flex-wrap:wrap}
+ .hc-admin-body .hc-admin-actions>* ,.hc-admin-body .hc-admin-toolbar>* ,.hc-admin-body .hc-admin-filters>*{min-width:0;max-width:100%}
+ .hck-admin-body .hck-admin-main{width:100%;min-width:0}
+ .hck-admin-body .hck-admin-topbar{gap:10px;padding:10px 13px;flex-wrap:wrap}
+ .hck-admin-body .hck-admin-topbar-title{flex:1;min-width:0}
+ .hck-admin-body .hck-admin-content{padding:16px 12px!important}
+}
+@media(max-width:600px){
+ .hc-admin-body .hc-admin-content{padding:14px 10px 28px!important}
+ .hc-admin-body .hc-admin-card{border-radius:12px}
+ .hc-admin-body .hc-admin-card-body{padding:13px!important}
+ .hc-admin-body .hc-admin-card-head{padding:13px!important}
+ .hc-admin-body .hc-admin-stats,.hc-admin-body .hc-search-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .hc-admin-body .hc-admin-btn{min-height:36px;padding:8px 10px!important;font-size:11px!important}
+ .hc-admin-body #hc-agents-admin .hc-agents-hero{padding:16px!important;border-radius:14px}
+ .hc-admin-body #hc-agents-admin .hc-agents-portal-link{margin:0;max-width:100%;flex:1 1 100%;justify-content:center}
+ .hc-admin-body #hc-agents-admin .hc-agent-form{grid-template-columns:minmax(0,1fr)!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-form-foot{grid-column:1;align-items:stretch;flex-direction:column}
+ .hc-admin-body #hc-agents-admin .hc-agent-directory-tools{align-items:stretch}
+ .hc-admin-body #hc-agents-admin .hc-agent-directory-tools>div{width:100%}
+ .hc-admin-body #hc-agents-admin .hc-agent-directory-tools>div button{flex:1}
+ .hc-admin-body #hc-agents-admin .hc-template-save{align-items:stretch;flex-direction:column}
+ .hc-admin-body #hc-agents-admin .hc-template-save button{width:100%;justify-content:center}
+ .hc-admin-body #hc-agents-admin .hc-agents-workspace-nav{position:static!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hc-admin-body #hc-agents-admin .hc-agents-workspace-nav a{justify-content:center;min-width:0;padding:9px 7px;font-size:10px}
+ /* Turn the seven-column agent directory into stacked, labelled mobile cards. */
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap{overflow:visible!important;border:0!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap table{display:block!important;width:100%!important;min-width:0!important;border:0!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap thead{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important;width:100%!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]{position:relative!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px 10px!important;width:100%!important;min-width:0!important;padding:12px!important;border:1px solid #e5eaf1!important;border-radius:13px!important;background:#fff!important;box-shadow:0 3px 12px rgba(25,39,66,.035)!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td{display:block!important;min-width:0!important;width:auto!important;padding:5px 2px!important;border:0!important;text-align:left!important;overflow-wrap:anywhere!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(1){position:absolute!important;top:10px!important;right:10px!important;width:auto!important;padding:0!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(2){grid-column:1/-1!important;padding-right:34px!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(2):before{content:"Agent";display:block;margin-bottom:4px;color:#9aa3b2;font-size:8px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(3){grid-column:1/-1!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(3):before{content:"Login ID";display:block;margin-bottom:3px;color:#9aa3b2;font-size:8px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(4):before,
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(5):before,
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(6):before,
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(7):before{display:block;margin-bottom:4px;color:#9aa3b2;font-size:8px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(4):before{content:"Availability"}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(5):before{content:"Active workload"}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(6):before{content:"Shared capacity"}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(7){grid-column:1/-1!important;padding-top:8px!important;border-top:1px solid #f0f2f6!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row] td:nth-child(7):before{content:"Account actions"}
+ .hc-admin-body #hc-agents-admin .hc-agent-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-actions button{min-height:35px!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-capacity{max-width:100%!important;width:100%!important}
+ .hc-admin-body #hc-agents-admin .hc-agent-table-wrap tbody tr:not([data-agent-row]){display:block!important;width:100%!important}
+ .hck-admin-body .hck-admin-table{min-width:720px}
+}
+@media(max-width:380px){
+ .hc-admin-body .hc-admin-stats,.hc-admin-body .hc-search-kpis{grid-template-columns:minmax(0,1fr)}
+ .hc-admin-body #hc-agents-admin .hc-agents-workspace-nav{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.hc-admin-body *,.hck-admin-body *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

@@ -14,20 +14,19 @@ $menu_items = array(
     array('id'=>'knowledge-base','group'=>'CONTENT','label'=>'Knowledge Base','url'=>home_url('/helpcenter/admin/section/knowledge-base/'),'icon'=>'fa-book-open','pages'=>array('admin-hub','admin-articles','admin-article-edit','admin-categories','admin-category-edit','admin-faqs','admin-faq-edit','admin-popular','admin-revisions')),
     array('id'=>'analytics-quality','group'=>'INSIGHTS','label'=>'Analytics & Quality','url'=>home_url('/helpcenter/admin/section/analytics-quality/'),'icon'=>'fa-chart-line','pages'=>array('admin-search-log','admin-seo-audit','admin-performance-audit')),
     array('id'=>'ai-platform','group'=>'AUTOMATION','label'=>'AI Platform','url'=>home_url('/helpcenter/admin/section/ai-platform/'),'icon'=>'fa-brain','pages'=>array('admin-ai-platform')),
-    array('id'=>'support-operations','group'=>'SUPPORT','label'=>'Support Operations','url'=>home_url('/helpcenter/admin/section/support-operations/'),'icon'=>'fa-headset','pages'=>array('admin-human-support')),
-    array('id'=>'agents-team','group'=>'SUPPORT','label'=>'Agents & Team','url'=>home_url('/helpcenter/admin/section/agents-team/'),'icon'=>'fa-users','pages'=>array('admin-agents')),
+    array('id'=>'support-command-center','group'=>'SUPPORT','label'=>'Support Command Center','url'=>home_url('/support-operations/'),'icon'=>'fa-headset','pages'=>array('admin-human-support','admin-agents')),
     array('id'=>'settings','group'=>'ADMINISTRATION','label'=>'Settings','url'=>home_url('/helpcenter/admin/section/settings/'),'icon'=>'fa-sliders','pages'=>array('admin-settings','admin-web-push')),
 );
 
 
 if (!current_user_can('manage_options') && class_exists('HC_Live_Support') && HC_Live_Support::can_manage()) {
-    $menu_items = array_values(array_filter($menu_items, function($item) { return $item['id'] === 'support-operations'; }));
+    $menu_items = array_values(array_filter($menu_items, function($item) { return $item['id'] === 'support-command-center'; }));
 }
 
 $current_id = '';
 if ($page === 'admin-hub') {
     $hub_key = sanitize_key(get_query_var('hc_hub'));
-    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','ai-platform','support-operations','agents-team','settings'), true) ? $hub_key : 'knowledge-base';
+    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','ai-platform','support-operations','agents-team','settings'), true) ? (in_array($hub_key,array('support-operations','agents-team'),true)?'support-command-center':$hub_key) : 'knowledge-base';
 } else {
     foreach ($menu_items as $item) {
         if (in_array($page, $item['pages'], true)) { $current_id = $item['id']; break; }
@@ -36,7 +35,7 @@ if ($page === 'admin-hub') {
 
 $page_titles = array(
     'admin-dashboard'      => 'Dashboard',
-    'admin-hub'            => array('knowledge-base'=>'Knowledge Base','analytics-quality'=>'Analytics & Quality','ai-platform'=>'AI Platform','support-operations'=>'Support Operations','agents-team'=>'Agents & Team','settings'=>'Settings')[sanitize_key(get_query_var('hc_hub'))] ?? 'Workspace',
+    'admin-hub'            => array('knowledge-base'=>'Knowledge Base','analytics-quality'=>'Analytics & Quality','ai-platform'=>'AI Platform','support-operations'=>'Support Command Center','agents-team'=>'Support Command Center','settings'=>'Settings')[sanitize_key(get_query_var('hc_hub'))] ?? 'Workspace',
     'admin-articles'       => 'Articles',
     'admin-article-edit'   => 'Edit Article',
     'admin-categories'     => 'Categories',
@@ -153,12 +152,12 @@ if (in_array($page, array('admin-article-edit','admin-faq-edit'), true)) {
                 $active = $item['id'] === $current_id;
                 $badge = 0;
                 if ($item['id'] === 'knowledge-base') $badge = $counts['articles'] + $counts['categories'] + $counts['faqs'];
-                if ($item['id'] === 'support-operations') $badge = $counts['support'];
+                if ($item['id'] === 'support-command-center') $badge = $counts['support'];
             ?>
             <a href="<?php echo esc_url($item['url']); ?>" class="hc-admin-nav-link <?php echo $active ? 'active' : ''; ?>">
                 <i class="fas <?php echo esc_attr($item['icon']); ?>"></i>
                 <span><?php echo esc_html($item['label']); ?></span>
-                <?php if (in_array($item['id'], array('knowledge-base','support-operations'), true) && $badge > 0): $badge_label = $badge > 999 ? '999+' : (string) $badge; $badge_title = number_format_i18n($badge) . ' ' . strtolower($item['label']); ?><span class="hc-admin-nav-badge" title="<?php echo esc_attr($badge_title); ?>" aria-label="<?php echo esc_attr($badge_title); ?>"><?php echo esc_html($badge_label); ?></span><?php endif; ?>
+                <?php if (in_array($item['id'], array('knowledge-base','support-command-center'), true) && $badge > 0): $badge_label = $badge > 999 ? '999+' : (string) $badge; $badge_title = number_format_i18n($badge) . ' ' . strtolower($item['label']); ?><span class="hc-admin-nav-badge" title="<?php echo esc_attr($badge_title); ?>" aria-label="<?php echo esc_attr($badge_title); ?>"><?php echo esc_html($badge_label); ?></span><?php endif; ?>
             </a>
             <?php endforeach; ?>
         </nav>
@@ -168,9 +167,9 @@ if (in_array($page, array('admin-article-edit','admin-faq-edit'), true)) {
                 <i class="fas fa-external-link-alt"></i>
                 <span>View Help Center</span>
             </a>
-            <a href="<?php echo esc_url(home_url('/ticket/admin/')); ?>" target="_blank" class="hc-admin-nav-link">
+            <a href="<?php echo esc_url(home_url('/support-operations/')); ?>" target="_blank" class="hc-admin-nav-link">
                 <i class="fas fa-headset"></i>
-                <span>Ticket Admin</span>
+                <span>Support Command Center</span>
             </a>
             <a href="<?php echo esc_url(wp_logout_url(home_url('/helpcenter/admin/'))); ?>" class="hc-admin-nav-link">
                 <i class="fas fa-sign-out-alt"></i>

@@ -1,0 +1,310 @@
+<?php
+if (!defined('ABSPATH')) exit;
+if (!current_user_can('manage_options') && !(function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())) {
+    wp_safe_redirect(home_url('/helpcenter/')); exit;
+}
+$ajax_url = admin_url('admin-ajax.php');
+$ops_nonce = wp_create_nonce('hc_ops_console');
+$hc_nonce = wp_create_nonce('hc_nonce');
+$hck_nonce = wp_create_nonce('hck_nonce');
+$css_files = array('admin.css','admin-refresh.css','admin-final.css');
+?><!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Support Command Center</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<?php foreach($css_files as $file): $full=HC_PATH.'assets/css/'.$file; if(file_exists($full)): ?>
+<link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS.'css/'.$file.'?v='.filemtime($full)); ?>">
+<?php endif; endforeach; ?>
+<?php if (defined('HCK_PATH') && defined('HCK_ASSETS') && file_exists(HCK_PATH.'assets/admin/admin.css')): ?>
+<link rel="stylesheet" href="<?php echo esc_url(HCK_ASSETS.'admin/admin.css?v='.filemtime(HCK_PATH.'assets/admin/admin.css')); ?>">
+<?php endif; ?>
+<style>
+/* Support Command Center · isolated admin workspace */
+body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!important;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+.hcops-app{--ops-ink:#1e293b;--ops-muted:#718096;--ops-line:#e5eaf1;--ops-primary:#5146bd;--ops-primary-soft:#f0efff;--ops-surface:#fff;display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;background:#f4f6fa}
+.hcops-sidebar{position:sticky;top:0;display:flex;flex-direction:column;height:100vh;min-height:0;padding:20px 14px;background:linear-gradient(180deg,#172238 0%,#202a43 100%);color:#e9edfa;z-index:30}
+.hcops-brand{display:flex;align-items:center;gap:11px;padding:4px 10px 22px;border-bottom:1px solid #ffffff18}
+.hcops-brand-mark{display:grid;place-items:center;width:39px;height:39px;flex:0 0 39px;border:1px solid #ffffff20;border-radius:13px;background:linear-gradient(135deg,#7168df,#4e58b6);color:#fff;font-size:17px;box-shadow:0 7px 18px #0e153c55}
+.hcops-brand strong{display:block;color:#fff;font-size:13px;letter-spacing:-.02em}
+.hcops-brand small{display:block;margin-top:3px;color:#aab5cf;font-size:10px}
+.hcops-nav-label{margin:23px 10px 8px;color:#8693af;font-size:9px;font-weight:800;letter-spacing:.13em}
+.hcops-nav{display:grid;gap:5px}
+.hcops-nav button{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:10px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#c0c9dc;text-align:left;font:600 12px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.hcops-nav button i{width:17px;color:#9eabd0;text-align:center}
+.hcops-nav button:hover{background:#ffffff0d;color:#fff}
+.hcops-nav button.is-active{background:linear-gradient(100deg,#5c54c3,#4d59a7);border-color:#8981e5;color:#fff;box-shadow:0 7px 18px #141a4150}
+.hcops-nav button.is-active i{color:#fff}
+.hcops-sidebar-foot{margin-top:auto;padding:16px 8px 4px;border-top:1px solid #ffffff18;display:grid;gap:8px}
+.hcops-sidebar-foot a{display:flex;align-items:center;gap:9px;color:#b6c2d8;text-decoration:none;font-size:11px;font-weight:600}
+.hcops-sidebar-foot a:hover{color:#fff}
+.hcops-main{min-width:0;padding:0 26px 40px}
+.hcops-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;margin:0 -26px 22px;padding:12px 26px;background:rgba(255,255,255,.9);border-bottom:1px solid #e7ebf1;box-shadow:0 2px 8px #18243b06}
+.hcops-topbar-title{display:flex;align-items:center;gap:12px;min-width:0}
+.hcops-topbar-title h1{margin:0;color:#19263c;font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.04em}
+.hcops-topbar-title p{margin:4px 0 0;color:#8792a4;font-size:11px}
+.hcops-topbar-actions{display:flex;align-items:center;gap:8px}
+.hcops-live-state{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #dcefe6;border-radius:999px;background:#f1faf5;color:#277c59;font-size:10px;font-weight:750;white-space:nowrap}
+.hcops-live-state i{width:6px;height:6px;border-radius:50%;background:#25a46e;box-shadow:0 0 0 3px #25a46e20}
+.hcops-refresh{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:8px 11px;border:1px solid #dfe5ef;border-radius:9px;background:#fff;color:#4d5a70;font:650 11px Inter,sans-serif;cursor:pointer}
+.hcops-refresh:hover{border-color:#bcb7eb;color:#4c43a9;background:#faf9ff}
+.hcops-page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 18px}
+.hcops-page-heading h2{margin:0;color:#1d2a40;font-size:18px;letter-spacing:-.035em}
+.hcops-page-heading p{max-width:690px;margin:5px 0 0;color:#7c899c;font-size:11px;line-height:1.55}
+.hcops-page-heading small{color:#929caf;font-size:10px}
+.hcops-panel{display:none;min-width:0;animation:hcops-in .16s ease}
+.hcops-panel.is-active{display:block}
+@keyframes hcops-in{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}
+.hcops-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 17px}
+.hcops-kpi{position:relative;overflow:hidden;min-width:0;padding:16px;border:1px solid #e4e9f1;border-radius:14px;background:#fff;box-shadow:0 4px 14px rgba(25,39,66,.025)}
+.hcops-kpi:after{content:"";position:absolute;right:-28px;top:-40px;width:100px;height:100px;border-radius:50%;background:var(--kpi-glow,#f0efff);opacity:.75}
+.hcops-kpi-head{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#7d889a;font-size:10px;font-weight:750}
+.hcops-kpi-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--kpi-icon-bg,#f1f0ff);color:var(--kpi-icon,#5b50bd);font-size:13px}
+.hcops-kpi strong{position:relative;z-index:1;display:block;margin-top:11px;color:#1d2b42;font-size:26px;font-weight:800;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.hcops-kpi small{position:relative;z-index:1;display:block;margin-top:3px;color:#9aa4b4;font-size:9px}
+.hcops-overview-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:14px}
+.hcops-card{min-width:0;border:1px solid #e4e9f1;border-radius:15px;background:#fff;box-shadow:0 4px 16px rgba(25,39,66,.025)}
+.hcops-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid #edf0f5}
+.hcops-card-head h3{margin:0;color:#26344b;font-size:13px;font-weight:800}
+.hcops-card-head p{margin:4px 0 0;color:#8a96a8;font-size:10px}
+.hcops-card-body{padding:15px 18px}
+.hcops-link{display:inline-flex;align-items:center;gap:6px;color:#5148b5;text-decoration:none;font-size:10px;font-weight:750}
+.hcops-link:hover{color:#302a82;text-decoration:underline}
+.hcops-mini-list{display:grid;gap:7px}
+.hcops-mini-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 11px;border:1px solid #edf0f5;border-radius:10px;background:#fcfdff}
+.hcops-mini-item-main{min-width:0}
+.hcops-mini-item-main strong{display:block;overflow:hidden;color:#344159;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.hcops-mini-item-main small{display:block;margin-top:4px;color:#929caf;font-size:9px;overflow-wrap:anywhere}
+.hcops-badge{display:inline-flex;align-items:center;justify-content:center;padding:4px 7px;border-radius:999px;background:#f1f3f7;color:#637086;font-size:9px;font-weight:750;white-space:nowrap}
+.hcops-badge.status-active,.hcops-badge.status-open,.hcops-badge.status-in_progress{background:#eaf7f0;color:#18774f}
+.hcops-badge.status-queued,.hcops-badge.status-waiting_agent{background:#fff5e4;color:#94631b}
+.hcops-badge.status-awaiting_reply,.hcops-badge.status-waiting_customer,.hcops-badge.status-pending_email{background:#eff1f7;color:#67738a}
+.hcops-badge.status-resolved,.hcops-badge.status-closed{background:#eef5ff;color:#42649b}
+.hcops-ticket-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:13px 15px;border-bottom:1px solid #edf0f5}
+.hcops-segment{display:inline-flex;gap:4px;padding:4px;border:1px solid #e5e8f0;border-radius:10px;background:#f7f8fb}
+.hcops-segment button{min-height:30px;padding:6px 10px;border:0;border-radius:7px;background:transparent;color:#6d788a;font:700 10px Inter,sans-serif;cursor:pointer}
+.hcops-segment button.is-active{background:#fff;color:#4a42a7;box-shadow:0 2px 6px #24265b10}
+.hcops-input,.hcops-select{box-sizing:border-box;min-width:0;min-height:36px;padding:8px 10px;border:1px solid #dfe5ee;border-radius:9px;background:#fff;color:#344158;font:500 11px Inter,sans-serif}
+.hcops-input:focus,.hcops-select:focus{outline:0;border-color:#8d86d9;box-shadow:0 0 0 3px #6d63d516}
+.hcops-ticket-toolbar .hcops-input{flex:1;min-width:180px}
+.hcops-ticket-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px}
+.hcops-ticket-card{display:grid;gap:9px;min-width:0;padding:13px;border:1px solid #e6ebf2;border-radius:12px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.hcops-ticket-card:hover{border-color:#c9c5ee;box-shadow:0 6px 16px #28205c0c}
+.hcops-ticket-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.hcops-ticket-number{color:#5a55b6;font-size:10px;font-weight:800}
+.hcops-ticket-title{display:block;color:#29374e;font-size:12px;font-weight:800;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}
+.hcops-ticket-title:hover{color:#4e45b4;text-decoration:underline}
+.hcops-ticket-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#8a96a9;font-size:9px}
+.hcops-ticket-assignment{display:flex;align-items:center;gap:6px;padding-top:8px;border-top:1px solid #f0f2f6}
+.hcops-ticket-assignment .hcops-select{flex:1;max-width:100%;min-height:32px;padding:6px 8px;font-size:10px}
+.hcops-small-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 9px;border:1px solid #e1e5ed;border-radius:8px;background:#fff;color:#4d5870;font:700 10px Inter,sans-serif;cursor:pointer}
+.hcops-small-btn.is-primary{border-color:#5146bd;background:#5146bd;color:#fff}
+.hcops-small-btn:hover{border-color:#9e98df;color:#4d43a8}.hcops-small-btn.is-primary:hover{background:#4038a2;color:#fff}
+.hcops-assignment-state{min-height:14px;color:#16835b;font-size:9px}
+.hcops-agent-performance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;padding:14px}
+.hcops-agent-card{min-width:0;padding:14px;border:1px solid #e5eaf1;border-radius:12px;background:#fff}
+.hcops-agent-card-head{display:flex;align-items:center;gap:10px;min-width:0}
+.hcops-agent-avatar{display:grid;place-items:center;width:37px;height:37px;flex:0 0 37px;border-radius:12px;background:#efefff;color:#5146bd;font-size:13px;font-weight:800}
+.hcops-agent-identity{min-width:0;flex:1}
+.hcops-agent-identity strong{display:block;overflow:hidden;color:#2b3950;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.hcops-agent-identity small{display:block;margin-top:3px;color:#919caf;font-size:9px;overflow-wrap:anywhere}
+.hcops-agent-status{display:inline-flex;align-items:center;gap:5px;color:#8792a4;font-size:9px;font-weight:750;white-space:nowrap}
+.hcops-agent-status:before{content:"";width:6px;height:6px;border-radius:50%;background:#adb6c4}
+.hcops-agent-status.is-online{color:#1c875f}.hcops-agent-status.is-online:before{background:#24a471;box-shadow:0 0 0 3px #24a47120}
+.hcops-meter{height:6px;overflow:hidden;margin:13px 0 6px;border-radius:999px;background:#eef0f5}
+.hcops-meter span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#7770d4,#4f9d9a)}
+.hcops-agent-load{display:flex;justify-content:space-between;gap:10px;color:#8591a4;font-size:9px}
+.hcops-agent-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+.hcops-agent-metrics>div{padding:8px;border-radius:9px;background:#f8f9fc}
+.hcops-agent-metrics strong{display:block;color:#2c3a51;font-size:14px;font-weight:800}
+.hcops-agent-metrics small{display:block;margin-top:3px;color:#8a95a6;font-size:8px;line-height:1.3}
+.hcops-agent-capacity-edit{display:flex;align-items:center;gap:6px;margin-top:12px}
+.hcops-agent-capacity-edit input{width:72px;min-height:31px;padding:5px 7px;border:1px solid #dfe5ee;border-radius:8px;font:600 10px Inter,sans-serif}
+.hcops-empty{padding:30px 14px;text-align:center;color:#929caf;font-size:11px}
+.hcops-callout{display:flex;align-items:flex-start;gap:10px;padding:13px 14px;border:1px solid #e2e6f6;border-radius:11px;background:#f8f8ff;color:#656e84;font-size:10px;line-height:1.6}
+.hcops-callout i{margin-top:2px;color:#5f58bd}
+.hcops-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:15px}
+.hcops-setting-card{min-width:0;padding:15px;border:1px solid #e5eaf1;border-radius:12px;background:#fff}
+.hcops-setting-card h3{margin:0 0 7px;color:#2b3950;font-size:12px}
+.hcops-setting-card p{margin:0 0 11px;color:#8591a4;font-size:10px;line-height:1.55}
+.hcops-setting-card label{display:block;margin:8px 0;color:#59667b;font-size:10px;font-weight:700}
+.hcops-setting-card .hcops-select{width:100%;margin-top:5px}
+.hcops-toast{min-height:16px;margin-top:8px;color:#16845c;font-size:10px}
+.hcops-footer-note{margin:18px 0 0;color:#99a3b2;font-size:9px;line-height:1.6}
+#hcops-agents-panel #hc-agents-admin{max-width:none;margin:0;padding:0}
+#hcops-agents-panel #hc-agents-admin>.hc-agents-hero{margin-top:0}
+@media(max-width:1350px){.hcops-app{grid-template-columns:220px minmax(0,1fr)}.hcops-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1050px){.hcops-app{grid-template-columns:76px minmax(0,1fr)}.hcops-sidebar{padding:18px 9px}.hcops-brand{justify-content:center;padding:2px 0 18px}.hcops-brand>span,.hcops-nav-label,.hcops-nav button span,.hcops-sidebar-foot span{display:none}.hcops-nav button{justify-content:center;padding:11px}.hcops-nav button i{width:auto;font-size:15px}.hcops-sidebar-foot a{justify-content:center}.hcops-overview-grid{grid-template-columns:1fr}}
+@media(max-width:780px){.hcops-app{display:block}.hcops-sidebar{position:sticky;top:0;height:auto;min-height:0;padding:7px 10px;background:#202a43;box-shadow:0 4px 18px #141d3020}.hcops-brand,.hcops-nav-label,.hcops-sidebar-foot{display:none}.hcops-nav{display:flex;overflow-x:auto;gap:6px;scrollbar-width:none}.hcops-nav button{width:auto;flex:0 0 auto;min-height:39px;padding:8px 10px;white-space:nowrap}.hcops-nav button span{display:inline}.hcops-nav button i{font-size:12px}.hcops-sidebar-foot{display:none}.hcops-main{padding:0 13px 30px}.hcops-topbar{min-height:63px;margin:0 -13px 17px;padding:10px 14px}.hcops-topbar-title h1{font-size:17px}.hcops-topbar-title p{display:none}.hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.hcops-kpi{padding:12px}.hcops-kpi strong{font-size:23px}.hcops-ticket-grid,.hcops-agent-performance,.hcops-settings-grid{grid-template-columns:1fr}.hcops-page-heading{align-items:flex-start;flex-direction:column}.hcops-live-state{display:none}}
+@media(max-width:460px){.hcops-main{padding:0 9px 24px}.hcops-topbar{margin-left:-9px;margin-right:-9px;padding:9px}.hcops-refresh{padding:7px 9px}.hcops-refresh span{display:none}.hcops-kpi{padding:10px}.hcops-kpi-head{font-size:9px}.hcops-kpi strong{font-size:21px}.hcops-ticket-toolbar{align-items:stretch}.hcops-ticket-toolbar .hcops-segment{width:100%;justify-content:stretch}.hcops-ticket-toolbar .hcops-segment button{flex:1}.hcops-ticket-toolbar .hcops-input{flex-basis:100%}.hcops-ticket-assignment{flex-wrap:wrap}.hcops-ticket-assignment .hcops-select{flex:1 1 100%;width:100%}.hcops-agent-metrics{gap:5px}.hcops-agent-metrics>div{padding:7px}}
+
+/* Agent metric density follows the same responsive breakpoint as the cards. */
+.hcops-agent-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1100px){.hcops-agent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:780px){.hcops-agent-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body class="hc-admin-body hcops-body">
+<div class="hcops-app" id="hc-support-command-center"
+ data-ajax="<?php echo esc_url($ajax_url); ?>"
+ data-nonce="<?php echo esc_attr($ops_nonce); ?>"
+ data-hc-nonce="<?php echo esc_attr($hc_nonce); ?>"
+ data-hck-nonce="<?php echo esc_attr($hck_nonce); ?>">
+ <aside class="hcops-sidebar">
+  <div class="hcops-brand"><span class="hcops-brand-mark"><i class="fa-solid fa-headset"></i></span><span><strong>Support Command</strong><small>Unified operations</small></span></div>
+  <div class="hcops-nav-label">WORKSPACE</div>
+  <nav class="hcops-nav" aria-label="Support Command Center">
+   <button type="button" data-ops-tab="overview" class="is-active"><i class="fa-solid fa-gauge-high"></i><span>Overview</span></button>
+   <button type="button" data-ops-tab="tickets"><i class="fa-solid fa-ticket"></i><span>Ticket queue</span></button>
+   <button type="button" data-ops-tab="agents"><i class="fa-solid fa-users-gear"></i><span>Agents & team</span></button>
+   <button type="button" data-ops-tab="performance"><i class="fa-solid fa-chart-line"></i><span>Performance</span></button>
+   <button type="button" data-ops-tab="settings"><i class="fa-solid fa-sliders"></i><span>Configuration</span></button>
+  </nav>
+  <div class="hcops-sidebar-foot">
+   <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>"><i class="fa-solid fa-book-open"></i><span>Knowledge admin</span></a>
+   <a href="<?php echo esc_url(home_url('/helpcenter/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i><span>View Help Center</span></a>
+   <a href="<?php echo esc_url(wp_logout_url(home_url('/helpcenter/admin/'))); ?>"><i class="fa-solid fa-right-from-bracket"></i><span>Log out</span></a>
+  </div>
+ </aside>
+ <main class="hcops-main">
+  <header class="hcops-topbar">
+   <div class="hcops-topbar-title"><div><h1>Support Command Center</h1><p>One operational view for HelpCenter conversations and HCK tickets</p></div></div>
+   <div class="hcops-topbar-actions"><span class="hcops-live-state"><i></i> Live workspace</span><button type="button" class="hcops-refresh" id="hcops-refresh"><i class="fa-solid fa-rotate"></i><span>Refresh data</span></button></div>
+  </header>
+
+  <section class="hcops-panel is-active" id="hcops-overview-panel" data-ops-panel="overview">
+   <div class="hcops-page-heading"><div><h2>Operational overview</h2><p>Monitor incoming work, agent readiness and the shared capacity that protects both support queues from over-assignment.</p></div><small id="hcops-last-updated">Loading current metrics…</small></div>
+   <div class="hcops-kpis">
+    <article class="hcops-kpi"><div class="hcops-kpi-head">Unassigned work <span class="hcops-kpi-icon"><i class="fa-solid fa-inbox"></i></span></div><strong data-kpi="unassigned">—</strong><small>HelpCenter + HCK queues</small></article>
+    <article class="hcops-kpi" style="--kpi-glow:#eaf7f0;--kpi-icon-bg:#eaf7f0;--kpi-icon:#20815d"><div class="hcops-kpi-head">Actionable workload <span class="hcops-kpi-icon"><i class="fa-solid fa-bolt"></i></span></div><strong data-kpi="active">—</strong><small>Needs an agent response</small></article>
+    <article class="hcops-kpi" style="--kpi-glow:#eef4ff;--kpi-icon-bg:#eef4ff;--kpi-icon:#416ca8"><div class="hcops-kpi-head">Agents online <span class="hcops-kpi-icon"><i class="fa-solid fa-user-check"></i></span></div><strong data-kpi="online_agents">—</strong><small><span data-kpi="assignable_agents">—</span> with spare capacity</small></article>
+    <article class="hcops-kpi" style="--kpi-glow:#fff5e6;--kpi-icon-bg:#fff5e6;--kpi-icon:#a66e19"><div class="hcops-kpi-head">SLA overdue <span class="hcops-kpi-icon"><i class="fa-solid fa-stopwatch"></i></span></div><strong data-kpi="overdue">—</strong><small>HCK tickets with overdue deadlines</small></article>
+    <article class="hcops-kpi" style="--kpi-glow:#f2efff;--kpi-icon-bg:#f2efff;--kpi-icon:#655abd"><div class="hcops-kpi-head">Waiting on customer <span class="hcops-kpi-icon"><i class="fa-solid fa-hourglass-half"></i></span></div><strong data-kpi="waiting_customer">—</strong><small>Does not consume active capacity</small></article>
+   </div>
+   <div class="hcops-overview-grid">
+    <article class="hcops-card"><div class="hcops-card-head"><div><h3>HelpCenter live conversations</h3><p>Waiting and active customer conversations</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hc"><div class="hcops-empty">Loading HelpCenter queue…</div></div></div></article>
+    <article class="hcops-card"><div class="hcops-card-head"><div><h3>HCK tickets</h3><p>Tickets requiring support attention</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hck"><div class="hcops-empty">Loading HCK queue…</div></div></div></article>
+   </div>
+   <div class="hcops-card" style="margin-top:14px"><div class="hcops-card-head"><div><h3>Assignment readiness</h3><p>Automatic assignment requires an available agent and a free shared workload slot.</p></div><a class="hcops-link" href="#performance" data-ops-go="performance">View team <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-callout"><i class="fa-solid fa-shield-halved"></i><span>HelpCenter and HCK stay as independent ticket systems. The shared counter combines only actionable work: HelpCenter active / waiting-agent conversations and HCK open / in-progress tickets. Customer-waiting, pending-email, resolved, closed and merged work does not use a slot.</span></div></div></div>
+  </section>
+
+  <section class="hcops-panel" id="hcops-tickets-panel" data-ops-panel="tickets">
+   <div class="hcops-page-heading"><div><h2>Unified ticket queue</h2><p>Search and review both products in one place. Assignment is sent through each product’s existing guarded workflow.</p></div><span id="hcops-ticket-count" class="hcops-badge">— tickets loaded</span></div>
+   <article class="hcops-card">
+    <div class="hcops-ticket-toolbar">
+     <div class="hcops-segment" id="hcops-product-switch"><button type="button" data-product="all" class="is-active">All queues</button><button type="button" data-product="helpcenter">HelpCenter</button><button type="button" data-product="hck">HCK tickets</button></div>
+     <input class="hcops-input" type="search" id="hcops-ticket-search" placeholder="Search ticket, customer or agent…">
+     <select class="hcops-select" id="hcops-ticket-status"><option value="">All statuses</option></select>
+     <select class="hcops-select" id="hcops-ticket-priority"><option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
+    </div>
+    <div class="hcops-ticket-grid" id="hcops-ticket-list"><div class="hcops-empty">Loading support queues…</div></div>
+   </article>
+   <p class="hcops-footer-note">Ticket detail links open the existing authorized HelpCenter Agent Desk or HCK ticket detail view. Ticket records, transcripts and customer permissions are not copied or merged by this dashboard.</p>
+  </section>
+
+  <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents">
+   <div class="hcops-page-heading"><div><h2>Agents & team management</h2><p>Create and manage accounts, check availability, edit the one shared capacity number and maintain agent communications.</p></div></div>
+   <?php if(current_user_can('manage_options')): include HC_ADMIN_PATH.'agents.php'; else: ?>
+   <div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Agent account administration is restricted to site administrators. Team workload and performance remain visible in the other workspace tabs.</span></div>
+   <?php endif; ?>
+  </section>
+
+  <section class="hcops-panel" id="hcops-performance-panel" data-ops-panel="performance">
+   <div class="hcops-page-heading"><div><h2>Team performance</h2><p>Compare active workload, shared capacity, response performance and completed work across the combined team.</p></div><select class="hcops-select" id="hcops-performance-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
+   <div class="hcops-kpis">
+    <article class="hcops-kpi"><div class="hcops-kpi-head">Agents <span class="hcops-kpi-icon"><i class="fa-solid fa-users"></i></span></div><strong data-kpi="agent_count">—</strong><small>Eligible support staff</small></article>
+    <article class="hcops-kpi"><div class="hcops-kpi-head">Combined active work <span class="hcops-kpi-icon"><i class="fa-solid fa-layer-group"></i></span></div><strong data-kpi="combined_workload">—</strong><small>Across both ticket systems</small></article>
+    <article class="hcops-kpi"><div class="hcops-kpi-head">Completed in period <span class="hcops-kpi-icon"><i class="fa-solid fa-circle-check"></i></span></div><strong data-kpi="completed">—</strong><small>Closed HelpCenter + resolved HCK</small></article>
+   </div>
+   <article class="hcops-card"><div class="hcops-card-head"><div><h3>Agent workload & performance</h3><p>Capacity and active work are shared. Resolution and first-response signals are shown where recorded.</p></div></div><div class="hcops-agent-performance" id="hcops-performance-grid"><div class="hcops-empty">Loading agent performance…</div></div></article>
+   <p class="hcops-footer-note">Average first-response time is calculated from HCK public replies with retained message timestamps. It is not inferred for agents or tickets that have no response record. Resolution totals combine HelpCenter closed / archived conversations with HCK resolved / closed tickets.</p>
+  </section>
+
+  <section class="hcops-panel" id="hcops-settings-panel" data-ops-panel="settings">
+   <?php include HC_ADMIN_PATH.'human-support.php'; ?>
+   <?php if (current_user_can('manage_options') && defined('HCK_ADMIN')): ?>
+   <div class="hcops-config-intro" style="margin-top:22px"><span class="hcops-eyebrow">TICKET POLICY</span><h2>HCK service-level agreements</h2><p>Configure first-response and resolution targets and review overdue tickets from the same operations workspace.</p></div>
+   <script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script>
+   <?php include HCK_ADMIN.'sla.php'; ?>
+   <?php endif; ?>
+  </section>
+  <p class="hcops-footer-note">Support Command Center · Existing MySQL records remain the live source of truth. Ably remains the realtime transport. Cloudflare remains the mirror / limited-read pilot.</p>
+ </main>
+</div>
+<script>
+(function(){
+ 'use strict';
+ var root=document.getElementById('hc-support-command-center');if(!root)return;
+ var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
+ var snapshot=null,product='all',range=30;
+ var names={overview:'Overview',tickets:'Ticket queue',agents:'Agents & team',performance:'Performance',settings:'Configuration'};
+ function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+ function fmt(v){return Number(v||0).toLocaleString()}
+ function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
+ function setTab(key,write){if(!names[key])key='overview';root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===key)});if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
+ root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
+ root.querySelectorAll('[data-ops-go]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();setTab(b.dataset.opsGo,true)})});
+ var initial=(location.hash||'').replace('#','');setTab(names[initial]?initial:'overview',false);
+ function req(action,data,nonce){var p=new URLSearchParams();p.set('action',action);p.set('nonce',nonce||opsNonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){p.append(k+'[]',v)});else p.set(k,data[k])});return fetch(ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:p.toString()}).then(function(r){return r.json()}).then(function(r){if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Request failed');return r.data})}
+ function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
+ function paintKpis(data){root.querySelectorAll('[data-kpi]').forEach(function(el){el.textContent=fmt(data[el.dataset.kpi])})}
+ function renderMini(target,rows){var el=document.getElementById(target);if(!rows.length){el.innerHTML='<div class="hcops-empty">No current tickets in this queue.</div>';return;}el.innerHTML=rows.slice(0,5).map(function(t){return '<div class="hcops-mini-item"><div class="hcops-mini-item-main"><strong>'+esc(t.number)+' · '+esc(t.subject||'Support ticket')+'</strong><small>'+esc(t.customer)+' · '+esc(t.agent_name||'Unassigned')+'</small></div><span class="hcops-badge status-'+esc(t.status)+'">'+esc(statusLabel(t.status))+'</span></div>'}).join('')}
+ function agentOptions(ticket){var agents=(snapshot&&snapshot.agents)||[];return '<option value="0" '+(!ticket.agent_id?'selected':'')+'>Unassigned</option>'+agents.map(function(a){var selected=Number(ticket.agent_id)===Number(a.id);var eligible=ticket.source==='helpcenter'?a.hc_eligible:a.hck_eligible;if(!eligible&&!selected)return '';var disabled=ticket.source==='helpcenter'&&!a.online&&!selected;return '<option value="'+a.id+'" '+(selected?'selected':'')+(disabled?' disabled':'')+'>'+esc(a.name)+(a.online?' · Available':' · Offline')+' · '+(a.active==null?'?':a.active)+'/'+a.capacity+'</option>'}).join('')}
+ function renderTicketList(){
+  var box=document.getElementById('hcops-ticket-list');if(!snapshot){box.innerHTML='<div class="hcops-empty">Loading…</div>';return;}
+  var rows=(product==='all'?(snapshot.tickets.helpcenter||[]).concat(snapshot.tickets.hck||[]):(snapshot.tickets[product]||[])).slice(),q=(document.getElementById('hcops-ticket-search').value||'').toLowerCase();if(product==='all')rows.sort(function(a,b){return String(b.updated_at||'').localeCompare(String(a.updated_at||''))});
+  var status=document.getElementById('hcops-ticket-status').value,priority=document.getElementById('hcops-ticket-priority').value;
+  rows=rows.filter(function(t){var hay=[t.number,t.subject,t.customer,t.email,t.agent_name].join(' ').toLowerCase();return (!q||hay.indexOf(q)!==-1)&&(!status||t.status===status)&&(!priority||t.priority===priority)});
+  document.getElementById('hcops-ticket-count').textContent=rows.length+' tickets';
+  if(!rows.length){box.innerHTML='<div class="hcops-empty">No tickets match these filters.</div>';return;}
+  box.innerHTML=rows.map(function(t){var opts=agentOptions(t);var due=t.sla_overdue?'<span class="hcops-badge" style="background:#fff0f0;color:#b42318">SLA overdue</span>':'';return '<article class="hcops-ticket-card" data-ticket="'+t.id+'" data-source="'+esc(t.source||product)+'"><div class="hcops-ticket-top"><span class="hcops-ticket-number">'+esc(t.number)+'</span><span class="hcops-badge">'+(t.source==='helpcenter'?'HelpCenter':'HCK')+'</span><span class="hcops-badge status-'+esc(t.status)+'">'+esc(statusLabel(t.status))+'</span></div><a class="hcops-ticket-title" href="'+esc(t.url)+'" target="_blank" rel="noopener">'+esc(t.subject||'Support ticket')+'</a><div class="hcops-ticket-meta"><span>'+esc(t.customer)+'</span><span>·</span><span>'+esc(t.priority||'normal').toUpperCase()+'</span><span>·</span><span>'+esc(ago(t.updated_at))+'</span>'+due+'</div><div class="hcops-ticket-meta"><span>Owner: '+esc(t.agent_name||'Unassigned')+'</span></div><div class="hcops-ticket-assignment"><select class="hcops-select" data-assign-select aria-label="Assign '+esc(t.number)+'">'+opts+'</select><button type="button" class="hcops-small-btn is-primary" data-assign-save>Save owner</button></div><div class="hcops-assignment-state" role="status"></div></article>'}).join('');
+ }
+ function buildStatusFilter(){var el=document.getElementById('hcops-ticket-status'),prior=el.value;var values=product==='helpcenter'?['queued','active','waiting_agent','waiting_customer','pending_email']:(product==='hck'?['open','in_progress','awaiting_reply','resolved','closed']:['queued','active','waiting_agent','waiting_customer','pending_email','open','in_progress','awaiting_reply','resolved','closed']);el.innerHTML='<option value="">All statuses</option>'+values.map(function(v){return '<option value="'+v+'">'+statusLabel(v)+'</option>'}).join('');el.value=values.indexOf(prior)!==-1?prior:''}
+ function renderPerformance(){
+  var el=document.getElementById('hcops-performance-grid'),agents=snapshot?snapshot.agents:[];
+  if(!agents.length){el.innerHTML='<div class="hcops-empty">No eligible support agents were found.</div>';return}
+  el.innerHTML=agents.map(function(a){var load=a.active==null?'Unavailable':a.active;var avg=a.avg_response_minutes==null?'—':(a.avg_response_minutes<60?Math.round(a.avg_response_minutes)+' min':Math.floor(a.avg_response_minutes/60)+'h '+Math.round(a.avg_response_minutes%60)+'m');var resolution=a.avg_resolution_minutes==null?'—':(a.avg_resolution_minutes<60?Math.round(a.avg_resolution_minutes)+' min':Math.floor(a.avg_resolution_minutes/60)+'h '+Math.round(a.avg_resolution_minutes%60)+'m');return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span class="hcops-agent-status '+(a.online?'is-online':'')+'">'+(a.online?'Available':'Offline')+'</span></div><div class="hcops-meter"><span style="width:'+(a.utilisation==null?0:a.utilisation)+'%"></span></div><div class="hcops-agent-load"><span>Shared workload</span><strong>'+esc(load)+' / '+fmt(a.capacity)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div></div><div class="hcops-agent-capacity-edit"><label for="hcops-cap-'+a.id+'">Shared limit</label><input id="hcops-cap-'+a.id+'" type="number" min="1" max="500" value="'+a.capacity+'" data-capacity-input="'+a.id+'"><button class="hcops-small-btn" type="button" data-capacity-save="'+a.id+'">Save</button><span class="hcops-assignment-state" data-capacity-status="'+a.id+'"></span></div></article>'}).join('');
+ }
+ function render(){
+  if(!snapshot)return;paintKpis(snapshot.summary||{});
+  document.getElementById('hcops-last-updated').textContent='Updated '+ago(snapshot.generated_at);
+  renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
+  renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
+  buildStatusFilter();renderTicketList();renderPerformance();
+ }
+ function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){document.getElementById('hcops-last-updated').textContent=e.message}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
+ document.getElementById('hcops-refresh').addEventListener('click',refresh);
+ document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;refresh()});
+ document.getElementById('hcops-product-switch').addEventListener('click',function(e){var b=e.target.closest('[data-product]');if(!b)return;product=b.dataset.product;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('is-active',x===b)});buildStatusFilter();renderTicketList()});
+ ['hcops-ticket-search','hcops-ticket-status','hcops-ticket-priority'].forEach(function(id){document.getElementById(id).addEventListener(id==='hcops-ticket-search'?'input':'change',renderTicketList)});
+ document.getElementById('hcops-ticket-list').addEventListener('click',function(e){
+  var save=e.target.closest('[data-assign-save]');if(save){var card=save.closest('[data-ticket]'),id=card.dataset.ticket,source=card.dataset.source||product,agent=card.querySelector('[data-assign-select]').value,state=card.querySelector('.hcops-assignment-state');save.disabled=true;state.textContent='Saving…';
+   var call=source==='helpcenter'?req('hc_ai_escalation_transfer',{ticket_id:id,agent_id:agent},hcNonce):req('hck_bulk_assign_tickets',{ticket_ids:[id],agent_id:agent},hckNonce);
+   call.then(function(d){state.textContent=d.message||'Assignment saved.';refresh()}).catch(function(err){state.textContent=err.message}).finally(function(){save.disabled=false});
+  }
+ });
+ document.getElementById('hcops-performance-grid').addEventListener('click',function(e){
+  var b=e.target.closest('[data-capacity-save]');if(!b)return;var id=b.dataset.capacitySave,input=document.getElementById('hcops-cap-'+id),status=document.querySelector('[data-capacity-status="'+id+'"]');b.disabled=true;status.textContent='Saving…';
+  req('hc_ops_save_capacity',{agent_id:id,capacity:input.value}).then(function(d){status.textContent=d.message;refresh()}).catch(function(err){status.textContent=err.message}).finally(function(){b.disabled=false});
+ });
+ refresh();
+ // Keep the operational summary current without forcing the user to reload the page.
+ window.setInterval(function(){if(document.visibilityState==='visible')refresh()},60000);
+})();
+</script>
+<script>
+window.hcAdmin = {
+ ajaxUrl: <?php echo wp_json_encode($ajax_url); ?>,
+ nonce: <?php echo wp_json_encode($hc_nonce); ?>,
+ homeUrl: <?php echo wp_json_encode(home_url('/support-operations/')); ?>,
+ standaloneSupport: true
+};
+</script>
+<script src="<?php echo esc_url(includes_url('js/jquery/jquery.min.js')); ?>"></script>
+<script src="<?php echo esc_url(HC_ASSETS.'js/admin.js?v='.(file_exists(HC_PATH.'assets/js/admin.js')?filemtime(HC_PATH.'assets/js/admin.js'):HC_VERSION)); ?>"></script>
+</body>
+</html>

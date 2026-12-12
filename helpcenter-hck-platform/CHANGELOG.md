@@ -1,3 +1,19 @@
+## 0.1.18 — Support Command Center and premium responsive admin
+
+- Added a standalone Support Command Center at `/support-operations/` with an operational overview, unified ticket queue, agent/team workspace, performance view and configuration area.
+- Combined recent HelpCenter live conversations and HCK tickets into one searchable `All queues` view with product-specific filters, source labels and links to each product's existing authorized detail view.
+- Routed ticket reassignment through the existing guarded HelpCenter transfer and HCK bulk-assignment endpoints. Assignment options respect each product's actual agent eligibility, while both products continue to use the shared actionable-work capacity.
+- Added team readiness and performance signals: online/assignable agent counts, shared workload/capacity, completed volume, overdue HCK tickets, average first public response and average resolution where timestamps are available.
+- Consolidated agent account creation, directory, availability, shared capacity and email templates into the Command Center. The HCK SLA policy editor and Human Support configuration are available in its Configuration workspace.
+- Removed the standalone Human Support inbox section. The former Human Support and Agents admin routes redirect to the relevant Command Center tabs.
+- Replaced duplicate HelpCenter Support Operations / Agents & Team navigation and HCK ticket/team/SLA links with one Support Command Center entry. Legacy HCK operations routes redirect to the appropriate workspace tab.
+- Cleaned up and aligned the Human Support settings layout while preserving its existing option keys, settings scope, nonce and AJAX save handler. Removed the stale hidden agent-capacity field to prevent an older settings form from overwriting a newer shared capacity value.
+- Rebuilt the AI experience editor into a WordPress Customizer-style layout: controls on the left and a normal, non-fixed live preview on the right, stacking at narrower widths.
+- Added responsive premium admin layout styles for HelpCenter and HCK. The seven-column agent directory converts into labelled mobile cards with responsive account actions.
+- Added regression tests for route consolidation, shared queue source handling, product-specific agent eligibility, settings preservation, AI editor layout and mobile directory behaviour.
+
+**Architecture boundary:** HelpCenter and HCK retain separate ticket tables, statuses, transcript formats, permissions and customer workflows. The Command Center is an operational view and does not merge ticket records or message histories. WordPress/MySQL remains the live write store; Ably remains realtime; Cloudflare remains the existing mirror/limited-read pilot.
+
 ## 0.1.17 — Unified workload capacity, agent console and push diagnostics
 
 - Restored one shared per-agent actionable-work limit across HelpCenter live conversations and HCK tickets while keeping both products’ tables, statuses, transcripts, permissions and customer workflows independent.
