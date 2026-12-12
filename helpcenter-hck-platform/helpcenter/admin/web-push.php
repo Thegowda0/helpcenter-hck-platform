@@ -19,8 +19,7 @@ foreach ((array) $agent_subscription_rows as $subscription_row) {
     $is_support_agent = user_can($push_user_id, 'manage_options')
         || user_can($push_user_id, 'hc_agent_portal_access')
         || user_can($push_user_id, 'hc_manage_ai_escalations')
-        || user_can($push_user_id, 'hck_reply_tickets')
-        || in_array('hc_support_agent', (array) $push_user->roles, true);
+        || user_can($push_user_id, 'hck_reply_tickets');
     if ($is_support_agent) $push_test_agents[] = array('id'=>$push_user_id,'name'=>$push_user->display_name ?: $push_user->user_login,'devices'=>(int)$subscription_row->device_count);
 }
 $ready = !empty($status['installed']) && !empty($keys['publicKey']);
