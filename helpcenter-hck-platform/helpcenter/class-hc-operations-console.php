@@ -255,6 +255,79 @@ final class HC_Operations_Console {
             }
         }
         $out = array();
+        $wait_metrics = array();
+        $wait_now = current_time('mysql');
+        $merge_wait_metrics = static function($rows) use (&$wait_metrics) {
+            foreach ((array)$rows as $metric) {
+                $agent_id = (int)($metric['agent_id'] ?? 0);
+                if (!$agent_id) continue;
+                if (!isset($wait_metrics[$agent_id])) {
+                    $wait_metrics[$agent_id] = array(
+                        'customer_waiting_count'=>0,'agent_waiting_count'=>0,
+                        'longest_customer_wait_seconds'=>0,'longest_agent_wait_seconds'=>0
+                    );
+                }
+                foreach (array('customer_waiting_count','agent_waiting_count') as $key) {
+                    $wait_metrics[$agent_id][$key] += max(0,(int)($metric[$key] ?? 0));
+                }
+                foreach (array('longest_customer_wait_seconds','longest_agent_wait_seconds') as $key) {
+                    $wait_metrics[$agent_id][$key] = max($wait_metrics[$agent_id][$key],max(0,(int)($metric[$key] ?? 0)));
+                }
+            }
+        };
+        if (self::table_exists($hc_table = $wpdb->prefix . 'hc_ai_escalations') && self::table_exists($wpdb->prefix . 'hc_ai_escalation_messages')) {
+            $hc_msg = $wpdb->prefix . 'hc_ai_escalation_messages';
+            $hc_wait_rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT t.assigned_agent_id AS agent_id,
+                        SUM(CASE WHEN lm.sender_type IN ('visitor','customer') THEN 1 ELSE 0 END) AS customer_waiting_count,
+                        SUM(CASE WHEN lm.sender_type='agent' THEN 1 ELSE 0 END) AS agent_waiting_count,
+                        MAX(CASE WHEN lm.sender_type IN ('visitor','customer') THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lm.created_at,%s)) ELSE 0 END) AS longest_customer_wait_seconds,
+                        MAX(CASE WHEN lm.sender_type='agent' THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lm.created_at,%s)) ELSE 0 END) AS longest_agent_wait_seconds
+                 FROM {$hc_table} t
+                 LEFT JOIN (
+                    SELECT m.ticket_id,m.sender_type,m.created_at
+                    FROM {$hc_msg} m
+                    INNER JOIN (
+                        SELECT ticket_id,MAX(id) AS latest_id
+                        FROM {$hc_msg}
+                        WHERE sender_type IN ('visitor','customer','agent')
+                        GROUP BY ticket_id
+                    ) latest ON latest.latest_id=m.id
+                 ) lm ON lm.ticket_id=t.id
+                 WHERE t.assigned_agent_id>0 AND t.status IN ('active','waiting_agent','waiting_customer')
+                 GROUP BY t.assigned_agent_id",
+                $wait_now,$wait_now
+            ), ARRAY_A);
+            $merge_wait_metrics($hc_wait_rows);
+        }
+        $hck_wait_table = $wpdb->prefix . 'hck_tickets';
+        $hck_wait_messages = $wpdb->prefix . 'hck_ticket_messages';
+        if (self::table_exists($hck_wait_table) && self::table_exists($hck_wait_messages)) {
+            $hck_wait_rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0)) AS agent_id,
+                        SUM(CASE WHEN lm.is_admin=0 THEN 1 ELSE 0 END) AS customer_waiting_count,
+                        SUM(CASE WHEN lm.is_admin=1 THEN 1 ELSE 0 END) AS agent_waiting_count,
+                        MAX(CASE WHEN lm.is_admin=0 THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lm.created_at,%s)) ELSE 0 END) AS longest_customer_wait_seconds,
+                        MAX(CASE WHEN lm.is_admin=1 THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lm.created_at,%s)) ELSE 0 END) AS longest_agent_wait_seconds
+                 FROM {$hck_wait_table} t
+                 LEFT JOIN (
+                    SELECT m.ticket_id,m.is_admin,m.created_at
+                    FROM {$hck_wait_messages} m
+                    INNER JOIN (
+                        SELECT ticket_id,MAX(id) AS latest_id
+                        FROM {$hck_wait_messages}
+                        WHERE is_internal=0
+                        GROUP BY ticket_id
+                    ) latest ON latest.latest_id=m.id
+                 ) lm ON lm.ticket_id=t.id
+                 WHERE COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))>0
+                   AND (t.merged_into IS NULL OR t.merged_into=0)
+                   AND t.status IN ('open','in_progress','awaiting_reply')
+                 GROUP BY COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))",
+                $wait_now,$wait_now
+            ), ARRAY_A);
+            $merge_wait_metrics($hck_wait_rows);
+        }
         $hc_table = $wpdb->prefix . 'hc_ai_escalations';
         $hck_table = $wpdb->prefix . 'hck_tickets';
         $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
@@ -452,6 +525,10 @@ final class HC_Operations_Console {
                 'utilisation' => $workload_verified ? min(100, (int) round(($load / max(1, $capacity)) * 100)) : null,
                 'resolved_30d' => $resolved,
                 'followups_30d' => (int) ($followup_counts[$id] ?? 0),
+                'customer_waiting_count' => (int) ($wait_metrics[$id]['customer_waiting_count'] ?? 0),
+                'agent_waiting_count' => (int) ($wait_metrics[$id]['agent_waiting_count'] ?? 0),
+                'longest_customer_wait_seconds' => (int) ($wait_metrics[$id]['longest_customer_wait_seconds'] ?? 0),
+                'longest_agent_wait_seconds' => (int) ($wait_metrics[$id]['longest_agent_wait_seconds'] ?? 0),
                 'resolved_7d' => (int) $trend['resolved_7d'],
                 'resolved_previous_7d' => (int) $trend['resolved_previous_7d'],
                 'overdue' => $overdue,
