@@ -1,8 +1,15 @@
+## 0.1.23 — Capacity-aware routing controls
+
+- Added a shared agent-distribution strategy for HelpCenter and HCK: capacity-balanced routing compares each agent's active workload as a share of their individual capacity; the legacy lowest-active-count strategy remains selectable.
+- Preserved each product's priority-first, oldest-first queue order. The selected strategy only chooses among eligible agents and does not bypass availability, cooldown, capacity limits or the cross-product assignment lock.
+- Kept existing installations on their previous raw-count behavior by mapping the historical `least_workload` value to the legacy `lowest_count` option until an administrator changes the strategy.
+- Added runtime regression checks for both distribution modes and source-level checks proving both dispatchers use the same comparator.
+
 ## 0.1.22 — Configurable workload controls and configuration workspace
 
 - Added an administrator-controlled default shared active-work capacity (1–500). It applies to newly created agents and agents without a personal limit; saved per-agent HelpCenter and HCK capacities remain authoritative.
 - Added a configurable HelpCenter human-handoff wait (1–60 minutes). The watchdog cutoff, scheduled timeout, fallback eligibility, customer countdown and queue message all use the same setting. Assigned or connected conversations are not automatically converted.
-- Kept the existing shared post-conversation cooldown (0–240 minutes) and the current priority-first / least-loaded routing order. Independent HelpCenter and HCK automatic-assignment switches remain intact.
+- Kept the existing shared post-conversation cooldown (0–240 minutes), and preserved the existing priority-first / lowest-active-count assignment behavior as the legacy distribution option. Independent HelpCenter and HCK automatic-assignment switches remain intact.
 - Embedded the existing R2 file-storage, Cloudflare infrastructure, AI/Pinecone provider and knowledge-base, and Ably settings editors in the unified Configuration workspace. Same-origin module frames remove only the outer admin shell; the original routed forms, nonces, save handlers, encryption and settings stores remain authoritative.
 - Added direct-open fallbacks for each embedded editor. Browser push and notification delivery settings remain a top-level link so browser permission and service-worker actions run in a normal page context.
 - Updated the Human Support settings page to display the configured handoff timeout instead of fixed five-minute copy.
