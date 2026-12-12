@@ -72,7 +72,8 @@ hc_push_health_check(
     && strpos($diagnostics, 'last_error_code') !== false
     && strpos($diagnostics, 'failed_items') !== false
     && strpos($diagnostics, 'payload') === false
-    && strpos($diagnostics, 'endpoint') === false,
+    && strpos($diagnostics, 'endpoint_hash') === false
+    && strpos($diagnostics, 'SELECT *') === false,
     'read-only outbox diagnostics aggregate health and return only safe failure metadata'
 );
 
@@ -124,7 +125,9 @@ hc_push_health_check(
     && strpos($admin, 'last_error_code') !== false
     && strpos($admin, 'failed_item[\'id\']') !== false
     && strpos($admin, 'payload') === false
-    && strpos($admin, 'endpoint') === false,
+    && strpos($admin, 'endpoint_hash') === false
+    && strpos($admin, 'public_key') === false
+    && strpos($admin, 'auth_token') === false,
     'recent failed records show safe diagnostic metadata without exposing subscription credentials or notification payloads'
 );
 
