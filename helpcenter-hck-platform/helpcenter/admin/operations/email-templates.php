@@ -7,13 +7,21 @@ $hc_agent_email_defaults = array(
     'welcome_subject' => 'Your HelpCenter agent account',
     'welcome_body' => "Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nAgent portal: {portal}\n\nPlease sign in and change your password if required.",
     'reset_subject' => 'Reset your HelpCenter agent password',
-    'reset_body' => "Hello {name},\n\nUse this secure link to reset your password: {reset_url}\n\nIf you did not request this, you can ignore this email."
+    'reset_body' => "Hello {name},\n\nUse this secure link to reset your password: {reset_url}\n\nIf you did not request this, you can ignore this email.",
+    'live_reply_subject' => 'New reply to your Help Center support request #{ticket_id}',
+    'live_reply_body' => "Hello {name},\n\n{message}\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #{ticket_id}",
+    'live_attachment_subject' => 'File attached to your Help Center support request #{ticket_id}',
+    'live_attachment_body' => "Hello {name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}"
 );
 $hc_agent_email_values = array(
     'welcome_subject' => get_option('hc_escalation_agent_welcome_subject', $hc_agent_email_defaults['welcome_subject']),
     'welcome_body' => get_option('hc_escalation_agent_welcome_body', $hc_agent_email_defaults['welcome_body']),
     'reset_subject' => get_option('hc_escalation_reset_subject', $hc_agent_email_defaults['reset_subject']),
-    'reset_body' => get_option('hc_escalation_reset_body', $hc_agent_email_defaults['reset_body'])
+    'reset_body' => get_option('hc_escalation_reset_body', $hc_agent_email_defaults['reset_body']),
+    'live_reply_subject' => get_option('hc_live_email_reply_subject', $hc_agent_email_defaults['live_reply_subject']),
+    'live_reply_body' => get_option('hc_live_email_reply_body', $hc_agent_email_defaults['live_reply_body']),
+    'live_attachment_subject' => get_option('hc_live_email_attachment_subject', $hc_agent_email_defaults['live_attachment_subject']),
+    'live_attachment_body' => get_option('hc_live_email_attachment_body', $hc_agent_email_defaults['live_attachment_body'])
 );
 $hc_agent_email_notice = '';
 
@@ -29,11 +37,23 @@ $hc_agent_email_templates = array(
         'description' => 'Used only for the secure password-reset email flow. The password itself is never emailed.',
         'subject_key' => 'reset_subject',
         'body_key' => 'reset_body'
+    ),
+    'live_reply' => array(
+        'title' => 'Human support email follow-up reply',
+        'description' => 'Sent when an agent replies to a HelpCenter conversation that is in email-follow-up mode.',
+        'subject_key' => 'live_reply_subject',
+        'body_key' => 'live_reply_body'
+    ),
+    'live_attachment' => array(
+        'title' => 'Human support email attachment',
+        'description' => 'Sent when an agent shares a file with a customer in email-follow-up mode. The file remains attached by the existing secure delivery path.',
+        'subject_key' => 'live_attachment_subject',
+        'body_key' => 'live_attachment_body'
     )
 );
 ?>
 <section class="hcops-card hcops-email-template-module" id="hcops-agent-email-templates">
- <div class="hcops-card-head"><div><h3>HelpCenter agent email templates</h3><p>Welcome and secure password-reset messages. Each template shows only the shortcodes used by its own subject and body.</p></div></div>
+ <div class="hcops-card-head"><div><h3>HelpCenter email templates</h3><p>Agent onboarding, password reset, live-conversation follow-up and attachment emails. Only shortcodes supported by each individual email are shown.</p></div></div>
  <div class="hcops-card-body">
   <p class="hcops-template-notice" id="hcopsAgentEmailNotice" role="status" hidden></p>
   <form method="post" id="hcopsAgentEmailForm" class="hcops-agent-email-form">
@@ -59,7 +79,7 @@ $hc_agent_email_templates = array(
      </details>
     <?php endforeach; ?>
    </div>
-   <div class="hcops-email-template-actions"><span>These changes update the existing HelpCenter agent email options; no messages are sent when you save.</span><button type="submit" class="hcops-small-btn is-primary"><i class="fa-solid fa-floppy-disk"></i> Save agent templates</button></div>
+   <div class="hcops-email-template-actions"><span>These changes update existing HelpCenter email options; no messages are sent when you save.</span><button type="submit" class="hcops-small-btn is-primary"><i class="fa-solid fa-floppy-disk"></i> Save HelpCenter templates</button></div>
   </form>
  </div>
 </section>
