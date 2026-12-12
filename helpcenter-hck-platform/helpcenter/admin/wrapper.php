@@ -255,6 +255,13 @@ if (file_exists($admin_js_path)) {
     echo "<script data-cfasync=\"false\">\n" . file_get_contents($admin_js_path) . "\n</script>\n";
 }
 ?>
+<?php
+// This custom admin shell does not run wp_footer(); explicitly boot the
+// shared Web Push client on its dedicated setup page so device opt-in works.
+if ($page === 'admin-web-push' && class_exists('HC_Web_Push')) {
+    HC_Web_Push::print_client_bootstrap(false);
+}
+?>
 </body>
 </html>
 <?php

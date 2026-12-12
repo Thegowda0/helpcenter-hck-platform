@@ -1,3 +1,12 @@
+## 0.1.28 — Web Push enrollment reliability
+
+- Fixed the standalone HelpCenter admin shell so the Notifications & Web Push setup page explicitly loads the shared browser push client. The page bypasses WordPress's normal footer hook, so its device opt-in button previously had no client bootstrap to handle the click.
+- Made the bootstrap's floating agent opt-in prompt optional, preventing a duplicate prompt on the dedicated setup page.
+- Removed a competing duplicate service-worker renewal message listener. Renewed subscriptions are processed through the existing IndexedDB-backed path, which persists the new endpoint and clears the renewal record after successful registration.
+- Added regression checks for admin-page bootstrap, prompt suppression and single-path subscription renewal.
+
+**Architecture boundary:** This is a notification-enrollment reliability fix only. HelpCenter and HCK keep separate ticket stores and workflows; WordPress/MySQL remains the live write system, Ably remains realtime, and Cloudflare remains the mirror/limited-read pilot. No live-site deployment or Cloudflare write cutover is part of this release.
+
 ## 0.1.27 — Agent workload intelligence
 
 - Added live combined-capacity visibility: active workload, total shared capacity, free slots from online eligible agents outside cooldown, utilisation, near-capacity agents and at-capacity agents.
