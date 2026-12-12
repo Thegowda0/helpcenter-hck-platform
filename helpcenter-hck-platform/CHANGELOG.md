@@ -1,3 +1,14 @@
+## 0.1.35 — Push delivery health and controlled recovery
+
+- Expanded the Web Push outbox with per-item last-attempt time, last successful-attempt time, a safe error code and aggregate endpoint outcome counters.
+- Added a read-only delivery health view to Notifications & Web Push, showing pending, ready, leased and permanently failed work, accepted-by-provider volume in the last 24 hours, oldest pending age and next retry.
+- Added administrator-only recovery that requeues at most 50 permanently failed outbox items, requires the existing admin nonce, preserves the notification key and partial-failure endpoint subset, and resumes the normal worker/backoff path.
+- Records expired endpoints separately from successful provider acceptance. Expired subscriptions are removed from subscription, presence and ticket-map records and are no longer misleadingly reported as accepted deliveries.
+- Recent failed records expose only row IDs, attempt counts, error codes and aggregate outcomes; the dashboard does not expose endpoint URLs, subscription keys, payload bodies or customer message content.
+- Added dedicated regression coverage for schema upgrades, outbox fencing, safe diagnostics, administrator retry authorization, bounded retries and expired-subscription classification.
+
+**Delivery boundary:** "Accepted" means the push service accepted the request, not that the browser or operating system displayed a notification. Real-device verification is still required. Ably remains the realtime channel for active agent workspaces; Web Push is the background-alert channel. HelpCenter and HCK continue to share the existing opt-in/subscription transport.
+
 ## 0.1.34 — Durable HCK dispatch history and recovery reliability
 
 - Added a dedicated MySQL table for durable HCK automatic-assignment run history, with bounded retention and scheduled pruning. The history stores operational counters and trigger metadata only; it does not store customer messages, subjects, email addresses, credentials or transcript content.
