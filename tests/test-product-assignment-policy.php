@@ -77,7 +77,8 @@ assignment_policy_check(
     strpos($src['ops'], "'auto_assign_helpcenter'=>class_exists('HC_Core')") !== false
     && strpos($src['ops'], "'auto_assign_hck'=>function_exists('hck_is_auto_assignment_enabled')") !== false
     && strpos($src['ops'], "array_key_exists('auto_assign_helpcenter', $_POST)") !== false
-    && strpos($src['ops'], "array_key_exists('auto_assign_hck', $_POST)") !== false,
+    && strpos($src['ops'], "array_key_exists('auto_assign_hck', $_POST)") !== false
+    && strpos($src['ops'], "if (!current_user_can('manage_options')) wp_send_json_error") !== false,
     'central Operations API reads and writes the two assignment policies independently'
 );
 assignment_policy_check(
@@ -92,7 +93,9 @@ assignment_policy_check(
     && strpos($src['bootstrap'], 'hc_platform_table_exists($wpdb->prefix . \'hc_ai_escalations\')') !== false
     && strpos($src['bootstrap'], 'hc_platform_table_exists($wpdb->prefix . \'hck_tickets\')') !== false
     && strpos($src['bootstrap'], "if (!$exists)") !== false
-    && strpos($src['bootstrap'], "delete_option('hc_platform_auto_assignment_default_seed')") !== false,
+    && strpos($src['bootstrap'], "delete_option('hc_platform_auto_assignment_default_seed')") !== false
+    && strpos($src['bootstrap'], "!empty($seed['helpcenter']) ? '1' : '0'") !== false
+    && strpos($src['bootstrap'], "!empty($seed['hck']) ? '1' : '0'") !== false,
     'new-install defaults are seeded only for missing settings based on pre-existing system tables'
 );
 assignment_policy_check(
