@@ -521,8 +521,47 @@ function hck_get_agent_workload_capacity($agent_id) {
 }
 
 function hck_sync_agent_workload_capacity($agent_id, $capacity) {
-    return hck_sync_agent_shared_capacity($agent_id, $capacity);
+    $saved = hck_sync_agent_shared_capacity($agent_id, $capacity);
+    if ($saved && function_exists('hck_request_support_assignment_recovery')) {
+        hck_request_support_assignment_recovery(2);
+    }
+    return $saved;
 }
+
+/**
+ * Request one deduplicated retry after a workload-changing event.
+ * Both products retain their independent dispatcher, queue and assignment policy.
+ */
+function hck_request_support_assignment_recovery($delay_seconds = 2) {
+    if (!function_exists('wp_schedule_single_event')) return false;
+    $hook = 'hck_support_assignment_recovery';
+    if (function_exists('wp_next_scheduled') && wp_next_scheduled($hook)) return true;
+
+    $delay = max(1, min(30, absint($delay_seconds)));
+    $scheduled = wp_schedule_single_event(time() + $delay, $hook, array(), true);
+    if (function_exists('is_wp_error') && is_wp_error($scheduled)) {
+        error_log('[Support assignment recovery] Could not schedule retry: ' . $scheduled->get_error_message());
+        return false;
+    }
+    return $scheduled !== false;
+}
+
+/** Run both original dispatchers; their own locks and policies remain authoritative. */
+function hck_run_support_assignment_recovery() {
+    static $running = false;
+    if ($running) return;
+    $running = true;
+    try {
+        if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
+        if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+    } catch (Throwable $error) {
+        $message = substr(preg_replace('/[\\r\\n\\t]+/', ' ', (string) $error->getMessage()), 0, 350);
+        error_log('[Support assignment recovery] ' . get_class($error) . ': ' . $message);
+    } finally {
+        $running = false;
+    }
+}
+add_action('hck_support_assignment_recovery', 'hck_run_support_assignment_recovery');
 
 /**
  * Serialize assignment checks and writes for one agent across both products.
