@@ -153,7 +153,7 @@ hc_ops_check(
     && strpos($ui, 'Cloudflare infrastructure') !== false
     && strpos($ui, 'AI & knowledge base') !== false
     && strpos($ui, 'Ably realtime') !== false
-    && strpos($ui, 'id="hcops-config-frame"') !== false,
+    && strpos($ui, 'data-config-editor="push"') !== false,
     'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'
 );
 hc_ops_check(
@@ -268,10 +268,10 @@ hc_ops_check(
     'Human Support describes the configured handoff timeout instead of a stale fixed five-minute value'
 );
 hc_ops_check(
-    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',wp_get_referer()?:admin_url()))") !== false
-    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', wp_get_referer() ?: admin_url()))") !== false
-    && strpos($r2_storage, "wp_safe_redirect(wp_get_referer()?:admin_url())") !== false,
-    'existing R2 and Cloudflare save handlers return to the embedded editor URL without replacing their credential stores'
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare')") !== false
+    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/#configuration-r2'))") !== false,
+    'R2 and Cloudflare actions return to the relocated Support Operations modules instead of the retired settings routes'
 );
 hc_ops_check(
     strpos($ops, "'assignment_strategy'=>") !== false
