@@ -308,7 +308,6 @@ window.hcAdmin = {
  homeUrl: <?php echo wp_json_encode(home_url('/support-operations/')); ?>
 };
 </script>
-<script src="<?php echo esc_url(includes_url('js/jquery/jquery.min.js')); ?>"></script>
 <script src="<?php echo esc_url(HC_ASSETS.'js/admin.js?v='.(file_exists(HC_PATH.'assets/js/admin.js')?filemtime(HC_PATH.'assets/js/admin.js'):HC_VERSION)); ?>"></script>
 </body>
 </html>
