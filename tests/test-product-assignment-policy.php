@@ -102,8 +102,8 @@ assignment_policy_check(
 );
 assignment_policy_check(
     strpos($src['live'], 'public static function claim_ticket()') !== false
-    && strpos($src['hck_ajax'], 'function hck_ajax_admin_change_agent()') !== false
-    && strpos($src['hck_ajax'], 'function hck_ajax_bulk_assign_tickets()') !== false,
+    && strpos($src['hck_ajax'], 'function hck_ajax_bulk_assign_tickets()') !== false
+    && strpos($src['ops_ui'], "req('hck_bulk_assign_tickets'") !== false,
     'manual claim and explicit supervisor assignment handlers remain available'
 );
 assignment_policy_check(
