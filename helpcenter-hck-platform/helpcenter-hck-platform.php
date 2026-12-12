@@ -74,7 +74,9 @@ function hc_platform_seed_auto_assignment_defaults() {
         $key = 'hc_ai_support_auto_assignment_enabled';
         $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$hc_settings} WHERE setting_key=%s LIMIT 1", $key));
         if (!$exists) {
-            $wpdb->insert($hc_settings, array('setting_key'=>$key, 'setting_value'=>!empty($seed['helpcenter']) ? '1' : '0'));
+            $inserted = $wpdb->insert($hc_settings, array('setting_key'=>$key, 'setting_value'=>!empty($seed['helpcenter']) ? '1' : '0'));
+            $verified = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$hc_settings} WHERE setting_key=%s LIMIT 1", $key));
+            if (!$inserted || (string)$verified !== (!empty($seed['helpcenter']) ? '1' : '0')) $pending = true;
         }
     } else {
         $pending = true;
@@ -85,7 +87,9 @@ function hc_platform_seed_auto_assignment_defaults() {
         $key = 'hck_auto_assignment_enabled';
         $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$hck_settings} WHERE setting_key=%s LIMIT 1", $key));
         if (!$exists) {
-            $wpdb->insert($hck_settings, array('setting_key'=>$key, 'setting_value'=>!empty($seed['hck']) ? '1' : '0'));
+            $inserted = $wpdb->insert($hck_settings, array('setting_key'=>$key, 'setting_value'=>!empty($seed['hck']) ? '1' : '0'));
+            $verified = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$hck_settings} WHERE setting_key=%s LIMIT 1", $key));
+            if (!$inserted || (string)$verified !== (!empty($seed['hck']) ? '1' : '0')) $pending = true;
         }
         wp_cache_delete('hck_setting_' . sanitize_key($key), 'hck');
     } else {
