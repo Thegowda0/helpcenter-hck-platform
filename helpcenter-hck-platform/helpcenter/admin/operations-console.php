@@ -175,7 +175,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-config-intro h2{margin:4px 0;color:#26344b;font-size:17px}
 .hcops-config-intro p{margin:0;color:#8591a4;font-size:10px;line-height:1.6}
 .hcops-config-shell{display:grid;gap:12px;min-width:0}
-.hcops-config-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.hcops-config-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
 .hcops-config-tab{display:flex;align-items:center;gap:10px;min-width:0;min-height:54px;padding:10px 12px;border:1px solid #e5eaf1;border-radius:11px;background:#fff;color:#58657a;text-align:left;font:650 11px Inter,sans-serif;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
 .hcops-config-tab i{display:grid;place-items:center;width:31px;height:31px;flex:0 0 31px;border-radius:9px;background:#f0efff;color:#5146bd;font-size:13px}
 .hcops-config-tab:hover{border-color:#c8c3f0;background:#fcfbff}
@@ -447,6 +447,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="cloudflare" aria-controls="hcops-config-cloudflare"><i class="fa-solid fa-cloud"></i><span>Cloudflare infrastructure</span></button>
      <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="ai" aria-controls="hcops-config-ai"><i class="fa-solid fa-brain"></i><span>AI & knowledge base</span></button>
      <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="ably" aria-controls="hcops-config-ably"><i class="fa-solid fa-tower-broadcast"></i><span>Ably realtime</span></button>
+     <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="push" aria-controls="hcops-config-push"><i class="fa-solid fa-bell"></i><span>Push notifications</span></button>
     </nav>
     <div class="hcops-config-panels">
      <section class="hcops-config-content is-active" id="hcops-config-r2" data-config-panel="r2" role="tabpanel">
@@ -461,10 +462,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <section class="hcops-config-content" id="hcops-config-ably" data-config-panel="ably" role="tabpanel" hidden>
       <?php include HC_PATH . 'admin/operations/config-ably.php'; ?>
      </section>
+     <section class="hcops-config-content" id="hcops-config-push" data-config-panel="push" role="tabpanel" hidden>
+      <?php include HC_PATH . 'admin/web-push.php'; ?>
+     </section>
     </div>
    </div>
    <p class="hcops-policy-note">HelpCenter and HCK keep their separate ticket/transcript stores. Ably remains realtime, WordPress/MySQL remains the live system of record, and Cloudflare remains the mirror/limited-read pilot. Saving credentials here does not enable a Cloudflare write cutover.</p>
-   <a class="hcops-config-push-link" href="<?php echo esc_url(add_query_arg('hcops_embed','1',home_url('/helpcenter/admin/web-push/'))); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-bell"></i> Open browser push & notification delivery settings <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+ 
   </section>
   <?php endif; ?>
   <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history">
@@ -542,7 +546,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   });
  });
  function initialConfigKey(){
-  var match=(location.hash||'').match(/^#configuration-(r2|cloudflare|ai|ably)$/);
+  var match=(location.hash||'').match(/^#configuration-(r2|cloudflare|ai|ably|push)$/);
   return match?match[1]:'r2';
  }
  if(configButtons.length){
@@ -761,5 +765,6 @@ window.hcAdmin = {
 </script>
 <script src="<?php echo esc_url(includes_url('js/jquery/jquery.min.js')); ?>"></script>
 <script src="<?php echo esc_url(HC_ASSETS.'js/admin.js?v='.(file_exists(HC_PATH.'assets/js/admin.js')?filemtime(HC_PATH.'assets/js/admin.js'):HC_VERSION)); ?>"></script>
+<?php if (current_user_can('manage_options') && class_exists('HC_Web_Push')) HC_Web_Push::print_client_bootstrap(false); ?>
 </body>
 </html>
