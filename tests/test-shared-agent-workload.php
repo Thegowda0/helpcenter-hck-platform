@@ -95,6 +95,25 @@ function check_result($condition, $message) {
     echo "PASS: {$message}\n";
 }
 
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'capacity_balanced';
+$capacity_candidates = array(
+    'id' => 101, 'load' => 2, 'capacity' => 10,
+);
+$lower_utilization_candidate = array(
+    'id' => 102, 'load' => 1, 'capacity' => 2,
+);
+check_result(
+    hck_get_support_routing_strategy() === 'capacity_balanced'
+    && hck_compare_support_routing_candidates($capacity_candidates, $lower_utilization_candidate) < 0,
+    'capacity-balanced strategy prefers the lower utilization ratio when active counts differ'
+);
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'least_workload';
+check_result(
+    hck_get_support_routing_strategy() === 'lowest_count'
+    && hck_compare_support_routing_candidates($capacity_candidates, $lower_utilization_candidate) > 0,
+    'legacy least_workload setting keeps lowest raw active count behavior'
+);
+
 $combined = hck_get_agent_combined_workload_count(42);
 check_result($combined === 5, 'combined actionable workload counts 2 HelpCenter items plus 3 HCK tickets');
 $combined_queries = array_values(array_filter($GLOBALS['wpdb']->queries, function($query) { return strpos($query, 'SELECT COUNT(*) FROM') === 0; }));
