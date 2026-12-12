@@ -9,6 +9,7 @@ $paths = array(
     'portal' => $root . 'helpcenter/class-hc-agent-portal.php',
     'push' => $root . 'helpcenter/class-hc-web-push.php',
     'push_admin' => $root . 'helpcenter/admin/web-push.php',
+    'push_admin_wrapper' => $root . 'helpcenter/admin/wrapper.php',
     'push_js' => $root . 'helpcenter/assets/js/hc-web-push.js',
     'ai_admin' => $root . 'helpcenter/admin/ai-platform.php',
     'ai_frontend' => $root . 'helpcenter/class-hc-ai.php',
@@ -76,6 +77,9 @@ hc_notice_check(strpos($src['push_admin'], 'data-hc-enable-push') !== false && s
 hc_notice_check(strpos($src['push_admin'], 'id="hc-webpush-test-agent"') !== false && strpos($src['push_admin'], "body.set('agent_id',target.value)") !== false, 'administrators can target a selected agent device for push testing');
 hc_notice_check(strpos($src['push'], "\$_POST['agent_id']") !== false && strpos($src['push'], 'self::send_now(\'agent\', $user_id') !== false && strpos($src['push'], 'Choose a valid support-agent account') !== false, 'push test endpoint validates an agent and sends to that agent’s saved subscriptions');
 hc_notice_check(strpos($src['push_js'], 'Notification.requestPermission()') !== false && strpos($src['push_js'], "navigator.serviceWorker.register(c.serviceWorker,{scope:'/'}") !== false, 'browser permission is requested through explicit opt-in and the service worker has root scope');
+hc_notice_check(strpos($src['push_admin_wrapper'], "if ($page === 'admin-web-push' && class_exists('HC_Web_Push'))") !== false && strpos($src['push_admin_wrapper'], 'HC_Web_Push::print_client_bootstrap(false)') !== false, 'standalone Web Push admin page explicitly loads the browser client despite bypassing wp_footer');
+hc_notice_check(strpos($src['push'], 'public static function print_client_bootstrap($show_agent_prompt = true)') !== false && strpos($src['push'], 'if ($agent && $show_agent_prompt)') !== false, 'the Web Push setup page can load the shared browser client without showing a duplicate floating opt-in prompt');
+hc_notice_check(substr_count($src['push_js'], "navigator.serviceWorker.addEventListener('message'") === 1 && strpos($src['push_js'], "consumeRenewedSubscription();") !== false, 'renewed service-worker subscriptions use one IndexedDB-backed message handler without competing duplicate saves');
 
 $assigned = hc_notice_method($src['hck_emails'], 'function hck_notify_agent_ticket_assigned(', '// =============================================\n// NOTIFICATION: ADMIN REPLY');
 $customer_reply = hc_notice_method($src['hck_emails'], 'function hck_notify_admin_on_reply(', '// =============================================\n// NOTIFICATION: TICKET RESOLVED');
