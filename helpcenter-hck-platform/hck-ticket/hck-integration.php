@@ -169,12 +169,21 @@ function hck_get_online_support_agents() {
 }
 
 /**
+ * Whether new HCK tickets may be automatically assigned. Missing settings keep
+ * the previous behaviour for existing installations; new installs seed this off.
+ */
+function hck_is_auto_assignment_enabled() {
+    return hck_get_setting('hck_auto_assignment_enabled', '1') === '1';
+}
+
+/**
  * Assign the oldest unassigned actionable HCK tickets to online agents using
  * HCK-only workload/capacity. A per-agent database lock and fresh eligibility /
  * workload re-check protect simultaneous assignment requests. Queue candidates
  * remain unassigned when no eligible agent is ready and are retried on recovery.
  */
 function hck_dispatch_unassigned_tickets($limit = 20) {
+    if (function_exists('hck_is_auto_assignment_enabled') && !hck_is_auto_assignment_enabled()) return 0;
     static $running = false;
     if ($running) return 0;
     $running = true;
