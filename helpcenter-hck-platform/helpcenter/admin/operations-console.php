@@ -297,7 +297,8 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 window.hcAdmin = {
  ajaxUrl: <?php echo wp_json_encode($ajax_url); ?>,
  nonce: <?php echo wp_json_encode($hc_nonce); ?>,
- homeUrl: <?php echo wp_json_encode(home_url('/support-operations/')); ?>
+ homeUrl: <?php echo wp_json_encode(home_url('/support-operations/')); ?>,
+ standaloneSupport: true
 };
 </script>
 <script src="<?php echo esc_url(includes_url('js/jquery/jquery.min.js')); ?>"></script>
