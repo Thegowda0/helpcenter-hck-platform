@@ -5,13 +5,23 @@ if (!current_user_can('manage_options')) return;
 
 $hc_agent_email_defaults = array(
     'welcome_subject' => 'Your HelpCenter agent account',
-    'welcome_body' => "Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nAgent portal: {portal}\n\nPlease sign in and change your password if required.",
+    'welcome_body' => "Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nTemporary password: {password}\nAgent portal: {portal}\n\nPlease sign in and change your password if required.",
     'reset_subject' => 'Reset your HelpCenter agent password',
     'reset_body' => "Hello {name},\n\nUse this secure link to reset your password: {reset_url}\n\nIf you did not request this, you can ignore this email.",
     'live_reply_subject' => 'New reply to your Help Center support request #{ticket_id}',
     'live_reply_body' => "Hello {name},\n\n{message}\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #{ticket_id}",
     'live_attachment_subject' => 'File attached to your Help Center support request #{ticket_id}',
-    'live_attachment_body' => "Hello {name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}"
+    'live_attachment_body' => "Hello {name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}",
+    'agent_followup_subject' => '{subject}',
+    'agent_followup_body' => '<p>Hello {customer_name},</p><p>{message}</p><p>Regards,<br>{agent_name}</p>',
+    'side_created_subject' => 'HelpCenter side conversation · Ticket #{ticket_id}',
+    'side_created_body' => "A private side conversation was started about ticket #{ticket_id}.\nSubject: {subject}\nFrom: {sender_name}\nOpen the agent workspace: {portal_url}",
+    'side_reply_subject' => 'New reply · {subject}',
+    'side_reply_body' => "{sender_name} replied to side conversation for ticket #{ticket_id}.\nOpen the agent workspace: {portal_url}",
+    'contact_customer_subject' => 'We received your message — {site_name}',
+    'contact_customer_body' => '<!doctype html><html><body style="font-family:Arial,sans-serif;color:#263044;line-height:1.6"><h2>We received your message</h2><p>Hello {name},</p><p>Thanks for contacting {site_name}. We have received your message and will reply within 24 hours.</p><p><strong>Subject:</strong> {subject}</p><p><strong>Message:</strong><br>{message}</p>{attachment_row}<p><a href="{helpcenter_url}">Visit Help Center</a></p></body></html>',
+    'contact_admin_subject' => '[New Inquiry] {subject}',
+    'contact_admin_body' => '<!doctype html><html><body style="font-family:Arial,sans-serif;color:#263044;line-height:1.6"><h2>New Help Center inquiry</h2><p><strong>From:</strong> {name} ({email})</p><p><strong>Subject:</strong> {subject}</p><p><strong>Message:</strong><br>{message}</p>{attachment_row}<p><small>{date} · {site_name}</small></p></body></html>'
 );
 $hc_agent_email_values = array(
     'welcome_subject' => get_option('hc_escalation_agent_welcome_subject', $hc_agent_email_defaults['welcome_subject']),
@@ -21,7 +31,17 @@ $hc_agent_email_values = array(
     'live_reply_subject' => get_option('hc_live_email_reply_subject', $hc_agent_email_defaults['live_reply_subject']),
     'live_reply_body' => get_option('hc_live_email_reply_body', $hc_agent_email_defaults['live_reply_body']),
     'live_attachment_subject' => get_option('hc_live_email_attachment_subject', $hc_agent_email_defaults['live_attachment_subject']),
-    'live_attachment_body' => get_option('hc_live_email_attachment_body', $hc_agent_email_defaults['live_attachment_body'])
+    'live_attachment_body' => get_option('hc_live_email_attachment_body', $hc_agent_email_defaults['live_attachment_body']),
+    'agent_followup_subject' => get_option('hc_agent_followup_email_subject', $hc_agent_email_defaults['agent_followup_subject']),
+    'agent_followup_body' => get_option('hc_agent_followup_email_body', $hc_agent_email_defaults['agent_followup_body']),
+    'side_created_subject' => get_option('hc_side_conversation_created_subject', $hc_agent_email_defaults['side_created_subject']),
+    'side_created_body' => get_option('hc_side_conversation_created_body', $hc_agent_email_defaults['side_created_body']),
+    'side_reply_subject' => get_option('hc_side_conversation_reply_subject', $hc_agent_email_defaults['side_reply_subject']),
+    'side_reply_body' => get_option('hc_side_conversation_reply_body', $hc_agent_email_defaults['side_reply_body']),
+    'contact_customer_subject' => get_option('hc_contact_customer_subject', $hc_agent_email_defaults['contact_customer_subject']),
+    'contact_customer_body' => get_option('hc_contact_customer_body', $hc_agent_email_defaults['contact_customer_body']),
+    'contact_admin_subject' => get_option('hc_contact_admin_subject', $hc_agent_email_defaults['contact_admin_subject']),
+    'contact_admin_body' => get_option('hc_contact_admin_body', $hc_agent_email_defaults['contact_admin_body'])
 );
 $hc_agent_email_notice = '';
 
@@ -49,11 +69,41 @@ $hc_agent_email_templates = array(
         'description' => 'Sent when an agent shares a file with a customer in email-follow-up mode. The file remains attached by the existing secure delivery path.',
         'subject_key' => 'live_attachment_subject',
         'body_key' => 'live_attachment_body'
+    ),
+    'agent_followup' => array(
+        'title' => 'Agent-sent customer follow-up',
+        'description' => 'HTML wrapper and subject for the explicit follow-up email sent by the assigned agent. The message content remains composed by the agent.',
+        'subject_key' => 'agent_followup_subject',
+        'body_key' => 'agent_followup_body'
+    ),
+    'side_created' => array(
+        'title' => 'Internal side conversation started',
+        'description' => 'Notifies the selected agent when another agent starts a private side conversation about a ticket.',
+        'subject_key' => 'side_created_subject',
+        'body_key' => 'side_created_body'
+    ),
+    'side_reply' => array(
+        'title' => 'Internal side conversation reply',
+        'description' => 'Notifies the other participant when a private side conversation receives a reply.',
+        'subject_key' => 'side_reply_subject',
+        'body_key' => 'side_reply_body'
+    ),
+    'contact_customer' => array(
+        'title' => 'Contact form customer confirmation',
+        'description' => 'Sent to the person who submits the public Help Center contact form. HTML is allowed; message and customer fields are safely escaped before insertion.',
+        'subject_key' => 'contact_customer_subject',
+        'body_key' => 'contact_customer_body'
+    ),
+    'contact_admin' => array(
+        'title' => 'Contact form administrator alert',
+        'description' => 'Internal HTML summary sent to the configured Help Center support email when a contact request arrives.',
+        'subject_key' => 'contact_admin_subject',
+        'body_key' => 'contact_admin_body'
     )
 );
 ?>
 <section class="hcops-card hcops-email-template-module" id="hcops-agent-email-templates">
- <div class="hcops-card-head"><div><h3>HelpCenter email templates</h3><p>Agent onboarding, password reset, live-conversation follow-up and attachment emails. Only shortcodes supported by each individual email are shown.</p></div></div>
+ <div class="hcops-card-head"><div><h3>HelpCenter email templates</h3><p>HelpCenter agent, customer contact, human-conversation and internal side-conversation emails. Only shortcodes supported by each individual email are shown.</p></div></div>
  <div class="hcops-card-body">
   <p class="hcops-template-notice" id="hcopsAgentEmailNotice" role="status" hidden></p>
   <form method="post" id="hcopsAgentEmailForm" class="hcops-agent-email-form">
@@ -118,7 +168,7 @@ $hc_agent_email_templates = array(
   payload.set('nonce',<?php echo wp_json_encode(wp_create_nonce('hc_ops_console')); ?>);
   var formData=new FormData(form);
   payload.set('form_nonce',String(formData.get('_wpnonce')||''));
-  ['welcome_subject','welcome_body','reset_subject','reset_body','live_reply_subject','live_reply_body','live_attachment_subject','live_attachment_body'].forEach(function(key){payload.set(key,String(formData.get(key)||''));});
+  ['welcome_subject','welcome_body','reset_subject','reset_body','live_reply_subject','live_reply_body','live_attachment_subject','live_attachment_body','agent_followup_subject','agent_followup_body','side_created_subject','side_created_body','side_reply_subject','side_reply_body','contact_customer_subject','contact_customer_body','contact_admin_subject','contact_admin_body'].forEach(function(key){payload.set(key,String(formData.get(key)||''));});
   button.disabled=true;notice.hidden=false;notice.textContent='Saving email templates…';
   fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:payload.toString()})
    .then(function(response){return response.json();})
