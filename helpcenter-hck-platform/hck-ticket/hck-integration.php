@@ -387,7 +387,7 @@ function hck_dispatch_unassigned_tickets($limit = 20) {
     $loads = array();
     $capacities = array();
     $initial_online = (array) hck_get_online_support_agents();
-    $routing_performance = hck_get_support_routing_strategy() === 'capacity_performance'
+    $routing_performance = ($ticket_ids && $initial_online && hck_get_support_routing_strategy() === 'capacity_performance')
         ? hck_get_support_agent_response_performance(array_keys($initial_online))
         : array();
     foreach ($initial_online as $agent_id => $last_seen) {
