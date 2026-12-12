@@ -26,7 +26,7 @@ function assignment_policy_check($condition, $message) {
 }
 
 assignment_policy_check(
-    strpos($plugin, '* Version: 0.1.22') !== false
+    strpos($plugin, '* Version: 0.1.23') !== false
     && strpos($plugin, "add_option('hc_platform_manual_assignment_defaults', '1'") !== false
     && strpos($plugin, 'hc_platform_auto_assignment_default') !== false,
     'fresh-install manual default is recorded only when no legacy support tables exist'
@@ -46,6 +46,26 @@ assignment_policy_check(
     && strpos($hck_integration, "return 0;") !== false
     && strpos($hck_integration, "function hck_dispatch_unassigned_tickets") !== false,
     'HCK dispatcher independently skips automatic assignment when its policy is disabled'
+);
+assignment_policy_check(
+    strpos($hck_integration, 'function hck_get_support_routing_strategy()') !== false
+    && strpos($hck_integration, 'function hck_compare_support_routing_candidates($a, $b)') !== false
+    && strpos($hck_integration, "usort($candidates, 'hck_compare_support_routing_candidates')") !== false
+    && strpos($hc_live, "usort($candidates, 'hck_compare_support_routing_candidates')") !== false,
+    'HelpCenter and HCK automatic dispatchers share one capacity-aware agent comparator'
+);
+assignment_policy_check(
+    strpos($ops, "'routing_strategy'=>") !== false
+    && strpos($ops, "HC_Core::update_setting('hc_ai_support_assignment_strategy',$strategy)") !== false
+    && strpos($ops, '$hc_strategy_verify !== $strategy') !== false,
+    'routing strategy is loaded, saved and read back from the canonical HelpCenter settings store'
+);
+assignment_policy_check(
+    strpos($ui, 'id="hcops-assignment-strategy"') !== false
+    && strpos($ui, 'value="capacity_balanced"') !== false
+    && strpos($ui, 'value="lowest_count"') !== false
+    && strpos($ui, 'strategy:routingStrategy') !== false,
+    'operations UI exposes and submits both supported distribution strategies'
 );
 assignment_policy_check(
     strpos($ops, "'helpcenter_auto_assign'") !== false
