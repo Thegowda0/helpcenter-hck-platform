@@ -5,6 +5,14 @@
  */
 
 define('ABSPATH', __DIR__ . '/../');
+if (!defined('ARRAY_A')) define('ARRAY_A', 'ARRAY_A');
+if (!defined('DAY_IN_SECONDS')) define('DAY_IN_SECONDS', 86400);
+function current_time($type = 'mysql', $gmt = false) {
+    if ($type === 'timestamp') return time();
+    if ($type === 'Y-m-d') return gmdate('Y-m-d');
+    return gmdate('Y-m-d H:i:s');
+}
+function wp_date($format, $timestamp = null, $timezone = null) { return gmdate($format, $timestamp ?: time()); }
 
 function absint($value) { return abs((int) $value); }
 function user_can($user_id, $capability) { return !empty($GLOBALS['test_user_caps'][(int)$user_id][$capability]); }
@@ -65,7 +73,9 @@ class HCK_Test_WPDB {
         $this->queries[] = (string) $query;
         if (strpos($query, 'SHOW TABLES LIKE') === 0) {
             $normalized = str_replace('\\', '', $query);
+            if (strpos($normalized, 'wp_hc_ai_escalation_messages') !== false) return 'wp_hc_ai_escalation_messages';
             if (strpos($normalized, 'wp_hc_ai_escalations') !== false) return 'wp_hc_ai_escalations';
+            if (strpos($normalized, 'wp_hck_ticket_messages') !== false) return 'wp_hck_ticket_messages';
             if (strpos($normalized, 'wp_hck_tickets') !== false) return 'wp_hck_tickets';
             if (strpos($normalized, 'wp_hc_settings') !== false) return 'wp_hc_settings';
             return null;
@@ -82,6 +92,20 @@ class HCK_Test_WPDB {
             return preg_match('/\\bid\\s*<>\\s*\\d+/', $query) ? '2' : '3';
         }
         return null;
+    }
+    public function get_results($query, $output = null) {
+        $this->queries[] = (string) $query;
+        if (strpos($query, 'FROM wp_hck_tickets') !== false) {
+            return array(array('agent_id'=>42,'sample_count'=>4,'avg_seconds'=>120));
+        }
+        if (strpos($query, 'FROM wp_hc_ai_escalations') !== false) {
+            return array(
+                array('agent_id'=>42,'sample_count'=>1,'avg_seconds'=>60),
+                array('agent_id'=>43,'sample_count'=>5,'avg_seconds'=>240),
+                array('agent_id'=>44,'sample_count'=>2,'avg_seconds'=>30),
+            );
+        }
+        return array();
     }
 }
 
@@ -129,6 +153,47 @@ check_result(
     hck_get_support_routing_strategy() === 'lowest_count'
     && hck_compare_support_routing_candidates($capacity_candidates, $lower_utilization_candidate) > 0,
     'legacy least_workload setting keeps lowest raw active count behavior'
+);
+
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'capacity_performance';
+$routing_performance = hck_get_support_agent_response_performance(array(42,43,44));
+check_result(
+    isset($routing_performance[42], $routing_performance[43], $routing_performance[44])
+    && $routing_performance[42]['samples'] === 5
+    && abs($routing_performance[42]['avg_response_seconds'] - 108) < 0.001
+    && $routing_performance[43]['samples'] === 5
+    && $routing_performance[44]['samples'] === 2,
+    'routing response samples combine HelpCenter and HCK first-response records over one 30-day window'
+);
+check_result(
+    hck_get_support_routing_strategy() === 'capacity_performance'
+    && hck_compare_support_routing_candidates(
+        array('id'=>103,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>240),
+        array('id'=>102,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>108)
+    ) > 0,
+    'proven faster first response wins only after utilization and active load are tied'
+);
+check_result(
+    hck_compare_support_routing_candidates(
+        array('id'=>104,'load'=>1,'capacity'=>5,'response_samples'=>2,'avg_response_seconds'=>1),
+        array('id'=>103,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>108)
+    ) > 0,
+    'low-sample agents are neutral and are not ranked by response performance'
+);
+check_result(
+    hck_compare_support_routing_candidates(
+        array('id'=>103,'load'=>2,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>1),
+        array('id'=>102,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>600)
+    ) > 0,
+    'response performance can never override a lower active workload'
+);
+HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'capacity_balanced';
+check_result(
+    hck_compare_support_routing_candidates(
+        array('id'=>103,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>1),
+        array('id'=>102,'load'=>1,'capacity'=>5,'response_samples'=>5,'avg_response_seconds'=>600)
+    ) > 0,
+    'existing capacity-balanced routing ignores performance metadata and remains deterministic'
 );
 
 check_result(hck_get_support_queue_aging_interval_minutes() === 0, 'queue age escalation is disabled by default for existing installations');
