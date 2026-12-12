@@ -15,6 +15,18 @@ if ($page === 'admin-web-push') {
     wp_safe_redirect(home_url('/support-operations/#configuration-push'));
     exit;
 }
+if ($page === 'admin-human-support') {
+    wp_safe_redirect(home_url('/support-operations/#general'));
+    exit;
+}
+if ($page === 'admin-agents' || ($page === 'admin-hub' && $legacy_hub === 'agents-team')) {
+    wp_safe_redirect(home_url('/support-operations/#agents'));
+    exit;
+}
+if ($page === 'admin-hub' && $legacy_hub === 'support-operations') {
+    wp_safe_redirect(home_url('/support-operations/#overview'));
+    exit;
+}
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
 $user = wp_get_current_user();
 $site_name = HC_Core::get_setting('hc_site_title', 'Help Center');
@@ -24,8 +36,6 @@ $menu_items = array(
     array('id'=>'knowledge-base','group'=>'CONTENT','label'=>'Knowledge Base','url'=>home_url('/helpcenter/admin/section/knowledge-base/'),'icon'=>'fa-book-open','pages'=>array('admin-hub','admin-articles','admin-article-edit','admin-categories','admin-category-edit','admin-faqs','admin-faq-edit','admin-popular','admin-revisions')),
     array('id'=>'analytics-quality','group'=>'INSIGHTS','label'=>'Analytics & Quality','url'=>home_url('/helpcenter/admin/section/analytics-quality/'),'icon'=>'fa-chart-line','pages'=>array('admin-search-log','admin-seo-audit','admin-performance-audit')),
     array('id'=>'support-command-center','group'=>'SUPPORT','label'=>'Support Overview','url'=>home_url('/support-operations/'),'icon'=>'fa-gauge-high','pages'=>array('support-operations-console')),
-    array('id'=>'support-operations','group'=>'SUPPORT','label'=>'Support Operations','url'=>home_url('/helpcenter/admin/section/support-operations/'),'icon'=>'fa-headset','pages'=>array('admin-human-support')),
-    array('id'=>'agents-team','group'=>'SUPPORT','label'=>'Agents & Team','url'=>home_url('/helpcenter/admin/section/agents-team/'),'icon'=>'fa-users','pages'=>array('admin-agents')),
     array('id'=>'settings','group'=>'ADMINISTRATION','label'=>'Settings','url'=>home_url('/helpcenter/admin/section/settings/'),'icon'=>'fa-sliders','pages'=>array('admin-settings')),
 );
 
@@ -39,7 +49,7 @@ if (!current_user_can('manage_options') && class_exists('HC_Live_Support') && HC
 $current_id = '';
 if ($page === 'admin-hub') {
     $hub_key = sanitize_key(get_query_var('hc_hub'));
-    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','support-operations','agents-team','settings'), true) ? $hub_key : 'knowledge-base';
+    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','settings'), true) ? $hub_key : 'knowledge-base';
 } else {
     foreach ($menu_items as $item) {
         if (in_array($page, $item['pages'], true)) { $current_id = $item['id']; break; }
