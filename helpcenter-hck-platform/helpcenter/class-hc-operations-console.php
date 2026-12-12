@@ -1159,23 +1159,43 @@ final class HC_Operations_Console {
         if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator access is required.'),403);
         $nonce = sanitize_text_field(wp_unslash($_POST['form_nonce'] ?? ''));
         if (!wp_verify_nonce($nonce,'hc_agent_email_templates')) wp_send_json_error(array('message'=>'The email editor session expired. Refresh and retry.'),403);
-        $welcome_subject = sanitize_text_field(wp_unslash($_POST['welcome_subject'] ?? ''));
-        $welcome_body = sanitize_textarea_field(wp_unslash($_POST['welcome_body'] ?? ''));
-        $reset_subject = sanitize_text_field(wp_unslash($_POST['reset_subject'] ?? ''));
-        $reset_body = sanitize_textarea_field(wp_unslash($_POST['reset_body'] ?? ''));
-        $live_reply_subject = sanitize_text_field(wp_unslash($_POST['live_reply_subject'] ?? ''));
-        $live_reply_body = sanitize_textarea_field(wp_unslash($_POST['live_reply_body'] ?? ''));
-        $live_attachment_subject = sanitize_text_field(wp_unslash($_POST['live_attachment_subject'] ?? ''));
-        $live_attachment_body = sanitize_textarea_field(wp_unslash($_POST['live_attachment_body'] ?? ''));
-        update_option('hc_escalation_agent_welcome_subject',$welcome_subject);
-        update_option('hc_escalation_agent_welcome_body',$welcome_body);
-        update_option('hc_escalation_reset_subject',$reset_subject);
-        update_option('hc_escalation_reset_body',$reset_body);
-        update_option('hc_live_email_reply_subject',$live_reply_subject);
-        update_option('hc_live_email_reply_body',$live_reply_body);
-        update_option('hc_live_email_attachment_subject',$live_attachment_subject);
-        update_option('hc_live_email_attachment_body',$live_attachment_body);
-        wp_send_json_success(array('message'=>'HelpCenter email templates saved.'));
+        $subject_fields = array(
+            'welcome_subject' => 'hc_escalation_agent_welcome_subject',
+            'reset_subject' => 'hc_escalation_reset_subject',
+            'live_reply_subject' => 'hc_live_email_reply_subject',
+            'live_attachment_subject' => 'hc_live_email_attachment_subject',
+            'agent_followup_subject' => 'hc_agent_followup_email_subject',
+            'side_created_subject' => 'hc_side_conversation_created_subject',
+            'side_reply_subject' => 'hc_side_conversation_reply_subject',
+            'contact_customer_subject' => 'hc_contact_customer_subject',
+            'contact_admin_subject' => 'hc_contact_admin_subject'
+        );
+        foreach ($subject_fields as $field => $option) {
+            $value = sanitize_text_field(wp_unslash($_POST[$field] ?? ''));
+            update_option($option, $value);
+        }
+        $text_body_fields = array(
+            'welcome_body' => 'hc_escalation_agent_welcome_body',
+            'reset_body' => 'hc_escalation_reset_body',
+            'live_reply_body' => 'hc_live_email_reply_body',
+            'live_attachment_body' => 'hc_live_email_attachment_body',
+            'side_created_body' => 'hc_side_conversation_created_body',
+            'side_reply_body' => 'hc_side_conversation_reply_body'
+        );
+        foreach ($text_body_fields as $field => $option) {
+            $value = sanitize_textarea_field(wp_unslash($_POST[$field] ?? ''));
+            update_option($option, $value);
+        }
+        $html_body_fields = array(
+            'agent_followup_body' => 'hc_agent_followup_email_body',
+            'contact_customer_body' => 'hc_contact_customer_body',
+            'contact_admin_body' => 'hc_contact_admin_body'
+        );
+        foreach ($html_body_fields as $field => $option) {
+            $value = wp_kses_post(wp_unslash($_POST[$field] ?? ''));
+            update_option($option, $value);
+        }
+        wp_send_json_success(array('message'=>'All HelpCenter email templates saved.'));
     }
 
     /** Cross-product feedback totals used by the Analytics & Feedback workspace. */
