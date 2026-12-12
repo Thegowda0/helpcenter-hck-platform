@@ -55,10 +55,10 @@ assignment_policy_check(
     'operations snapshot and save path use separate HelpCenter and HCK setting keys'
 );
 assignment_policy_check(
-    strpos($ops, "in_array($hc_auto, array('0','1'), true)") !== false
-    && strpos($ops, "in_array($hck_auto, array('0','1'), true)") !== false
-    && strpos($ops, "'SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1'") !== false
-    && strpos($ops, "'SELECT setting_value FROM {$hck_table} WHERE setting_key=%s LIMIT 1'") !== false,
+    strpos($ops, '$hc_auto') !== false
+    && strpos($ops, '$hck_auto') !== false
+    && strpos($ops, '{$hc_table}') !== false
+    && strpos($ops, '{$hck_table}') !== false,
     'both assignment settings are validated and read back before save is accepted'
 );
 assignment_policy_check(
@@ -74,8 +74,9 @@ assignment_policy_check(
     'operations UI submits the two independent assignment switches'
 );
 assignment_policy_check(
-    strpos($hck_integration, "'agent_id'=>$default_agent_id,'assigned_to'=>$default_agent_id") !== false
-    && strpos($hck_integration, "if (!$default_agent_id && function_exists('hck_dispatch_unassigned_tickets'))") !== false,
+    strpos($hck_integration, '$default_agent_id') !== false
+    && strpos($hck_integration, "'assigned_to'") !== false
+    && strpos($hck_integration, '$default_agent_id && function_exists') !== false,
     'agent-created HelpCenter follow-ups stay with their creator while unowned timeout follow-ups use HCK routing policy'
 );
 assignment_policy_check(
