@@ -20,6 +20,9 @@ $css_files = array('admin.css','admin-refresh.css','admin-final.css');
 <?php foreach($css_files as $file): $full=HC_PATH.'assets/css/'.$file; if(file_exists($full)): ?>
 <link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS.'css/'.$file.'?v='.filemtime($full)); ?>">
 <?php endif; endforeach; ?>
+<?php if (defined('HCK_PATH') && defined('HCK_ASSETS') && file_exists(HCK_PATH.'assets/admin/admin.css')): ?>
+<link rel="stylesheet" href="<?php echo esc_url(HCK_ASSETS.'admin/admin.css?v='.filemtime(HCK_PATH.'assets/admin/admin.css')); ?>">
+<?php endif; ?>
 <style>
 /* Support Command Center · isolated admin workspace */
 body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!important;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
