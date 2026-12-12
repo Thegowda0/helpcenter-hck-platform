@@ -710,6 +710,11 @@ function hck_ajax_send_reply() {
     }
 
     hck_add_log($ticket_id, $user_id, $internal ? 'internal_note' : 'replied', $internal ? 'Internal note added' : 'Reply posted');
+    // A public staff response moves the ticket to awaiting_reply and frees a
+    // shared actionable-work slot after the message transaction has committed.
+    if ($is_admin && !$internal && function_exists('hck_request_support_assignment_recovery')) {
+        hck_request_support_assignment_recovery(2);
+    }
 
     // A customer reply can make an unassigned ticket actionable again. Re-route
     // only genuinely unowned tickets; never disturb an existing ticket owner.
@@ -813,6 +818,7 @@ function hck_ajax_rate_ticket() {
 
     hck_add_log($ticket_id, $user_id, 'rated', "Rated {$rating}/5");
     if (class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status($ticket_id,'closed');
+    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
 
     wp_send_json_success(array('message' => 'Thank you!'));
 }
@@ -879,6 +885,7 @@ function hck_ajax_admin_change_status() {
         }
     }
     if (in_array($status,array('resolved','closed'),true) && class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status($ticket_id,$status,get_current_user_id());
+    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
     if (in_array($status,array('resolved','closed'),true)) {
         // Always replace a pending summary job; a previous resolution must never win this race.
         if ($linked_hc && class_exists('HC_Agent_Portal')) {
@@ -965,6 +972,7 @@ function hck_ajax_admin_change_agent() {
             if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table))===$hc_table) $wpdb->update($hc_table,array('ai_summary'=>'','ai_summary_at'=>null),array('id'=>$linked_hc_id),array('%s','%s'),array('%d'));
         }
     }
+    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
     wp_send_json_success(array('message' => 'Ticket transferred to ' . $new_name . '. The previous AI summary was cleared and will be regenerated after the next resolution.'));
 }
 
@@ -1013,6 +1021,7 @@ function hck_ajax_bulk_assign_tickets() {
         if ($new_user && function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($id,$agent_id);
         delete_option('hck_ticket_ai_summary_'.$id); $changed++;
     }
+    if ($changed > 0 && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
     $message=sprintf('%d ticket(s) updated. %d skipped.',$changed,$skipped);
     if ($capacity_skipped) $message .= ' ' . $capacity_skipped . ' skipped because the selected agent reached their shared workload capacity.';
     wp_send_json_success(array('message'=>$message,'updated'=>$changed,'skipped'=>$skipped,'capacity_skipped'=>$capacity_skipped));
