@@ -19,6 +19,17 @@ $paths = array(
     'hck_ajax' => $root . 'hck-ticket/hck-ajax.php',
     'hck_admin_settings' => $root . 'hck-ticket/admin/settings.php',
     'hck_admin_js' => $root . 'hck-ticket/assets/admin/admin.js',
+    'operations_console' => $root . 'helpcenter/admin/operations-console.php',
+    'operations_class' => $root . 'helpcenter/class-hc-operations-console.php',
+    'rewrite' => $root . 'helpcenter/class-hc-rewrite.php',
+    'router' => $root . 'helpcenter/helpcenter.php',
+    'hck_router' => $root . 'hck-ticket/hck-loader.php',
+    'hc_wrapper' => $root . 'helpcenter/admin/wrapper.php',
+    'hck_wrapper' => $root . 'hck-ticket/admin/wrapper.php',
+    'ai_editor' => $root . 'helpcenter/admin/ai-platform.php',
+    'admin_final_css' => $root . 'helpcenter/assets/css/admin-final.css',
+    'hck_admin_css' => $root . 'hck-ticket/assets/admin/admin.css',
+    'live_support' => $root . 'helpcenter/class-hc-live-support.php',
 );
 $src = array();
 foreach ($paths as $key => $file) {
@@ -73,6 +84,46 @@ hc_notice_check(strpos($customer_reply, 'HC_Web_Push::send(') !== false && strpo
 hc_notice_check(strpos($src['hck_ajax'], 'hck_notify_admin_on_reply($ticket_id, $message_id)') !== false, 'HCK reply job passes its message ID for durable push deduplication');
 hc_notice_check(strpos($src['push'], "clientPath.indexOf('/support-agent')===0") !== false, 'service-worker push clicks can focus the HCK agent portal');
 
+
+hc_notice_check(strpos($src['operations_console'], 'Support Command Center') !== false && strpos($src['operations_console'], 'data-ops-tab="overview"') !== false && strpos($src['operations_console'], 'data-ops-tab="tickets"') !== false && strpos($src['operations_console'], 'data-ops-tab="agents"') !== false && strpos($src['operations_console'], 'data-ops-tab="performance"') !== false && strpos($src['operations_console'], 'data-ops-tab="settings"') !== false, 'new Command Center contains overview, ticket queue, agents, performance and configuration workspaces');
+hc_notice_check(strpos($src['operations_console'], "HC_ADMIN_PATH.'agents.php'") !== false && strpos($src['operations_console'], "HC_ADMIN_PATH.'human-support.php'") !== false && strpos($src['operations_console'], "HCK_ADMIN.'sla.php'") !== false, 'Command Center reuses existing agent, HelpCenter setting and HCK SLA forms');
+hc_notice_check(strpos($src['operations_console'], 'window.hcAdmin') !== false && strpos($src['operations_console'], "includes_url('js/jquery/jquery.min.js')") !== false && strpos($src['operations_console'], "HC_ASSETS.'js/admin.js") !== false, 'Command Center boots the existing WordPress settings-save JavaScript with its required globals');
+hc_notice_check(strpos($src['operations_class'], "hc_ai_escalations") !== false && strpos($src['operations_class'], "hck_tickets") !== false && strpos($src['operations_class'], "hck_get_agent_workload_count") !== false && strpos($src['operations_class'], "hck_sync_agent_workload_capacity") !== false, 'Command Center reads independent HelpCenter/HCK tables and uses the shared workload API');
+hc_notice_check(strpos($src['operations_class'], 'avg_response_minutes') !== false && strpos($src['operations_class'], 'avg_resolution_minutes') !== false && strpos($src['operations_class'], 'resolved_30d') !== false, 'agent performance includes first response, resolution and completed ticket metrics');
+hc_notice_check(strpos($src['support_admin'], 'id="support-inbox"') === false && strpos($src['support_admin'], 'data-support-page-tab="inbox"') === false && strpos($src['support_admin'], 'id="hcSettingsForm"') !== false, 'redundant Human Support inbox is removed while the existing settings form is retained');
+hc_notice_check(strpos($src['rewrite'], "'^support-operations/?
+hc_notice_check(strpos($src['ai_admin'], 'border:1px solid var(--pv-divider-line,#c8d4e2)!important') !== false, 'preview system notice border maps to the divider-line colour');
+hc_notice_check(strpos($src['ai_admin'], 'color:var(--pv-divider-text,#3b5d83)!important') !== false && strpos($src['ai_admin'], 'background:var(--pv-divider-line,#c8d4e2)!important') !== false, 'handoff separator preview consumes its configured text and line colours');
+hc_notice_check(strpos($src['ai_admin'], 'background:var(--pv-unread-bg,#f0efff)!important') !== false && strpos($src['ai_admin'], 'color:var(--pv-unread-text,#5547b8)!important') !== false, 'unread separator preview consumes its configured background and text colours');
+hc_notice_check(strpos($src['ai_frontend'], 'var(--hc-ai-handoff-divider-text-color,#3b5d83)') !== false && strpos($src['ai_frontend'], 'var(--hc-ai-handoff-divider-line-color,#c8d4e2)') !== false, 'live widget handoff separator uses the corresponding text and line colours');
+hc_notice_check(strpos($src['ai_frontend'], 'var(--hc-ai-unread-divider-bg-color,#f0efff)') !== false && strpos($src['ai_frontend'], 'var(--hc-ai-unread-divider-text-color,#5547b8)') !== false, 'live widget unread separator uses the corresponding background and text colours');
+hc_notice_check(strpos($src['ai_admin'], 'minmax(270px,320px)!important') !== false, 'AI preview remains beside controls at medium desktop widths');
+hc_notice_check(strpos($src['ai_frontend'], '<?php echo esc_attr($bot_icon); ?>') !== false, 'frontend avatar fallback uses the selected bot icon');
+hc_notice_check(strpos($src['ai_frontend'], 'var(--hc-ai-system-notice-bg-color,#eff8f4)') !== false && strpos($src['ai_frontend'], 'var(--hc-ai-system-notice-text-color,#366d59)') !== false, 'frontend connected-status colours use the matching system-notice settings');
+
+hc_notice_check(strpos($src['settings'], "'ai_platform' => \$ai_platform_keys") !== false && strpos($src['settings'], "'support' => \$support_settings_keys") !== false, 'AI Platform and Human Support use different settings allowlists');
+hc_notice_check(strpos($src['settings'], "'hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications'") !== false, 'sound alerts and browser notifications remain separate checkbox keys');
+hc_notice_check(strpos($src['settings'], "if (!in_array(\$key, \$scope_allowed[\$scope], true)) continue;") !== false, 'settings save handler filters submitted keys by the selected section');
+hc_notice_check(strpos($src['hck_admin_js'], "if (!cb.checked) payload[cb.name] = '0'") !== false, 'HCK settings form explicitly submits unchecked checkboxes as off');
+hc_notice_check(strpos($src['hck_admin_settings'], "fd.set('hck_email_notifications', '0')") !== false, 'HCK email settings form explicitly submits the unchecked email toggle as off');
+hc_notice_check(strpos($src['hck_ajax'], "\$identity_suffixes_submitted = isset(\$_POST['hck_ticket_suffix_tc']) || isset(\$_POST['hck_ticket_suffix_hc']);") !== false, 'ticket suffix validation runs only when Identity fields are submitted');
+hc_notice_check(strpos($src['hck_ajax'], "\$automation_submitted = isset(\$_POST['hck_auto_close_enabled']) || isset(\$_POST['hck_auto_close_days']) || isset(\$_POST['hck_reminder_days']);") !== false, 'auto-close/reminder validation runs only when Automation fields are submitted');
+hc_notice_check(strpos($src['hck_admin_js'], "if (!cb.checked) payload[cb.name] = '0'") !== false, 'HCK generic settings submit unchecked toggles explicitly');
+hc_notice_check(strpos($src['hck_admin_settings'], 'hckSettingsForm') !== false && strpos($src['hck_admin_settings'], 'id="hckEmailSettingsForm"') !== false, 'HCK general/automation and email settings use distinct forms');
+hc_notice_check(strpos($src['support_admin'], 'name="hc_settings_scope" value="support"') !== false && strpos($src['ai_settings_admin'], 'name="hc_settings_scope" value="ai_platform"') !== false, 'Human Support and AI Platform forms submit distinct save scopes');
+hc_notice_check(strpos($src['settings'], 'array_diff($ai_keys') !== false && strpos($src['settings'], '$support_settings_keys') !== false, 'AI allowlist explicitly excludes Human Support-only setting keys');
+hc_notice_check(strpos($src['settings'], "'support' => array('hc_ai_escalation_offline_email','hc_ai_support_media_enabled','hc_ai_support_show_ai_history','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications')") !== false, 'only the current Human Support checkbox group is reset when that section is saved');
+
+echo "All capacity, notification, preview and settings regression tests passed.\n";
+") !== false && strpos($src['rewrite'], 'hc_support_command_rewrite_version') !== false && strpos($src['rewrite'], 'flush_rewrite_rules(false)') !== false, 'standalone Command Center route is registered and rewrite rules refresh after upgrade');
+hc_notice_check(strpos($src['router'], "home_url('/support-operations/#settings')") !== false && strpos($src['router'], "home_url('/support-operations/#agents')") !== false && strpos($src['router'], "operations-console.php") !== false, 'old HelpCenter Support and Agents URLs safely redirect to the consolidated workspace');
+hc_notice_check(strpos($src['hck_router'], "home_url('/support-operations/#' . $tab)") !== false, 'legacy HCK dashboard, tickets, team and SLA pages route into Command Center tabs');
+hc_notice_check(strpos($src['hc_wrapper'], 'Support Command Center') !== false && strpos($src['hc_wrapper'], "home_url('/support-operations/')") !== false, 'HelpCenter admin navigation now exposes one support workspace');
+hc_notice_check(strpos($src['hck_wrapper'], 'Support Command Center') !== false && strpos($src['hck_wrapper'], 'Ticket Management</span>') === false && strpos($src['hck_wrapper'], 'Agents & Team</span>') === false && strpos($src['hck_wrapper'], 'SLA Management</span>') === false, 'HCK admin navigation no longer duplicates queue, team or SLA workspaces');
+hc_notice_check(strpos($src['ai_editor'], 'hc-ai-customizer-layout-final') !== false && strpos($src['ai_editor'], 'grid-column:1!important;grid-row:1!important') !== false && strpos($src['ai_editor'], 'grid-column:2!important;grid-row:1!important') !== false && strpos($src['ai_editor'], 'body>.hc-ai-live-preview') === false, 'AI experience editor uses a normal side-by-side controls and preview layout without a fixed preview portal');
+hc_notice_check(strpos($src['admin_final_css'], 'v0.1.18 premium responsive admin foundation') !== false && strpos($src['admin_final_css'], 'Turn the seven-column agent directory into stacked') !== false && strpos($src['admin_final_css'], 'min-width:0!important') !== false, 'HelpCenter agent directory converts to labelled mobile cards with responsive admin controls');
+hc_notice_check(strpos($src['hck_admin_css'], 'v0.1.18 premium responsive HCK admin foundation') !== false && strpos($src['hck_admin_css'], '@media(max-width:782px)') !== false, 'HCK admin receives its own responsive layout and mobile sidebar layer');
+hc_notice_check(strpos($src['live_support'], '$is_supervisor = current_user_can(\'manage_options\')') !== false && strpos($src['live_support'], 'hck_is_supervisor_user') !== false, 'existing HelpCenter transfer endpoint recognises the Command Center supervisor permission');
 hc_notice_check(strpos($src['ai_admin'], 'var(--pv-launcher-icon,var(--pv-launcher-text,#fff))') !== false, 'launcher preview uses its own icon colour instead of avatar icon colour');
 hc_notice_check(strpos($src['ai_admin'], 'border:1px solid var(--pv-divider-line,#c8d4e2)!important') !== false, 'preview system notice border maps to the divider-line colour');
 hc_notice_check(strpos($src['ai_admin'], 'color:var(--pv-divider-text,#3b5d83)!important') !== false && strpos($src['ai_admin'], 'background:var(--pv-divider-line,#c8d4e2)!important') !== false, 'handoff separator preview consumes its configured text and line colours');
