@@ -104,7 +104,7 @@ hck_history_check(
     strpos($dispatcher, "'candidate_checks'") !== false
     && strpos($dispatcher, "'capacity_blocked'") !== false
     && strpos($dispatcher, "'presence_rechecks_failed'") !== false
-    && strpos($dispatcher, "'duration_ms'") !== false
+    && strpos($dispatcher, "\$stats['duration_ms']") !== false
     && strpos($dispatcher, "'online_agents'") !== false,
     'dispatch telemetry captures the current run counters, agent snapshot and duration'
 );
