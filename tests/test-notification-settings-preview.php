@@ -50,6 +50,9 @@ hc_notice_check(strpos($src['portal'], "\$_POST['live_capacity']??1") !== false 
 hc_notice_check(strpos($src['push'], 'private static function is_agent_user') !== false && strpos($src['push'], "'hck_reply_tickets'") !== false && strpos($src['push'], 'self::is_agent_user(get_current_user_id())') !== false, 'HCK-only support agents can register, maintain and receive push subscriptions');
 hc_notice_check(strpos($src['push'], '$agent=is_user_logged_in() && self::is_agent_user(get_current_user_id());') !== false, 'push client bootstrap also recognises HCK-only agent accounts');
 
+$push_schema = hc_notice_method($src['push'], 'public static function maybe_create_table()', 'public static function query_vars');
+hc_notice_check(strpos($push_schema, "get_option('hc_web_push_db_version') === self::VERSION") !== false && strpos($push_schema, "wp_next_scheduled('hc_web_push_flush_outbox')") < strpos($push_schema, 'return;') && strpos($push_schema, "wp_next_scheduled('hc_web_push_cleanup_outbox')") < strpos($push_schema, 'return;'), 'missing background push retry and cleanup schedules are repaired even when the subscription schema is already current');
+
 $install = hc_notice_method($src['push'], 'public static function install_dependency_ajax()', 'private static function find_cli_php');
 hc_notice_check($install !== '' && strpos($install, 'Composer is deliberately not run') !== false, 'push setup explains missing bundled dependencies without running Composer');
 hc_notice_check(strpos($install, 'proc_open(') === false && strpos($install, 'exec(') === false && strpos($install, 'shell_exec(') === false, 'push setup AJAX performs no shell or process execution');
