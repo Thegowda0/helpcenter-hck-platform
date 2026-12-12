@@ -87,6 +87,17 @@ class HC_Live_Support {
         add_action('wp_ajax_hc_ai_attachment_cleanup_now', array(__CLASS__, 'manual_cleanup_attachments'));
     }
 
+    /**
+     * Configurable time that an unassigned human handoff may remain in HelpCenter
+     * before it is converted into an HCK follow-up. Assignment or agent connection
+     * prevents conversion regardless of this timer.
+     */
+    private static function handoff_timeout_minutes() {
+        if (!class_exists('HC_Core')) return 5;
+        $saved = HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes', '5');
+        return max(1, min(60, absint($saved) ?: 5));
+    }
+
     public static function timeout_cron_schedules($schedules) {
         $schedules['hc_every_15_seconds_v2'] = array('interval' => 15, 'display' => 'Every 15 seconds (HelpCenter timeout watchdog)');
         return $schedules;
@@ -96,7 +107,7 @@ class HC_Live_Support {
     public static function timeout_watchdog() {
         global $wpdb;
         $table = self::table();
-        $cutoff = wp_date('Y-m-d H:i:s', time() - (5 * MINUTE_IN_SECONDS));
+        $cutoff = wp_date('Y-m-d H:i:s', time() - (self::handoff_timeout_minutes() * MINUTE_IN_SECONDS));
         $ids = $wpdb->get_col($wpdb->prepare(
             "SELECT id FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 AND accepted_at IS NULL AND agent_connected_at IS NULL AND COALESCE(queue_started_at,created_at) <= %s ORDER BY id ASC LIMIT 50",
             $cutoff
@@ -697,14 +708,14 @@ class HC_Live_Support {
         $wpdb->query("UPDATE {$message_table} m INNER JOIN {$ticket_table} t ON t.id=m.ticket_id SET m.read_by_agent_at=t.last_agent_seen_at WHERE m.sender_type='visitor' AND m.read_by_agent_at IS NULL AND t.last_agent_seen_at IS NOT NULL AND m.created_at<=t.last_agent_seen_at");
         // Older versions counted only extra replies. Include the initial concern in the new three-message total.
         $wpdb->query("UPDATE {$ticket_table} SET queued_extra_messages=LEAST(3,queued_extra_messages+1) WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 AND accepted_at IS NULL AND agent_connected_at IS NULL");
-        // Re-time existing, not-yet-connected conversations to the new fixed five-minute rule.
+        // Re-time existing, not-yet-connected conversations using the configured handoff wait.
         $waiting_rows=$wpdb->get_results("SELECT id,status,queue_started_at,accepted_at,created_at FROM {$ticket_table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 AND accepted_at IS NULL AND agent_connected_at IS NULL");
         foreach ((array)$waiting_rows as $waiting_row) {
             $started=self::mysql_timestamp($waiting_row->queue_started_at ?: $waiting_row->created_at);
             $legacy_pending = !empty($waiting_row->status) && $waiting_row->status==='pending_email';
             if (!$started && !$legacy_pending) continue;
             wp_clear_scheduled_hook('hc_ai_escalation_timeout',array((int)$waiting_row->id));
-            $due=$legacy_pending?time()+5:max(time()+5,$started+5*MINUTE_IN_SECONDS);
+            $due=$legacy_pending?time()+5:max(time()+5,$started+self::handoff_timeout_minutes()*MINUTE_IN_SECONDS);
             wp_schedule_single_event($due,'hc_ai_escalation_timeout',array((int)$waiting_row->id));
         }
         // Backfill under the migration advisory lock and verify every write.
@@ -1129,10 +1140,10 @@ class HC_Live_Support {
         $prejoin = in_array($ticket->status,array('queued','active','waiting_agent','waiting_customer'),true) && empty($ticket->agent_connected_at);
         if (!$legacy_followup && !$prejoin) return $ticket;
         // Legacy pending_email conversations are migrated immediately. New requests
-        // convert five minutes after the original request, not after assignment/messages.
+        // use the configured wait from their original queue start, not from later messages.
         if (!$legacy_followup) {
             $created=self::mysql_timestamp($ticket->queue_started_at ?: $ticket->created_at);
-            if (!$created || time() < $created + (5*MINUTE_IN_SECONDS)) return $ticket;
+            if (!$created || time() < $created + (self::handoff_timeout_minutes() * MINUTE_IN_SECONDS)) return $ticket;
         }
         if (class_exists('HCK_HelpCenter_Integration')) {
             $result=HCK_HelpCenter_Integration::auto_convert((int)$ticket->id);
@@ -1517,8 +1528,9 @@ class HC_Live_Support {
         if(class_exists('HC_Realtime'))HC_Realtime::schedule_outbox_flush();
         wp_schedule_single_event(time()+2, 'hc_ai_classify_ticket_priority', array($ticket_id));
         if (!wp_next_scheduled('hc_agent_generate_ticket_title', array($ticket_id))) wp_schedule_single_event(time()+3, 'hc_agent_generate_ticket_title', array($ticket_id));
-        // The timeout is fixed at exactly five minutes from the original handoff.
-        wp_schedule_single_event(time() + 5 * MINUTE_IN_SECONDS, 'hc_ai_escalation_timeout', array($ticket_id));
+        // Schedule the configured timeout from the original handoff creation.
+        $wait_minutes = self::handoff_timeout_minutes();
+        wp_schedule_single_event(time() + $wait_minutes * MINUTE_IN_SECONDS, 'hc_ai_escalation_timeout', array($ticket_id));
         // Do not make the customer's connect request wait on agent assignment, push or realtime fan-out.
         // Queue dispatch runs after the response; the normal agent heartbeat is a second recovery trigger.
         if (!wp_next_scheduled('hc_ai_dispatch_support_queue')) wp_schedule_single_event(time() + 1, 'hc_ai_dispatch_support_queue');
@@ -1538,8 +1550,11 @@ class HC_Live_Support {
         $first_message = $first_row ? self::format_message($first_row, $support_session_raw ?: $session) : null;
         $queue_start = $fresh ? ($fresh->queue_started_at ?: $fresh->created_at) : $now;
         $queue_epoch = self::mysql_timestamp($queue_start);
-        $remaining = ($assigned_id || ($fresh && !empty($fresh->accepted_at))) ? 0 : ($queue_epoch ? max(0, ($queue_epoch + 5 * MINUTE_IN_SECONDS) - time()) : 300);
-        wp_send_json_success(array('ticket_id' => $ticket_id, 'status' => $fresh ? $fresh->status : 'queued', 'first_message' => $first_message, 'queue_started_at' => $queue_start, 'wait_seconds_remaining' => $remaining, 'queued_extra_messages' => $fresh ? (int)$fresh->queued_extra_messages : 1, 'max_wait_messages' => 3, 'wait_minutes' => 5, 'agent_id' => $assigned_id, 'agent_name' => $assigned_user ? ($assigned_user->display_name ?: $assigned_user->user_login) : '', 'agent_connected' => $fresh ? !empty($fresh->agent_connected_at) : false, 'agent_assigned' => (bool)($assigned_id || ($fresh && !empty($fresh->accepted_at))), 'no_agents_online' => !self::online_agent_ids(), 'message' => $assigned_id ? 'Your support request has been assigned to ' . ($assigned_user->display_name ?: $assigned_user->user_login) . '.' : 'Your request has been added to the support queue. A specialist will be assigned when an eligible agent becomes available. If no agent is assigned within five minutes, we will create a support ticket and send you a secure link to continue there.'));
+        $remaining = ($assigned_id || ($fresh && !empty($fresh->accepted_at))) ? 0 : ($queue_epoch ? max(0, ($queue_epoch + $wait_minutes * MINUTE_IN_SECONDS) - time()) : ($wait_minutes * MINUTE_IN_SECONDS));
+        $queue_message = $assigned_id
+            ? 'Your support request has been assigned to ' . ($assigned_user->display_name ?: $assigned_user->user_login) . '.'
+            : sprintf('Your request has been added to the support queue. A specialist will be assigned when an eligible agent becomes available. If no agent is assigned within %d minute%s, we will create a support ticket and send you a secure link to continue there.', $wait_minutes, $wait_minutes === 1 ? '' : 's');
+        wp_send_json_success(array('ticket_id' => $ticket_id, 'status' => $fresh ? $fresh->status : 'queued', 'first_message' => $first_message, 'queue_started_at' => $queue_start, 'wait_seconds_remaining' => $remaining, 'queued_extra_messages' => $fresh ? (int)$fresh->queued_extra_messages : 1, 'max_wait_messages' => 3, 'wait_minutes' => $wait_minutes, 'agent_id' => $assigned_id, 'agent_name' => $assigned_user ? ($assigned_user->display_name ?: $assigned_user->user_login) : '', 'agent_connected' => $fresh ? !empty($fresh->agent_connected_at) : false, 'agent_assigned' => (bool)($assigned_id || ($fresh && !empty($fresh->accepted_at))), 'no_agents_online' => !self::online_agent_ids(), 'message' => $queue_message));
     }
 
     /**
@@ -1882,6 +1897,7 @@ class HC_Live_Support {
         }
         $guest_access_url='';
         if ($hck_ticket_id && (int)$ticket->user_id===0 && class_exists('HCK_HelpCenter_Integration')) { $guest_access_url=HCK_HelpCenter_Integration::guest_link_for_chat((int)$id,(int)$hck_ticket_id,(string)$ticket->visitor_email,(string)$ticket->visitor_name); }
+        $wait_minutes = self::handoff_timeout_minutes();
         $next_ai_before_sequence = 0;
         foreach ((array)($ai_history ?? array()) as $ai_cursor_row) { if (!empty($ai_cursor_row['conversation_sequence'])) $next_ai_before_sequence = $next_ai_before_sequence ? min($next_ai_before_sequence, (int)$ai_cursor_row['conversation_sequence']) : (int)$ai_cursor_row['conversation_sequence']; }
         foreach ((array)($older_ai ?? array()) as $ai_cursor_row) { if (!empty($ai_cursor_row['conversation_sequence'])) $next_ai_before_sequence = $next_ai_before_sequence ? min($next_ai_before_sequence, (int)$ai_cursor_row['conversation_sequence']) : (int)$ai_cursor_row['conversation_sequence']; }
@@ -1907,9 +1923,9 @@ class HC_Live_Support {
             'last_sequence' => (int) $last_delivered_sequence,
             'next_before_sequence' => (int) $next_before_sequence,
             'next_ai_before_sequence' => (int) $next_ai_before_sequence,
-            'wait_minutes' => 5,
+            'wait_minutes' => $wait_minutes,
             'queue_started_at' => (string) ($ticket->queue_started_at ?: $ticket->created_at),
-            'wait_seconds_remaining' => (!empty($ticket->assigned_agent_id) || !empty($ticket->accepted_at) || !empty($ticket->agent_connected_at) || !in_array($ticket->status,array('queued','active','waiting_agent','waiting_customer'),true)) ? 0 : max(0, (self::mysql_timestamp($ticket->queue_started_at ?: $ticket->created_at) + 5 * MINUTE_IN_SECONDS) - time()),
+            'wait_seconds_remaining' => (!empty($ticket->assigned_agent_id) || !empty($ticket->accepted_at) || !empty($ticket->agent_connected_at) || !in_array($ticket->status,array('queued','active','waiting_agent','waiting_customer'),true)) ? 0 : max(0, (self::mysql_timestamp($ticket->queue_started_at ?: $ticket->created_at) + $wait_minutes * MINUTE_IN_SECONDS) - time()),
             'agent_assigned' => (!empty($ticket->assigned_agent_id) || !empty($ticket->accepted_at)),
             'max_wait_messages' => 3,
             'queued_extra_messages' => (int) $ticket->queued_extra_messages,
