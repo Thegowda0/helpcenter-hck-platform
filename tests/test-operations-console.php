@@ -227,15 +227,15 @@ hc_ops_check(
     strpos($ops, 'private static function resolution_trends()') !== false
     && strpos($ops, "'resolved_7d'=>") !== false
     && strpos($ops, "'resolved_previous_7d'=>") !== false
-    && strpos($ops, "'capacity_remaining'=>$capacity_remaining") !== false
-    && strpos($ops, "'routing_reason'=>$routing_reason") !== false
+    && strpos($ops, "'capacity_remaining'=>\$capacity_remaining") !== false
+    && strpos($ops, "'routing_reason'=>\$routing_reason") !== false
     && substr_count($ops, "'can_receive'=>") === 1,
     'agent telemetry includes routing blockers, spare capacity and comparable seven-day resolution periods'
 );
 hc_ops_check(
-    strpos($ops, "'hc_oldest_wait_seconds'=>$hc_oldest_wait") !== false
-    && strpos($ops, "'hck_oldest_wait_seconds'=>$hck_oldest_wait") !== false
-    && strpos($ops, "'spare_capacity_slots'=>$spare_capacity") !== false
+    strpos($ops, "'hc_oldest_wait_seconds'=>\$hc_oldest_wait") !== false
+    && strpos($ops, "'hck_oldest_wait_seconds'=>\$hck_oldest_wait") !== false
+    && strpos($ops, "'spare_capacity_slots'=>\$spare_capacity") !== false
     && strpos($ops, "'capacity_utilisation'=>") !== false,
     'workload snapshot reports actual queue age and live shared-capacity headroom without speculative ETAs'
 );
