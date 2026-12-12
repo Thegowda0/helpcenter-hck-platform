@@ -301,7 +301,8 @@ final class HC_Operations_Console {
                 ? max(1, min(500, (int) $legacy_value))
                 : null;
             if ($map_has_capacity && $legacy_capacity !== null) {
-                $capacity_mirror_status = (int) $capacity_map[(string) $id] === $legacy_capacity ? 'synchronised' : 'mismatch';
+                $shared_map_capacity = max(1, min(500, absint($capacity_map[(string) $id])));
+                $capacity_mirror_status = $shared_map_capacity === $legacy_capacity ? 'synchronised' : 'mismatch';
             } elseif ($map_has_capacity) {
                 $capacity_mirror_status = 'shared_map_only';
             } elseif ($legacy_capacity !== null) {
@@ -342,9 +343,14 @@ final class HC_Operations_Console {
             } elseif ($load >= $capacity) {
                 $routing_state = 'at_capacity';
                 $routing_reason = 'All shared active-work slots are occupied.';
-            } elseif (!$auto_settings['helpcenter'] && !$auto_settings['hck']) {
-                $routing_state = 'auto_assignment_disabled';
-                $routing_reason = 'Automatic assignment is disabled for both queues.';
+            } elseif (!$can_receive) {
+                if (!$auto_settings['helpcenter'] && !$auto_settings['hck']) {
+                    $routing_state = 'auto_assignment_disabled';
+                    $routing_reason = 'Automatic assignment is disabled for both queues.';
+                } else {
+                    $routing_state = 'no_enabled_queue';
+                    $routing_reason = 'This agent is not eligible for any queue that currently has automatic assignment enabled.';
+                }
             } elseif (($load / max(1, $capacity)) >= 0.8) {
                 $routing_state = 'near_capacity';
                 $routing_reason = 'The agent is near the shared workload limit.';
