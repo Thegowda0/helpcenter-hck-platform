@@ -199,6 +199,100 @@ function hck_get_support_queue_priority_order_sql($timestamp_expression) {
     return $effective_rank . " ASC, {$timestamp_expression} ASC";
 }
 
+
+/**
+ * Build 30-day first-response performance for the supplied agents.
+ *
+ * The two ticket products remain separate sources. Results are aggregated by
+ * agent only for routing tie-breaks; no ticket, SLA or transcript data is
+ * rewritten. Agents without enough completed first-response samples are neutral.
+ */
+function hck_get_support_agent_response_performance($agent_ids) {
+    static $cache = array();
+    global $wpdb;
+
+    $agent_ids = array_values(array_unique(array_filter(array_map('absint', (array) $agent_ids))));
+    sort($agent_ids, SORT_NUMERIC);
+    if (!$agent_ids) return array();
+
+    $cache_key = implode(',', $agent_ids);
+    if (isset($cache[$cache_key])) return $cache[$cache_key];
+
+    $placeholders = implode(',', array_fill(0, count($agent_ids), '%d'));
+    $now = function_exists('current_time') ? current_time('timestamp', true) : time();
+    $window = defined('DAY_IN_SECONDS') ? DAY_IN_SECONDS : 86400;
+    $cutoff = function_exists('wp_date')
+        ? wp_date('Y-m-d H:i:s', $now - (30 * $window))
+        : gmdate('Y-m-d H:i:s', $now - (30 * $window));
+    $totals = array();
+
+    $merge_rows = function($rows) use (&$totals) {
+        foreach ((array) $rows as $row) {
+            $agent_id = absint($row['agent_id'] ?? 0);
+            $samples = max(0, (int) ($row['sample_count'] ?? 0));
+            $average = $row['avg_seconds'] ?? null;
+            if (!$agent_id || !$samples || !is_numeric($average)) continue;
+            if (!isset($totals[$agent_id])) $totals[$agent_id] = array('samples' => 0, 'total_seconds' => 0.0);
+            $totals[$agent_id]['samples'] += $samples;
+            $totals[$agent_id]['total_seconds'] += max(0, (float) $average) * $samples;
+        }
+    };
+
+    $hck_table = $wpdb->prefix . 'hck_tickets';
+    if (hck_support_table_exists($hck_table)) {
+        $agent_expression = 'COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))';
+        $sql = "SELECT {$agent_expression} AS agent_id,
+                       COUNT(*) AS sample_count,
+                       AVG(TIMESTAMPDIFF(SECOND,created_at,sla_first_responded_at)) AS avg_seconds
+                FROM {$hck_table}
+                WHERE {$agent_expression} IN ({$placeholders})
+                  AND (merged_into IS NULL OR merged_into=0)
+                  AND created_at >= %s
+                  AND sla_first_responded_at IS NOT NULL
+                  AND sla_first_responded_at > created_at
+                GROUP BY {$agent_expression}";
+        $merge_rows($wpdb->get_results($wpdb->prepare($sql, array_merge($agent_ids, array($cutoff))), ARRAY_A));
+    }
+
+    $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+    $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
+    if (hck_support_table_exists($hc_table) && hck_support_table_exists($hc_messages)) {
+        // Use the first public agent message from the currently assigned agent.
+        // The ticket index narrows each correlated message lookup to one ticket.
+        $sql = "SELECT response_rows.agent_id,
+                       COUNT(*) AS sample_count,
+                       AVG(TIMESTAMPDIFF(SECOND,response_rows.created_at,response_rows.first_response_at)) AS avg_seconds
+                FROM (
+                    SELECT t.assigned_agent_id AS agent_id,
+                           t.created_at,
+                           (SELECT MIN(m.created_at)
+                            FROM {$hc_messages} m
+                            WHERE m.ticket_id=t.id
+                              AND m.sender_type='agent'
+                              AND m.sender_user_id=t.assigned_agent_id) AS first_response_at
+                    FROM {$hc_table} t
+                    WHERE t.assigned_agent_id IN ({$placeholders})
+                      AND t.created_at >= %s
+                ) response_rows
+                WHERE response_rows.first_response_at IS NOT NULL
+                  AND response_rows.first_response_at >= response_rows.created_at
+                GROUP BY response_rows.agent_id";
+        $merge_rows($wpdb->get_results($wpdb->prepare($sql, array_merge($agent_ids, array($cutoff))), ARRAY_A));
+    }
+
+    $result = array();
+    foreach ($totals as $agent_id => $total) {
+        $samples = (int) $total['samples'];
+        if ($samples < 1) continue;
+        $result[(int) $agent_id] = array(
+            'samples' => $samples,
+            'avg_response_seconds' => $total['total_seconds'] / $samples,
+        );
+    }
+    $cache[$cache_key] = $result;
+    return $result;
+}
+
 /**
  * Return the shared agent-distribution strategy.
  *
@@ -209,15 +303,17 @@ function hck_get_support_queue_priority_order_sql($timestamp_expression) {
 function hck_get_support_routing_strategy() {
     if (!class_exists('HC_Core') || !method_exists('HC_Core', 'get_setting')) return 'lowest_count';
     $stored = (string) HC_Core::get_setting('hc_ai_support_assignment_strategy', 'least_workload');
-    return $stored === 'capacity_balanced' ? 'capacity_balanced' : 'lowest_count';
+    if ($stored === 'capacity_balanced' || $stored === 'capacity_performance') return $stored;
+    return 'lowest_count';
 }
 
 /**
  * Compare eligible agents using one strategy for HelpCenter and HCK.
  *
- * Capacity-balanced routing chooses the lower utilization ratio first, then
- * the lower active count. Legacy routing chooses the lower active count first.
- * The final numeric ID tie-break makes results deterministic.
+ * Capacity strategies choose lower utilization first, then lower active count.
+ * The optional performance mode compares 30-day first-response averages only
+ * when both tied candidates have at least five samples. Others remain neutral.
+ * Legacy routing chooses lower active count first.
  */
 function hck_compare_support_routing_candidates($a, $b) {
     $load_a = max(0, (int) ($a['load'] ?? 0));
@@ -227,7 +323,8 @@ function hck_compare_support_routing_candidates($a, $b) {
     $ratio_a = $load_a / $capacity_a;
     $ratio_b = $load_b / $capacity_b;
 
-    if (hck_get_support_routing_strategy() === 'capacity_balanced') {
+    $strategy = hck_get_support_routing_strategy();
+    if (in_array($strategy, array('capacity_balanced','capacity_performance'), true)) {
         $primary = $ratio_a <=> $ratio_b;
         $secondary = $load_a <=> $load_b;
     } else {
@@ -237,6 +334,19 @@ function hck_compare_support_routing_candidates($a, $b) {
 
     if ($primary !== 0) return $primary;
     if ($secondary !== 0) return $secondary;
+
+    if ($strategy === 'capacity_performance') {
+        $samples_a = max(0, (int) ($a['response_samples'] ?? 0));
+        $samples_b = max(0, (int) ($b['response_samples'] ?? 0));
+        $response_a = $a['avg_response_seconds'] ?? null;
+        $response_b = $b['avg_response_seconds'] ?? null;
+        // Do not prefer an experienced agent over a new/low-sample agent.
+        if ($samples_a >= 5 && $samples_b >= 5 && is_numeric($response_a) && is_numeric($response_b)) {
+            $performance = (float) $response_a <=> (float) $response_b;
+            if ($performance !== 0) return $performance;
+        }
+    }
+
     return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
 }
 
@@ -276,7 +386,11 @@ function hck_dispatch_unassigned_tickets($limit = 20) {
     $assigned = 0;
     $loads = array();
     $capacities = array();
-    foreach ((array) hck_get_online_support_agents() as $agent_id => $last_seen) {
+    $initial_online = (array) hck_get_online_support_agents();
+    $routing_performance = hck_get_support_routing_strategy() === 'capacity_performance'
+        ? hck_get_support_agent_response_performance(array_keys($initial_online))
+        : array();
+    foreach ($initial_online as $agent_id => $last_seen) {
         $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
         $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
     }
@@ -296,7 +410,13 @@ function hck_dispatch_unassigned_tickets($limit = 20) {
             $load = $loads[$agent_id];
             $capacity = $capacities[$agent_id];
             if ($load >= $capacity || $load >= PHP_INT_MAX) continue;
-            $candidates[] = array('id'=>(int)$agent_id,'load'=>$load,'capacity'=>$capacity,'ratio'=>$load / max(1,$capacity),'seen'=>$last_seen);
+            $performance = $routing_performance[$agent_id] ?? array();
+            $candidates[] = array(
+                'id'=>(int)$agent_id,'load'=>$load,'capacity'=>$capacity,
+                'ratio'=>$load / max(1,$capacity),'seen'=>$last_seen,
+                'response_samples'=>(int)($performance['samples'] ?? 0),
+                'avg_response_seconds'=>$performance['avg_response_seconds'] ?? null,
+            );
         }
         usort($candidates, 'hck_compare_support_routing_candidates');
         if (!$candidates) break;
