@@ -719,7 +719,7 @@ $hc_conversation_base_url = home_url('/helpcenter/admin/ai-platform/');
 .hc-ai-live-preview .hc-ai-preview-prompts{display:grid;gap:7px;width:100%}
 .hc-ai-live-preview .hc-ai-preview-prompt{background:var(--pv-prompt-bg,#fff)!important;color:var(--pv-prompt-text,#304761)!important;border-color:var(--pv-prompt-border,#d5e1ec)!important}
 .hc-ai-live-preview .hc-ai-preview-footer{color:var(--pv-footer,#60748a)!important;background:var(--pv-panel-bg,#fff);border-top:1px solid var(--pv-bot-border,#dce5ee)}
-.hc-ai-live-preview .hc-ai-preview-system{background:var(--pv-system-bg,#eff8f4)!important;color:var(--pv-system-text,#366d59)!important;border:1px solid var(--pv-agent-border,#cddbe8)!important}
+.hc-ai-live-preview .hc-ai-preview-system{background:var(--pv-system-bg,#eff8f4)!important;color:var(--pv-system-text,#366d59)!important;border:1px solid var(--pv-divider-line,#c8d4e2)!important}
 .hc-ai-live-preview .hc-ai-preview-handoff{background:var(--pv-handoff-bg,#edf5ff)!important;color:var(--pv-handoff-text,#29445f)!important;border:1px solid var(--pv-agent-border,#cddbe8)!important}
 .hc-ai-live-preview .hc-ai-preview-handoff{display:flex;flex-direction:column;gap:5px;padding:9px;border-radius:9px;font-size:9px}
 .hc-ai-live-preview .hc-ai-preview-handoff b{color:inherit}.hc-ai-live-preview .hc-ai-preview-handoff small{color:inherit;opacity:.85}.hc-ai-live-preview .hc-ai-preview-handoff span{align-self:flex-start;padding:5px 8px;border-radius:6px;background:var(--pv-send-bg,var(--pv-primary,#294b70));color:var(--pv-send-text,#fff)}
@@ -801,12 +801,12 @@ body>.hc-ai-live-preview .hc-ai-preview-stage{max-height:none!important;overflow
 .hc-ai-live-controls{min-width:0!important;width:100%;max-width:100%}
 .hc-ai-live-preview{position:sticky!important;top:18px!important;align-self:start!important;z-index:2!important;width:100%!important;max-width:100%!important;min-width:0!important;max-height:calc(100vh - 110px)!important;overflow:auto!important}
 .hc-ai-preview-spacer{display:none!important}
-@media(max-width:1100px){.hc-ai-live-editor{grid-template-columns:minmax(0,1fr)!important}.hc-ai-live-preview{position:relative!important;top:auto!important;max-height:none!important;grid-row:2}}
+@media(max-width:1100px){.hc-ai-live-editor{grid-template-columns:minmax(0,1fr) minmax(270px,320px)!important;gap:14px!important}.hc-ai-live-preview{top:18px!important;max-height:calc(100vh - 110px)!important;grid-row:auto!important}}@media(max-width:900px){.hc-ai-live-editor{grid-template-columns:minmax(0,1fr)!important}.hc-ai-live-preview{position:relative!important;top:auto!important;max-height:none!important;grid-row:1!important;order:-1!important;margin-bottom:14px!important}}
 @media(max-width:700px){.hc-ai-live-editor{gap:14px!important}.hc-ai-live-preview{padding:10px!important}.hc-ai-preview-window{max-width:100%!important}}
 /* v181 preview controls mirror the customer widget's launcher and close control. */
 .hc-ai-preview-launcher{box-shadow:none!important}
-.hc-ai-preview-launcher>span{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--pv-avatar-icon,#294b70)!important}
-.hc-ai-preview-launcher>span i{color:var(--pv-avatar-icon,#294b70)!important}
+.hc-ai-preview-launcher>span{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--pv-launcher-icon,var(--pv-launcher-text,#fff))!important}
+.hc-ai-preview-launcher>span i{color:var(--pv-launcher-icon,var(--pv-launcher-text,#fff))!important}
 .hc-ai-preview-close{background:var(--pv-avatar-bg,#e9eef5)!important;color:var(--pv-avatar-icon,#294b70)!important;border-color:var(--pv-avatar-icon,#294b70)!important;box-shadow:none!important}
 
 </style>
