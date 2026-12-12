@@ -1047,10 +1047,10 @@ final class HC_Operations_Console {
             $messages = $wpdb->prefix . 'hc_ai_escalation_messages';
             if (self::table_exists($tickets)) {
                 $message_preview = self::table_exists($messages)
-                    ? "(SELECT m.message FROM {$messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1)"
+                    ? "(SELECT m.content FROM {$messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1)"
                     : "''";
                 $message_search = self::table_exists($messages)
-                    ? " OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.ticket_id=t.id AND sm.message LIKE %s)"
+                    ? " OR EXISTS (SELECT 1 FROM {$messages} sm WHERE sm.ticket_id=t.id AND sm.content LIKE %s)"
                     : '';
                 $sql = "SELECT t.id,t.ai_title,t.visitor_name,t.visitor_email,t.issue,t.status,t.created_at,
                                COALESCE(t.last_activity,t.created_at) AS updated_at,
