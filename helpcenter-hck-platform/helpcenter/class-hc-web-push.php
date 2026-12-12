@@ -581,7 +581,7 @@ HC_PUSH_RENEWAL_JS;
         if (is_admin()) return;
         $keys=self::keys(); $public=$keys['publicKey']??'';
         $ajax=admin_url('admin-ajax.php'); $nonce=wp_create_nonce('hc_web_push');
-        $agent=is_user_logged_in() && (current_user_can('hc_agent_portal_access') || current_user_can('manage_options'));
+        $agent=is_user_logged_in() && self::is_agent_user(get_current_user_id());
         $config=array('enabled'=>(bool)$public,'browserEnabled'=>(HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'),'publicKey'=>$public,'ajax'=>$ajax,'nonce'=>$nonce,'agent'=>$agent,'userId'=>get_current_user_id(),'serviceWorker'=>home_url('/hc-web-push-sw.js'),'visitorKey'=>'hc_ai_visitor_v49','ticketKey'=>'hc_ai_sessions_v49_active_support_ticket');
         echo '<script>window.HCWebPushConfig='.wp_json_encode($config).';</script>';
         echo '<script src="'.esc_url(HC_URL.'assets/js/hc-web-push.js?ver='.self::VERSION).'" defer></script>';
