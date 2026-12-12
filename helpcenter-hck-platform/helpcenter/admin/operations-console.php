@@ -436,8 +436,10 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    var doc=configFrame.contentDocument;if(!doc)return;
    var body=doc.body,html=doc.documentElement;
    if(!body||!html)return;
-   var height=Math.max(body.scrollHeight,body.offsetHeight,html.clientHeight,html.scrollHeight,html.offsetHeight);
-   configFrame.style.height=Math.max(760,Math.min(12000,height+24))+'px';
+   var height=Math.max(body.scrollHeight,body.offsetHeight,html.scrollHeight);
+   var nextHeight=Math.max(760,Math.min(12000,height+24));
+   var currentHeight=parseInt(configFrame.style.height,10)||920;
+   if(Math.abs(nextHeight-currentHeight)>30)configFrame.style.height=nextHeight+'px';
   }catch(error){configFrame.style.height='1100px';}
  }
  function scheduleConfigFrameResize(){
