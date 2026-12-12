@@ -366,7 +366,11 @@ function hck_get_agent_shared_capacity($agent_id) {
     }
 
     $user = get_userdata($agent_id);
-    $is_helpcenter_agent = $user && in_array('hc_support_agent', (array) ($user->roles ?? array()), true);
+    $is_helpcenter_agent = $user && (
+        in_array('hc_support_agent', (array) ($user->roles ?? array()), true)
+        || user_can($agent_id, 'hc_agent_portal_access')
+        || user_can($agent_id, 'hc_manage_ai_escalations')
+    );
     if (!$is_helpcenter_agent && class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
         $configured_ids = preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''));
         $is_helpcenter_agent = in_array($agent_id, array_map('absint', (array) $configured_ids), true);
