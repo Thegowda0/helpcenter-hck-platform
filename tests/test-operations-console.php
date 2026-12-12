@@ -227,10 +227,12 @@ hc_ops_check(
     strpos($ops, 'private static function resolution_trends()') !== false
     && strpos($ops, "'resolved_7d'=>") !== false
     && strpos($ops, "'resolved_previous_7d'=>") !== false
-    && strpos($ops, "'capacity_remaining'=>\$capacity_remaining") !== false
-    && strpos($ops, "'routing_reason'=>\$routing_reason") !== false
-    && substr_count($ops, "'can_receive'=>") === 1,
-    'agent telemetry includes routing blockers, spare capacity and comparable seven-day resolution periods'
+    && strpos($ops, "'capacity_remaining' => \$capacity_remaining") !== false
+    && strpos($ops, "'routing_reason' => \$routing_reason") !== false
+    && strpos($ops, "'can_receive' => (bool) \$can_receive") !== false
+    && strpos($ops, "'hc_can_receive' => (bool) \$hc_readiness['can_receive']") !== false
+    && strpos($ops, "'hck_can_receive' => (bool) \$hck_readiness['can_receive']") !== false,
+    'agent telemetry includes shared routing blockers and separate HelpCenter/HCK readiness while retaining resolution trends'
 );
 hc_ops_check(
     strpos($ops, "'hc_oldest_wait_seconds'=>\$hc_oldest_wait") !== false
