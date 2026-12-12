@@ -1,3 +1,14 @@
+## 0.1.33 — Read-only queue dispatch diagnostics
+
+- Added a read-only supervisor diagnosis for the next 12 waiting HelpCenter escalations and HCK tickets, ordered using each product's own dispatcher priority and queue-age rules.
+- Shows the queue position, saved priority, status, wait age and ticket workspace link for each sampled record.
+- Summarizes product-specific eligibility and current blockers: automatic assignment disabled, no eligible agents, forced logout, manual offline status, stale/missing heartbeat, cooldown, full shared capacity or unverified workload.
+- If eligible agents currently have free shared capacity but a sampled ticket remains unassigned, the dashboard says so without pretending it can prove a past lock race or failed write.
+- Shows the last recorded HelpCenter dispatch summary when available. Explicitly notes that HCK does not yet persist equivalent per-run diagnostics.
+- Diagnostics do not call either dispatcher, acquire assignment locks, write ticket records, change agent availability or alter priority fields.
+
+**Architecture boundary:** HelpCenter and HCK queue tables, transcripts, status rules, assignment policies and independent dispatchers remain separate. Both products continue to use the shared capacity authority. WordPress/MySQL remains the live write system; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot. This release does not change the dispatch execution path.
+
 ## 0.1.32 — Product-aware agent readiness and heartbeat diagnostics
 
 - Corrected supervisor availability diagnostics to respect forced logout and show whether each agent has a fresh, stale or missing heartbeat plus its age in seconds.
