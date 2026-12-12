@@ -119,10 +119,10 @@ final class HC_Operations_Console {
     private static function auto_assignment_settings() {
         return array(
             'helpcenter' => class_exists('HC_Core')
-                ? (string) HC_Core::get_setting('hc_ai_support_auto_assign_enabled', function_exists('hc_platform_auto_assignment_default') ? hc_platform_auto_assignment_default('helpcenter') : '1') === '1'
-                : true,
+                ? (string) HC_Core::get_setting('hc_ai_support_auto_assign_enabled', function_exists('hc_platform_auto_assignment_default') ? hc_platform_auto_assignment_default('helpcenter') : '0') === '1'
+                : false,
             'hck' => function_exists('hck_get_setting')
-                ? (string) hck_get_setting('hck_auto_assign_enabled', function_exists('hc_platform_auto_assignment_default') ? hc_platform_auto_assignment_default('hck') : '1') === '1'
+                ? (string) hck_get_setting('hck_auto_assign_enabled', function_exists('hc_platform_auto_assignment_default') ? hc_platform_auto_assignment_default('hck') : '0') === '1'
                 : true,
         );
     }
