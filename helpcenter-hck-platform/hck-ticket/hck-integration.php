@@ -833,7 +833,7 @@ function hck_run_support_assignment_recovery() {
     if ($running) return;
     $running = true;
     try {
-        if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
+        if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'shared_recovery');
         if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
     } catch (Throwable $error) {
         $message = substr(preg_replace('/[\\r\\n\\t]+/', ' ', (string) $error->getMessage()), 0, 350);
@@ -1313,7 +1313,7 @@ class HCK_HelpCenter_Integration {
         }
         if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
         // Timeout/unowned conversions enter the same automatic HCK assignment queue as customer-created tickets.
-        if (!$default_agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
+        if (!$default_agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'helpcenter_conversion');
         $ticket=hck_get_ticket($hck_id);
         if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($hck_id);
         $portal_url=$wp_user_id?hck_customer_url('view/'.$hck_id.'/'):$guest_access_url;
