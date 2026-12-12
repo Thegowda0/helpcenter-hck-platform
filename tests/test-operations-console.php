@@ -206,6 +206,11 @@ hc_ops_check(
     'existing R2 and Cloudflare save handlers return to the embedded editor URL without replacing their credential stores'
 );
 hc_ops_check(
+    strpos($ops, "'assignment_strategy'=>") !== false
+    && strpos($ops, "'routing_strategy'=>") !== false,
+    'operations snapshot retains its legacy strategy field and adds the normalized routing selector'
+);
+hc_ops_check(
     strpos($ops, "status IN ('active','waiting_agent')") !== false
     && strpos($ops, "status IN ('open','in_progress')") !== false
     && strpos($ops, "status='awaiting_reply'") !== false,
