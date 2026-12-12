@@ -22,6 +22,7 @@ $paths = array(
     'hck_admin_js' => $root . 'hck-ticket/assets/admin/admin.js',
     'operations_console' => $root . 'helpcenter/admin/operations-console.php',
     'ably_config' => $root . 'helpcenter/admin/operations/config-ably.php',
+    'admin_js' => $root . 'helpcenter/assets/js/admin.js',
     'operations_class' => $root . 'helpcenter/class-hc-operations-console.php',
     'rewrite' => $root . 'helpcenter/class-hc-rewrite.php',
     'router' => $root . 'helpcenter/helpcenter.php',
@@ -93,7 +94,7 @@ hc_notice_check(strpos($src['push_admin'], 'data-hc-enable-push') !== false && s
 hc_notice_check(strpos($src['push_admin'], 'id="hc-webpush-test-agent"') !== false && strpos($src['push_admin'], "body.set('agent_id',target.value)") !== false, 'administrators can target a selected agent device for push testing');
 hc_notice_check(strpos($src['push'], "\$_POST['agent_id']") !== false && strpos($src['push'], 'self::send_now(\'agent\', $user_id') !== false && strpos($src['push'], 'Choose a valid support-agent account') !== false, 'push test endpoint validates an agent and sends to that agent’s saved subscriptions');
 hc_notice_check(strpos($src['push_js'], 'Notification.requestPermission()') !== false && strpos($src['push_js'], "navigator.serviceWorker.register(c.serviceWorker,{scope:'/'}") !== false, 'browser permission is requested through explicit opt-in and the service worker has root scope');
-hc_notice_check(strpos($src['push_admin_wrapper'], "if (\$page === 'admin-web-push' && class_exists('HC_Web_Push'))") !== false && strpos($src['push_admin_wrapper'], 'HC_Web_Push::print_client_bootstrap(false)') !== false, 'standalone Web Push admin page explicitly loads the browser client despite bypassing wp_footer');
+hc_notice_check(strpos($src['operations_console'], "include HC_PATH . 'admin/web-push.php'") !== false && strpos($src['operations_console'], 'HC_Web_Push::print_client_bootstrap(false)') !== false, 'Operations owns the Web Push editor and explicitly loads the shared browser client in its custom page shell');
 hc_notice_check(strpos($src['push'], 'public static function print_client_bootstrap($show_agent_prompt = true)') !== false && strpos($src['push'], 'if ($agent && $show_agent_prompt)') !== false, 'the Web Push setup page can load the shared browser client without showing a duplicate floating opt-in prompt');
 hc_notice_check(substr_count($src['push_js'], "navigator.serviceWorker.addEventListener('message'") === 1 && strpos($src['push_js'], "consumeRenewedSubscription();") !== false, 'renewed service-worker subscriptions use one IndexedDB-backed message handler without competing duplicate saves');
 hc_notice_check(strpos($src['hck_wrapper'], "HC_Web_Push::print_client_bootstrap(false)") !== false && strpos($src['hck_wrapper'], 'data-hc-enable-push') !== false, 'standalone HCK agent workspace loads the shared Web Push client and uses its opt-in control');
@@ -137,10 +138,22 @@ hc_notice_check(strpos($src['hck_ajax'], "\$automation_submitted = isset(\$_POST
 hc_notice_check(strpos($src['hck_admin_js'], "if (!cb.checked) payload[cb.name] = '0'") !== false, 'HCK generic settings submit unchecked toggles explicitly');
 hc_notice_check(strpos($src['hck_admin_settings'], 'hckSettingsForm') !== false && strpos($src['hck_admin_settings'], 'id="hckEmailSettingsForm"') !== false, 'HCK general/automation and email settings use distinct forms');
 hc_notice_check(strpos($src['support_admin'], 'name="hc_settings_scope" value="support"') !== false && strpos($src['ai_settings_admin'], 'name="hc_settings_scope" value="ai_platform"') !== false, 'Human Support and AI Platform forms submit distinct save scopes');
+hc_notice_check(
+    strpos($src['support_admin'], '<form id="hcSettingsForm"') !== false
+    && strpos($src['ai_settings_admin'], '<form id="hcOpsAiSettingsForm"') !== false
+    && strpos($src['admin_js'], 'form#hcSettingsForm,form#hcOpsAiSettingsForm') !== false,
+    'the relocated AI and existing Human Support forms have independent IDs and both are bound by the shared settings saver'
+);
 hc_notice_check(strpos($src['settings'], 'array_diff($ai_keys') !== false && strpos($src['settings'], '$support_settings_keys') !== false, 'AI allowlist explicitly excludes Human Support-only setting keys');
 hc_notice_check(strpos($src['settings'], "'support' => array('hc_ai_escalation_offline_email','hc_ai_support_media_enabled','hc_ai_support_show_ai_history','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications')") !== false, 'only the current Human Support checkbox group is reset when that section is saved');
 
 
+hc_notice_check(
+    strpos($src['ably_config'], 'hc_settings_scope" value="operations_ably"') !== false
+    && strpos($src['settings'], "'operations_ably' => array('hc_realtime_ably_key')") !== false
+    && strpos($src['settings'], "'hc_ai_support_max_files_per_message','hc_realtime_ably_key'") === false,
+    'Ably has an Operations-only save scope and is excluded from the Human Support option allowlist'
+);
 hc_notice_check(
     strpos($src['operations_console'], "include HC_PATH . 'admin/operations/config-ai-knowledgebase.php'") !== false
     && strpos($src['operations_console'], "include HC_PATH . 'admin/operations/config-ably.php'") !== false
