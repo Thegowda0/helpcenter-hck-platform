@@ -10,12 +10,16 @@ $portal_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-agent-
 $live_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-live-support.php';
 $ai_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-ai.php';
 $admin_js_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/assets/js/live-support-admin.js';
+$operations_admin_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/admin/operations-console.php';
+$operations_class_file = __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-operations-console.php';
 
+$operations_admin = file_get_contents($operations_admin_file);
+$operations_class = file_get_contents($operations_class_file);
 $portal = file_get_contents($portal_file);
 $live = file_get_contents($live_file);
 $ai = file_get_contents($ai_file);
 $admin_js = file_get_contents($admin_js_file);
-foreach (array('agent portal' => $portal, 'live support' => $live, 'AI assistant' => $ai, 'supervisor support JavaScript' => $admin_js) as $label => $source) {
+foreach (array('agent portal' => $portal, 'live support' => $live, 'AI assistant' => $ai, 'supervisor support JavaScript' => $admin_js, 'operations workspace' => $operations_admin, 'operations controller' => $operations_class) as $label => $source) {
     if ($source === false) {
         fwrite(STDERR, "FAIL: Could not read {$label} source.\n");
         exit(1);
@@ -35,6 +39,9 @@ hc_handoff_check(strpos($portal, 'claimQueueTicket') === false && strpos($portal
 
 hc_handoff_check(strpos($portal, 'HC_Live_Support::claim_queued_ticket($id,$uid)') !== false, 'agent claim endpoint delegates to the live-support assignment service');
 hc_handoff_check(strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id)') !== false, 'live-support exposes a guarded queued-conversation claim service');
+hc_handoff_check(strpos($live, 'private static function handoff_timeout_minutes()') !== false && strpos($live, 'hc_ai_support_handoff_timeout_minutes') !== false, 'human handoff timing is read from a bounded shared setting');
+hc_handoff_check(strpos($live, 'self::handoff_timeout_minutes() * MINUTE_IN_SECONDS') !== false && strpos($live, "'wait_minutes' => $wait_minutes") !== false && strpos($live, 'within %d minute%s') !== false, 'handoff scheduling, customer countdown and fallback copy use the configured timeout');
+hc_handoff_check(strpos($live, '5*MINUTE_IN_SECONDS') === false && strpos($live, '5 * MINUTE_IN_SECONDS') === false, 'human handoff logic contains no remaining fixed five-minute timeout');
 hc_handoff_check(strpos($live, 'hck_acquire_agent_capacity_lock($agent_id, 3)') !== false && strpos($live, 'hck_get_agent_workload_count') !== false && strpos($live, 'hck_get_agent_workload_capacity') !== false && strpos($live, 'hck_get_agent_helpcenter_workload_count') === false, 'manual live-support claim respects the cross-product lock, workload and shared capacity');
 hc_handoff_check(strpos($live, "WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')") !== false, 'claim update accepts every waiting state and remains conditional so only one agent can win a queue race');
 hc_handoff_check(strpos($live, 'self::agent_is_online($agent_id)') !== false, 'manual claim requires a fresh available-agent presence record');
@@ -57,6 +64,9 @@ hc_handoff_check(strpos($live, '\'assignment\' => $assignment') !== false, 'supe
 hc_handoff_check(strpos($admin_js, "payload && payload.data && payload.data.message") !== false && strpos($admin_js, "'Support server returned HTTP ' + response.status") !== false, 'supervisor AJAX errors expose the actual server message and HTTP status instead of a generic error');
 hc_handoff_check(strpos($admin_js, "Claim ticket") === false && strpos($admin_js, "function claimSelected") === false, 'supervisor inbox does not attempt to claim work as the logged-in supervisor');
 hc_handoff_check(strpos($admin_js, 'agents ready') !== false && strpos($admin_js, 'capacity') !== false, 'supervisor inbox displays assignment readiness and capacity blockers');
+hc_handoff_check(strpos($operations_admin, 'data-ops-tab="configuration"') !== false && strpos($operations_admin, 'R2 file storage') !== false && strpos($operations_admin, 'Cloudflare infrastructure') !== false && strpos($operations_admin, 'AI providers & knowledge base') !== false && strpos($operations_admin, 'Ably realtime configuration') !== false, 'command center groups R2, Cloudflare, AI/Pinecone and Ably under Configuration');
+hc_handoff_check(strpos($operations_admin, 'hcops-handoff-timeout-minutes') !== false && strpos($operations_admin, 'hcops-default-capacity') !== false && strpos($operations_admin, 'hcops-cooldown-minutes') !== false, 'workload editor exposes handoff wait, default capacity and cooldown controls');
+hc_handoff_check(strpos($operations_class, 'hc_ai_support_handoff_timeout_minutes') !== false && strpos($operations_class, 'hc_ai_support_default_workload_capacity') !== false, 'operations controller persists and returns the additional workload settings');
 hc_handoff_check(strpos($ai, "var existing=msgs.querySelector('[data-hc-message-id=\"'+id+'\"]')") !== false, 'AI realtime handler deduplicates by persisted assistant message ID');
 hc_handoff_check(strpos($ai, 'applyAiRealtimeMessage({id:assistantId,role:\'assistant\',content:answer,sources:') !== false, 'HTTP assistant response is reconciled through the same message-ID dedupe path');
 hc_handoff_check(strpos($ai, 'if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector(\'.hc-ai-sources\'))') !== false, 'realtime-first assistant bubbles retain sources returned by the HTTP response');
