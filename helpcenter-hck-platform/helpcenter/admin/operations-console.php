@@ -223,6 +223,15 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-agent-routing-reason{display:block;margin-top:4px;color:#8994a6;font-size:8px;line-height:1.35;white-space:normal;text-align:right;max-width:132px}
 @media(max-width:780px){.hcops-intelligence-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:11px}.hcops-intelligence-queues{grid-template-columns:1fr;padding:0 11px 11px}.hcops-routing-explanation{margin-left:11px;margin-right:11px}}
 
+.hcops-agent-product-routing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0 3px}
+.hcops-agent-product-route{min-width:0;padding:8px 9px;border:1px solid #e7ebf2;border-radius:9px;background:#fafbfe}
+.hcops-agent-product-route>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.hcops-agent-product-route strong{color:#536176;font-size:9px}
+.hcops-agent-product-route b{color:#8a5360;font-size:8px;text-align:right}
+.hcops-agent-product-route.is-ready b{color:#16835b}
+.hcops-agent-product-route small{display:block;margin-top:5px;color:#8994a6;font-size:8px;line-height:1.4}
+.hcops-agent-capacity-warning{margin-top:9px;padding:8px 10px;border:1px solid #f2d8a8;border-radius:8px;background:#fffaf0;color:#8b641f;font-size:9px;line-height:1.5}
+@media(max-width:520px){.hcops-agent-product-routing{grid-template-columns:1fr}}
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
@@ -344,7 +353,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Combined actionable work</div><strong data-kpi="active">—</strong><small>HelpCenter + HCK</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Unassigned tickets</div><strong data-kpi="unassigned">—</strong><small>Both queues</small></article>
-    <article class="hcops-kpi"><div class="hcops-kpi-head">Agents ready to receive</div><strong data-kpi="assignable_agents">—</strong><small>Available, not cooling down, with capacity</small></article>
+    <article class="hcops-kpi"><div class="hcops-kpi-head">Agents ready to receive</div><strong data-kpi="assignable_agents">—</strong><small>At least one enabled queue; see product readiness below</small></article>
    </div>
    <article class="hcops-card"><div class="hcops-card-head"><div><h3>Queue timing & workload defaults</h3><p>Control how long a human handoff waits, how soon agents can receive follow-up work and the default shared capacity.</p></div></div><div class="hcops-card-body">
     <form class="hcops-policy-form" id="hcops-assignment-form">
@@ -557,41 +566,71 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  function renderPerformance(){
   var el=document.getElementById('hcops-performance-grid'),agents=snapshot?snapshot.agents:[];
   if(!agents.length){el.innerHTML='<div class="hcops-empty">No eligible support agents were found.</div>';return}
+  function productLine(label,a,prefix){
+   var ready=!!a[prefix+'_can_receive'];
+   return '<div class="hcops-agent-product-route '+(ready?'is-ready':'is-blocked')+'"><div><strong>'+esc(label)+'</strong><b>'+esc(a[prefix+'_routing_label']||'Unknown')+'</b></div><small>'+esc(a[prefix+'_routing_reason']||'')+'</small></div>';
+  }
   el.innerHTML=agents.map(function(a){
    var load=a.active==null?'Unavailable':a.active;
    var avg=a.avg_response_minutes==null?'—':(a.avg_response_minutes<60?Math.round(a.avg_response_minutes)+' min':Math.floor(a.avg_response_minutes/60)+'h '+Math.round(a.avg_response_minutes%60)+'m');
    var resolution=a.avg_resolution_minutes==null?'—':(a.avg_resolution_minutes<60?Math.round(a.avg_resolution_minutes)+' min':Math.floor(a.avg_resolution_minutes/60)+'h '+Math.round(a.avg_resolution_minutes%60)+'m');
    var available=a.online?'Available for '+duration(a.current_available_seconds):'Offline';
-   var state=a.routing_label||'Unknown',ready=a.routing_state==='ready'||a.routing_state==='near_capacity';
+   var state=a.routing_label||'Unknown',ready=!!a.can_receive;
    var trend=fmt(a.resolved_7d)+' / '+fmt(a.resolved_previous_7d);
-   return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span><span class="hcops-agent-status '+(ready?'is-online':'')+'">'+esc(state)+'</span><small class="hcops-agent-routing-reason">'+esc(a.routing_reason||'')+'</small></span></div><div class="hcops-meter"><span style="width:'+(a.utilisation==null?0:a.utilisation)+'%"></span></div><div class="hcops-agent-load"><span>Shared workload</span><strong>'+esc(load)+' / '+fmt(a.capacity)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+esc(trend)+'</strong><small>Resolved · 7d / prior 7d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div><div><strong>'+esc(available)+'</strong><small>Current availability session</small></div></div><div class="hcops-agent-capacity-edit"><label for="hcops-cap-'+a.id+'">Shared limit</label><input id="hcops-cap-'+a.id+'" type="number" min="1" max="500" value="'+a.capacity+'" data-capacity-input="'+a.id+'"><button class="hcops-small-btn" type="button" data-capacity-save="'+a.id+'">Save</button><span class="hcops-assignment-state" data-capacity-status="'+a.id+'"></span></div></article>';
+   var heartbeat='No heartbeat recorded';
+   if(a.heartbeat_age_seconds!==null&&a.heartbeat_age_seconds!==undefined){
+    heartbeat=(a.heartbeat_status==='stale'?'Stale · ':'Fresh · ')+duration(a.heartbeat_age_seconds)+' ago';
+   }
+   if(a.force_logged_out)heartbeat='Forced logout · sign-in required';
+   var capacityWarning=a.capacity_mirror_status==='mismatch'
+    ? '<div class="hcops-agent-capacity-warning">Shared capacity '+fmt(a.capacity)+' is authoritative; legacy HCK setting is '+fmt(a.legacy_capacity)+'. The shared value is used for both queues.</div>'
+    : '';
+   return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span><span class="hcops-agent-status '+(ready?'is-online':'')+'">'+esc(state)+'</span><small class="hcops-agent-routing-reason">'+esc(a.routing_reason||'')+'</small></span></div><div class="hcops-agent-product-routing">'+productLine('HelpCenter',a,'hc')+productLine('HCK',a,'hck')+'</div><div class="hcops-meter"><span style="width:'+(a.utilisation==null?0:a.utilisation)+'%"></span></div><div class="hcops-agent-load"><span>Shared workload</span><strong>'+esc(load)+' / '+fmt(a.capacity)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+esc(trend)+'</strong><small>Resolved · 7d / prior 7d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div><div><strong>'+esc(heartbeat)+'</strong><small>Last heartbeat · 35s freshness window</small></div><div><strong>'+esc(available)+'</strong><small>Current availability session</small></div></div>'+capacityWarning+'<div class="hcops-agent-capacity-edit"><label for="hcops-cap-'+a.id+'">Shared limit</label><input id="hcops-cap-'+a.id+'" type="number" min="1" max="500" value="'+a.capacity+'" data-capacity-input="'+a.id+'"><button class="hcops-small-btn" type="button" data-capacity-save="'+a.id+'">Save</button><span class="hcops-assignment-state" data-capacity-status="'+a.id+'"></span></div></article>';
   }).join('');
  }
  function renderWorkloadIntelligence(){
-  var s=snapshot&&snapshot.summary?snapshot.summary:{};
+  var s=snapshot&&snapshot.summary?snapshot.summary:{},agents=snapshot&&snapshot.agents?snapshot.agents:[];
   var load=document.getElementById('hcops-intel-load'),util=document.getElementById('hcops-intel-utilisation');
   if(load)load.textContent=fmt(s.combined_workload)+' / '+fmt(s.capacity_total);
   if(util)util.textContent=s.capacity_utilisation==null?'Utilisation unavailable':'Combined capacity utilisation · '+fmt(s.capacity_utilisation)+'%';
+  function productQueue(prefix,label,count,oldest,enabled){
+   if(!count)return 'No unassigned actionable work'+(oldest===null?'':' · oldest wait '+duration(oldest))+'.';
+   if(!enabled)return 'Automatic assignment is off; tickets remain in the '+label+' manual queue. '+count+' waiting.';
+   var eligible=agents.filter(function(a){return !!a[prefix+'_eligible']});
+   if(!eligible.length)return 'No agents are configured as eligible for '+label+'. '+count+' ticket(s) waiting.';
+   var ready=eligible.filter(function(a){return !!a[prefix+'_can_receive']}).length;
+   var waitText=oldest===null?'':' Oldest wait: '+duration(oldest)+'.';
+   if(ready)return ready+' eligible agent(s) can receive '+label+' work.'+waitText;
+   var groups={forced_logout:0,offline:0,heartbeat_stale:0,heartbeat_missing:0,cooldown:0,at_capacity:0,workload_unavailable:0};
+   eligible.forEach(function(a){
+    var state=a[prefix+'_routing_state']||'offline';
+    if(state==='offline')groups.offline++;
+    else if(state==='forced_logout')groups.forced_logout++;
+    else if(state==='heartbeat_stale')groups.heartbeat_stale++;
+    else if(state==='heartbeat_missing')groups.heartbeat_missing++;
+    else if(state==='cooldown')groups.cooldown++;
+    else if(state==='at_capacity'||state==='near_capacity')groups.at_capacity++;
+    else if(state==='workload_unavailable')groups.workload_unavailable++;
+   });
+   var blockers=[];
+   if(groups.forced_logout)blockers.push(groups.forced_logout+' forced logout');
+   if(groups.offline)blockers.push(groups.offline+' manually offline');
+   if(groups.heartbeat_stale)blockers.push(groups.heartbeat_stale+' stale heartbeat');
+   if(groups.heartbeat_missing)blockers.push(groups.heartbeat_missing+' missing heartbeat');
+   if(groups.cooldown)blockers.push(groups.cooldown+' in cooldown');
+   if(groups.at_capacity)blockers.push(groups.at_capacity+' at capacity');
+   if(groups.workload_unavailable)blockers.push(groups.workload_unavailable+' workload unverified');
+   return 'No '+label+' agent can receive work: '+(blockers.length?blockers.join(' · '):'no eligible agent is currently ready')+'. '+count+' ticket(s) waiting.'+waitText;
+  }
   var queues=document.getElementById('hcops-intelligence-queues');
   if(queues){
-   var hcCount=Number(s.hc_unassigned_actionable)||0,hckCount=Number(s.hck_unassigned)||0;
-   queues.innerHTML='<div class="hcops-intel-queue"><strong>HelpCenter actionable queue · '+fmt(hcCount)+'</strong><span>'+(hcCount?'Oldest unassigned wait · '+duration(s.hc_oldest_wait_seconds||0):'No unassigned actionable work')+'</span></div>'+'<div class="hcops-intel-queue"><strong>HCK actionable queue · '+fmt(hckCount)+'</strong><span>'+(hckCount?'Oldest unassigned wait · '+duration(s.hck_oldest_wait_seconds||0):'No unassigned actionable work')+'</span></div>';
+   var hcCount=Number(s.hc_unassigned_actionable)||0,hckCount=Number(s.hck_unassigned_actionable)||0;
+   queues.innerHTML='<div class="hcops-intel-queue"><strong>HelpCenter actionable queue · '+fmt(hcCount)+'</strong><span>'+esc(productQueue('hc','HelpCenter',hcCount,s.hc_oldest_wait_seconds,snapshot.settings?!!snapshot.settings.helpcenter_auto_assign:true))+'</span></div>'+'<div class="hcops-intel-queue"><strong>HCK actionable queue · '+fmt(hckCount)+'</strong><span>'+esc(productQueue('hck','HCK',hckCount,s.hck_oldest_wait_seconds,snapshot.settings?!!snapshot.settings.hck_auto_assign:true))+'</span></div>';
   }
   var explanation=document.getElementById('hcops-routing-explanation');
   if(explanation){
-   var waiting=Number(s.unassigned_actionable)||0,ready=Number(s.assignable_agents)||0;
-   if(waiting>0&&ready===0){
-    var blockers=[];
-    if(Number(s.offline_agents)>0)blockers.push(fmt(s.offline_agents)+' offline');
-    if(Number(s.cooldown_agents)>0)blockers.push(fmt(s.cooldown_agents)+' in cooldown');
-    if(Number(s.at_capacity_agents)>0)blockers.push(fmt(s.at_capacity_agents)+' at capacity');
-    if(Number(s.workload_unavailable_agents)>0)blockers.push(fmt(s.workload_unavailable_agents)+' with unverified workload');
-    explanation.textContent='Auto-assignment has no eligible agent with free capacity right now. '+(blockers.length?blockers.join(' · ')+'. ':'')+'Review the agent status details below; automatic assignment will retry when eligibility and capacity allow.';
-   }else if(waiting>0){
-    explanation.textContent=fmt(ready)+' agent(s) can currently receive new work, with '+fmt(s.spare_capacity_slots)+' shared slot(s) available. Queue priority and age still determine which ticket is selected first.';
-   }else{
-    explanation.textContent='No unassigned actionable work is currently waiting. Spare-slot counts include only online eligible agents outside cooldown.';
-   }
+   var mismatch=Number(s.capacity_mismatch_agents)||0;
+   explanation.textContent='Readiness is evaluated separately for HelpCenter and HCK. Both still consume the same verified active-work capacity; product eligibility and auto-assignment switches are independent.'+(mismatch?' '+fmt(mismatch)+' agent(s) have a legacy HCK capacity value that differs from the authoritative shared capacity map.':'');
   }
  }
  function render(){
