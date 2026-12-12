@@ -294,7 +294,14 @@ class HC_Live_Support {
             $candidates[] = array('id'=>$agent_id, 'load'=>$load, 'capacity'=>$capacity, 'ratio'=>$load / $capacity, 'seen'=>(string)$presence);
         }
 
-        usort($candidates, function($a,$b){ return ($a['load'] <=> $b['load']) ?: (($a['ratio'] <=> $b['ratio']) ?: strcmp($b['seen'],$a['seen'])); });
+        if (function_exists('hck_compare_support_routing_candidates')) {
+            usort($candidates, 'hck_compare_support_routing_candidates');
+        } else {
+            // Compatibility fallback for installs where the HCK bridge is not loaded.
+            usort($candidates, function($a,$b) {
+                return ($a['load'] <=> $b['load']) ?: (($a['ratio'] <=> $b['ratio']) ?: ((int)$a['id'] <=> (int)$b['id']));
+            });
+        }
 
         foreach ($candidates as $candidate) {
             $agent_id = (int) $candidate['id'];
