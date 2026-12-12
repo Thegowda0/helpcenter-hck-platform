@@ -33,6 +33,12 @@ final class HC_Operations_Console {
         global $wpdb;
         $ids=self::staff_ids();
         $users=$ids?get_users(array('include'=>$ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
+        $hc_raw=class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_agent_ids',''):'';
+        $hc_ids=array_map('absint',preg_split('/[,;\\s]+/',(string)$hc_raw));
+        foreach(array('hc_support_agent') as $role) $hc_ids=array_merge($hc_ids,array_map('absint',(array)get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
+        foreach(array('hc_agent_portal_access','hc_manage_ai_escalations') as $cap) $hc_ids=array_merge($hc_ids,array_map('absint',(array)get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
+        $hc_ids=array_values(array_unique(array_filter($hc_ids)));
+        if(!$hc_ids) $hc_ids=array_map('absint',(array)get_users(array('role'=>'administrator','fields'=>'ID','number'=>200)));
         $pt=$wpdb->prefix.'hc_ai_support_presence'; $presence=array();
         if(self::table_exists($pt)) foreach((array)$wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$pt}",ARRAY_A) as $p) $presence[(int)$p['user_id']]=$p;
         $now_mysql=current_time('mysql');
@@ -74,9 +80,12 @@ final class HC_Operations_Console {
                        AND COALESCE(resolved_at,closed_at)>created_at",$id,$cutoff
                 ));
             }
+            $hck_eligible=user_can($id,'manage_options') || user_can($id,'hck_reply_tickets') || user_can($id,'hc_manage_ai_escalations')
+                || array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$u->roles);
             $out[]=array('id'=>$id,'name'=>(string)($u->display_name?:$u->user_login),'login'=>(string)$u->user_login,'email'=>(string)$u->user_email,
                 'online'=>(bool)$online,'cooldown'=>(bool)$cooldown,'active'=>$load>=PHP_INT_MAX?null:(int)$load,'capacity'=>(int)$capacity,
-                'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
+                'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'hc_eligible'=>in_array($id,$hc_ids,true),'hck_eligible'=>(bool)$hck_eligible,
+                'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
                 'resolved_30d'=>$resolved,'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null,'avg_resolution_minutes'=>$avg_resolution!==null?(float)$avg_resolution:null);
         }
         return $out;
