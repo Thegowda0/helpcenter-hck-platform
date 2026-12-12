@@ -117,7 +117,7 @@ function hck_record_dispatch_run($run) {
         'error_type' => sanitize_key((string) ($run['error_type'] ?? '')),
         'details_json' => $details_json,
     );
-    $formats = array('%s','%s','%s','%s','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%s','%s');
+    $formats = array('%s','%s','%s','%s','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%d','%s','%s');
     return $wpdb->insert($table, $row, $formats) ? (int) $wpdb->insert_id : false;
 }
 
