@@ -333,6 +333,8 @@ final class HC_Operations_Console {
             'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
             'settings'=>array('assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
                 'cooldown_minutes'=>class_exists('HC_Core')?absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7')):7,
+                'auto_assign_helpcenter'=>class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_auto_assignment_enabled','1') === '1' : true,
+                'auto_assign_hck'=>function_exists('hck_is_auto_assignment_enabled') ? hck_is_auto_assignment_enabled() : (function_exists('hck_get_setting') ? hck_get_setting('hck_auto_assignment_enabled','1') === '1' : true),
                 'agent_ids'=>class_exists('HC_Core')?(string)HC_Core::get_setting('hc_ai_support_agent_ids',''):''),
             'generated_at'=>current_time('mysql')));
     }
@@ -344,11 +346,48 @@ final class HC_Operations_Console {
         wp_send_json_success(array('message'=>'Shared workload capacity saved.','capacity'=>$capacity));
     }
     public static function save_assignment_ajax() {
-        self::guard(); $strategy=sanitize_key(wp_unslash($_POST['strategy']??'least_workload')); $cooldown=absint($_POST['cooldown']??7);
+        self::guard();
+        $strategy=sanitize_key(wp_unslash($_POST['strategy']??'least_workload'));
+        $cooldown=absint($_POST['cooldown']??7);
         if($strategy!=='least_workload'||$cooldown>240)wp_send_json_error(array('message'=>'Choose balanced assignment and a cooldown from 0 to 240 minutes.'),400);
         if(!class_exists('HC_Core'))wp_send_json_error(array('message'=>'Support settings are unavailable.'),503);
+
         HC_Core::update_setting('hc_ai_support_assignment_strategy','least_workload');
         HC_Core::update_setting('hc_ai_support_assignment_interval_minutes',(string)$cooldown);
-        wp_send_json_success(array('message'=>'Assignment settings saved.'));
+
+        // These product switches are optional for backwards compatibility with
+        // older dashboard clients. Each is written only when explicitly posted.
+        global $wpdb;
+        if (array_key_exists('auto_assign_helpcenter', $_POST)) {
+            $hc_value = sanitize_text_field(wp_unslash($_POST['auto_assign_helpcenter']));
+            if (!in_array($hc_value, array('0','1'), true)) wp_send_json_error(array('message'=>'Invalid HelpCenter automatic-assignment value.'),400);
+            HC_Core::update_setting('hc_ai_support_auto_assignment_enabled', $hc_value);
+            $hc_saved = $wpdb->get_var($wpdb->prepare(
+                "SELECT setting_value FROM {$wpdb->prefix}hc_settings WHERE setting_key=%s LIMIT 1",
+                'hc_ai_support_auto_assignment_enabled'
+            ));
+            if ((string)$hc_saved !== $hc_value) wp_send_json_error(array('message'=>'HelpCenter assignment policy could not be verified after saving.'),500);
+        }
+        if (array_key_exists('auto_assign_hck', $_POST)) {
+            $hck_value = sanitize_text_field(wp_unslash($_POST['auto_assign_hck']));
+            if (!in_array($hck_value, array('0','1'), true)) wp_send_json_error(array('message'=>'Invalid HCK automatic-assignment value.'),400);
+            $hck_table = $wpdb->prefix . 'hck_ticket_settings';
+            if (!function_exists('hck_support_table_exists') || !hck_support_table_exists($hck_table)) {
+                wp_send_json_error(array('message'=>'HCK settings are not available yet. The HCK system may still be installing.'),503);
+            }
+            $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$hck_table} WHERE setting_key=%s LIMIT 1", 'hck_auto_assignment_enabled'));
+            if ($exists) {
+                $saved = $wpdb->update($hck_table, array('setting_value'=>$hck_value), array('setting_key'=>'hck_auto_assignment_enabled'));
+            } else {
+                $saved = $wpdb->insert($hck_table, array('setting_key'=>'hck_auto_assignment_enabled','setting_value'=>$hck_value));
+            }
+            wp_cache_delete('hck_setting_hck_auto_assignment_enabled', 'hck');
+            $verified = $wpdb->get_var($wpdb->prepare(
+                "SELECT setting_value FROM {$hck_table} WHERE setting_key=%s LIMIT 1",
+                'hck_auto_assignment_enabled'
+            ));
+            if ($saved === false || (string)$verified !== $hck_value) wp_send_json_error(array('message'=>'HCK assignment policy could not be verified after saving.'),500);
+        }
+        wp_send_json_success(array('message'=>'Assignment policies saved.'));
     }
 }
