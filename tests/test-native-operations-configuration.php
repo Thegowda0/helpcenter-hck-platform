@@ -147,7 +147,7 @@ hc_native_ops_check(
     strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
     && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false
     && strpos($src['hck_wrapper'], "'r2-storage','cloudflare'") !== false
-    && strpos($src['hck_wrapper'], "home_url('/support-operations/#configuration-' . $target)") !== false,
+    && strpos($src['hck_wrapper'], "home_url('/support-operations/#configuration-' . \$target)") !== false,
     'legacy AI, Web Push, R2 and Cloudflare URLs redirect to the matching Operations module'
 );
 hc_native_ops_check(
