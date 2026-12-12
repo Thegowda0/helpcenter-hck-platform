@@ -94,7 +94,7 @@ hc_native_ops_check(
     && strpos($src['ai_module'], 'hc_ai_gemini_key') !== false
     && strpos($src['ai_module'], 'hc_ai_deepseek_key') !== false
     && strpos($src['ai_module'], 'hc_ai_daily_token_limit') !== false
-    && strpos($src['ai_module'], 'hc_ai_monthly_spend_limit') !== false,
+    && strpos($src['ai_module'], 'hc_ai_monthly_token_limit') !== false,
     'AI module retains provider credentials, Pinecone, model settings and usage limits'
 );
 hc_native_ops_check(
