@@ -205,6 +205,7 @@ window.hckData = {
     userId: <?php echo (int) get_current_user_id(); ?>,
     alertsEnabled: <?php echo class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_notifications_enabled','1') === '1' ? 'true' : 'false'; ?>,
     browserNotificationsEnabled: <?php echo class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_browser_notifications','1') === '1' ? 'true' : 'false'; ?>,
+    pushConfigured: <?php echo class_exists('HC_Web_Push') && !empty(HC_Web_Push::keys()) ? 'true' : 'false'; ?>,
     alertSound: <?php echo wp_json_encode(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_alert_sound','urgent') : 'urgent'); ?>,
     alertVolume: <?php echo (float)max(0.2,min(1,(float)(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_alert_volume','0.9') : '0.9'))); ?>,
     homeUrl: '<?php echo esc_url(hck_admin_url()); ?>',
