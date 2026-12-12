@@ -97,7 +97,7 @@ function check_result($condition, $message) {
 
 $combined = hck_get_agent_combined_workload_count(42);
 check_result($combined === 5, 'combined actionable workload counts 2 HelpCenter items plus 3 HCK tickets');
-$combined_queries = array_slice($GLOBALS['wpdb']->queries, -2);
+$combined_queries = array_values(array_filter($GLOBALS['wpdb']->queries, function($query) { return strpos($query, 'SELECT COUNT(*) FROM') === 0; }));
 check_result(
     count($combined_queries) === 2
     && strpos($combined_queries[0], 'wp_hc_ai_escalations') !== false
