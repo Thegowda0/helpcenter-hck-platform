@@ -222,4 +222,29 @@ hc_ops_check(
     'dashboard keeps the established actionable-capacity status rules'
 );
 
+
+hc_ops_check(
+    strpos($ops, 'private static function resolution_trends()') !== false
+    && strpos($ops, "'resolved_7d'=>") !== false
+    && strpos($ops, "'resolved_previous_7d'=>") !== false
+    && strpos($ops, "'capacity_remaining'=>$capacity_remaining") !== false
+    && strpos($ops, "'routing_reason'=>$routing_reason") !== false,
+    'agent telemetry includes routing blockers, spare capacity and comparable seven-day resolution periods'
+);
+hc_ops_check(
+    strpos($ops, "'hc_oldest_wait_seconds'=>$hc_oldest_wait") !== false
+    && strpos($ops, "'hck_oldest_wait_seconds'=>$hck_oldest_wait") !== false
+    && strpos($ops, "'spare_capacity_slots'=>$spare_capacity") !== false
+    && strpos($ops, "'capacity_utilisation'=>") !== false,
+    'workload snapshot reports actual queue age and live shared-capacity headroom without speculative ETAs'
+);
+hc_ops_check(
+    strpos($ui, 'id="hcops-workload-intelligence"') !== false
+    && strpos($ui, 'function renderWorkloadIntelligence()') !== false
+    && strpos($ui, 'Auto-assignment has no eligible agent with free capacity right now.') !== false
+    && strpos($ui, 'Oldest unassigned wait') !== false
+    && strpos($ui, 'Resolved · 7d / prior 7d') !== false,
+    'operations dashboard displays queue age, routing blockers and recent resolution trends'
+);
+
 echo "All Support Operations dashboard regression checks passed.\n";
