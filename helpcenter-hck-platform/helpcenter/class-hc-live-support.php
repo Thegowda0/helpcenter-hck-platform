@@ -407,6 +407,14 @@ class HC_Live_Support {
     private static function auto_assign_waiting_tickets() {
         global $wpdb;
         $table = self::table();
+        // Product-specific routing policy. Existing installations without this
+        // setting retain legacy auto-assignment; new installations seed it off.
+        if (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_auto_assignment_enabled', '1') !== '1') {
+            $waiting_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
+            $result = array('status'=>'manual_assignment_enabled','waiting_unassigned'=>$waiting_count,'assigned_this_run'=>0);
+            self::save_dispatch_result($result);
+            return $result;
+        }
         $waiting_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0");
         if ($waiting_count < 1) return array('status'=>'idle','waiting_unassigned'=>0);
 

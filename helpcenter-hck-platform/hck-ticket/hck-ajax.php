@@ -1181,7 +1181,7 @@ function hck_ajax_save_settings() {
 
     $allowed = array(
         'hck_site_title', 'hck_support_email', 'hck_email_notifications',
-        'hck_auto_close_enabled', 'hck_auto_close_days', 'hck_reminder_days', 'hck_reopen_window_days',
+        'hck_auto_close_enabled', 'hck_auto_assignment_enabled', 'hck_auto_close_days', 'hck_reminder_days', 'hck_reopen_window_days',
         'hck_max_attachment_size', 'hck_allowed_file_types', 'hck_primary_color', 'hck_ticket_categories',
         'hck_ticket_prefix','hck_ticket_suffix_tc','hck_ticket_suffix_hc','hck_helpcenter_category',
         // email templates
@@ -1238,7 +1238,7 @@ function hck_ajax_save_settings() {
             continue;
         } elseif ($key === 'hck_max_attachment_size') {
             $value = (string) max(1, min(100, absint($raw)));
-        } elseif ($key === 'hck_email_notifications' || $key === 'hck_auto_close_enabled') {
+        } elseif (in_array($key, array('hck_email_notifications','hck_auto_close_enabled','hck_auto_assignment_enabled'), true)) {
             $value = ($raw === '1' || $raw === 1) ? '1' : '0';
         } elseif ($key === 'hck_allowed_file_types') {
             $types = array_filter(array_map(function ($t) {

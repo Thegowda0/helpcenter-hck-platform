@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.20
+ * Version: 0.1.21
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -32,12 +32,12 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.20');
+    define('HC_PLATFORM_VERSION', '0.1.21');
 
-// v0.1.20: expand Support Operations with live queue, availability, chatbot activity and SLA monitoring.
-// Preserve all original HelpCenter/HCK routes and keep each product's ticket tables, transcripts and settings independent.
-// Existing assignment policies remain unchanged; this release adds observability and a cooldown editor only.
-// WordPress/MySQL remains the live write store, Ably realtime and Cloudflare the mirror/limited-read pilot.
+// v0.1.21: add separate automatic-assignment controls for HelpCenter escalations and HCK tickets.
+// New installations default to manual assignment; existing installations retain their prior routing until changed.
+// Explicit agent claims, supervisor assignments and creator-owned HelpCenter follow-up tickets remain intact.
+// HelpCenter/HCK ticket tables and settings remain separate; MySQL remains the live write store.
 }
 
 /*
@@ -52,10 +52,67 @@ require_once HC_PLATFORM_DIR . 'includes/class-hc-platform-github-updater.php';
 new HC_Platform_GitHub_Updater(HC_PLATFORM_FILE, HC_PLATFORM_VERSION);
 
 /**
+ * Safely seed product-specific auto-assignment defaults on first activation.
+ * We snapshot which products already had their ticket tables before schema
+ * installation. Existing installations retain the old enabled behaviour;
+ * brand-new installs begin in manual-assignment mode. Explicit admin choices
+ * are never overwritten on reactivation.
+ */
+function hc_platform_table_exists($table) {
+    global $wpdb;
+    return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table;
+}
+
+function hc_platform_seed_auto_assignment_defaults() {
+    $seed = get_option('hc_platform_auto_assignment_default_seed', false);
+    if (!is_array($seed)) return;
+    global $wpdb;
+    $pending = false;
+
+    $hc_settings = $wpdb->prefix . 'hc_settings';
+    if (hc_platform_table_exists($hc_settings)) {
+        $key = 'hc_ai_support_auto_assignment_enabled';
+        $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$hc_settings} WHERE setting_key=%s LIMIT 1", $key));
+        if (!$exists) {
+            $inserted = $wpdb->insert($hc_settings, array('setting_key'=>$key, 'setting_value'=>!empty($seed['helpcenter']) ? '1' : '0'));
+            $verified = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$hc_settings} WHERE setting_key=%s LIMIT 1", $key));
+            if (!$inserted || (string)$verified !== (!empty($seed['helpcenter']) ? '1' : '0')) $pending = true;
+        }
+    } else {
+        $pending = true;
+    }
+
+    $hck_settings = $wpdb->prefix . 'hck_ticket_settings';
+    if (hc_platform_table_exists($hck_settings)) {
+        $key = 'hck_auto_assignment_enabled';
+        $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$hck_settings} WHERE setting_key=%s LIMIT 1", $key));
+        if (!$exists) {
+            $inserted = $wpdb->insert($hck_settings, array('setting_key'=>$key, 'setting_value'=>!empty($seed['hck']) ? '1' : '0'));
+            $verified = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$hck_settings} WHERE setting_key=%s LIMIT 1", $key));
+            if (!$inserted || (string)$verified !== (!empty($seed['hck']) ? '1' : '0')) $pending = true;
+        }
+        wp_cache_delete('hck_setting_' . sanitize_key($key), 'hck');
+    } else {
+        $pending = true;
+    }
+
+    if (!$pending) delete_option('hc_platform_auto_assignment_default_seed');
+}
+add_action('init', 'hc_platform_seed_auto_assignment_defaults', 99);
+
+/**
  * Flush the existing HelpCenter/HCK rewrite routes and WooCommerce endpoint
  * when the plugin is activated. No existing tables or settings are deleted.
  */
 function hc_platform_activate() {
+    global $wpdb;
+    // Capture table existence before init-time installation creates new tables.
+    $seed = array(
+        'helpcenter' => hc_platform_table_exists($wpdb->prefix . 'hc_ai_escalations'),
+        'hck' => hc_platform_table_exists($wpdb->prefix . 'hck_tickets'),
+    );
+    update_option('hc_platform_auto_assignment_default_seed', $seed, false);
+
     if (function_exists('hck_register_rewrites')) {
         hck_register_rewrites();
     }

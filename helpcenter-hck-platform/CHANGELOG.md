@@ -1,3 +1,16 @@
+## 0.1.21 — Independent HelpCenter and HCK assignment policies
+
+- Added a HelpCenter-only switch for automatic assignment of human escalations and an independent HCK-only switch for automatic assignment of HCK customer tickets.
+- Added both controls to the central Support Operations → Workload & Assignment workspace and retained the corresponding controls in each product's original settings page.
+- When one product's switch is off, only that product's automatic dispatcher stops assigning new unassigned work; manual agent claims and explicit supervisor assignments remain available.
+- Preserved shared agent availability and combined actionable-work capacity when automatic assignment is enabled.
+- Preserved agent-created HelpCenter follow-up ticket ownership: conversion writes the creating agent into both HCK owner fields, so the unassigned-ticket dispatcher does not pick up or reassign that ticket.
+- New installations seed both automatic-assignment settings as off. The seed uses the pre-existing HelpCenter and HCK system tables to distinguish new installs from existing deployments, inserts only missing settings, verifies each insert, and never overwrites an explicit setting.
+- Existing installations keep the legacy automatic-assignment behaviour when the new setting is absent (fallback enabled); administrators can independently turn either product off.
+- Added regression coverage for the two dispatcher guards, setting scopes, unchecked checkbox persistence, central controls, safe defaults, manual assignment, and follow-up ownership.
+
+**Architecture boundary:** HelpCenter and HCK remain separate ticket systems, transcripts, settings tables, permissions and customer workflows. Shared WordPress agent identity, availability and actionable-work capacity are unchanged. WordPress/MySQL remains the live write system of record; Ably remains realtime and Cloudflare remains the mirror/limited-read pilot.
+
 ## 0.1.20 — Expanded Support Operations dashboard and live monitoring
 
 - Expanded the additive Support Operations workspace into dedicated sections for operational dashboard, unified queue, agents, workload and assignment, analytics, SLA monitoring, AI and knowledge base, conversation history, infrastructure, email templates, and general settings.
