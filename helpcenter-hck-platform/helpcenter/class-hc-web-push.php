@@ -251,21 +251,32 @@ HC_PUSH_RENEWAL_JS;
         wp_send_json_success(array('publicKey'=>$keys['publicKey'],'message'=>'VAPID keys generated. The private key is stored server-side.'));
     }
 
-    /** Send a one-device test from this administrator's saved subscription. */
+    /** Send a test push to a selected agent's registered devices. */
     public static function test_notification_ajax() {
         if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         check_ajax_referer('hc_web_push_admin','nonce');
         if (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_browser_notifications','1') !== '1') wp_send_json_error(array('message'=>'Browser notifications are switched off in Human Support settings. Enable them before testing.'),409);
         if (!class_exists('Minishlink\\WebPush\\WebPush')) wp_send_json_error(array('message'=>'The bundled Web Push library is not loaded. Complete the server setup check first.'),503);
-        if (!self::keys()) wp_send_json_error(array('message'=>'VAPID keys are not configured yet. Run the quick setup check first.'),409);
+        $keys = self::keys();
+        if (is_wp_error($keys) || empty($keys['publicKey'])) wp_send_json_error(array('message'=>'VAPID keys are not configured yet. Run the quick setup check first.'),409);
         global $wpdb;
-        $user_id = get_current_user_id();
+        $user_id = absint($_POST['agent_id'] ?? get_current_user_id());
+        $user = $user_id ? get_userdata($user_id) : false;
+        $eligible = $user && (
+            user_can($user_id, 'manage_options')
+            || user_can($user_id, 'hc_agent_portal_access')
+            || user_can($user_id, 'hc_manage_ai_escalations')
+            || user_can($user_id, 'hck_reply_tickets')
+            || in_array('hc_support_agent', (array) $user->roles, true)
+        );
+        if (!$eligible) wp_send_json_error(array('message'=>'Choose a valid support-agent account.'),400);
         $saved = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::table() . " WHERE audience_type='agent' AND user_id=%d", $user_id));
-        if (!$saved) wp_send_json_error(array('message'=>'This browser has no saved notification subscription for the current administrator. On this same browser, open the Support Agent portal, click Enable notifications, allow the browser prompt, and return here to test.'),409);
-        $result = self::send_now('agent', $user_id, 'HelpCenter test notification', 'Your browser push subscription received a test request from HelpCenter.', home_url('/helpcenter/admin/web-push/'), 'hc-webpush-test-' . wp_generate_uuid4(), 0, '');
+        if (!$saved) wp_send_json_error(array('message'=>'No browser subscription is saved for this agent. Ask the agent to sign in to the Support Agent portal on the device, choose Available, enable notifications and allow the browser prompt.'),409);
+        $result = self::send_now('agent', $user_id, 'HelpCenter test notification', 'Your browser push subscription received a test request from HelpCenter.', home_url('/support-agent/'), 'hc-webpush-test-' . wp_generate_uuid4(), 0, '');
         if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),502);
-        if ((int)$result < 1) wp_send_json_error(array('message'=>'The push service did not accept a test notification. Check the last delivery result and device subscription.'),502);
-        wp_send_json_success(array('accepted'=>(int)$result,'message'=>'The browser push service accepted the test notification. Check this device notification centre; provider acceptance does not guarantee that the operating system displayed it.'));
+        if ((int)$result < 1) wp_send_json_error(array('message'=>'The push service did not accept a test notification. Check the last delivery result and the selected agent device subscription.'),502);
+        $agent_name = $user->display_name ?: $user->user_login;
+        wp_send_json_success(array('accepted'=>(int)$result,'target'=>$user_id,'message'=>'The push service accepted the test for ' . $agent_name . ' on ' . (int)$result . ' registered device(s). Check the selected device notification centre; provider acceptance does not guarantee that the operating system displayed it.'));
     }
     private static function verify_request() {
         $nonce = isset($_REQUEST['nonce']) ? sanitize_text_field(wp_unslash($_REQUEST['nonce'])) : '';
