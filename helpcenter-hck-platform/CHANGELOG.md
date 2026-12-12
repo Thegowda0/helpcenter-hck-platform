@@ -1,3 +1,14 @@
+## 0.1.34 — Durable HCK dispatch history and recovery reliability
+
+- Added a dedicated MySQL table for durable HCK automatic-assignment run history, with bounded retention and scheduled pruning. The history stores operational counters and trigger metadata only; it does not store customer messages, subjects, email addresses, credentials or transcript content.
+- Records distinct dispatch triggers for new customer tickets, customer replies, agent-created tickets, HelpCenter conversions, shared recovery passes and the minute recovery cron.
+- Captures queue size before/after, tickets examined, online agents, candidate checks, capacity blocks, workload-unavailable checks, lock conflicts, presence/capacity recheck failures, conditional-write conflicts, database write errors, assignments and elapsed time.
+- Makes the HCK dispatcher exception-safe: per-agent locks are released in a \`finally\` block and the in-request running guard is always reset, including after errors.
+- Exposes the eight most recent HCK dispatch runs under Support Operations → Workload & assignment, alongside the existing read-only queue diagnosis.
+- Keeps the existing independent HelpCenter/HCK queues and dispatchers, shared capacity authority, queue priority/aging, cooldown, handoff timeout and per-agent limits unchanged.
+
+**Other agreed workload features retained:** Shared active-work capacity, configurable default and per-agent capacity, HelpCenter handoff wait, post-conversation cooldown, independent auto-assignment switches and queue-age priority escalation remain in the Workload & assignment workspace. No Cloudflare write cutover, ticket mutation or production deployment is included.
+
 ## 0.1.33 — Read-only queue dispatch diagnostics
 
 - Added a read-only supervisor diagnosis for the next 12 waiting HelpCenter escalations and HCK tickets, ordered using each product's own dispatcher priority and queue-age rules.
