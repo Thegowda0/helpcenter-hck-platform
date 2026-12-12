@@ -480,7 +480,7 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
             $stats['tickets_examined']++;
             $online = (array) hck_get_online_support_agents();
             if (!$online) {
-                $stats['presence_rechecks_failed']++;
+                if ($stats['online_agents'] > 0) $stats['presence_rechecks_failed']++;
                 break;
             }
 
@@ -598,6 +598,8 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
             $outcome = 'conditional_write_conflict';
         } elseif ($stats['lock_conflicts'] > 0) {
             $outcome = 'lock_contended';
+        } elseif ($stats['online_agents'] < 1) {
+            $outcome = 'no_online_agents';
         } elseif ($stats['presence_rechecks_failed'] > 0) {
             $outcome = 'presence_changed';
         } elseif ($stats['capacity_rechecks_failed'] > 0) {
