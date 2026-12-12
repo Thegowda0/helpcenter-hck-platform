@@ -438,7 +438,7 @@ fetchBtn.onclick=function(){fetchBtn.disabled=true;modelsStatus.textContent='Loa
 
 
   <div class="hc-admin-settings-foot">
-    <button type="submit" class="hc-admin-btn hc-admin-btn-primary hc-admin-btn-lg" id="hcSettingsSaveBtn"><i class="fas fa-save"></i> Save AI Settings</button>
+    <button type="submit" class="hc-admin-btn hc-admin-btn-primary hc-admin-btn-lg" id="hcOpsAiSettingsSaveBtn"><i class="fas fa-save"></i> Save AI Settings</button>
   </div>
 </form>
 <?php
