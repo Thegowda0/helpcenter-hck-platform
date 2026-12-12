@@ -74,7 +74,7 @@ assignment_policy_check(
     strpos($hck_integration, 'function hck_get_support_routing_strategy()') !== false
     && strpos($hck_integration, 'function hck_compare_support_routing_candidates($a, $b)') !== false
     && strpos($hck_integration, 'function hck_get_support_agent_response_performance($agent_ids)') !== false
-    && strpos($hck_integration, "($ticket_ids && $initial_online && function_exists('hck_get_support_routing_strategy')") !== false
+    && strpos($hck_integration, '($ticket_ids && $initial_online && function_exists(\'hck_get_support_routing_strategy\')') !== false
     && strpos($hck_integration, "'capacity_performance'") !== false
     && strpos($hck_integration, "usort(\$candidates, 'hck_compare_support_routing_candidates')") !== false
     && strpos($hc_live, "usort(\$candidates, 'hck_compare_support_routing_candidates')") !== false,
