@@ -243,7 +243,7 @@ hc_ops_check(
     strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
     && strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false
     && strpos($hck_admin_wrapper, "'r2-storage','cloudflare'") !== false
-    && strpos($hck_admin_wrapper, "home_url('/support-operations/#configuration-' . $target)") !== false,
+    && strpos($hck_admin_wrapper, "home_url('/support-operations/#configuration-' . \$target)") !== false,
     'legacy editor URLs redirect to the corresponding Support Operations configuration modules'
 );
 hc_ops_check(
