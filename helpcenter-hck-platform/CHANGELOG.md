@@ -1,3 +1,10 @@
+## 0.1.25 — Cross-product queue recovery
+
+- Added a deduplicated single-event recovery request that retries both existing HCK and HelpCenter dispatchers after workload capacity changes, public staff replies, ticket status transitions, transfers and closes.
+- Added a one-minute HelpCenter recovery schedule to complement HCK's existing one-minute retry. This recovers missed availability events and unassigned tickets waiting for an agent cooldown to expire.
+- Preserved separate product queues, automatic-assignment switches and ticket workflows. Both dispatchers continue to enforce shared capacity, presence, cooldown and per-agent locks before assignment.
+- Added regression coverage for recovery-event coalescing, dual-dispatch coordination, HelpCenter periodic recovery and the slot-release trigger paths.
+
 ## 0.1.24 — Queue-age priority escalation
 
 - Added opt-in age-based routing priority to unassigned HelpCenter and HCK queues. Each full configured interval promotes a waiting ticket one effective level, capped at Urgent.
