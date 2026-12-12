@@ -58,6 +58,8 @@ $hck_integration = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-
 $hck_cron = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cron.php');
 hc_handoff_check(strpos($hck_integration, 'function hck_dispatch_unassigned_tickets') !== false, 'HCK uses its own automatic ticket assignment dispatcher');
 hc_handoff_check(strpos($hck_cron, "'hck_every_minute'") !== false && strpos($hck_cron, 'hck_auto_assign_unassigned_tickets') !== false, 'HCK has a scheduled recovery pass for unassigned tickets');
+hc_handoff_check(strpos($live, "'hc_ai_support_queue_recovery'") !== false && strpos($live, "'hc_support_queue_every_minute'") !== false, 'HelpCenter retries unassigned work once per minute after missed events or expired cooldowns');
+hc_handoff_check(strpos($hck_integration, 'hck_request_support_assignment_recovery') !== false && strpos($hck_integration, 'hck_run_support_assignment_recovery') !== false, 'shared recovery coordinates both product queues after workload changes');
 hc_handoff_check(strpos($live, "GET_LOCK(%s,1)") !== false && strpos($live, "SELECT RELEASE_LOCK(%s)") !== false, 'queue dispatch uses a connection-scoped MySQL lock that is released even after exceptions');
 hc_handoff_check(strpos($live, 'private static function assignment_snapshot()') !== false && strpos($live, "'assignable_agents'") !== false && strpos($live, "'capacity_blocked_agents'") !== false, 'assignment diagnostics distinguish available agents from capacity-blocked agents');
 hc_handoff_check(strpos($live, 'catch (Throwable $dispatch_error)') !== false, 'a queue dispatch exception cannot turn a saved customer request into an HTTP 500');
