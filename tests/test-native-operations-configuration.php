@@ -9,6 +9,8 @@
 $root = __DIR__ . '/../helpcenter-hck-platform/';
 $files = array(
     'operations' => $root . 'helpcenter/admin/operations-console.php',
+    'section_hub' => $root . 'helpcenter/admin/section-hub.php',
+    'admin_js' => $root . 'helpcenter/assets/js/admin.js',
     'ai_module' => $root . 'helpcenter/admin/operations/config-ai-knowledgebase.php',
     'ably_module' => $root . 'helpcenter/admin/operations/config-ably.php',
     'push_module' => $root . 'helpcenter/admin/web-push.php',
@@ -108,6 +110,18 @@ hc_native_ops_check(
     && strpos($ops, "include HC_PATH . 'admin/web-push.php'") !== false,
     'Web Push enrollment, delivery health and failed-notification recovery are rendered inside Operations'
 );
+hc_native_ops_check(
+    strpos($ops, "home_url('/helpcenter/admin/web-push/')") === false
+    && strpos($src['helpcenter_wrapper'], "'admin-web-push'      => 'web-push.php'") === false
+    && strpos($src['helpcenter_wrapper'], "'pages'=>array('admin-settings','admin-web-push')") === false,
+    'Web Push is no longer linked from or listed under the old Admin Settings workspace'
+);
+hc_native_ops_check(
+    strpos($src['section_hub'], "'ai-platform'=>array(") === false
+    && strpos($src['section_hub'], "url'=>\$u('web-push/')") === false
+    && strpos($src['section_hub'], 'Notifications & Web Push') === false,
+    'the former HelpCenter AI Platform and Web Push settings cards are removed from the old section hub'
+);
 
 hc_native_ops_check(
     strpos($src['hck_settings'], "hck_settings_section === 'r2-storage'") === false
@@ -121,6 +135,13 @@ hc_native_ops_check(
     && strpos($src['helpcenter_wrapper'], "'id'=>'ai-platform'") === false
     && strpos($src['helpcenter_wrapper'], "'admin-ai-platform'   => 'ai-platform.php'") === false,
     'standalone AI Platform source page and Admin navigation entry are removed'
+);
+hc_native_ops_check(
+    strpos($src['hc_ajax'], "'operations_ably' => array('hc_realtime_ably_key')") !== false
+    && strpos($src['hc_ajax'], "'operations_ably' => array(),") !== false
+    && strpos($src['hc_ajax'], 'HC_Realtime::save_api_key($value)') !== false
+    && strpos($src['ably_module'], 'hc_settings_scope" value="operations_ably"') !== false,
+    'the Ably credential can only be saved from its isolated Operations scope and continues using the encrypted save handler'
 );
 hc_native_ops_check(
     strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
@@ -146,4 +167,10 @@ hc_native_ops_check(
     'plugin header and runtime updater version are aligned at v0.1.36'
 );
 
+hc_native_ops_check(
+    strpos($src['ai_module'], 'id="hcOpsAiSettingsForm"') !== false
+    && strpos($src['admin_js'], 'form#hcSettingsForm,form#hcOpsAiSettingsForm') !== false
+    && strpos($src['admin_js'], "form.querySelector('#hcSettingsSaveBtn')") !== false,
+    'the moved AI form has a unique identity and the shared settings saver binds Human Support and AI forms independently'
+);
 echo "All native Support Operations configuration relocation checks passed.\n";
