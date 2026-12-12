@@ -1,3 +1,10 @@
+## 0.1.26 — Sample-qualified response-aware routing
+
+- Added an opt-in shared distribution strategy that uses capacity utilization and active workload first, then compares recent first-response speed only when otherwise-tied agents each have at least five first-response samples in the last 30 days.
+- Combines first-response evidence from the separate HelpCenter message ledger and HCK first-response SLA timestamp; no transcript, ticket, status, SLA or ownership data is changed.
+- Agents without sufficient samples remain neutral, and response performance never overrides the selected workload/capacity ordering. Existing routing modes and the legacy default remain unchanged.
+- Added regression coverage for cross-product aggregation, minimum-sample neutrality, workload precedence and legacy strategy behavior.
+
 ## 0.1.25 — Cross-product queue recovery
 
 - Added a deduplicated single-event recovery request that retries both existing HCK and HelpCenter dispatchers after workload capacity changes, public staff replies, ticket status transitions, transfers and closes.
