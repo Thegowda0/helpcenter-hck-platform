@@ -474,7 +474,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">CONVERSATION HISTORY</span><h2>Conversation search & review</h2><p>AI chatbot transcripts and human-support conversations are still stored and permission-checked in their respective existing workspaces.</p></div>
    <div class="hcops-link-grid">
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/ai-platform/#hc-ai-panel-conversations')); ?>"><i class="fa-solid fa-comments"></i><span><strong>AI chatbot conversations</strong><small>Search and review saved chatbot sessions and their recorded message history.</small></span></a>
+    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/support-operations/#configuration-ai')); ?>"><i class="fa-solid fa-comments"></i><span><strong>AI chatbot conversations</strong><small>Search and review saved chatbot sessions and their recorded message history.</small></span></a>
     <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/human-support/#support-inbox')); ?>"><i class="fa-solid fa-headset"></i><span><strong>Human support transcripts</strong><small>Open the existing HelpCenter live support inbox and conversation threads.</small></span></a>
     <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/tickets/')); ?>"><i class="fa-solid fa-ticket"></i><span><strong>HCK ticket history</strong><small>Search HCK tickets and read their independent message transcripts.</small></span></a>
    </div>
