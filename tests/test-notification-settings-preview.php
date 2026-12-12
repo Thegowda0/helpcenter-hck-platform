@@ -48,6 +48,7 @@ hc_notice_check(strpos($src['agents'], 'hc-agent-storage') === false && strpos($
 hc_notice_check(strpos($src['portal'], "\$_POST['live_capacity']??1") !== false && strpos($src['portal'], 'hck_sync_agent_workload_capacity') !== false, 'new agent creation persists the shared workload capacity with a default of one');
 
 hc_notice_check(strpos($src['push'], 'private static function is_agent_user') !== false && strpos($src['push'], "'hck_reply_tickets'") !== false && strpos($src['push'], 'self::is_agent_user(get_current_user_id())') !== false, 'HCK-only support agents can register, maintain and receive push subscriptions');
+hc_notice_check(strpos($src['push'], '$agent=is_user_logged_in() && self::is_agent_user(get_current_user_id());') !== false, 'push client bootstrap also recognises HCK-only agent accounts');
 
 $install = hc_notice_method($src['push'], 'public static function install_dependency_ajax()', 'private static function find_cli_php');
 hc_notice_check($install !== '' && strpos($install, 'Composer is deliberately not run') !== false, 'push setup explains missing bundled dependencies without running Composer');
