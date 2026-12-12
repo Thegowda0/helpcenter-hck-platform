@@ -12,6 +12,11 @@ $live_file = $root . 'helpcenter/class-hc-live-support.php';
 $ai_file = $root . 'helpcenter/class-hc-ai-platform.php';
 $router_file = $root . 'helpcenter/helpcenter.php';
 $hck_router_file = $root . 'hck-ticket/hck-loader.php';
+$hc_admin_wrapper_file = $root . 'helpcenter/admin/wrapper.php';
+$hck_admin_wrapper_file = $root . 'hck-ticket/admin/wrapper.php';
+$support_admin_file = $root . 'helpcenter/admin/human-support.php';
+$r2_storage_file = $root . 'hck-ticket/hck-r2-storage.php';
+$cloudflare_setup_file = $root . 'hck-ticket/hck-cloudflare-setup.php';
 
 $sources = array(
     'operations data service' => file_get_contents($ops_file),
@@ -21,6 +26,11 @@ $sources = array(
     'AI platform' => file_get_contents($ai_file),
     'HelpCenter router' => file_get_contents($router_file),
     'HCK router' => file_get_contents($hck_router_file),
+    'HelpCenter admin wrapper' => file_get_contents($hc_admin_wrapper_file),
+    'HCK admin wrapper' => file_get_contents($hck_admin_wrapper_file),
+    'Human Support settings page' => file_get_contents($support_admin_file),
+    'R2 settings handlers' => file_get_contents($r2_storage_file),
+    'Cloudflare settings handlers' => file_get_contents($cloudflare_setup_file),
 );
 foreach ($sources as $label => $source) {
     if ($source === false) {
@@ -44,6 +54,11 @@ $live = $sources['human support'];
 $ai = $sources['AI platform'];
 $hc_router = $sources['HelpCenter router'];
 $hck_router = $sources['HCK router'];
+$hc_admin_wrapper = $sources['HelpCenter admin wrapper'];
+$hck_admin_wrapper = $sources['HCK admin wrapper'];
+$support_admin = $sources['Human Support settings page'];
+$r2_storage = $sources['R2 settings handlers'];
+$cloudflare_setup = $sources['Cloudflare settings handlers'];
 
 hc_ops_check(
     strpos($ops, '$wpdb->prefix . \'support_agent_availability_sessions\'') !== false
@@ -152,6 +167,39 @@ hc_ops_check(
     && strpos($ui, 'hcops-default-capacity') !== false
     && strpos($ui, 'hcops-cooldown-minutes') !== false,
     'workload editor explains cooldown and exposes handoff and default-capacity controls'
+);
+hc_ops_check(
+    strpos($ui, 'data-config-editor="r2"') !== false
+    && strpos($ui, 'data-config-editor="cloudflare"') !== false
+    && strpos($ui, 'data-config-editor="ai"') !== false
+    && strpos($ui, 'data-config-editor="ably"') !== false
+    && strpos($ui, 'id="hcops-config-frame"') !== false
+    && strpos($ui, 'id="hcops-config-open"') !== false
+    && strpos($ui, "add_query_arg('hcops_embed', '1'") !== false
+    && strpos($ui, '#hc-ai-tab-knowledge') !== false
+    && strpos($ui, '#support-settings') !== false,
+    'Configuration embeds the actual R2, Cloudflare, AI/Pinecone and Ably editors with direct-open fallbacks'
+);
+hc_ops_check(
+    strpos($hc_admin_wrapper, 'hcops-embedded-helpcenter-admin') !== false
+    && strpos($hck_admin_wrapper, 'hcops-embedded-hck-admin') !== false
+    && strpos($hc_admin_wrapper, "sanitize_text_field(wp_unslash($_GET['hcops_embed']))") !== false
+    && strpos($hck_admin_wrapper, "sanitize_text_field(wp_unslash($_GET['hcops_embed']))") !== false,
+    'HelpCenter and HCK wrappers support a clean authenticated embedded admin layout'
+);
+hc_ops_check(
+    strpos($support_admin, '$hc_handoff_timeout_label') !== false
+    && strpos($support_admin, 'within <?php echo esc_html($hc_handoff_timeout_label); ?>') !== false
+    && strpos($support_admin, 'value="<?php echo esc_attr($hc_handoff_timeout_label); ?>"') !== false
+    && strpos($support_admin, 'within five minutes') === false
+    && strpos($support_admin, 'value="5 minutes"') === false,
+    'Human Support describes the configured handoff timeout instead of a stale fixed five-minute value'
+);
+hc_ops_check(
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',wp_get_referer()?:admin_url()))") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', wp_get_referer() ?: admin_url()))") !== false
+    && strpos($r2_storage, "wp_safe_redirect(wp_get_referer()?:admin_url())") !== false,
+    'existing R2 and Cloudflare save handlers return to the embedded editor URL without replacing their credential stores'
 );
 hc_ops_check(
     strpos($ops, "status IN ('active','waiting_agent')") !== false
