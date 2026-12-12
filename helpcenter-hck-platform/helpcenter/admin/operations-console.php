@@ -415,12 +415,12 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <div class="hcops-settings-grid">
       <div class="hcops-setting-card">
        <h3>HelpCenter human escalations</h3>
-       <label><input type="checkbox" id="hcops-helpcenter-auto-assign" <?php checked(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('helpcenter'):'1') : '1','1'); ?>> Automatically assign to available agents</label>
+       <label><input type="checkbox" id="hcops-helpcenter-auto-assign" <?php checked(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('helpcenter'):'0') : '0','1'); ?>> Automatically assign to available agents</label>
        <p>Off: new human escalations stay in the HelpCenter supervisor / agent queue for manual assignment. Existing owners are not changed.</p>
       </div>
       <div class="hcops-setting-card">
        <h3>HCK tickets</h3>
-       <label><input type="checkbox" id="hcops-hck-auto-assign" <?php checked(function_exists('hck_get_setting') ? hck_get_setting('hck_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('hck'):'1') : '1','1'); ?>> Automatically assign new actionable tickets</label>
+       <label><input type="checkbox" id="hcops-hck-auto-assign" <?php checked(function_exists('hck_get_setting') ? hck_get_setting('hck_auto_assign_enabled',function_exists('hc_platform_auto_assignment_default')?hc_platform_auto_assignment_default('hck'):'0') : '0','1'); ?>> Automatically assign new actionable tickets</label>
        <p>Off: new open tickets remain unassigned for manual routing. This setting does not disable HelpCenter escalation assignment.</p>
       </div>
       <div class="hcops-setting-card">
