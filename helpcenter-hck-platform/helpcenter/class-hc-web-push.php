@@ -29,6 +29,7 @@ final class HC_Web_Push {
         add_filter('cron_schedules', array(__CLASS__, 'outbox_cron_schedules'));
         add_action('wp_ajax_hc_web_push_generate_keys', array(__CLASS__, 'generate_keys_ajax'));
         add_action('wp_ajax_hc_web_push_install_dependency', array(__CLASS__, 'install_dependency_ajax'));
+        add_action('wp_ajax_hc_web_push_test_notification', array(__CLASS__, 'test_notification_ajax'));
         add_action('wp_footer', array(__CLASS__, 'print_client_bootstrap'), 99);
     }
 
@@ -164,100 +165,43 @@ HC_PUSH_RENEWAL_JS;
         return 'mailto:' . (is_email($admin) ? $admin : 'admin@example.com');
     }
 
-    /** Return a compact, administrator-safe dependency status. */
+    /** Fast server-side dependency check; do not probe CLI binaries during page render. */
     public static function dependency_status() {
         $autoload = __DIR__ . '/vendor/autoload.php';
-        if (file_exists($autoload)) require_once $autoload;
-        $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
-        $runner = (function_exists('proc_open') && !in_array('proc_open', $disabled, true)) ? 'proc_open' : ((function_exists('exec') && !in_array('exec', $disabled, true)) ? 'exec' : null);
-        $cli_php = $runner ? self::find_cli_php($runner) : false;
+        if (file_exists($autoload)) {
+            try { require_once $autoload; } catch (Throwable $e) {
+                error_log('[HelpCenter Web Push] Bundled autoloader failed: ' . $e->getMessage());
+            }
+        }
         return array(
             'installed' => class_exists('Minishlink\\WebPush\\WebPush'),
+            'bundle_autoload' => is_file($autoload),
             'writable' => is_writable(__DIR__),
             'php' => PHP_VERSION,
             'openssl' => extension_loaded('openssl'),
             'curl' => extension_loaded('curl'),
             'mbstring' => extension_loaded('mbstring'),
-            'process_runner' => (bool)$runner,
-            'php_cli' => (bool)$cli_php,
-            'php_cli_path' => $cli_php ? $cli_php : '',
         );
     }
 
-    /** Install Composer dependencies from the HelpCenter admin without terminal access. */
+    /** Verify the Web Push library shipped inside the plugin ZIP and create VAPID keys. */
     public static function install_dependency_ajax() {
         if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         check_ajax_referer('hc_web_push_admin','nonce');
         $status = self::dependency_status();
-        if ($status['installed']) {
-            if (!self::keys()) { $generated = self::generate_keys(); if (is_wp_error($generated)) wp_send_json_error(array('message'=>$generated->get_error_message()),500); }
-            wp_send_json_success(array('message'=>'Web Push engine is installed and VAPID keys are ready.'));
+        if (version_compare(PHP_VERSION, '8.2.0', '<')) wp_send_json_error(array('message'=>'Web Push requires PHP 8.2 or newer. Your server is running PHP ' . PHP_VERSION . '.'),500);
+        if (!$status['openssl'] || !$status['curl'] || !$status['mbstring']) {
+            $missing = array();
+            foreach (array('openssl','curl','mbstring') as $extension) if (empty($status[$extension])) $missing[] = $extension;
+            wp_send_json_error(array('message'=>'Enable the required PHP extension(s) on this website: ' . implode(', ', $missing) . '. The installer will not run background shell commands.'),500);
         }
-        if (version_compare(PHP_VERSION, '8.2.0', '<')) wp_send_json_error(array('message'=>'This server needs PHP 8.2 or newer for the current Web Push engine. Ask your hosting provider to select PHP 8.2+ for this website.'),500);
-        if (!$status['openssl'] || !$status['curl'] || !$status['mbstring']) wp_send_json_error(array('message'=>'The server must enable PHP OpenSSL, cURL, and mbstring extensions. Please ask your hosting provider to enable the missing extension(s); no terminal command is required.'),500);
-        if (!is_writable(__DIR__)) wp_send_json_error(array('message'=>'The HelpCenter directory is not writable by PHP. Please allow WordPress to write to the HelpCenter directory or ask your hosting provider to fix its file permissions.'),500);
-
-        $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
-        $runner = (function_exists('proc_open') && !in_array('proc_open', $disabled, true)) ? 'proc_open' : ((function_exists('exec') && !in_array('exec', $disabled, true)) ? 'exec' : null);
-        if (!$runner) wp_send_json_error(array('message'=>'Your hosting provider has disabled PHP process execution, so WordPress cannot run Composer automatically. Ask the host to enable proc_open for this one-time installation, or ask them to install the dependency. The rest of HelpCenter does not need terminal access.'),500);
-
-        $temp_dir = function_exists('sys_get_temp_dir') ? sys_get_temp_dir() : __DIR__;
-        $composer = rtrim($temp_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'hc-composer-' . substr(hash('sha256', __DIR__), 0, 12) . '.phar';
-        if (!file_exists($composer) || filesize($composer) < 100000) {
-            $response = wp_remote_get('https://getcomposer.org/download/latest-stable/composer.phar', array('timeout'=>90, 'redirection'=>3, 'limit_response_size'=>12000000, 'user-agent'=>'HelpCenter-WebPush-Installer/'.self::VERSION));
-            if (is_wp_error($response)) wp_send_json_error(array('message'=>'Could not download Composer securely: '.$response->get_error_message()),500);
-            $code = (int) wp_remote_retrieve_response_code($response);
-            $binary = wp_remote_retrieve_body($response);
-            if ($code !== 200 || strlen($binary) < 100000 || strpos(substr($binary,0,160), '<?php') === false) wp_send_json_error(array('message'=>'Composer download could not be verified. Please try again later or contact your hosting provider.'),500);
-            $checksum_response = wp_remote_get('https://getcomposer.org/download/latest-stable/composer.phar.sha256', array('timeout'=>30, 'redirection'=>3, 'limit_response_size'=>512, 'user-agent'=>'HelpCenter-WebPush-Installer/'.self::VERSION));
-            if (is_wp_error($checksum_response) || (int)wp_remote_retrieve_response_code($checksum_response) !== 200) wp_send_json_error(array('message'=>'Could not verify the official Composer download checksum. Please retry later.'),500);
-            $expected_checksum = strtolower(trim((string)wp_remote_retrieve_body($checksum_response)));
-            if (!preg_match('/^[a-f0-9]{64}$/', $expected_checksum) || !hash_equals($expected_checksum, hash('sha256', $binary))) wp_send_json_error(array('message'=>'Composer checksum verification failed. The installer was not executed.'),500);
-            if (file_put_contents($composer, $binary, LOCK_EX) === false) wp_send_json_error(array('message'=>'Could not save the verified Composer installer in the server temporary directory.'),500);
+        if (!$status['installed']) wp_send_json_error(array('message'=>'The bundled Web Push library is missing or could not be loaded from helpcenter/vendor. This release includes that library; upload the complete HelpCenter + HCK plugin ZIP again and ensure the hosting account can extract files. Composer is deliberately not run inside a web request, so this check returns immediately instead of leaving the page stuck.'),500);
+        if (!self::keys()) {
+            $generated = self::generate_keys();
+            if (is_wp_error($generated)) wp_send_json_error(array('message'=>'The push library is ready, but VAPID key generation failed: '.$generated->get_error_message()),500);
         }
-
-        // PHP_BINARY under PHP-FPM commonly points to php-fpm8.x, which is
-        // not a CLI interpreter and cannot execute Composer. Discover and test
-        // a real CLI binary instead of blindly trusting PHP_BINARY.
-        $php = !empty($status['php_cli_path']) ? $status['php_cli_path'] : false;
-        if (!$php) {
-            wp_send_json_error(array('message'=>'The website is running PHP-FPM, but a PHP CLI executable could not be found. HelpCenter checked common PHP CLI locations and did not use php-fpm. Ask your hosting provider to enable the matching PHP CLI binary (for example /usr/bin/php8.3) for this website. No settings or keys were changed.'),500);
-        }
-        $command = escapeshellarg($php).' '.escapeshellarg($composer).' install --no-dev --no-scripts --optimize-autoloader --no-interaction --no-progress --prefer-dist --working-dir='.escapeshellarg(__DIR__);
-        if (function_exists('set_time_limit')) @set_time_limit(0);
-        $output = '';
-        $exit_code = 1;
-        if ($runner === 'proc_open') {
-            $log_file = rtrim($temp_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'hc-composer-' . substr(hash('sha256', __DIR__), 0, 12) . '.log';
-            $descriptors = array(0=>array('pipe','r'),1=>array('file',$log_file,'a'),2=>array('file',$log_file,'a'));
-            $composer_home = rtrim($temp_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'hc-composer-home-' . substr(hash('sha256', __DIR__), 0, 12);
-            if (!is_dir($composer_home)) @mkdir($composer_home, 0700, true);
-            $env = array('PATH'=>(string)(getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin'),'HOME'=>(string)(getenv('HOME') ?: $temp_dir),'COMPOSER_HOME'=>$composer_home,'COMPOSER_ALLOW_SUPERUSER'=>'1');
-            if (getenv('TMPDIR')) $env['TMPDIR'] = (string)getenv('TMPDIR');
-            if (getenv('SystemRoot')) $env['SystemRoot'] = (string)getenv('SystemRoot');
-            $process = @proc_open($command, $descriptors, $pipes, __DIR__, $env);
-            if (is_resource($process)) {
-                fclose($pipes[0]);
-                $exit_code = proc_close($process);
-                $output = is_file($log_file) ? (string)file_get_contents($log_file) : '';
-                if (is_file($log_file)) @unlink($log_file);
-            } else $output = 'PHP proc_open could not start Composer.';
-        } else {
-            $line = $command.' 2>&1';
-            $lines=array(); $exit_code=1; @exec($line, $lines, $exit_code); $output=implode("\n",$lines);
-        }
-        if ($exit_code !== 0 || !file_exists(__DIR__.'/vendor/autoload.php')) {
-            $tail = function_exists('mb_substr') ? mb_substr($output,-1800) : substr($output,-1800);
-            wp_send_json_error(array('message'=>'Composer could not finish installing the Web Push library. '.($tail ? 'Details: '.$tail : 'Check the hosting PHP execution and outbound HTTPS settings.')),500);
-        }
-        require_once __DIR__.'/vendor/autoload.php';
-        if (!class_exists('Minishlink\\WebPush\\WebPush')) wp_send_json_error(array('message'=>'Composer completed, but the Web Push library could not be loaded. Check the generated vendor directory.'),500);
-        $keys = self::keys();
-        if (!$keys) { $generated = self::generate_keys(); if (is_wp_error($generated)) wp_send_json_error(array('message'=>'The Web Push engine installed, but VAPID key generation failed: '.$generated->get_error_message()),500); }
-        if (is_file($composer)) @unlink($composer);
-        wp_send_json_success(array('message'=>'Setup complete. HelpCenter installed the Web Push engine and generated your VAPID keys automatically. No terminal or manual key configuration was needed.'));
+        wp_send_json_success(array('message'=>'The bundled Web Push engine is loaded and VAPID keys are ready. Device permission and subscription are checked separately on each browser.'));
     }
-
 
     /** Find a working PHP CLI binary; never mistake the FPM daemon for CLI PHP. */
     private static function find_cli_php($runner) {
@@ -307,6 +251,22 @@ HC_PUSH_RENEWAL_JS;
         wp_send_json_success(array('publicKey'=>$keys['publicKey'],'message'=>'VAPID keys generated. The private key is stored server-side.'));
     }
 
+    /** Send a one-device test from this administrator's saved subscription. */
+    public static function test_notification_ajax() {
+        if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        check_ajax_referer('hc_web_push_admin','nonce');
+        if (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_browser_notifications','1') !== '1') wp_send_json_error(array('message'=>'Browser notifications are switched off in Human Support settings. Enable them before testing.'),409);
+        if (!class_exists('Minishlink\\WebPush\\WebPush')) wp_send_json_error(array('message'=>'The bundled Web Push library is not loaded. Complete the server setup check first.'),503);
+        if (!self::keys()) wp_send_json_error(array('message'=>'VAPID keys are not configured yet. Run the quick setup check first.'),409);
+        global $wpdb;
+        $user_id = get_current_user_id();
+        $saved = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::table() . " WHERE audience_type='agent' AND user_id=%d", $user_id));
+        if (!$saved) wp_send_json_error(array('message'=>'This browser has no saved notification subscription for the current administrator. On this same browser, open the Support Agent portal, click Enable notifications, allow the browser prompt, and return here to test.'),409);
+        $result = self::send_now('agent', $user_id, 'HelpCenter test notification', 'Your browser push subscription received a test request from HelpCenter.', home_url('/helpcenter/admin/web-push/'), 'hc-webpush-test-' . wp_generate_uuid4(), 0, '');
+        if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()),502);
+        if ((int)$result < 1) wp_send_json_error(array('message'=>'The push service did not accept a test notification. Check the last delivery result and device subscription.'),502);
+        wp_send_json_success(array('accepted'=>(int)$result,'message'=>'The browser push service accepted the test notification. Check this device notification centre; provider acceptance does not guarantee that the operating system displayed it.'));
+    }
     private static function verify_request() {
         $nonce = isset($_REQUEST['nonce']) ? sanitize_text_field(wp_unslash($_REQUEST['nonce'])) : '';
         return $nonce && wp_verify_nonce($nonce, 'hc_web_push');
