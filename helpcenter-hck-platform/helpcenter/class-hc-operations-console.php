@@ -553,10 +553,9 @@ final class HC_Operations_Console {
     }
 
     /**
-     * A recently-updated AI conversation is evidence of recent chat activity,
-     * not proof that a visitor is still on a particular page. The platform does
-     * not currently persist visitor page context, so this snapshot avoids
-     * inventing that telemetry.
+     * Active-chat page context is populated by the nonce-protected chatbot sync.
+     * Only public paths are retained; private/account/admin/ticket paths are
+     * cleared before they reach this operational snapshot.
      */
     private static function chatbot_sessions() {
         global $wpdb;
