@@ -169,6 +169,7 @@ hc_ops_check(
     && strpos($ui, 'hcops-cooldown-minutes') !== false
     && strpos($ui, 'hcops-assignment-strategy') !== false
     && strpos($ui, 'capacity_balanced') !== false
+    && strpos($ui, 'capacity_performance') !== false
     && strpos($ui, 'lowest_count') !== false
     && strpos($ui, 'hcops-queue-aging-enabled') !== false
     && strpos($ui, 'hcops-queue-aging-interval') !== false
