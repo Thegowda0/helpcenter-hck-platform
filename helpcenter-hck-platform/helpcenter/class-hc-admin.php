@@ -82,10 +82,24 @@ class HC_Admin {
             ),
             array(
                 'id'    => 'support-command-center',
-                'label' => 'Support Command Center',
+                'label' => 'Support Overview',
                 'url'   => home_url('/support-operations/'),
+                'icon'  => 'fa-gauge-high',
+                'pages' => array('support-operations-console'),
+            ),
+            array(
+                'id'    => 'human-support',
+                'label' => 'Human Support',
+                'url'   => home_url('/helpcenter/admin/human-support/'),
                 'icon'  => 'fa-headset',
-                'pages' => array('admin-human-support', 'admin-agents'),
+                'pages' => array('admin-human-support'),
+            ),
+            array(
+                'id'    => 'agents',
+                'label' => 'Support Agents',
+                'url'   => home_url('/helpcenter/admin/agents/'),
+                'icon'  => 'fa-users',
+                'pages' => array('admin-agents'),
             ),
             array(
                 'id'    => 'settings',

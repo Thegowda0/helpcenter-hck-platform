@@ -96,16 +96,6 @@ function hc_router() {
         exit;
     }
 
-    // Backward-compatible entry points now lead to the single operations area.
-    if ($page === 'admin-human-support') {
-        wp_safe_redirect(home_url('/support-operations/#settings'));
-        exit;
-    }
-    if ($page === 'admin-agents') {
-        wp_safe_redirect(home_url('/support-operations/#agents'));
-        exit;
-    }
-
     $admin_pages = array(
         'admin-dashboard', 'admin-hub', 'admin-articles', 'admin-article-edit',
         'admin-categories', 'admin-category-edit', 'admin-popular',

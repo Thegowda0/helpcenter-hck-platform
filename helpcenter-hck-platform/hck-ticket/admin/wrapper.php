@@ -81,13 +81,17 @@ if ($hck_page === 'admin-hub') {
                 <i class="fas fa-chart-pie"></i>
                 <span>Dashboard</span>
             </a>
-            <div class="hck-sidebar-section-label">SUPPORT OPERATIONS</div>
-            <a href="<?php echo esc_url(home_url('/support-operations/')); ?>" class="hck-sidebar-link"><i class="fas fa-headset"></i><span>Support Command Center</span><?php if ($stats['unassigned'] > 0): ?><span class="hck-sidebar-badge"><?php echo (int)$stats['unassigned']; ?></span><?php endif; ?></a>
+            <div class="hck-sidebar-section-label">SUPPORT</div>
+            <a href="<?php echo esc_url(home_url('/support-operations/')); ?>" class="hck-sidebar-link"><i class="fas fa-gauge-high"></i><span>Support Overview</span></a>
+            <a href="<?php echo esc_url(hck_admin_url('section/tickets/')); ?>" class="hck-sidebar-link <?php echo in_array($active,array('tickets','hub'),true) && sanitize_key(get_query_var('hck_hub')) === 'tickets' ? 'active' : ($active === 'tickets' ? 'active' : ''); ?>"><i class="fas fa-ticket-alt"></i><span>Ticket Management</span><?php if ($stats['unassigned'] > 0): ?><span class="hck-sidebar-badge"><?php echo (int)$stats['unassigned']; ?></span><?php endif; ?></a>
             <div class="hck-sidebar-section-label">CUSTOMERS</div>
             <a href="<?php echo esc_url(hck_admin_url('section/customers/')); ?>" class="hck-sidebar-link <?php echo $active === 'customers' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'customers') ? 'active' : ''; ?>"><i class="fas fa-users"></i><span>Customers</span></a>
             <?php if (hck_is_supervisor_user()): ?>
+            <div class="hck-sidebar-section-label">TEAM & PERFORMANCE</div>
+            <a href="<?php echo esc_url(hck_admin_url('section/agents-team/')); ?>" class="hck-sidebar-link <?php echo $active === 'team' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'agents-team') ? 'active' : ''; ?>"><i class="fas fa-users-gear"></i><span>Agents & Team</span></a>
             <?php if (current_user_can('manage_options')): ?>
             <div class="hck-sidebar-section-label">ADMINISTRATION</div>
+            <a href="<?php echo esc_url(hck_admin_url('section/sla/')); ?>" class="hck-sidebar-link <?php echo $active === 'sla' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'sla') ? 'active' : ''; ?>"><i class="fas fa-stopwatch"></i><span>SLA Management</span></a>
             <a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>" class="hck-sidebar-link <?php echo $active === 'settings' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'settings') ? 'active' : ''; ?>"><i class="fas fa-cog"></i><span>Settings</span></a>
             <?php endif; ?>
             <?php endif; ?>

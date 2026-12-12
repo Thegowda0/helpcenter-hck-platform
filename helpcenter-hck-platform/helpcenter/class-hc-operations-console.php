@@ -127,6 +127,13 @@ final class HC_Operations_Console {
     private static function summary($tickets,$agents) {
         global $wpdb; $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
         $hu=$ha=$hw=$tu=$ta=$tw=$overdue=0;
+        $hc_queue_total=0; $hck_queue_total=0;
+        if(self::table_exists($ht)) {
+            $hc_queue_total=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email')");
+        }
+        if(self::table_exists($tt)) {
+            $hck_queue_total=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$tt} WHERE (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress','awaiting_reply')");
+        }
         if(self::table_exists($ht)) {
             $hu=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')");
             $ha=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE status IN ('active','waiting_agent')");
@@ -142,7 +149,8 @@ final class HC_Operations_Console {
         $online=count(array_filter($agents,function($a){return !empty($a['online']);}));
         $ready=count(array_filter($agents,function($a){return !empty($a['can_receive']);}));
         $workload=0; foreach($agents as $a) if(is_numeric($a['active']))$workload+=(int)$a['active'];
-        return array('unassigned'=>$hu+$tu,'active'=>$ha+$ta,'waiting_customer'=>$hw+$tw,'overdue'=>$overdue,'online_agents'=>$online,'assignable_agents'=>$ready,
+        return array('queue_total'=>$hc_queue_total+$hck_queue_total,'hc_queue_total'=>$hc_queue_total,'hck_queue_total'=>$hck_queue_total,
+            'unassigned'=>$hu+$tu,'active'=>$ha+$ta,'waiting_customer'=>$hw+$tw,'overdue'=>$overdue,'online_agents'=>$online,'assignable_agents'=>$ready,
             'agent_count'=>count($agents),'hc_unassigned'=>$hu,'hck_unassigned'=>$tu,'hc_active'=>$ha,'hck_active'=>$ta,'hc_waiting'=>$hw,'hck_waiting'=>$tw,
             'combined_workload'=>$workload,'completed'=>$tickets['completed']['total']);
     }

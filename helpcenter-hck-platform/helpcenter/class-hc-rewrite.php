@@ -62,16 +62,10 @@ class HC_Rewrite {
         add_rewrite_rule('^helpcenter/admin/settings/?$',   'index.php?hc_page=admin-settings&hc_settings_section=general', 'top');
         add_rewrite_rule('^helpcenter/admin/web-push/?$', 'index.php?hc_page=admin-web-push', 'top');
 
-        // Flush rewrite rules once after a plugin release adds or changes routes.
-        if (get_option('hc_support_command_rewrite_version') !== '0.1.18') {
+        // Flush rewrite rules once after the corrective release adds or changes routes.
+        if (get_option('hc_support_command_rewrite_version') !== '0.1.19') {
             flush_rewrite_rules(false);
-            update_option('hc_support_command_rewrite_version', '0.1.18', false);
-        }
-
-        // Refresh rewrite rules once when this release introduces new routes.
-        if (get_option('hc_support_command_rewrite_version') !== '0.1.18') {
-            flush_rewrite_rules(false);
-            update_option('hc_support_command_rewrite_version', '0.1.18', false);
+            update_option('hc_support_command_rewrite_version', '0.1.19', false);
         }
 
         // Fallback

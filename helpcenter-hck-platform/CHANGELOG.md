@@ -1,3 +1,17 @@
+## 0.1.19 — Restore original support administration and add numeric queue overview
+
+- Restored the original HelpCenter Human Support page with both the live Support Inbox and complete Support Settings panel. Existing setting keys, save scope, nonce and AJAX flow remain intact.
+- Restored the original HelpCenter Support Operations and Agents & Team navigation, Agent Directory and agent-account routes. Agent creation, directory, private-file retention and email-template tools remain accessible at their prior URLs.
+- Restored the original HCK Ticket Management, Agents & Team, SLA Management, customer, ticket settings and ticket detail routes and sidebar navigation. Removed redirects that intercepted the original HCK admin pages.
+- Kept the Support Overview at `/support-operations/` as an additional dashboard, not as a replacement for any original admin page.
+- Added exact live counts for the combined open queue and separate HelpCenter/HCK queues. Counts include each product's open and waiting statuses, exclude merged HCK tickets and completed/closed records, and never merge ticket data.
+- Added direct overview shortcuts to the original HelpCenter inbox/settings/agent pages and HCK ticket/team/SLA/settings workspaces.
+- Kept one shared agent workload capacity across both products. The restored Human Support settings do not submit the obsolete separate per-product capacity field.
+- Preserved the v0.1.18 AI experience customizer and responsive admin refinements.
+- Added regression coverage for restored routes and menus, the full Support Inbox/settings page, source-specific queue counts and original-workspace shortcuts.
+
+**Architecture boundary:** HelpCenter and HCK continue to use separate ticket tables, statuses, transcript formats, permissions and customer workflows. The overview is a supervisory dashboard only. WordPress/MySQL remains the live write store; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot.
+
 ## 0.1.18 — Support Command Center and premium responsive admin
 
 - Added a standalone Support Command Center at `/support-operations/` with an operational overview, unified ticket queue, agent/team workspace, performance view and configuration area.
