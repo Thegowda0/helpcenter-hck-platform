@@ -1203,9 +1203,17 @@ function hck_ajax_save_settings() {
     }
 
     $errors = array();
-    $tc_suffix = strtoupper(preg_replace('/[^A-Z0-9-]/i','',sanitize_text_field(wp_unslash($_POST['hck_ticket_suffix_tc'] ?? hck_get_setting('hck_ticket_suffix_tc','TC')))));
-    $hc_suffix = strtoupper(preg_replace('/[^A-Z0-9-]/i','',sanitize_text_field(wp_unslash($_POST['hck_ticket_suffix_hc'] ?? hck_get_setting('hck_ticket_suffix_hc','HC')))));
-    if ($tc_suffix==='' || $hc_suffix==='' || $tc_suffix===$hc_suffix) wp_send_json_error(array('message'=>'Ticket Center and HelpCenter suffixes must both be filled in and must be different.'));
+    // Validate ticket-number suffixes only when the Identity section submits them.
+    // An unrelated General, Category, or Attachment save must not be blocked by
+    // an older suffix configuration that the current form cannot edit.
+    $identity_suffixes_submitted = isset($_POST['hck_ticket_suffix_tc']) || isset($_POST['hck_ticket_suffix_hc']);
+    if ($identity_suffixes_submitted) {
+        $tc_suffix = strtoupper(preg_replace('/[^A-Z0-9-]/i','',sanitize_text_field(wp_unslash($_POST['hck_ticket_suffix_tc'] ?? hck_get_setting('hck_ticket_suffix_tc','TC')))));
+        $hc_suffix = strtoupper(preg_replace('/[^A-Z0-9-]/i','',sanitize_text_field(wp_unslash($_POST['hck_ticket_suffix_hc'] ?? hck_get_setting('hck_ticket_suffix_hc','HC')))));
+        if ($tc_suffix === '' || $hc_suffix === '' || $tc_suffix === $hc_suffix) {
+            wp_send_json_error(array('message'=>'Ticket Center and HelpCenter suffixes must both be filled in and must be different.'));
+        }
+    }
 
     foreach ($allowed as $key) {
         if (!isset($_POST[$key])) continue;
@@ -1269,12 +1277,16 @@ function hck_ajax_save_settings() {
         if(!hck_regenerate_all_ticket_numbers()) $errors[]='Ticket numbering settings were saved, but existing ticket numbers could not all be updated. Please retry and check the database log.';
     }
 
-    // Reminder must come before auto-close, otherwise the reminder could never fire
-    $all    = hck_get_all_settings();
-    $close  = isset($all['hck_auto_close_days']) ? (int) $all['hck_auto_close_days'] : 7;
-    $remind = isset($all['hck_reminder_days'])   ? (int) $all['hck_reminder_days']   : 3;
-    if (!empty($all['hck_auto_close_enabled']) && $all['hck_auto_close_enabled'] === '1' && $remind >= $close) {
-        $errors[] = 'The reminder should be sent before the auto-close day (reminder: ' . $remind . ', auto-close: ' . $close . ')';
+    // Reminder must come before auto-close, otherwise the reminder could never fire.
+    // Run this cross-field validation only when the Automation section is saved.
+    $automation_submitted = isset($_POST['hck_auto_close_enabled']) || isset($_POST['hck_auto_close_days']) || isset($_POST['hck_reminder_days']);
+    if ($automation_submitted) {
+        $all    = hck_get_all_settings();
+        $close  = isset($all['hck_auto_close_days']) ? (int) $all['hck_auto_close_days'] : 7;
+        $remind = isset($all['hck_reminder_days']) ? (int) $all['hck_reminder_days'] : 3;
+        if (!empty($all['hck_auto_close_enabled']) && $all['hck_auto_close_enabled'] === '1' && $remind >= $close) {
+            $errors[] = 'The reminder should be sent before the auto-close day (reminder: ' . $remind . ', auto-close: ' . $close . ')';
+        }
     }
 
     if (!empty($errors)) {
