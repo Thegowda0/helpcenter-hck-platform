@@ -337,12 +337,15 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
        <p>Used for new agent accounts and agents without an individual capacity. Existing per-agent capacity settings remain unchanged.</p>
       </div>
      </div>
-     <div><label for="hcops-assignment-strategy">Assignment order</label><select id="hcops-assignment-strategy" disabled><option value="least_workload">Priority first, then least workload</option></select></div>
+     <div><label for="hcops-assignment-strategy">Agent distribution</label><select id="hcops-assignment-strategy">
+      <option value="capacity_balanced" <?php selected(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') : 'least_workload', 'capacity_balanced'); ?>>Balance by capacity usage (recommended)</option>
+      <option value="lowest_count" <?php selected(class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') === 'capacity_balanced' ? 'capacity_balanced' : 'lowest_count', 'lowest_count'); ?>>Lowest active count first (legacy)</option>
+     </select><p>Ticket priority and queue age still decide which ticket is next. This controls which eligible agent receives it.</p></div>
      <div><label for="hcops-handoff-timeout-minutes">Human handoff wait (minutes)</label><input id="hcops-handoff-timeout-minutes" type="number" min="1" max="60" step="1" value="<?php echo esc_attr(max(1,min(60,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes','5') : 5) ?: 5))); ?>" required></div>
      <div><label for="hcops-cooldown-minutes">Agent cooldown after closing (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="<?php echo esc_attr(max(0,min(240,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7') : 7)))); ?>" required></div>
      <button type="submit" id="hcops-save-assignment">Save workload policy</button>
     </form>
-    <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. Cooldown begins after an agent closes a HelpCenter human-support conversation. Queue order remains priority-first, then the least-loaded eligible agent. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until changed here.</p>
+    <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. Cooldown begins after an agent closes a HelpCenter human-support conversation. Each queue keeps priority-first, oldest-first ticket ordering. The selected distribution rule then chooses an eligible agent by capacity usage or raw active count. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until changed here.</p>
     <div class="hcops-toast" id="hcops-assignment-feedback" role="status"></div>
    </div></article>
    <div class="hcops-link-grid" style="margin-top:14px">
@@ -525,7 +528,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
   renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
-  if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
+  if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);if(routing)routing.value=snapshot.settings.routing_strategy==='capacity_balanced'?'capacity_balanced':'lowest_count';var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
  
  }
  function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){document.getElementById('hcops-last-updated').textContent=e.message}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
@@ -533,18 +536,20 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;refresh()});
  var assignmentForm=document.getElementById('hcops-assignment-form');
  if(assignmentForm){
-  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity'].forEach(function(id){var input=document.getElementById(id);if(input){input.addEventListener('change',function(){assignmentPolicyDirty=true;});input.addEventListener('input',function(){assignmentPolicyDirty=true;});}});
+  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity','hcops-assignment-strategy'].forEach(function(id){var input=document.getElementById(id);if(input){input.addEventListener('change',function(){assignmentPolicyDirty=true;});input.addEventListener('input',function(){assignmentPolicyDirty=true;});}});
   assignmentForm.addEventListener('submit',function(e){
    e.preventDefault();
    var button=document.getElementById('hcops-save-assignment'),feedback=document.getElementById('hcops-assignment-feedback'),cooldown=parseInt(document.getElementById('hcops-cooldown-minutes').value,10);
    var handoffTimeout=parseInt(document.getElementById('hcops-handoff-timeout-minutes').value,10),defaultCapacity=parseInt(document.getElementById('hcops-default-capacity').value,10);
+   var routingStrategy=document.getElementById('hcops-assignment-strategy').value;
    var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');
    if(!Number.isFinite(cooldown)||cooldown<0||cooldown>240){feedback.textContent='Enter a cooldown between 0 and 240 minutes.';return;}
    if(!Number.isFinite(handoffTimeout)||handoffTimeout<1||handoffTimeout>60){feedback.textContent='Enter a human handoff wait between 1 and 60 minutes.';return;}
    if(!Number.isFinite(defaultCapacity)||defaultCapacity<1||defaultCapacity>500){feedback.textContent='Enter a default capacity between 1 and 500.';return;}
+   if(['capacity_balanced','lowest_count'].indexOf(routingStrategy)===-1){feedback.textContent='Choose a valid agent distribution strategy.';return;}
    button.disabled=true;feedback.textContent='Saving workload and assignment settings…';
    req('hc_ops_save_assignment',{
-    strategy:'least_workload',
+    strategy:routingStrategy,
     cooldown:cooldown,
     handoff_timeout_minutes:handoffTimeout,
     default_workload_capacity:defaultCapacity,
