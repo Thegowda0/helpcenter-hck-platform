@@ -124,6 +124,8 @@ hc_push_health_check(
     strpos($admin, "outbox_health['failed_items']") !== false
     && strpos($admin, 'last_error_code') !== false
     && strpos($admin, 'failed_item[\'id\']') !== false
+    && strpos($admin, 'failed_item[\'expired\']') !== false
+    && strpos($admin, 'failed_item[\'suppressed\']') !== false
     && strpos($admin, 'payload') === false
     && strpos($admin, 'endpoint_hash') === false
     && strpos($admin, 'public_key') === false
