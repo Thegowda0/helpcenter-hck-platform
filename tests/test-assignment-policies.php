@@ -48,6 +48,13 @@ assignment_policy_check(
     'HCK dispatcher independently skips automatic assignment when its policy is disabled'
 );
 assignment_policy_check(
+    strpos($hck_integration, 'function hck_get_support_queue_aging_interval_minutes()') !== false
+    && strpos($hck_integration, 'function hck_get_support_queue_priority_order_sql($timestamp_expression)') !== false
+    && strpos($hck_integration, "hck_get_support_queue_priority_order_sql('created_at')") !== false
+    && strpos($hc_live, "hck_get_support_queue_priority_order_sql('COALESCE(queue_started_at,created_at)')") !== false,
+    'HelpCenter and HCK dispatchers apply one timestamp-aware queue-aging priority rule'
+);
+assignment_policy_check(
     strpos($hck_integration, 'function hck_get_support_routing_strategy()') !== false
     && strpos($hck_integration, 'function hck_compare_support_routing_candidates($a, $b)') !== false
     && strpos($hck_integration, "usort(\$candidates, 'hck_compare_support_routing_candidates')") !== false
@@ -56,6 +63,10 @@ assignment_policy_check(
 );
 assignment_policy_check(
     strpos($ops, "'routing_strategy'=>") !== false
+    && strpos($ops, "'queue_aging_enabled'=>") !== false
+    && strpos($ops, "'queue_aging_interval_minutes'=>") !== false
+    && strpos($ops, "HC_Core::update_setting('hc_ai_support_queue_aging_enabled',\$queue_aging_enabled)") !== false
+    && strpos($ops, '$hc_queue_aging_verify !== $queue_aging_enabled') !== false
     && strpos($ops, "HC_Core::update_setting('hc_ai_support_assignment_strategy',\$strategy)") !== false
     && strpos($ops, '$hc_strategy_verify !== $strategy') !== false,
     'routing strategy is loaded, saved and read back from the canonical HelpCenter settings store'
