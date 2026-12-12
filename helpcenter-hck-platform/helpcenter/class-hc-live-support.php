@@ -448,7 +448,7 @@ class HC_Live_Support {
 
         $assignment_default = function_exists('hc_platform_auto_assignment_default')
             ? hc_platform_auto_assignment_default('helpcenter')
-            : '1';
+            : '0';
         $auto_assignment = class_exists('HC_Core')
             ? HC_Core::get_setting('hc_ai_support_auto_assign_enabled', $assignment_default)
             : $assignment_default;
