@@ -347,6 +347,7 @@ final class HC_Operations_Console {
     }
     public static function save_assignment_ajax() {
         self::guard();
+        if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Only administrators can change automatic-assignment policies.'),403);
         $strategy=sanitize_key(wp_unslash($_POST['strategy']??'least_workload'));
         $cooldown=absint($_POST['cooldown']??7);
         if($strategy!=='least_workload'||$cooldown>240)wp_send_json_error(array('message'=>'Choose balanced assignment and a cooldown from 0 to 240 minutes.'),400);
