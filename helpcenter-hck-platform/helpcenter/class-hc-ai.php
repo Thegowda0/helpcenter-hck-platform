@@ -552,7 +552,7 @@ class HC_AI {
  <section id="hc-ai-panel" aria-label="Help Center AI assistant" aria-modal="false" role="dialog" hidden>
   <header class="hc-ai-header">
    <div class="hc-ai-header-agent-row">
-    <div class="hc-ai-avatar" aria-hidden="true"><?php if($bot_logo && wp_http_validate_url($bot_logo)): ?><img src="<?php echo esc_url($bot_logo); ?>" alt="" loading="lazy" onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<i class=&quot;fa-solid <?php echo esc_attr($bot_icon); ?>&quot; aria-hidden=&quot;true&quot;></i>')"><?php else: ?><i class="fa-solid fa-comments" aria-hidden="true"></i><?php endif; ?></div>
+    <div class="hc-ai-avatar" aria-hidden="true"><?php if($bot_logo && wp_http_validate_url($bot_logo)): ?><img src="<?php echo esc_url($bot_logo); ?>" alt="" loading="lazy" onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<i class=&quot;fa-solid <?php echo esc_attr($bot_icon); ?>&quot; aria-hidden=&quot;true&quot;></i>')"><?php else: ?><i class="fa-solid <?php echo esc_attr($bot_icon); ?>" aria-hidden="true"></i><?php endif; ?></div>
     <div class="hc-ai-heading"><b><?php echo esc_html($bot_name); ?></b><small><?php echo esc_html($bot_subtitle); ?></small></div>
     <button id="hc-ai-close" type="button" aria-label="Close chat" title="Close chat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
    </div>
@@ -1209,6 +1209,7 @@ class HC_AI {
 #hc-ai-root #hc-ai-human-history-wrap,#hc-ai-root #hc-ai-history-wrap{background:color-mix(in srgb,var(--hc-primary,#087e72) 5%,#fff)!important;border-color:color-mix(in srgb,var(--hc-primary,#087e72) 18%,#fff)!important}
 #hc-ai-root #hc-ai-human-history-wrap select,#hc-ai-root #hc-ai-history-wrap select{border-color:color-mix(in srgb,var(--hc-primary,#087e72) 26%,#fff)!important;color:#263b39!important}
 #hc-ai-root .hc-ai-agent-connected-banner{align-self:center!important;max-width:96%!important;margin:6px auto 9px!important;padding:9px 13px!important;border:1px solid color-mix(in srgb,var(--hc-primary,#087e72) 26%,#fff)!important;border-radius:12px!important;background:color-mix(in srgb,var(--hc-primary,#087e72) 9%,#fff)!important;color:var(--hc-primary-hover,#06665d)!important;font-size:12px!important;font-weight:750!important;line-height:1.45!important;text-align:center!important}
+#hc-ai-root#hc-ai-root .hc-ai-agent-connected-banner{background:var(--hc-ai-system-notice-bg-color,#eff8f4)!important;color:var(--hc-ai-system-notice-text-color,#366d59)!important;border-color:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
 #hc-ai-root .hc-ai-human-history-closed{align-self:center!important;max-width:96%!important;margin:8px auto!important;padding:9px 12px!important;border-radius:10px!important;background:#f2f4f3!important;color:#52615e!important;font-size:12px!important;line-height:1.5!important;text-align:center!important}
 #hc-ai-root .hc-ai-header-history-row[hidden],#hc-ai-root .hc-ai-human-history-wrap[hidden],#hc-ai-root .hc-ai-history-wrap[hidden]{display:none!important}
 
