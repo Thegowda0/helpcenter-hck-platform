@@ -114,6 +114,22 @@ check_result(
     'legacy least_workload setting keeps lowest raw active count behavior'
 );
 
+check_result(hck_get_support_queue_aging_interval_minutes() === 0, 'queue age escalation is disabled by default for existing installations');
+HC_Core::$settings['hc_ai_support_queue_aging_enabled'] = '1';
+HC_Core::$settings['hc_ai_support_queue_aging_interval_minutes'] = '30';
+$aged_order = hck_get_support_queue_priority_order_sql('created_at');
+$hc_aged_order = hck_get_support_queue_priority_order_sql('COALESCE(queue_started_at,created_at)');
+check_result(
+    hck_get_support_queue_aging_interval_minutes() === 30
+    && strpos($aged_order, 'TIMESTAMPDIFF(MINUTE,created_at,%s)') !== false
+    && strpos($aged_order, 'FLOOR') !== false
+    && strpos($hc_aged_order, 'COALESCE(queue_started_at,created_at)') !== false,
+    'queue aging builds timestamp-aware effective-priority ordering for both product queues'
+);
+HC_Core::$settings['hc_ai_support_queue_aging_interval_minutes'] = '2000';
+check_result(hck_get_support_queue_aging_interval_minutes() === 1440, 'queue aging interval is capped at 24 hours');
+HC_Core::$settings['hc_ai_support_queue_aging_enabled'] = '0';
+
 $combined = hck_get_agent_combined_workload_count(42);
 check_result($combined === 5, 'combined actionable workload counts 2 HelpCenter items plus 3 HCK tickets');
 $combined_queries = array_values(array_filter($GLOBALS['wpdb']->queries, function($query) { return strpos($query, 'SELECT COUNT(*) FROM') === 0; }));
