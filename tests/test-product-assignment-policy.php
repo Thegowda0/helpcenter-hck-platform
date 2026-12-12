@@ -89,8 +89,8 @@ assignment_policy_check(
 );
 assignment_policy_check(
     strpos($src['bootstrap'], "hc_platform_auto_assignment_default_seed") !== false
-    && strpos($src['bootstrap'], "hc_platform_table_exists($wpdb->prefix . 'hc_ai_escalations')") !== false
-    && strpos($src['bootstrap'], "hc_platform_table_exists($wpdb->prefix . 'hck_tickets')") !== false
+    && strpos($src['bootstrap'], 'hc_platform_table_exists($wpdb->prefix . \'hc_ai_escalations\')') !== false
+    && strpos($src['bootstrap'], 'hc_platform_table_exists($wpdb->prefix . \'hck_tickets\')') !== false
     && strpos($src['bootstrap'], "if (!$exists)") !== false
     && strpos($src['bootstrap'], "delete_option('hc_platform_auto_assignment_default_seed')") !== false,
     'new-install defaults are seeded only for missing settings based on pre-existing system tables'
