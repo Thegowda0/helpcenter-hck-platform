@@ -538,7 +538,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   <section class="hcops-panel" id="hcops-settings-panel" data-ops-panel="settings">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">GENERAL SUPPORT SETTINGS</span><h2>HelpCenter & HCK general settings</h2><p>Conversation file sharing, notification behavior, queue policies and attachment limits are organized by product. Separate settings forms prevent one product's save from overwriting the other.</p></div>
    <div class="hcops-embedded-module-heading"><span class="hcops-eyebrow">HELPCENTER HUMAN SUPPORT</span><h3>Conversation, queue & notification settings</h3><p>Controls for file sharing, HelpCenter attachments, waiting behavior, follow-up and global chat alerts.</p></div>
-   <?php include HC_ADMIN_PATH.'human-support.php'; ?>
+   <?php $hcops_support_settings_embed = true; include HC_ADMIN_PATH.'human-support.php'; unset($hcops_support_settings_embed); ?>
    <?php if (current_user_can('manage_options') && defined('HCK_ADMIN')): ?>
     <div class="hcops-embedded-module-heading"><span class="hcops-eyebrow">HCK TICKET SETTINGS</span><h3>Ticket behavior & attachments</h3><p>These settings affect HCK ticket uploads and customer workflows only. HelpCenter attachment limits remain in the section above.</p></div>
     <?php $hcops_hck_settings_embed = true; ?>
