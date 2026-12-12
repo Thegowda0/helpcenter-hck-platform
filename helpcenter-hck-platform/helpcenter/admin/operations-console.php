@@ -626,13 +626,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    var assigned=all.filter(function(t){return Number(t.agent_id)===Number(a.id)&&activeStatuses[t.status];});
    var details=assigned.slice(0,5).map(function(t){
     var age=Number(t.assignment_age_seconds||0),idle=Number(t.reply_wait_seconds||0),state='';
-    if(t.source==='helpcenter'&&t.last_sender_type==='visitor')state='Customer replied · agent response pending '+duration(idle);
-    else if(t.source==='helpcenter'&&t.last_sender_type==='agent')state='Agent replied · waiting for customer '+duration(idle);
+    if((t.source==='helpcenter'&&(t.last_sender_type==='visitor'||t.last_sender_type==='customer'))||(t.source==='hck'&&(t.last_sender_type==='customer'||t.last_sender_type==='visitor')))state='Customer replied · agent response pending '+duration(idle);
+    else if(t.last_sender_type==='agent')state='Agent replied · waiting for customer '+duration(idle);
     else state='Last updated '+esc(ago(t.updated_at));
     return '<div class="hcops-agent-task"><span class="hcops-agent-task-name">'+esc(t.number)+' · '+esc(t.subject||'Support ticket')+'</span><span class="hcops-agent-task-meta">'+esc(t.source==='hck'?'HCK ticket':'HelpCenter escalation')+' · assigned '+duration(age)+' ago · '+state+'</span></div>';
    }).join('');
    var ready=a.online?'Available '+duration(a.current_available_seconds)+' · heartbeat '+(a.heartbeat_age_seconds==null?'unavailable':duration(a.heartbeat_age_seconds)+' ago'):'Not currently online';
-   return '<article class="hcops-agent-live-card"><div class="hcops-agent-live-head"><div><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></div><span class="hcops-badge '+(a.online?'status-active':'')+'">'+(a.online?'Active':'Offline')+'</span></div><div class="hcops-agent-live-stats"><span><b>'+fmt(a.active)+'</b> / '+fmt(a.capacity)+' active work</span><span><b>'+fmt(a.resolved_30d)+'</b> tickets completed (30d)</span><span>'+esc(ready)+'</span></div><div class="hcops-agent-tasks">'+(details||'<div class="hcops-empty">No assigned active tickets are present in the current operational sample.</div>')+'</div></article>';
+   return '<article class="hcops-agent-live-card"><div class="hcops-agent-live-head"><div><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></div><span class="hcops-badge '+(a.online?'status-active':'')+'">'+(a.online?'Active':'Offline')+'</span></div><div class="hcops-agent-live-stats"><span><b>'+fmt(a.active)+'</b> / '+fmt(a.capacity)+' active work</span><span><b>'+fmt(a.resolved_30d)+'</b> tickets completed (30d)</span><span><b>'+fmt(a.followups_30d||0)+'</b> HelpCenter follow-ups created (30d)</span><span>'+esc(ready)+'</span></div><div class="hcops-agent-tasks">'+(details||'<div class="hcops-empty">No assigned active tickets are present in the current operational sample.</div>')+'</div></article>';
   }).join(''):'<div class="hcops-empty">No currently active agents. Offline agents with existing work can be reviewed in Support Agents.</div>';
  }
  function renderHistoryResults(data){
