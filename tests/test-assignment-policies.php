@@ -51,7 +51,8 @@ assignment_policy_check(
     strpos($hck_integration, 'function hck_get_support_queue_aging_interval_minutes()') !== false
     && strpos($hck_integration, 'function hck_get_support_queue_priority_order_sql($timestamp_expression)') !== false
     && strpos($hck_integration, "hck_get_support_queue_priority_order_sql('created_at')") !== false
-    && strpos($hc_live, "hck_get_support_queue_priority_order_sql('COALESCE(queue_started_at,created_at)')") !== false,
+    && strpos($hc_live, '$queue_clock = $aging_interval > 0 ? \'COALESCE(queue_started_at,created_at)\' : \'created_at\';') !== false
+    && strpos($hc_live, 'hck_get_support_queue_priority_order_sql($queue_clock)') !== false,
     'HelpCenter and HCK dispatchers apply one timestamp-aware queue-aging priority rule'
 );
 assignment_policy_check(
