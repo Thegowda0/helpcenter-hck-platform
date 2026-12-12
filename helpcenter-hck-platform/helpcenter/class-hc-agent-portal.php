@@ -2314,6 +2314,18 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if (!$login||!validate_username($login)||!is_email($email)||strlen($pass)<12||username_exists($login)||email_exists($email)) wp_send_json_error(array('message'=>'Please provide a unique Login ID, valid email and a password of at least 12 characters.'),400);
         $id=wp_insert_user(array('user_login'=>$login,'user_email'=>$email,'display_name'=>$name?:$login,'user_pass'=>$pass,'role'=>'hc_support_agent'));
         if (is_wp_error($id)) wp_send_json_error(array('message'=>$id->get_error_message()),400);
+        // New agents start with one active HelpCenter live conversation unless
+        // the administrator explicitly selects another limit. HCK ticket capacity
+        // remains in its own user-meta setting and keeps its existing default.
+        $live_capacity=max(1,min(500,absint($_POST['live_capacity']??1)));
+        $capacity_saved=false;
+        if(function_exists('hck_sync_agent_helpcenter_capacity')) $capacity_saved=hck_sync_agent_helpcenter_capacity($id,$live_capacity);
+        if(!$capacity_saved){
+            $capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
+            if(!is_array($capacity_map))$capacity_map=array();
+            $capacity_map[(string)$id]=$live_capacity;
+            HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($capacity_map));
+        }
         $ids=HC_Core::get_setting('hc_ai_support_agent_ids','');$list=array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)$ids)));$list[]=(int)$id;HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',array_unique($list)));
         $subject=get_option('hc_escalation_agent_welcome_subject','Your HelpCenter agent account');
         $body=get_option('hc_escalation_agent_welcome_body',"Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nTemporary password: {password}\nAgent portal: {portal}\n\nPlease sign in and change your password if required.");
