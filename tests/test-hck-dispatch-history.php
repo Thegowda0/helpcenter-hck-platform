@@ -149,8 +149,8 @@ hck_history_check(
     'supervisor UI lists recent HCK outcomes and their specific contention/write counters'
 );
 hck_history_check(
-    strpos($plugin, '* Version: 0.1.35') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.35')") !== false,
+    strpos($plugin, '* Version: 0.1.36') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.36')") !== false,
     'plugin header and runtime updater version are aligned at v0.1.34'
 );
 
