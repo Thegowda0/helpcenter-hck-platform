@@ -89,6 +89,7 @@ hc_notice_check(strpos($src['hck_admin_js'], 'Notification.requestPermission()')
 hc_notice_check(strpos($src['hck_admin_js'], "window.HCWebPush.isEnabled()") !== false, 'HCK avoids a duplicate direct-tab notification when the subscribed service worker handles the same reply');
 hc_notice_check(strpos($src['hck_emails'], "hck_admin_url('view/' . (int)$ticket_id . '/')") !== false && strpos($src['hck_emails'], "home_url('/support-agent/?tab=assigned&ticket='") === false, 'HCK assignment and reply notifications open the HCK ticket workspace, including for HCK-only agents');
 hc_notice_check(strpos($src['hck_wrapper'], 'browserNotificationsEnabled:') !== false && strpos($src['hck_wrapper'], 'window.HCAgentPushGetActiveTicket') !== false, 'HCK workspace passes the independent browser-notification setting and active ticket into shared push presence tracking');
+hc_notice_check(strpos($src['hck_wrapper'], 'pushConfigured:') !== false && strpos($src['hck_admin_js'], 'data.pushConfigured!==true') !== false, 'HCK agent UI clearly disables enrollment and push testing until server-side VAPID setup is complete');
 hc_notice_check(strpos($src['push'], "clientPath.indexOf('/ticket/')===0") !== false, 'service-worker notification clicks recognise and focus an existing HCK ticket workspace tab');
 
 
