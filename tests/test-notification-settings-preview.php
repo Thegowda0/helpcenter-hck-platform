@@ -17,6 +17,8 @@ $paths = array(
     'ai_settings_admin' => $root . 'helpcenter/admin/ai-platform.php',
     'hck_emails' => $root . 'hck-ticket/hck-emails.php',
     'hck_ajax' => $root . 'hck-ticket/hck-ajax.php',
+    'hck_admin_settings' => $root . 'hck-ticket/admin/settings.php',
+    'hck_admin_js' => $root . 'hck-ticket/assets/admin/admin.js',
 );
 $src = array();
 foreach ($paths as $key => $file) {
@@ -67,6 +69,10 @@ hc_notice_check(strpos($src['ai_frontend'], 'var(--hc-ai-system-notice-bg-color,
 hc_notice_check(strpos($src['settings'], "'ai_platform' => \$ai_platform_keys") !== false && strpos($src['settings'], "'support' => \$support_settings_keys") !== false, 'AI Platform and Human Support use different settings allowlists');
 hc_notice_check(strpos($src['settings'], "'hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications'") !== false, 'sound alerts and browser notifications remain separate checkbox keys');
 hc_notice_check(strpos($src['settings'], "if (!in_array(\$key, \$scope_allowed[\$scope], true)) continue;") !== false, 'settings save handler filters submitted keys by the selected section');
+hc_notice_check(strpos($src['hck_admin_js'], "if (!cb.checked) payload[cb.name] = '0'") !== false, 'HCK settings form explicitly submits unchecked checkboxes as off');
+hc_notice_check(strpos($src['hck_admin_settings'], "fd.set('hck_email_notifications', '0')") !== false, 'HCK email settings form explicitly submits the unchecked email toggle as off');
+hc_notice_check(strpos($src['hck_ajax'], "\$identity_suffixes_submitted = isset(\$_POST['hck_ticket_suffix_tc']) || isset(\$_POST['hck_ticket_suffix_hc']);") !== false, 'ticket suffix validation runs only when Identity fields are submitted');
+hc_notice_check(strpos($src['hck_ajax'], "\$automation_submitted = isset(\$_POST['hck_auto_close_enabled']) || isset(\$_POST['hck_auto_close_days']) || isset(\$_POST['hck_reminder_days']);") !== false, 'auto-close/reminder validation runs only when Automation fields are submitted');
 hc_notice_check(strpos($src['support_admin'], 'name="hc_settings_scope" value="support"') !== false && strpos($src['ai_settings_admin'], 'name="hc_settings_scope" value="ai_platform"') !== false, 'Human Support and AI Platform forms submit distinct save scopes');
 hc_notice_check(strpos($src['settings'], 'array_diff($ai_keys') !== false && strpos($src['settings'], '$support_settings_keys') !== false, 'AI allowlist explicitly excludes Human Support-only setting keys');
 hc_notice_check(strpos($src['settings'], "'support' => array('hc_ai_escalation_offline_email','hc_ai_support_media_enabled','hc_ai_support_show_ai_history','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications')") !== false, 'only the current Human Support checkbox group is reset when that section is saved');
