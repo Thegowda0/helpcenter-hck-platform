@@ -26,7 +26,7 @@ function assignment_policy_check($condition, $message) {
 }
 
 assignment_policy_check(
-    strpos($plugin, '* Version: 0.1.21') !== false
+    strpos($plugin, '* Version: 0.1.22') !== false
     && strpos($plugin, "add_option('hc_platform_manual_assignment_defaults', '1'") !== false
     && strpos($plugin, 'hc_platform_auto_assignment_default') !== false,
     'fresh-install manual default is recorded only when no legacy support tables exist'
