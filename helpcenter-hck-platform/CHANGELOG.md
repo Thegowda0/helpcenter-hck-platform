@@ -1,3 +1,14 @@
+## 0.1.31 — Agent directory and workload visibility
+
+- Reduced the Support Agents directory from seven columns to five by bringing each agent’s name, email and login ID together, and combining active-work usage with its shared capacity.
+- Added a compact workload meter and kept the inline 1–500 shared-capacity editor. Changing a limit updates the visible meter immediately and reports the save result; failed saves reload the stored value.
+- Grouped Edit profile, availability, password-reset email and Force logout in one accessible per-agent actions menu instead of displaying four buttons in every row.
+- Added available/offline totals to the directory status line and retained search, selection, bulk deletion, refresh and all existing account operations.
+- Reworked mobile rows to use labelled agent cards without repeating a large grid of action buttons.
+- Added regression coverage for the five-column directory, action routing, workload meter, capacity editing and responsive layout.
+
+**Architecture boundary:** This is an administration presentation and interaction update. The shared HelpCenter/HCK capacity source, availability logic, user permissions, separate ticket stores and account actions remain unchanged. WordPress/MySQL remains the live write system; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot.
+
 ## 0.1.30 — Support Agents workspace refinement
 
 - Simplified the agent creation form so the primary workflow asks only for an agent name and work email, with shared active-work capacity presented as a separate, clearly explained setting.
