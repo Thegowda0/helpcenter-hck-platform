@@ -7,6 +7,12 @@ $ajax_url = admin_url('admin-ajax.php');
 $ops_nonce = wp_create_nonce('hc_ops_console');
 $hc_nonce = wp_create_nonce('hc_nonce');
 $hck_nonce = wp_create_nonce('hck_nonce');
+$config_editor_urls = array(
+    'r2' => add_query_arg('hcops_embed', '1', function_exists('hck_admin_url') ? hck_admin_url('settings/r2-storage/') : home_url('/ticket/admin/settings/r2-storage/')),
+    'cloudflare' => add_query_arg('hcops_embed', '1', function_exists('hck_admin_url') ? hck_admin_url('settings/cloudflare/') : home_url('/ticket/admin/settings/cloudflare/')),
+    'ai' => add_query_arg('hcops_embed', '1', home_url('/helpcenter/admin/ai-platform/')) . '#hc-ai-tab-knowledge',
+    'ably' => add_query_arg('hcops_embed', '1', home_url('/helpcenter/admin/human-support/')) . '#support-settings',
+);
 $css_files = array('admin.css','admin-refresh.css','admin-final.css');
 ?><!doctype html>
 <html lang="en">
@@ -174,6 +180,23 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 @media(max-width:780px){#hcops-performance-panel .hcops-kpis,#hcops-workload-panel .hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hcops-config-intro h2{margin:4px 0;color:#26344b;font-size:17px}
 .hcops-config-intro p{margin:0;color:#8591a4;font-size:10px;line-height:1.6}
+.hcops-config-shell{display:grid;gap:12px;min-width:0}
+.hcops-config-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.hcops-config-tab{display:flex;align-items:center;gap:10px;min-width:0;min-height:54px;padding:10px 12px;border:1px solid #e5eaf1;border-radius:11px;background:#fff;color:#58657a;text-align:left;font:650 11px Inter,sans-serif;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.hcops-config-tab i{display:grid;place-items:center;width:31px;height:31px;flex:0 0 31px;border-radius:9px;background:#f0efff;color:#5146bd;font-size:13px}
+.hcops-config-tab:hover{border-color:#c8c3f0;background:#fcfbff}
+.hcops-config-tab.is-active{border-color:#aaa4e7;background:#f7f6ff;color:#37317c;box-shadow:0 0 0 2px #5146bd12}
+.hcops-config-frame-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid #e5eaf1;border-bottom:0;border-radius:12px 12px 0 0;background:#fff}
+.hcops-config-frame-head strong{display:block;color:#2c3a51;font-size:12px}
+.hcops-config-frame-head small{display:block;margin-top:3px;color:#8994a7;font-size:9px;line-height:1.45}
+.hcops-config-open{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;color:#4d45a8;font-size:10px;font-weight:750;text-decoration:none}
+.hcops-config-frame-wrap{overflow:hidden;border:1px solid #e5eaf1;border-radius:0 0 12px 12px;background:#f5f7fb}
+.hcops-config-frame{display:block;width:100%;height:920px;border:0;background:#f5f7fb}
+.hcops-config-footnote{margin:0;color:#8a95a7;font-size:9px;line-height:1.55}
+.hcops-config-push-link{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #e5eaf1;border-radius:10px;background:#fff;color:#4b5680;text-decoration:none;font-size:10px;font-weight:700}
+.hcops-config-push-link i{color:#5146bd}
+@media(max-width:900px){.hcops-config-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.hcops-config-tabs{grid-template-columns:1fr 1fr;gap:7px}.hcops-config-tab{align-items:flex-start;gap:7px;padding:9px;font-size:10px}.hcops-config-tab i{width:27px;height:27px;flex-basis:27px}.hcops-config-frame-head{align-items:flex-start;flex-direction:column}.hcops-config-open{align-self:flex-end}.hcops-config-frame{height:1100px}}
 @media(max-width:1350px){.hcops-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:780px){.hcops-link-grid{grid-template-columns:1fr}.hcops-policy-form{grid-template-columns:1fr}.hcops-live-row{grid-template-columns:minmax(0,1fr)}.hcops-live-row-side{justify-items:start;text-align:left}}
 #hcops-agents-panel #hc-agents-admin>.hc-agents-hero{margin-top:0}
@@ -337,14 +360,23 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
 
   <section class="hcops-panel" id="hcops-configuration-panel" data-ops-panel="configuration">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">PLATFORM CONFIGURATION</span><h2>Configuration workspace</h2><p>Open the established editors for file storage, infrastructure, AI knowledge and realtime delivery. Credentials and save actions stay in their existing protected settings stores; this hub does not duplicate or overwrite them.</p></div>
-   <div class="hcops-link-grid">
-    <a class="hcops-link-card" href="<?php echo esc_url(function_exists('hck_admin_url') ? hck_admin_url('settings/r2-storage/') : home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-database"></i><span><strong>R2 file storage</strong><small>Private attachment bucket, credential verification, upload testing and storage destination controls for HelpCenter + HCK.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(function_exists('hck_admin_url') ? hck_admin_url('settings/cloudflare/') : home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-cloud"></i><span><strong>Cloudflare infrastructure</strong><small>D1, Worker, R2 archive, Queues, dead-letter handling, mirror parity and read-pilot diagnostics. MySQL remains the live writer.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/ai-platform/#hc-ai-panel-knowledge')); ?>"><i class="fa-solid fa-brain"></i><span><strong>AI providers & knowledge base</strong><small>OpenAI, Gemini, DeepSeek, Pinecone credentials, model selection, token and spend limits.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/ai-platform/#hc-ai-panel-indexing')); ?>"><i class="fa-solid fa-layer-group"></i><span><strong>Knowledge indexing & health</strong><small>Index configuration, article manifests, indexing jobs and retrieval diagnostics.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/human-support/#support-settings')); ?>"><i class="fa-solid fa-tower-broadcast"></i><span><strong>Ably realtime configuration</strong><small>Existing Ably key, token authentication, live delivery settings and realtime diagnostics.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/web-push/')); ?>"><i class="fa-solid fa-bell"></i><span><strong>Browser push & notifications</strong><small>VAPID setup, subscriptions, delivery diagnostics and notification testing.</small></span></a>
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">PLATFORM CONFIGURATION</span><h2>Configuration workspace</h2><p>Open and edit the live settings in this workspace. These are the existing protected HelpCenter and HCK editors, embedded here without duplicating API keys or changing their save permissions.</p></div>
+   <div class="hcops-config-shell">
+    <nav class="hcops-config-tabs" role="tablist" aria-label="Platform configuration modules">
+     <button type="button" class="hcops-config-tab is-active" role="tab" aria-selected="true" data-config-editor="r2" data-config-url="<?php echo esc_url($config_editor_urls['r2']); ?>" data-config-title="R2 file storage" data-config-description="Encrypted R2 credentials, connection verification, attachment destination and verified migration controls."><i class="fa-solid fa-database"></i><span>R2 file storage</span></button>
+     <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="cloudflare" data-config-url="<?php echo esc_url($config_editor_urls['cloudflare']); ?>" data-config-title="Cloudflare infrastructure" data-config-description="Account token, Worker, D1, archive bucket, Queues, mirror health, parity and read-pilot diagnostics."><i class="fa-solid fa-cloud"></i><span>Cloudflare infrastructure</span></button>
+     <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="ai" data-config-url="<?php echo esc_url($config_editor_urls['ai']); ?>" data-config-title="AI providers & knowledge base" data-config-description="OpenAI, Gemini, DeepSeek, Pinecone, model selection, retrieval, token and spend limits, indexing and training."><i class="fa-solid fa-brain"></i><span>AI & knowledge base</span></button>
+     <button type="button" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="ably" data-config-url="<?php echo esc_url($config_editor_urls['ably']); ?>" data-config-title="Ably realtime" data-config-description="Ably API key, encrypted save flow, support delivery settings and realtime configuration."><i class="fa-solid fa-tower-broadcast"></i><span>Ably realtime</span></button>
+    </nav>
+    <div class="hcops-config-frame-head">
+     <div><strong id="hcops-config-frame-title">R2 file storage</strong><small id="hcops-config-frame-description">Encrypted R2 credentials, connection verification, attachment destination and verified migration controls.</small></div>
+     <a class="hcops-config-open" id="hcops-config-open" href="<?php echo esc_url($config_editor_urls['r2']); ?>" target="_blank" rel="noopener noreferrer">Open separately <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+    </div>
+    <div class="hcops-config-frame-wrap">
+     <iframe class="hcops-config-frame" id="hcops-config-frame" src="<?php echo esc_url($config_editor_urls['r2']); ?>" title="R2 file storage settings" loading="eager" referrerpolicy="same-origin"></iframe>
+    </div>
+    <p class="hcops-config-footnote">Changes are saved by each product’s original handler. HCK R2 and Cloudflare tokens remain encrypted in WordPress; AI provider and Ably keys retain their existing protected settings paths. WordPress/MySQL remains the live record store, and this configuration workspace does not enable Cloudflare live writes.</p>
+    <a class="hcops-config-push-link" href="<?php echo esc_url(add_query_arg('hcops_embed','1',home_url('/helpcenter/admin/web-push/'))); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-bell"></i> Open browser push & notification delivery settings <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
    </div>
   </section>
 
@@ -392,6 +424,70 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
  root.querySelectorAll('[data-ops-go]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();setTab(b.dataset.opsGo,true)})});
  var initial=(location.hash||'').replace('#','');if(initial==='ai'||initial==='integrations')initial='configuration';setTab(names[initial]?initial:'overview',false);
+ var configButtons=Array.prototype.slice.call(root.querySelectorAll('[data-config-editor]'));
+ var configFrame=document.getElementById('hcops-config-frame');
+ var configOpen=document.getElementById('hcops-config-open');
+ var configTitle=document.getElementById('hcops-config-frame-title');
+ var configDescription=document.getElementById('hcops-config-frame-description');
+ var configResizeObserver=null,configMutationObserver=null,configResizeTimer=0;
+ function fitConfigFrame(){
+  if(!configFrame)return;
+  try{
+   var doc=configFrame.contentDocument;if(!doc)return;
+   var body=doc.body,html=doc.documentElement;
+   if(!body||!html)return;
+   var height=Math.max(body.scrollHeight,body.offsetHeight,html.clientHeight,html.scrollHeight,html.offsetHeight);
+   configFrame.style.height=Math.max(760,Math.min(12000,height+24))+'px';
+  }catch(error){configFrame.style.height='1100px';}
+ }
+ function scheduleConfigFrameResize(){
+  if(configResizeTimer)window.clearTimeout(configResizeTimer);
+  configResizeTimer=window.setTimeout(fitConfigFrame,120);
+ }
+ function observeConfigFrame(){
+  if(configResizeObserver){configResizeObserver.disconnect();configResizeObserver=null;}
+  if(configMutationObserver){configMutationObserver.disconnect();configMutationObserver=null;}
+  try{
+   var doc=configFrame.contentDocument;if(!doc||!doc.documentElement)return;
+   if(window.ResizeObserver){
+    configResizeObserver=new ResizeObserver(scheduleConfigFrameResize);
+    configResizeObserver.observe(doc.documentElement);
+    if(doc.body)configResizeObserver.observe(doc.body);
+   }else if(window.MutationObserver){
+    configMutationObserver=new MutationObserver(scheduleConfigFrameResize);
+    configMutationObserver.observe(doc.documentElement,{childList:true,subtree:true,attributes:true,characterData:true});
+   }
+   if(doc.fonts&&doc.fonts.ready)doc.fonts.ready.then(scheduleConfigFrameResize);
+  }catch(error){}
+  scheduleConfigFrameResize();
+ }
+ function chooseConfigEditor(button){
+  if(!button||!configFrame)return;
+  configButtons.forEach(function(item){
+   var active=item===button;
+   item.classList.toggle('is-active',active);
+   item.setAttribute('aria-selected',active?'true':'false');
+   item.setAttribute('tabindex',active?'0':'-1');
+  });
+  var url=button.getAttribute('data-config-url')||'';
+  configTitle.textContent=button.getAttribute('data-config-title')||'Configuration';
+  configDescription.textContent=button.getAttribute('data-config-description')||'';
+  configFrame.title=(configTitle.textContent||'Configuration')+' settings';
+  if(configOpen)configOpen.href=url;
+  if(url&&configFrame.getAttribute('src')!==url){configFrame.style.height='920px';configFrame.src=url;}
+  else scheduleConfigFrameResize();
+ }
+ configButtons.forEach(function(button,index){
+  button.setAttribute('tabindex',index===0?'0':'-1');
+  button.addEventListener('click',function(){chooseConfigEditor(button)});
+  button.addEventListener('keydown',function(event){
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();
+   var next=event.key==='Home'?0:(event.key==='End'?configButtons.length-1:(index+(event.key==='ArrowRight'?1:-1)+configButtons.length)%configButtons.length);
+   configButtons[next].focus();chooseConfigEditor(configButtons[next]);
+  });
+ });
+ if(configFrame){configFrame.addEventListener('load',observeConfigFrame);if(configButtons.length)chooseConfigEditor(configButtons[0]);}
  function req(action,data,nonce){var p=new URLSearchParams();p.set('action',action);p.set('nonce',nonce||opsNonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){p.append(k+'[]',v)});else p.set(k,data[k])});return fetch(ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:p.toString()}).then(function(r){return r.json()}).then(function(r){if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Request failed');return r.data})}
  function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
  function duration(seconds){seconds=Math.max(0,Number(seconds||0));var d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);if(d)return d+'d '+h+'h';if(h)return h+'h '+m+'m';return m+'m'}
