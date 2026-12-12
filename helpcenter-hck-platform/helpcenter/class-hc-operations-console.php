@@ -643,13 +643,23 @@ final class HC_Operations_Console {
         global $wpdb;
         $table = $wpdb->prefix . 'hc_ai_conversations';
         if (!self::table_exists($table)) return array();
+        $message_table = $wpdb->prefix . 'hc_ai_messages';
+        $has_messages = self::table_exists($message_table);
         $cutoff = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (10 * MINUTE_IN_SECONDS));
+        $now = current_time('mysql');
+        $message_fields = $has_messages
+            ? ",(SELECT m.content FROM {$message_table} m WHERE m.conversation_id=c.id AND m.role='user' ORDER BY m.conversation_sequence DESC,m.id DESC LIMIT 1) AS last_user_message,
+               (SELECT m.content FROM {$message_table} m WHERE m.conversation_id=c.id AND m.role='assistant' ORDER BY m.conversation_sequence DESC,m.id DESC LIMIT 1) AS last_assistant_message"
+            : ",'' AS last_user_message,'' AS last_assistant_message";
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT id,user_id,title,status,message_count,created_at,updated_at
-             FROM {$table}
-             WHERE status='active' AND updated_at >= %s
-             ORDER BY updated_at DESC,id DESC LIMIT 20",
-            $cutoff
+            "SELECT c.id,c.user_id,c.title,c.status,c.message_count,c.created_at,c.updated_at,
+                    GREATEST(0,TIMESTAMPDIFF(SECOND,c.created_at,%s)) AS session_age_seconds,
+                    GREATEST(0,TIMESTAMPDIFF(SECOND,c.updated_at,%s)) AS idle_seconds
+                    {$message_fields}
+             FROM {$table} c
+             WHERE c.status='active' AND c.updated_at >= %s
+             ORDER BY c.updated_at DESC,c.id DESC LIMIT 20",
+            $now,$now,$cutoff
         ), ARRAY_A);
         $out = array();
         foreach ((array) $rows as $row) {
@@ -663,6 +673,10 @@ final class HC_Operations_Console {
                 'visitor' => $user ? (string) ($user->display_name ?: $user->user_login) : 'Guest visitor',
                 'created_at' => (string) $row['created_at'],
                 'updated_at' => (string) $row['updated_at'],
+                'session_age_seconds' => (int) ($row['session_age_seconds'] ?? 0),
+                'idle_seconds' => (int) ($row['idle_seconds'] ?? 0),
+                'last_user_message' => wp_trim_words(wp_strip_all_tags((string) ($row['last_user_message'] ?? '')), 22, '…'),
+                'last_assistant_message' => wp_trim_words(wp_strip_all_tags((string) ($row['last_assistant_message'] ?? '')), 22, '…'),
                 'url' => home_url('/support-operations/#history'),
             );
         }
