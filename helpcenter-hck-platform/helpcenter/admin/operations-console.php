@@ -218,6 +218,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 
   <section class="hcops-panel" id="hcops-settings-panel" data-ops-panel="settings">
    <?php include HC_ADMIN_PATH.'human-support.php'; ?>
+   <?php if (current_user_can('manage_options') && defined('HCK_ADMIN')): ?>
+   <div class="hcops-config-intro" style="margin-top:22px"><span class="hcops-eyebrow">TICKET POLICY</span><h2>HCK service-level agreements</h2><p>Configure first-response and resolution targets and review overdue tickets from the same operations workspace.</p></div>
+   <script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script>
+   <?php include HCK_ADMIN.'sla.php'; ?>
+   <?php endif; ?>
   </section>
   <p class="hcops-footer-note">Support Command Center · Existing MySQL records remain the live source of truth. Ably remains the realtime transport. Cloudflare remains the mirror / limited-read pilot.</p>
  </main>
