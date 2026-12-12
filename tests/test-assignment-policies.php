@@ -52,7 +52,7 @@ assignment_policy_check(
 assignment_policy_check(
     strpos($hck_integration, 'function hck_request_support_assignment_recovery($delay_seconds = 2)') !== false
     && strpos($hck_integration, "add_action('hck_support_assignment_recovery', 'hck_run_support_assignment_recovery')") !== false
-    && strpos($hck_integration, 'hck_dispatch_unassigned_tickets(20)') !== false
+    && strpos($hck_integration, "hck_dispatch_unassigned_tickets(20, 'shared_recovery')") !== false
     && strpos($hck_integration, 'HC_Live_Support::dispatch_queue()') !== false,
     'one deduplicated recovery event retries both original product dispatchers'
 );
