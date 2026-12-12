@@ -11,23 +11,24 @@ $paths = array(
     'push_admin' => $root . 'helpcenter/admin/web-push.php',
     'push_admin_wrapper' => $root . 'helpcenter/admin/wrapper.php',
     'push_js' => $root . 'helpcenter/assets/js/hc-web-push.js',
-    'ai_admin' => $root . 'helpcenter/admin/ai-platform.php',
+    'ai_admin' => $root . 'helpcenter/admin/operations/config-ai-knowledgebase.php',
     'ai_frontend' => $root . 'helpcenter/class-hc-ai.php',
     'settings' => $root . 'helpcenter/class-hc-ajax.php',
     'support_admin' => $root . 'helpcenter/admin/human-support.php',
-    'ai_settings_admin' => $root . 'helpcenter/admin/ai-platform.php',
+    'ai_settings_admin' => $root . 'helpcenter/admin/operations/config-ai-knowledgebase.php',
     'hck_emails' => $root . 'hck-ticket/hck-emails.php',
     'hck_ajax' => $root . 'hck-ticket/hck-ajax.php',
     'hck_admin_settings' => $root . 'hck-ticket/admin/settings.php',
     'hck_admin_js' => $root . 'hck-ticket/assets/admin/admin.js',
     'operations_console' => $root . 'helpcenter/admin/operations-console.php',
+    'ably_config' => $root . 'helpcenter/admin/operations/config-ably.php',
     'operations_class' => $root . 'helpcenter/class-hc-operations-console.php',
     'rewrite' => $root . 'helpcenter/class-hc-rewrite.php',
     'router' => $root . 'helpcenter/helpcenter.php',
     'hck_router' => $root . 'hck-ticket/hck-loader.php',
     'hc_wrapper' => $root . 'helpcenter/admin/wrapper.php',
     'hck_wrapper' => $root . 'hck-ticket/admin/wrapper.php',
-    'ai_editor' => $root . 'helpcenter/admin/ai-platform.php',
+    'ai_editor' => $root . 'helpcenter/admin/operations/config-ai-knowledgebase.php',
     'admin_final_css' => $root . 'helpcenter/assets/css/admin-final.css',
     'hck_admin_css' => $root . 'hck-ticket/assets/admin/admin.css',
     'live_support' => $root . 'helpcenter/class-hc-live-support.php',
@@ -140,6 +141,29 @@ hc_notice_check(strpos($src['settings'], 'array_diff($ai_keys') !== false && str
 hc_notice_check(strpos($src['settings'], "'support' => array('hc_ai_escalation_offline_email','hc_ai_support_media_enabled','hc_ai_support_show_ai_history','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications')") !== false, 'only the current Human Support checkbox group is reset when that section is saved');
 
 
+hc_notice_check(
+    strpos($src['operations_console'], "include HC_PATH . 'admin/operations/config-ai-knowledgebase.php'") !== false
+    && strpos($src['operations_console'], "include HC_PATH . 'admin/operations/config-ably.php'") !== false
+    && strpos($src['operations_console'], "include HC_PATH . 'admin/web-push.php'") !== false
+    && strpos($src['operations_console'], 'data-config-panel="ai"') !== false
+    && strpos($src['operations_console'], 'data-config-panel="ably"') !== false
+    && strpos($src['operations_console'], 'data-config-panel="push"') !== false,
+    'AI/Pinecone, Ably and Web Push editors are native Support Operations configuration panels'
+);
+hc_notice_check(
+    strpos($src['ably_config'], 'hc_settings_scope" value="operations_ably"') !== false
+    && strpos($src['ably_config'], 'hc_realtime_ably_key') !== false
+    && strpos($src['settings'], "'operations_ably' => array('hc_realtime_ably_key')") !== false
+    && strpos($src['settings'], "'operations_ably' => array(),") !== false,
+    'Ably uses a dedicated save scope that cannot reset Human Support notification checkbox options'
+);
+hc_notice_check(
+    strpos($src['support_admin'], 'id="support-realtime"') === false
+    && strpos($src['support_admin'], 'hcRealtimeAblyKey') === false
+    && strpos($src['hc_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
+    && strpos($src['hc_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false,
+    'old Human Support Ably section is removed and legacy AI/Web Push pages redirect into Operations'
+);
 hc_notice_check(strpos($src['operations_console'], 'Support Command Center') !== false && strpos($src['operations_console'], 'data-ops-tab="overview"') !== false && strpos($src['operations_console'], 'data-ops-tab="tickets"') !== false && strpos($src['operations_console'], 'data-ops-tab="agents"') !== false && strpos($src['operations_console'], 'data-ops-tab="performance"') !== false && strpos($src['operations_console'], 'data-ops-tab="settings"') !== false, 'new Command Center contains overview, ticket queue, agents, performance and configuration workspaces');
 hc_notice_check(strpos($src['operations_console'], "product='all'") !== false && strpos($src['operations_console'], "product==='all'") !== false && strpos($src['operations_console'], 'data-product="all"') !== false && strpos($src['operations_console'], "source==='helpcenter'?req('hc_ai_escalation_transfer'") !== false, 'unified queue defaults to all tickets and routes assignments through the original product endpoint');
 hc_notice_check(strpos($src['operations_class'], "'source'=>'helpcenter'") !== false && strpos($src['operations_class'], "'source'=>'hck'") !== false, 'unified queue tags each ticket with its original product source');
