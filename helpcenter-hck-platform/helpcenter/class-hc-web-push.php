@@ -555,6 +555,7 @@ HC_PUSH_RENEWAL_JS;
                 $failure_update = array(
                     'attempts' => $attempts,
                     'last_attempt_at' => $now,
+                    'last_successful_at' => !empty($delivery_stats['sent']) ? $now : ($row->last_successful_at ?? null),
                     'last_error_code' => is_wp_error($result) ? sanitize_key($result->get_error_code()) : 'unknown',
                     'last_attempted' => max(0, (int) ($delivery_stats['attempted'] ?? 0)),
                     'last_sent' => max(0, (int) ($delivery_stats['sent'] ?? 0)),
@@ -584,7 +585,7 @@ HC_PUSH_RENEWAL_JS;
                 'status' => 'sent',
                 'attempts' => (int) $row->attempts + 1,
                 'last_attempt_at' => $now,
-                'last_successful_at' => $now,
+                'last_successful_at' => (($delivery_matches ? (int) ($delivery['sent'] ?? 0) : (int) $result) > 0) ? $now : ($row->last_successful_at ?? null),
                 'last_error_code' => '',
                 'last_attempted' => $delivery_matches ? max(0, (int) ($delivery['attempted'] ?? 0)) : 0,
                 'last_sent' => $delivery_matches ? max(0, (int) ($delivery['sent'] ?? 0)) : max(0, (int) $result),
