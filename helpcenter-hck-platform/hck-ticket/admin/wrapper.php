@@ -160,8 +160,8 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                     <label class="hck-alert-volume"><span>Volume</span><input type="range" id="hckHeaderAlertVolume" min="0" max="1" step="0.05"><output id="hckHeaderAlertVolumeValue">90%</output></label>
                     <div class="hck-header-alert-browser">
                         <div><span><i class="fas fa-desktop"></i> Desktop notifications</span><strong id="hckHeaderAlertPermission" aria-live="polite">Checking browser permission…</strong></div>
-                        <small>Show an alert when a customer replies while this tab is in the background.</small>
-                        <button type="button" id="hckHeaderAlertDesktop">Enable desktop notifications</button>
+                        <small>Receive assignment and customer-reply alerts through the browser push service, including when you leave this ticket page.</small>
+                        <button type="button" id="hckHeaderAlertDesktop" data-hc-enable-push>Enable background notifications</button><button type="button" id="hckHeaderAlertPushTest" hidden disabled>Send test notification to this device</button>
                     </div>
                     <div class="hck-header-alert-actions"><button type="button" id="hckHeaderAlertTest"><i class="fas fa-volume-high"></i> Test sound</button><button type="button" id="hckHeaderAlertClose">Close</button></div>
                 </section>
@@ -291,5 +291,12 @@ window.hckData = {
 
 
 
+<?php
+// HCK uses a standalone HTML shell and does not call wp_footer().
+// Explicitly load the shared Web Push enrollment client for HCK agents.
+if ($is_agent_workspace && class_exists('HC_Web_Push')) {
+    HC_Web_Push::print_client_bootstrap(false);
+}
+?>
 </body>
 </html>
