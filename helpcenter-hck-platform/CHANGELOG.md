@@ -3,12 +3,14 @@
 - Added an administrator-controlled default shared active-work capacity (1–500). It applies to newly created agents and agents without a personal limit; saved per-agent HelpCenter and HCK capacities remain authoritative.
 - Added a configurable HelpCenter human-handoff wait (1–60 minutes). The watchdog cutoff, scheduled timeout, fallback eligibility, customer countdown and queue message all use the same setting. Assigned or connected conversations are not automatically converted.
 - Kept the existing shared post-conversation cooldown (0–240 minutes) and the current priority-first / least-loaded routing order. Independent HelpCenter and HCK automatic-assignment switches remain intact.
-- Grouped R2 file storage, Cloudflare infrastructure, AI/Pinecone provider and knowledge settings, Ably realtime and browser-push entry points under one Configuration workspace. Existing scoped/encrypted settings pages and handlers remain authoritative; this does not create duplicate credential stores.
-- Updated new-agent capacity defaults to inherit the platform default and added regression coverage for the shared-capacity precedence and dynamic handoff timer.
+- Embedded the existing R2 file-storage, Cloudflare infrastructure, AI/Pinecone provider and knowledge-base, and Ably settings editors in the unified Configuration workspace. Same-origin module frames remove only the outer admin shell; the original routed forms, nonces, save handlers, encryption and settings stores remain authoritative.
+- Added direct-open fallbacks for each embedded editor. Browser push and notification delivery settings remain a top-level link so browser permission and service-worker actions run in a normal page context.
+- Updated the Human Support settings page to display the configured handoff timeout instead of fixed five-minute copy.
+- Updated new-agent capacity defaults to inherit the platform default and added regression coverage for shared-capacity precedence, dynamic handoff timing, embedded editors and reconnect countdown continuity.
 
 **Architecture boundary:** HelpCenter and HCK retain separate ticket tables, statuses, transcripts, permissions and customer workflows. Shared agent identity, availability and actionable-work capacity remain common. WordPress/MySQL remains the live write store; Ably remains realtime; Cloudflare remains the mirror / limited-read pilot.
 
-**Scope note:** Configuration is now grouped in one workspace, but the R2, Cloudflare, AI and Ably editors still open their existing protected settings pages. Inline editor consolidation and additional queue-routing strategies remain follow-on work.
+**Scope note:** The Configuration workspace embeds the existing settings editors rather than introducing a new credential-management layer. Additional routing strategies and further admin-editor consolidation remain follow-on work.
 
 ## 0.1.21 — Independent HelpCenter and HCK assignment policies
 
