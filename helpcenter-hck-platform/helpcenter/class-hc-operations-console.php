@@ -198,7 +198,7 @@ final class HC_Operations_Console {
                 'available_seconds_today'=>(int)$session['available_seconds_today'],
                 'current_available_seconds'=>(int)$session['current_available_seconds'],
                 'available_since'=>$online ? $session['available_since'] : null,
-                'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'hc_eligible'=>in_array($id,$hc_ids,true),'hck_eligible'=>(bool)$hck_eligible,
+                'hc_eligible'=>in_array($id,$hc_ids,true),'hck_eligible'=>(bool)$hck_eligible,
                 'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
                 'resolved_30d'=>$resolved,'resolved_7d'=>(int)$trend['resolved_7d'],'resolved_previous_7d'=>(int)$trend['resolved_previous_7d'],
                 'overdue'=>$overdue,'avg_response_minutes'=>$avg_response!==null?(float)$avg_response:null,'avg_resolution_minutes'=>$avg_resolution!==null?(float)$avg_resolution:null);
