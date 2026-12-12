@@ -6,7 +6,7 @@
 if (!defined('ABSPATH')) exit;
 
 class HC_AI_Platform {
-    const DB_VERSION = '1.0.7';
+    const DB_VERSION = '1.0.8';
 
     public static function init() {
         self::install();
@@ -47,6 +47,9 @@ class HC_AI_Platform {
             status varchar(20) NOT NULL DEFAULT 'active',
             message_count int(10) unsigned NOT NULL DEFAULT 0,
             last_committed_sequence bigint(20) unsigned NOT NULL DEFAULT 0,
+            current_page_path varchar(500) NOT NULL DEFAULT '',
+            current_page_title varchar(255) NOT NULL DEFAULT '',
+            last_seen_at datetime DEFAULT NULL,
             created_at datetime NOT NULL,
             updated_at datetime NOT NULL,
             PRIMARY KEY  (id),
