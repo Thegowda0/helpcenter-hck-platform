@@ -1,3 +1,14 @@
+## 0.1.36 — Native Support Operations configuration migration
+
+- Replaced the Configuration iframe/shortcut arrangement with native editors rendered directly inside Support Operations → Configuration.
+- Moved the complete R2 file-storage editor, Cloudflare infrastructure/provisioning editor, AI provider and Pinecone knowledgebase editor, and Ably realtime editor into the Operations workspace.
+- Also moved browser push setup, subscription/device diagnostics and delivery-queue recovery into a fifth native Push Notifications module in the same Configuration workspace.
+- Removed the moved R2/Cloudflare sections from HCK Settings, removed the Ably section from the original Human Support settings form, removed the standalone AI Platform page and its HelpCenter navigation entry, and removed Web Push from the general Admin Settings navigation.
+- Legacy AI Platform, R2, Cloudflare and Web Push URLs redirect to their new Operations module instead of rendering a second copy of the settings page.
+- R2, Cloudflare and Ably saves keep their existing option stores, encryption, nonces, API handlers and connection tests. Ably uses a dedicated \`operations_ably\` allowlist with no checkbox-reset group, so saving its API key cannot silently switch off unrelated Human Support notification settings.
+- R2 mode changes and Cloudflare account saves return to the matching Support Operations module.
+- General HelpCenter content settings and unrelated HCK ticket settings remain in their original workspaces. HelpCenter and HCK still retain separate ticket/transcript stores; WordPress/MySQL remains the live system of record; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot.
+
 ## 0.1.35 — Push delivery health and controlled recovery
 
 - Expanded the Web Push outbox with per-item last-attempt time, last successful-attempt time, a safe error code and aggregate endpoint outcome counters.
