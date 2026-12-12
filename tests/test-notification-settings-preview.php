@@ -21,6 +21,7 @@ $paths = array(
     'hck_admin_settings' => $root . 'hck-ticket/admin/settings.php',
     'hck_admin_js' => $root . 'hck-ticket/assets/admin/admin.js',
     'operations_console' => $root . 'helpcenter/admin/operations-console.php',
+    'email_templates' => $root . 'helpcenter/admin/operations/email-templates.php',
     'ably_config' => $root . 'helpcenter/admin/operations/config-ably.php',
     'admin_js' => $root . 'helpcenter/assets/js/admin.js',
     'operations_class' => $root . 'helpcenter/class-hc-operations-console.php',
@@ -73,7 +74,7 @@ hc_notice_check(strpos($src['agents'], 'data-label="Agent"') !== false && strpos
 
 
 hc_notice_check(strpos($src['agents'], 'class="hc-agents-guide"') === false, 'redundant Agent Desk information card is removed from the create layout');
-hc_notice_check(strpos($src['agents'], 'hc-agent-storage') === false && strpos($src['agents'], '<details class="hc-agents-disclosure"') !== false, 'agent workspace removes unrelated storage card and keeps email templates collapsible');
+hc_notice_check(strpos($src['agents'], 'hc-agent-storage') === false && strpos($src['agents'], 'hc-agent-templates') === false && strpos($src['operations_console'], "include HC_PATH . 'admin/operations/email-templates.php'") !== false && strpos($src['email_templates'], 'hcopsAgentEmailForm') !== false && strpos($src['email_templates'], 'Shortcodes used in this email') !== false, 'agent workspace removes unrelated storage and duplicate template editors; email templates now live in the central Operations studio');
 hc_notice_check(strpos($src['portal'], "\$_POST['live_capacity']??\$default_live_capacity") !== false && strpos($src['portal'], "HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')") !== false && strpos($src['portal'], 'hck_sync_agent_workload_capacity') !== false, 'new agent creation persists the configured shared workload default');
 
 hc_notice_check(strpos($src['push'], 'private static function is_agent_user') !== false && strpos($src['push'], "'hck_reply_tickets'") !== false && strpos($src['push'], 'self::is_agent_user(get_current_user_id())') !== false, 'HCK-only support agents can register, maintain and receive push subscriptions');
