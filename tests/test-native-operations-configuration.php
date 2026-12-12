@@ -162,9 +162,9 @@ hc_native_ops_check(
     'R2 and Cloudflare form submissions return to their Operations module after saving'
 );
 hc_native_ops_check(
-    strpos($src['plugin'], '* Version: 0.1.36') !== false
-    && strpos($src['plugin'], "define('HC_PLATFORM_VERSION', '0.1.36')") !== false,
-    'plugin header and runtime updater version are aligned at v0.1.36'
+    strpos($src['plugin'], '* Version: 0.1.37') !== false
+    && strpos($src['plugin'], "define('HC_PLATFORM_VERSION', '0.1.37')") !== false,
+    'plugin header and runtime updater version are aligned at v0.1.37'
 );
 
 hc_native_ops_check(
