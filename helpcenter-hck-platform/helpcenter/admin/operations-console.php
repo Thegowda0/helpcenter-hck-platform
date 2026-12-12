@@ -331,6 +331,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
        <p>Off: new open tickets remain unassigned for manual routing. This setting does not disable HelpCenter escalation assignment.</p>
       </div>
       <div class="hcops-setting-card">
+       <h3>Queue age escalation</h3>
+       <label><input type="checkbox" id="hcops-queue-aging-enabled" <?php checked(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_queue_aging_enabled','0') : '0','1'); ?>> Raise effective priority while unassigned</label>
+       <label for="hcops-queue-aging-interval">Minutes per priority level</label>
+       <input id="hcops-queue-aging-interval" type="number" min="1" max="1440" step="1" value="<?php echo esc_attr(max(1,min(1440,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_queue_aging_interval_minutes','30') : 30) ?: 30))); ?>" required>
+       <p>Each full interval waiting promotes an unassigned ticket one level, up to Urgent. This changes routing order only; saved ticket priority is never overwritten.</p>
+      </div>
+      <div class="hcops-setting-card">
        <h3>Default shared capacity</h3>
        <label for="hcops-default-capacity">Active work per agent</label>
        <input id="hcops-default-capacity" type="number" min="1" max="500" step="1" value="<?php echo esc_attr(max(1,min(500,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_default_workload_capacity','1') : 1) ?: 1))); ?>" required>
@@ -528,7 +535,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
   renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
-  if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);if(routing)routing.value=snapshot.settings.routing_strategy==='capacity_balanced'?'capacity_balanced':'lowest_count';var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
+  if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy'),agingEnabled=document.getElementById('hcops-queue-aging-enabled'),agingInterval=document.getElementById('hcops-queue-aging-interval');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);if(routing)routing.value=snapshot.settings.routing_strategy==='capacity_balanced'?'capacity_balanced':'lowest_count';if(agingEnabled)agingEnabled.checked=!!snapshot.settings.queue_aging_enabled;if(agingInterval)agingInterval.value=Number(snapshot.settings.queue_aging_interval_minutes||30);var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
  
  }
  function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){document.getElementById('hcops-last-updated').textContent=e.message}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
@@ -536,20 +543,24 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;refresh()});
  var assignmentForm=document.getElementById('hcops-assignment-form');
  if(assignmentForm){
-  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity','hcops-assignment-strategy'].forEach(function(id){var input=document.getElementById(id);if(input){input.addEventListener('change',function(){assignmentPolicyDirty=true;});input.addEventListener('input',function(){assignmentPolicyDirty=true;});}});
+  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity','hcops-assignment-strategy','hcops-queue-aging-enabled','hcops-queue-aging-interval'].forEach(function(id){var input=document.getElementById(id);if(input){input.addEventListener('change',function(){assignmentPolicyDirty=true;});input.addEventListener('input',function(){assignmentPolicyDirty=true;});}});
   assignmentForm.addEventListener('submit',function(e){
    e.preventDefault();
    var button=document.getElementById('hcops-save-assignment'),feedback=document.getElementById('hcops-assignment-feedback'),cooldown=parseInt(document.getElementById('hcops-cooldown-minutes').value,10);
    var handoffTimeout=parseInt(document.getElementById('hcops-handoff-timeout-minutes').value,10),defaultCapacity=parseInt(document.getElementById('hcops-default-capacity').value,10);
    var routingStrategy=document.getElementById('hcops-assignment-strategy').value;
+   var queueAgingEnabled=document.getElementById('hcops-queue-aging-enabled'),queueAgingInterval=parseInt(document.getElementById('hcops-queue-aging-interval').value,10);
    var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');
    if(!Number.isFinite(cooldown)||cooldown<0||cooldown>240){feedback.textContent='Enter a cooldown between 0 and 240 minutes.';return;}
    if(!Number.isFinite(handoffTimeout)||handoffTimeout<1||handoffTimeout>60){feedback.textContent='Enter a human handoff wait between 1 and 60 minutes.';return;}
    if(!Number.isFinite(defaultCapacity)||defaultCapacity<1||defaultCapacity>500){feedback.textContent='Enter a default capacity between 1 and 500.';return;}
    if(['capacity_balanced','lowest_count'].indexOf(routingStrategy)===-1){feedback.textContent='Choose a valid agent distribution strategy.';return;}
+   if(!Number.isFinite(queueAgingInterval)||queueAgingInterval<1||queueAgingInterval>1440){feedback.textContent='Enter a queue-aging interval between 1 and 1440 minutes.';return;}
    button.disabled=true;feedback.textContent='Saving workload and assignment settings…';
    req('hc_ops_save_assignment',{
     strategy:routingStrategy,
+    queue_aging_enabled:queueAgingEnabled&&queueAgingEnabled.checked?'1':'0',
+    queue_aging_interval_minutes:queueAgingInterval,
     cooldown:cooldown,
     handoff_timeout_minutes:handoffTimeout,
     default_workload_capacity:defaultCapacity,
