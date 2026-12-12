@@ -535,6 +535,7 @@ HC_PUSH_RENEWAL_JS;
             ));
             if($claimed!==1)continue;
             $item=json_decode((string)$row->payload,true);
+            self::$last_delivery_data = array();
             $result=is_array($item)?self::send_now($item['audience']??'',(int)($item['target']??0),$item['title']??'', $item['body']??'', $item['url']??'', $item['tag']??'', (int)($item['ticket_id']??0), $item['created_at']??'',(array)($item['retry_endpoint_hashes']??array())):new WP_Error('hc_webpush_bad_payload','Invalid notification outbox payload.');
             $where=array('id'=>(int)$row->id,'claim_token'=>$claim_token);
             if(is_wp_error($result)){
@@ -776,10 +777,11 @@ HC_PUSH_RENEWAL_JS;
                 $subscription=\Minishlink\WebPush\Subscription::create(array('endpoint'=>$row->endpoint,'publicKey'=>$row->public_key,'authToken'=>$row->auth_token,'contentEncoding'=>$row->content_encoding?:'aes128gcm'));
                 $webPush->queueNotification($subscription,$payload);
             }
-            $sent=0; $failed=0; $failed_endpoint_hashes=array();
+            $sent=0; $failed=0; $expired=0; $failed_endpoint_hashes=array();
             foreach($webPush->flush() as $report){
                 if($report->isSuccess()){$sent++;continue;}
                 if($report->isSubscriptionExpired()){
+                    $expired++;
                     $expired_hash=hash('sha256',$report->getEndpoint());
                     $wpdb->delete($table,array('endpoint_hash'=>$expired_hash));
                     $wpdb->delete($presence_table,array('endpoint_hash'=>$expired_hash));
@@ -790,11 +792,19 @@ HC_PUSH_RENEWAL_JS;
                     error_log('[HelpCenter Web Push] Delivery failed: '.$report->getReason());
                 }
             }
-            self::record_delivery(array('status'=>$failed ? ($sent ? 'partial_failure' : 'failed') : 'accepted_by_push_service','audience'=>$audience,'target'=>absint($target),'ticket_id'=>$ticket_id,'attempted'=>count($deliver),'sent'=>$sent,'failed'=>$failed,'suppressed'=>$suppressed));
-            if (defined('WP_DEBUG') && WP_DEBUG) error_log('[HelpCenter Web Push] audience='.$audience.' target='.absint($target).' ticket='.$ticket_id.' attempted='.count($deliver).' sent='.$sent.' failed='.$failed.' suppressed_same_ticket='.$suppressed);
-            if($failed>0)return new WP_Error('hc_webpush_partial_failure','One or more push endpoints failed; only those endpoints remain queued for retry.',array('failed_endpoint_hashes'=>array_values(array_unique($failed_endpoint_hashes))));
+            $delivery_status = $failed
+                ? ($sent ? 'partial_failure' : 'failed')
+                : ($expired ? ($sent ? 'accepted_with_expired_subscriptions' : 'subscriptions_expired') : 'accepted_by_push_service');
+            self::record_delivery(array('status'=>$delivery_status,'audience'=>$audience,'target'=>absint($target),'ticket_id'=>$ticket_id,'attempted'=>count($deliver),'sent'=>$sent,'failed'=>$failed,'expired'=>$expired,'suppressed'=>$suppressed));
+            if (defined('WP_DEBUG') && WP_DEBUG) error_log('[HelpCenter Web Push] audience='.$audience.' target='.absint($target).' ticket='.$ticket_id.' attempted='.count($deliver).' sent='.$sent.' failed='.$failed.' expired='.$expired.' suppressed_same_ticket='.$suppressed);
+            if($failed>0)return new WP_Error('hc_webpush_partial_failure','One or more push endpoints failed; only those endpoints remain queued for retry.',array('failed_endpoint_hashes'=>array_values(array_unique($failed_endpoint_hashes)),'attempted'=>count($deliver),'sent'=>$sent,'failed'=>$failed,'expired'=>$expired,'suppressed'=>$suppressed));
             return $sent;
-        } catch(Throwable $e) { self::record_delivery(array('status'=>'exception','audience'=>$audience,'target'=>absint($target),'ticket_id'=>$context_ticket_id,'attempted'=>count($deliver),'sent'=>0,'failed'=>count($deliver),'suppressed'=>$suppressed,'error'=>substr($e->getMessage(),0,240))); error_log('[HelpCenter Web Push] '.$e->getMessage()); return new WP_Error('hc_webpush_send',$e->getMessage()); }
+        } catch(Throwable $e) {
+            $error_data=array('attempted'=>count($deliver),'sent'=>0,'failed'=>count($deliver),'expired'=>0,'suppressed'=>$suppressed);
+            self::record_delivery(array('status'=>'exception','audience'=>$audience,'target'=>absint($target),'ticket_id'=>$context_ticket_id,'attempted'=>count($deliver),'sent'=>0,'failed'=>count($deliver),'expired'=>0,'suppressed'=>$suppressed,'error'=>substr($e->getMessage(),0,240)));
+            error_log('[HelpCenter Web Push] '.$e->getMessage());
+            return new WP_Error('hc_webpush_send',$e->getMessage(),$error_data);
+        }
     }
 
     public static function print_client_bootstrap($show_agent_prompt = true) {
