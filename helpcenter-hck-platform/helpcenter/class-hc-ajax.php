@@ -1074,7 +1074,7 @@ class HC_Ajax {
             'hc_ai_support_poll_seconds','hc_ai_support_agent_ids','hc_ai_support_agent_capacity_json','hc_ai_support_assignment_strategy','hc_ai_support_assignment_interval_minutes','hc_ai_support_handoff_timeout_minutes','hc_ai_support_default_workload_capacity',
             'hc_ai_support_show_ai_history','hc_ai_support_ai_overview_enabled','hc_ai_support_media_enabled','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications',
             'hc_ai_support_alert_sound','hc_ai_support_alert_volume','hc_ai_support_image_max_mb','hc_ai_support_video_max_mb','hc_ai_support_text_max_mb',
-            'hc_ai_support_file_max_mb','hc_ai_support_zip_max_mb','hc_ai_support_max_files_per_message','hc_realtime_ably_key'
+            'hc_ai_support_file_max_mb','hc_ai_support_zip_max_mb','hc_ai_support_max_files_per_message'
         );
         $ai_platform_keys = array_values(array_diff($ai_keys = array(
             'hc_ai_enabled','hc_ai_chatbot_enabled','hc_ai_embedding_provider','hc_ai_chat_provider','hc_ai_gemini_key','hc_ai_openai_key','hc_ai_deepseek_key',
