@@ -756,14 +756,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   if(!box)return;
   var agents=(snapshot&&snapshot.agents||[]).filter(function(a){return !!a.online;});
   if(!agents.length){box.innerHTML='<div class="hcops-empty">No agents are currently marked available with a fresh heartbeat.</div>';return;}
-  var all=(snapshot.tickets&&((snapshot.tickets.helpcenter||[]).concat(snapshot.tickets.hck||[])))||[];
   box.innerHTML=agents.map(function(a){
-   var assigned=all.filter(function(t){return Number(t.agent_id)===Number(a.id)&&['resolved','closed','archived','converted'].indexOf(String(t.status))===-1;});
-   var waitingAgent=assigned.filter(function(t){return t.last_sender_type==='visitor'||t.last_sender_type==='customer';});
-   var waitingCustomer=assigned.filter(function(t){return t.last_sender_type==='agent';});
-   var maxWait=waitingAgent.reduce(function(max,t){return Math.max(max,Number(t.reply_wait_seconds||0));},0);
-   var lastAgent=assigned.filter(function(t){return t.last_sender_type==='agent';}).reduce(function(max,t){return Math.max(max,Number(t.reply_wait_seconds||0));},0);
-   return '<article class="hcops-active-agent-card"><div class="hcops-active-agent-top"><strong>'+esc(a.name)+'</strong><small>AVAILABLE</small></div><div class="hcops-active-agent-meta"><span>Available '+duration(a.current_available_seconds)+'</span><span>Today '+duration(a.available_seconds_today)+'</span><span>'+fmt(a.active)+' / '+fmt(a.capacity)+' active slots</span></div><div class="hcops-active-agent-stats"><div><strong>'+fmt(assigned.length)+'</strong><small>Assigned active work</small></div><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Tickets handled / resolved · 30d</small></div><div><strong>'+fmt(waitingAgent.length)+'</strong><small>Customer waiting for agent</small></div><div><strong>'+fmt(waitingCustomer.length)+'</strong><small>Waiting for customer</small></div><div><strong>'+fmt(a.followups_30d)+'</strong><small>Agent follow-ups created · 30d</small></div></div><div class="hcops-active-agent-meta"><span>Longest customer wait: '+(maxWait?duration(maxWait):'—')+'</span><span>Longest customer response wait: '+(lastAgent?duration(lastAgent):'—')+'</span></div></article>';
+   var activeWork=a.active===null?'—':fmt(a.active);
+   var customerWait=Number(a.customer_waiting_count||0),agentWait=Number(a.agent_waiting_count||0);
+   var maxCustomerWait=Number(a.longest_customer_wait_seconds||0),maxAgentWait=Number(a.longest_agent_wait_seconds||0);
+   return '<article class="hcops-active-agent-card"><div class="hcops-active-agent-top"><strong>'+esc(a.name)+'</strong><small>AVAILABLE</small></div><div class="hcops-active-agent-meta"><span>Available for '+duration(a.current_available_seconds)+'</span><span>Available today '+duration(a.available_seconds_today)+'</span><span>Shared load '+activeWork+' / '+fmt(a.capacity)+'</span></div><div class="hcops-active-agent-stats"><div><strong>'+activeWork+'</strong><small>Active tickets / chats</small></div><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Tickets handled · resolved in 30d</small></div><div><strong>'+fmt(customerWait)+'</strong><small>Customers waiting for agent</small></div><div><strong>'+fmt(agentWait)+'</strong><small>Customers to reply</small></div><div><strong>'+fmt(a.followups_30d)+'</strong><small>Follow-ups created · 30d</small></div></div><div class="hcops-active-agent-meta"><span>Longest customer wait: '+(maxCustomerWait?duration(maxCustomerWait):'—')+'</span><span>Longest time awaiting customer: '+(maxAgentWait?duration(maxAgentWait):'—')+'</span></div></article>';
   }).join('');
  }
  function renderFeedback(){
