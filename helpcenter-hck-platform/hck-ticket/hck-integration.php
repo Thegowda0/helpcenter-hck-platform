@@ -356,113 +356,274 @@ function hck_compare_support_routing_candidates($a, $b) {
  * workload re-check protect simultaneous assignment requests. Queue candidates
  * remain unassigned when no eligible agent is ready and are retried on recovery.
  */
-function hck_dispatch_unassigned_tickets($limit = 20) {
+function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
     static $running = false;
-    if ($running) return 0;
+    global $wpdb;
+
+    $limit = max(1, min(50, absint($limit) ?: 20));
+    $trigger = sanitize_key((string) $trigger);
+    if ($trigger === '') $trigger = 'event';
+    $table = $wpdb->prefix . 'hck_tickets';
+    $where = "(agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
+              AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress')";
+    $started_at = current_time('mysql');
+    $started_clock = microtime(true);
+    $assigned = 0;
+    $stats = array(
+        'trigger_name' => substr($trigger, 0, 40),
+        'started_at' => $started_at,
+        'batch_limit' => $limit,
+        'queue_before' => 0,
+        'queue_after' => 0,
+        'tickets_examined' => 0,
+        'online_agents' => 0,
+        'candidate_checks' => 0,
+        'capacity_blocked' => 0,
+        'workload_unavailable' => 0,
+        'lock_conflicts' => 0,
+        'presence_rechecks_failed' => 0,
+        'capacity_rechecks_failed' => 0,
+        'conditional_write_conflicts' => 0,
+        'database_write_errors' => 0,
+        'assigned_count' => 0,
+        'details' => array(),
+    );
+    $queue_count = function() use ($wpdb, $table, $where) {
+        $value = $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$where}");
+        if ($value === null && !empty($wpdb->last_error)) return null;
+        return max(0, (int) $value);
+    };
+    $finish = function($outcome, $error_type = '') use (&$stats, $started_clock) {
+        $stats['outcome'] = sanitize_key((string) $outcome);
+        $stats['error_type'] = sanitize_key((string) $error_type);
+        $stats['finished_at'] = current_time('mysql');
+        $stats['duration_ms'] = max(0, (int) round((microtime(true) - $started_clock) * 1000));
+        if (function_exists('hck_record_dispatch_run')) hck_record_dispatch_run($stats);
+    };
+
+    if (!hck_support_table_exists($table)) {
+        $finish('ticket_table_missing', 'missing_table');
+        return 0;
+    }
+
+    $queue_before = $queue_count();
+    if ($queue_before === null) {
+        $finish('queue_read_failed', 'wpdb_query_error');
+        return 0;
+    }
+    $stats['queue_before'] = $queue_before;
+    $stats['queue_after'] = $queue_before;
+
+    // Do not generate idle history rows on every minute cron tick.
+    if ($queue_before < 1) return 0;
+
+    if ($running) {
+        $finish('reentrant_skipped');
+        return 0;
+    }
+
     $assignment_default = function_exists('hc_platform_auto_assignment_default')
         ? hc_platform_auto_assignment_default('hck')
         : '1';
     if (function_exists('hck_get_setting')
         && (string) hck_get_setting('hck_auto_assign_enabled', $assignment_default) !== '1') {
+        $finish('automatic_assignment_disabled');
         return 0;
     }
+
     $running = true;
-    global $wpdb;
-    $limit = max(1, min(50, absint($limit) ?: 20));
-    $table = $wpdb->prefix . 'hck_tickets';
-    if (!hck_support_table_exists($table)) { $running = false; return 0; }
-
-    $aging_interval = hck_get_support_queue_aging_interval_minutes();
-    $priority_order = hck_get_support_queue_priority_order_sql('created_at');
-    $ticket_query = "SELECT id FROM {$table}
-         WHERE (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
-           AND (merged_into IS NULL OR merged_into=0)
-           AND status IN ('open','in_progress')
-         ORDER BY {$priority_order}, id ASC
-         LIMIT %d";
-    $ticket_ids = $aging_interval > 0
-        ? $wpdb->get_col($wpdb->prepare($ticket_query, current_time('mysql'), $limit))
-        : $wpdb->get_col($wpdb->prepare($ticket_query, $limit));
-    $assigned = 0;
-    $loads = array();
-    $capacities = array();
-    $initial_online = (array) hck_get_online_support_agents();
-    $routing_performance = ($ticket_ids && $initial_online && hck_get_support_routing_strategy() === 'capacity_performance')
-        ? hck_get_support_agent_response_performance(array_keys($initial_online))
-        : array();
-    foreach ($initial_online as $agent_id => $last_seen) {
-        $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
-        $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
-    }
-
-    foreach ((array) $ticket_ids as $ticket_id) {
-        $ticket_id = absint($ticket_id);
-        if (!$ticket_id) continue;
-        $online = hck_get_online_support_agents();
-        if (!$online) break;
-
-        $candidates = array();
-        foreach ($online as $agent_id => $last_seen) {
-            if (!array_key_exists($agent_id, $loads)) {
-                $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
-                $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
-            }
-            $load = $loads[$agent_id];
-            $capacity = $capacities[$agent_id];
-            if ($load >= $capacity || $load >= PHP_INT_MAX) continue;
-            $performance = $routing_performance[$agent_id] ?? array();
-            $candidates[] = array(
-                'id'=>(int)$agent_id,'load'=>$load,'capacity'=>$capacity,
-                'ratio'=>$load / max(1,$capacity),'seen'=>$last_seen,
-                'response_samples'=>(int)($performance['samples'] ?? 0),
-                'avg_response_seconds'=>$performance['avg_response_seconds'] ?? null,
-            );
+    try {
+        $aging_interval = hck_get_support_queue_aging_interval_minutes();
+        $priority_order = hck_get_support_queue_priority_order_sql('created_at');
+        $ticket_query = "SELECT id FROM {$table}
+             WHERE {$where}
+             ORDER BY {$priority_order}, id ASC
+             LIMIT %d";
+        $ticket_ids = $aging_interval > 0
+            ? $wpdb->get_col($wpdb->prepare($ticket_query, current_time('mysql'), $limit))
+            : $wpdb->get_col($wpdb->prepare($ticket_query, $limit));
+        if ($ticket_ids === null && !empty($wpdb->last_error)) {
+            $finish('queue_sample_failed', 'wpdb_query_error');
+            return 0;
         }
-        usort($candidates, 'hck_compare_support_routing_candidates');
-        if (!$candidates) break;
+        $ticket_ids = array_values(array_filter(array_map('absint', (array) $ticket_ids)));
+        if (!$ticket_ids) {
+            $after = $queue_count();
+            if ($after !== null) $stats['queue_after'] = $after;
+            $finish($after === 0 ? 'queue_drained_before_dispatch' : 'queue_sample_empty');
+            return 0;
+        }
 
-        $did_assign = false;
-        foreach ($candidates as $candidate) {
-            $agent_id = (int) $candidate['id'];
-            if (!hck_acquire_agent_capacity_lock($agent_id, 2)) continue;
+        $stats['details'] = array(
+            'queue_aging_interval_minutes' => max(0, (int) $aging_interval),
+            'routing_strategy' => function_exists('hck_get_support_routing_strategy')
+                ? sanitize_key(hck_get_support_routing_strategy())
+                : 'default',
+            'sampled_tickets' => count($ticket_ids),
+        );
 
-            // Presence and shared workload may have changed after the candidate list
-            // was built, so recheck both while holding the shared agent lock.
-            $fresh_online = hck_get_online_support_agents();
-            $load = hck_get_agent_workload_count($agent_id);
-            $capacity = hck_get_agent_workload_capacity($agent_id);
-            if (!isset($fresh_online[$agent_id]) || $load >= $capacity || $load >= PHP_INT_MAX) {
-                $loads[$agent_id] = $load;
-                $capacities[$agent_id] = $capacity;
-                hck_release_agent_capacity_lock($agent_id);
-                continue;
-            }
+        $loads = array();
+        $capacities = array();
+        $initial_online = (array) hck_get_online_support_agents();
+        $stats['online_agents'] = count($initial_online);
+        $routing_performance = ($ticket_ids && $initial_online && function_exists('hck_get_support_routing_strategy')
+            && hck_get_support_routing_strategy() === 'capacity_performance'
+            && function_exists('hck_get_support_agent_response_performance'))
+                ? hck_get_support_agent_response_performance(array_keys($initial_online))
+                : array();
+        foreach ($initial_online as $agent_id => $last_seen) {
+            $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
+            $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
+        }
 
-            $now = current_time('mysql');
-            $updated = $wpdb->query($wpdb->prepare(
-                "UPDATE {$table} SET agent_id=%d,assigned_to=%d,updated_at=%s
-                 WHERE id=%d AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
-                   AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress')",
-                $agent_id, $agent_id, $now, $ticket_id
-            ));
-            hck_release_agent_capacity_lock($agent_id);
-            if ($updated > 0) {
-                $loads[$agent_id] = $load + 1;
-                $capacities[$agent_id] = $capacity;
-                $agent = get_userdata($agent_id);
-                $agent_name = $agent ? (string)($agent->display_name ?: $agent->user_login) : 'Support agent';
-                if (function_exists('hck_add_log')) hck_add_log($ticket_id, 0, 'auto_assigned', 'Automatically assigned to ' . $agent_name . ' by the HCK workload router.');
-                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-                if (function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($ticket_id, $agent_id);
-                $assigned++;
-                $did_assign = true;
+        foreach ($ticket_ids as $ticket_id) {
+            $stats['tickets_examined']++;
+            $online = (array) hck_get_online_support_agents();
+            if (!$online) {
+                $stats['presence_rechecks_failed']++;
                 break;
             }
+
+            $candidates = array();
+            foreach ($online as $agent_id => $last_seen) {
+                $agent_id = absint($agent_id);
+                if (!$agent_id) continue;
+                $stats['candidate_checks']++;
+                if (!array_key_exists($agent_id, $loads)) {
+                    $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
+                    $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
+                }
+                $load = (int) $loads[$agent_id];
+                $capacity = max(1, (int) $capacities[$agent_id]);
+                if ($load >= PHP_INT_MAX) {
+                    $stats['workload_unavailable']++;
+                    continue;
+                }
+                if ($load >= $capacity) {
+                    $stats['capacity_blocked']++;
+                    continue;
+                }
+                $performance = $routing_performance[$agent_id] ?? array();
+                $candidates[] = array(
+                    'id' => $agent_id,
+                    'load' => $load,
+                    'capacity' => $capacity,
+                    'ratio' => $load / max(1, $capacity),
+                    'seen' => (string) $last_seen,
+                    'response_samples' => (int) ($performance['samples'] ?? 0),
+                    'avg_response_seconds' => $performance['avg_response_seconds'] ?? null,
+                );
+            }
+            usort($candidates, 'hck_compare_support_routing_candidates');
+            if (!$candidates) break;
+
+            $did_assign = false;
+            foreach ($candidates as $candidate) {
+                $agent_id = (int) $candidate['id'];
+                if (!hck_acquire_agent_capacity_lock($agent_id, 2)) {
+                    $stats['lock_conflicts']++;
+                    continue;
+                }
+
+                $updated = false;
+                $load = PHP_INT_MAX;
+                $capacity = max(1, (int) ($candidate['capacity'] ?? 1));
+                try {
+                    // Recheck presence and cross-product workload under the same
+                    // lock used by HelpCenter assignment admission.
+                    $fresh_online = (array) hck_get_online_support_agents();
+                    if (!isset($fresh_online[$agent_id])) {
+                        $stats['presence_rechecks_failed']++;
+                        continue;
+                    }
+
+                    $load = (int) hck_get_agent_workload_count($agent_id);
+                    $capacity = max(1, (int) hck_get_agent_workload_capacity($agent_id));
+                    if ($load >= PHP_INT_MAX) {
+                        $stats['workload_unavailable']++;
+                        $loads[$agent_id] = $load;
+                        $capacities[$agent_id] = $capacity;
+                        continue;
+                    }
+                    if ($load >= $capacity) {
+                        $stats['capacity_rechecks_failed']++;
+                        $loads[$agent_id] = $load;
+                        $capacities[$agent_id] = $capacity;
+                        continue;
+                    }
+
+                    $now = current_time('mysql');
+                    $updated = $wpdb->query($wpdb->prepare(
+                        "UPDATE {$table} SET agent_id=%d,assigned_to=%d,updated_at=%s
+                         WHERE id=%d AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
+                           AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress')",
+                        $agent_id, $agent_id, $now, $ticket_id
+                    ));
+                    if ($updated === false) {
+                        $stats['database_write_errors']++;
+                        $stats['error_type'] = 'wpdb_query_error';
+                        continue;
+                    }
+                    if ($updated < 1) {
+                        $stats['conditional_write_conflicts']++;
+                        continue;
+                    }
+                    $loads[$agent_id] = $load + 1;
+                    $capacities[$agent_id] = $capacity;
+                    $stats['assigned_count']++;
+                    $assigned++;
+                    $did_assign = true;
+                } finally {
+                    hck_release_agent_capacity_lock($agent_id);
+                }
+
+                if ($did_assign) {
+                    $agent = get_userdata($agent_id);
+                    $agent_name = $agent ? (string) ($agent->display_name ?: $agent->user_login) : 'Support agent';
+                    if (function_exists('hck_add_log')) hck_add_log($ticket_id, 0, 'auto_assigned', 'Automatically assigned to ' . $agent_name . ' by the HCK workload router.');
+                    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+                    if (function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($ticket_id, $agent_id);
+                    break;
+                }
+            }
         }
-        if (!$did_assign && !$candidates) break;
+
+        $queue_after = $queue_count();
+        if ($queue_after !== null) $stats['queue_after'] = $queue_after;
+        if ($stats['assigned_count'] > 0) {
+            $outcome = $stats['queue_after'] === 0 ? 'assigned_all' : 'partially_assigned';
+        } elseif ($stats['database_write_errors'] > 0) {
+            $outcome = 'database_write_failed';
+        } elseif ($stats['conditional_write_conflicts'] > 0) {
+            $outcome = 'conditional_write_conflict';
+        } elseif ($stats['lock_conflicts'] > 0) {
+            $outcome = 'lock_contended';
+        } elseif ($stats['presence_rechecks_failed'] > 0) {
+            $outcome = 'presence_changed';
+        } elseif ($stats['capacity_rechecks_failed'] > 0) {
+            $outcome = 'capacity_changed';
+        } elseif ($stats['workload_unavailable'] > 0) {
+            $outcome = 'workload_unavailable';
+        } elseif ($stats['capacity_blocked'] > 0) {
+            $outcome = 'capacity_blocked';
+        } elseif ($stats['online_agents'] < 1) {
+            $outcome = 'no_online_agents';
+        } else {
+            $outcome = 'no_assignable_candidates';
+        }
+        $finish($outcome, (string) ($stats['error_type'] ?? ''));
+        return $assigned;
+    } catch (Throwable $error) {
+        $queue_after = $queue_count();
+        if ($queue_after !== null) $stats['queue_after'] = $queue_after;
+        $stats['assigned_count'] = $assigned;
+        error_log('[HCK assignment] Dispatch run captured exception type=' . get_class($error));
+        $finish('dispatcher_exception', get_class($error));
+        return $assigned;
+    } finally {
+        // Never strand this request in a "dispatcher already running" state.
+        $running = false;
     }
-    $running = false;
-    return $assigned;
 }
 
 /**
