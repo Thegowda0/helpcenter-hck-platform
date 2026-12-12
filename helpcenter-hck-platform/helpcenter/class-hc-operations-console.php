@@ -145,11 +145,14 @@ final class HC_Operations_Console {
                              {$message_fields},
                              CASE WHEN t.assigned_agent_id=0 AND t.status IN ('queued','active','waiting_agent')
                                   THEN GREATEST(0,TIMESTAMPDIFF(SECOND,COALESCE(t.queue_started_at,t.created_at),%s))
-                                  ELSE 0 END AS queue_wait_seconds
+                                  ELSE 0 END AS queue_wait_seconds,
+                             CASE WHEN t.assigned_agent_id>0 AND t.accepted_at IS NOT NULL
+                                  THEN GREATEST(0,TIMESTAMPDIFF(SECOND,t.accepted_at,%s))
+                                  ELSE 0 END AS assignment_age_seconds
                       FROM {$ht} t
                       WHERE t.status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
                       ORDER BY COALESCE(t.queue_started_at,t.created_at) ASC,t.id ASC LIMIT 150";
-            $query_args = self::table_exists($hc_messages) ? array($now_mysql,$now_mysql) : array($now_mysql);
+            $query_args = self::table_exists($hc_messages) ? array($now_mysql,$now_mysql,$now_mysql) : array($now_mysql,$now_mysql);
             $rows=$wpdb->get_results($wpdb->prepare($query,$query_args),ARRAY_A);
             foreach((array)$rows as $r) {
                 $id=(int)$r['id'];
@@ -158,6 +161,7 @@ final class HC_Operations_Console {
                     'priority'=>(string)($r['priority']?:'normal'),'agent_id'=>(int)$r['assigned_agent_id'],'agent_name'=>(string)$r['assigned_agent_name'],
                     'created_at'=>(string)$r['created_at'],'updated_at'=>(string)($r['last_activity']?:$r['created_at']),
                     'queue_wait_seconds'=>(int)($r['queue_wait_seconds']??0),
+                    'assignment_age_seconds'=>(int)($r['assignment_age_seconds']??0),
                     'last_sender_type'=>(string)($r['last_sender_type']??''),
                     'last_message_at'=>(string)($r['last_message_at']??''),
                     'reply_wait_seconds'=>(int)($r['reply_wait_seconds']??0),
