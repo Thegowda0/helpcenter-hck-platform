@@ -166,8 +166,11 @@ hc_ops_check(
     && strpos($ui, 'hcops-hck-auto-assign') !== false
     && strpos($ui, 'hcops-handoff-timeout-minutes') !== false
     && strpos($ui, 'hcops-default-capacity') !== false
-    && strpos($ui, 'hcops-cooldown-minutes') !== false,
-    'workload editor explains cooldown and exposes handoff and default-capacity controls'
+    && strpos($ui, 'hcops-cooldown-minutes') !== false
+    && strpos($ui, 'hcops-assignment-strategy') !== false
+    && strpos($ui, 'capacity_balanced') !== false
+    && strpos($ui, 'lowest_count') !== false,
+    'workload editor exposes handoff, capacity, cooldown and agent-distribution controls'
 );
 hc_ops_check(
     strpos($ui, 'data-config-editor="r2"') !== false
