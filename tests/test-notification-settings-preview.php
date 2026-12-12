@@ -13,6 +13,8 @@ $paths = array(
     'ai_admin' => $root . 'helpcenter/admin/ai-platform.php',
     'ai_frontend' => $root . 'helpcenter/class-hc-ai.php',
     'settings' => $root . 'helpcenter/class-hc-ajax.php',
+    'support_admin' => $root . 'helpcenter/admin/human-support.php',
+    'ai_settings_admin' => $root . 'helpcenter/admin/ai-platform.php',
     'hck_emails' => $root . 'hck-ticket/hck-emails.php',
     'hck_ajax' => $root . 'hck-ticket/hck-ajax.php',
 );
@@ -65,5 +67,8 @@ hc_notice_check(strpos($src['ai_frontend'], 'var(--hc-ai-system-notice-bg-color,
 hc_notice_check(strpos($src['settings'], "'ai_platform' => \$ai_platform_keys") !== false && strpos($src['settings'], "'support' => \$support_settings_keys") !== false, 'AI Platform and Human Support use different settings allowlists');
 hc_notice_check(strpos($src['settings'], "'hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications'") !== false, 'sound alerts and browser notifications remain separate checkbox keys');
 hc_notice_check(strpos($src['settings'], "if (!in_array(\$key, \$scope_allowed[\$scope], true)) continue;") !== false, 'settings save handler filters submitted keys by the selected section');
+hc_notice_check(strpos($src['support_admin'], 'name="hc_settings_scope" value="support"') !== false && strpos($src['ai_settings_admin'], 'name="hc_settings_scope" value="ai_platform"') !== false, 'Human Support and AI Platform forms submit distinct save scopes');
+hc_notice_check(strpos($src['settings'], 'array_diff($ai_keys') !== false && strpos($src['settings'], '$support_settings_keys') !== false, 'AI allowlist explicitly excludes Human Support-only setting keys');
+hc_notice_check(strpos($src['settings'], "'support' => array('hc_ai_escalation_offline_email','hc_ai_support_media_enabled','hc_ai_support_show_ai_history','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications')") !== false, 'only the current Human Support checkbox group is reset when that section is saved');
 
 echo "All capacity, notification, preview and settings regression tests passed.\n";
