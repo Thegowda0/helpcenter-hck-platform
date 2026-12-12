@@ -38,11 +38,11 @@ window.HCWebPush.updatePresence=heartbeat;
 // the ticket becomes available (including after same-tab navigation/refresh).
 var lastBoundTicket=0,binding=false;
 function bindExistingCustomerSubscription(){if(c.agent||permission()!=='granted'||binding)return;var ticket=currentTicket();if(!ticket||ticket===lastBoundTicket)return;binding=true;navigator.serviceWorker.getRegistration('/').then(function(reg){if(!reg)return null;return reg.pushManager.getSubscription()}).then(function(sub){if(!sub)return null;return save(sub)}).then(function(result){if(result){lastBoundTicket=ticket;emitState();heartbeat();}}).catch(function(error){verifiedSubscription=false;emitState();console.debug('[HC Web Push] Customer subscription binding deferred:',error&&error.message||error)}).finally(function(){binding=false;});}
-window.addEventListener('hc-customer-support-ticket-active',function(){consumeRenewedSubscription().then(bindExistingCustomerSubscription)});if(navigator.serviceWorker&&navigator.serviceWorker.addEventListener)navigator.serviceWorker.addEventListener('message',function(event){if(event.data&&event.data.type==='HC_PUSH_SUBSCRIPTION_RENEWED')consumeRenewedSubscription();});
+window.addEventListener('hc-customer-support-ticket-active',function(){consumeRenewedSubscription().then(bindExistingCustomerSubscription)});navigator.serviceWorker.addEventListener('message',function(event){if(event.data&&event.data.type==='HC_PUSH_SUBSCRIPTION_RENEWED')consumeRenewedSubscription();});
 // The service worker can renew a browser subscription while the page is closed.
 // When this page is available, persist the renewed endpoint against the current
 // human-support ticket using the normal ownership-checked AJAX endpoint.
-navigator.serviceWorker.addEventListener('message',function(event){var d=event.data||{};if(d.type!=='HC_PUSH_SUBSCRIPTION_RENEWED')return;var payload=d.subscription;if(!payload||!payload.endpoint)return;var sub={endpoint:payload.endpoint,toJSON:function(){return payload}};save(sub).then(function(){verifiedSubscription=true;emitState();heartbeat();}).catch(function(err){console.debug('[HC Web Push] Renewed subscription will be linked when the active support ticket is restored:',err&&err.message||err);});});
+
 
 
 function setButtonLabel(btn,label){if(!btn)return;var node=Array.prototype.find.call(btn.childNodes,function(n){return n.nodeType===3;});if(node)node.textContent=' '+label;else btn.appendChild(document.createTextNode(label));}
