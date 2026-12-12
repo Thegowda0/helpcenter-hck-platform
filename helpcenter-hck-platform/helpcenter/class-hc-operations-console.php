@@ -1006,7 +1006,7 @@ final class HC_Operations_Console {
                         'email'=>(string)($row['email'] ?? ''),'message_count'=>(int)$row['message_count'],
                         'created_at'=>(string)$row['created_at'],'updated_at'=>(string)$row['updated_at'],
                         'preview'=>wp_trim_words(wp_strip_all_tags((string)($row['preview'] ?? '')),24,'…'),
-                        'url'=>home_url('/support-operations/#ai-history'),
+                        'url'=>add_query_arg('hc_ai_conversation',(int)$row['id'],home_url('/support-operations/')).'#ai-history',
                     );
                 }
             }
