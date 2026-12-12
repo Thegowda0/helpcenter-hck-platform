@@ -9,6 +9,7 @@ $last_delivery = get_option('hc_web_push_last_delivery', array());
 $delivery_history = get_option('hc_web_push_delivery_history', array());
 if (!is_array($delivery_history)) $delivery_history = array();
 $active_tabs = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . HC_Web_Push::presence_table() . ' WHERE is_visible=1 AND last_seen_at >= %s', wp_date('Y-m-d H:i:s', time()-20)));
+$my_subscriptions = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . HC_Web_Push::table() . " WHERE audience_type='agent' AND user_id=%d", get_current_user_id()));
 $ready = !empty($status['installed']) && !empty($keys['publicKey']);
 ?>
 <div class="hc-webpush-page">
@@ -20,17 +21,19 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
 
     <div class="hc-webpush-grid">
         <section class="hc-webpush-card hc-webpush-main">
-            <div class="hc-webpush-card-heading"><span class="hc-webpush-card-icon"><i class="fas fa-wand-magic-sparkles"></i></span><div><h3>Automatic setup</h3><p>No terminal, Composer commands, or manual VAPID configuration.</p></div></div>
+            <div class="hc-webpush-card-heading"><span class="hc-webpush-card-icon"><i class="fas fa-wand-magic-sparkles"></i></span><div><h3>Automatic setup</h3><p>Uses the Web Push library bundled in this plugin. No Composer or terminal command is run from this page.</p></div></div>
             <ol class="hc-webpush-steps">
-                <li class="<?php echo $status['installed'] ? 'is-done' : ''; ?>"><span>1</span><div><strong>Install the secure push engine</strong><small>HelpCenter downloads Composer and installs the required PHP library in its own folder.</small></div><em><?php echo $status['installed'] ? 'Installed' : 'Automatic'; ?></em></li>
+                <li class="<?php echo $status['installed'] ? 'is-done' : ''; ?>"><span>1</span><div><strong>Verify the bundled push engine</strong><small>The PHP Web Push library is included in this release; setup only verifies it and creates VAPID keys.</small></div><em><?php echo $status['installed'] ? 'Loaded' : 'Missing'; ?></em></li>
                 <li class="<?php echo !empty($keys['publicKey']) ? 'is-done' : ''; ?>"><span>2</span><div><strong>Create VAPID security keys</strong><small>Keys are generated automatically. The private key stays on your server.</small></div><em><?php echo !empty($keys['publicKey']) ? 'Generated' : 'Automatic'; ?></em></li>
                 <li class="<?php echo $ready ? 'is-done' : ''; ?>"><span>3</span><div><strong>Activate browser push support</strong><small>HelpCenter registers its service worker and is ready to save browser subscriptions.</small></div><em><?php echo $ready ? 'Ready' : 'After setup'; ?></em></li>
             </ol>
             <div class="hc-webpush-action-row">
                 <button type="button" class="hc-webpush-primary" id="hc-webpush-setup" <?php echo $ready ? 'disabled' : ''; ?>><i class="fas <?php echo $ready ? 'fa-check' : 'fa-wand-magic-sparkles'; ?>"></i><span><?php echo $ready ? 'Setup completed' : 'Set up notifications automatically'; ?></span></button>
-                <span class="hc-webpush-action-note" id="hc-webpush-action-note"><?php echo $ready ? 'Your server-side push configuration is ready.' : 'Keep this page open while the one-time setup runs.'; ?></span>
+                <span class="hc-webpush-action-note" id="hc-webpush-action-note"><?php echo $ready ? 'Server engine and VAPID keys are ready. Browser permission and subscription are per device.' : 'Run the quick server check. No long-running installation task is started.'; ?></span>
             </div>
-            <div id="hc-webpush-progress" class="hc-webpush-progress" hidden><span class="hc-webpush-spinner"></span><span>Preparing the push service. This can take a minute or two on shared hosting…</span></div>
+            <div class="hc-webpush-action-row"><button type="button" class="hc-webpush-primary" id="hc-webpush-enable-device" data-hc-enable-push><i class="fas fa-bell"></i><span>Enable notifications on this browser</span></button><button type="button" class="hc-webpush-primary" id="hc-webpush-test"><i class="fas fa-paper-plane"></i><span>Send test notification</span></button></div>
+            <div id="hc-webpush-device-check" class="hc-webpush-action-note" role="status" aria-live="polite" style="display:block;margin-top:8px">Checking browser permission and service-worker subscription…</div>
+            <div id="hc-webpush-progress" class="hc-webpush-progress" hidden><span class="hc-webpush-spinner"></span><span>Checking the bundled push engine and generating VAPID keys…</span></div>
             <div id="hc-webpush-result" class="hc-webpush-result" role="status" aria-live="polite" hidden></div>
         </section>
 
@@ -41,11 +44,11 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
             <div class="hc-webpush-check"><span>cURL</span><strong class="<?php echo $status['curl'] ? 'ok' : 'bad'; ?>"><?php echo $status['curl'] ? 'Available' : 'Required'; ?></strong></div>
             <div class="hc-webpush-check"><span>mbstring</span><strong class="<?php echo $status['mbstring'] ? 'ok' : 'bad'; ?>"><?php echo $status['mbstring'] ? 'Available' : 'Required'; ?></strong></div>
             <div class="hc-webpush-check"><span>HelpCenter folder writable</span><strong class="<?php echo $status['writable'] ? 'ok' : 'bad'; ?>"><?php echo $status['writable'] ? 'Yes' : 'No'; ?></strong></div>
-            <div class="hc-webpush-check"><span>Automatic installer</span><strong class="<?php echo $status['process_runner'] ? 'ok' : 'bad'; ?>"><?php echo $status['process_runner'] ? 'Available' : 'Host restricted'; ?></strong></div>
-            <div class="hc-webpush-check"><span>PHP command-line interpreter</span><strong class="<?php echo !empty($status['php_cli']) ? 'ok' : 'bad'; ?>"><?php echo !empty($status['php_cli']) ? 'Detected' : 'Not found'; ?></strong></div>
+            <div class="hc-webpush-check"><span>Packaged dependency file</span><strong class="<?php echo !empty($status['bundle_autoload']) ? 'ok' : 'bad'; ?>"><?php echo !empty($status['bundle_autoload']) ? 'Present' : 'Missing'; ?></strong></div>
             <div class="hc-webpush-check"><span>Push engine</span><strong class="<?php echo $status['installed'] ? 'ok' : 'pending'; ?>"><?php echo $status['installed'] ? 'Installed' : 'Not installed'; ?></strong></div>
             <div class="hc-webpush-check"><span>VAPID keys</span><strong class="<?php echo !empty($keys['publicKey']) ? 'ok' : 'pending'; ?>"><?php echo !empty($keys['publicKey']) ? 'Generated' : 'Not generated'; ?></strong></div>
             <div class="hc-webpush-check"><span>Saved browser subscriptions</span><strong><?php echo number_format_i18n($subscriptions); ?></strong></div>
+            <div class="hc-webpush-check"><span>This administrator subscriptions</span><strong><?php echo number_format_i18n($my_subscriptions); ?></strong></div>
             <div class="hc-webpush-check"><span>Recently active browser tabs</span><strong><?php echo number_format_i18n($active_tabs); ?></strong></div>
             <?php if (!empty($last_delivery['time'])): ?>
             <div class="hc-webpush-last-delivery"><strong>Last push attempt</strong><span><?php echo esc_html($last_delivery['time']); ?></span><b><?php echo esc_html(str_replace('_',' ',(string)($last_delivery['status']??'unknown'))); ?></b><small>Attempted: <?php echo number_format_i18n((int)($last_delivery['attempted']??0)); ?> · Accepted: <?php echo number_format_i18n((int)($last_delivery['sent']??0)); ?> · Failed: <?php echo number_format_i18n((int)($last_delivery['failed']??0)); ?> · Suppressed (same ticket): <?php echo number_format_i18n((int)($last_delivery['suppressed']??0)); ?></small><?php if (!empty($last_delivery['error'])): ?><small><?php echo esc_html($last_delivery['error']); ?></small><?php endif; ?></div>
@@ -73,7 +76,7 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
             <div><i class="fas fa-comment-dots"></i><strong>Customer alerts</strong><p>One notification type for a new reply from the support agent.</p></div>
             <div><i class="fas fa-window-restore"></i><strong>Works away from the tab</strong><p>Push notifications are delivered by the browser's push service through the registered service worker.</p></div>
         </div>
-        <p class="hc-webpush-footnote">Requirements: HTTPS, PHP 8.2 or newer, OpenSSL, cURL, mbstring, writable HelpCenter files, and hosting that permits PHP to run a background command for the one-time dependency installation. If the hosting provider blocks that operation, this screen will explain the exact restriction instead of asking you to guess.</p>
+        <p class="hc-webpush-footnote">Requirements: HTTPS, PHP 8.2 or newer, OpenSSL, cURL, mbstring, browser notification permission, and a saved subscription on each device. A push service accepting a request is not proof that Android, iOS, or desktop displayed it; device settings and power-saving rules can still suppress notifications.</p>
     </section>
 </div>
 <style>
@@ -81,17 +84,37 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
 </style>
 <script>
 (function(){
- var button=document.getElementById('hc-webpush-setup');if(!button)return;
- var progress=document.getElementById('hc-webpush-progress'),result=document.getElementById('hc-webpush-result'),note=document.getElementById('hc-webpush-action-note');
+ var button=document.getElementById('hc-webpush-setup'),testButton=document.getElementById('hc-webpush-test');
+ var progress=document.getElementById('hc-webpush-progress'),result=document.getElementById('hc-webpush-result'),note=document.getElementById('hc-webpush-action-note'),device=document.getElementById('hc-webpush-device-check');
  var endpoint=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_web_push_admin')); ?>;
- button.addEventListener('click',function(){
-  if(button.disabled)return;
-  button.disabled=true;progress.hidden=false;result.hidden=true;note.textContent='Downloading and installing the Web Push components, then generating secure keys…';
+ function show(message,ok){result.hidden=false;result.className='hc-webpush-result '+(ok?'is-success':'is-error');result.textContent=message;}
+ function refreshDevice(){
+  var permission=('Notification' in window)?Notification.permission:'unsupported';if(!device)return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)){device.textContent='This browser does not support service-worker push notifications.';return;}
+  navigator.serviceWorker.getRegistration('/').then(function(reg){
+   if(!reg){device.textContent='Browser permission: '+permission+' · Service worker: not registered · Subscription: not saved';return;}
+   return reg.pushManager.getSubscription().then(function(sub){device.textContent='Browser permission: '+permission+' · Service worker: registered · Subscription: '+(sub?'present in browser':'not present in browser');});
+  }).catch(function(){device.textContent='Browser permission: '+permission+' · Could not inspect the service-worker registration. Check HTTPS and browser site settings.';});
+ }
+ if(button)button.addEventListener('click',function(){
+  if(button.disabled)return;button.disabled=true;progress.hidden=false;result.hidden=true;
+  if(note)note.textContent='Checking the bundled Web Push engine and generating VAPID keys…';
   var body=new URLSearchParams({action:'hc_web_push_install_dependency',nonce:nonce});
   fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:body.toString()})
-   .then(function(response){return response.json().then(function(data){if(!response.ok||!data.success)throw new Error(data.data&&data.data.message?data.data.message:'Automatic setup failed.');return data;});})
-   .then(function(data){progress.hidden=true;result.hidden=false;result.className='hc-webpush-result is-success';result.textContent=data.data.message||'Setup completed successfully.';note.textContent='Refreshing the setup status…';window.setTimeout(function(){window.location.reload();},1300);})
-   .catch(function(error){progress.hidden=true;result.hidden=false;result.className='hc-webpush-result is-error';result.textContent=error.message;note.textContent='No settings were changed outside the HelpCenter folder. You can retry after resolving the server requirement.';button.disabled=false;});
+   .then(function(response){return response.json().then(function(data){if(!response.ok||!data.success)throw new Error(data.data&&data.data.message?data.data.message:'Setup check failed.');return data;});})
+   .then(function(data){progress.hidden=true;show(data.data.message||'Push engine check passed.',true);if(note)note.textContent='Refreshing server status…';window.setTimeout(function(){window.location.reload();},1000);})
+   .catch(function(error){progress.hidden=true;show(error.message||'Setup check failed.',false);if(note)note.textContent='The request has ended. No long-running Composer process was started.';button.disabled=false;});
  });
+ if(testButton)testButton.addEventListener('click',function(){
+  if(testButton.disabled)return;testButton.disabled=true;testButton.querySelector('span').textContent='Sending test…';result.hidden=true;
+  var body=new URLSearchParams({action:'hc_web_push_test_notification',nonce:nonce}),controller=('AbortController' in window)?new AbortController():null;
+  var timeout=window.setTimeout(function(){if(controller)controller.abort();},35000);
+  fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:body.toString(),signal:controller?controller.signal:undefined})
+   .then(function(response){return response.json().then(function(data){if(!response.ok||!data.success)throw new Error(data.data&&data.data.message?data.data.message:'Test notification failed.');return data;});})
+   .then(function(data){show(data.data.message||'Push service accepted the test.',true);refreshDevice();})
+   .catch(function(error){show(error.name==='AbortError'?'The push test timed out. Check the server delivery log and try again.':(error.message||'Test notification failed.'),false);})
+   .finally(function(){window.clearTimeout(timeout);testButton.disabled=false;testButton.querySelector('span').textContent='Send test notification';});
+ });
+ refreshDevice();window.addEventListener('hc-web-push-enable-result',function(){window.setTimeout(refreshDevice,800);});
 })();
 </script>
