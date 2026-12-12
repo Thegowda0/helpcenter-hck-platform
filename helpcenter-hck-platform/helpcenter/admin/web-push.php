@@ -82,21 +82,26 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
             <?php endif; ?>
             <div class="hc-webpush-last-delivery" style="margin-top:14px">
                 <strong>Delivery queue health</strong>
+                <?php if (empty($outbox_health['available'])): ?>
+                    <small>Delivery queue metrics are currently unavailable. Check the WordPress database error log before assuming the queue is empty.</small>
+                <?php else: ?>
                 <small>Pending: <?php echo number_format_i18n((int)($outbox_health['pending_count']??0)); ?> · Ready now: <?php echo number_format_i18n((int)($outbox_health['ready_count']??0)); ?> · In progress: <?php echo number_format_i18n((int)($outbox_health['leased_count']??0)); ?> · Permanently failed: <?php echo number_format_i18n((int)($outbox_health['failed_count']??0)); ?></small>
-                <small>Push-service accepted in last 24 hours: <?php echo number_format_i18n((int)($outbox_health['sent_last_24h']??0)); ?></small>
+                <small>Push endpoints accepted in last 24 hours: <?php echo number_format_i18n((int)($outbox_health['accepted_endpoints_last_24h']??0)); ?></small>
                 <?php if (!empty($outbox_health['oldest_pending_at'])): ?><small>Oldest pending notification: <?php echo esc_html($outbox_health['oldest_pending_at']); ?></small><?php endif; ?>
                 <?php if (!empty($outbox_health['next_retry_at'])): ?><small>Next scheduled retry: <?php echo esc_html($outbox_health['next_retry_at']); ?> (server time)</small><?php endif; ?>
-                <?php if (!empty($outbox_health['failed_items'])): ?>
+                <?php if (!empty($outbox_health['failed_count'])): ?>
                     <div style="display:grid;gap:5px;margin-top:7px">
                         <strong style="font-size:10px">Recent failed queue records</strong>
-                        <?php foreach (array_slice($outbox_health['failed_items'],0,8) as $failed_item): ?>
+                        <?php foreach (array_slice((array)($outbox_health['failed_items']??array()),0,8) as $failed_item): ?>
                         <small>#<?php echo (int)$failed_item['id']; ?> · <?php echo (int)$failed_item['attempts']; ?> attempts · <?php echo esc_html($failed_item['last_error_code'] ?: 'unknown error'); ?> · <?php echo esc_html($failed_item['updated_at']); ?></small>
                         <?php endforeach; ?>
                     </div>
                     <button type="button" class="hc-webpush-primary" id="hc-webpush-retry-failed" style="margin-top:10px"><i class="fas fa-rotate"></i><span>Retry up to 50 failed notifications</span></button>
                     <small>Only failed outbox records are requeued. Existing notification keys and partial-failure endpoint lists are preserved.</small>
+                    <?php if (empty($outbox_health['failed_items_available'])): ?><small>Failed record details could not be read, but the aggregate failed count is still shown.</small><?php endif; ?>
                 <?php else: ?>
                     <small>No permanently failed notification records are waiting for manual recovery.</small>
+                <?php endif; ?>
                 <?php endif; ?>
             </div>
             <p class="hc-webpush-security"><i class="fas fa-shield-halved"></i> The private VAPID key is never sent to the browser. Customers and agents still choose whether to allow notifications on their own devices.</p>
