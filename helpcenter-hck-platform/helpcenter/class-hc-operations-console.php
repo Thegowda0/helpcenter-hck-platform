@@ -34,16 +34,18 @@ final class HC_Operations_Console {
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT user_id,
                     SUM(GREATEST(0,TIMESTAMPDIFF(SECOND,GREATEST(started_at,%s),LEAST(COALESCE(ended_at,%s),%s)))) AS available_seconds_today,
-                    MAX(CASE WHEN ended_at IS NULL AND status='available' THEN started_at ELSE NULL END) AS available_since
+                    MAX(CASE WHEN ended_at IS NULL AND status='available' THEN started_at ELSE NULL END) AS available_since,
+                    MAX(CASE WHEN ended_at IS NULL AND status='available' THEN GREATEST(0,TIMESTAMPDIFF(SECOND,started_at,%s)) ELSE 0 END) AS current_available_seconds
              FROM {$table}
              WHERE status='available' AND started_at<%s AND (ended_at IS NULL OR ended_at>%s)
              GROUP BY user_id",
-            $today_start, $now, $now, $now, $today_start
+            $today_start, $now, $now, $now, $now, $today_start
         ), ARRAY_A);
         $out = array();
         foreach ((array) $rows as $row) {
             $out[(int) $row['user_id']] = array(
                 'available_seconds_today' => max(0, (int) $row['available_seconds_today']),
+                'current_available_seconds' => max(0, (int) $row['current_available_seconds']),
                 'available_since' => !empty($row['available_since']) ? (string) $row['available_since'] : null,
             );
         }
@@ -114,10 +116,11 @@ final class HC_Operations_Console {
             }
             $hck_eligible=user_can($id,'manage_options') || user_can($id,'hck_reply_tickets') || user_can($id,'hc_manage_ai_escalations')
                 || array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$u->roles);
-            $session = $availability_sessions[$id] ?? array('available_seconds_today'=>0,'available_since'=>null);
+            $session = $availability_sessions[$id] ?? array('available_seconds_today'=>0,'current_available_seconds'=>0,'available_since'=>null);
             $out[]=array('id'=>$id,'name'=>(string)($u->display_name?:$u->user_login),'login'=>(string)$u->user_login,'email'=>(string)$u->user_email,
                 'online'=>(bool)$online,'cooldown'=>(bool)$cooldown,'active'=>$load>=PHP_INT_MAX?null:(int)$load,'capacity'=>(int)$capacity,
                 'available_seconds_today'=>(int)$session['available_seconds_today'],
+                'current_available_seconds'=>(int)$session['current_available_seconds'],
                 'available_since'=>$online ? $session['available_since'] : null,
                 'can_receive'=>(bool)($online&&!$cooldown&&$load<$capacity),'hc_eligible'=>in_array($id,$hc_ids,true),'hck_eligible'=>(bool)$hck_eligible,
                 'utilisation'=>$load<PHP_INT_MAX?min(100,(int)round(($load/max(1,$capacity))*100)):null,
@@ -254,9 +257,12 @@ final class HC_Operations_Console {
                AND status IN ('open','in_progress','awaiting_reply')
                AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at<%s)
                     OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at<%s))
-             ORDER BY COALESCE(sla_first_response_due_at,sla_resolution_due_at) ASC,id ASC
+             ORDER BY CASE
+                          WHEN sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at<%s THEN sla_first_response_due_at
+                          ELSE sla_resolution_due_at
+                        END ASC,id ASC
              LIMIT 100",
-            $now, $now
+            $now, $now, $now
         ), ARRAY_A);
         $names = array();
         foreach (self::staff_ids() as $user_id) {
@@ -286,7 +292,7 @@ final class HC_Operations_Console {
 
     private static function summary($tickets,$agents,$active_ai_chats=0) {
         global $wpdb; $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
-        $hu=$ha=$hw=$tu=$ta=$tw=$overdue=0;
+        $hu=$ha=$hw=$tu=$ta=$tw=$overdue=$hu_actionable=0;
         $hc_queue_total=0; $hck_queue_total=0;
         if(self::table_exists($ht)) {
             $hc_queue_total=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email')");
@@ -296,6 +302,7 @@ final class HC_Operations_Console {
         }
         if(self::table_exists($ht)) {
             $hu=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')");
+            $hu_actionable=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE assigned_agent_id=0 AND status IN ('queued','active','waiting_agent')");
             $ha=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE status IN ('active','waiting_agent')");
             $hw=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$ht} WHERE status IN ('waiting_customer','pending_email')");
         }
@@ -316,6 +323,7 @@ final class HC_Operations_Console {
             'unassigned'=>$hu+$tu,'active'=>$ha+$ta,'waiting_customer'=>$hw+$tw,'overdue'=>$overdue,'online_agents'=>$online,'assignable_agents'=>$ready,
             'agent_count'=>count($agents),'hc_unassigned'=>$hu,'hck_unassigned'=>$tu,'hc_active'=>$ha,'hck_active'=>$ta,'hc_waiting'=>$hw,'hck_waiting'=>$tw,
             'combined_workload'=>$workload,'completed'=>$tickets['completed']['total'],
+            'unassigned_actionable'=>$hu_actionable+$tu,
             'active_ai_chats'=>(int)$active_ai_chats,'waiting_escalations'=>$hc_waiting_escalations);
     }
     public static function snapshot_ajax() {
