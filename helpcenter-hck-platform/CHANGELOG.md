@@ -1,3 +1,16 @@
+## 0.1.16 — Agent capacity, push alerts, settings isolation and preview parity
+
+- New support agents now receive a configurable HelpCenter live-conversation capacity at creation, defaulting to one. HCK ticket capacity remains separate.
+- Simplified the agent creation workspace by removing the duplicate Agent Desk information card.
+- Replaced the blocking browser-request Composer installer with a fast check of the packaged Web Push library and VAPID key setup. Missing packaged dependencies now produce an immediate, actionable error.
+- Added per-device push readiness diagnostics and an administrator test notification that reports push-service acceptance separately from operating-system display.
+- Added agent browser push alerts for HCK ticket assignment and public customer replies. Push alerts remain independent of HCK email preferences and use message-identity-based outbox deduplication.
+- Updated service-worker notification clicks to focus the existing support-agent portal for HCK ticket alerts.
+- Corrected AI widget launcher icon and connected-status preview colours; wired handoff and unread separators to their actual text, line and background colour controls.
+- Kept the AI preview beside appearance controls on desktop and medium-width layouts, with a responsive stacked layout on smaller screens.
+- Scoped HCK suffix and auto-close/reminder validations to the Identity and Automation sections they belong to, so unrelated settings saves are not blocked by unrelated legacy values.
+- Added CI regression checks for agent capacity, push setup and routing, preview colour parity, HelpCenter/HCK settings scope isolation and HCK section-specific validation.
+
 ## 0.1.14 — Consistent capacity admission across assignment paths
 
 - Preserved HelpCenter `waiting_customer` and legacy `pending_email` states when auto-assigning or transferring a conversation. Those records stay assigned but do not consume an agent action slot.
