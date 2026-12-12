@@ -107,6 +107,20 @@ function hck_template_router() {
     $customer_pages = array('dashboard', 'create', 'my-tickets', 'view'); // Password recovery pages intentionally remain public.
     $admin_pages    = array('agent-dashboard', 'admin-dashboard', 'admin-hub', 'admin-tickets', 'admin-view', 'admin-customer', 'admin-customers', 'admin-settings', 'admin-sla', 'admin-team', 'admin-csat');
     
+    // Legacy operations screens now resolve to the single cross-product Command Center.
+    if (in_array($page, array('admin-dashboard','admin-tickets','admin-team','admin-sla','admin-hub'), true)) {
+        $tab = 'overview';
+        if ($page === 'admin-tickets') $tab = 'tickets';
+        elseif ($page === 'admin-team') $tab = 'performance';
+        elseif ($page === 'admin-sla') $tab = 'settings';
+        elseif ($page === 'admin-hub') {
+            $hub = sanitize_key(get_query_var('hck_hub'));
+            $tab = ($hub === 'agents-team') ? 'performance' : (($hub === 'tickets') ? 'tickets' : (($hub === 'sla') ? 'settings' : 'overview'));
+        }
+        wp_safe_redirect(home_url('/support-operations/#' . $tab));
+        exit;
+    }
+
     // A non-supervisor agent's default landing page is the dedicated agent workspace.
     if ($page === 'admin-dashboard' && hck_is_agent() && !hck_is_supervisor_user()) { wp_safe_redirect(home_url('/ticket/agent/')); exit; }
     // Admin pages require staff access; settings and SLA policies are administrator-only.
