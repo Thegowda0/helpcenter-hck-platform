@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+$hc_ops_settings_only = !empty($hc_ops_settings_only);
 $s = HC_Core::get_all_settings();
 $hc_handoff_timeout_minutes = max(1, min(60, absint($s['hc_ai_support_handoff_timeout_minutes'] ?? '5') ?: 5));
 $hc_handoff_timeout_label = $hc_handoff_timeout_minutes . ' minute' . ($hc_handoff_timeout_minutes === 1 ? '' : 's');
@@ -9,6 +10,7 @@ $agent_users = get_users(array('role__in'=>array('hc_support_agent','administrat
 if (!$enabled_ids) { $default_admins = get_users(array('role'=>'administrator','fields'=>'ID','number'=>300)); $enabled_ids = array_map('absint', (array)$default_admins); }
 $can_edit_support_settings = current_user_can('manage_options');
 ?>
+<?php if (!$hc_ops_settings_only): ?>
 <div class="hc-admin-page-intro hc-support-page-intro"><div><h2>Human Support</h2><p>Manage visitor requests, agent ownership and complete support conversations from one workspace.</p></div><div class="hc-support-intro-live"><span class="hc-support-live-dot"></span> Live support console</div></div>
 <nav class="hc-support-page-tabs" role="tablist" aria-label="Human Support sections"><button type="button" class="is-active" data-support-page-tab="inbox" id="support-inbox-tab" aria-controls="support-inbox" aria-selected="true" role="tab"><i class="fas fa-inbox"></i> Support Inbox</button><?php if($can_edit_support_settings): ?><button type="button" data-support-page-tab="settings" id="support-settings-tab" aria-controls="support-settings" aria-selected="false" role="tab"><i class="fas fa-sliders"></i> Support Settings</button><?php endif; ?></nav>
 <style id="hc-live-support-admin-ui">
@@ -101,6 +103,7 @@ $can_edit_support_settings = current_user_can('manage_options');
       <div class="hc-support-live-footer"><span id="hcSupportConnectivity" class="is-connecting"><i class="fas fa-circle-notch fa-spin"></i> Connecting to support server…</span><span id="hcSupportLastSync">Last sync: —</span><strong id="hcSupportClock">--:--:--</strong></div><div class="hc-support-footnote"><i class="fas fa-shield-alt"></i> Only the assigned agent can reply. Transfer ownership to another enabled agent when needed. Normal live conversations stay in chat. If no agent connects within <?php echo esc_html($hc_handoff_timeout_label); ?>, HelpCenter automatically converts the full concern into an HCK follow-up ticket. Agents can also convert a live conversation manually.</div>
     </section>
 </div>
+<?php endif; ?>
 <?php if($can_edit_support_settings): ?>
 <div class="hc-support-page-panel" id="support-settings" data-support-page-panel="settings" role="tabpanel" aria-labelledby="support-settings-tab">
 <nav class="hc-support-settings-nav" aria-label="Support configuration sections"><a href="#support-media">Files</a><a href="#support-agents">Agent access</a><a href="#support-routing">Assignment</a><a href="#support-followup">Follow-up</a><a href="#support-notifications">Notifications</a><a href="#support-attachments">Limits</a></nav>
@@ -112,7 +115,7 @@ $can_edit_support_settings = current_user_can('manage_options');
 <input type="hidden" id="hcAiSupportAgentIds" name="settings[hc_ai_support_agent_ids]" value="<?php echo esc_attr(implode(',', $enabled_ids)); ?>">
 <input type="search" id="hcAgentSettingsSearch" class="regular-text" placeholder="Search agents by name or email…" style="margin:10px 0;width:min(100%,420px)"><div class="hc-support-agent-settings-grid">
 <?php foreach($agent_users as $agent): $uid=(int)$agent->ID; ?>
-<label class="hc-support-agent-setting"><span class="hc-support-agent-setting-check"><input type="checkbox" class="hc-support-agent-choice" value="<?php echo $uid; ?>" <?php checked(in_array($uid,$enabled_ids,true)); ?>><strong><?php echo esc_html($agent->display_name ?: $agent->user_login); ?></strong></span><small><?php echo esc_html($agent->user_email); ?></small><?php if(current_user_can('manage_options')): ?><button type="button" class="hc-admin-btn hc-admin-btn-small hc-support-force-logout" data-agent-id="<?php echo $uid; ?>"><i class="fas fa-right-from-bracket"></i> Force logout</button><?php endif; ?></label>
+<label class="hc-support-agent-setting"><span class="hc-support-agent-setting-check"><input type="checkbox" class="hc-support-agent-choice" value="<?php echo $uid; ?>" <?php checked(in_array($uid,$enabled_ids,true)); ?>><strong><?php echo esc_html($agent->display_name ?: $agent->user_login); ?></strong></span><small><?php echo esc_html($agent->user_email); ?></small><?php if(current_user_can('manage_options') && !$hc_ops_settings_only): ?><button type="button" class="hc-admin-btn hc-admin-btn-small hc-support-force-logout" data-agent-id="<?php echo $uid; ?>"><i class="fas fa-right-from-bracket"></i> Force logout</button><?php endif; ?></label>
 <?php endforeach; ?>
 </div><script>(function(){var q=document.getElementById('hcAgentSettingsSearch');if(q)q.addEventListener('input',function(){document.querySelectorAll('.hc-support-agent-setting').forEach(function(card){card.hidden=card.textContent.toLowerCase().indexOf(q.value.toLowerCase())<0;});});})();</script>
 <p class="hc-field-guide">Agent availability is based on the support-console heartbeat. Agent eligibility controls HelpCenter conversations. Shared active workload capacity is managed once in the Agents workspace and is used by both HelpCenter and HCK. Existing tickets stay assigned when an agent goes offline. Use Force logout only when a supervisor needs to release that agent’s active HelpCenter conversations.</p>
@@ -213,8 +216,8 @@ $can_edit_support_settings = current_user_can('manage_options');
 (function(){var tabs=document.querySelectorAll('[data-support-page-tab]'),panels=document.querySelectorAll('[data-support-page-panel]');function activate(key,writeHash){var target=document.querySelector('[data-support-page-tab="'+key+'"]');if(!target)return;tabs.forEach(function(t){var on=t===target;t.classList.toggle('is-active',on);t.setAttribute('aria-selected',on?'true':'false');t.setAttribute('tabindex',on?'0':'-1')});panels.forEach(function(p){p.classList.toggle('is-active',p.getAttribute('data-support-page-panel')===key)});try{sessionStorage.setItem('hcSupportAdminTab',key)}catch(e){}if(writeHash&&history.replaceState)history.replaceState(null,'',key==='settings'?'#support-settings':'#support-inbox')}tabs.forEach(function(tab){tab.setAttribute('role','tab');tab.addEventListener('click',function(){activate(tab.getAttribute('data-support-page-tab'),true)})});var initial=location.hash==='#support-settings'?'settings':(location.hash==='#support-inbox'?'inbox':'');if(!initial){try{initial=sessionStorage.getItem('hcSupportAdminTab')||'inbox'}catch(e){initial='inbox'}}activate(initial,false);
 var ids=document.getElementById('hcAiSupportAgentIds'),form=document.getElementById('hcSettingsForm');function sync(){if(ids)ids.value=Array.prototype.slice.call(document.querySelectorAll('.hc-support-agent-choice:checked')).map(function(x){return x.value}).join(',')}document.querySelectorAll('.hc-support-agent-choice').forEach(function(el){el.addEventListener('change',sync)});if(form)form.addEventListener('submit',function(event){sync();if(!document.querySelector('.hc-support-agent-choice:checked')){event.preventDefault();window.alert('Select at least one Human Support agent before saving.');}});sync();})();
 </script>
-<script src="https://cdn.ably.com/lib/ably.min-2.js"></script><script src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>" defer></script>
-<script src="<?php echo esc_url(HC_ASSETS . 'js/live-support-admin.js?v=' . (file_exists(HC_PATH . 'assets/js/live-support-admin.js') ? filemtime(HC_PATH . 'assets/js/live-support-admin.js') : HC_VERSION)); ?>" defer></script>
+<?php if (!$hc_ops_settings_only): ?><script src="https://cdn.ably.com/lib/ably.min-2.js"></script><script src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>" defer></script>
+<script src="<?php echo esc_url(HC_ASSETS . 'js/live-support-admin.js?v=' . (file_exists(HC_PATH . 'assets/js/live-support-admin.js') ? filemtime(HC_PATH . 'assets/js/live-support-admin.js') : HC_VERSION)); ?>" defer></script><?php endif; ?>
 
 
 <style id="hc-scroll-boundary-containment">
