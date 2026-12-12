@@ -9,6 +9,18 @@ define('ABSPATH', __DIR__ . '/../');
 function absint($value) { return abs((int) $value); }
 function user_can($user_id, $capability) { return !empty($GLOBALS['test_user_caps'][(int)$user_id][$capability]); }
 function wp_json_encode($value) { return json_encode($value); }
+$GLOBALS['test_cron_events'] = array();
+function wp_next_scheduled($hook, $args = array()) {
+    foreach ((array) $GLOBALS['test_cron_events'] as $event) {
+        if ($event['hook'] === $hook && $event['args'] === $args) return $event['timestamp'];
+    }
+    return false;
+}
+function wp_schedule_single_event($timestamp, $hook, $args = array(), $wp_error = false) {
+    $GLOBALS['test_cron_events'][] = array('timestamp'=>(int)$timestamp,'hook'=>$hook,'args'=>$args);
+    return true;
+}
+function is_wp_error($value) { return false; }
 function add_action($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) { return true; }
 
@@ -94,6 +106,11 @@ function check_result($condition, $message) {
     if (!$condition) { fwrite(STDERR, "FAIL: {$message}\n"); exit(1); }
     echo "PASS: {$message}\n";
 }
+
+check_result(hck_request_support_assignment_recovery(0) === true, 'workload event can request a shared queue-recovery retry');
+check_result(count($GLOBALS['test_cron_events']) === 1, 'first recovery request schedules one event');
+check_result(hck_request_support_assignment_recovery(5) === true && count($GLOBALS['test_cron_events']) === 1, 'simultaneous recovery requests coalesce instead of creating duplicate events');
+check_result($GLOBALS['test_cron_events'][0]['timestamp'] >= time() + 1 && $GLOBALS['test_cron_events'][0]['hook'] === 'hck_support_assignment_recovery', 'recovery event is scheduled at a bounded future time on the shared hook');
 
 HC_Core::$settings['hc_ai_support_assignment_strategy'] = 'capacity_balanced';
 $capacity_candidates = array(
