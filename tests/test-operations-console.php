@@ -183,8 +183,8 @@ hc_ops_check(
 hc_ops_check(
     strpos($hc_admin_wrapper, 'hcops-embedded-helpcenter-admin') !== false
     && strpos($hck_admin_wrapper, 'hcops-embedded-hck-admin') !== false
-    && strpos($hc_admin_wrapper, "sanitize_text_field(wp_unslash($_GET['hcops_embed']))") !== false
-    && strpos($hck_admin_wrapper, "sanitize_text_field(wp_unslash($_GET['hcops_embed']))") !== false,
+    && strpos($hc_admin_wrapper, 'sanitize_text_field(wp_unslash($_GET[\'hcops_embed\']))') !== false
+    && strpos($hck_admin_wrapper, 'sanitize_text_field(wp_unslash($_GET[\'hcops_embed\']))') !== false,
     'HelpCenter and HCK wrappers support a clean authenticated embedded admin layout'
 );
 hc_ops_check(
