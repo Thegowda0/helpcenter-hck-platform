@@ -332,7 +332,9 @@ final class HC_Operations_Console {
         wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions)),'agents'=>$agents,'tickets'=>$tickets,
             'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
             'settings'=>array(
-                'assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
+                'routing_strategy'=>function_exists('hck_get_support_routing_strategy')
+                    ? hck_get_support_routing_strategy()
+                    : (class_exists('HC_Core') && HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') === 'capacity_balanced' ? 'capacity_balanced' : 'lowest_count'),
                 'cooldown_minutes'=>class_exists('HC_Core')?absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7')):7,
                 'handoff_timeout_minutes'=>class_exists('HC_Core')?max(1,min(60,absint(HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes','5'))?:5)):5,
                 'default_workload_capacity'=>class_exists('HC_Core')?max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1'))?:1)):1,
@@ -356,18 +358,18 @@ final class HC_Operations_Console {
     public static function save_assignment_ajax() {
         self::guard();
         global $wpdb;
-        $strategy = sanitize_key(wp_unslash($_POST['strategy'] ?? 'least_workload'));
+        $strategy = sanitize_key(wp_unslash($_POST['strategy'] ?? 'lowest_count'));
         $cooldown = absint($_POST['cooldown'] ?? 7);
         $handoff_timeout = absint($_POST['handoff_timeout_minutes'] ?? 5);
         $default_capacity = absint($_POST['default_workload_capacity'] ?? 1);
         $hc_auto = isset($_POST['helpcenter_auto_assign']) ? (string) wp_unslash($_POST['helpcenter_auto_assign']) : '';
         $hck_auto = isset($_POST['hck_auto_assign']) ? (string) wp_unslash($_POST['hck_auto_assign']) : '';
-        if ($strategy !== 'least_workload' || $cooldown > 240
+        if (!in_array($strategy, array('capacity_balanced','lowest_count'), true) || $cooldown > 240
             || $handoff_timeout < 1 || $handoff_timeout > 60
             || $default_capacity < 1 || $default_capacity > 500
             || !in_array($hc_auto, array('0','1'), true)
             || !in_array($hck_auto, array('0','1'), true)) {
-            wp_send_json_error(array('message'=>'Choose valid assignment policies, a cooldown from 0 to 240 minutes, a handoff wait from 1 to 60 minutes and a default capacity from 1 to 500.'),400);
+            wp_send_json_error(array('message'=>'Choose a valid agent distribution strategy, a cooldown from 0 to 240 minutes, a handoff wait from 1 to 60 minutes and a default capacity from 1 to 500.'),400);
         }
         if (!class_exists('HC_Core') || !function_exists('hck_update_setting')) {
             wp_send_json_error(array('message'=>'Support settings are unavailable.'),503);
@@ -380,13 +382,17 @@ final class HC_Operations_Console {
         }
 
         $wpdb->query('START TRANSACTION');
-        HC_Core::update_setting('hc_ai_support_assignment_strategy','least_workload');
+        HC_Core::update_setting('hc_ai_support_assignment_strategy',$strategy);
         HC_Core::update_setting('hc_ai_support_assignment_interval_minutes',(string)$cooldown);
         HC_Core::update_setting('hc_ai_support_handoff_timeout_minutes',(string)$handoff_timeout);
         HC_Core::update_setting('hc_ai_support_default_workload_capacity',(string)$default_capacity);
         HC_Core::update_setting('hc_ai_support_auto_assign_enabled',$hc_auto);
         $hck_updated = hck_update_setting('hck_auto_assign_enabled',$hck_auto);
 
+        $hc_strategy_verify = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
+            'hc_ai_support_assignment_strategy'
+        ));
         $hc_verify = (string) $wpdb->get_var($wpdb->prepare(
             "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
             'hc_ai_support_auto_assign_enabled'
@@ -403,7 +409,7 @@ final class HC_Operations_Console {
             "SELECT setting_value FROM {$hck_table} WHERE setting_key=%s LIMIT 1",
             'hck_auto_assign_enabled'
         ));
-        if (!$hck_updated || $hc_verify !== $hc_auto || $hck_verify !== $hck_auto
+        if (!$hck_updated || $hc_strategy_verify !== $strategy || $hc_verify !== $hc_auto || $hck_verify !== $hck_auto
             || $hc_timeout_verify !== (string)$handoff_timeout
             || $hc_capacity_verify !== (string)$default_capacity) {
             $wpdb->query('ROLLBACK');
@@ -412,6 +418,7 @@ final class HC_Operations_Console {
         $wpdb->query('COMMIT');
         wp_send_json_success(array(
             'message'=>'HelpCenter and HCK assignment policies saved independently.',
+            'routing_strategy'=>$strategy,
             'helpcenter_auto_assign'=>$hc_auto === '1',
             'hck_auto_assign'=>$hck_auto === '1',
             'cooldown_minutes'=>$cooldown,
