@@ -358,6 +358,15 @@ class HC_Ajax {
 </body>
 </html>';
 
+        $saved_customer_subject = (string)get_option('hc_contact_email_customer_subject', '');
+        $saved_customer_body = (string)get_option('hc_contact_email_customer_body', '');
+        if ($saved_customer_subject !== '') {
+            $cust_subject = strtr($saved_customer_subject, array('{site_name}'=>$site_name,'{customer_name}'=>$safe_name,'{customer_email}'=>esc_html($email),'{subject}'=>$safe_subject,'{message}'=>$safe_message,'{attachment_row}'=>$attachment_row,'{helpcenter_url}'=>esc_url(home_url('/helpcenter/')),'{sent_at}'=>esc_html(gmdate('M j, Y · H:i')),'{year}'=>gmdate('Y')));
+        }
+        if ($saved_customer_body !== '') {
+            $cust_body = strtr($saved_customer_body, array('{site_name}'=>$safe_site,'{customer_name}'=>$safe_name,'{customer_email}'=>esc_html($email),'{subject}'=>$safe_subject,'{message}'=>$safe_message,'{attachment_row}'=>$attachment_row,'{helpcenter_url}'=>esc_url(home_url('/helpcenter/')),'{sent_at}'=>esc_html(gmdate('M j, Y · H:i')),'{year}'=>gmdate('Y')));
+        }
+
         $cust_headers = array(
             'Content-Type: text/html; charset=UTF-8',
             'From: ' . $from_name . ' <' . $from_email . '>',
@@ -430,6 +439,15 @@ class HC_Ajax {
 </table>
 </body>
 </html>';
+
+        $saved_admin_subject = (string)get_option('hc_contact_email_admin_subject', '');
+        $saved_admin_body = (string)get_option('hc_contact_email_admin_body', '');
+        if ($saved_admin_subject !== '') {
+            $admin_subject = strtr($saved_admin_subject, array('{site_name}'=>$site_name,'{customer_name}'=>$safe_name_a,'{customer_email}'=>$safe_email_a,'{subject}'=>$safe_subject_a,'{message}'=>$safe_message_a,'{attachment_row}'=>$attachment_row_a,'{helpcenter_url}'=>esc_url(home_url('/helpcenter/')),'{sent_at}'=>esc_html(gmdate('M j, Y · H:i')),'{year}'=>gmdate('Y')));
+        }
+        if ($saved_admin_body !== '') {
+            $admin_body = strtr($saved_admin_body, array('{site_name}'=>$safe_site_a,'{customer_name}'=>$safe_name_a,'{customer_email}'=>$safe_email_a,'{subject}'=>$safe_subject_a,'{message}'=>$safe_message_a,'{attachment_row}'=>$attachment_row_a,'{helpcenter_url}'=>esc_url(home_url('/helpcenter/')),'{sent_at}'=>esc_html(gmdate('M j, Y · H:i')),'{year}'=>gmdate('Y')));
+        }
 
         $admin_headers = array(
             'Content-Type: text/html; charset=UTF-8',
