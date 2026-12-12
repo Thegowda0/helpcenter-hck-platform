@@ -715,6 +715,10 @@ $hc_conversation_base_url = home_url('/helpcenter/admin/ai-platform/');
 /* v180: preview component tokens mirror the final frontend component overrides. */
 .hc-ai-live-preview .hc-ai-preview-avatar{background:var(--pv-avatar-bg,#e9eef5)!important;color:var(--pv-avatar-icon,#294b70)!important;border:1px solid var(--pv-avatar-icon,#294b70)!important}
 .hc-ai-live-preview .hc-ai-preview-link,.hc-ai-live-preview .hc-ai-preview-message-link{color:var(--pv-link,#294b70)!important}
+.hc-ai-live-preview .hc-ai-preview-divider{display:flex;align-items:center;gap:8px;width:100%;margin:8px 0;color:var(--pv-divider-text,#3b5d83)!important;font-size:8px;font-weight:800;letter-spacing:.06em;text-align:center;white-space:nowrap}
+.hc-ai-live-preview .hc-ai-preview-divider:before,.hc-ai-live-preview .hc-ai-preview-divider:after{content:"";height:1px;flex:1;min-width:8px;background:var(--pv-divider-line,#c8d4e2)!important}
+.hc-ai-live-preview .hc-ai-preview-unread{display:flex;align-items:center;gap:8px;width:100%;margin:8px 0;padding:5px 7px;border-radius:6px;background:var(--pv-unread-bg,#f0efff)!important;color:var(--pv-unread-text,#5547b8)!important;font-size:8px;font-weight:800;letter-spacing:.06em;text-align:center}
+.hc-ai-live-preview .hc-ai-preview-unread:before,.hc-ai-live-preview .hc-ai-preview-unread:after{content:"";height:1px;flex:1;min-width:8px;background:currentColor;opacity:.35}
 .hc-ai-live-preview .hc-ai-preview-meta,.hc-ai-live-preview .hc-ai-preview-footer{color:var(--pv-meta,#858b98)}
 .hc-ai-live-preview .hc-ai-preview-prompts{display:grid;gap:7px;width:100%}
 .hc-ai-live-preview .hc-ai-preview-prompt{background:var(--pv-prompt-bg,#fff)!important;color:var(--pv-prompt-text,#304761)!important;border-color:var(--pv-prompt-border,#d5e1ec)!important}
