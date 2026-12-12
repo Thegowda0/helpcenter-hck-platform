@@ -169,6 +169,37 @@ function hck_get_online_support_agents() {
 }
 
 /**
+ * Return the shared queue-aging interval. Disabled by default so existing
+ * installations retain their current stored-priority ordering.
+ */
+function hck_get_support_queue_aging_interval_minutes() {
+    if (!class_exists('HC_Core') || !method_exists('HC_Core', 'get_setting')) return 0;
+    if ((string) HC_Core::get_setting('hc_ai_support_queue_aging_enabled', '0') !== '1') return 0;
+    return max(1, min(1440, absint(HC_Core::get_setting('hc_ai_support_queue_aging_interval_minutes', '30')) ?: 30));
+}
+
+/**
+ * Build the same priority order for HelpCenter and HCK. The supplied timestamp
+ * expression is restricted to the two product-owned queue clocks. When aging
+ * is enabled, each complete interval improves the effective rank by one level,
+ * capped at Urgent. This expression is used only for ordering; source priority
+ * fields and ticket records are never rewritten.
+ */
+function hck_get_support_queue_priority_order_sql($timestamp_expression) {
+    $allowed_timestamps = array('created_at', 'COALESCE(queue_started_at,created_at)');
+    if (!in_array($timestamp_expression, $allowed_timestamps, true)) $timestamp_expression = 'created_at';
+
+    $priority_rank = "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END";
+    $interval = hck_get_support_queue_aging_interval_minutes();
+    if ($interval < 1) {
+        return $priority_rank . " ASC, {$timestamp_expression} ASC";
+    }
+
+    $effective_rank = "GREATEST(0,{$priority_rank}-FLOOR(GREATEST(0,TIMESTAMPDIFF(MINUTE,{$timestamp_expression},%s)) / {$interval}))";
+    return $effective_rank . " ASC, {$timestamp_expression} ASC";
+}
+
+/**
  * Return the shared agent-distribution strategy.
  *
  * The historical least_workload value means lowest raw active count and is
@@ -231,15 +262,17 @@ function hck_dispatch_unassigned_tickets($limit = 20) {
     $table = $wpdb->prefix . 'hck_tickets';
     if (!hck_support_table_exists($table)) { $running = false; return 0; }
 
-    $ticket_ids = $wpdb->get_col($wpdb->prepare(
-        "SELECT id FROM {$table}
+    $aging_interval = hck_get_support_queue_aging_interval_minutes();
+    $priority_order = hck_get_support_queue_priority_order_sql('created_at');
+    $ticket_query = "SELECT id FROM {$table}
          WHERE (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)
            AND (merged_into IS NULL OR merged_into=0)
            AND status IN ('open','in_progress')
-         ORDER BY FIELD(priority,'urgent','high','normal','low'), created_at ASC, id ASC
-         LIMIT %d",
-        $limit
-    ));
+         ORDER BY {$priority_order}, id ASC
+         LIMIT %d";
+    $ticket_ids = $aging_interval > 0
+        ? $wpdb->get_col($wpdb->prepare($ticket_query, current_time('mysql'), $limit))
+        : $wpdb->get_col($wpdb->prepare($ticket_query, $limit));
     $assigned = 0;
     $loads = array();
     $capacities = array();
