@@ -126,3 +126,10 @@ jobs:
           awk -v version="$RELEASE_VERSION" 'index($0, "## " version " ") == 1 { printing=1 } printing && /^## / && index($0, "## " version " ") != 1 { exit } printing { print }' helpcenter-hck-platform/CHANGELOG.md > "$NOTES_FILE"
           if [ ! -s "$NOTES_FILE" ]; then printf '%s\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"; fi
           gh release create "$TAG" "$PACKAGE" "$PACKAGE.sha256" --repo "$GITHUB_REPOSITORY" --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" --notes-file "$NOTES_FILE" --target "$GITHUB_SHA"
+
+      - name: Keep 0.1.27 as the latest stable release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release edit v0.1.27 --repo "$GITHUB_REPOSITORY" --latest
