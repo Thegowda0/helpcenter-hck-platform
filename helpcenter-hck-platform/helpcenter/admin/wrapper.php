@@ -11,6 +11,10 @@ if ($page === 'admin-ai-platform' || ($page === 'admin-hub' && $legacy_hub === '
     wp_safe_redirect(home_url('/support-operations/#configuration-ai'));
     exit;
 }
+if ($page === 'admin-web-push') {
+    wp_safe_redirect(home_url('/support-operations/#configuration-push'));
+    exit;
+}
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
 $user = wp_get_current_user();
 $site_name = HC_Core::get_setting('hc_site_title', 'Help Center');
@@ -22,7 +26,7 @@ $menu_items = array(
     array('id'=>'support-command-center','group'=>'SUPPORT','label'=>'Support Overview','url'=>home_url('/support-operations/'),'icon'=>'fa-gauge-high','pages'=>array('support-operations-console')),
     array('id'=>'support-operations','group'=>'SUPPORT','label'=>'Support Operations','url'=>home_url('/helpcenter/admin/section/support-operations/'),'icon'=>'fa-headset','pages'=>array('admin-human-support')),
     array('id'=>'agents-team','group'=>'SUPPORT','label'=>'Agents & Team','url'=>home_url('/helpcenter/admin/section/agents-team/'),'icon'=>'fa-users','pages'=>array('admin-agents')),
-    array('id'=>'settings','group'=>'ADMINISTRATION','label'=>'Settings','url'=>home_url('/helpcenter/admin/section/settings/'),'icon'=>'fa-sliders','pages'=>array('admin-settings','admin-web-push')),
+    array('id'=>'settings','group'=>'ADMINISTRATION','label'=>'Settings','url'=>home_url('/helpcenter/admin/section/settings/'),'icon'=>'fa-sliders','pages'=>array('admin-settings')),
 );
 
 
@@ -56,7 +60,6 @@ $page_titles = array(
     'admin-seo-audit'      => 'SEO Audit',
     'admin-performance-audit' => 'Performance & Security',
     'admin-settings'       => 'Settings — ' . ucwords(str_replace('-', ' ', sanitize_key(get_query_var('hc_settings_section') ?: 'general'))),
-    'admin-web-push'       => 'Notifications & Web Push',
     'admin-human-support'  => 'Human Support',
     'admin-agents' => 'Support Agents',
 );
@@ -77,7 +80,6 @@ $template_map = array(
     'admin-seo-audit'     => 'seo-audit.php',
     'admin-performance-audit' => 'performance-audit.php',
     'admin-settings'      => 'settings.php',
-    'admin-web-push'      => 'web-push.php',
     'admin-human-support' => 'human-support.php',
     'admin-agents' => 'agents.php',
 );
@@ -258,11 +260,7 @@ if (file_exists($admin_js_path)) {
 }
 ?>
 <?php
-// This custom admin shell does not run wp_footer(); explicitly boot the
-// shared Web Push client on its dedicated setup page so device opt-in works.
-if ($page === 'admin-web-push' && class_exists('HC_Web_Push')) {
-    HC_Web_Push::print_client_bootstrap(false);
-}
+
 ?>
 </body>
 </html>
