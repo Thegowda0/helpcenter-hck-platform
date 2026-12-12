@@ -4,17 +4,21 @@
 var data = window.hcAdmin || {};
 
         function bootAdmin() {
-        initSidebar();
-        initRevisionRestore();
-        initRevisionDiff();
-        initArticleForm();
-        initFaqForm();
-        initCategoryForm();
-        initDeletes();
-        initTrashActions();
-        initBulkActions();
-        initSearch();
-        initSorting();
+        // The standalone Support Command Center reuses only settings and realtime
+        // diagnostics; it does not contain the content editor forms below.
+        if (!data.standaloneSupport) {
+            initSidebar();
+            initRevisionRestore();
+            initRevisionDiff();
+            initArticleForm();
+            initFaqForm();
+            initCategoryForm();
+            initDeletes();
+            initTrashActions();
+            initBulkActions();
+            initSearch();
+            initSorting();
+        }
         initSettingsForm();
     var rtTest = document.getElementById('hcRealtimeTest');
     if (rtTest && rtTest.dataset.hcBound !== '1') {
