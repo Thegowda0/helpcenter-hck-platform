@@ -517,7 +517,7 @@ final class HC_Operations_Console {
                 ? "(SELECT hm.created_at FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1) AS last_message_at"
                 : "NULL AS last_message_at";
             $reply_wait_select = $has_hck_messages
-                ? "CASE WHEN (SELECT hm.is_admin FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1)=0 THEN GREATEST(0,TIMESTAMPDIFF(SECOND,(SELECT hm.created_at FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1),%s)) ELSE 0 END AS reply_wait_seconds"
+                ? "GREATEST(0,TIMESTAMPDIFF(SECOND,(SELECT hm.created_at FROM {$hck_message_table} hm WHERE hm.ticket_id=t.id AND hm.is_internal=0 ORDER BY hm.id DESC LIMIT 1),%s)) AS reply_wait_seconds"
                 : "0 AS reply_wait_seconds";
             $now_for_reply = current_time('mysql');
             $sql = "SELECT t.id,t.ticket_number,t.subject,t.customer_name,t.customer_email,t.priority,t.status,t.agent_id,t.assigned_to,t.created_at,t.updated_at,t.sla_first_response_due_at,t.sla_first_responded_at,t.sla_resolution_due_at,t.resolved_at,t.closed_at,
