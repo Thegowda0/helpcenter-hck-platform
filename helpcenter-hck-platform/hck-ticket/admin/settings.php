@@ -246,7 +246,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 
 <script>
 (function(){
-    var form = document.getElementById('hckEmailSettingsForm');
+    var form = document.getElementById('hckEmailSettingsForm') || document.getElementById('hcops-hck-email-settings');
     if (!form) return;
     
     form.addEventListener('submit', function(e){
