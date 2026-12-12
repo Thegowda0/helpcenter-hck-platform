@@ -63,7 +63,7 @@ hc_ops_check(
     'agent status displays the current availability session duration, not the day total'
 );
 hc_ops_check(
-    strpos($ops, "'unassigned_actionable'=>$hu_actionable+$tu") !== false
+    strpos($ops, "'unassigned_actionable'=>".'$hu_actionable+$tu') !== false
     && strpos($ui, 'data-kpi="unassigned_actionable"') !== false,
     'unassigned headline excludes customer-waiting records that do not need an agent action'
 );
