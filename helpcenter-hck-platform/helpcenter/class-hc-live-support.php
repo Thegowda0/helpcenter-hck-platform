@@ -290,6 +290,11 @@ class HC_Live_Support {
         $online = self::online_agent_ids();
         if (!$online) return $ticket;
 
+        $routing_performance = function_exists('hck_get_support_routing_strategy')
+            && hck_get_support_routing_strategy() === 'capacity_performance'
+            && function_exists('hck_get_support_agent_response_performance')
+                ? hck_get_support_agent_response_performance($online)
+                : array();
         $candidates = array();
         foreach ($online as $agent_id) {
             $load = self::agent_active_count($agent_id);
@@ -298,7 +303,13 @@ class HC_Live_Support {
             $presence_row = $wpdb->get_row($wpdb->prepare("SELECT last_seen FROM " . self::presence_table() . " WHERE user_id=%d", $agent_id));
             if (self::agent_in_cooldown($agent_id)) continue;
             $presence = $presence_row ? $presence_row->last_seen : '';
-            $candidates[] = array('id'=>$agent_id, 'load'=>$load, 'capacity'=>$capacity, 'ratio'=>$load / $capacity, 'seen'=>(string)$presence);
+            $performance = $routing_performance[$agent_id] ?? array();
+            $candidates[] = array(
+                'id'=>$agent_id, 'load'=>$load, 'capacity'=>$capacity,
+                'ratio'=>$load / $capacity, 'seen'=>(string)$presence,
+                'response_samples'=>(int)($performance['samples'] ?? 0),
+                'avg_response_seconds'=>$performance['avg_response_seconds'] ?? null,
+            );
         }
 
         if (function_exists('hck_compare_support_routing_candidates')) {
