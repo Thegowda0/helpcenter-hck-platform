@@ -255,7 +255,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   if(!rows.length){box.innerHTML='<div class="hcops-empty">No tickets match these filters.</div>';return;}
   box.innerHTML=rows.map(function(t){var opts=agentOptions(t);var due=t.sla_overdue?'<span class="hcops-badge" style="background:#fff0f0;color:#b42318">SLA overdue</span>':'';return '<article class="hcops-ticket-card" data-ticket="'+t.id+'"><div class="hcops-ticket-top"><span class="hcops-ticket-number">'+esc(t.number)+'</span><span class="hcops-badge status-'+esc(t.status)+'">'+esc(statusLabel(t.status))+'</span></div><a class="hcops-ticket-title" href="'+esc(t.url)+'" target="_blank" rel="noopener">'+esc(t.subject||'Support ticket')+'</a><div class="hcops-ticket-meta"><span>'+esc(t.customer)+'</span><span>·</span><span>'+esc(t.priority||'normal').toUpperCase()+'</span><span>·</span><span>'+esc(ago(t.updated_at))+'</span>'+due+'</div><div class="hcops-ticket-meta"><span>Owner: '+esc(t.agent_name||'Unassigned')+'</span></div><div class="hcops-ticket-assignment"><select class="hcops-select" data-assign-select aria-label="Assign '+esc(t.number)+'">'+opts+'</select><button type="button" class="hcops-small-btn is-primary" data-assign-save>Save owner</button></div><div class="hcops-assignment-state" role="status"></div></article>'}).join('');
  }
- function buildStatusFilter(){var el=document.getElementById('hcops-ticket-status');var values=product==='helpcenter'?['queued','active','waiting_agent','waiting_customer','pending_email']:['open','in_progress','awaiting_reply','resolved','closed'];el.innerHTML='<option value="">All statuses</option>'+values.map(function(v){return '<option value="'+v+'">'+statusLabel(v)+'</option>'}).join('')}
+ function buildStatusFilter(){var el=document.getElementById('hcops-ticket-status'),prior=el.value;var values=product==='helpcenter'?['queued','active','waiting_agent','waiting_customer','pending_email']:['open','in_progress','awaiting_reply','resolved','closed'];el.innerHTML='<option value="">All statuses</option>'+values.map(function(v){return '<option value="'+v+'">'+statusLabel(v)+'</option>'}).join('');el.value=values.indexOf(prior)!==-1?prior:''}
  function renderPerformance(){
   var el=document.getElementById('hcops-performance-grid'),agents=snapshot?snapshot.agents:[];
   if(!agents.length){el.innerHTML='<div class="hcops-empty">No eligible support agents were found.</div>';return}
@@ -288,6 +288,14 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  window.setInterval(function(){if(document.visibilityState==='visible')refresh()},60000);
 })();
 </script>
-<script src="<?php echo esc_url(HC_ASSETS.'js/admin.js?v='.(file_exists(HC_PATH.'assets/js/admin.js')?filemtime(HC_PATH.'assets/js/admin.js'):HC_VERSION)); ?>" defer></script>
+<script>
+window.hcAdmin = {
+ ajaxUrl: <?php echo wp_json_encode($ajax_url); ?>,
+ nonce: <?php echo wp_json_encode($hc_nonce); ?>,
+ homeUrl: <?php echo wp_json_encode(home_url('/support-operations/')); ?>
+};
+</script>
+<script src="<?php echo esc_url(includes_url('js/jquery/jquery.min.js')); ?>"></script>
+<script src="<?php echo esc_url(HC_ASSETS.'js/admin.js?v='.(file_exists(HC_PATH.'assets/js/admin.js')?filemtime(HC_PATH.'assets/js/admin.js'):HC_VERSION)); ?>"></script>
 </body>
 </html>
