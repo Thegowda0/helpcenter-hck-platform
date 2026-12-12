@@ -7,6 +7,7 @@
 if (!defined('ABSPATH')) exit;
 
 $hck_page = get_query_var('hck_page') ?: 'admin-dashboard';
+$hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
 $ticket_id = get_query_var('hck_ticket');
 
 $current_user = wp_get_current_user();
@@ -51,8 +52,18 @@ if ($hck_page === 'admin-hub') {
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="<?php echo esc_url(HCK_ASSETS . 'admin/admin.css?v=' . $css_ver); ?>">
+<?php if ($hcops_embed): ?>
+<style id="hcops-embedded-hck-admin">
+html,body.hck-admin-body.hcops-embedded{min-height:0!important;margin:0!important;padding:0!important;background:#f5f7fb!important;overflow-x:hidden!important}
+body.hcops-embedded .hck-admin-layout{display:block!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;min-height:0!important;margin:0!important}
+body.hcops-embedded .hck-sidebar,body.hcops-embedded .hck-admin-topbar,body.hcops-embedded .hck-sidebar-overlay{display:none!important}
+body.hcops-embedded .hck-admin-main{display:block!important;width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important}
+body.hcops-embedded .hck-admin-content{width:100%!important;max-width:none!important;margin:0!important;padding:16px!important}
+body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-settings-workspace-intro{display:none!important}
+</style>
+<?php endif; ?>
 </head>
-<body class="hck-admin-body">
+<body class="hck-admin-body<?php echo $hcops_embed ? ' hcops-embedded' : ''; ?>">
 
 <div class="hck-admin-layout">
 
