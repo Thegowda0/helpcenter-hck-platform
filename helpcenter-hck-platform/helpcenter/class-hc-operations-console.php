@@ -35,15 +35,18 @@ final class HC_Operations_Console {
         $users=$ids?get_users(array('include'=>$ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $pt=$wpdb->prefix.'hc_ai_support_presence'; $presence=array();
         if(self::table_exists($pt)) foreach((array)$wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$pt}",ARRAY_A) as $p) $presence[(int)$p['user_id']]=$p;
-        $now=time(); $out=array();
+        $now_mysql=current_time('mysql');
+        $heartbeat_cutoff=wp_date('Y-m-d H:i:s',time()-35);
+        $out=array();
         $hc_table=$wpdb->prefix.'hc_ai_escalations'; $hck_table=$wpdb->prefix.'hck_tickets';
         $hck_messages=$wpdb->prefix.'hck_ticket_messages';
         $cutoff=wp_date('Y-m-d H:i:s',current_time('timestamp',true)-(30*DAY_IN_SECONDS));
         foreach($users as $u) {
             $id=(int)$u->ID; $p=$presence[$id]??array();
-            $seen=!empty($p['last_seen'])?strtotime((string)$p['last_seen']):0;
-            $online=!empty($p['is_available']) && $seen && $seen >= $now-35;
-            $cooldown=!empty($p['cooldown_until']) && strtotime((string)$p['cooldown_until'])>$now;
+            // Presence timestamps are stored in WordPress site-local MySQL time.
+            // Compare the same formatted clock, not strtotime() against the PHP server timezone.
+            $online=!empty($p['is_available']) && !empty($p['last_seen']) && strcmp((string)$p['last_seen'],$heartbeat_cutoff)>=0;
+            $cooldown=!empty($p['cooldown_until']) && strcmp((string)$p['cooldown_until'],$now_mysql)>0;
             $load=function_exists('hck_get_agent_workload_count')?hck_get_agent_workload_count($id):0;
             $capacity=function_exists('hck_get_agent_workload_capacity')?hck_get_agent_workload_capacity($id):max(1,absint(get_user_meta($id,'hck_agent_capacity',true)?:1));
             $resolved=0; $overdue=0; $avg_response=null;
@@ -92,11 +95,12 @@ final class HC_Operations_Console {
             foreach((array)$rows as $r) {
                 $id=(int)$r['id']; $agent=(int)($r['agent_id']?:$r['assigned_to']);
                 $due=!empty($r['sla_first_responded_at'])?(string)$r['sla_resolution_due_at']:(string)($r['sla_first_response_due_at']?:$r['sla_resolution_due_at']);
-                $due_ts=$due?strtotime($due.' UTC'):0; $complete=in_array((string)$r['status'],array('resolved','closed'),true);
+                $complete=in_array((string)$r['status'],array('resolved','closed'),true);
+                $sla_overdue=!$complete && $due!=='' && strcmp($due,current_time('mysql'))<0;
                 $hck[]=array('id'=>$id,'number'=>(string)$r['ticket_number'],'subject'=>(string)$r['subject'],'customer'=>(string)($r['customer_name']?:'Customer'),
                     'email'=>(string)$r['customer_email'],'status'=>(string)$r['status'],'priority'=>(string)($r['priority']?:'normal'),
                     'agent_id'=>$agent,'agent_name'=>$agent?($names[$agent]??'Agent #'.$agent):'Unassigned','created_at'=>(string)$r['created_at'],'updated_at'=>(string)$r['updated_at'],
-                    'sla_due'=>$due,'sla_overdue'=>(bool)($due_ts&&$due_ts<time()&&!$complete),'url'=>home_url('/ticket/admin/view/'.$id.'/'));
+                    'sla_due'=>$due,'sla_overdue'=>(bool)$sla_overdue,'url'=>home_url('/ticket/admin/view/'.$id.'/'));
             }
         }
         $cutoff=wp_date('Y-m-d H:i:s',current_time('timestamp',true)-($days*DAY_IN_SECONDS));
