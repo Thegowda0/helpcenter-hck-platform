@@ -113,11 +113,10 @@ hc_ops_check(
 hc_ops_check(
     strpos($ui, 'data-ops-tab="workload"') !== false
     && strpos($ui, 'data-ops-tab="sla"') !== false
-    && strpos($ui, 'data-ops-tab="ai"') !== false
+    && strpos($ui, 'data-ops-tab="configuration"') !== false
     && strpos($ui, 'data-ops-tab="history"') !== false
-    && strpos($ui, 'data-ops-tab="integrations"') !== false
     && strpos($ui, 'data-ops-tab="email"') !== false,
-    'central workspace exposes workload, SLA, AI, history, infrastructure and email sections'
+    'central workspace exposes workload, SLA, Configuration, history and email sections'
 );
 hc_ops_check(
     strpos($ui, '/helpcenter/admin/human-support/#support-inbox') !== false
