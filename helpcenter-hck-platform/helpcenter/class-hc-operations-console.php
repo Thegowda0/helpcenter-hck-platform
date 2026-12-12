@@ -548,10 +548,10 @@ final class HC_Operations_Console {
             $message_fields = '';
             if (self::table_exists($hc_messages)) {
                 $message_fields = ",
-                    (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS last_sender_type,
-                    (SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS last_message_at,
-                    CASE WHEN (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) IN ('visitor','customer','agent')
-                         THEN GREATEST(0,TIMESTAMPDIFF(SECOND,(SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1),%s))
+                    (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id AND m.sender_type IN ('visitor','customer','agent') ORDER BY m.id DESC LIMIT 1) AS last_sender_type,
+                    (SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id AND m.sender_type IN ('visitor','customer','agent') ORDER BY m.id DESC LIMIT 1) AS last_message_at,
+                    CASE WHEN (SELECT m.sender_type FROM {$hc_messages} m WHERE m.ticket_id=t.id AND m.sender_type IN ('visitor','customer','agent') ORDER BY m.id DESC LIMIT 1) IN ('visitor','customer','agent')
+                         THEN GREATEST(0,TIMESTAMPDIFF(SECOND,(SELECT m.created_at FROM {$hc_messages} m WHERE m.ticket_id=t.id AND m.sender_type IN ('visitor','customer','agent') ORDER BY m.id DESC LIMIT 1),%s))
                          ELSE 0 END AS reply_wait_seconds";
             }
             $query = "SELECT t.id,t.ai_title,t.visitor_name,t.visitor_email,t.issue,t.priority,t.status,t.assigned_agent_id,t.assigned_agent_name,
@@ -1082,7 +1082,8 @@ final class HC_Operations_Console {
         self::guard();
         global $wpdb;
         $query = trim(sanitize_text_field(wp_unslash($_POST['q'] ?? '')));
-        if (mb_strlen($query) > 120) $query = mb_substr($query, 0, 120);
+        if (function_exists('mb_strlen') && mb_strlen($query) > 120) $query = mb_substr($query, 0, 120);
+        elseif (strlen($query) > 120) $query = substr($query, 0, 120);
         $source = sanitize_key(wp_unslash($_POST['source'] ?? 'all'));
         if (!in_array($source, array('all','ai','helpcenter','hck'), true)) $source = 'all';
         $like = '%' . $wpdb->esc_like($query) . '%';
@@ -1215,7 +1216,7 @@ final class HC_Operations_Console {
             $table = $wpdb->prefix . 'hc_ai_escalation_messages';
             if (self::table_exists($table)) {
                 $rows = $wpdb->get_results($wpdb->prepare(
-                    "SELECT id,sender_type,sender_name,content,created_at,0 AS is_internal FROM {$table}
+                    "SELECT id,sender_type,sender_name,content,created_at,CASE WHEN sender_type IN ('internal_note','system') THEN 1 ELSE 0 END AS is_internal FROM {$table}
                      WHERE ticket_id=%d ORDER BY id DESC LIMIT 100",$id
                 ), ARRAY_A);
             }
