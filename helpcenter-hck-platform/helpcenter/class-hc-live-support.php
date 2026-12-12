@@ -68,12 +68,18 @@ class HC_Live_Support {
         add_action('wp_ajax_hc_ai_escalation_admin_send_note', array(__CLASS__, 'admin_send_note'));
         add_action('wp_ajax_hc_ai_escalation_priority', array(__CLASS__, 'set_ticket_priority'));
         add_action('hc_ai_dispatch_support_queue', array(__CLASS__, 'dispatch_queue'));
+        add_action('hc_ai_support_queue_recovery', array(__CLASS__, 'dispatch_queue'));
         add_action('hc_ai_escalation_timeout', array(__CLASS__, 'timeout_ticket'));
         add_action('hc_ai_escalation_timeout_watchdog', array(__CLASS__, 'timeout_watchdog'));
         add_filter('cron_schedules', array(__CLASS__, 'timeout_cron_schedules'));
         if (wp_get_schedule('hc_ai_escalation_timeout_watchdog') !== 'hc_every_15_seconds_v2') {
             wp_clear_scheduled_hook('hc_ai_escalation_timeout_watchdog');
             wp_schedule_event(time()+15, 'hc_every_15_seconds_v2', 'hc_ai_escalation_timeout_watchdog');
+        }
+        // Retry after missed availability events and when an agent cooldown expires.
+        if (wp_get_schedule('hc_ai_support_queue_recovery') !== 'hc_support_queue_every_minute') {
+            wp_clear_scheduled_hook('hc_ai_support_queue_recovery');
+            wp_schedule_event(time()+45, 'hc_support_queue_every_minute', 'hc_ai_support_queue_recovery');
         }
         add_action('hc_ai_classify_ticket_priority', array(__CLASS__, 'run_ai_priority_classifier'));
         add_action('hc_ai_support_retry_message_email', array(__CLASS__, 'retry_message_email'));
@@ -100,6 +106,7 @@ class HC_Live_Support {
 
     public static function timeout_cron_schedules($schedules) {
         $schedules['hc_every_15_seconds_v2'] = array('interval' => 15, 'display' => 'Every 15 seconds (HelpCenter timeout watchdog)');
+        $schedules['hc_support_queue_every_minute'] = array('interval' => 60, 'display' => 'Every minute (HelpCenter queue recovery)');
         return $schedules;
     }
 
@@ -2358,6 +2365,7 @@ class HC_Live_Support {
         if($target) wp_clear_scheduled_hook('hc_ai_escalation_timeout',array((int)$id));
         self::insert_message($id, (int) $ticket->conversation_id, 'system', 0, 'System', 'Ticket ownership changed from ' . $old_name . ' to ' . $new_name . '.');
         if($target&&$target_id!==(int)$ticket->assigned_agent_id&&class_exists('HC_Web_Push'))HC_Web_Push::send('agent',$target_id,'Support ticket assigned','A customer conversation has been transferred to you.',home_url('/support-agent/?tab=assigned&ticket='.(int)$id),'hc-agent-transfer-'.$id.'-'.$now,$id,$now);
+        if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
         if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event((int)$id, 'ticket.transferred', 0); wp_send_json_success(array('message' => 'Ticket reassigned to ' . $new_name . '.'));
     }
 
@@ -2572,6 +2580,7 @@ class HC_Live_Support {
         // Assignment cooldown begins at resolution; another queued ticket may be assigned after it expires.
         self::insert_message($id, (int) $ticket->conversation_id, 'system', 0, 'System', 'Support ticket closed by ' . ($user->display_name ?: 'a support agent') . '. The AI assistant can now resume.');
         self::auto_assign_waiting_tickets();
+        if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
         if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event((int)$id, 'ticket.closed', 0); wp_send_json_success(array('message' => 'Ticket closed. The AI assistant can resume in this conversation.'));
     }
 
