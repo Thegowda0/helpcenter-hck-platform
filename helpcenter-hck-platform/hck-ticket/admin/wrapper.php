@@ -88,7 +88,6 @@ if ($hck_page === 'admin-hub') {
             <?php if (hck_is_supervisor_user()): ?>
             <?php if (current_user_can('manage_options')): ?>
             <div class="hck-sidebar-section-label">ADMINISTRATION</div>
-            <a href="<?php echo esc_url(hck_admin_url('section/sla/')); ?>" class="hck-sidebar-link <?php echo $active === 'sla' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'sla') ? 'active' : ''; ?>"><i class="fas fa-stopwatch"></i><span>SLA Management</span></a>
             <a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>" class="hck-sidebar-link <?php echo $active === 'settings' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'settings') ? 'active' : ''; ?>"><i class="fas fa-cog"></i><span>Settings</span></a>
             <?php endif; ?>
             <?php endif; ?>
