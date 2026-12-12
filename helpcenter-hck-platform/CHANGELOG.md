@@ -1,3 +1,17 @@
+## 0.1.20 — Expanded Support Operations dashboard and live monitoring
+
+- Expanded the additive Support Operations workspace into dedicated sections for operational dashboard, unified queue, agents, workload and assignment, analytics, SLA monitoring, AI and knowledge base, conversation history, infrastructure, email templates, and general settings.
+- Added current agent availability time from the existing availability-session ledger. Online state still uses the current presence heartbeat; the dashboard does not infer online state from session duration.
+- Added HelpCenter human-handoff queue wait, assigned duration, and last-message response-wait indicators based on the existing escalation and message tables.
+- Added recently updated chatbot conversations (10-minute activity window) and HCK SLA breaches from an independent oldest-first query. These counts and details do not merge the HelpCenter AI, HelpCenter human-support, and HCK record stores.
+- Added a dedicated post-conversation cooldown editor with clear wording. It controls the existing cooldown applied when a HelpCenter human-support conversation is closed; it is not the handoff timeout or an HCK reply SLA.
+- Added links to the existing AI/Pinecone, bot customization, indexing, training, history, Ably, Web Push, Cloudflare/R2, HCK settings and product-specific email template workspaces. The original settings forms and save scopes remain authoritative and are not combined into one save action.
+- Preserved original HelpCenter and HCK routes and added regression checks for the new telemetry, separate data sources, old workspaces, and routing boundaries.
+
+**Scope note:** This is the additive dashboard and observability foundation. Product-specific auto-assignment controls, the unified email-template registry, visitor page-context heartbeat, full central infrastructure editors, and expanded workload automation are not represented as complete in this release. Existing assignment behavior is unchanged. No database records or legacy settings are deleted.
+
+**Architecture boundary:** HelpCenter and HCK continue to use separate ticket tables, statuses, transcripts, permissions and customer workflows. Shared workload capacity remains based on the established actionable statuses. WordPress/MySQL remains the live write store; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot.
+
 ## 0.1.19 — Restore original support administration and add numeric queue overview
 
 - Restored the original HelpCenter Human Support page with both the live Support Inbox and complete Support Settings panel. Existing setting keys, save scope, nonce and AJAX flow remain intact.
