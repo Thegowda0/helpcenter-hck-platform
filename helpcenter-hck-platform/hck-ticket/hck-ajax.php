@@ -22,7 +22,7 @@ function hck_send_reply_notification_job($ticket_id, $message_id, $is_admin) {
     $existing_lock = (int) get_option($lock_key, 0);
     if ($existing_lock && (time() - $existing_lock) > 300) delete_option($lock_key);
     if (!add_option($lock_key, time(), '', false)) return;
-    $sent = $is_admin ? hck_notify_customer_on_reply($ticket_id) : hck_notify_admin_on_reply($ticket_id);
+    $sent = $is_admin ? hck_notify_customer_on_reply($ticket_id) : hck_notify_admin_on_reply($ticket_id, $message_id);
     if ($sent) update_option($done_key, 1, false);
     delete_option($lock_key);
     if (!$sent) error_log('[HCK EMAIL] Reply notification failed for ticket '.$ticket_id.', message '.$message_id.', direction='.((int)$is_admin ? 'agent-to-customer' : 'customer-to-assigned-agent').'. Check SMTP/provider logs and HCK email settings.');
