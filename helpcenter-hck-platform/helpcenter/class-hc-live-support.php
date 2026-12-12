@@ -469,9 +469,10 @@ class HC_Live_Support {
             $aging_interval = function_exists('hck_get_support_queue_aging_interval_minutes')
                 ? hck_get_support_queue_aging_interval_minutes()
                 : 0;
+            $queue_clock = $aging_interval > 0 ? 'COALESCE(queue_started_at,created_at)' : 'created_at';
             $priority_order = function_exists('hck_get_support_queue_priority_order_sql')
-                ? hck_get_support_queue_priority_order_sql('COALESCE(queue_started_at,created_at)')
-                : "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC, COALESCE(queue_started_at,created_at) ASC";
+                ? hck_get_support_queue_priority_order_sql($queue_clock)
+                : "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC, {$queue_clock} ASC";
             $queue_query = "SELECT id FROM {$table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY {$priority_order},id ASC LIMIT 40";
             $ids = $aging_interval > 0
                 ? $wpdb->get_col($wpdb->prepare($queue_query, current_time('mysql')))
