@@ -94,8 +94,8 @@ assignment_policy_check(
     && strpos($src['bootstrap'], 'hc_platform_table_exists($wpdb->prefix . \'hck_tickets\')') !== false
     && strpos($src['bootstrap'], "if (!$exists)") !== false
     && strpos($src['bootstrap'], "delete_option('hc_platform_auto_assignment_default_seed')") !== false
-    && strpos($src['bootstrap'], "!empty($seed['helpcenter']) ? '1' : '0'") !== false
-    && strpos($src['bootstrap'], "!empty($seed['hck']) ? '1' : '0'") !== false,
+    && strpos($src['bootstrap'], '!empty($seed[\'helpcenter\']) ? \'1\' : \'0\'') !== false
+    && strpos($src['bootstrap'], '!empty($seed[\'hck\']) ? \'1\' : \'0\'') !== false,
     'new-install defaults are seeded only for missing settings based on pre-existing system tables'
 );
 assignment_policy_check(
@@ -104,7 +104,7 @@ assignment_policy_check(
     'agent-created HelpCenter follow-ups keep their originating owner and are not picked up by the unassigned dispatcher'
 );
 assignment_policy_check(
-    strpos($src['live'], 'public static function claim_ticket()') !== false
+    strpos($src['live'], 'public static function claim_queued_ticket($ticket_id, $agent_id)') !== false
     && strpos($src['hck_ajax'], 'function hck_ajax_bulk_assign_tickets()') !== false
     && strpos($src['ops_ui'], "req('hck_bulk_assign_tickets'") !== false,
     'manual claim and explicit supervisor assignment handlers remain available'
