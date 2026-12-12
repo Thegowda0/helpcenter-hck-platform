@@ -2,19 +2,24 @@
 if (!defined('ABSPATH')) exit;
 
 $s = hck_get_all_settings();
-$hck_settings_section = sanitize_key(get_query_var('hck_settings_section') ?: 'general');
+$hcops_hck_settings_embed = !empty($hcops_hck_settings_embed);
+$hck_settings_section = isset($hcops_hck_settings_section)
+    ? sanitize_key($hcops_hck_settings_section)
+    : sanitize_key(get_query_var('hck_settings_section') ?: 'general');
 $hck_settings_sections = array('general'=>'General & Branding','categories'=>'Ticket Categories','identity'=>'Ticket Identity','email'=>'Email & Notifications','automation'=>'Automation & Lifecycle','attachments'=>'Attachments');
 if (!isset($hck_settings_sections[$hck_settings_section])) $hck_settings_section = 'general';
 $categories_value = hck_get_setting('hck_ticket_categories', 'General, Order, Technical, Billing');
 if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim($categories_value, ' ,') . ', HelpCenter';
 ?>
 
+<?php if (!$hcops_hck_settings_embed): ?>
 <div class="hck-settings-workspace-nav"><a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>">All settings</a><?php foreach ($hck_settings_sections as $key=>$label): ?><a class="<?php echo $hck_settings_section === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(hck_admin_url('settings/' . $key . '/')); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></div><div class="hck-settings-workspace-intro"><h2><?php echo esc_html($hck_settings_sections[$hck_settings_section]); ?></h2><p>Changes are saved only for this configuration area. Other ticket settings remain untouched.</p></div>
+<?php endif; ?>
 <?php if (!in_array($hck_settings_section, array('email'), true)): ?>
 <div class="hck-admin-card">
     <div class="hck-admin-card-head"><h2><i class="fas fa-cog"></i> Settings</h2></div>
     <div class="hck-admin-card-body">
-        <form id="hckSettingsForm">
+        <form id="<?php echo $hcops_hck_settings_embed ? esc_attr('hcops-hck-settings-' . $hck_settings_section) : 'hckSettingsForm'; ?>">
             
 <?php if ($hck_settings_section === 'categories'): ?>
 	<div class="hck-admin-field-group" id="hck-setting-categories">
@@ -141,7 +146,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 <div class="hck-admin-card" id="hck-setting-email">
     <div class="hck-admin-card-head"><h2><i class="fas fa-envelope"></i> Email Notifications</h2></div>
     <div class="hck-admin-card-body">
-        <form id="hckEmailSettingsForm">
+        <form id="<?php echo $hcops_hck_settings_embed ? 'hcops-hck-email-settings' : 'hckEmailSettingsForm'; ?>">
             
             <div class="hck-admin-field-group">
                 <h3>Delivery</h3>
@@ -160,15 +165,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             
             <div class="hck-admin-field-group">
                 <h3>Email Templates</h3>
-                <p class="hck-muted" style="margin-bottom:14px;font-size:12px;">
-                    Edit each email's subject and HTML body. Available tags:
-                    <code>{ticket_number}</code> <code>{ticket_subject}</code> <code>{customer_name}</code>
-                    <code>{customer_email}</code> <code>{site_name}</code> <code>{status}</code>
-                    <code>{priority}</code> <code>{ticket_url}</code> <code>{admin_url}</code>
-                    <code>{verification_code}</code> <code>{reset_url}</code> <code>{reason}</code>
-                    <code>{followup_reason}</code> <code>{source_ticket_number}</code>
-                    <code>{target_ticket_number}</code> <code>{sla_label}</code>
-                </p>
+                <p class="hck-muted" style="margin-bottom:14px;font-size:12px;">Edit each email template below. Its own supported shortcodes are listed inside that template only.</p>
                 
                 <?php
                 $template_defaults = function_exists('hck_get_default_email_templates') ? hck_get_default_email_templates() : array();
@@ -203,6 +200,8 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                         $defaults = hck_get_default_email_templates();
                         $body = isset($defaults[$key]) ? $defaults[$key] : '';
                     }
+                    preg_match_all('/\\{[a-zA-Z0-9_]+\\}/', (string) $subject . "\\n" . (string) $body, $template_shortcode_matches);
+                    $template_shortcodes = array_values(array_unique($template_shortcode_matches[0]));
                 ?>
                 <details class="hck-email-template" style="margin-bottom:10px;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;background:#FFFFFF;">
                     <summary style="cursor:pointer;padding:14px 18px;background:#F8FAFC;list-style:none;display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px;color:#0F172A;">
@@ -221,6 +220,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
     <label>Email Body (HTML)</label>
     <textarea name="<?php echo esc_attr($key); ?>" class="hck-admin-input-full hck-email-body" rows="12" style="font-family:'SF Mono',Monaco,monospace;font-size:12px;min-height:220px;"><?php echo esc_textarea($body); ?></textarea>
 </div>
+                        <div class="hck-template-shortcodes" style="margin:10px 0 14px;padding:10px 12px;border:1px solid #e3e8f1;border-radius:9px;background:#f8faff;"><strong style="display:block;margin-bottom:7px;font-size:11px;color:#526078;">Shortcodes used by this email</strong><?php if ($template_shortcodes): foreach ($template_shortcodes as $shortcode): ?><code style="display:inline-block;margin:3px 4px 3px 0;padding:4px 6px;border-radius:5px;background:#eef0fa;color:#5146bd;"><?php echo esc_html($shortcode); ?></code><?php endforeach; else: ?><span class="hck-muted">No shortcodes are currently used by this template.</span><?php endif; ?></div>
 
 <div class="hck-email-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
     <button type="button" class="hck-admin-btn hck-admin-btn-primary hck-admin-btn-sm hck-preview-btn" data-template="<?php echo esc_attr($key); ?>">
@@ -246,7 +246,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 
 <script>
 (function(){
-    var form = document.getElementById('hckEmailSettingsForm');
+    var form = document.getElementById('hckEmailSettingsForm') || document.getElementById('hcops-hck-email-settings');
     if (!form) return;
     
     form.addEventListener('submit', function(e){

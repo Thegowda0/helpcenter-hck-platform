@@ -448,7 +448,7 @@ class HC_Live_Support {
 
         $assignment_default = function_exists('hc_platform_auto_assignment_default')
             ? hc_platform_auto_assignment_default('helpcenter')
-            : '1';
+            : '0';
         $auto_assignment = class_exists('HC_Core')
             ? HC_Core::get_setting('hc_ai_support_auto_assign_enabled', $assignment_default)
             : $assignment_default;
@@ -1124,8 +1124,20 @@ class HC_Live_Support {
         if (!$ticket) { $wpdb->update(self::messages_table(), array('email_status'=>'failed','email_error'=>'Support ticket record was not found.'), array('id'=>(int)$message_id), array('%s','%s'), array('%d')); return false; }
         $attempt = (int)$row->email_attempts;
         $attachments = array();
-        $subject = 'New reply to your Help Center support request #' . (int)$row->ticket_id;
-        $body = "Hello " . ($ticket->visitor_name ?: 'there') . ",\n\n" . (string)$row->content . "\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #" . (int)$row->ticket_id;
+        $site_name = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
+        $reply_tags = array(
+            '{name}' => (string) ($ticket->visitor_name ?: 'there'),
+            '{message}' => (string) $row->content,
+            '{ticket_id}' => (string) (int) $row->ticket_id,
+            '{site_name}' => (string) $site_name,
+            '{portal_url}' => (string) home_url('/helpcenter/')
+        );
+        $reply_subject_template = (string) get_option('hc_live_email_reply_subject', 'New reply to your Help Center support request #{ticket_id}');
+        $reply_body_template = (string) get_option('hc_live_email_reply_body', "Hello {name},\n\n{message}\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #{ticket_id}");
+        if (trim($reply_subject_template) === '') $reply_subject_template = 'New reply to your Help Center support request #{ticket_id}';
+        if (trim($reply_body_template) === '') $reply_body_template = "Hello {name},\n\n{message}\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #{ticket_id}";
+        $subject = strtr($reply_subject_template, $reply_tags);
+        $body = strtr($reply_body_template, $reply_tags);
         if (!empty($row->attachment_path)) {
             $path = self::attachment_absolute_path($row->attachment_path);
             if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_get_object')) {
@@ -1135,8 +1147,14 @@ class HC_Live_Support {
             }
             if ($path && is_file($path)) {
                 $attachments[] = $path;
-                $subject = 'File attached to your Help Center support request #' . (int)$row->ticket_id;
-                $body = "Hello " . ($ticket->visitor_name ?: 'there') . ",\n\nOur support team sent you the file: " . (string)$row->attachment_name . ". Please find it attached.\n\nTicket #" . (int)$row->ticket_id;
+                $attachment_tags = $reply_tags;
+                $attachment_tags['{attachment_name}'] = (string) ($row->attachment_name ?: 'attached file');
+                $attachment_subject_template = (string) get_option('hc_live_email_attachment_subject', 'File attached to your Help Center support request #{ticket_id}');
+                $attachment_body_template = (string) get_option('hc_live_email_attachment_body', "Hello {name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}");
+                if (trim($attachment_subject_template) === '') $attachment_subject_template = 'File attached to your Help Center support request #{ticket_id}';
+                if (trim($attachment_body_template) === '') $attachment_body_template = "Hello {name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}";
+                $subject = strtr($attachment_subject_template, $attachment_tags);
+                $body = strtr($attachment_body_template, $attachment_tags);
             } else {
                 $body .= "\n\nAttachment " . (string)$row->attachment_name . " is currently unavailable. Please contact our support team if you need it resent.";
             }

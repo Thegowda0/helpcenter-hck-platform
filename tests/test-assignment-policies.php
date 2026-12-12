@@ -28,14 +28,14 @@ function assignment_policy_check($condition, $message) {
 }
 
 assignment_policy_check(
-    strpos($plugin, '* Version: 0.1.36') !== false
+    strpos($plugin, '* Version: 0.1.37') !== false
     && strpos($plugin, "add_option('hc_platform_manual_assignment_defaults', '1'") !== false
     && strpos($plugin, 'hc_platform_auto_assignment_default') !== false,
     'fresh-install manual default is recorded only when no legacy support tables exist'
 );
 assignment_policy_check(
-    strpos($plugin, "get_option('hc_platform_manual_assignment_defaults', '') === '1' ? '0' : '1'") !== false,
-    'existing installations retain legacy automatic-assignment defaults'
+    strpos($plugin, "return '0';") !== false,
+    'missing product-specific settings default to manual assignment while explicit saved settings remain authoritative'
 );
 assignment_policy_check(
     strpos($hc_live, "add_action('hc_ai_support_queue_recovery', array(__CLASS__, 'dispatch_queue'))") !== false

@@ -8,9 +8,36 @@ if (!defined('ABSPATH')) exit;
 
 $hck_page = get_query_var('hck_page') ?: 'admin-dashboard';
 $legacy_hck_settings = sanitize_key(get_query_var('hck_settings_section'));
-if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-storage','cloudflare'), true)) {
-    $target = $legacy_hck_settings === 'r2-storage' ? 'r2' : 'cloudflare';
-    wp_safe_redirect(home_url('/support-operations/#configuration-' . $target));
+$legacy_hck_hub = sanitize_key(get_query_var('hck_hub'));
+if ($hck_page === 'admin-settings') {
+    $targets = array(
+        'r2-storage' => 'configuration-r2',
+        'cloudflare' => 'configuration-cloudflare',
+        'email' => 'email',
+        'automation' => 'email',
+        'general' => 'settings',
+        'categories' => 'settings',
+        'identity' => 'settings',
+        'attachments' => 'settings'
+    );
+    $target = $targets[$legacy_hck_settings] ?? 'settings';
+    wp_safe_redirect(home_url('/support-operations/#' . $target));
+    exit;
+}
+if ($hck_page === 'admin-csat') {
+    wp_safe_redirect(home_url('/support-operations/#performance'));
+    exit;
+}
+if ($hck_page === 'admin-team' || ($hck_page === 'admin-hub' && $legacy_hck_hub === 'agents-team')) {
+    wp_safe_redirect(home_url('/support-operations/#agents'));
+    exit;
+}
+if ($hck_page === 'admin-sla' || ($hck_page === 'admin-hub' && $legacy_hck_hub === 'sla')) {
+    wp_safe_redirect(home_url('/support-operations/#sla'));
+    exit;
+}
+if ($hck_page === 'admin-hub' && $legacy_hck_hub === 'settings') {
+    wp_safe_redirect(home_url('/support-operations/#settings'));
     exit;
 }
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
@@ -38,15 +65,11 @@ $menu = array(
     'admin-view'      => $is_agent_workspace ? 'agent-dashboard' : 'tickets',
     'admin-customer'  => 'customers',
     'admin-customers' => 'customers',
-    'admin-settings'  => 'settings',
-    'admin-sla'       => 'sla',
-    'admin-team'      => 'team',
-    'admin-csat'      => 'csat',
 );
 $active = isset($menu[$hck_page]) ? $menu[$hck_page] : 'dashboard';
 if ($hck_page === 'admin-hub') {
     $hub_key = sanitize_key(get_query_var('hck_hub'));
-    $active = ($hub_key === 'tickets') ? 'tickets' : (($hub_key === 'customers') ? 'customers' : (($hub_key === 'agents-team') ? 'team' : (($hub_key === 'sla') ? 'sla' : (($hub_key === 'settings') ? 'settings' : 'hub'))));
+    $active = ($hub_key === 'tickets') ? 'tickets' : (($hub_key === 'customers') ? 'customers' : 'hub');
 }
 ?><!DOCTYPE html>
 <html lang="en">
@@ -103,15 +126,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
             <a href="<?php echo esc_url(hck_admin_url('section/tickets/')); ?>" class="hck-sidebar-link <?php echo in_array($active,array('tickets','hub'),true) && sanitize_key(get_query_var('hck_hub')) === 'tickets' ? 'active' : ($active === 'tickets' ? 'active' : ''); ?>"><i class="fas fa-ticket-alt"></i><span>Ticket Management</span><?php if ($stats['unassigned'] > 0): ?><span class="hck-sidebar-badge"><?php echo (int)$stats['unassigned']; ?></span><?php endif; ?></a>
             <div class="hck-sidebar-section-label">CUSTOMERS</div>
             <a href="<?php echo esc_url(hck_admin_url('section/customers/')); ?>" class="hck-sidebar-link <?php echo $active === 'customers' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'customers') ? 'active' : ''; ?>"><i class="fas fa-users"></i><span>Customers</span></a>
-            <?php if (hck_is_supervisor_user()): ?>
-            <div class="hck-sidebar-section-label">TEAM & PERFORMANCE</div>
-            <a href="<?php echo esc_url(hck_admin_url('section/agents-team/')); ?>" class="hck-sidebar-link <?php echo $active === 'team' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'agents-team') ? 'active' : ''; ?>"><i class="fas fa-users-gear"></i><span>Agents & Team</span></a>
-            <?php if (current_user_can('manage_options')): ?>
-            <div class="hck-sidebar-section-label">ADMINISTRATION</div>
-            <a href="<?php echo esc_url(hck_admin_url('section/sla/')); ?>" class="hck-sidebar-link <?php echo $active === 'sla' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'sla') ? 'active' : ''; ?>"><i class="fas fa-stopwatch"></i><span>SLA Management</span></a>
-            <a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>" class="hck-sidebar-link <?php echo $active === 'settings' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'settings') ? 'active' : ''; ?>"><i class="fas fa-cog"></i><span>Settings</span></a>
-            <?php endif; ?>
-            <?php endif; ?>
+
             <?php endif; ?>
         </nav>
         
@@ -144,15 +159,11 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                 $titles = array(
                     'agent-dashboard' => 'My Workspace',
                     'admin-dashboard' => 'Dashboard',
-                    'admin-hub' => array('tickets'=>'Ticket Management','customers'=>'Customers','agents-team'=>'Agents & Team','sla'=>'SLA Management','settings'=>'Settings')[sanitize_key(get_query_var('hck_hub'))] ?? 'Workspace',
+                    'admin-hub' => array('tickets'=>'Ticket Management','customers'=>'Customers')[sanitize_key(get_query_var('hck_hub'))] ?? 'Workspace',
                     'admin-tickets'   => 'All Tickets',
                     'admin-view'      => 'Ticket Details',
                     'admin-customer'  => 'Customer 360',
                     'admin-customers' => 'Customers',
-                    'admin-settings'  => 'Settings — ' . ucwords(str_replace('-', ' ', sanitize_key(get_query_var('hck_settings_section') ?: 'general'))),
-                    'admin-sla'       => 'SLA Management',
-                    'admin-team'      => 'Team & Performance',
-                    'admin-csat'      => 'Customer Satisfaction',
                 );
                 echo isset($titles[$hck_page]) ? esc_html($titles[$hck_page]) : 'Admin';
                 ?>
@@ -188,10 +199,6 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                 case 'admin-view':      include HCK_ADMIN . 'ticket-view.php';   break;
                 case 'admin-customer':  include HCK_ADMIN . 'customer-view.php';  break;
                 case 'admin-customers': include HCK_ADMIN . 'customers.php';       break;
-                case 'admin-settings':  include HCK_ADMIN . 'settings.php';      break;
-                case 'admin-sla':       include HCK_ADMIN . 'sla.php';           break;
-                case 'admin-team':      include HCK_ADMIN . 'team.php';          break;
-                case 'admin-csat':      hck_phase2_admin_csat_page();             break;
                 default:
                     echo '<div class="hck-admin-empty"><h2>Page not found</h2></div>';
             }

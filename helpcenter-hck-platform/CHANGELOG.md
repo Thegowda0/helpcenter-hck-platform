@@ -1,3 +1,16 @@
+## 0.1.37 — Complete Support Operations workspace migration
+
+- Reorganized Support Operations into a single command centre for the operational dashboard, unified ticket queues, agent administration, shared workload, performance/feedback, SLA monitoring, configuration, conversation history, email templates and general settings.
+- Embedded the existing HelpCenter agent manager, Human Support settings-only panel, and HCK SLA editor directly inside Operations. Removed the former agent/team, Human Support, HCK team, SLA and Settings navigation destinations; legacy URLs redirect to the corresponding Operations panel instead of rendering duplicate editors.
+- Moved HelpCenter general conversation controls and separate HCK ticket settings into General. File sharing, HelpCenter and HCK attachment settings, queue/follow-up behavior and notifications retain their product-specific option stores and save scopes.
+- Added live active-agent telemetry using the availability-session ledger and combined workload helpers, with active workload, resolved tickets, follow-ups created, customer/agent waiting counts and measured reply-wait durations. Added the current AI chat visitor/session age/idle time and latest visitor/assistant message previews. Visitor page context is not displayed because the existing chatbot does not persist it.
+- Added unified, read-only search and transcript review for saved AI chatbot conversations, HelpCenter human escalations and HCK tickets without merging their independent records or transcript formats.
+- Added a combined 30-day analytics/feedback overview for HelpCenter AI helpfulness feedback and HCK ticket satisfaction ratings.
+- Consolidated HelpCenter and HCK email editors under Email Templates. The HelpCenter studio covers agent welcome/password reset, live email-follow-up replies and attachments, agent-written follow-ups, internal side-conversation notices, and customer/admin contact-form messages. HCK's complete existing template registry and Automation & Lifecycle settings are embedded in the same workspace. Each template shows only the tokens found in that template; existing option keys and mail senders are retained, with contact-form HTML sanitized.
+- Automatic assignment is opt-in when no product-specific policy has been saved. HelpCenter human escalations and HCK ticket assignment remain independently configurable; explicit saved policies are preserved, and agent-created follow-up tickets remain assigned to their creating agent.
+- Added dedicated end-to-end source regression coverage for the complete Operations workspace migration, routing defaults, native settings/forms, email sender wiring, history/feedback data and legacy route removal.
+- Preserved the underlying architecture: HelpCenter and HCK ticket/transcript stores remain separate; WordPress/MySQL remains the live source of truth/write path; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot; no production deployment or Cloudflare write cutover is performed by this release.
+
 ## 0.1.36 — Native Support Operations configuration migration
 
 - Replaced the Configuration iframe/shortcut arrangement with native editors rendered directly inside Support Operations → Configuration.

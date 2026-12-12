@@ -424,7 +424,7 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
 
     $assignment_default = function_exists('hc_platform_auto_assignment_default')
         ? hc_platform_auto_assignment_default('hck')
-        : '1';
+        : '0';
     if (function_exists('hck_get_setting')
         && (string) hck_get_setting('hck_auto_assign_enabled', $assignment_default) !== '1') {
         $finish('automatic_assignment_disabled');

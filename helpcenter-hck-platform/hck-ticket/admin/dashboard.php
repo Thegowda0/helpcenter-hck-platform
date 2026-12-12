@@ -65,9 +65,8 @@ $avg_rating = $wpdb->get_var("SELECT AVG(rating) FROM {$wpdb->prefix}hck_ticket_
     <div class="hck-dashboard-workspaces-grid">
         <a href="<?php echo esc_url(hck_admin_url('section/tickets/')); ?>"><i class="fas fa-ticket-alt"></i><strong>Ticket Management</strong><span>Queue, routing and ticket creation</span><b>Open workspace →</b></a>
         <a href="<?php echo esc_url(hck_admin_url('section/customers/')); ?>"><i class="fas fa-users"></i><strong>Customers</strong><span>Customer records and history</span><b>Open workspace →</b></a>
-        <a href="<?php echo esc_url(hck_admin_url('section/agents-team/')); ?>"><i class="fas fa-users-gear"></i><strong>Agents & Team</strong><span>Team, assignments and CSAT</span><b>Open workspace →</b></a>
-        <a href="<?php echo esc_url(hck_admin_url('section/sla/')); ?>"><i class="fas fa-stopwatch"></i><strong>SLA Management</strong><span>Response and resolution targets</span><b>Open workspace →</b></a>
-        <a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>"><i class="fas fa-sliders"></i><strong>Settings</strong><span>Ticket system configuration</span><b>Open workspace →</b></a>
+        <a href="<?php echo esc_url(home_url('/support-operations/#agents')); ?>"><i class="fas fa-users-gear"></i><strong>Support agents</strong><span>Manage agents, availability and workload from Support Operations</span><b>Open workspace →</b></a>
+        <a href="<?php echo esc_url(home_url('/support-operations/#sla')); ?>"><i class="fas fa-stopwatch"></i><strong>SLA monitoring</strong><span>Configure service targets and review breached tickets</span><b>Open workspace →</b></a>
     </div>
 </div>
 

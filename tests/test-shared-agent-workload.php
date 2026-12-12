@@ -284,7 +284,7 @@ check_result(
     && strpos($hc_agents_admin_source, 'hc_ai_support_default_workload_capacity') !== false
     && strpos($hc_agents_admin_source, 'value="<?php echo esc_attr($default_live_capacity); ?>"') !== false
     && strpos($hc_agents_admin_source, 'hc-agent-storage') === false
-    && strpos($hc_agents_admin_source, '<details class="hc-agents-disclosure"') !== false,
+    && strpos($hc_agents_admin_source, '<details class="hc-agent-advanced" id="hc-agent-account-options">') !== false,
     'agent console seeds new accounts from the configurable shared capacity default'
 );
 
