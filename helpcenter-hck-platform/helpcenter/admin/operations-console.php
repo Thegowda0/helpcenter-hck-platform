@@ -88,14 +88,6 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-queue-heading-count{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#68758a;font-size:10px}
 .hcops-queue-heading-count>span:first-child{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid #e3e7f0;border-radius:999px;background:#fff}
 .hcops-queue-heading-count strong{color:#29374e;font-size:13px;font-variant-numeric:tabular-nums}
-.hcops-admin-shortcuts{margin-top:14px}
-.hcops-shortcut-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:14px}
-.hcops-shortcut-grid a{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid #e7ebf2;border-radius:10px;color:#39475e;text-decoration:none;background:#fff}
-.hcops-shortcut-grid a:hover{border-color:#beb9ed;background:#faf9ff}
-.hcops-shortcut-grid a>i{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:#f0efff;color:#5146bd}
-.hcops-shortcut-grid a span{min-width:0}
-.hcops-shortcut-grid a strong{display:block;font-size:10px;line-height:1.4}
-.hcops-shortcut-grid a small{display:block;margin-top:3px;color:#8b96a8;font-size:9px;line-height:1.35}
 .hcops-sidebar-foot{margin-top:auto;padding:16px 8px 4px;border-top:1px solid #ffffff18;display:grid;gap:8px}
 .hcops-sidebar-foot a{display:flex;align-items:center;gap:9px;color:#b6c2d8;text-decoration:none;font-size:11px;font-weight:600}
 .hcops-sidebar-foot a:hover{color:#fff}
@@ -463,7 +455,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <div><label for="hcops-cooldown-minutes">Agent cooldown after closing (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="<?php echo esc_attr(max(0,min(240,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7') : 7)))); ?>" required></div>
      <button type="submit" id="hcops-save-assignment">Save workload policy</button>
     </form>
-    <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. HCK ticket auto-assignment and HelpCenter human-escalation auto-assignment are independent switches; when a switch is off, new work stays in that product's manual queue. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. A follow-up ticket explicitly created by an agent remains assigned to that same agent regardless of the HCK automatic-assignment switch. Cooldown begins after an agent closes a HelpCenter human-support conversation. Each queue keeps priority-first, oldest-first ticket ordering. Capacity modes rank utilization and active load first; the optional response-speed tie-break is used only when both tied agents have at least five recent first-response samples. Agents without enough history are not compared on response speed. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until changed here.</p>
+    <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. HCK ticket auto-assignment and HelpCenter human-escalation auto-assignment are independent switches; when a switch is off, new work stays in that product's manual queue. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. A follow-up ticket explicitly created by an agent remains assigned to that same agent regardless of the HCK automatic-assignment switch. Cooldown begins after an agent closes a HelpCenter human-support conversation. Each queue keeps priority-first, oldest-first ticket ordering. Capacity modes rank utilization and active load first; the optional response-speed tie-break is used only when both tied agents have at least five recent first-response samples. Agents without enough history are not compared on response speed. Automatic assignment is off when no explicit product policy has been saved. Existing saved HelpCenter and HCK values remain authoritative until changed here.</p>
     <div class="hcops-toast" id="hcops-assignment-feedback" role="status"></div>
    </div></article>
    </section>
