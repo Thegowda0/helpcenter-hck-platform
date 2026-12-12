@@ -169,6 +169,47 @@ function hck_get_online_support_agents() {
 }
 
 /**
+ * Return the shared agent-distribution strategy.
+ *
+ * The historical least_workload value means lowest raw active count and is
+ * intentionally mapped to lowest_count so existing installations keep their
+ * current assignment behavior until an administrator selects another mode.
+ */
+function hck_get_support_routing_strategy() {
+    if (!class_exists('HC_Core') || !method_exists('HC_Core', 'get_setting')) return 'lowest_count';
+    $stored = (string) HC_Core::get_setting('hc_ai_support_assignment_strategy', 'least_workload');
+    return $stored === 'capacity_balanced' ? 'capacity_balanced' : 'lowest_count';
+}
+
+/**
+ * Compare eligible agents using one strategy for HelpCenter and HCK.
+ *
+ * Capacity-balanced routing chooses the lower utilization ratio first, then
+ * the lower active count. Legacy routing chooses the lower active count first.
+ * The final numeric ID tie-break makes results deterministic.
+ */
+function hck_compare_support_routing_candidates($a, $b) {
+    $load_a = max(0, (int) ($a['load'] ?? 0));
+    $load_b = max(0, (int) ($b['load'] ?? 0));
+    $capacity_a = max(1, (int) ($a['capacity'] ?? 1));
+    $capacity_b = max(1, (int) ($b['capacity'] ?? 1));
+    $ratio_a = $load_a / $capacity_a;
+    $ratio_b = $load_b / $capacity_b;
+
+    if (hck_get_support_routing_strategy() === 'capacity_balanced') {
+        $primary = $ratio_a <=> $ratio_b;
+        $secondary = $load_a <=> $load_b;
+    } else {
+        $primary = $load_a <=> $load_b;
+        $secondary = $ratio_a <=> $ratio_b;
+    }
+
+    if ($primary !== 0) return $primary;
+    if ($secondary !== 0) return $secondary;
+    return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
+}
+
+/**
  * Assign the oldest unassigned actionable HCK tickets to online agents using
  * HCK-only workload/capacity. A per-agent database lock and fresh eligibility /
  * workload re-check protect simultaneous assignment requests. Queue candidates
@@ -224,9 +265,7 @@ function hck_dispatch_unassigned_tickets($limit = 20) {
             if ($load >= $capacity || $load >= PHP_INT_MAX) continue;
             $candidates[] = array('id'=>(int)$agent_id,'load'=>$load,'capacity'=>$capacity,'ratio'=>$load / max(1,$capacity),'seen'=>$last_seen);
         }
-        usort($candidates, function($a,$b) {
-            return ($a['load'] <=> $b['load']) ?: (($a['ratio'] <=> $b['ratio']) ?: strcmp($a['seen'],$b['seen']));
-        });
+        usort($candidates, 'hck_compare_support_routing_candidates');
         if (!$candidates) break;
 
         $did_assign = false;
