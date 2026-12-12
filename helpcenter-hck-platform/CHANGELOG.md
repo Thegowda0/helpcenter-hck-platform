@@ -1,3 +1,14 @@
+## 0.1.30 — Support Agents workspace refinement
+
+- Simplified the agent creation form so the primary workflow asks only for an agent name and work email, with shared active-work capacity presented as a separate, clearly explained setting.
+- Moved the editable Login ID and password-management controls into a collapsed optional Account options section. Automatic secure password generation remains the default; administrators can still pre-generate a password or choose a manual password of at least 12 characters.
+- Kept the shared workload limit and its existing 1–500 bounds/default unchanged.
+- Improved the form's responsive layout and automatically collapse optional account settings after a successful account creation.
+- Preserved the existing AJAX action, nonce, user role/capabilities, HelpCenter/HCK capacity synchronisation, invitation email workflow, password-reset templates and agent directory behaviour.
+- Added regression coverage for the simplified primary fields, capacity control, optional account settings and retained password workflows.
+
+**Architecture boundary:** This release changes the agent-administration presentation only. Agent identity, permissions, shared availability/capacity and separate HelpCenter/HCK ticket stores remain unchanged. WordPress/MySQL remains the live write system; Ably remains realtime; Cloudflare remains the mirror/limited-read pilot.
+
 ## 0.1.29 — HCK agent Web Push enrollment and delivery
 
 - Connected the standalone HCK Agent Workspace to the shared service-worker Web Push enrollment client. HCK-only staff can now save a browser subscription using their existing `hck_reply_tickets` capability instead of relying only on foreground JavaScript notifications.
