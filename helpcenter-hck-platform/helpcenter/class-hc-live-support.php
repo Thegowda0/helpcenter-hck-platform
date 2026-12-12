@@ -518,7 +518,7 @@ class HC_Live_Support {
             );
             self::save_dispatch_result($result);
         } catch (Throwable $error) {
-            $safe_message = substr(preg_replace('/[\\r\\n\\t]+/', ' ', (string) $error->getMessage()), 0, 350);
+            $safe_message = substr(preg_replace('/[\\r\n\\t]+/', ' ', (string) $error->getMessage()), 0, 350);
             error_log('[HelpCenter assignment] dispatch exception=' . get_class($error) . ' message=' . $safe_message);
             $result = array('status'=>'dispatch_exception','waiting_unassigned'=>$waiting_count,'error'=>$safe_message);
             self::save_dispatch_result($result);
@@ -1125,9 +1125,9 @@ class HC_Live_Support {
         $attempt = (int)$row->email_attempts;
         $attachments = array();
         $reply_subject_default = 'New reply to your Help Center support request #{ticket_id}';
-        $reply_body_default = "Hello {customer_name},\\n\\n{message}\\n\\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\\n\\nTicket #{ticket_id}";
+        $reply_body_default = "Hello {customer_name},\n\n{message}\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #{ticket_id}";
         $attachment_subject_default = 'File attached to your Help Center support request #{ticket_id}';
-        $attachment_body_default = "Hello {customer_name},\\n\\nOur support team sent you the file: {attachment_name}. Please find it attached.\\n\\nTicket #{ticket_id}";
+        $attachment_body_default = "Hello {customer_name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}";
         $subject = strtr((string)get_option('hc_escalation_email_reply_subject', $reply_subject_default), array('{ticket_id}' => (string)(int)$row->ticket_id));
         $body_template = (string)get_option('hc_escalation_email_reply_body', $reply_body_default);
         $body = strtr($body_template, array(
@@ -1597,7 +1597,7 @@ class HC_Live_Support {
         try {
             self::dispatch_queue();
         } catch (Throwable $dispatch_error) {
-            error_log('[HelpCenter assignment] ticket_id=' . $ticket_id . ' exception=' . get_class($dispatch_error) . ' message=' . substr(preg_replace('/[\\r\\n\\t]+/', ' ', (string)$dispatch_error->getMessage()), 0, 350));
+            error_log('[HelpCenter assignment] ticket_id=' . $ticket_id . ' exception=' . get_class($dispatch_error) . ' message=' . substr(preg_replace('/[\\r\n\\t]+/', ' ', (string)$dispatch_error->getMessage()), 0, 350));
         }
         $fresh = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
         $assigned_id = $fresh ? (int)$fresh->assigned_agent_id : 0;
