@@ -41,7 +41,7 @@ $plugin = $source['plugin'];
 
 hck_history_check(
     strpos($history, 'function hck_dispatch_history_install()') !== false
-    && strpos($history, "CREATE TABLE {$table}") === false
+    && strpos($history, 'CREATE TABLE {$table}') !== false
     && strpos($history, 'hck_dispatch_history_db_version') !== false
     && strpos($history, 'dbDelta(') !== false,
     'HCK dispatch history has an independently versioned dbDelta schema installer'
@@ -70,7 +70,10 @@ hck_history_check(
     'dispatch history has a bounded retention window and scheduled cleanup'
 );
 hck_history_check(
-    strpos($loader, "'hck-integration.php'") < strpos($loader, "'hck-dispatch-history.php'")
+    strpos($loader, "'hck-integration.php'") !== false
+    && strpos($loader, "'hck-dispatch-history.php'") !== false
+    && strpos($loader, "'hck-r2-storage.php'") !== false
+    && strpos($loader, "'hck-integration.php'") < strpos($loader, "'hck-dispatch-history.php'")
     && strpos($loader, "'hck-dispatch-history.php'") < strpos($loader, "'hck-r2-storage.php'"),
     'history helpers load after the HCK dispatcher and before runtime hooks execute'
 );
