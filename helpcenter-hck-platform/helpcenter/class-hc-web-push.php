@@ -5,12 +5,13 @@ if (!defined('ABSPATH')) exit;
 final class HC_Web_Push {
     const OPTION = 'hc_web_push_vapid_keys_v1';
     const TABLE_SUFFIX = 'hc_web_push_subscriptions';
-    const VERSION = '1.8.0';
+    const VERSION = '1.8.1';
     const OUTBOX_SUFFIX = 'hc_web_push_outbox';
     const TICKET_MAP_SUFFIX = 'hc_web_push_ticket_map';
     const PRESENCE_SUFFIX = 'hc_web_push_presence';
     private static $queued_sends = array();
     private static $send_shutdown_registered = false;
+    private static $last_delivery_data = array();
 
     public static function register() {
         add_action('init', array(__CLASS__, 'maybe_create_table'), 8);
@@ -31,6 +32,7 @@ final class HC_Web_Push {
         add_action('wp_ajax_hc_web_push_install_dependency', array(__CLASS__, 'install_dependency_ajax'));
         add_action('wp_ajax_hc_web_push_test_notification', array(__CLASS__, 'test_notification_ajax'));
         add_action('wp_ajax_hc_web_push_agent_test', array(__CLASS__, 'agent_test_notification_ajax'));
+        add_action('wp_ajax_hc_web_push_retry_failed', array(__CLASS__, 'retry_failed_ajax'));
         add_action('wp_footer', array(__CLASS__, 'print_client_bootstrap'), 99);
     }
 
@@ -115,6 +117,14 @@ final class HC_Web_Push {
             next_attempt_at datetime NOT NULL,
             locked_until datetime NULL,
             claim_token char(36) NULL DEFAULT NULL,
+            last_attempt_at datetime NULL,
+            last_successful_at datetime NULL,
+            last_error_code varchar(80) NOT NULL DEFAULT '',
+            last_attempted int(10) unsigned NOT NULL DEFAULT 0,
+            last_sent int(10) unsigned NOT NULL DEFAULT 0,
+            last_failed int(10) unsigned NOT NULL DEFAULT 0,
+            last_expired int(10) unsigned NOT NULL DEFAULT 0,
+            last_suppressed int(10) unsigned NOT NULL DEFAULT 0,
             created_at datetime NOT NULL,
             updated_at datetime NOT NULL,
             PRIMARY KEY  (id),
@@ -459,6 +469,7 @@ HC_PUSH_RENEWAL_JS;
 
     private static function record_delivery($data) {
         $data['time'] = current_time('mysql');
+        self::$last_delivery_data = $data;
         update_option('hc_web_push_last_delivery', $data, false);
         $history = get_option('hc_web_push_delivery_history', array());
         if (!is_array($history)) $history = array();
@@ -519,8 +530,8 @@ HC_PUSH_RENEWAL_JS;
         foreach((array)$rows as $row){
             $claim_token=wp_generate_uuid4();
             $claimed=$wpdb->query($wpdb->prepare(
-                "UPDATE {$table} SET locked_until=%s,claim_token=%s,updated_at=%s WHERE id=%d AND status='pending' AND (locked_until IS NULL OR locked_until<%s)",
-                $lock_until,$claim_token,$now,(int)$row->id,$now
+                "UPDATE {$table} SET locked_until=%s,claim_token=%s,last_attempt_at=%s,updated_at=%s WHERE id=%d AND status='pending' AND (locked_until IS NULL OR locked_until<%s)",
+                $lock_until,$claim_token,$now,$now,(int)$row->id,$now
             ));
             if($claimed!==1)continue;
             $item=json_decode((string)$row->payload,true);
@@ -539,16 +550,153 @@ HC_PUSH_RENEWAL_JS;
                     }
                     $wpdb->update($table,array('payload'=>wp_json_encode($item)),$where,array('%s'),array('%d','%s'));
                 }
+                $delivery_stats = is_array($error_data) ? $error_data : array();
+                $failure_update = array(
+                    'attempts' => $attempts,
+                    'last_attempt_at' => $now,
+                    'last_error_code' => is_wp_error($result) ? sanitize_key($result->get_error_code()) : 'unknown',
+                    'last_attempted' => max(0, (int) ($delivery_stats['attempted'] ?? 0)),
+                    'last_sent' => max(0, (int) ($delivery_stats['sent'] ?? 0)),
+                    'last_failed' => max(0, (int) ($delivery_stats['failed'] ?? 0)),
+                    'last_expired' => max(0, (int) ($delivery_stats['expired'] ?? 0)),
+                    'last_suppressed' => max(0, (int) ($delivery_stats['suppressed'] ?? 0)),
+                    'locked_until' => null,
+                    'claim_token' => null,
+                    'updated_at' => $now,
+                );
                 if($attempts>=12){
-                    $wpdb->update($table,array('status'=>'failed','attempts'=>$attempts,'locked_until'=>null,'claim_token'=>null,'updated_at'=>$now),$where,array('%s','%d','%s','%s','%s'),array('%d','%s'));
+                    $failure_update['status'] = 'failed';
                 } else {
+                    $failure_update['status'] = 'pending';
                     $delay=min(3600,15*(2**min(7,$attempts-1)));
-                    $wpdb->update($table,array('attempts'=>$attempts,'next_attempt_at'=>gmdate('Y-m-d H:i:s',time()+$delay),'locked_until'=>null,'claim_token'=>null,'updated_at'=>$now),$where,array('%d','%s','%s','%s','%s'),array('%d','%s'));
+                    $failure_update['next_attempt_at'] = gmdate('Y-m-d H:i:s',time()+$delay);
                 }
+                $wpdb->update($table,$failure_update,$where);
                 continue;
             }
-            $wpdb->update($table,array('status'=>'sent','locked_until'=>null,'claim_token'=>null,'updated_at'=>$now),$where,array('%s','%s','%s','%s'),array('%d','%s'));
+            $delivery = self::$last_delivery_data;
+            $delivery_matches = is_array($delivery)
+                && ($delivery['audience'] ?? '') === ($item['audience'] ?? '')
+                && (int) ($delivery['target'] ?? 0) === (int) ($item['target'] ?? 0)
+                && (int) ($delivery['ticket_id'] ?? 0) === (int) ($item['ticket_id'] ?? 0);
+            $success_update = array(
+                'status' => 'sent',
+                'attempts' => (int) $row->attempts + 1,
+                'last_attempt_at' => $now,
+                'last_successful_at' => $now,
+                'last_error_code' => '',
+                'last_attempted' => $delivery_matches ? max(0, (int) ($delivery['attempted'] ?? 0)) : 0,
+                'last_sent' => $delivery_matches ? max(0, (int) ($delivery['sent'] ?? 0)) : max(0, (int) $result),
+                'last_failed' => $delivery_matches ? max(0, (int) ($delivery['failed'] ?? 0)) : 0,
+                'last_expired' => $delivery_matches ? max(0, (int) ($delivery['expired'] ?? 0)) : 0,
+                'last_suppressed' => $delivery_matches ? max(0, (int) ($delivery['suppressed'] ?? 0)) : 0,
+                'locked_until' => null,
+                'claim_token' => null,
+                'updated_at' => $now,
+            );
+            $wpdb->update($table,$success_update,$where);
         }
+    }
+
+    /**
+     * Return aggregate outbox health without exposing notification payloads,
+     * endpoint URLs, customer data or device credentials to the admin page.
+     */
+    public static function outbox_diagnostics() {
+        global $wpdb;
+        $table = self::outbox_table();
+        $now = current_time('mysql', true);
+        $since = gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS);
+        $summary = $wpdb->get_row($wpdb->prepare(
+            "SELECT
+                COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) AS pending_count,
+                COALESCE(SUM(CASE WHEN status='pending' AND next_attempt_at<=%s AND (locked_until IS NULL OR locked_until<=%s) THEN 1 ELSE 0 END),0) AS ready_count,
+                COALESCE(SUM(CASE WHEN status='pending' AND locked_until>%s THEN 1 ELSE 0 END),0) AS leased_count,
+                COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0) AS failed_count,
+                COALESCE(SUM(CASE WHEN status='sent' AND updated_at>=%s THEN 1 ELSE 0 END),0) AS sent_last_24h,
+                MIN(CASE WHEN status='pending' THEN created_at ELSE NULL END) AS oldest_pending_at,
+                MIN(CASE WHEN status='pending' THEN next_attempt_at ELSE NULL END) AS next_retry_at
+             FROM {$table}",
+            $now, $now, $now, $since
+        ), ARRAY_A);
+        if (!is_array($summary)) $summary = array();
+        foreach (array('pending_count','ready_count','leased_count','failed_count','sent_last_24h') as $key) {
+            $summary[$key] = max(0, (int) ($summary[$key] ?? 0));
+        }
+        $failed_rows = $wpdb->get_results(
+            "SELECT id,attempts,last_attempt_at,last_error_code,last_attempted,last_sent,last_failed,last_expired,last_suppressed,updated_at
+             FROM {$table} WHERE status='failed' ORDER BY updated_at DESC,id DESC LIMIT 8",
+            ARRAY_A
+        );
+        $items = array();
+        foreach ((array) $failed_rows as $row) {
+            $items[] = array(
+                'id' => (int) ($row['id'] ?? 0),
+                'attempts' => (int) ($row['attempts'] ?? 0),
+                'last_attempt_at' => sanitize_text_field((string) ($row['last_attempt_at'] ?? '')),
+                'last_error_code' => sanitize_key((string) ($row['last_error_code'] ?? '')),
+                'attempted' => (int) ($row['last_attempted'] ?? 0),
+                'sent' => (int) ($row['last_sent'] ?? 0),
+                'failed' => (int) ($row['last_failed'] ?? 0),
+                'expired' => (int) ($row['last_expired'] ?? 0),
+                'suppressed' => (int) ($row['last_suppressed'] ?? 0),
+                'updated_at' => sanitize_text_field((string) ($row['updated_at'] ?? '')),
+            );
+        }
+        $summary['failed_items'] = $items;
+        return $summary;
+    }
+
+    /** Requeue at most 50 terminal failures; ownership and notification intent stay unchanged. */
+    public static function retry_failed_ajax() {
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        }
+        check_ajax_referer('hc_web_push_admin','nonce');
+        global $wpdb;
+        $table = self::outbox_table();
+        $ids = $wpdb->get_col("SELECT id FROM {$table} WHERE status='failed' ORDER BY updated_at ASC,id ASC LIMIT 50");
+        if ($ids === null && !empty($wpdb->last_error)) {
+            wp_send_json_error(array('message'=>'Failed notification records could not be read. Check the WordPress database log.'),500);
+        }
+        $now = current_time('mysql', true);
+        $requeued = 0;
+        foreach ((array) $ids as $id) {
+            $updated = $wpdb->update(
+                $table,
+                array(
+                    'status' => 'pending',
+                    'attempts' => 0,
+                    'next_attempt_at' => $now,
+                    'locked_until' => null,
+                    'claim_token' => null,
+                    'updated_at' => $now,
+                ),
+                array('id' => absint($id), 'status' => 'failed'),
+                array('%s','%d','%s','%s','%s','%s'),
+                array('%d','%s')
+            );
+            if ($updated === false) {
+                error_log('[HelpCenter Web Push] Failed to requeue a failed notification row.');
+                continue;
+            }
+            if ($updated > 0) $requeued++;
+        }
+
+        if ($requeued > 0) {
+            wp_schedule_single_event(time()+1, 'hc_web_push_flush_outbox');
+            if (function_exists('spawn_cron')) spawn_cron(time());
+            if (!self::$send_shutdown_registered) {
+                self::$send_shutdown_registered = true;
+                register_shutdown_function(array(__CLASS__,'flush_outbox'));
+            }
+        }
+        wp_send_json_success(array(
+            'requeued' => $requeued,
+            'message' => $requeued
+                ? 'Requeued ' . $requeued . ' failed notification(s). The delivery worker will retry them; provider acceptance still cannot confirm operating-system display.'
+                : 'There are no failed notification records to retry.',
+        ));
     }
 
     /** Remove only terminal outbox rows after the retention window. Pending and leased work is never purged. */
