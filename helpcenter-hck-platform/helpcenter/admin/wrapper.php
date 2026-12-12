@@ -6,6 +6,7 @@
 if (!defined('ABSPATH')) exit;
 
 $page = get_query_var('hc_page') ?: 'admin-dashboard';
+$hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
 $user = wp_get_current_user();
 $site_name = HC_Core::get_setting('hc_site_title', 'Help Center');
 $counts = HC_Admin::get_counts();
@@ -136,8 +137,21 @@ if (in_array($page, array('admin-article-edit','admin-faq-edit'), true)) {
     text-align: right !important;
 }
 </style>
+<?php if ($hcops_embed): ?>
+<style id="hcops-embedded-helpcenter-admin">
+html,body.hc-admin-body.hcops-embedded{min-height:0!important;margin:0!important;padding:0!important;background:#f5f7fb!important;overflow-x:hidden!important}
+body.hcops-embedded .hc-admin-layout{display:block!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;min-height:0!important;margin:0!important}
+body.hcops-embedded .hc-admin-sidebar,body.hcops-embedded .hc-admin-topbar,body.hcops-embedded .hc-admin-overlay{display:none!important}
+body.hcops-embedded .hc-admin-main{display:block!important;width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important}
+body.hcops-embedded .hc-admin-content{width:100%!important;max-width:none!important;margin:0!important;padding:16px!important}
+body.hcops-embedded .hc-admin-content>.hc-admin-page-intro{display:none!important}
+body.hcops-embedded .hc-ai-tabs{top:0!important}
+body.hcops-embedded .hc-support-page-tabs{top:0!important}
+body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!important;bottom:12px!important;max-width:none!important}
+</style>
+<?php endif; ?>
 </head>
-<body class="hc-admin-body">
+<body class="hc-admin-body<?php echo $hcops_embed ? ' hcops-embedded' : ''; ?>">
 
 <div class="hc-admin-layout">
 
