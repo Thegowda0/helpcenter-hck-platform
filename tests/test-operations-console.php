@@ -169,8 +169,12 @@ hc_ops_check(
     && strpos($ui, 'hcops-cooldown-minutes') !== false
     && strpos($ui, 'hcops-assignment-strategy') !== false
     && strpos($ui, 'capacity_balanced') !== false
-    && strpos($ui, 'lowest_count') !== false,
-    'workload editor exposes handoff, capacity, cooldown and agent-distribution controls'
+    && strpos($ui, 'lowest_count') !== false
+    && strpos($ui, 'hcops-queue-aging-enabled') !== false
+    && strpos($ui, 'hcops-queue-aging-interval') !== false
+    && strpos($ui, 'queue_aging_enabled:queueAgingEnabled&&queueAgingEnabled.checked') !== false
+    && strpos($ui, 'queue_aging_interval_minutes:queueAgingInterval') !== false,
+    'workload editor exposes handoff, capacity, cooldown, agent distribution and queue aging controls'
 );
 hc_ops_check(
     strpos($ui, 'data-config-editor="r2"') !== false
