@@ -1063,6 +1063,7 @@ class HC_Ajax {
             'search' => array('hc_log_searches','hc_log_retention_days','hc_search_synonyms'),
             'ai_platform' => array(),
             'support' => array(),
+            'operations_ably' => array('hc_realtime_ably_key'),
         );
         // AI Platform and Human Support used to share the same `ai` scope.
         // That meant saving either form treated every checkbox on the other form as
@@ -1094,6 +1095,7 @@ class HC_Ajax {
             'search' => array('hc_log_searches'),
             'ai_platform' => array('hc_ai_enabled','hc_ai_chatbot_enabled'),
             'support' => array('hc_ai_escalation_offline_email','hc_ai_support_media_enabled','hc_ai_support_show_ai_history','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications'),
+            'operations_ably' => array(),
         );
         if (!isset($scope_keys[$scope])) wp_send_json_error(array('message' => 'Invalid settings section. Reload the page and try again.'));
         foreach (($checkbox_by_scope[$scope] ?? array()) as $checkbox_key) {
@@ -1114,8 +1116,9 @@ class HC_Ajax {
                 'search' => array('hc_log_searches','hc_log_retention_days','hc_search_synonyms'),
                 'ai_platform' => $ai_platform_keys,
                 'support' => $support_settings_keys,
+                'operations_ably' => array('hc_realtime_ably_key'),
             );
-            if (in_array($scope, array('ai_platform','support'), true)) {
+            if (in_array($scope, array('ai_platform','support','operations_ably'), true)) {
                 if (!in_array($key, $scope_allowed[$scope], true)) continue;
             } elseif (!in_array($key, $scope_allowed[$scope], true)) {
                 continue;
