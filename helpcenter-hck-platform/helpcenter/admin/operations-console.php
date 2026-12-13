@@ -688,6 +688,30 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   }
   box.innerHTML=data.queues.map(queueCard).join('');
  }
+ function renderActiveAgentOverview(){
+  var box=document.getElementById('hcops-active-agent-grid'),agents=snapshot&&snapshot.agents?snapshot.agents:[];
+  if(!box)return;
+  var active=agents.filter(function(a){return !!a.online});
+  if(!active.length){box.innerHTML='<div class="hcops-empty">No agents are currently online with an active availability heartbeat.</div>';return;}
+  function minutes(value){if(value==null||!Number.isFinite(Number(value)))return '—';var m=Math.max(0,Number(value));return m<60?Math.round(m)+'m':Math.floor(m/60)+'h '+Math.round(m%60)+'m';}
+  box.innerHTML=active.map(function(a){
+   var activeWork=a.active==null?'Unverified':fmt(a.active)+' / '+fmt(a.capacity||0);
+   var available=duration(a.current_available_seconds||0);
+   var needsAgent=(Number(a.hc_waiting_agent)||0)+(Number(a.hck_waiting_agent)||0);
+   var waitingCustomer=(Number(a.hc_waiting_customer)||0)+(Number(a.hck_waiting_customer)||0);
+   var longestAgentWait=Math.max(Number(a.hc_oldest_agent_wait_seconds)||0,Number(a.hck_oldest_agent_wait_seconds)||0);
+   var longestCustomerWait=Math.max(Number(a.hc_oldest_customer_wait_seconds)||0,Number(a.hck_oldest_customer_wait_seconds)||0);
+   var followups=a.followups_created_30d==null?'Not tracked':fmt(a.followups_created_30d);
+   var hcWait='HC '+fmt(a.hc_waiting_agent||0)+' waiting for agent · '+fmt(a.hc_waiting_customer||0)+' waiting for customer';
+   var hckWait='HCK '+fmt(a.hck_waiting_agent||0)+' waiting for agent · '+fmt(a.hck_waiting_customer||0)+' waiting for customer';
+   return '<article class="hcops-active-agent-card">'
+    +'<div class="hcops-active-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span><strong>'+esc(a.name||'Support agent')+'</strong><small>'+esc(a.email||'')+' · Available for '+esc(available)+'</small></span><span class="hcops-agent-status is-online">Online</span></div>'
+    +'<div class="hcops-active-agent-stats"><div><strong>'+esc(activeWork)+'</strong><small>Active work / shared capacity</small></div><div><strong>'+fmt(a.resolved_30d||0)+'</strong><small>Tickets closed / resolved · 30d</small></div><div><strong>'+esc(followups)+'</strong><small>HelpCenter follow-ups assigned · 30d</small></div></div>'
+    +'<div class="hcops-active-agent-stats"><div><strong>'+fmt(needsAgent)+'</strong><small>Replies waiting for agent · '+esc(duration(longestAgentWait))+' oldest</small></div><div><strong>'+fmt(waitingCustomer)+'</strong><small>Waiting for customer · '+esc(duration(longestCustomerWait))+' oldest</small></div><div><strong>'+esc(minutes(a.avg_response_minutes))+'</strong><small>HCK average first response</small></div></div>'
+    +'<div class="hcops-active-agent-waits"><span>'+esc(hcWait)+'</span><span>'+esc(hckWait)+'</span><span>HCK average resolution: '+esc(minutes(a.avg_resolution_minutes))+'</span></div>'
+    +'</article>';
+  }).join('');
+ }
  function renderWorkloadIntelligence(){
   var s=snapshot&&snapshot.summary?snapshot.summary:{},agents=snapshot&&snapshot.agents?snapshot.agents:[];
   var load=document.getElementById('hcops-intel-load'),util=document.getElementById('hcops-intel-utilisation');
@@ -738,7 +762,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   document.getElementById('hcops-last-updated').textContent='Updated '+ago(snapshot.generated_at);
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
-  renderWorkloadIntelligence();renderDispatchDiagnostics(snapshot.dispatch_diagnostics);renderLiveLists();buildStatusFilter();renderTicketList();renderPerformance();
+  renderWorkloadIntelligence();renderDispatchDiagnostics(snapshot.dispatch_diagnostics);renderLiveLists();renderActiveAgentOverview();buildStatusFilter();renderTicketList();renderPerformance();
   if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy'),agingEnabled=document.getElementById('hcops-queue-aging-enabled'),agingInterval=document.getElementById('hcops-queue-aging-interval');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);if(routing){var strategy=snapshot.settings.routing_strategy||'lowest_count';routing.value=['capacity_balanced','capacity_performance'].indexOf(strategy)!==-1?strategy:'lowest_count';}if(agingEnabled)agingEnabled.checked=!!snapshot.settings.queue_aging_enabled;if(agingInterval)agingInterval.value=Number(snapshot.settings.queue_aging_interval_minutes||30);var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
  
  }
