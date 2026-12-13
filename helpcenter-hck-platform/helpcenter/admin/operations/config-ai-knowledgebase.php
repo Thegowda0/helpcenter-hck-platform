@@ -49,8 +49,8 @@ $hc_ai_manual_rows = get_option('hc_ai_manual_training', array()); if (!is_array
 $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); if (!is_array($hc_ai_article_manifest)) $hc_ai_article_manifest = array();
 ?>
 <div class="hc-admin-page-intro">
-  <h2>AI & Knowledgebase Configuration</h2>
-  <p>Manage AI providers, Pinecone knowledge retrieval, models, token/spend limits, indexing, training and analytics from Support Operations. Existing encrypted credentials and saved configuration are retained.</p>
+  <h2>AI providers & knowledge retrieval</h2>
+  <p>Configure Gemini, OpenAI and DeepSeek credentials, provider/model selection, Pinecone retrieval, embedding settings and daily/monthly usage limits. Bot appearance, indexing operations, training, analytics and conversation history are managed in their dedicated Support Operations workspaces. Existing encrypted credentials and saved options are retained.</p>
 </div>
 <form id="hcOpsAiSettingsForm" class="hc-admin-settings">
   <nav class="hc-ai-tabs" role="tablist" aria-label="AI Platform sections">
