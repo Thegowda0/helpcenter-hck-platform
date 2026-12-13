@@ -9,6 +9,19 @@
 $root = __DIR__ . '/../helpcenter-hck-platform/';
 $files = array(
     'operations' => $root . 'helpcenter/admin/operations-console.php',
+    'operations_class' => $root . 'helpcenter/class-hc-operations-console.php',
+    'agents_manager' => $root . 'helpcenter/admin/operations/agents-manager.php',
+    'helpcenter_general' => $root . 'helpcenter/admin/operations/config-helpcenter-general.php',
+    'helpcenter_emails' => $root . 'helpcenter/admin/operations/email-templates-helpcenter.php',
+    'hck_general' => $root . 'hck-ticket/admin/operations/config-hck-general.php',
+    'hck_emails' => $root . 'hck-ticket/admin/operations/email-templates-hck.php',
+    'history_helpcenter' => $root . 'helpcenter/admin/operations/history-helpcenter.php',
+    'history_hck' => $root . 'hck-ticket/admin/operations/history-hck.php',
+    'team_workload' => $root . 'hck-ticket/admin/operations/team-workload.php',
+    'live_support' => $root . 'helpcenter/class-hc-live-support.php',
+    'agent_portal' => $root . 'helpcenter/class-hc-agent-portal.php',
+    'hck_sla' => $root . 'hck-ticket/admin/sla.php',
+    'hck_hub' => $root . 'hck-ticket/admin/section-hub.php',
     'section_hub' => $root . 'helpcenter/admin/section-hub.php',
     'admin_js' => $root . 'helpcenter/assets/js/admin.js',
     'ai_module' => $root . 'helpcenter/admin/operations/config-ai-knowledgebase.php',
@@ -24,6 +37,7 @@ $files = array(
     'r2_handlers' => $root . 'hck-ticket/hck-r2-storage.php',
     'cloudflare_handlers' => $root . 'hck-ticket/hck-cloudflare-setup.php',
     'plugin' => $root . 'helpcenter-hck-platform.php',
+    'hck_phase2' => $root . 'hck-ticket/hck-phase2.php',
 );
 $src = array();
 foreach ($files as $key => $file) {
@@ -162,9 +176,9 @@ hc_native_ops_check(
     'R2 and Cloudflare form submissions return to their Operations module after saving'
 );
 hc_native_ops_check(
-    strpos($src['plugin'], '* Version: 0.1.36') !== false
-    && strpos($src['plugin'], "define('HC_PLATFORM_VERSION', '0.1.36')") !== false,
-    'plugin header and runtime updater version are aligned at v0.1.36'
+    strpos($src['plugin'], '* Version: 0.1.37') !== false
+    && strpos($src['plugin'], "define('HC_PLATFORM_VERSION', '0.1.37')") !== false,
+    'plugin header and runtime updater version are aligned at v0.1.37'
 );
 
 hc_native_ops_check(
@@ -182,4 +196,94 @@ hc_native_ops_check(
     $support_scope !== '' && strpos($support_scope, 'hc_realtime_ably_key') === false,
     'Ably no longer belongs to the old Human Support settings allowlist'
 );
+
+hc_native_ops_check(
+    strpos($ops, "include HC_PATH . 'admin/operations/agents-manager.php'") !== false
+    && strpos($ops, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
+    && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
+    && strpos($ops, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
+    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
+    && strpos($ops, "include HC_PATH . 'admin/operations/history-helpcenter.php'") !== false
+    && strpos($ops, "include HCK_ADMIN . 'operations/history-hck.php'") !== false
+    && strpos($ops, "include HCK_ADMIN . 'operations/team-workload.php'") !== false
+    && strpos($ops, "include HCK_ADMIN . 'sla.php'") !== false,
+    'all requested account, general, ticket, history, email and SLA editors are included in Operations'
+);
+hc_native_ops_check(
+    strpos($src['agents_manager'], "addEventListener('submit',async function(event)") !== false
+    && strpos($src['agents_manager'], "action','hc_agent_create'") !== false
+    && strpos($src['agents_manager'], "action','hc_agent_generate_password'") !== false
+    && strpos($src['agents_manager'], "data-agent-action") !== false,
+    'native agent management retains account creation, password generation and guarded directory actions'
+);
+hc_native_ops_check(
+    strpos($src['helpcenter_general'], 'Conversation file sharing') !== false
+    && strpos($src['helpcenter_general'], 'Queue and automatic assignment') !== false
+    && strpos($src['helpcenter_general'], 'Waiting and ticket follow-up') !== false
+    && strpos($src['helpcenter_general'], 'Global chat notifications and sounds') !== false
+    && strpos($src['helpcenter_general'], 'Attachment limits') !== false,
+    'HelpCenter general workspace contains its original file-sharing, routing, follow-up, notification and attachment editors'
+);
+hc_native_ops_check(
+    strpos($src['hck_general'], "'all'") !== false
+    && strpos($src['hck_emails'], "'email'") !== false
+    && strpos($src['hck_settings'], "array('automation','email')") !== false,
+    'HCK general and email/lifecycle editors remain split into product-appropriate native panels'
+);
+hc_native_ops_check(
+    strpos($src['helpcenter_emails'], 'pending_reply_subject') !== false
+    && strpos($src['helpcenter_emails'], 'pending_attachment_subject') !== false
+    && strpos($src['helpcenter_emails'], 'side_start_subject') !== false
+    && strpos($src['helpcenter_emails'], 'side_reply_subject') !== false
+    && strpos($src['helpcenter_emails'], 'contact_customer_subject') !== false
+    && strpos($src['helpcenter_emails'], 'contact_admin_subject') !== false
+    && strpos($src['helpcenter_emails'], 'data-token-panel="welcome"') !== false
+    && strpos($src['helpcenter_emails'], 'data-token-panel="reset"') !== false,
+    'HelpCenter email studio exposes operational templates and only the selected template’s placeholders'
+);
+hc_native_ops_check(
+    strpos($src['live_support'], 'hc_escalation_pending_reply_subject') !== false
+    && strpos($src['live_support'], 'hc_escalation_pending_attachment_subject') !== false
+    && strpos($src['agent_portal'], 'hc_escalation_side_start_subject') !== false
+    && strpos($src['agent_portal'], 'hc_escalation_side_reply_subject') !== false
+    && strpos($src['hc_ajax'], 'hc_contact_customer_subject_template') !== false
+    && strpos($src['hc_ajax'], 'hc_contact_admin_subject_template') !== false,
+    'HelpCenter email editor options are used by their corresponding send paths'
+);
+hc_native_ops_check(
+    strpos($src['hck_settings'], 'Shortcodes for this email') !== false
+    && strpos($src['hck_settings'], 'preg_match_all') !== false,
+    'HCK email editors calculate the shortcode reference per template rather than showing a global token list'
+);
+hc_native_ops_check(
+    strpos($src['plugin'], 'hc_platform_v037_manual_assignment_migration') !== false
+    && strpos($src['plugin'], "HC_Core::update_setting('hc_ai_support_auto_assign_enabled', '0')") !== false
+    && strpos($src['plugin'], "hck_update_setting('hck_auto_assign_enabled', '0')") !== false
+    && strpos($src['operations'], 'hcops-helpcenter-auto-assign') !== false
+    && strpos($src['operations'], 'hcops-hck-auto-assign') !== false,
+    'manual assignment is migrated once and HelpCenter and HCK assignment controls remain independent'
+);
+hc_native_ops_check(
+    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-helpcenter'))") !== false
+    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#agents'))") !== false
+    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-hck'))") !== false
+    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#sla'))") !== false
+    && strpos($src['section_hub'], "'support-operations'=>array(") === false
+    && strpos($src['section_hub'], "'agents-team'=>array(") === false
+    && strpos($src['hck_hub'], "'agents-team'=>array(") === false
+    && strpos($src['hck_hub'], "'sla'=>array(") === false
+    && strpos($src['hck_hub'], "'settings'=>array(") === false,
+    'retired HelpCenter and HCK entry points redirect to Operations and old hub cards are deleted'
+);
+hc_native_ops_check(
+    strpos($ops, 'data-history-view="helpcenter"') !== false
+    && strpos($ops, 'data-history-view="hck"') !== false
+    && strpos($ops, 'data-history-view="ai"') !== false
+    && strpos($ops, 'data-analytics-view="team"') !== false
+    && strpos($ops, 'data-analytics-view="hck-csat"') !== false
+    && strpos($ops, 'hck_phase2_admin_csat_page()') !== false
+    && strpos($src['hck_phase2'], 'hck_phase2_admin_csat_page') !== false,
+    'Conversation history and product-specific analytics/feedback are available as native Operations subviews'
+);
+
 echo "All native Support Operations configuration relocation checks passed.\n";

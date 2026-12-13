@@ -1124,8 +1124,13 @@ class HC_Live_Support {
         if (!$ticket) { $wpdb->update(self::messages_table(), array('email_status'=>'failed','email_error'=>'Support ticket record was not found.'), array('id'=>(int)$message_id), array('%s','%s'), array('%d')); return false; }
         $attempt = (int)$row->email_attempts;
         $attachments = array();
-        $subject = 'New reply to your Help Center support request #' . (int)$row->ticket_id;
-        $body = "Hello " . ($ticket->visitor_name ?: 'there') . ",\n\n" . (string)$row->content . "\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #" . (int)$row->ticket_id;
+        $ticket_id = (int) $row->ticket_id;
+        $customer_name = (string) ($ticket->visitor_name ?: 'there');
+        $subject_template = (string) get_option('hc_escalation_pending_reply_subject', 'New reply to your Help Center support request #{ticket_id}');
+        $body_template = (string) get_option('hc_escalation_pending_reply_body', "Hello {customer_name},\n\n{message}\n\nThis ticket is in email follow-up mode. Further updates from our support team will be sent to this email address.\n\nTicket #{ticket_id}");
+        $replace = array('{customer_name}' => $customer_name, '{message}' => (string) $row->content, '{ticket_id}' => (string) $ticket_id);
+        $subject = str_replace('{ticket_id}', (string) $ticket_id, $subject_template);
+        $body = str_replace(array_keys($replace), array_values($replace), $body_template);
         if (!empty($row->attachment_path)) {
             $path = self::attachment_absolute_path($row->attachment_path);
             if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_get_object')) {
@@ -1135,8 +1140,15 @@ class HC_Live_Support {
             }
             if ($path && is_file($path)) {
                 $attachments[] = $path;
-                $subject = 'File attached to your Help Center support request #' . (int)$row->ticket_id;
-                $body = "Hello " . ($ticket->visitor_name ?: 'there') . ",\n\nOur support team sent you the file: " . (string)$row->attachment_name . ". Please find it attached.\n\nTicket #" . (int)$row->ticket_id;
+                $subject_template = (string) get_option('hc_escalation_pending_attachment_subject', 'File attached to your Help Center support request #{ticket_id}');
+                $body_template = (string) get_option('hc_escalation_pending_attachment_body', "Hello {customer_name},\n\nOur support team sent you the file: {attachment_name}. Please find it attached.\n\nTicket #{ticket_id}");
+                $attachment_values = array(
+                    '{customer_name}' => $customer_name,
+                    '{attachment_name}' => (string) $row->attachment_name,
+                    '{ticket_id}' => (string) $ticket_id,
+                );
+                $subject = str_replace('{ticket_id}', (string) $ticket_id, $subject_template);
+                $body = str_replace(array_keys($attachment_values), array_values($attachment_values), $body_template);
             } else {
                 $body .= "\n\nAttachment " . (string)$row->attachment_name . " is currently unavailable. Please contact our support team if you need it resent.";
             }

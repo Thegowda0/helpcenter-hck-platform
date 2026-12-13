@@ -358,6 +358,30 @@ class HC_Ajax {
 </body>
 </html>';
 
+        if (get_option('hc_contact_templates_enabled', '0') === '1') {
+            $customer_subject_template = (string) get_option('hc_contact_customer_subject_template', '');
+            $customer_body_template = (string) get_option('hc_contact_customer_body_template', '');
+            $contact_attachment_link = $attachment_url
+                ? '<p><a href="' . esc_url($attachment_url) . '">View attachment</a></p>'
+                : '';
+            $customer_tags = array(
+                '{name}' => esc_html($name),
+                '{email}' => esc_html($email),
+                '{subject}' => esc_html($subject),
+                '{message}' => nl2br(esc_html($message)),
+                '{site_name}' => esc_html($site_name),
+                '{helpcenter_url}' => esc_url(home_url('/helpcenter/')),
+                '{attachment_link}' => $contact_attachment_link,
+                '{year}' => date('Y'),
+            );
+            if (trim($customer_subject_template) !== '') {
+                $cust_subject = sanitize_text_field(str_replace(array_keys($customer_tags), array_values($customer_tags), $customer_subject_template));
+            }
+            if (trim($customer_body_template) !== '') {
+                $cust_body = wp_kses_post(str_replace(array_keys($customer_tags), array_values($customer_tags), $customer_body_template));
+            }
+        }
+
         $cust_headers = array(
             'Content-Type: text/html; charset=UTF-8',
             'From: ' . $from_name . ' <' . $from_email . '>',
@@ -430,6 +454,30 @@ class HC_Ajax {
 </table>
 </body>
 </html>';
+
+        if (get_option('hc_contact_templates_enabled', '0') === '1') {
+            $admin_subject_template = (string) get_option('hc_contact_admin_subject_template', '');
+            $admin_body_template = (string) get_option('hc_contact_admin_body_template', '');
+            $admin_attachment_link = $attachment_url
+                ? '<p><a href="' . esc_url($attachment_url) . '">Download attachment</a></p>'
+                : '';
+            $admin_tags = array(
+                '{name}' => esc_html($name),
+                '{email}' => esc_html($email),
+                '{subject}' => esc_html($subject),
+                '{message}' => nl2br(esc_html($message)),
+                '{site_name}' => esc_html($site_name),
+                '{attachment_link}' => $admin_attachment_link,
+                '{admin_email}' => esc_html($admin_to),
+                '{submitted_at}' => esc_html(current_time('mysql')),
+            );
+            if (trim($admin_subject_template) !== '') {
+                $admin_subject = sanitize_text_field(str_replace(array_keys($admin_tags), array_values($admin_tags), $admin_subject_template));
+            }
+            if (trim($admin_body_template) !== '') {
+                $admin_body = wp_kses_post(str_replace(array_keys($admin_tags), array_values($admin_tags), $admin_body_template));
+            }
+        }
 
         $admin_headers = array(
             'Content-Type: text/html; charset=UTF-8',
