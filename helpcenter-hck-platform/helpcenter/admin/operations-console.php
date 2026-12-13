@@ -1123,6 +1123,10 @@ window.hcAdmin = {
 .hcops-nav button .hcops-nav-label-text{display:inline-block!important;max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;vertical-align:top!important;transform:translateX(0);will-change:transform}
 .hcops-nav button .hcops-nav-label-text.is-scrolling{max-width:none!important;overflow:visible!important;text-overflow:clip!important;animation:hcops-nav-label-marquee 4.8s ease-in-out 1 both}
 @keyframes hcops-nav-label-marquee{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--hcops-nav-shift,0px))}}
+.hcops-nav-hover-flyout{position:fixed!important;z-index:10050!important;display:block!important;max-width:calc(100vw - 100px)!important;min-width:140px!important;padding:9px 12px!important;overflow:hidden!important;border:1px solid #ffffff22!important;border-radius:9px!important;background:#202d47!important;color:#fff!important;box-shadow:0 12px 30px rgba(12,20,38,.3)!important;font:650 11px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;pointer-events:none!important;white-space:nowrap!important}
+.hcops-nav-hover-flyout-text{display:inline-block!important;max-width:none!important;white-space:nowrap!important;transform:translateX(0)}
+.hcops-nav-hover-flyout-text.is-scrolling{animation:hcops-nav-flyout-marquee 4.4s ease-in-out 1 both}
+@keyframes hcops-nav-flyout-marquee{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--hcops-nav-flyout-shift,0px))}}
 .hcops-nav button:focus-visible{outline:2px solid #aaa4ee!important;outline-offset:2px}
 @media(max-width:1050px){.hcops-sidebar{min-height:100vh!important}.hcops-nav{max-height:none!important;overflow-y:auto!important}.hcops-nav button>.hcops-nav-label-wrap{display:none!important}}
 @media(max-width:780px){.hcops-sidebar{min-height:0!important;height:auto!important}.hcops-nav{flex:0 0 auto!important;min-height:0!important;max-height:none!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important}.hcops-nav button>.hcops-nav-label-wrap{display:block!important;flex:0 0 auto!important;width:auto!important;max-width:none!important;overflow:visible!important}.hcops-nav button .hcops-nav-label-text{max-width:none!important;overflow:visible!important;text-overflow:clip!important}.hcops-nav button .hcops-nav-label-text.is-scrolling{animation:none!important;transform:none!important}}
@@ -1130,15 +1134,53 @@ window.hcAdmin = {
 <script id="hcops-navigation-label-hover-js">
 (function(){
  var nav=document.querySelector('.hcops-nav');if(!nav)return;
+ var compactFlyout=null,compactFlyoutOwner=null;
+ function hideCompactFlyout(){
+  if(compactFlyout&&compactFlyout.parentNode)compactFlyout.parentNode.removeChild(compactFlyout);
+  compactFlyout=null;compactFlyoutOwner=null;
+ }
+ function showCompactFlyout(button,label){
+  hideCompactFlyout();
+  var rect=button.getBoundingClientRect();
+  var available=Math.max(140,window.innerWidth-rect.right-24);
+  var width=Math.min(320,available);
+  var flyout=document.createElement('span');
+  flyout.className='hcops-nav-hover-flyout';
+  flyout.setAttribute('aria-hidden','true');
+  flyout.style.width=width+'px';
+  flyout.style.left=Math.round(rect.right+9)+'px';
+  var text=document.createElement('span');
+  text.className='hcops-nav-hover-flyout-text';
+  text.textContent=label.textContent.trim();
+  flyout.appendChild(text);
+  document.body.appendChild(flyout);
+  var top=rect.top+(rect.height-flyout.offsetHeight)/2;
+  top=Math.max(8,Math.min(top,window.innerHeight-flyout.offsetHeight-8));
+  flyout.style.top=Math.round(top)+'px';
+  var overflow=text.scrollWidth-flyout.clientWidth+22;
+  if(overflow>3){
+   text.style.setProperty('--hcops-nav-flyout-shift',(-overflow)+'px');
+   text.classList.add('is-scrolling');
+  }
+  compactFlyout=flyout;compactFlyoutOwner=button;
+ }
  nav.querySelectorAll('button[data-ops-tab]').forEach(function(button){
   var label=button.querySelector('.hcops-nav-label-text');if(!label)return;
-  function reset(){label.classList.remove('is-scrolling');label.style.removeProperty('--hcops-nav-shift');}
+  function reset(){
+   label.classList.remove('is-scrolling');
+   label.style.removeProperty('--hcops-nav-shift');
+   if(compactFlyoutOwner===button)hideCompactFlyout();
+  }
   function reveal(){
    reset();
-   var overflow=label.scrollWidth-label.clientWidth;
-   if(overflow>3 && window.matchMedia('(min-width: 781px)').matches){
-    label.style.setProperty('--hcops-nav-shift',(-overflow-3)+'px');
-    label.classList.add('is-scrolling');
+   var width=window.innerWidth;
+   if(width>=781&&width<=1050){showCompactFlyout(button,label);return;}
+   if(width>1050){
+    var overflow=label.scrollWidth-label.clientWidth;
+    if(overflow>3){
+     label.style.setProperty('--hcops-nav-shift',(-overflow-3)+'px');
+     label.classList.add('is-scrolling');
+    }
    }
   }
   button.addEventListener('mouseenter',reveal);
@@ -1147,6 +1189,9 @@ window.hcAdmin = {
   button.addEventListener('focusout',reset);
   button.setAttribute('aria-label',button.getAttribute('title')||label.textContent.trim());
  });
+ window.addEventListener('resize',hideCompactFlyout,{passive:true});
+ window.addEventListener('scroll',hideCompactFlyout,true);
+ document.addEventListener('keydown',function(event){if(event.key==='Escape')hideCompactFlyout();});
 })();
 </script>
 </body>
