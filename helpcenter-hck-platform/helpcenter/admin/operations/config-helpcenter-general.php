@@ -118,3 +118,29 @@ $can_edit_support_settings = current_user_can('manage_options');
 var ids=document.getElementById('hcAiSupportAgentIds'),form=document.getElementById('hcSettingsForm');function sync(){if(ids)ids.value=Array.prototype.slice.call(document.querySelectorAll('.hc-support-agent-choice:checked')).map(function(x){return x.value}).join(',')}document.querySelectorAll('.hc-support-agent-choice').forEach(function(el){el.addEventListener('change',sync)});if(form)form.addEventListener('submit',function(event){sync();if(!document.querySelector('.hc-support-agent-choice:checked')){event.preventDefault();window.alert('Select at least one Human Support agent before saving.');}});sync();})();
 </script>
 </div>
+
+<style id="hcops-helpcenter-general-settings-layout">
+.hcops-app #hcSettingsForm{width:100%;max-width:100%;min-width:0;padding-bottom:112px}
+.hcops-app #hcSettingsForm *{box-sizing:border-box}
+.hcops-app #hcSettingsForm .hc-admin-card{width:100%;max-width:100%;min-width:0;margin:0 0 13px;border:1px solid #e5e9f1;border-radius:13px;box-shadow:0 3px 13px rgba(22,34,58,.035)}
+.hcops-app #hcSettingsForm .hc-admin-card-head{min-width:0;gap:10px;padding:14px 16px}
+.hcops-app #hcSettingsForm .hc-admin-card-body{min-width:0;padding:15px 16px}
+.hcops-app #hcSettingsForm .hc-admin-field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;min-width:0;margin:0 0 12px}
+.hcops-app #hcSettingsForm .hc-admin-field{min-width:0;margin:0}
+.hcops-app #hcSettingsForm .hc-admin-field input:not([type=checkbox]):not([type=radio]),.hcops-app #hcSettingsForm .hc-admin-field select,.hcops-app #hcSettingsForm .hc-admin-field textarea{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+.hcops-app #hcSettingsForm .hc-admin-field small,.hcops-app #hcSettingsForm .hc-field-guide,.hcops-app #hcSettingsForm .hc-muted{display:block;max-width:760px;line-height:1.55;overflow-wrap:anywhere}
+.hcops-app #hcSettingsForm .hc-support-settings-nav{position:sticky;top:8px;z-index:24;display:flex;flex-wrap:wrap;gap:6px;max-width:100%;margin:0 0 13px;padding:7px;border:1px solid #e4e8f0;border-radius:11px;background:rgba(255,255,255,.96);box-shadow:0 5px 16px rgba(22,34,58,.06);backdrop-filter:blur(12px)}
+.hcops-app #hcSettingsForm .hc-support-settings-nav a{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:7px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:#626f83;font-size:10px;font-weight:700;text-decoration:none;white-space:nowrap}
+.hcops-app #hcSettingsForm .hc-support-settings-nav a:hover,.hcops-app #hcSettingsForm .hc-support-settings-nav a:focus-visible{border-color:#d9d6f3;background:#f4f3ff;color:#4e45ae;outline:none}
+.hcops-app #hcSettingsForm .hc-support-agent-settings-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:9px}
+.hcops-app #hcSettingsForm .hc-support-agent-setting{min-width:0;padding:11px;border-radius:10px}
+.hcops-app #hcSettingsForm .hc-support-agent-setting-check{align-items:flex-start;min-width:0}
+.hcops-app #hcSettingsForm .hc-support-agent-setting-check strong,.hcops-app #hcSettingsForm .hc-support-agent-setting small{overflow-wrap:anywhere}
+.hcops-app #hcSettingsForm .hc-support-save-dock{left:calc(248px + 24px);right:22px;bottom:14px;max-width:calc(100vw - 294px);padding:10px 12px;border-radius:12px}
+.hcops-app #hcSettingsForm .hc-support-save-dock span{min-width:0;line-height:1.45}
+.hcops-app #hcSettingsForm .hc-support-save-dock button{min-height:39px;flex:0 0 auto}
+@media(max-width:1250px){.hcops-app #hcSettingsForm .hc-support-save-dock{left:calc(220px + 18px);max-width:calc(100vw - 252px)}}
+@media(max-width:1050px){.hcops-app #hcSettingsForm .hc-support-save-dock{left:88px;right:16px;max-width:none}}
+@media(max-width:850px){.hcops-app #hcSettingsForm{padding-bottom:120px}.hcops-app #hcSettingsForm .hc-support-settings-nav{position:relative;top:auto;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start}.hcops-app #hcSettingsForm .hc-support-settings-nav a{flex:0 0 auto}.hcops-app #hcSettingsForm .hc-support-save-dock{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:none;display:flex;align-items:center;justify-content:space-between;gap:9px}.hcops-app #hcSettingsForm .hc-support-save-dock span{flex:1 1 auto;font-size:9px}.hcops-app #hcSettingsForm .hc-support-save-dock button{white-space:nowrap;font-size:10px}}
+@media(max-width:600px){.hcops-app #hcSettingsForm .hc-admin-card-head{align-items:flex-start;flex-wrap:wrap;padding:12px}.hcops-app #hcSettingsForm .hc-admin-card-body{padding:12px}.hcops-app #hcSettingsForm .hc-support-save-dock{align-items:stretch;flex-direction:column}.hcops-app #hcSettingsForm .hc-support-save-dock span{max-width:none}.hcops-app #hcSettingsForm .hc-support-save-dock button{width:100%;justify-content:center}.hcops-app #hcSettingsForm .hc-support-agent-settings-grid{grid-template-columns:minmax(0,1fr)}}
+</style>

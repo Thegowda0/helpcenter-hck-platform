@@ -850,3 +850,39 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
  #hc-ai-experience-card .hc-ai-preview-stage{padding:9px!important}
 }
 </style>
+
+
+<style id="hc-ai-customizer-sticky-preview-fix">
+#hc-ai-experience-card,#hc-ai-experience-card>.hc-admin-card-body,#hc-ai-experience-card .hc-ai-tab-panel,#hc-ai-experience-card .hc-ai-tab-panel>.hc-admin-card-body{min-width:0!important;max-width:100%!important;overflow:visible!important}
+#hc-ai-experience-card .hc-ai-live-editor{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(285px,340px)!important;grid-template-rows:auto!important;align-items:start!important;gap:16px!important;width:100%!important;max-width:100%!important;margin:12px 0 0!important;overflow:visible!important}
+#hc-ai-experience-card .hc-ai-live-controls{grid-column:1!important;grid-row:1!important;display:grid!important;align-content:start!important;gap:12px!important;min-width:0!important;width:100%!important;max-width:100%!important;height:auto!important;max-height:none!important;overflow:visible!important;order:0!important}
+#hc-ai-experience-card .hc-ai-live-preview{grid-column:2!important;grid-row:1!important;position:sticky!important;top:18px!important;align-self:start!important;z-index:12!important;display:block!important;float:none!important;width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;max-height:calc(100vh - 36px)!important;margin:0!important;padding:12px!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;scrollbar-gutter:stable!important;border:1px solid #dfe4ed!important;border-radius:14px!important;background:#fff!important;box-shadow:0 7px 22px rgba(25,35,60,.07)!important}
+#hc-ai-experience-card .hc-ai-live-preview-head{position:sticky!important;top:-12px!important;z-index:3!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin:-12px -12px 11px!important;padding:11px 12px!important;background:rgba(255,255,255,.98)!important;border-bottom:1px solid #edf0f4!important}
+#hc-ai-experience-card .hc-ai-preview-stage{justify-items:center!important;padding:10px!important}
+#hc-ai-experience-card .hc-ai-preview-window{width:100%!important;max-width:340px!important}
+#hc-ai-experience-card .hc-ai-identity-section,#hc-ai-experience-card .hc-ai-color-section{min-width:0!important;margin:10px 0!important;padding:12px!important;border-radius:11px!important}
+#hc-ai-experience-card .hc-ai-form-grid,#hc-ai-experience-card .hc-ai-color-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+#hc-ai-experience-card .hc-ai-form-grid .hc-admin-field,#hc-ai-experience-card .hc-ai-color-grid .hc-admin-field{min-width:0!important;max-width:100%!important}
+#hc-ai-experience-card .hc-ai-form-grid input:not([type=color]),#hc-ai-experience-card .hc-ai-form-grid select,#hc-ai-experience-card .hc-ai-form-grid textarea{box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important}
+#hc-ai-experience-card .hc-ai-color-grid .hc-admin-field{min-height:48px!important;padding:8px!important}
+#hc-ai-experience-card .hc-ai-color-grid .hc-admin-field label{overflow-wrap:anywhere!important;line-height:1.35!important}
+#hc-ai-experience-card .hc-ai-gradient-source{width:100%!important;max-width:100%!important;min-width:0!important}
+#hc-ai-experience-card .hc-ai-live-controls .hc-admin-card,#hc-ai-experience-card .hc-ai-live-controls .hc-ai-identity-section,#hc-ai-experience-card .hc-ai-live-controls .hc-ai-color-section{box-shadow:0 2px 9px rgba(20,32,55,.035)!important}
+@media(max-width:1100px){
+ #hc-ai-experience-card .hc-ai-live-editor{grid-template-columns:minmax(0,1fr) minmax(260px,310px)!important;gap:12px!important}
+ #hc-ai-experience-card .hc-ai-live-preview{top:12px!important;max-height:calc(100vh - 24px)!important}
+}
+@media(max-width:900px){
+ #hc-ai-experience-card .hc-ai-live-editor{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+ #hc-ai-experience-card .hc-ai-live-controls{grid-column:1!important;grid-row:2!important}
+ #hc-ai-experience-card .hc-ai-live-preview{grid-column:1!important;grid-row:1!important;position:relative!important;top:auto!important;max-height:none!important;overflow:visible!important;margin:0 0 4px!important}
+ #hc-ai-experience-card .hc-ai-preview-window{max-width:390px!important}
+}
+@media(max-width:650px){
+ #hc-ai-experience-card .hc-admin-card-body{padding:12px!important}
+ #hc-ai-experience-card .hc-ai-identity-section,#hc-ai-experience-card .hc-ai-color-section{padding:10px!important}
+ #hc-ai-experience-card .hc-ai-form-grid,#hc-ai-experience-card .hc-ai-color-grid{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
+ #hc-ai-experience-card .hc-ai-live-preview{padding:10px!important}
+ #hc-ai-experience-card .hc-ai-live-preview-head{top:-10px!important;margin:-10px -10px 9px!important;padding:10px!important}
+}
+</style>

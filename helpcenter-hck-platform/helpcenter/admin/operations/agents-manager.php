@@ -482,3 +482,55 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
  });
 })();
 </script>
+
+
+<style id="hc-agent-actions-floating-menu">
+#hc-agents-admin .hc-agent-row-actions{position:relative;overflow:visible!important}
+#hc-agents-admin .hc-agent-menu{position:relative!important;display:inline-block!important;z-index:2}
+#hc-agents-admin .hc-agent-menu[open]{z-index:100101}
+#hc-agents-admin .hc-agent-menu>summary{position:relative;z-index:1}
+#hc-agents-admin .hc-agent-menu-panel{position:fixed!important;top:0!important;left:0!important;right:auto!important;bottom:auto!important;display:grid!important;gap:3px!important;width:230px!important;max-width:calc(100vw - 24px)!important;max-height:min(360px,calc(100dvh - 24px))!important;margin:0!important;padding:6px!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;z-index:100102!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important;transform:none!important;border:1px solid #e2e6ee!important;border-radius:11px!important;background:#fff!important;box-shadow:0 14px 36px rgba(18,28,48,.20)!important;transition:opacity .12s ease!important}
+#hc-agents-admin .hc-agent-menu-panel.is-positioned{visibility:visible!important;opacity:1!important;pointer-events:auto!important}
+#hc-agents-admin .hc-agent-menu-panel button{display:flex!important;align-items:center!important;gap:9px!important;width:100%!important;min-width:0!important;min-height:36px!important;padding:8px 10px!important;border:0!important;border-radius:7px!important;background:transparent!important;color:#465269!important;text-align:left!important;font-size:11px!important;font-weight:650!important;white-space:normal!important;overflow-wrap:anywhere!important;cursor:pointer!important}
+#hc-agents-admin .hc-agent-menu-panel button:hover{background:#f4f5fa!important;color:#443aa8!important}
+#hc-agents-admin .hc-agent-menu-panel button.is-danger{color:#b33d4b!important}
+#hc-agents-admin .hc-agent-menu-panel button.is-danger:hover{background:#fff2f2!important}
+#hc-agents-admin .hc-agent-menu-panel button i{flex:0 0 14px;width:14px;text-align:center}
+</style>
+<script id="hc-agent-actions-floating-menu-js">
+(function(){
+ var root=document.getElementById('hc-agents-admin');if(!root)return;
+ function clearPosition(details){
+  if(!details)return;
+  var panel=details.querySelector('.hc-agent-menu-panel');
+  if(panel){panel.classList.remove('is-positioned');panel.style.removeProperty('top');panel.style.removeProperty('left');panel.style.removeProperty('width');}
+ }
+ function closeMenu(details){if(!details)return;details.open=false;clearPosition(details);}
+ function closeAll(){root.querySelectorAll('.hc-agent-menu[open]').forEach(closeMenu);}
+ function placeMenu(details){
+  if(!details||!details.open)return;
+  root.querySelectorAll('.hc-agent-menu[open]').forEach(function(other){if(other!==details)closeMenu(other);});
+  var summary=details.querySelector(':scope > summary'),panel=details.querySelector('.hc-agent-menu-panel');
+  if(!summary||!panel)return;
+  clearPosition(details);
+  var rect=summary.getBoundingClientRect();
+  var width=Math.max(180,Math.min(230,window.innerWidth-24));
+  panel.style.width=width+'px';panel.style.left='0px';panel.style.top='0px';
+  var height=Math.min(Math.max(panel.scrollHeight,80),360,window.innerHeight-24);
+  var below=window.innerHeight-rect.bottom-12;
+  var top=below>=Math.min(height,180)?rect.bottom+6:Math.max(12,rect.top-height-6);
+  var left=Math.min(Math.max(12,rect.right-width),window.innerWidth-width-12);
+  panel.style.top=Math.round(top)+'px';panel.style.left=Math.round(left)+'px';
+  panel.classList.add('is-positioned');
+ }
+ document.addEventListener('click',function(event){
+  var summary=event.target.closest&&event.target.closest('#hc-agents-admin .hc-agent-menu > summary');
+  if(summary){var details=summary.parentElement;window.setTimeout(function(){if(details.open)placeMenu(details);else clearPosition(details);},0);return;}
+  var panel=event.target.closest&&event.target.closest('#hc-agents-admin .hc-agent-menu-panel');
+  if(panel){if(event.target.closest('button')){var menu=panel.closest('.hc-agent-menu');window.setTimeout(function(){closeMenu(menu);},0);}return;}
+  if(!event.target.closest||!event.target.closest('#hc-agents-admin .hc-agent-menu'))closeAll();
+ },true);
+ document.addEventListener('keydown',function(event){if(event.key==='Escape')closeAll();});
+ window.addEventListener('resize',closeAll,{passive:true});
+})();
+</script>
