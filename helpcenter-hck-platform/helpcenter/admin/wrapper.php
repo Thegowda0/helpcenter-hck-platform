@@ -186,7 +186,7 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
                 if ($item['id'] === 'knowledge-base') $badge = $counts['articles'] + $counts['categories'] + $counts['faqs'];
                 if ($item['id'] === 'support-operations') $badge = $counts['support'];
             ?>
-            <a href="<?php echo esc_url($item['url']); ?>" class="hc-admin-nav-link <?php echo $active ? 'active' : ''; ?>">
+            <a href="<?php echo esc_url($item['url']); ?>" <?php echo $item['id'] === 'support-command-center' ? 'target="_blank" rel="noopener noreferrer"' : ''; ?> class="hc-admin-nav-link <?php echo $active ? 'active' : ''; ?>">
                 <i class="fas <?php echo esc_attr($item['icon']); ?>"></i>
                 <span><?php echo esc_html($item['label']); ?></span>
                 <?php if (in_array($item['id'], array('knowledge-base','support-operations'), true) && $badge > 0): $badge_label = $badge > 999 ? '999+' : (string) $badge; $badge_title = number_format_i18n($badge) . ' ' . strtolower($item['label']); ?><span class="hc-admin-nav-badge" title="<?php echo esc_attr($badge_title); ?>" aria-label="<?php echo esc_attr($badge_title); ?>"><?php echo esc_html($badge_label); ?></span><?php endif; ?>

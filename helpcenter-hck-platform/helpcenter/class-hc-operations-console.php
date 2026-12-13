@@ -685,6 +685,140 @@ final class HC_Operations_Console {
         return $out;
     }
 
+    /**
+     * Read-only chart series for the command center. Each data point is derived
+     * from retained MySQL ticket records; no samples or estimated values are used.
+     */
+    private static function chart_data($days) {
+        global $wpdb;
+        $days = in_array((int)$days, array(7,30,90), true) ? (int)$days : 30;
+        $today_ts = (int) current_time('timestamp', true);
+        $start_ts = $today_ts - (($days - 1) * DAY_IN_SECONDS);
+        $start = wp_date('Y-m-d 00:00:00', $start_ts);
+        $end = current_time('mysql');
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        $hc_daily = array();
+        $hck_daily = array();
+        $labels = array();
+
+        for ($i = 0; $i < $days; $i++) {
+            $day = wp_date('Y-m-d', $start_ts + ($i * DAY_IN_SECONDS));
+            $labels[] = array('date' => $day, 'label' => wp_date('M j', $start_ts + ($i * DAY_IN_SECONDS)));
+            $hc_daily[$day] = 0;
+            $hck_daily[$day] = 0;
+        }
+
+        if (self::table_exists($hc_table)) {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT DATE(created_at) AS day,COUNT(*) AS total
+                 FROM {$hc_table}
+                 WHERE created_at >= %s AND created_at <= %s
+                 GROUP BY DATE(created_at)",
+                $start, $end
+            ), ARRAY_A);
+            foreach ((array)$rows as $row) {
+                $day = (string)($row['day'] ?? '');
+                if (array_key_exists($day, $hc_daily)) $hc_daily[$day] = max(0, (int)($row['total'] ?? 0));
+            }
+        }
+        if (self::table_exists($hck_table)) {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT DATE(created_at) AS day,COUNT(*) AS total
+                 FROM {$hck_table}
+                 WHERE created_at >= %s AND created_at <= %s
+                   AND (merged_into IS NULL OR merged_into=0)
+                 GROUP BY DATE(created_at)",
+                $start, $end
+            ), ARRAY_A);
+            foreach ((array)$rows as $row) {
+                $day = (string)($row['day'] ?? '');
+                if (array_key_exists($day, $hck_daily)) $hck_daily[$day] = max(0, (int)($row['total'] ?? 0));
+            }
+        }
+
+        $volume = array();
+        foreach ($labels as $label) {
+            $day = $label['date'];
+            $volume[] = array(
+                'date' => $day,
+                'label' => $label['label'],
+                'helpcenter' => (int)$hc_daily[$day],
+                'hck' => (int)$hck_daily[$day],
+            );
+        }
+
+        $status_mix = array('actionable' => 0, 'waiting' => 0, 'completed' => 0);
+        if (self::table_exists($hc_table)) {
+            $row = $wpdb->get_row(
+                "SELECT
+                    SUM(status IN ('queued','active','waiting_agent')) AS actionable,
+                    SUM(status IN ('waiting_customer','pending_email')) AS waiting,
+                    SUM(status IN ('closed','archived')) AS completed
+                 FROM {$hc_table}",
+                ARRAY_A
+            );
+            if (is_array($row)) {
+                $status_mix['actionable'] += max(0, (int)($row['actionable'] ?? 0));
+                $status_mix['waiting'] += max(0, (int)($row['waiting'] ?? 0));
+                $status_mix['completed'] += max(0, (int)($row['completed'] ?? 0));
+            }
+        }
+        if (self::table_exists($hck_table)) {
+            $row = $wpdb->get_row(
+                "SELECT
+                    SUM(status IN ('open','in_progress')) AS actionable,
+                    SUM(status='awaiting_reply') AS waiting,
+                    SUM(status IN ('resolved','closed')) AS completed
+                 FROM {$hck_table}
+                 WHERE (merged_into IS NULL OR merged_into=0)",
+                ARRAY_A
+            );
+            if (is_array($row)) {
+                $status_mix['actionable'] += max(0, (int)($row['actionable'] ?? 0));
+                $status_mix['waiting'] += max(0, (int)($row['waiting'] ?? 0));
+                $status_mix['completed'] += max(0, (int)($row['completed'] ?? 0));
+            }
+        }
+
+        $priority_mix = array('urgent' => 0, 'high' => 0, 'normal' => 0, 'low' => 0);
+        if (self::table_exists($hc_table)) {
+            $rows = $wpdb->get_results(
+                "SELECT LOWER(priority) AS priority,COUNT(*) AS total
+                 FROM {$hc_table}
+                 WHERE status IN ('queued','active','waiting_agent')
+                 GROUP BY LOWER(priority)",
+                ARRAY_A
+            );
+            foreach ((array)$rows as $row) {
+                $key = sanitize_key($row['priority'] ?? '');
+                if (isset($priority_mix[$key])) $priority_mix[$key] += max(0, (int)($row['total'] ?? 0));
+            }
+        }
+        if (self::table_exists($hck_table)) {
+            $rows = $wpdb->get_results(
+                "SELECT LOWER(priority) AS priority,COUNT(*) AS total
+                 FROM {$hck_table}
+                 WHERE (merged_into IS NULL OR merged_into=0)
+                   AND status IN ('open','in_progress','awaiting_reply')
+                 GROUP BY LOWER(priority)",
+                ARRAY_A
+            );
+            foreach ((array)$rows as $row) {
+                $key = sanitize_key($row['priority'] ?? '');
+                if (isset($priority_mix[$key])) $priority_mix[$key] += max(0, (int)($row['total'] ?? 0));
+            }
+        }
+
+        return array(
+            'range_days' => $days,
+            'volume' => $volume,
+            'status_mix' => $status_mix,
+            'priority_mix' => $priority_mix,
+            'generated_at' => $end,
+        );
+    }
+
     private static function summary($tickets,$agents,$active_ai_chats=0,$auto_settings=null) {
         if (!is_array($auto_settings)) $auto_settings = self::auto_assignment_settings();
         global $wpdb; $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
@@ -1030,7 +1164,7 @@ final class HC_Operations_Console {
         $auto_settings=self::auto_assignment_settings();
         $agents=self::agents($auto_settings); $tickets=self::tickets($days); $chatbot_sessions=self::chatbot_sessions(); $sla_breaches=self::sla_breaches();
         $dispatch_diagnostics=self::dispatch_diagnostics($agents,$auto_settings);
-        wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions),$auto_settings),'agents'=>$agents,'tickets'=>$tickets,
+        wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions),$auto_settings),'charts'=>self::chart_data($days),'agents'=>$agents,'tickets'=>$tickets,
             'dispatch_diagnostics'=>$dispatch_diagnostics,
             'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
             'settings'=>array(

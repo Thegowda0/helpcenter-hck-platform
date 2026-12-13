@@ -180,3 +180,118 @@
 @media(max-width:820px){#hc-agent-templates-panel .hc-template-layout{grid-template-columns:minmax(0,1fr)}#hc-agent-templates-panel .hc-template-preview{position:relative;top:auto;max-width:100%}}
 @media(max-width:600px){#hc-agent-templates-panel{padding:12px}#hc-agent-templates-panel .hc-agents-card-head{gap:8px}#hc-agent-templates-panel .hc-template-field textarea{min-height:145px}#hc-agent-templates-panel .hc-template-save{align-items:stretch;flex-direction:column}#hc-agent-templates-panel .hc-template-save button{width:100%}.hcops-email-template-editor>summary{display:grid;gap:4px}.hcops-email-template-editor>summary span{max-width:100%;text-align:left}.hcops-contact-template-toggle p{margin-left:0}}
 </style>
+
+<script id="hcops-helpcenter-template-library-preview">
+(function(){
+ var root=document.getElementById('hc-agent-templates-panel');
+ if(!root)return;
+ var library=root.querySelector('.hcops-helpcenter-template-library');
+ if(!library)return;
+ var sample={
+  customer_name:'Alex Morgan',message:'Thanks for the update. I have attached the requested information.',
+  ticket_id:'HCK-2026-0142',attachment_name:'order-photo.png',
+  side_subject:'Private follow-up about order #4812',agent_name:'Jordan Lee',
+  side_url:'<?php echo esc_js(home_url('/support-agent/?tab=assigned&ticket=142')); ?>',
+  name:'Alex Morgan',email:'alex@example.com',subject:'Help with my recent order',
+  site_name:'<?php echo esc_js(get_bloginfo('name')); ?>',
+  helpcenter_url:'<?php echo esc_js(home_url('/helpcenter/')); ?>',
+  attachment_link:'https://example.com/sample-attachment.pdf',year:String(new Date().getFullYear()),
+  admin_email:'<?php echo esc_js(get_option('admin_email')); ?>',
+  submitted_at:'<?php echo esc_js(current_time('M j, Y g:i a')); ?>'
+ };
+ function escHtml(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+ function replaceTokens(value){return String(value||'').replace(/\{([a-z0-9_]+)\}/ig,function(full,key){return Object.prototype.hasOwnProperty.call(sample,key)?escHtml(sample[key]):full})}
+ function activeFields(details){
+  return{subject:details.querySelector('input[name$="_subject"]'),body:details.querySelector('textarea[name$="_body"]')};
+ }
+ function insertToken(textarea,token){
+  if(!textarea)return;
+  var start=typeof textarea.selectionStart==='number'?textarea.selectionStart:textarea.value.length;
+  var end=typeof textarea.selectionEnd==='number'?textarea.selectionEnd:start;
+  textarea.value=textarea.value.slice(0,start)+token+textarea.value.slice(end);
+  textarea.focus();
+  if(textarea.setSelectionRange)textarea.setSelectionRange(start+token.length,start+token.length);
+  textarea.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ var modal=null;
+ function closePreview(){
+  if(!modal)return;
+  modal.hidden=true;
+  document.body.classList.remove('hcops-helpcenter-email-preview-open');
+ }
+ function ensureModal(){
+  if(modal)return modal;
+  modal=document.createElement('div');
+  modal.id='hcops-helpcenter-email-preview-modal';
+  modal.hidden=true;
+  modal.innerHTML='<div class="hcops-email-preview-backdrop" data-hc-email-preview-close></div><section class="hcops-email-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="hcops-email-preview-title"><header><div><span>EMAIL TEMPLATE PREVIEW</span><h3 id="hcops-email-preview-title">Preview email</h3><p data-hc-email-preview-subject></p></div><button type="button" data-hc-email-preview-close aria-label="Close preview"><i class="fa-solid fa-xmark"></i></button></header><iframe title="Rendered email preview" sandbox=""></iframe><footer><span>Sample values only. Real messages use the recipient and ticket values at send time.</span><button type="button" data-hc-email-preview-close>Close preview</button></footer></section>';
+  document.body.appendChild(modal);
+  modal.addEventListener('click',function(event){if(event.target===modal||event.target.closest('[data-hc-email-preview-close]'))closePreview()});
+  return modal;
+ }
+ function openPreview(details){
+  var fields=activeFields(details);
+  if(!fields.subject||!fields.body)return;
+  var title=details.querySelector('summary strong');
+  var modalNode=ensureModal();
+  var raw=fields.body.value||'';
+  var body=replaceTokens(raw);
+  var looksHtml=/<\/?[a-z][\s\S]*>/i.test(raw);
+  var rendered=looksHtml?body:'<div style="white-space:pre-wrap;line-height:1.65">'+body.replace(/\r?\n/g,'<br>')+'</div>';
+  var documentHtml='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;background:#f3f5f9;color:#344054;font-family:Arial,sans-serif}body{padding:22px}.hcops-preview-shell{max-width:700px;margin:0 auto;padding:26px;border:1px solid #e5e9f0;border-radius:12px;background:#fff;box-shadow:0 4px 16px rgba(20,30,50,.05);overflow-wrap:anywhere}.hcops-preview-brand{margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid #edf0f4;color:#45536b;font-size:12px;font-weight:700}.hcops-preview-subject{margin:0 0 16px;color:#29364b;font-size:17px;line-height:1.4}.hcops-preview-content{font-size:13px;line-height:1.7;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#5146bd}</style></head><body><main class="hcops-preview-shell"><div class="hcops-preview-brand">'+escHtml(sample.site_name)+' · HelpCenter</div><h1 class="hcops-preview-subject">'+replaceTokens(fields.subject.value)+'</h1><div class="hcops-preview-content">'+rendered+'</div></main></body></html>';
+  modalNode.querySelector('#hcops-email-preview-title').textContent=title?title.textContent.trim():'Preview email';
+  modalNode.querySelector('[data-hc-email-preview-subject]').textContent=replaceTokens(fields.subject.value);
+  var frame=modalNode.querySelector('iframe');
+  frame.srcdoc=documentHtml;
+  modalNode.hidden=false;
+  document.body.classList.add('hcops-helpcenter-email-preview-open');
+ }
+ library.querySelectorAll('.hcops-email-template-editor').forEach(function(details){
+  var tokenPanel=details.querySelector('.hcops-template-tokens');
+  var body=details.querySelector('textarea[name$="_body"]');
+  if(!tokenPanel||!body)return;
+  tokenPanel.querySelectorAll('code').forEach(function(code){
+   var token=code.textContent.trim();
+   if(!/^\{[a-z0-9_]+\}$/i.test(token))return;
+   var button=document.createElement('button');
+   button.type='button';button.className='hcops-template-token-insert';button.textContent=token;
+   button.setAttribute('data-hc-email-token',token);button.setAttribute('aria-label','Insert '+token+' into email body');
+   code.replaceWith(button);
+  });
+  var preview=document.createElement('button');
+  preview.type='button';preview.className='hcops-email-preview-trigger';
+  preview.innerHTML='<i class="fa-solid fa-eye" aria-hidden="true"></i> Preview email';
+  preview.addEventListener('click',function(){openPreview(details)});
+  tokenPanel.appendChild(preview);
+  tokenPanel.addEventListener('click',function(event){
+   var button=event.target.closest('[data-hc-email-token]');
+   if(button)insertToken(body,button.dataset.hcEmailToken);
+  });
+ });
+ document.addEventListener('keydown',function(event){if(event.key==='Escape'&&modal&&!modal.hidden)closePreview()});
+})();
+</script>
+<style id="hcops-helpcenter-email-library-preview">
+.hcops-helpcenter-template-library .hcops-template-tokens{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:10px;border:1px solid #e8ebf2;border-radius:9px;background:#f9faff}
+.hcops-helpcenter-template-library .hcops-template-tokens b{flex:0 0 100%;color:#647187;font-size:9px}
+.hcops-helpcenter-template-library .hcops-template-token-insert{padding:5px 7px;border:1px solid #dcdaf4;border-radius:7px;background:#fff;color:#5146bd;font:650 9px ui-monospace,SFMono-Regular,Consolas,monospace;cursor:pointer}
+.hcops-helpcenter-template-library .hcops-template-token-insert:hover{border-color:#aaa4e7;background:#f5f4ff}
+.hcops-helpcenter-template-library .hcops-email-preview-trigger{display:inline-flex;align-items:center;gap:6px;min-height:30px;margin-left:auto;padding:6px 9px;border:1px solid #dcdaf4;border-radius:8px;background:#f7f6ff;color:#5146bd;font-size:9px;font-weight:800;cursor:pointer}
+.hcops-helpcenter-template-library .hcops-email-preview-trigger:hover{background:#efedff}
+#hcops-helpcenter-email-preview-modal[hidden]{display:none!important}
+#hcops-helpcenter-email-preview-modal{position:fixed;inset:0;z-index:100500;display:grid;place-items:center;padding:18px}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-backdrop{position:absolute;inset:0;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog{position:relative;z-index:1;display:grid;grid-template-rows:auto minmax(280px,1fr) auto;width:min(860px,100%);max-height:min(90vh,900px);overflow:hidden;border:1px solid #e2e7f0;border-radius:16px;background:#fff;box-shadow:0 24px 80px rgba(10,20,40,.28)}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header,#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>footer{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:13px 17px}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header{border-bottom:1px solid #edf0f5;background:#fafbfe}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header span{color:#827abf;font-size:8px;font-weight:850;letter-spacing:.12em}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog h3{margin:3px 0;color:#28364d;font-size:14px}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog p{margin:0;color:#8792a4;font-size:9px;overflow-wrap:anywhere}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header button{display:grid;place-items:center;width:32px;height:32px;border:1px solid #e2e7ef;border-radius:8px;background:#fff;color:#68758b;cursor:pointer}
+#hcops-helpcenter-email-preview-modal iframe{display:block;width:100%;height:100%;min-height:340px;border:0;background:#f3f5f9}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>footer{border-top:1px solid #edf0f5}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>footer span{color:#8792a4;font-size:9px;line-height:1.45}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>footer button{min-height:32px;padding:7px 10px;border:1px solid #dcdaf4;border-radius:8px;background:#f7f6ff;color:#5146bd;font-size:9px;font-weight:750}
+body.hcops-helpcenter-email-preview-open{overflow:hidden}
+@media(max-width:600px){#hcops-helpcenter-email-preview-modal{padding:8px}#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header,#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>footer{align-items:flex-start;flex-direction:column;padding:11px}#hcops-helpcenter-email-preview-modal iframe{min-height:300px}}
+</style>

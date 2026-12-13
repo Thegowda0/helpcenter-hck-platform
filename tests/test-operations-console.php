@@ -22,6 +22,7 @@ $cloudflare_module_file = $root . 'hck-ticket/admin/operations/config-cloudflare
 $ai_module_file = $root . 'helpcenter/admin/operations/config-ai-knowledgebase.php';
 $ably_module_file = $root . 'helpcenter/admin/operations/config-ably.php';
 $hck_settings_file = $root . 'hck-ticket/admin/settings.php';
+$hck_dashboard_file = $root . 'hck-ticket/admin/dashboard.php';
 $hc_ajax_file = $root . 'helpcenter/class-hc-ajax.php';
 
 $sources = array(
@@ -42,6 +43,7 @@ $sources = array(
     'AI configuration module' => file_get_contents($ai_module_file),
     'Ably configuration module' => file_get_contents($ably_module_file),
     'HCK general settings page' => file_get_contents($hck_settings_file),
+    'HCK admin dashboard' => file_get_contents($hck_dashboard_file),
     'HelpCenter settings save handler' => file_get_contents($hc_ajax_file),
 );
 foreach ($sources as $label => $source) {
@@ -76,6 +78,7 @@ $cloudflare_module = $sources['Cloudflare configuration module'];
 $ai_module = $sources['AI configuration module'];
 $ably_module = $sources['Ably configuration module'];
 $hck_settings = $sources['HCK general settings page'];
+$hck_dashboard = $sources['HCK admin dashboard'];
 $hc_ajax = $sources['HelpCenter settings save handler'];
 
 hc_ops_check(
@@ -319,6 +322,38 @@ hc_ops_check(
     && strpos($ui, 'Oldest wait:') !== false
     && strpos($ui, 'Resolved · 7d / prior 7d') !== false,
     'operations dashboard displays queue age, routing blockers and recent resolution trends'
+);
+hc_ops_check(
+    strpos($ops, 'private static function chart_data($days)') !== false
+    && strpos($ops, 'SELECT DATE(created_at) AS day,COUNT(*) AS total') !== false
+    && strpos($ops, "'charts'=>self::chart_data($days)") !== false
+    && strpos($ops, "'status_mix' =>") !== false
+    && strpos($ops, "'priority_mix' =>") !== false,
+    'Support Operations supplies real daily intake, lifecycle and priority series from the independent MySQL ticket tables'
+);
+hc_ops_check(
+    strpos($ui, 'Incoming ticket volume') !== false
+    && strpos($ui, 'Current workload mix') !== false
+    && strpos($ui, 'Priority pressure') !== false
+    && strpos($ui, 'function renderDashboardCharts(charts)') !== false
+    && strpos($ui, 'id="hcops-overview-range"') !== false
+    && strpos($ui, 'id="hcops-agent-detail-search"') !== false,
+    'Support Operations dashboard renders trend, donut and priority charts and offers agent search with a shared reporting range'
+);
+hc_ops_check(
+    strpos($ui, 'home_url(\'/ticket/admin/\')') !== false
+    && strpos($ui, 'home_url(\'/helpcenter/admin/\')') !== false
+    && strpos($ui, 'home_url(\'/helpcenter/\')') !== false
+    && strpos($hc_admin_wrapper, "target=\"_blank\" rel=\"noopener noreferrer\"") !== false,
+    'Support Operations provides new-tab entry points to HCK Ticket Admin, HelpCenter Admin and the HelpCenter homepage'
+);
+hc_ops_check(
+    strpos($hck_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#history-hck'))") === false
+    && strpos($hck_admin_wrapper, "hck_admin_url('tickets/')") !== false
+    && strpos($hck_dashboard, 'hck-dash-volume') !== false
+    && strpos($hck_dashboard, 'hck-dash-status-layout') !== false
+    && strpos($hck_dashboard, 'hck-dash-priority-list') !== false,
+    'HCK Ticket Management routes to its own advanced ticket dashboard instead of redirecting into HelpCenter Operations'
 );
 
 echo "All Support Operations dashboard regression checks passed.\n";

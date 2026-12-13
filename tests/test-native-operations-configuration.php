@@ -37,6 +37,7 @@ $files = array(
     'r2_handlers' => $root . 'hck-ticket/hck-r2-storage.php',
     'cloudflare_handlers' => $root . 'hck-ticket/hck-cloudflare-setup.php',
     'plugin' => $root . 'helpcenter-hck-platform.php',
+    'hck_dashboard' => $root . 'hck-ticket/admin/dashboard.php',
     'hck_phase2' => $root . 'hck-ticket/hck-phase2.php',
 );
 $src = array();
@@ -218,11 +219,16 @@ hc_native_ops_check(
 );
 hc_native_ops_check(
     strpos($src['helpcenter_general'], 'Conversation file sharing') !== false
-    && strpos($src['helpcenter_general'], 'Queue and automatic assignment') !== false
-    && strpos($src['helpcenter_general'], 'Waiting and ticket follow-up') !== false
-    && strpos($src['helpcenter_general'], 'Global chat notifications and sounds') !== false
-    && strpos($src['helpcenter_general'], 'Attachment limits') !== false,
-    'HelpCenter general workspace contains its original file-sharing, routing, follow-up, notification and attachment editors'
+    && strpos($src['helpcenter_general'], 'Conversation context') !== false
+    && strpos($src['helpcenter_general'], 'Follow-up notification & delivery') !== false
+    && strpos($src['helpcenter_general'], 'Shared agent notifications & sounds') !== false
+    && strpos($src['helpcenter_general'], 'Attachment limits') !== false
+    && strpos($src['helpcenter_general'], 'id="support-routing"') === false
+    && strpos($src['helpcenter_general'], 'hc-support-force-logout') === false
+    && strpos($src['helpcenter_general'], 'data-ops-go="workload"') === false
+    && strpos($src['helpcenter_general'], 'settings[hc_ai_support_show_ai_history]') !== false
+    && strpos($src['helpcenter_general'], 'settings[hc_ai_support_poll_seconds]') !== false,
+    'HelpCenter General retains HelpCenter-specific settings while removing duplicated workload controls and account actions'
 );
 hc_native_ops_check(
     strpos($src['hck_general'], "'all'") !== false
@@ -238,8 +244,12 @@ hc_native_ops_check(
     && strpos($src['helpcenter_emails'], 'contact_customer_subject') !== false
     && strpos($src['helpcenter_emails'], 'contact_admin_subject') !== false
     && strpos($src['helpcenter_emails'], 'data-token-panel="welcome"') !== false
-    && strpos($src['helpcenter_emails'], 'data-token-panel="reset"') !== false,
-    'HelpCenter email studio exposes operational templates and only the selected template’s placeholders'
+    && strpos($src['helpcenter_emails'], 'data-token-panel="reset"') !== false
+    && strpos($src['helpcenter_emails'], 'hcops-helpcenter-template-library-preview') !== false
+    && strpos($src['helpcenter_emails'], 'hcops-email-preview-trigger') !== false
+    && strpos($src['helpcenter_emails'], 'data-hc-email-token') !== false
+    && strpos($src['helpcenter_emails'], 'sandbox=""') !== false,
+    'HelpCenter operational email templates include rendered previews and per-template insertable placeholders'
 );
 hc_native_ops_check(
     strpos($src['live_support'], 'hc_escalation_pending_reply_subject') !== false
@@ -266,14 +276,16 @@ hc_native_ops_check(
 hc_native_ops_check(
     strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-helpcenter'))") !== false
     && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#agents'))") !== false
-    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-hck'))") !== false
+    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-hck'))") === false
+    && strpos($src['hck_wrapper'], "hck_admin_url('tickets/')") !== false
+    && strpos($src['hck_wrapper'], "target=\"_blank\" rel=\"noopener noreferrer\"") !== false
     && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#sla'))") !== false
     && strpos($src['section_hub'], "'support-operations'=>array(") === false
     && strpos($src['section_hub'], "'agents-team'=>array(") === false
     && strpos($src['hck_hub'], "'agents-team'=>array(") === false
     && strpos($src['hck_hub'], "'sla'=>array(") === false
     && strpos($src['hck_hub'], "'settings'=>array(") === false,
-    'retired HelpCenter and HCK entry points redirect to Operations and old hub cards are deleted'
+    'HCK Ticket Management stays in its own admin workspace while separate SLA/settings routes retain their Operations migration'
 );
 hc_native_ops_check(
     strpos($ops, 'data-history-view="helpcenter"') !== false
@@ -354,6 +366,25 @@ hc_native_ops_check(
     && strpos($src['ai_module'], 'hc-ai-customizer-accordion-enhancement') !== false
     && strpos($src['ai_module'], 'data-hc-color-groups="expand"') !== false,
     'AI appearance studio adds compact collapsible color groups and bulk expand/collapse controls without changing saved options'
+);
+hc_native_ops_check(
+    strpos($src['hck_dashboard'], 'id="hck-admin-dashboard"') !== false
+    && strpos($src['hck_dashboard'], 'hck-dash-volume') !== false
+    && strpos($src['hck_dashboard'], 'hck-dash-donut') !== false
+    && strpos($src['hck_dashboard'], 'hck-dash-priority-list') !== false
+    && strpos($src['hck_dashboard'], 'hck-dash-category-list') !== false
+    && strpos($src['hck_dashboard'], "hck_admin_url('tickets/')") !== false,
+    'HCK Ticket Admin has its own advanced ticket dashboard with data-backed trend, lifecycle, priority and category charts'
+);
+hc_native_ops_check(
+    strpos($ops, 'hcops-dashboard-insights-and-icon-alignment') !== false
+    && strpos($ops, 'hcops-chart-volume') !== false
+    && strpos($ops, 'hcops-chart-status') !== false
+    && strpos($ops, 'hcops-chart-priority') !== false
+    && strpos($ops, 'hcops-agent-detail-search') !== false
+    && strpos($ops, 'renderDashboardCharts(snapshot.charts||{})') !== false
+    && strpos($src['helpcenter_wrapper'], "target=\"_blank\" rel=\"noopener noreferrer\"") !== false,
+    'Support Operations adds demand/status/priority analytics, agent detail search, aligned workspace icons and separate-tab admin navigation'
 );
 hc_native_ops_check(
     strpos($ops, '.hcops-nav-label') !== false

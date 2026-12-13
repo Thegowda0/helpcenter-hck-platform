@@ -456,7 +456,28 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 #hc-agents-admin .hc-agents-workspace-nav a{flex:0 0 auto!important;white-space:nowrap!important}
 @media(max-width:520px){#hc-agents-admin .hc-agents-workspace-nav{gap:6px!important;padding:6px!important}#hc-agents-admin .hc-agents-workspace-nav a{padding:9px 10px!important;font-size:10px!important}}
 </style>
-</head>
+<style id="hcops-dashboard-insights-and-icon-alignment">
+.hcops-overview-heading{align-items:flex-end!important}.hcops-overview-heading>div{min-width:0}
+.hcops-chart-range{display:grid;gap:5px;min-width:150px;color:#758197;font-size:9px;font-weight:800}.hcops-chart-range select{min-width:150px;min-height:37px}
+.hcops-dashboard-charts{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,.85fr);gap:13px;margin:0 0 15px}.hcops-chart-card{min-width:0;overflow:hidden}.hcops-chart-card-volume{grid-row:span 2}.hcops-chart-card-priority{grid-column:2}
+.hcops-chart-mark{display:grid;place-items:center;flex:0 0 31px;width:31px;height:31px;border-radius:9px;background:#f0efff;color:#5a50bb;font-size:12px}
+.hcops-chart-visual{position:relative;min-width:0;min-height:198px}.hcops-volume-svg{display:block;width:100%;height:auto;min-height:190px;overflow:visible}
+.hcops-chart-gridline{stroke:#e9edf3;stroke-width:1;stroke-dasharray:3 5}.hcops-chart-axis{fill:#919bad;font-size:10px;font-family:Inter,Arial,sans-serif}
+.hcops-volume-line{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.hcops-volume-line.is-helpcenter{stroke:#6259c8}.hcops-volume-line.is-hck{stroke:#309879;stroke-dasharray:7 4}
+.hcops-chart-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:7px;color:#78859a;font-size:9px}.hcops-chart-legend span{display:inline-flex;align-items:center;gap:6px}.hcops-chart-legend i,.hcops-chart-key-row>i{display:inline-block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#5b51c7}.hcops-chart-legend i.is-hck{background:#309879}
+.hcops-chart-volume-total{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;padding-top:9px;border-top:1px solid #edf0f5;color:#8994a6;font-size:9px}.hcops-chart-volume-total strong{color:#2b3951;font-size:13px;font-variant-numeric:tabular-nums}
+.hcops-donut-layout{display:flex;align-items:center;justify-content:center;gap:14px;min-height:172px}.hcops-donut{display:grid;place-items:center;width:132px;height:132px;flex:0 0 132px;border-radius:50%;position:relative}.hcops-donut:before{content:"";position:absolute;inset:23px;border-radius:50%;background:#fff}
+.hcops-donut>span{position:relative;z-index:1;display:grid;justify-items:center;gap:2px}.hcops-donut>span strong{color:#2d3b52;font-size:19px;font-weight:850;font-variant-numeric:tabular-nums}.hcops-donut>span small{color:#929bad;font-size:8px;text-transform:uppercase;letter-spacing:.08em}
+.hcops-chart-key{display:grid;gap:10px;min-width:0;flex:1}.hcops-chart-key-row{display:grid;grid-template-columns:9px minmax(0,1fr) auto auto;align-items:center;gap:6px;color:#778398;font-size:9px}.hcops-chart-key-row>i.is-actionable{background:#5b51c7}.hcops-chart-key-row>i.is-waiting{background:#d69b42}.hcops-chart-key-row>i.is-completed{background:#29956f}.hcops-chart-key-row strong{color:#344158;font-size:10px}.hcops-chart-key-row small{min-width:28px;color:#9aa4b3;text-align:right;font-size:8px}
+.hcops-priority-bars{display:grid;gap:11px}.hcops-priority-row{display:grid;gap:6px}.hcops-priority-row>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#6f7b91;font-size:9px}.hcops-priority-row>div:first-child strong{color:#344158;font-size:10px;font-variant-numeric:tabular-nums}.hcops-priority-track{display:block;height:7px;overflow:hidden;border-radius:99px;background:#eff2f6}.hcops-priority-track i{display:block;height:100%;min-width:0;border-radius:inherit}.hcops-priority-track i.is-urgent{background:#c94c54}.hcops-priority-track i.is-high{background:#d58a41}.hcops-priority-track i.is-normal{background:#6c63c6}.hcops-priority-track i.is-low{background:#6e9db7}
+.hcops-agent-detail-tools{display:grid;grid-template-columns:minmax(200px,1fr) minmax(230px,.8fr);gap:10px;align-items:center}.hcops-agent-detail-search{position:relative;display:flex;align-items:center;min-width:0}.hcops-agent-detail-search>i{position:absolute;left:12px;color:#919bad;pointer-events:none}.hcops-agent-detail-search input{box-sizing:border-box;width:100%;min-width:0;min-height:39px;padding:8px 11px 8px 35px;border:1px solid #dfe5ee;border-radius:9px;background:#fff;color:#344158;font:550 11px Inter,sans-serif}.hcops-agent-detail-search input:focus{outline:0;border-color:#aaa4e5;box-shadow:0 0 0 3px #5146bd16}
+.hcops-nav button{min-width:0}.hcops-nav button>i{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;margin:0!important;line-height:1}
+.hcops-workspace-tabs button,.hcops-history-tabs button,.hcops-analytics-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px}.hcops-workspace-tabs button>i,.hcops-history-tabs button>i,.hcops-analytics-tabs button>i{display:inline-grid;place-items:center;flex:0 0 16px;width:16px;height:16px;margin:0!important;line-height:1}
+.hcops-config-tab{align-items:center}.hcops-config-tab>i{display:grid;place-items:center;flex:0 0 31px;margin:0!important;line-height:1}.hcops-card-head h3>i,.hcops-page-heading h2>i{display:inline-grid;place-items:center;width:17px;height:17px;margin-right:7px;vertical-align:middle}
+@media(max-width:1050px){.hcops-dashboard-charts{grid-template-columns:minmax(0,1fr) minmax(230px,.9fr)}.hcops-chart-card-volume{grid-row:auto}}
+@media(max-width:760px){.hcops-overview-heading{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}.hcops-chart-range,.hcops-chart-range select{width:100%;min-width:0}.hcops-dashboard-charts{grid-template-columns:minmax(0,1fr)}.hcops-chart-card-priority{grid-column:auto}.hcops-agent-detail-tools{grid-template-columns:minmax(0,1fr)}.hcops-donut-layout{justify-content:flex-start}}
+@media(max-width:390px){.hcops-donut-layout{align-items:flex-start;flex-direction:column}.hcops-chart-key{width:100%}}
+</style></head>
 <body class="hc-admin-body hcops-body">
 <div class="hcops-app" id="hc-support-command-center"
  data-ajax="<?php echo esc_url($ajax_url); ?>"
@@ -488,8 +509,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php if (current_user_can('manage_options')): ?><button type="button" data-ops-tab="email"><i class="fa-solid fa-envelope-open-text"></i title="Email templates &amp; lifecycle"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Email templates & lifecycle</span></span></button><button type="button" data-ops-tab="general"><i class="fa-solid fa-gear"></i title="General settings"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></button><?php endif; ?>
   </nav>
   <div class="hcops-sidebar-foot">
-   <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>"><i class="fa-solid fa-book-open"></i><span>Knowledge admin</span></a>
-   <a href="<?php echo esc_url(home_url('/helpcenter/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i><span>View Help Center</span></a>
+   <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-book-open"></i><span>HelpCenter Admin</span></a>
+   <a href="<?php echo esc_url(home_url('/ticket/admin/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-ticket"></i><span>HCK Ticket Admin</span></a>
+   <a href="<?php echo esc_url(home_url('/helpcenter/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-arrow-up-right-from-square"></i><span>Help Center Homepage</span></a>
    <a href="<?php echo esc_url(wp_logout_url(home_url('/helpcenter/admin/'))); ?>"><i class="fa-solid fa-right-from-bracket"></i><span>Log out</span></a>
   </div>
  </aside>
@@ -500,7 +522,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </header>
 
   <section class="hcops-panel is-active" id="hcops-overview-panel" data-ops-panel="overview">
-   <div class="hcops-page-heading"><div><h2>Operational overview</h2><p>Monitor incoming work, agent readiness and the shared capacity that protects both support queues from over-assignment.</p></div><small id="hcops-last-updated">Loading current metrics…</small></div>
+   <div class="hcops-page-heading hcops-overview-heading"><div><h2>Operational intelligence</h2><p>Understand demand, backlog composition, priority pressure and team readiness across the two independent support systems.</p><small id="hcops-last-updated">Loading current metrics…</small></div><label class="hcops-chart-range">Reporting window<select class="hcops-select" id="hcops-overview-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label></div>
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Tickets in queue <span class="hcops-kpi-icon"><i class="fa-solid fa-ticket"></i></span></div><strong data-kpi="queue_total">—</strong><small>HelpCenter + HCK, kept separate</small></article>
     <article class="hcops-kpi" style="--kpi-glow:#eef4ff;--kpi-icon-bg:#eef4ff;--kpi-icon:#416ca8"><div class="hcops-kpi-head">Active agents <span class="hcops-kpi-icon"><i class="fa-solid fa-user-check"></i></span></div><strong data-kpi="online_agents">—</strong><small><span data-kpi="assignable_agents">—</span> with free capacity</small></article>
@@ -509,6 +531,20 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-kpi" style="--kpi-glow:#f2efff;--kpi-icon-bg:#f2efff;--kpi-icon:#655abd"><div class="hcops-kpi-head">Unassigned actionable work <span class="hcops-kpi-icon"><i class="fa-solid fa-inbox"></i></span></div><strong data-kpi="unassigned_actionable">—</strong><small>Open work that needs an agent</small></article>
     <article class="hcops-kpi" style="--kpi-glow:#fff5e6;--kpi-icon-bg:#fff5e6;--kpi-icon:#a66e19"><div class="hcops-kpi-head">Waiting escalations <span class="hcops-kpi-icon"><i class="fa-solid fa-headset"></i></span></div><strong data-kpi="waiting_escalations">—</strong><small>Unassigned HelpCenter handoffs</small></article>
    </div>
+   <section class="hcops-dashboard-charts" id="hcops-overview-charts" aria-label="Support demand analytics">
+    <article class="hcops-card hcops-chart-card hcops-chart-card-volume">
+     <div class="hcops-card-head"><div><h3>Incoming ticket volume</h3><p>New records created per day, split by product</p></div><span class="hcops-chart-mark"><i class="fa-solid fa-chart-line"></i></span></div>
+     <div class="hcops-card-body"><div id="hcops-chart-volume" class="hcops-chart-visual"><div class="hcops-empty">Preparing volume trend…</div></div><div class="hcops-chart-legend"><span><i class="is-helpcenter"></i>HelpCenter</span><span><i class="is-hck"></i>HCK Tickets</span></div></div>
+    </article>
+    <article class="hcops-card hcops-chart-card">
+     <div class="hcops-card-head"><div><h3>Current workload mix</h3><p>Actionable, waiting and completed records</p></div><span class="hcops-chart-mark"><i class="fa-solid fa-chart-pie"></i></span></div>
+     <div class="hcops-card-body"><div class="hcops-donut-layout"><div id="hcops-chart-status" class="hcops-donut" role="img" aria-label="Ticket status distribution"><span><strong>—</strong><small>records</small></span></div><div id="hcops-chart-status-legend" class="hcops-chart-key"><div class="hcops-empty">Loading status distribution…</div></div></div></div>
+    </article>
+    <article class="hcops-card hcops-chart-card hcops-chart-card-priority">
+     <div class="hcops-card-head"><div><h3>Priority pressure</h3><p>Open work by saved ticket priority</p></div><span class="hcops-chart-mark"><i class="fa-solid fa-bars-progress"></i></span></div>
+     <div class="hcops-card-body"><div id="hcops-chart-priority" class="hcops-priority-bars"><div class="hcops-empty">Loading priority mix…</div></div></div>
+    </article>
+   </section>
    <div class="hcops-overview-grid">
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>HelpCenter live conversations <span class="hcops-source-count" data-kpi="hc_queue_total">—</span></h3><p>Current open and waiting conversations</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hc"><div class="hcops-empty">Loading HelpCenter queue…</div></div></div></article>
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>HCK tickets <span class="hcops-source-count" data-kpi="hck_queue_total">—</span></h3><p>Current open and awaiting-reply tickets</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hck"><div class="hcops-empty">Loading HCK queue…</div></div></div></article>
@@ -566,7 +602,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 
   <section class="hcops-panel" id="hcops-agent-details-panel" data-ops-panel="agent-details">
    <div class="hcops-page-heading"><div><h2>Agent details</h2><p>Operational profile across HelpCenter and HCK. Availability time is read from the agent availability-session ledger; response metrics are shown only where retained message timestamps support them.</p></div></div>
-   <article class="hcops-card hcops-agent-detail-selector-card"><div class="hcops-card-head"><div><h3>Select an agent</h3><p>Inspect workload, current response waits, routing eligibility and recent throughput.</p></div></div><div class="hcops-card-body"><select class="hcops-select" id="hcops-agent-detail-select" aria-label="Select support agent"><option value="">Loading agents…</option></select></div></article>
+   <article class="hcops-card hcops-agent-detail-selector-card"><div class="hcops-card-head"><div><h3>Find a team member</h3><p>Search by agent name, work email, login ID or account ID. Select a result to inspect the operational profile.</p></div></div><div class="hcops-card-body"><div class="hcops-agent-detail-tools"><label class="hcops-agent-detail-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="hcops-agent-detail-search" placeholder="Search agents by name, email or login ID…" autocomplete="off"></label><select class="hcops-select" id="hcops-agent-detail-select" aria-label="Select support agent"><option value="">Loading agents…</option></select></div></div></article>
    <div id="hcops-agent-detail-view"><div class="hcops-empty">Choose an agent to view their operational details.</div></div>
   </section>
 
@@ -837,6 +873,47 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   var breach=document.getElementById('hcops-sla-breach-list'),rows=snapshot.sla_breaches||[];
   if(breach)breach.innerHTML=rows.length?rows.slice(0,8).map(function(t){return '<div class="hcops-live-row"><div class="hcops-live-row-main"><strong>'+esc(t.number)+' · '+esc(t.subject||'Support ticket')+'</strong><small>'+esc(t.customer)+' · '+esc(t.agent_name||'Unassigned')+' · '+esc(t.priority.toUpperCase())+'</small></div><div class="hcops-live-row-side"><span class="hcops-badge" style="background:#fff0f0;color:#b42318">'+esc(t.sla_breach_type||'SLA breach')+'</span><a class="hcops-link" href="'+esc(t.url)+'" target="_blank" rel="noopener">Open ticket <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div></div>'}).join(''):'<div class="hcops-empty">No currently overdue HCK first-response or resolution deadlines.</div>';
  }
+ function renderDashboardCharts(charts){
+  charts=charts||{};
+  var volumeBox=document.getElementById('hcops-chart-volume'),statusBox=document.getElementById('hcops-chart-status');
+  var statusLegend=document.getElementById('hcops-chart-status-legend'),priorityBox=document.getElementById('hcops-chart-priority');
+  var volume=Array.isArray(charts.volume)?charts.volume:[];
+  var status=charts.status_mix||{},priority=charts.priority_mix||{};
+  function safeNumber(v){return Math.max(0,Number(v)||0)}
+  function number(v){return safeNumber(v).toLocaleString()}
+  if(volumeBox){
+   if(!volume.length){volumeBox.innerHTML='<div class="hcops-empty">No ticket-creation history is available for this reporting window.</div>'}
+   else{
+    var width=720,height=230,left=42,right=16,top=16,bottom=34,plotW=width-left-right,plotH=height-top-bottom;
+    var maxValue=Math.max(1,...volume.map(function(d){return safeNumber(d.helpcenter)+safeNumber(d.hck)}));
+    var tick=Math.max(1,Math.ceil(maxValue/4));
+    var xAt=function(i){return left+(volume.length<=1?plotW/2:(i/(volume.length-1))*plotW)};
+    var yAt=function(v){return top+plotH-(safeNumber(v)/maxValue)*plotH};
+    function series(key){return volume.map(function(d,i){return xAt(i).toFixed(1)+','+yAt(d[key]).toFixed(1)}).join(' ')}
+    var grid='';
+    for(var g=0;g<=4;g++){var val=tick*g,y=yAt(val);grid+='<line x1="'+left+'" y1="'+y+'" x2="'+(width-right)+'" y2="'+y+'" class="hcops-chart-gridline"/><text x="'+(left-9)+'" y="'+(y+3)+'" text-anchor="end" class="hcops-chart-axis">'+number(val)+'</text>'}
+    var labels=volume.map(function(d,i){if(volume.length>14&&i%Math.ceil(volume.length/7)!==0&&i!==volume.length-1)return '';return '<text x="'+xAt(i).toFixed(1)+'" y="'+(height-9)+'" text-anchor="middle" class="hcops-chart-axis">'+esc(d.label||'')+'</text>'}).join('');
+    volumeBox.innerHTML='<svg class="hcops-volume-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Daily created tickets for HelpCenter and HCK">'+grid+
+     '<polyline points="'+series('helpcenter')+'" class="hcops-volume-line is-helpcenter"/>'+
+     '<polyline points="'+series('hck')+'" class="hcops-volume-line is-hck"/>'+labels+'</svg>'+
+     '<div class="hcops-chart-volume-total"><span>Created in this window</span><strong>'+number(volume.reduce(function(sum,d){return sum+safeNumber(d.helpcenter)+safeNumber(d.hck)},0))+'</strong></div>';
+   }
+  }
+  var statusKeys=[['actionable','Actionable work','is-actionable'],['waiting','Waiting','is-waiting'],['completed','Completed','is-completed']];
+  var statusValues=statusKeys.map(function(item){return{key:item[0],label:item[1],className:item[2],value:safeNumber(status[item[0]])}});
+  var statusTotal=statusValues.reduce(function(sum,item){return sum+item.value},0);
+  if(statusBox&&statusLegend){
+   var colors=['#5b51c7','#d69b42','#29956f'],angle=0,stops=[];
+   statusValues.forEach(function(item,i){var next=angle+(statusTotal?item.value/statusTotal*360:0);stops.push(colors[i]+' '+angle.toFixed(2)+'deg '+next.toFixed(2)+'deg');angle=next;});
+   statusBox.style.background=statusTotal?'conic-gradient('+stops.join(',')+')':'conic-gradient(#e9edf3 0deg 360deg)';
+   statusBox.innerHTML='<span><strong>'+number(statusTotal)+'</strong><small>records</small></span>';
+   statusLegend.innerHTML=statusValues.map(function(item){return '<div class="hcops-chart-key-row"><i class="'+item.className+'"></i><span>'+esc(item.label)+'</span><strong>'+number(item.value)+'</strong><small>'+(statusTotal?Math.round(item.value/statusTotal*100):0)+'%</small></div>'}).join('');
+  }
+  var priorityKeys=[['urgent','Urgent','is-urgent'],['high','High','is-high'],['normal','Normal','is-normal'],['low','Low','is-low']];
+  var priorityValues=priorityKeys.map(function(item){return{label:item[1],className:item[2],value:safeNumber(priority[item[0]])}});
+  var priorityMax=Math.max(1,...priorityValues.map(function(item){return item.value}));
+  if(priorityBox)priorityBox.innerHTML=priorityValues.map(function(item){return '<div class="hcops-priority-row"><div><span>'+esc(item.label)+'</span><strong>'+number(item.value)+'</strong></div><span class="hcops-priority-track"><i class="'+item.className+'" style="width:'+Math.round(item.value/priorityMax*100)+'%"></i></span></div>'}).join('');
+ }
  function renderMini(target,rows){var el=document.getElementById(target);if(!rows.length){el.innerHTML='<div class="hcops-empty">No current tickets in this queue.</div>';return;}el.innerHTML=rows.slice(0,5).map(function(t){return '<div class="hcops-mini-item"><div class="hcops-mini-item-main"><strong>'+esc(t.number)+' · '+esc(t.subject||'Support ticket')+'</strong><small>'+esc(t.customer)+' · '+esc(t.agent_name||'Unassigned')+'</small></div><span class="hcops-badge status-'+esc(t.status)+'">'+esc(statusLabel(t.status))+'</span></div>'}).join('')}
  function agentOptions(ticket){var agents=(snapshot&&snapshot.agents)||[];return '<option value="0" '+(!ticket.agent_id?'selected':'')+'>Unassigned</option>'+agents.map(function(a){var selected=Number(ticket.agent_id)===Number(a.id);var eligible=ticket.source==='helpcenter'?a.hc_eligible:a.hck_eligible;if(!eligible&&!selected)return '';var disabled=ticket.source==='helpcenter'&&!a.online&&!selected;return '<option value="'+a.id+'" '+(selected?'selected':'')+(disabled?' disabled':'')+''+esc(a.name)+' · '+esc(a.routing_label||(a.online?'Online':'Offline'))+' · '+(a.active==null?'?':a.active)+'/'+a.capacity+'</option>'}).join('')}
  function renderTicketList(){
@@ -967,12 +1044,15 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',relocateAiWorkspaces,{once:true});else relocateAiWorkspaces();
  function renderAgentDetails(){
-  var select=document.getElementById('hcops-agent-detail-select'),host=document.getElementById('hcops-agent-detail-view');
+  var select=document.getElementById('hcops-agent-detail-select'),host=document.getElementById('hcops-agent-detail-view'),search=document.getElementById('hcops-agent-detail-search');
   if(!select||!host||!snapshot)return;
-  var agents=snapshot.agents||[];
-  if(!agents.length){select.innerHTML='<option value="">No support agents found</option>';host.innerHTML='<div class="hcops-empty">No eligible support agents are currently registered.</div>';return;}
+  var allAgents=snapshot.agents||[];
+  if(!allAgents.length){select.innerHTML='<option value="">No support agents found</option>';host.innerHTML='<div class="hcops-empty">No eligible support agents are currently registered.</div>';return;}
+  var query=String(search&&search.value||'').toLowerCase().trim();
+  var agents=allAgents.filter(function(agent){return !query||[agent.name,agent.email,agent.login,agent.id].join(' ').toLowerCase().indexOf(query)!==-1;});
+  if(!agents.length){select.innerHTML='<option value="">No matching agents</option>';host.innerHTML='<div class="hcops-empty">No agents match that search. Try a name, email or login ID.</div>';return;}
   if(!agents.some(function(a){return Number(a.id)===Number(agentDetailsSelectedId)}))agentDetailsSelectedId=Number(agents[0].id)||0;
-  select.innerHTML=agents.map(function(a){return '<option value="'+Number(a.id)+'">'+esc(a.name||'Support agent')+' · '+esc(a.routing_label||'Status unavailable')+'</option>';}).join('');
+  select.innerHTML=agents.map(function(a){return '<option value="'+Number(a.id)+'">'+esc(a.name||'Support agent')+' · '+esc(a.email||a.login||'')+' · '+esc(a.routing_label||'Status unavailable')+'</option>';}).join('');
   select.value=String(agentDetailsSelectedId);
   var a=agents.find(function(x){return Number(x.id)===Number(agentDetailsSelectedId)});if(!a)return;
   function seconds(value){var n=Math.max(0,Number(value)||0);if(n<60)return Math.floor(n)+'s';var m=Math.floor(n/60),sec=Math.floor(n%60);if(m<60)return m+'m '+sec+'s';return Math.floor(m/60)+'h '+(m%60)+'m';}
@@ -1036,8 +1116,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   }
  }
  function render(){
-  if(!snapshot)return;paintKpis(snapshot.summary||{});renderAgentDetails();
+  if(!snapshot)return;paintKpis(snapshot.summary||{});renderAgentDetails();renderDashboardCharts(snapshot.charts||{});
   document.getElementById('hcops-last-updated').textContent='Updated '+ago(snapshot.generated_at);
+  var overviewRange=document.getElementById('hcops-overview-range');if(overviewRange)overviewRange.value=String(range);
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
   renderWorkloadIntelligence();renderDispatchDiagnostics(snapshot.dispatch_diagnostics);renderLiveLists();renderActiveAgentOverview();buildStatusFilter();renderTicketList();renderPerformance();
@@ -1046,7 +1127,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  }
  function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){document.getElementById('hcops-last-updated').textContent=e.message}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
  document.getElementById('hcops-refresh').addEventListener('click',refresh);
- document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;refresh()});
+ document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;var overview=document.getElementById('hcops-overview-range');if(overview)overview.value=String(range);refresh()});
+ var overviewRangeControl=document.getElementById('hcops-overview-range');
+ if(overviewRangeControl)overviewRangeControl.addEventListener('change',function(){range=parseInt(this.value,10)||30;var performanceRange=document.getElementById('hcops-performance-range');if(performanceRange)performanceRange.value=String(range);refresh()});
  var assignmentForm=document.getElementById('hcops-assignment-form');
  if(assignmentForm){
   ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity','hcops-assignment-strategy','hcops-queue-aging-enabled','hcops-queue-aging-interval'].forEach(function(id){var input=document.getElementById(id);if(input){input.addEventListener('change',function(){assignmentPolicyDirty=true;});input.addEventListener('input',function(){assignmentPolicyDirty=true;});}});
@@ -1091,9 +1174,8 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  });
  var agentDetailSelect=document.getElementById('hcops-agent-detail-select');
  if(agentDetailSelect)agentDetailSelect.addEventListener('change',function(){agentDetailsSelectedId=parseInt(this.value,10)||0;renderAgentDetails();});
- root.addEventListener('click',function(event){var trigger=event.target.closest('[data-open-agent-details]');if(!trigger)return;agentDetailsSelectedId=parseInt(trigger.getAttribute('data-agent'),10)||0;setTab('agent-details',true);renderAgentDetails();});
- var agentDetailSelect=document.getElementById('hcops-agent-detail-select');
- if(agentDetailSelect)agentDetailSelect.addEventListener('change',function(){agentDetailsSelectedId=parseInt(this.value,10)||0;renderAgentDetails();});
+ var agentDetailSearch=document.getElementById('hcops-agent-detail-search');
+ if(agentDetailSearch)agentDetailSearch.addEventListener('input',renderAgentDetails);
  root.addEventListener('click',function(event){var trigger=event.target.closest('[data-open-agent-details]');if(!trigger)return;agentDetailsSelectedId=parseInt(trigger.getAttribute('data-agent'),10)||0;setTab('agent-details',true);renderAgentDetails();});
  refresh();
  // Keep the operational summary current without forcing the user to reload the page.
