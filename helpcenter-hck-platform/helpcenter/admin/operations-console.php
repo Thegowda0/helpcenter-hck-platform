@@ -607,6 +607,14 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   var initialButton=configButtons.find(function(button){return button.getAttribute('data-config-editor')===initialConfig})||configButtons[0];
   chooseConfigEditor(initialButton,false);
  }
+ var aiDeepMap={bot:'experience',indexing:'indexing',training:'training','ai-analytics':'feedback'};
+ if(aiDeepMap[initial]){
+  var aiConfigButton=configButtons.find(function(button){return button.getAttribute('data-config-editor')==='ai'});
+  if(aiConfigButton)chooseConfigEditor(aiConfigButton,false);
+  var aiInnerButton=root.querySelector('[data-hc-tab="'+aiDeepMap[initial]+'"]');
+  if(aiInnerButton)aiInnerButton.click();
+  if(history.replaceState)history.replaceState(null,'','#'+initial);
+ }
  if(analyticsMatch){var analyticsButton=root.querySelector('[data-analytics-view="'+analyticsMatch[1]+'"]');if(analyticsButton)analyticsButton.click();}
  if(historyMatch){var historyButton=root.querySelector('[data-history-view="'+historyMatch[1]+'"]');if(historyButton)historyButton.click();}
 
