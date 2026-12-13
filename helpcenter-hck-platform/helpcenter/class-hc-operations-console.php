@@ -243,6 +243,7 @@ final class HC_Operations_Console {
         $hc_table = $wpdb->prefix . 'hc_ai_escalations';
         $hck_table = $wpdb->prefix . 'hck_tickets';
         $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
+        $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
         $cutoff = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (30 * DAY_IN_SECONDS));
         $capacity_map = class_exists('HC_Core')
             ? json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true)
@@ -399,6 +400,73 @@ final class HC_Operations_Console {
                 ));
             }
 
+            $reply_waits = array(
+                'hc_waiting_agent' => 0,
+                'hc_waiting_customer' => 0,
+                'hc_oldest_agent_wait_seconds' => 0,
+                'hc_oldest_customer_wait_seconds' => 0,
+                'hck_waiting_agent' => 0,
+                'hck_waiting_customer' => 0,
+                'hck_oldest_agent_wait_seconds' => 0,
+                'hck_oldest_customer_wait_seconds' => 0,
+            );
+            $now_wait = current_time('mysql');
+            if (self::table_exists($hc_table) && self::table_exists($hc_messages)) {
+                $wait_row = $wpdb->get_row($wpdb->prepare(
+                    "SELECT
+                        SUM(CASE WHEN lastm.sender_type IN ('visitor','customer') THEN 1 ELSE 0 END) AS waiting_agent,
+                        SUM(CASE WHEN lastm.sender_type='agent' THEN 1 ELSE 0 END) AS waiting_customer,
+                        MAX(CASE WHEN lastm.sender_type IN ('visitor','customer') THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lastm.created_at,%s)) ELSE 0 END) AS oldest_agent_wait,
+                        MAX(CASE WHEN lastm.sender_type='agent' THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lastm.created_at,%s)) ELSE 0 END) AS oldest_customer_wait
+                     FROM {$hc_table} t
+                     LEFT JOIN {$hc_messages} lastm ON lastm.id=(
+                        SELECT m.id FROM {$hc_messages} m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1
+                     )
+                     WHERE t.assigned_agent_id=%d AND t.status IN ('active','waiting_agent','waiting_customer','pending_email')",
+                    $now_wait, $now_wait, $id
+                ), ARRAY_A);
+                if (is_array($wait_row)) {
+                    $reply_waits['hc_waiting_agent'] = (int) ($wait_row['waiting_agent'] ?? 0);
+                    $reply_waits['hc_waiting_customer'] = (int) ($wait_row['waiting_customer'] ?? 0);
+                    $reply_waits['hc_oldest_agent_wait_seconds'] = (int) ($wait_row['oldest_agent_wait'] ?? 0);
+                    $reply_waits['hc_oldest_customer_wait_seconds'] = (int) ($wait_row['oldest_customer_wait'] ?? 0);
+                }
+            }
+            if (self::table_exists($hck_table) && self::table_exists($hck_messages)) {
+                $wait_row = $wpdb->get_row($wpdb->prepare(
+                    "SELECT
+                        SUM(CASE WHEN lastm.is_admin=0 THEN 1 ELSE 0 END) AS waiting_agent,
+                        SUM(CASE WHEN lastm.is_admin=1 THEN 1 ELSE 0 END) AS waiting_customer,
+                        MAX(CASE WHEN lastm.is_admin=0 THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lastm.created_at,%s)) ELSE 0 END) AS oldest_agent_wait,
+                        MAX(CASE WHEN lastm.is_admin=1 THEN GREATEST(0,TIMESTAMPDIFF(SECOND,lastm.created_at,%s)) ELSE 0 END) AS oldest_customer_wait
+                     FROM {$hck_table} t
+                     LEFT JOIN {$hck_messages} lastm ON lastm.id=(
+                        SELECT m.id FROM {$hck_messages} m WHERE m.ticket_id=t.id AND m.is_internal=0 AND m.is_system=0 ORDER BY m.id DESC LIMIT 1
+                     )
+                     WHERE COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))=%d
+                       AND (t.merged_into IS NULL OR t.merged_into=0)
+                       AND t.status IN ('open','in_progress','awaiting_reply')",
+                    $now_wait, $now_wait, $id
+                ), ARRAY_A);
+                if (is_array($wait_row)) {
+                    $reply_waits['hck_waiting_agent'] = (int) ($wait_row['waiting_agent'] ?? 0);
+                    $reply_waits['hck_waiting_customer'] = (int) ($wait_row['waiting_customer'] ?? 0);
+                    $reply_waits['hck_oldest_agent_wait_seconds'] = (int) ($wait_row['oldest_agent_wait'] ?? 0);
+                    $reply_waits['hck_oldest_customer_wait_seconds'] = (int) ($wait_row['oldest_customer_wait'] ?? 0);
+                }
+            }
+            $followups_created = null;
+            $followup_links = $wpdb->prefix . 'hck_hc_links';
+            if (self::table_exists($followup_links) && self::table_exists($hck_table)) {
+                $followups_created = (int) $wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$followup_links} l
+                     INNER JOIN {$hck_table} t ON t.id=l.hck_ticket_id
+                     WHERE COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))=%d
+                       AND t.created_at >= %s",
+                    $id, $cutoff
+                ));
+            }
+
             $out[] = array(
                 'id' => $id,
                 'name' => (string) ($u->display_name ?: $u->user_login),
@@ -436,6 +504,15 @@ final class HC_Operations_Console {
                 'available_since' => $online ? $session['available_since'] : null,
                 'utilisation' => $workload_verified ? min(100, (int) round(($load / max(1, $capacity)) * 100)) : null,
                 'resolved_30d' => $resolved,
+                'hc_waiting_agent' => (int) $reply_waits['hc_waiting_agent'],
+                'hc_waiting_customer' => (int) $reply_waits['hc_waiting_customer'],
+                'hc_oldest_agent_wait_seconds' => (int) $reply_waits['hc_oldest_agent_wait_seconds'],
+                'hc_oldest_customer_wait_seconds' => (int) $reply_waits['hc_oldest_customer_wait_seconds'],
+                'hck_waiting_agent' => (int) $reply_waits['hck_waiting_agent'],
+                'hck_waiting_customer' => (int) $reply_waits['hck_waiting_customer'],
+                'hck_oldest_agent_wait_seconds' => (int) $reply_waits['hck_oldest_agent_wait_seconds'],
+                'hck_oldest_customer_wait_seconds' => (int) $reply_waits['hck_oldest_customer_wait_seconds'],
+                'followups_created_30d' => $followups_created,
                 'resolved_7d' => (int) $trend['resolved_7d'],
                 'resolved_previous_7d' => (int) $trend['resolved_previous_7d'],
                 'overdue' => $overdue,
