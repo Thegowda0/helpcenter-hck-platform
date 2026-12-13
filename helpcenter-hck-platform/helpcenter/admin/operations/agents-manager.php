@@ -334,3 +334,68 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
 <script>
 (function(){var root=document.getElementById('hc-agents-admin');if(!root)return;var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,body=root.querySelector('#hc-agent-directory-body'),search=root.querySelector('#hc-agent-directory-search'),status=root.querySelector('#hc-agent-directory-status'),bulk=root.querySelector('#hc-agent-bulk-delete'),all=root.querySelector('#hc-agent-select-all'),refresh=root.querySelector('#hc-agent-refresh'),timer=null,rows=[];function request(action,data){var fd=new FormData();fd.append('action',action);fd.append('nonce',nonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k][0]!==undefined&&data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}function selected(){return Array.prototype.slice.call(body.querySelectorAll('[data-agent-select]:checked')).map(function(x){return x.value})}function updateBulk(){var n=selected().length;if(bulk)bulk.disabled=!n;if(all){var checks=body.querySelectorAll('[data-agent-select]');all.checked=checks.length>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length}}function render(){var q=(search.value||'').toLowerCase();var visible=rows.filter(function(a){return (a.name+' '+a.email+' '+a.login).toLowerCase().indexOf(q)!==-1});body.innerHTML=visible.length?visible.map(function(a){var id=Math.max(0,parseInt(a.id,10)||0),name=esc(a.name),email=esc(a.email),login=esc(a.login),active=Math.max(0,parseInt(a.active,10)||0),capacity=Math.max(1,Math.min(500,parseInt(a.capacity,10)||1)),percent=Math.max(0,Math.min(100,Math.round(active/capacity*100))),online=!!a.online;return '<tr data-agent-row data-search="'+esc((a.name+' '+a.email+' '+a.login).toLowerCase())+'"><td class="hc-agent-select-cell"><input type="checkbox" data-agent-select value="'+id+'" aria-label="Select '+name+'"></td><td data-label="Agent"><div class="hc-agent-identity"><strong>'+name+'</strong><small class="hc-agent-subline">'+email+'</small><code class="hc-agent-login">'+login+'</code></div></td><td data-label="Availability"><span class="hc-agent-state '+(online?'is-online':'is-offline')+'"><i></i>'+(online?'Available':'Offline')+'</span></td><td data-label="Workload &amp; capacity"><div class="hc-agent-workload"><div class="hc-agent-workload-main"><div class="hc-agent-workload-summary"><strong data-agent-active>'+active+' / '+capacity+'</strong><small>active / limit</small></div><div class="hc-agent-workload-meter" role="img" aria-label="'+active+' of '+capacity+' active-work slots used"><span style="width:'+percent+'%"></span></div></div><label class="hc-agent-capacity-field"><span>Limit</span><input class="hc-agent-capacity" type="number" min="1" max="500" step="1" value="'+capacity+'" data-agent-capacity="'+id+'" aria-label="Shared active-work capacity for '+name+'"></label></div></td><td data-label="Actions"><div class="hc-agent-row-actions"><details class="hc-agent-menu"><summary aria-label="Actions for '+name+'"><i class="fa-solid fa-ellipsis"></i><span class="screen-reader-text">Agent actions</span></summary><div class="hc-agent-menu-panel"><button type="button" data-agent-action="edit" data-agent="'+id+'" data-agent-name="'+name+'" data-agent-email="'+email+'"><i class="fa-regular fa-pen-to-square"></i> Edit profile</button><button type="button" data-agent-action="availability" data-available="'+(online?0:1)+'" data-agent="'+id+'"><i class="fa-solid fa-power-off"></i> '+(online?'Set offline':'Set available')+'</button><button type="button" data-agent-action="reset_password" data-agent="'+id+'"><i class="fa-regular fa-envelope"></i> Send reset email</button><button type="button" class="is-danger" data-agent-action="force_logout" data-agent="'+id+'"><i class="fa-solid fa-right-from-bracket"></i> Force logout</button></div></details></div></td></tr>'}).join(''):'<tr><td colspan="5"><div class="hc-agent-empty"><strong>No agents found</strong><span>Try another search or create a new agent.</span></div></td></tr>';updateBulk();var countNode=root.querySelector('.hc-agent-count');if(countNode)countNode.textContent=rows.length;if(status){var available=visible.filter(function(a){return !!a.online}).length;status.textContent=visible.length+' of '+rows.length+' agents · '+available+' available · '+(visible.length-available)+' offline'}}async function load(){if(status)status.textContent='Loading agent directory…';try{var r=await request('hc_agent_directory',{});if(!r.success)throw new Error(r.data&&r.data.message||'Could not load agents');rows=r.data.agents||[];render()}catch(e){if(status)status.textContent=e.message;body.innerHTML='<tr><td colspan="5"><div class="hc-agent-empty">Directory request failed. Use Refresh to retry.</div></td></tr>'}}if(search)search.addEventListener('input',function(){clearTimeout(timer);timer=setTimeout(render,180)});if(refresh)refresh.addEventListener('click',load);if(all)all.addEventListener('change',function(){body.querySelectorAll('[data-agent-select]').forEach(function(x){x.checked=all.checked});updateBulk()});function refreshWorkloadCell(input){var cell=input.closest('.hc-agent-workload');if(!cell)return;var activeNode=cell.querySelector('[data-agent-active]'),active=Math.max(0,parseInt(activeNode?activeNode.textContent:'0',10)||0),capacity=Math.max(1,Math.min(500,parseInt(input.value,10)||1)),percent=Math.max(0,Math.min(100,Math.round(active/capacity*100))),label=cell.querySelector('[data-agent-active]'),fill=cell.querySelector('.hc-agent-workload-meter span'),meter=cell.querySelector('.hc-agent-workload-meter');input.value=capacity;if(label)label.textContent=active+' / '+capacity;if(fill)fill.style.width=percent+'%';if(meter)meter.setAttribute('aria-label',active+' of '+capacity+' active-work slots used')}body.addEventListener('change',function(e){if(e.target.matches('[data-agent-select]'))updateBulk();if(e.target.matches('[data-agent-capacity]')){var input=e.target,capacity=Math.max(1,Math.min(500,parseInt(input.value,10)||1));input.value=capacity;refreshWorkloadCell(input);if(status)status.textContent='Saving shared capacity…';input.disabled=true;request('hc_agent_manage',{agent_id:input.dataset.agentCapacity,task:'capacity',capacity:capacity}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Capacity update failed');if(status)status.textContent=r.data.message||'Shared capacity saved.'}).catch(function(err){if(status)status.textContent=err.message;load()}).finally(function(){input.disabled=false})}});body.addEventListener('click',async function(e){var b=e.target.closest('[data-agent-action]');if(!b)return;var id=b.dataset.agent,task=b.dataset.agentAction,extra={agent_id:id,task:task};if(task==='edit'){var nm=prompt('Agent display name:',b.dataset.agentName||'');if(nm===null)return;var em=prompt('Agent email address:',b.dataset.agentEmail||'');if(em===null)return;extra.name=nm;extra.email=em}else if(task==='availability'){extra.available=b.dataset.available}else if(task==='force_logout'&&!confirm('Force logout this agent and return their active tickets to the queue?'))return;else if(task==='reset_password'&&!confirm('Send a secure password-reset email to this agent?'))return;b.disabled=true;try{var r=await request('hc_agent_manage',extra);if(!r.success)throw new Error(r.data&&r.data.message||'Agent action failed');if(status)status.textContent=r.data.message||'Agent updated.';await load()}catch(err){if(status)status.textContent=err.message}finally{b.disabled=false}});if(bulk)bulk.addEventListener('click',async function(){var ids=selected();if(!ids.length)return;if(!confirm('Permanently delete '+ids.length+' selected agent accounts? Their active tickets will be returned to the support queue.'))return;bulk.disabled=true;if(status)status.textContent='Deleting selected agent accounts…';try{var r=await request('hc_agent_bulk_delete',{agent_ids:ids});if(!r.success)throw new Error(r.data&&r.data.message||'Bulk deletion failed');if(status)status.textContent=r.data.message;await load()}catch(e){if(status)status.textContent=e.message}finally{updateBulk()}});load();})();
 </script>
+<script>
+(function(){
+ var root=document.getElementById('hc-agents-admin');if(!root)return;
+ var ajaxUrl=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>;
+ var nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
+ var form=root.querySelector('#hc-create-agent'),login=root.querySelector('#hc-agent-login-id'),nameField=form&&form.querySelector('[name=name]'),emailField=form&&form.querySelector('[name=email]'),manual=root.querySelector('#hc-agent-manual-password'),mode=root.querySelector('#hc-agent-password-mode');
+ function makeLogin(){
+  if(!login||login.dataset.touched==='1')return;
+  var emailPrefix=emailField&&emailField.value?emailField.value.split('@')[0]:'';
+  var source=(nameField&&nameField.value?nameField.value:emailPrefix||'agent').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9._-]+/g,'.').replace(/^[._-]+|[._-]+$/g,'');
+  login.value=source||'agent';
+  var auto=root.querySelector('#hc-agent-login-auto');if(auto)auto.value='1';
+ }
+ if(nameField)nameField.addEventListener('input',makeLogin);
+ if(emailField)emailField.addEventListener('input',function(){if(!nameField||!nameField.value)makeLogin()});
+ if(login)login.addEventListener('input',function(){login.dataset.touched='1';var auto=root.querySelector('#hc-agent-login-auto');if(auto)auto.value='0'});
+ function syncPasswordMode(){
+  if(!manual||!mode)return;
+  var manualMode=mode.value==='manual';manual.hidden=!manualMode;
+  var passwordField=manual.querySelector('input');if(passwordField){passwordField.required=manualMode;passwordField.disabled=!manualMode;}
+  var generate=root.querySelector('#hc-agent-generate-password'),generated=root.querySelector('#hc-agent-generated-password');
+  if(generate)generate.hidden=manualMode;if(generated&&!manualMode)generated.hidden=true;
+ }
+ if(mode)mode.addEventListener('change',syncPasswordMode);
+ if(manual){manual.hidden=true;var passwordInput=manual.querySelector('input');if(passwordInput)passwordInput.disabled=true;}
+ syncPasswordMode();
+ var generateButton=root.querySelector('#hc-agent-generate-password');
+ if(generateButton)generateButton.addEventListener('click',async function(){
+  generateButton.disabled=true;
+  try{
+   var fd=new FormData();fd.append('action','hc_agent_generate_password');fd.append('nonce',nonce);
+   var response=await fetch(ajaxUrl,{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json()});
+   if(!response.success)throw new Error(response.data&&response.data.message||'Could not generate password');
+   var generated=root.querySelector('#hc-agent-generated-password'),field=generated&&generated.querySelector('input');
+   if(field)field.value=response.data.password;if(generated)generated.hidden=false;
+  }catch(error){var out=root.querySelector('#hc-agent-result');if(out)out.textContent=error.message||'Could not generate password';}
+  finally{generateButton.disabled=false;}
+ });
+ if(!form)return;
+ form.addEventListener('submit',async function(event){
+  event.preventDefault();
+  var data=new FormData(form);data.append('action','hc_agent_create');data.append('nonce',nonce);
+  var output=root.querySelector('#hc-agent-result'),submit=form.querySelector('button[type=submit]');
+  if(output)output.textContent='Creating agent account…';if(submit)submit.disabled=true;
+  try{
+   var response=await fetch(ajaxUrl,{method:'POST',body:data,credentials:'same-origin'}).then(function(r){return r.json()});
+   if(!response.success)throw new Error(response.data&&response.data.message||'Could not create agent');
+   var result=response.data||{};if(output)output.textContent=result.message||'Agent account created.';
+   if(result.temporary_password&&output){
+    var wrap=document.createElement('div');wrap.className='hc-generated-credentials';
+    var code=document.createElement('code');code.textContent='Login: '+result.login+' · Password: '+result.temporary_password;
+    var copy=document.createElement('button');copy.type='button';copy.textContent='Copy credentials';
+    copy.addEventListener('click',function(){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText('Login: '+result.login+'\nPassword: '+result.temporary_password)});
+    wrap.append(code,copy);output.appendChild(wrap);
+   }
+   form.reset();if(login)login.dataset.touched='';
+   if(mode)mode.value='auto';syncPasswordMode();
+   var options=root.querySelector('#hc-agent-account-options');if(options)options.open=false;
+   var generated=root.querySelector('#hc-agent-generated-password');if(generated){generated.hidden=true;var field=generated.querySelector('input');if(field)field.value='';}
+   if(result.id){var note=document.createElement('small');note.textContent='Refreshing the agent directory…';if(output)output.appendChild(note);window.setTimeout(function(){window.location.reload()},1800);}
+  }catch(error){if(output)output.textContent=error.message||'Agent creation failed.';}
+  finally{if(submit)submit.disabled=false;}
+ });
+})();
+</script>
