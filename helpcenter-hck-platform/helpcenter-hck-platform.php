@@ -8,6 +8,8 @@
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.39: responsive Support Operations workspace and admin layout refinements.
+
 if (!defined('ABSPATH')) {
     exit;
 }

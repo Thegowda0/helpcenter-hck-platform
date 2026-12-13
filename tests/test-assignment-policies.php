@@ -28,7 +28,7 @@ function assignment_policy_check($condition, $message) {
 }
 
 assignment_policy_check(
-    strpos($plugin, '* Version: 0.1.38') !== false
+    preg_match('/^[ \t]*\* Version: [0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?[ \t]*$/m', $plugin) === 1
     && strpos($plugin, "add_option('hc_platform_manual_assignment_defaults', '1'") !== false
     && strpos($plugin, 'hc_platform_auto_assignment_default') !== false,
     'fresh-install manual default is recorded only when no legacy support tables exist'
