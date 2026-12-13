@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.42: operations analytics, HelpCenter settings cleanup and HCK admin dashboard restoration.
+// v0.1.42: operations analytics, HelpCenter settings cleanup, HCK dashboard and route regression corrections.
 
 if (!defined('ABSPATH')) {
     exit;
