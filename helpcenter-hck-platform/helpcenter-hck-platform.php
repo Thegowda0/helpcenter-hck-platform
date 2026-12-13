@@ -54,6 +54,24 @@ if (!function_exists('hc_platform_auto_assignment_default')) {
     }
 }
 
+/**
+ * v0.1.37: make both incoming work queues manual by default as explicitly
+ * requested. Existing queue records and agent ownership are untouched.
+ * Administrators can independently re-enable either queue from Operations.
+ */
+function hc_platform_v037_manual_assignment_migration() {
+    if (get_option('hc_platform_v037_manual_assignment_migrated', '') === '1') return;
+    if (!class_exists('HC_Core') || !function_exists('hck_update_setting') || !function_exists('hck_get_setting')) return;
+
+    HC_Core::update_setting('hc_ai_support_auto_assign_enabled', '0');
+    hck_update_setting('hck_auto_assign_enabled', '0');
+
+    $hc_saved = (string) HC_Core::get_setting('hc_ai_support_auto_assign_enabled', '1') === '0';
+    $hck_saved = (string) hck_get_setting('hck_auto_assign_enabled', '1') === '0';
+    if ($hc_saved && $hck_saved) update_option('hc_platform_v037_manual_assignment_migrated', '1', false);
+}
+add_action('plugins_loaded', 'hc_platform_v037_manual_assignment_migration', 999);
+
 /*
  * HelpCenter's bootstrap loads the sibling HCK Ticket loader before registering
  * its own classes. Both products keep their existing, separate routers,
