@@ -163,17 +163,12 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             <div class="hck-admin-field-group">
                 <h3>Email Templates</h3>
                 <p class="hck-muted" style="margin-bottom:14px;font-size:12px;">
-                    Edit each email's subject and HTML body. Available tags:
-                    <code>{ticket_number}</code> <code>{ticket_subject}</code> <code>{customer_name}</code>
-                    <code>{customer_email}</code> <code>{site_name}</code> <code>{status}</code>
-                    <code>{priority}</code> <code>{ticket_url}</code> <code>{admin_url}</code>
-                    <code>{verification_code}</code> <code>{reset_url}</code> <code>{reason}</code>
-                    <code>{followup_reason}</code> <code>{source_ticket_number}</code>
-                    <code>{target_ticket_number}</code> <code>{sla_label}</code>
+                    Each template below lists only the placeholders used by that email's default subject and body. The same placeholders remain supported by custom templates.
                 </p>
                 
                 <?php
                 $template_defaults = function_exists('hck_get_default_email_templates') ? hck_get_default_email_templates() : array();
+                $template_subject_defaults = function_exists('hck_get_default_email_subjects') ? hck_get_default_email_subjects() : array();
                 $template_meta = array(
                     'email_new_ticket_customer' => array('New Ticket — Customer', 'fa-ticket-alt', '#6366F1'),
                     'email_new_ticket_admin' => array('New Ticket — Admin', 'fa-bell', '#EF4444'),
@@ -202,9 +197,11 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                     $subject = hck_get_email_subject($key);
                     $body    = hck_get_setting($key, '');
                     if (trim($body) === '' && function_exists('hck_get_default_email_templates')) {
-                        $defaults = hck_get_default_email_templates();
-                        $body = isset($defaults[$key]) ? $defaults[$key] : '';
+                        $body = isset($template_defaults[$key]) ? $template_defaults[$key] : '';
                     }
+                    $shortcode_source = (string) ($template_defaults[$key] ?? '') . ' ' . (string) ($template_subject_defaults[$key] ?? '');
+                    preg_match_all('/\\{([a-z0-9_]+)\\}/i', $shortcode_source, $shortcode_matches);
+                    $template_shortcodes = array_values(array_unique(array_map('strtolower', (array) ($shortcode_matches[1] ?? array()))));
                 ?>
                 <details class="hck-email-template" style="margin-bottom:10px;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;background:#FFFFFF;">
                     <summary style="cursor:pointer;padding:14px 18px;background:#F8FAFC;list-style:none;display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px;color:#0F172A;">
@@ -215,6 +212,10 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                         <i class="fas fa-chevron-down" style="margin-left:auto;color:#94A3B8;font-size:12px;"></i>
                     </summary>
                     <div style="padding:18px;">
+                        <div class="hck-template-shortcode-reference" style="margin:0 0 14px;padding:10px 12px;border:1px solid #E2E8F0;border-radius:9px;background:#F8FAFC">
+                            <strong style="display:block;margin-bottom:6px;color:#475467;font-size:11px">Shortcodes for this email</strong>
+                            <?php if ($template_shortcodes): foreach ($template_shortcodes as $shortcode): ?><code style="display:inline-block;margin:2px 4px 2px 0;padding:3px 6px;border-radius:5px;background:#EEF2FF;color:#4338A3">{<?php echo esc_html($shortcode); ?>}</code><?php endforeach; else: ?><small class="hck-muted">No template-specific shortcodes are required.</small><?php endif; ?>
+                        </div>
                         <div class="hck-admin-field">
                             <label>Subject Line</label>
                             <input type="text" name="<?php echo esc_attr($key); ?>_subject" value="<?php echo esc_attr($subject); ?>" class="hck-admin-input-full">
