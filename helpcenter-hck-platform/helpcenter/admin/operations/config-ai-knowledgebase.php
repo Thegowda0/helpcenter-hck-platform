@@ -886,3 +886,81 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
  #hc-ai-experience-card .hc-ai-live-preview-head{top:-10px!important;margin:-10px -10px 9px!important;padding:10px!important}
 }
 </style>
+
+<style id="hc-ai-customizer-premium-refinement">
+#hc-ai-experience-card .hc-ai-customizer-toolbar{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;flex-wrap:wrap!important;margin:0 0 14px!important;padding:13px 15px!important;border:1px solid #e4e8f1!important;border-radius:12px!important;background:linear-gradient(120deg,#fafaff,#f7f9fd)!important}
+#hc-ai-experience-card .hc-ai-customizer-toolbar-copy{display:grid!important;gap:3px!important;min-width:0!important}
+#hc-ai-experience-card .hc-ai-customizer-toolbar-copy>span{color:#7770bf!important;font-size:8px!important;font-weight:850!important;letter-spacing:.12em!important}
+#hc-ai-experience-card .hc-ai-customizer-toolbar-copy>strong{color:#2b3850!important;font-size:12px!important}
+#hc-ai-experience-card .hc-ai-customizer-toolbar-copy>small{color:#8691a3!important;font-size:9px!important;line-height:1.4!important}
+#hc-ai-experience-card .hc-ai-customizer-toolbar-actions{display:flex!important;align-items:center!important;gap:6px!important;flex-wrap:wrap!important}
+#hc-ai-experience-card .hc-ai-customizer-toolbar-actions button{min-height:31px!important;padding:6px 9px!important;border:1px solid #e0e5ef!important;border-radius:8px!important;background:#fff!important;color:#657187!important;font-size:9px!important;font-weight:750!important;cursor:pointer!important}
+#hc-ai-experience-card .hc-ai-customizer-toolbar-actions button:hover{border-color:#bdb8e9!important;background:#f8f7ff!important;color:#4b42ac!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced{position:relative!important;min-width:0!important;padding:12px!important;border:1px solid #e6eaf2!important;border-radius:12px!important;background:#fff!important;box-shadow:0 2px 8px rgba(20,32,55,.025)!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced>h4{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;margin:0!important;color:#344259!important;font-size:11px!important;line-height:1.35!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced .hc-ai-section-toggle{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;flex:0 0 auto!important;min-height:28px!important;padding:5px 8px!important;border:1px solid #e4e8f0!important;border-radius:7px!important;background:#fafbfe!important;color:#748096!important;font:700 9px Inter,sans-serif!important;cursor:pointer!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced .hc-ai-section-toggle i{font-size:8px!important;transition:transform .15s!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced.is-collapsed .hc-ai-color-grid{display:none!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced.is-collapsed .hc-ai-section-toggle i{transform:rotate(-90deg)!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced .hc-ai-color-grid{margin-top:12px!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced .hc-admin-field{min-height:46px!important;padding:8px 9px!important;border:1px solid #edf0f5!important;border-radius:9px!important;background:#fcfdff!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced .hc-admin-field label{font-size:9px!important;color:#667287!important}
+#hc-ai-experience-card .hc-ai-color-section-enhanced input[type=color]{width:34px!important;height:28px!important;padding:2px!important;border:1px solid #dfe5ee!important;border-radius:6px!important;background:#fff!important}
+#hc-ai-experience-card .hc-ai-live-controls .hc-ai-identity-section{padding:14px!important;border:1px solid #e3e8f1!important;border-radius:12px!important;background:#fff!important}
+#hc-ai-experience-card .hc-ai-live-controls .hc-ai-form-grid .hc-admin-field{padding:10px!important;border:1px solid #edf0f5!important;border-radius:9px!important;background:#fcfdff!important}
+#hc-ai-experience-card .hc-ai-live-controls .hc-ai-form-grid .hc-admin-field label{font-size:10px!important;color:#59677d!important}
+#hc-ai-experience-card .hc-ai-live-controls input:not([type=color]),#hc-ai-experience-card .hc-ai-live-controls select,#hc-ai-experience-card .hc-ai-live-controls textarea{min-height:38px!important;border-radius:8px!important}
+#hc-ai-experience-card .hc-ai-live-preview{box-shadow:0 10px 28px rgba(21,32,57,.09)!important}
+#hc-ai-experience-card .hc-ai-preview-scenario-label{display:grid!important;gap:6px!important;margin:0 0 11px!important;color:#68758a!important;font-size:9px!important;font-weight:800!important}
+#hc-ai-experience-card .hc-ai-preview-scenario{width:100%!important;min-height:36px!important;padding:7px 9px!important;border:1px solid #e0e6ef!important;border-radius:8px!important;background:#fff!important;color:#35445c!important;font-size:10px!important}
+@media(max-width:900px){#hc-ai-experience-card .hc-ai-customizer-toolbar{align-items:flex-start!important}#hc-ai-experience-card .hc-ai-customizer-toolbar-actions{width:100%!important}#hc-ai-experience-card .hc-ai-customizer-toolbar-actions button{flex:1 1 auto!important}}
+@media(max-width:600px){#hc-ai-experience-card .hc-ai-color-section-enhanced{padding:10px!important}#hc-ai-experience-card .hc-ai-color-section-enhanced>h4{align-items:flex-start!important;font-size:10px!important}#hc-ai-experience-card .hc-ai-customizer-toolbar{padding:11px!important}}
+</style>
+<script id="hc-ai-customizer-accordion-enhancement">
+(function(){
+ function enhance(){
+  var card=document.getElementById('hc-ai-experience-card');
+  if(!card||card.dataset.hcPremiumCustomizer==='1')return;
+  var controls=card.querySelector('.hc-ai-live-controls');
+  if(!controls)return;
+  card.dataset.hcPremiumCustomizer='1';
+  var toolbar=document.createElement('div');
+  toolbar.className='hc-ai-customizer-toolbar';
+  toolbar.innerHTML='<div class="hc-ai-customizer-toolbar-copy"><span>APPEARANCE STUDIO</span><strong>Customize the customer chat experience</strong><small>Expand only the groups you need. Changes remain unsaved until Save AI Settings.</small></div><div class="hc-ai-customizer-toolbar-actions"><button type="button" data-hc-color-groups="expand">Expand all</button><button type="button" data-hc-color-groups="collapse">Collapse all</button></div>';
+  controls.insertBefore(toolbar,controls.firstChild);
+  var sections=Array.prototype.slice.call(card.querySelectorAll('.hc-ai-color-section'));
+  sections.forEach(function(section,index){
+   var heading=section.querySelector('h4');
+   var grid=section.querySelector('.hc-ai-color-grid');
+   if(!heading||!grid||section.dataset.hcAccordionReady==='1')return;
+   section.dataset.hcAccordionReady='1';
+   section.classList.add('hc-ai-color-section-enhanced');
+   var button=document.createElement('button');
+   button.type='button';button.className='hc-ai-section-toggle';
+   button.innerHTML='<span>'+(index===0?'Hide colors':'Edit colors')+'</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
+   button.setAttribute('aria-expanded',index===0?'true':'false');
+   heading.appendChild(button);
+   if(index>0)section.classList.add('is-collapsed');
+   button.addEventListener('click',function(){
+    var collapsed=section.classList.toggle('is-collapsed');
+    button.setAttribute('aria-expanded',collapsed?'false':'true');
+    var label=button.querySelector('span');if(label)label.textContent=collapsed?'Edit colors':'Hide colors';
+   });
+  });
+  toolbar.addEventListener('click',function(event){
+   var control=event.target.closest('[data-hc-color-groups]');
+   if(!control)return;
+   var expand=control.dataset.hcColorGroups==='expand';
+   sections.forEach(function(section){
+    if(!section.classList.contains('hc-ai-color-section-enhanced'))return;
+    section.classList.toggle('is-collapsed',!expand);
+    var button=section.querySelector('.hc-ai-section-toggle');
+    if(button){button.setAttribute('aria-expanded',expand?'true':'false');var label=button.querySelector('span');if(label)label.textContent=expand?'Hide colors':'Edit colors'}
+   });
+  });
+ }
+ function run(){window.setTimeout(enhance,100);window.setTimeout(enhance,500)}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);
+ else run();
+})();
+</script>
