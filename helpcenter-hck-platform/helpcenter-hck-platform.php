@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.42: final regression correction for the new admin analytics and native HCK ticket workspace.
+// v0.1.42: regression assertion uses literal chart payload keys without interpolating source variables.
 
 if (!defined('ABSPATH')) {
     exit;

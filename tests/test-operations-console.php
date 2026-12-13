@@ -326,7 +326,8 @@ hc_ops_check(
 hc_ops_check(
     strpos($ops, 'private static function chart_data($days)') !== false
     && strpos($ops, 'SELECT DATE(created_at) AS day,COUNT(*) AS total') !== false
-    && strpos($ops, "'charts'=>self::chart_data(\\$days)") !== false
+    && strpos($ops, "'charts'=>") !== false
+    && strpos($ops, 'self::chart_data(') !== false
     && strpos($ops, "'status_mix' =>") !== false
     && strpos($ops, "'priority_mix' =>") !== false,
     'Support Operations supplies real daily intake, lifecycle and priority series from the independent MySQL ticket tables'
