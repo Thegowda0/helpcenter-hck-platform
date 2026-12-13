@@ -298,6 +298,30 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-analytics-tabs button.is-active{border-color:#e5e8f0;background:#fff;color:#4d43ae;box-shadow:0 2px 7px #1d27400c}
 .hcops-analytics-content{display:none;min-width:0}
 .hcops-analytics-content.is-active{display:block}
+
+/* Central email studio — template cards */
+.hcops-helpcenter-template-library{margin:18px 0 0;padding:18px;border:1px solid #e3e8f0;border-radius:14px;background:#f8f9fc}
+.hcops-native-template-heading{margin:0 0 14px}
+.hcops-native-template-heading h3{margin:0;color:#26344b;font-size:14px;font-weight:800}
+.hcops-native-template-heading p{margin:5px 0 0;color:#7f8ba0;font-size:10px;line-height:1.6}
+.hcops-email-template-editor{margin:9px 0;border:1px solid #e3e8f0;border-radius:11px;background:#fff;overflow:hidden}
+.hcops-email-template-editor>summary{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:13px 15px;cursor:pointer;list-style:none}
+.hcops-email-template-editor>summary::-webkit-details-marker{display:none}
+.hcops-email-template-editor>summary:after{content:"+";color:#6a62c3;font-size:18px;font-weight:700;line-height:1}
+.hcops-email-template-editor[open]>summary:after{content:"−"}
+.hcops-email-template-editor>summary strong{display:block;color:#344158;font-size:11px}
+.hcops-email-template-editor>summary span{display:block;margin-top:4px;color:#8b96a8;font-size:9px;line-height:1.45}
+.hcops-email-template-editor[open]>summary{border-bottom:1px solid #edf0f5;background:#fbfcff}
+.hcops-email-template-editor .hc-template-field{display:block;margin:13px 15px}
+.hcops-email-template-editor .hc-template-field>span{display:block;margin-bottom:6px;color:#526078;font-size:10px;font-weight:750}
+.hcops-email-template-editor .hc-template-field input,.hcops-email-template-editor .hc-template-field textarea{box-sizing:border-box;width:100%;max-width:100%;padding:9px 10px;border:1px solid #dfe5ee;border-radius:8px;background:#fff;color:#344158;font:500 11px Inter,sans-serif}
+.hcops-template-tokens{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 15px 14px;padding:9px 10px;border-radius:8px;background:#f6f7fb}
+.hcops-template-tokens b{width:100%;margin-bottom:2px;color:#69758a;font-size:9px}
+.hcops-template-tokens code{padding:3px 6px;border:1px solid #e3e7f0;border-radius:5px;background:#fff;color:#4d46a8;font:600 9px ui-monospace,monospace}
+.hcops-contact-template-toggle{margin:15px 0;padding:12px 13px;border:1px solid #e1e6ef;border-radius:10px;background:#fff}
+.hcops-contact-template-toggle label{display:flex;align-items:center;gap:8px;color:#344158;font-size:10px;font-weight:750}
+.hcops-contact-template-toggle p{margin:6px 0 0 22px;color:#8792a5;font-size:9px;line-height:1.5}
+@media(max-width:720px){.hcops-email-template-editor>summary{display:block}.hcops-email-template-editor>summary:after{float:right;margin-top:-20px}.hcops-helpcenter-template-library{padding:12px}}
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
