@@ -371,7 +371,7 @@ hc_ops_check(
 hc_ops_check(
     strpos($ops, 'private static function dispatch_diagnostics($agents, $auto_settings)') !== false
     && strpos($ops, 'private static function queue_readiness_assessment($product, $agents, $auto_enabled)') !== false
-    && strpos($ops, "'dispatch_diagnostics'=>$dispatch_diagnostics") !== false,
+    && strpos($ops, "'dispatch_diagnostics'=>\$dispatch_diagnostics") !== false,
     'supervisor snapshot includes a separate read-only dispatch diagnosis for each product queue'
 );
 hc_ops_check(
