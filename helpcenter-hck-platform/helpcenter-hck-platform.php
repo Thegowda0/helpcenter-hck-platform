@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.39: responsive Support Operations workspace and admin layout refinements.
+// v0.1.41: premium agent overview cards, responsive action menus and AI appearance studio.
 
 if (!defined('ABSPATH')) {
     exit;

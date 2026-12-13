@@ -341,15 +341,24 @@ hc_native_ops_check(
     'Agent details uses the existing snapshot to show recorded availability, workload, follow-up, response and wait-time measurements'
 );
 hc_native_ops_check(
-    strpos($src['agents_manager'], 'data-open-agent-details') !== false
-    && strpos($src['agents_manager'], 'hc-agent-view-details') !== false
-    && strpos($src['agents_manager'], '@media(max-width:900px)') !== false
+    strpos($src['agents_manager'], 'data-open-agent-overview') !== false
+    && strpos($src['agents_manager'], 'hc-agent-overview-modal') !== false
+    && strpos($src['agents_manager'], 'hc-agent-menu-portal') !== false
+    && strpos($src['agents_manager'], '@media(max-width:1000px)') !== false
     && strpos($src['agents_manager'], '@media(max-width:600px)') !== false
     && strpos($src['agents_manager'], '.button-primary:hover') !== false,
-    'Support Agents directory includes a details action and responsive premium button/action styling'
+    'Support Agents directory includes a working overview panel, viewport-anchored action menu and responsive premium card styling'
+);
+hc_native_ops_check(
+    strpos($src['ai_module'], 'hc-ai-customizer-premium-refinement') !== false
+    && strpos($src['ai_module'], 'hc-ai-customizer-accordion-enhancement') !== false
+    && strpos($src['ai_module'], 'data-hc-color-groups="expand"') !== false,
+    'AI appearance studio adds compact collapsible color groups and bulk expand/collapse controls without changing saved options'
 );
 hc_native_ops_check(
     strpos($ops, '.hcops-nav-label') !== false
+    && strpos($ops, 'hcops-navigation-readable-medium-screen') !== false
+    && strpos($ops, '@media(min-width:781px) and (max-width:1050px)') !== false
     && strpos($ops, '@media(max-width:760px)') !== false
     && strpos($ops, '@media(max-width:430px)') !== false
     && strpos($ops, '.hcops-agent-detail-kpis') !== false,
