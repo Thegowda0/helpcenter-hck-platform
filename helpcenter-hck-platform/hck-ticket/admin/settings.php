@@ -200,7 +200,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                         $body = isset($template_defaults[$key]) ? $template_defaults[$key] : '';
                     }
                     $shortcode_source = (string) ($template_defaults[$key] ?? '') . ' ' . (string) ($template_subject_defaults[$key] ?? '');
-                    preg_match_all('/\\{([a-z0-9_]+)\\}/i', $shortcode_source, $shortcode_matches);
+                    preg_match_all('/\{([a-z0-9_]+)\}/i', $shortcode_source, $shortcode_matches);
                     $template_shortcodes = array_values(array_unique(array_map('strtolower', (array) ($shortcode_matches[1] ?? array()))));
                 ?>
                 <details class="hck-email-template" style="margin-bottom:10px;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;background:#FFFFFF;">
