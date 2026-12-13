@@ -49,7 +49,7 @@ if (!current_user_can('manage_options') && class_exists('HC_Live_Support') && HC
 $current_id = '';
 if ($page === 'admin-hub') {
     $hub_key = sanitize_key(get_query_var('hc_hub'));
-    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','support-operations','agents-team','settings'), true) ? $hub_key : 'knowledge-base';
+    $current_id = in_array($hub_key, array('knowledge-base','analytics-quality','settings'), true) ? $hub_key : 'knowledge-base';
 } else {
     foreach ($menu_items as $item) {
         if (in_array($page, $item['pages'], true)) { $current_id = $item['id']; break; }
@@ -58,7 +58,7 @@ if ($page === 'admin-hub') {
 
 $page_titles = array(
     'admin-dashboard'      => 'Dashboard',
-    'admin-hub'            => array('knowledge-base'=>'Knowledge Base','analytics-quality'=>'Analytics & Quality','support-operations'=>'Support Operations','agents-team'=>'Agents & Team','settings'=>'Settings')[sanitize_key(get_query_var('hc_hub'))] ?? 'Workspace',
+    'admin-hub'            => array('knowledge-base'=>'Knowledge Base','analytics-quality'=>'Analytics & Quality','settings'=>'Settings')[sanitize_key(get_query_var('hc_hub'))] ?? 'Workspace',
     'admin-articles'       => 'Articles',
     'admin-article-edit'   => 'Edit Article',
     'admin-categories'     => 'Categories',
