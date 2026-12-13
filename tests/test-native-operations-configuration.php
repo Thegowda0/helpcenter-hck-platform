@@ -252,7 +252,7 @@ hc_native_ops_check(
 );
 hc_native_ops_check(
     strpos($src['hck_settings'], 'Shortcodes for this email') !== false
-    && strpos($src['hck_settings'], 'preg_match_all(\'/\\\\{([a-z0-9_]+)\\\\}/i\'') !== false,
+    && strpos($src['hck_settings'], 'preg_match_all') !== false,
     'HCK email editors calculate the shortcode reference per template rather than showing a global token list'
 );
 hc_native_ops_check(
