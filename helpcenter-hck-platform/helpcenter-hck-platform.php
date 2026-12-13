@@ -35,15 +35,15 @@ if (!defined('HC_PLATFORM_VERSION')) {
     define('HC_PLATFORM_VERSION', '0.1.37');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
-// Existing installations retain their previous auto-assignment behavior unless an administrator changes a policy.
+// v0.1.37 migrates both product queues to manual assignment once.
 // Agent-created HelpCenter follow-ups remain pinned to their creating agent; timeout follow-ups use HCK policy.
 // WordPress/MySQL remains the live write store, Ably realtime and Cloudflare the mirror/limited-read pilot.
 }
 
 /**
- * New installations default to manual assignment. Existing installations that
- * already had HelpCenter or HCK tables keep legacy automatic assignment until
- * an administrator explicitly changes the independent product policies.
+ * Unconfigured assignment defaults to manual for both products. The v0.1.37
+ * one-time migration also disables any previously enabled automatic-assign
+ * switches; administrators can independently re-enable either product.
  */
 if (!function_exists('hc_platform_auto_assignment_default')) {
     function hc_platform_auto_assignment_default($product = '') {
