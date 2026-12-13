@@ -923,7 +923,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   ];
   routes.forEach(function(route){
    var panel=document.getElementById(route[0]),host=document.getElementById(route[1]);if(!panel||!host)return;
-   panel.querySelectorAll('input,select,textarea').forEach(function(control){control.setAttribute('form',form.id);});
+   panel.querySelectorAll('input,select,textarea,button').forEach(function(control){control.setAttribute('form',form.id);});
    host.innerHTML='';host.appendChild(panel);panel.hidden=false;panel.classList.add('hcops-ai-detached-panel');
   });
   var tabs=form.querySelector('.hc-ai-tabs');if(tabs)tabs.hidden=true;
@@ -943,7 +943,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   function seconds(value){var n=Math.max(0,Number(value)||0);if(n<60)return Math.floor(n)+'s';var m=Math.floor(n/60),sec=Math.floor(n%60);if(m<60)return m+'m '+sec+'s';return Math.floor(m/60)+'h '+(m%60)+'m';}
   function minutes(value){return value==null||!Number.isFinite(Number(value))?'—':(Number(value)<60?Math.round(Number(value))+' min':Math.floor(Number(value)/60)+'h '+Math.round(Number(value)%60)+'m');}
   var hc=(snapshot.tickets.helpcenter||[]).filter(function(t){return Number(t.agent_id)===Number(a.id);});
-  var hck=(snapshot.tickets.hck||[]).filter(function(t){return Number(t.agent_id)===Number(a.id);});
+  var hck=(snapshot.tickets.hck||[]).filter(function(t){return Number(t.agent_id)===Number(a.id)&&['open','in_progress','awaiting_reply'].indexOf(String(t.status))!==-1;});
   var pendingAgent=Number(a.hc_waiting_agent||0)+Number(a.hck_waiting_agent||0);
   var pendingCustomer=Number(a.hc_waiting_customer||0)+Number(a.hck_waiting_customer||0);
   var availability=a.online?seconds(a.current_available_seconds||0):'Not currently available';
