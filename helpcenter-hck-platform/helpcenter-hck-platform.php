@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.42: operations analytics, HelpCenter settings cleanup, HCK dashboard and final admin-route test correction.
+// v0.1.42: final regression correction for the new admin analytics and native HCK ticket workspace.
 
 if (!defined('ABSPATH')) {
     exit;
