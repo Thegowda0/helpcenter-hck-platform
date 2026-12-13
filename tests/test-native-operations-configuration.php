@@ -304,6 +304,7 @@ hc_native_ops_check(
     && strpos($ops, "['hc-ai-panel-feedback','hcops-ai-analytics-content']") !== false
     && strpos($ops, "['hc-ai-panel-conversations','hcops-ai-history-content']") !== false
     && strpos($ops, "control.setAttribute('form',form.id)") !== false
+    && strpos($ops, "document.addEventListener('DOMContentLoaded',relocateAiWorkspaces,{once:true})") !== false
     && strpos($ops, "#hc-ai-panel-knowledge") !== false,
     'AI experience, indexing, training, feedback and conversation controls are physically relocated while keeping the original settings form association'
 );
