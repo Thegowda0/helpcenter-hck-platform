@@ -293,7 +293,8 @@ hc_native_ops_check(
     && strpos($ops, 'data-ops-panel="training"') !== false
     && strpos($ops, 'data-ops-panel="ai-analytics"') !== false
     && strpos($ops, 'data-ops-panel="agent-details"') !== false
-    && strpos($ops, "var aiMap={bot:") === false,
+    && strpos($ops, "var aiMap={bot:") === false
+    && strpos($ops, "var aiDeepMap=") === false,
     'Bot customization, indexing, training, AI analytics and Agent details are separate first-class Operations panels'
 );
 hc_native_ops_check(
