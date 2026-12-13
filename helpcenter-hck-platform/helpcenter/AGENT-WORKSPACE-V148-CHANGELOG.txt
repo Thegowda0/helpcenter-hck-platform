@@ -1,0 +1,11 @@
+HelpCenter Agent Workspace v148
+
+Full agent dashboard and workspace redesign
+- Rebuilt the HelpCenter agent home screen as a focused workspace with a personalized welcome, clearer assigned/closed navigation, improved queue cards and a direct HCK Ticket Desk entry point.
+- Added a real shared-capacity panel showing HelpCenter active conversations, HCK active tickets, combined active workload, configured shared capacity and time marked Available today.
+- Shared workload values come from the canonical combined workload helpers. HCK ticket records and transcripts remain isolated in the HCK workspace; this dashboard only displays aggregate counts.
+- Introduced a dedicated cache-busted stylesheet loaded after legacy inline styles to provide a consistent responsive design across dashboard, inbox, conversation composer and customer context panel.
+- Added tablet/mobile layouts, keyboard focus styling, reduced-motion handling and accessible capacity progress semantics.
+- Preserved existing AJAX endpoints, ticket/message permissions, search, realtime, notifications, internal notes, AI assistance, transfer, close and claim behaviour.
+
+Validation: PHP syntax, regression assertions, Node inline-script syntax extraction, package ZIP integrity, and GitHub Actions validation/build workflows are required before release. Authenticated production browser rendering and live transport behaviour still require post-install verification.

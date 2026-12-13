@@ -35,6 +35,7 @@ jobs:
           set -euo pipefail
           find helpcenter-hck-platform -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l tests/test-shared-agent-workload.php
+          php -l tests/test-agent-workspace-redesign.php
           php -l tests/test-cloudflare-settings-section.php
           php -l tests/test-cloudflare-ajax-diagnostics.php
           php -l tests/test-human-handoff-and-ai-dedupe.php
@@ -49,6 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           php tests/test-shared-agent-workload.php
+          php tests/test-agent-workspace-redesign.php
           php tests/test-cloudflare-settings-section.php
           php tests/test-cloudflare-ajax-diagnostics.php
           php tests/test-human-handoff-and-ai-dedupe.php
