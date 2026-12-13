@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.36
+ * Version: 0.1.37
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -32,7 +32,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.36');
+    define('HC_PLATFORM_VERSION', '0.1.37');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // Existing installations retain their previous auto-assignment behavior unless an administrator changes a policy.
@@ -47,7 +47,10 @@ if (!defined('HC_PLATFORM_VERSION')) {
  */
 if (!function_exists('hc_platform_auto_assignment_default')) {
     function hc_platform_auto_assignment_default($product = '') {
-        return get_option('hc_platform_manual_assignment_defaults', '') === '1' ? '0' : '1';
+        // Unconfigured policies always start in manual mode. An explicitly
+        // saved HelpCenter or HCK setting still takes precedence in its
+        // product-specific dispatcher.
+        return '0';
     }
 }
 
