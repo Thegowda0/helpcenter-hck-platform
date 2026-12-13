@@ -34,7 +34,7 @@ assignment_policy_check(
     'fresh-install manual default is recorded only when no legacy support tables exist'
 );
 assignment_policy_check(
-    strpos($plugin, "function hc_platform_auto_assignment_default($product = '')") !== false
+    strpos($plugin, "function hc_platform_auto_assignment_default(\$product = '')") !== false
     && strpos($plugin, "return '0';") !== false
     && strpos($plugin, "hc_platform_v037_manual_assignment_migration") !== false
     && strpos($plugin, "HC_Core::update_setting('hc_ai_support_auto_assign_enabled', '0')") !== false
