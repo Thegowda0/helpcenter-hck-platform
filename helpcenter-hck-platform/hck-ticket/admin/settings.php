@@ -2,21 +2,23 @@
 if (!defined('ABSPATH')) exit;
 
 $s = hck_get_all_settings();
-$hck_settings_section = sanitize_key(get_query_var('hck_settings_section') ?: 'general');
-$hck_settings_sections = array('general'=>'General & Branding','categories'=>'Ticket Categories','identity'=>'Ticket Identity','email'=>'Email & Notifications','automation'=>'Automation & Lifecycle','attachments'=>'Attachments');
+$hck_settings_section = isset($hcops_hck_settings_section) ? sanitize_key($hcops_hck_settings_section) : sanitize_key(get_query_var('hck_settings_section') ?: 'general');
+$hck_settings_sections = array('all'=>'General Support Configuration','general'=>'General & Branding','categories'=>'Ticket Categories','identity'=>'Ticket Identity','email'=>'Email & Notifications','automation'=>'Automation & Lifecycle','attachments'=>'Attachments');
 if (!isset($hck_settings_sections[$hck_settings_section])) $hck_settings_section = 'general';
 $categories_value = hck_get_setting('hck_ticket_categories', 'General, Order, Technical, Billing');
 if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim($categories_value, ' ,') . ', HelpCenter';
 ?>
 
+<?php if (empty($hcops_hck_embed)): ?>
 <div class="hck-settings-workspace-nav"><a href="<?php echo esc_url(hck_admin_url('section/settings/')); ?>">All settings</a><?php foreach ($hck_settings_sections as $key=>$label): ?><a class="<?php echo $hck_settings_section === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(hck_admin_url('settings/' . $key . '/')); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></div><div class="hck-settings-workspace-intro"><h2><?php echo esc_html($hck_settings_sections[$hck_settings_section]); ?></h2><p>Changes are saved only for this configuration area. Other ticket settings remain untouched.</p></div>
+<?php endif; ?>
 <?php if (!in_array($hck_settings_section, array('email'), true)): ?>
 <div class="hck-admin-card">
     <div class="hck-admin-card-head"><h2><i class="fas fa-cog"></i> Settings</h2></div>
     <div class="hck-admin-card-body">
         <form id="hckSettingsForm">
             
-<?php if ($hck_settings_section === 'categories'): ?>
+<?php if (in_array($hck_settings_section, array('categories','all'), true)): ?>
 	<div class="hck-admin-field-group" id="hck-setting-categories">
     <h3><i class="fas fa-tags"></i> Ticket Categories</h3>
     <p class="hck-muted" style="margin-bottom: 12px;">Enter a comma-separated list of categories customers can choose from.</p>
@@ -31,7 +33,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
     </div>
 </div>
 <?php endif; ?>
-<?php if ($hck_settings_section === 'identity'): ?>
+<?php if (in_array($hck_settings_section, array('identity','all'), true)): ?>
 <div class="hck-admin-field-group" id="hck-setting-identity">
     <h3><i class="fas fa-hashtag"></i> Ticket Numbering</h3>
     <p class="hck-muted" style="margin-bottom:12px">Ticket Center and HelpCenter use separate sequences. Changing these values updates the displayed numbers on existing tickets too.</p>
@@ -47,7 +49,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 </div>
 
 <?php endif; ?>
-<?php if ($hck_settings_section === 'general'): ?>
+<?php if (in_array($hck_settings_section, array('general','all'), true)): ?>
             <div class="hck-admin-field-group" id="hck-setting-general">
                 <h3>General</h3>
                 <div class="hck-admin-field">
@@ -61,7 +63,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             </div>
             
 <?php endif; ?>
-<?php if ($hck_settings_section === 'automation'): ?>
+<?php if (in_array($hck_settings_section, array('automation','all'), true)): ?>
             <div class="hck-admin-field-group" id="hck-setting-automation">
                 <h3>Automation</h3>
                 <p class="hck-muted">Automatic HCK ticket assignment is controlled independently in <a href="<?php echo esc_url(home_url('/support-operations/#workload')); ?>">Support Operations → Workload & Assignment</a>. Turning it off keeps new actionable tickets unassigned for manual routing and does not change HelpCenter human-escalation routing.</p>
@@ -90,7 +92,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             </div>
             
 <?php endif; ?>
-<?php if ($hck_settings_section === 'attachments'): ?>
+<?php if (in_array($hck_settings_section, array('attachments','all'), true)): ?>
             <div class="hck-admin-field-group" id="hck-setting-attachments">
                 <h3>Attachments</h3>
                 <div class="hck-admin-field-row">
@@ -117,7 +119,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 </div>
 <?php endif; ?>
 
-<?php if ($hck_settings_section === 'attachments'): ?>
+<?php if (in_array($hck_settings_section, array('attachments','all'), true)): ?>
 <div class="hck-admin-card" id="hck-setting-cleanup">
     <div class="hck-admin-card-head"><h2><i class="fas fa-broom"></i> Abandoned attachment cleanup</h2></div>
     <div class="hck-admin-card-body">
