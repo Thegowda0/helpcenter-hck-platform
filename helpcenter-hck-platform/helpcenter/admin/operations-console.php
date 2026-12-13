@@ -419,9 +419,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents">
    <div class="hcops-page-heading"><div><h2>Support agent administration</h2><p>Search, create, edit, set availability, force logout, send secure password-reset emails and remove agent accounts. HCK team workload remains visible here as a separate product view.</p></div></div>
    <?php if(current_user_can('manage_options')): ?>
-   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and password-reset email.</p></div><?php include HC_PATH . 'admin/operations/agents-manager.php'; ?></div>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and secure password-reset email.</p></div><?php include HC_PATH . 'admin/operations/agents-manager.php'; ?></div>
+   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Creating, editing, resetting and removing agent accounts is restricted to site administrators.</span></div><?php endif; ?>
+   <?php if(current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())): ?>
    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK team workload</h3><p>HCK ticket throughput, workload and shared agent capacity, with the existing supervisor-safe capacity editor.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/team-workload.php'; ?></div>
-   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Agent account administration is restricted to site administrators. Supervisors can still review live workload and queue activity from the operational dashboard.</span></div><?php endif; ?>
+   <?php endif; ?>
   </section>
 
   <section class="hcops-panel" id="hcops-performance-panel" data-ops-panel="performance">
@@ -443,7 +445,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
    <div class="hcops-analytics-content" data-analytics-content="hck-csat" hidden>
     <div class="hcops-config-intro"><span class="hcops-eyebrow">HCK CUSTOMER QUALITY</span><h2>Customer satisfaction & ticket feedback</h2><p>Recorded customer ratings, comments, resolution outcome and agent-level rating signals from HCK ticket history.</p></div>
-    <?php if (current_user_can('manage_options') && function_exists('hck_phase2_admin_csat_page')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php hck_phase2_admin_csat_page(); ?><?php else: ?><div class="hcops-empty">HCK satisfaction reporting is available to administrators.</div><?php endif; ?>
+    <?php if (function_exists('hck_phase2_admin_csat_page')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php hck_phase2_admin_csat_page(); ?><?php else: ?><div class="hcops-empty">HCK satisfaction reporting is available to administrators.</div><?php endif; ?>
    </div>
   </section>
 
