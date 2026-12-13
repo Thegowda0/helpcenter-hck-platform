@@ -930,7 +930,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   var providers=document.getElementById('hc-ai-panel-knowledge');
   if(providers){providers.hidden=false;providers.classList.add('hcops-ai-provider-panel');}
  }
- relocateAiWorkspaces();
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',relocateAiWorkspaces,{once:true});else relocateAiWorkspaces();
  function renderAgentDetails(){
   var select=document.getElementById('hcops-agent-detail-select'),host=document.getElementById('hcops-agent-detail-view');
   if(!select||!host||!snapshot)return;
