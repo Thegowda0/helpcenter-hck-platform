@@ -321,7 +321,9 @@ hc_native_ops_check(
     && strpos($ops, 'data-general-view="helpcenter"') !== false
     && strpos($ops, 'data-general-view="hck"') !== false
     && strpos($ops, 'data-email-content="hck" hidden') !== false
-    && strpos($ops, 'data-general-content="hck" hidden') !== false,
+    && strpos($ops, 'data-general-content="hck" hidden') !== false
+    && strpos($ops, "emailMatch=currentHash.match(/^email-(helpcenter|hck)$/)") !== false
+    && strpos($ops, "generalMatch=currentHash.match(/^general-(helpcenter|hck)$/)") !== false,
     'Email and General editors are separated into native product-specific sub-workspaces'
 );
 hc_native_ops_check(
@@ -331,7 +333,11 @@ hc_native_ops_check(
     && strpos($ops, 'available_seconds_today') !== false
     && strpos($ops, 'followups_created_30d') !== false
     && strpos($ops, 'avg_response_minutes') !== false
-    && strpos($ops, 'hc_oldest_agent_wait_seconds') !== false,
+    && strpos($ops, 'hc_oldest_agent_wait_seconds') !== false
+    && strpos($ops, 'hc_oldest_customer_wait_seconds') !== false
+    && strpos($ops, 'hck_oldest_customer_wait_seconds') !== false
+    && strpos($ops, 'assignment_age_seconds') !== false
+    && strpos($ops, 'HCK does not persist a separate assigned_at timestamp') !== false,
     'Agent details uses the existing snapshot to show recorded availability, workload, follow-up, response and wait-time measurements'
 );
 hc_native_ops_check(
