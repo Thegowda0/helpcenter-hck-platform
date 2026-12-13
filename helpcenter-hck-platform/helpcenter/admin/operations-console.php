@@ -551,7 +551,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
    <div class="hcops-history-content" data-history-content="hck" hidden>
     <div class="hcops-native-workspace-title"><h3>HCK ticket records</h3><p>Search and filter ticket history by customer, status, priority or assigned agent. Open a ticket to view its complete customer and internal transcript.</p></div>
-    <?php if (current_user_can('manage_options') && defined('HCK_ADMIN')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/history-hck.php'; ?><?php else: ?><div class="hcops-empty">HCK ticket history is available to administrators.</div><?php endif; ?>
+    <?php if ((current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())) && defined('HCK_ADMIN')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/history-hck.php'; ?><?php else: ?><div class="hcops-empty">HCK ticket history is available to support supervisors.</div><?php endif; ?>
    </div>
    <div class="hcops-history-content" data-history-content="ai" hidden>
     <div class="hcops-native-workspace-title"><h3>AI chatbot conversations</h3><p>Open the AI knowledgebase editor directly on its searchable conversation history, with saved visitor messages and assistant replies.</p></div>
