@@ -283,6 +283,15 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-active-agent-waits{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .hcops-active-agent-waits span{padding:5px 7px;border-radius:7px;background:#fff5e7;color:#8d641e;font-size:9px}
 @media(max-width:700px){#hcops-active-agent-grid{grid-template-columns:1fr}}
+
+.hcops-history-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 14px;padding:5px;border:1px solid #e5e9f0;border-radius:12px;background:#f7f8fb}
+.hcops-history-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#68758a;font:700 10px Inter,sans-serif;cursor:pointer}
+.hcops-history-tabs button.is-active{border-color:#e5e8f0;background:#fff;color:#4d43ae;box-shadow:0 2px 7px #1d27400c}
+.hcops-history-content{display:none;min-width:0}
+.hcops-history-content.is-active{display:block}
+.hcops-history-content>.hc-support-page-intro{margin-top:0}
+.hcops-history-content .hc-support-page-tabs{display:none}
+.hcops-history-content #hc-ai-escalations-card{margin-top:0}
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
@@ -490,11 +499,27 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
   <?php endif; ?>
   <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history">
-   <div class="hcops-empty">The native AI Conversations editor is opened from this Operations workspace. Search and inspect saved transcripts, message history and visitor-linked conversations.</div>
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">UNIFIED CONVERSATION RECORDS</span><h2>Conversation history</h2><p>Review HelpCenter live support conversations and HCK tickets from one place. Their transcript storage, visibility rules and ticket workflows remain independent. AI chatbot history opens from the same workspace.</p></div>
+   <nav class="hcops-history-tabs" role="tablist" aria-label="Conversation history sources">
+    <button type="button" class="is-active" data-history-view="helpcenter" aria-selected="true"><i class="fa-solid fa-headset"></i> HelpCenter live conversations</button>
+    <button type="button" data-history-view="hck" aria-selected="false"><i class="fa-solid fa-ticket"></i> HCK ticket history</button>
+    <button type="button" data-history-view="ai" aria-selected="false"><i class="fa-solid fa-robot"></i> AI chatbot history</button>
+   </nav>
+   <div class="hcops-history-content is-active" data-history-content="helpcenter">
+    <?php include HC_PATH . 'admin/operations/history-helpcenter.php'; ?>
+   </div>
+   <div class="hcops-history-content" data-history-content="hck" hidden>
+    <div class="hcops-native-workspace-title"><h3>HCK ticket records</h3><p>Search and filter ticket history by customer, status, priority or assigned agent. Open a ticket to view its complete customer and internal transcript.</p></div>
+    <?php if (current_user_can('manage_options') && defined('HCK_ADMIN')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/history-hck.php'; ?><?php else: ?><div class="hcops-empty">HCK ticket history is available to administrators.</div><?php endif; ?>
+   </div>
+   <div class="hcops-history-content" data-history-content="ai" hidden>
+    <div class="hcops-native-workspace-title"><h3>AI chatbot conversations</h3><p>Open the AI knowledgebase editor directly on its searchable conversation history, with saved visitor messages and assistant replies.</p></div>
+    <button type="button" class="hcops-small-btn is-primary" data-open-ai-history><i class="fa-solid fa-comments"></i> Open AI conversation history</button>
+   </div>
   </section>
 
   <section class="hcops-panel" id="hcops-email-panel" data-ops-panel="email">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">CENTRAL EMAIL TEMPLATE STUDIO</span><h2>Email templates & lifecycle</h2><p>HelpCenter agent email templates and HCK ticket email templates are edited here. Each product keeps its own stored template keys and existing delivery handlers.</p></div>
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">CENTRAL EMAIL TEMPLATE STUDIO</span><h2>Email templates & lifecycle</h2><p>HelpCenter agent email templates and HCK ticket email templates are edited here, alongside HCK automation and lifecycle rules. Each product keeps its own stored template keys and existing delivery handlers.</p></div>
    <?php if (current_user_can('manage_options')): ?>
    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter agent emails</h3><p>Agent welcome and secure password-reset messages only. Password reset is the only administrative email action; arbitrary agent emails are not provided.</p></div><?php include HC_PATH . 'admin/operations/email-templates-helpcenter.php'; ?></div>
    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK ticket emails</h3><p>Customer and agent templates for ticket creation, assignment, replies, reminders, guest access, reopen requests, follow-ups and lifecycle notifications.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/email-templates-hck.php'; ?></div>
@@ -505,7 +530,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <div class="hcops-config-intro"><span class="hcops-eyebrow">GENERAL SUPPORT CONFIGURATION</span><h2>General settings</h2><p>HelpCenter and HCK editors now live in the Operations workspace, while each retains its own settings store and save handler.</p></div>
    <?php if (current_user_can('manage_options')): ?>
    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter general</h3><p>Conversation file sharing, agent eligibility, queue routing, follow-up behavior, notifications and HelpCenter attachment limits.</p></div><?php include HC_PATH . 'admin/operations/config-helpcenter-general.php'; ?></div>
-   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK ticket general</h3><p>Ticket categories and identity, automation and lifecycle, ticket attachment limits and abandoned-upload cleanup.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/config-hck-general.php'; ?></div>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK ticket general</h3><p>Ticket categories and identity, ticket attachment limits and abandoned-upload cleanup. Lifecycle automation is grouped with the email templates below.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/config-hck-general.php'; ?></div>
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>General configuration is restricted to site administrators.</span></div><?php endif; ?>
   </section>
   <p class="hcops-footer-note">Support Command Center · Existing MySQL records remain the live source of truth. Ably remains the realtime transport. Cloudflare remains the mirror / limited-read pilot.</p>
@@ -521,9 +546,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
- function setTab(key,write){if(!names[key])key='overview';var aiMap={bot:'experience',indexing:'indexing',training:'training','ai-analytics':'feedback',history:'conversations'},actualPanel=aiMap[key]?'configuration':key;root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===actualPanel)});if(aiMap[key]){var aiButton=root.querySelector('[data-config-editor="ai"]');if(aiButton)aiButton.click();var inner=root.querySelector('[data-hc-tab="'+aiMap[key]+'"]');if(inner)inner.click();}if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
+ function setTab(key,write){if(!names[key])key='overview';var aiMap={bot:'experience',indexing:'indexing',training:'training','ai-analytics':'feedback'},actualPanel=aiMap[key]?'configuration':key;root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===actualPanel)});if(aiMap[key]){var aiButton=root.querySelector('[data-config-editor="ai"]');if(aiButton)aiButton.click();var inner=root.querySelector('[data-hc-tab="'+aiMap[key]+'"]');if(inner)inner.click();}if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
  root.querySelectorAll('[data-ops-go]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();setTab(b.dataset.opsGo,true)})});
+ root.querySelectorAll('[data-history-view]').forEach(function(b){b.addEventListener('click',function(){var key=b.dataset.historyView;root.querySelectorAll('[data-history-view]').forEach(function(x){var active=x===b;x.classList.toggle('is-active',active);x.setAttribute('aria-selected',active?'true':'false')});root.querySelectorAll('[data-history-content]').forEach(function(panel){var active=panel.dataset.historyContent===key;panel.hidden=!active;panel.classList.toggle('is-active',active)});if(history.replaceState)history.replaceState(null,'','#history-'+key);})});
+ var openAiHistory=root.querySelector('[data-open-ai-history]');if(openAiHistory)openAiHistory.addEventListener('click',function(){setTab('configuration',true);var ai=root.querySelector('[data-config-editor="ai"]');if(ai)ai.click();var inner=root.querySelector('[data-hc-tab="conversations"]');if(inner)inner.click()});
  var currentHash=(location.hash||'').replace('#',''),initial=currentHash.indexOf('configuration-')===0?'configuration':currentHash;if(initial==='ai'||initial==='integrations')initial='configuration';if(initial.indexOf('hc-ai-tab-')===0)initial=initial.replace('hc-ai-tab-','');if(initial==='experience')initial='bot';if(initial==='knowledge')initial='configuration';if(initial==='feedback')initial='ai-analytics';if(initial==='conversations')initial='history';setTab(names[initial]?initial:'overview',false);
  var configButtons=Array.prototype.slice.call(root.querySelectorAll('[data-config-editor]'));
  var configPanels=Array.prototype.slice.call(root.querySelectorAll('[data-config-panel]'));
