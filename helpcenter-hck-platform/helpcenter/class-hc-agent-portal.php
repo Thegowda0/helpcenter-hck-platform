@@ -2375,6 +2375,60 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $agent_ids=array_values(array_unique(array_merge($configured_ids,array_map('absint',(array)$role_ids),array_map('absint',(array)$portal_capability_ids),array_map('absint',(array)$manage_capability_ids))));
         $users=$agent_ids?get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $presence=$wpdb->prefix.'hc_ai_support_presence';
+
+        // Only aggregate counts are exposed here. Ticket subjects, customer details
+        // and transcripts remain inside their existing authorized product workspaces.
+        $directory_ids=array_values(array_unique(array_filter(array_map(function($user){return absint($user->ID);},(array)$users))));
+        $ticket_overviews=array();
+        foreach($directory_ids as $directory_id){
+            $ticket_overviews[$directory_id]=array(
+                'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
+                'hck'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
+            );
+        }
+        if($directory_ids){
+            $marks=implode(',',array_fill(0,count($directory_ids),'%d'));
+
+            $hc_table=$wpdb->prefix.'hc_ai_escalations';
+            $hc_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hc_table)));
+            if($hc_exists===$hc_table){
+                $hc_sql="SELECT assigned_agent_id AS agent_id,status,COUNT(*) AS total FROM {$hc_table}
+                    WHERE assigned_agent_id IN ({$marks}) GROUP BY assigned_agent_id,status";
+                $hc_rows=$wpdb->get_results($wpdb->prepare($hc_sql,$directory_ids),ARRAY_A);
+                foreach((array)$hc_rows as $row){
+                    $agent_id=absint($row['agent_id']??0);
+                    $status=sanitize_key($row['status']??'');
+                    $count=max(0,(int)($row['total']??0));
+                    if(!isset($ticket_overviews[$agent_id]))continue;
+                    $ticket_overviews[$agent_id]['helpcenter']['total']+=$count;
+                    if(in_array($status,array('active','waiting_agent'),true))$ticket_overviews[$agent_id]['helpcenter']['active']+=$count;
+                    elseif(in_array($status,array('waiting_customer','pending_email'),true))$ticket_overviews[$agent_id]['helpcenter']['waiting']+=$count;
+                    elseif(in_array($status,array('resolved','closed','archived'),true))$ticket_overviews[$agent_id]['helpcenter']['resolved']+=$count;
+                }
+            }
+
+            $hck_table=$wpdb->prefix.'hck_tickets';
+            $hck_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)));
+            if($hck_exists===$hck_table){
+                $hck_sql="SELECT CASE WHEN agent_id IS NOT NULL AND agent_id<>0 THEN agent_id ELSE assigned_to END AS agent_id,status,COUNT(*) AS total
+                    FROM {$hck_table}
+                    WHERE ((agent_id IN ({$marks})) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to IN ({$marks})))
+                      AND (merged_into IS NULL OR merged_into=0)
+                    GROUP BY CASE WHEN agent_id IS NOT NULL AND agent_id<>0 THEN agent_id ELSE assigned_to END,status";
+                $hck_rows=$wpdb->get_results($wpdb->prepare($hck_sql,array_merge($directory_ids,$directory_ids)),ARRAY_A);
+                foreach((array)$hck_rows as $row){
+                    $agent_id=absint($row['agent_id']??0);
+                    $status=sanitize_key($row['status']??'');
+                    $count=max(0,(int)($row['total']??0));
+                    if(!isset($ticket_overviews[$agent_id]))continue;
+                    $ticket_overviews[$agent_id]['hck']['total']+=$count;
+                    if(in_array($status,array('open','in_progress'),true))$ticket_overviews[$agent_id]['hck']['active']+=$count;
+                    elseif($status==='awaiting_reply')$ticket_overviews[$agent_id]['hck']['waiting']+=$count;
+                    elseif(in_array($status,array('resolved','closed'),true))$ticket_overviews[$agent_id]['hck']['resolved']+=$count;
+                }
+            }
+        }
+
         $out=array();
         foreach($users as $u){
             $pr=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$u->ID),ARRAY_A);
@@ -2385,7 +2439,21 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $capacity=function_exists('hck_get_agent_workload_capacity')
                 ? hck_get_agent_workload_capacity((int)$u->ID)
                 : 1;
-            $out[]=array('id'=>(int)$u->ID,'name'=>$u->display_name?:$u->user_login,'email'=>$u->user_email,'login'=>$u->user_login,'online'=>$online,'active'=>$active,'capacity'=>$capacity);
+            $out[]=array(
+                'id'=>(int)$u->ID,
+                'name'=>$u->display_name?:$u->user_login,
+                'email'=>$u->user_email,
+                'login'=>$u->user_login,
+                'registered'=>(string)$u->user_registered,
+                'last_seen'=>(string)($pr['last_seen']??''),
+                'online'=>$online,
+                'active'=>$active,
+                'capacity'=>$capacity,
+                'tickets'=>$ticket_overviews[(int)$u->ID]??array(
+                    'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
+                    'hck'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
+                )
+            );
         }
         wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
     }
