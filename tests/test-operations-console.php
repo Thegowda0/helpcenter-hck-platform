@@ -157,18 +157,24 @@ hc_ops_check(
     'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'
 );
 hc_ops_check(
-    strpos($ui, '/helpcenter/admin/human-support/#support-inbox') !== false
-    && strpos($ui, '/helpcenter/admin/agents/') !== false
-    && strpos($ui, '/ticket/admin/section/tickets/') !== false
-    && strpos($ui, '/ticket/admin/section/agents-team/') !== false
-    && strpos($ui, '/ticket/admin/section/sla/') !== false,
-    'original HelpCenter and HCK workspaces remain linked and accessible'
+    strpos($ui, "include HC_PATH . 'admin/operations/history-helpcenter.php'") !== false
+    && strpos($ui, "include HC_PATH . 'admin/operations/agents-manager.php'") !== false
+    && strpos($ui, "include HCK_ADMIN . 'operations/history-hck.php'") !== false
+    && strpos($ui, "include HCK_ADMIN . 'operations/team-workload.php'") !== false
+    && strpos($ui, '/helpcenter/admin/human-support/#support-inbox') === false
+    && strpos($ui, '/helpcenter/admin/agents/') === false
+    && strpos($ui, '/ticket/admin/section/tickets/') === false
+    && strpos($ui, '/ticket/admin/section/agents-team/') === false
+    && strpos($ui, '/ticket/admin/section/sla/') === false,
+    'HelpCenter history, HCK history and agent management render natively without old-workspace shortcuts'
 );
 hc_ops_check(
-    strpos($ui, "include HC_ADMIN_PATH.'human-support.php'") !== false
-    && strpos($ui, 'hc_settings_scope') === false
-    && strpos($ui, "include HCK_ADMIN.'sla.php'") !== false,
-    'existing HelpCenter and HCK settings/editor handlers are reused without a combined save form'
+    strpos($ui, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
+    && strpos($ui, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
+    && strpos($ui, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
+    && strpos($ui, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
+    && strpos($ui, "include HCK_ADMIN . 'sla.php'") !== false,
+    'general settings, product email templates, HCK lifecycle automation and SLA editor are native Operations panels'
 );
 hc_ops_check(
     strpos($hc_router, 'support-operations-console') !== false
