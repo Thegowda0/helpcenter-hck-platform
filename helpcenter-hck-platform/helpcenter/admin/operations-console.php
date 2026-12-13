@@ -261,6 +261,28 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-dispatch-history-row b{color:#16835b;font-size:9px}
 .hcops-dispatch-history-row small{display:block;margin-top:3px;color:#8793a5;font-size:8px;line-height:1.4}
 .hcops-dispatch-history-row .hcops-dispatch-history-signals{color:#93661f}
+
+.hcops-native-workspace-section{margin:18px 0 22px;padding:18px;border:1px solid #e4e9f1;border-radius:16px;background:#fff;box-shadow:0 5px 18px rgba(25,39,66,.035)}
+.hcops-native-workspace-title{margin:0 0 15px;padding-bottom:12px;border-bottom:1px solid #edf0f5}
+.hcops-native-workspace-title h3{margin:0;color:#26344b;font-size:14px;font-weight:800}
+.hcops-native-workspace-title p{margin:5px 0 0;color:#8692a5;font-size:10px;line-height:1.55}
+.hcops-native-settings-head{margin:0 0 14px}
+.hcops-native-settings-head h2{margin:0 0 5px;color:#26344b;font-size:17px}
+.hcops-native-settings-head p{margin:0;color:#7b879b;font-size:11px;line-height:1.6}
+.hcops-native-settings .hc-support-settings-form{padding-bottom:20px}
+.hcops-native-settings .hc-support-save-dock{position:sticky;left:auto;right:auto;bottom:0;max-width:none}
+#hcops-active-agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hcops-active-agent-card{min-width:0;padding:14px;border:1px solid #e5eaf1;border-radius:12px;background:#fff}
+.hcops-active-agent-card-head{display:flex;align-items:center;gap:10px}
+.hcops-active-agent-card-head strong{display:block;color:#2b3950;font-size:12px}
+.hcops-active-agent-card-head small{display:block;margin-top:3px;color:#8d98a9;font-size:9px}
+.hcops-active-agent-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+.hcops-active-agent-stats>div{padding:8px;border-radius:9px;background:#f7f8fc}
+.hcops-active-agent-stats strong{display:block;color:#28364d;font-size:14px;font-weight:800}
+.hcops-active-agent-stats small{display:block;margin-top:3px;color:#8994a6;font-size:8px;line-height:1.3}
+.hcops-active-agent-waits{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.hcops-active-agent-waits span{padding:5px 7px;border-radius:7px;background:#fff5e7;color:#8d641e;font-size:9px}
+@media(max-width:700px){#hcops-active-agent-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
@@ -280,9 +302,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <button type="button" data-ops-tab="performance"><i class="fa-solid fa-chart-line"></i><span>Analytics & feedback</span></button>
    <button type="button" data-ops-tab="sla"><i class="fa-solid fa-stopwatch"></i><span>SLA monitoring</span></button>
    <?php if (current_user_can('manage_options')): ?><button type="button" data-ops-tab="configuration"><i class="fa-solid fa-sliders"></i><span>Configuration</span></button><?php endif; ?>
+   <button type="button" data-ops-tab="bot"><i class="fa-solid fa-robot"></i><span>Bot customization</span></button>
+   <button type="button" data-ops-tab="indexing"><i class="fa-solid fa-layer-group"></i><span>Index knowledge</span></button>
+   <button type="button" data-ops-tab="training"><i class="fa-solid fa-graduation-cap"></i><span>Train AI</span></button>
+   <button type="button" data-ops-tab="ai-analytics"><i class="fa-solid fa-chart-line"></i><span>Bot analytics & feedback</span></button>
    <button type="button" data-ops-tab="history"><i class="fa-solid fa-clock-rotate-left"></i><span>Conversation history</span></button>
    <button type="button" data-ops-tab="email"><i class="fa-solid fa-envelope-open-text"></i><span>Email templates</span></button>
-   <button type="button" data-ops-tab="settings"><i class="fa-solid fa-sliders"></i><span>General settings</span></button>
+   <button type="button" data-ops-tab="general"><i class="fa-solid fa-sliders"></i><span>General</span></button>
   </nav>
   <div class="hcops-sidebar-foot">
    <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>"><i class="fa-solid fa-book-open"></i><span>Knowledge admin</span></a>
@@ -310,6 +336,10 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>HelpCenter live conversations <span class="hcops-source-count" data-kpi="hc_queue_total">—</span></h3><p>Current open and waiting conversations</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hc"><div class="hcops-empty">Loading HelpCenter queue…</div></div></div></article>
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>HCK tickets <span class="hcops-source-count" data-kpi="hck_queue_total">—</span></h3><p>Current open and awaiting-reply tickets</p></div><a class="hcops-link" href="#tickets" data-ops-go="tickets">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hck"><div class="hcops-empty">Loading HCK queue…</div></div></div></article>
    </div>
+   <article class="hcops-card" id="hcops-active-agent-overview" style="margin-top:14px">
+    <div class="hcops-card-head"><div><h3>Active agent overview</h3><p>Available-session duration, active workload, completed tickets and reply waits where the transcript records them.</p></div><a class="hcops-link" href="#agents" data-ops-go="agents">Manage agents <i class="fa-solid fa-arrow-right"></i></a></div>
+    <div class="hcops-agent-performance" id="hcops-active-agent-grid"><div class="hcops-empty">Loading active agent details…</div></div>
+   </article>
    <article class="hcops-card" id="hcops-workload-intelligence" style="margin-top:14px">
     <div class="hcops-card-head"><div><h3>Workload intelligence</h3><p>Live shared-capacity headroom, routing readiness and actual queue age across both products.</p></div><a class="hcops-link" href="#agents" data-ops-go="agents">Review agents <i class="fa-solid fa-arrow-right"></i></a></div>
     <div class="hcops-intelligence-grid">
@@ -331,18 +361,6 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
    <article class="hcops-card" style="margin-top:14px"><div class="hcops-card-head"><div><h3>HCK SLA breach monitoring <span class="hcops-source-count" data-kpi="overdue">—</span></h3><p>First-response and resolution deadlines from HCK's current SLA policy</p></div><a class="hcops-link" href="#sla" data-ops-go="sla">Manage SLA policy <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-live-list" id="hcops-sla-breach-list"><div class="hcops-empty">Checking HCK SLA deadlines…</div></div></div></article>
    <div class="hcops-card" style="margin-top:14px"><div class="hcops-card-head"><div><h3>Assignment readiness</h3><p>Shared capacity protects both support queues from over-assignment.</p></div><a class="hcops-link" href="#workload" data-ops-go="workload">Workload policy <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-callout"><i class="fa-solid fa-shield-halved"></i><span>HelpCenter and HCK remain independent ticket systems. Shared capacity counts only HelpCenter active / waiting-agent conversations and HCK open / in-progress tickets. Customer-waiting, pending-email, awaiting-reply, resolved, closed and merged records do not consume an active-work slot.</span></div></div></div>
-   <article class="hcops-card hcops-admin-shortcuts">
-    <div class="hcops-card-head"><div><h3>Existing admin workspaces</h3><p>These are the original pages and settings. The overview does not replace them.</p></div></div>
-    <div class="hcops-shortcut-grid">
-     <a href="<?php echo esc_url(home_url('/helpcenter/admin/human-support/#support-inbox')); ?>"><i class="fa-solid fa-inbox"></i><span><strong>HelpCenter Support Inbox</strong><small>Live conversations</small></span></a>
-     <a href="<?php echo esc_url(home_url('/helpcenter/admin/human-support/#support-settings')); ?>"><i class="fa-solid fa-sliders"></i><span><strong>HelpCenter Support Settings</strong><small>Agent access, conversation behavior and alerts</small></span></a>
-     <a href="<?php echo esc_url(home_url('/helpcenter/admin/agents/')); ?>"><i class="fa-solid fa-users-gear"></i><span><strong>HelpCenter Agents & Team</strong><small>Create agents, directory, templates</small></span></a>
-     <a href="<?php echo esc_url(home_url('/ticket/admin/section/tickets/')); ?>"><i class="fa-solid fa-ticket"></i><span><strong>HCK Ticket Management</strong><small>All tickets and ticket controls</small></span></a>
-     <a href="<?php echo esc_url(home_url('/ticket/admin/section/agents-team/')); ?>"><i class="fa-solid fa-people-group"></i><span><strong>HCK Agents & Team</strong><small>Team and performance workspace</small></span></a>
-     <a href="<?php echo esc_url(home_url('/ticket/admin/section/sla/')); ?>"><i class="fa-solid fa-stopwatch"></i><span><strong>HCK SLA Management</strong><small>Response and resolution policies</small></span></a>
-     <a href="<?php echo esc_url(home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-gear"></i><span><strong>HCK Ticket Settings</strong><small>All existing ticket settings</small></span></a>
-    </div>
-   </article>
   </section>
 
   <section class="hcops-panel" id="hcops-tickets-panel" data-ops-panel="tickets">
@@ -360,9 +378,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
 
   <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents">
-   <div class="hcops-page-heading"><div><h2>Agents & team management</h2><p>Create and manage accounts, check availability, edit the one shared capacity number and maintain agent communications.</p></div></div>
-   <?php if(current_user_can('manage_options')): include HC_ADMIN_PATH.'agents.php'; else: ?>
-   <div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Agent account administration is restricted to site administrators. Team workload and performance remain visible in the other workspace tabs.</span></div>
+   <div class="hcops-page-heading"><div><h2>Support agent administration</h2><p>Search, create, edit, set availability, force logout, send secure password-reset emails and remove agent accounts. Existing protected agent actions are retained.</p></div></div>
+   <?php if(current_user_can('manage_options')): include HC_PATH . 'admin/operations/agents-manager.php'; else: ?>
+   <div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Agent account administration is restricted to site administrators. Supervisors can still review live workload and queue activity from the operational dashboard.</span></div>
    <?php endif; ?>
   </section>
 
@@ -472,31 +490,23 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
   <?php endif; ?>
   <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">CONVERSATION HISTORY</span><h2>Conversation search & review</h2><p>AI chatbot transcripts and human-support conversations are still stored and permission-checked in their respective existing workspaces.</p></div>
-   <div class="hcops-link-grid">
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/support-operations/#configuration-ai')); ?>"><i class="fa-solid fa-comments"></i><span><strong>AI chatbot conversations</strong><small>Search and review saved chatbot sessions and their recorded message history.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/human-support/#support-inbox')); ?>"><i class="fa-solid fa-headset"></i><span><strong>Human support transcripts</strong><small>Open the existing HelpCenter live support inbox and conversation threads.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/tickets/')); ?>"><i class="fa-solid fa-ticket"></i><span><strong>HCK ticket history</strong><small>Search HCK tickets and read their independent message transcripts.</small></span></a>
-   </div>
+   <div class="hcops-empty">The native AI Conversations editor is opened from this Operations workspace. Search and inspect saved transcripts, message history and visitor-linked conversations.</div>
   </section>
-
-  
 
   <section class="hcops-panel" id="hcops-email-panel" data-ops-panel="email">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">EMAIL TEMPLATES & AUTOMATION</span><h2>Email communications</h2><p>The original template editors remain authoritative while the central registry is being built. Template-specific variable mapping and lifecycle automation consolidation are a follow-on implementation phase.</p></div>
-   <div class="hcops-link-grid">
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/agents/')); ?>"><i class="fa-solid fa-user-plus"></i><span><strong>HelpCenter agent welcome & password reset</strong><small>Existing agent onboarding and secure password-reset email templates.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-envelope"></i><span><strong>HCK customer & agent email templates</strong><small>Ticket creation, assignment, replies, lifecycle and guest access email settings.</small></span></a>
-   </div>
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">CENTRAL EMAIL TEMPLATE STUDIO</span><h2>Email templates & lifecycle</h2><p>HelpCenter agent email templates and HCK ticket email templates are edited here. Each product keeps its own stored template keys and existing delivery handlers.</p></div>
+   <?php if (current_user_can('manage_options')): ?>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter agent emails</h3><p>Agent welcome and secure password-reset messages only. Password reset is the only administrative email action; arbitrary agent emails are not provided.</p></div><?php include HC_PATH . 'admin/operations/email-templates-helpcenter.php'; ?></div>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK ticket emails</h3><p>Customer and agent templates for ticket creation, assignment, replies, reminders, guest access, reopen requests, follow-ups and lifecycle notifications.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/email-templates-hck.php'; ?></div>
+   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Email template editing is restricted to site administrators.</span></div><?php endif; ?>
   </section>
 
-  <section class="hcops-panel" id="hcops-settings-panel" data-ops-panel="settings">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">HELP CENTER GENERAL SETTINGS</span><h2>Support settings & notifications</h2><p>HelpCenter and HCK configuration remain independently scoped. Existing settings are not combined into one save action.</p></div>
-   <?php include HC_ADMIN_PATH.'human-support.php'; ?>
-   <div class="hcops-link-grid" style="margin-top:14px">
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-gear"></i><span><strong>HCK general & attachment settings</strong><small>Ticket-specific attachment limits, storage and customer workflow controls.</small></span></a>
-
-   </div>
+  <section class="hcops-panel" id="hcops-general-panel" data-ops-panel="general">
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">GENERAL SUPPORT CONFIGURATION</span><h2>General settings</h2><p>HelpCenter and HCK editors now live in the Operations workspace, while each retains its own settings store and save handler.</p></div>
+   <?php if (current_user_can('manage_options')): ?>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter general</h3><p>Conversation file sharing, agent eligibility, queue routing, follow-up behavior, notifications and HelpCenter attachment limits.</p></div><?php include HC_PATH . 'admin/operations/config-helpcenter-general.php'; ?></div>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK ticket general</h3><p>Ticket categories and identity, automation and lifecycle, ticket attachment limits and abandoned-upload cleanup.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/config-hck-general.php'; ?></div>
+   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>General configuration is restricted to site administrators.</span></div><?php endif; ?>
   </section>
   <p class="hcops-footer-note">Support Command Center · Existing MySQL records remain the live source of truth. Ably remains the realtime transport. Cloudflare remains the mirror / limited-read pilot.</p>
  </main>
@@ -507,14 +517,14 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var root=document.getElementById('hc-support-command-center');if(!root)return;
  var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
  var snapshot=null,product='all',range=30,assignmentPolicyDirty=false;
- var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents',workload:'Workload & assignment',performance:'Analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',history:'Conversation history',email:'Email templates',settings:'General settings'};
+ var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents',workload:'Workload & assignment',performance:'Agent analytics',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'AI knowledge indexing',training:'AI training','ai-analytics':'Bot analytics & feedback',history:'Conversation history',email:'Email templates',general:'General'};
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
- function setTab(key,write){if(!names[key])key='overview';root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===key)});if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
+ function setTab(key,write){if(!names[key])key='overview';var aiMap={bot:'experience',indexing:'indexing',training:'training','ai-analytics':'feedback',history:'conversations'},actualPanel=aiMap[key]?'configuration':key;root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===actualPanel)});if(aiMap[key]){var aiButton=root.querySelector('[data-config-editor="ai"]');if(aiButton)aiButton.click();var inner=root.querySelector('[data-hc-tab="'+aiMap[key]+'"]');if(inner)inner.click();}if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
  root.querySelectorAll('[data-ops-go]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();setTab(b.dataset.opsGo,true)})});
- var currentHash=(location.hash||'').replace('#',''),initial=currentHash.indexOf('configuration-')===0?'configuration':currentHash;if(initial==='ai'||initial==='integrations')initial='configuration';setTab(names[initial]?initial:'overview',false);
+ var currentHash=(location.hash||'').replace('#',''),initial=currentHash.indexOf('configuration-')===0?'configuration':currentHash;if(initial==='ai'||initial==='integrations')initial='configuration';if(initial.indexOf('hc-ai-tab-')===0)initial=initial.replace('hc-ai-tab-','');if(initial==='experience')initial='bot';if(initial==='knowledge')initial='configuration';if(initial==='feedback')initial='ai-analytics';if(initial==='conversations')initial='history';setTab(names[initial]?initial:'overview',false);
  var configButtons=Array.prototype.slice.call(root.querySelectorAll('[data-config-editor]'));
  var configPanels=Array.prototype.slice.call(root.querySelectorAll('[data-config-panel]'));
  function chooseConfigEditor(button,writeHash){
@@ -765,6 +775,7 @@ window.hcAdmin = {
 </script>
 <script src="<?php echo esc_url(includes_url('js/jquery/jquery.min.js')); ?>"></script>
 <script src="<?php echo esc_url(HC_ASSETS.'js/admin.js?v='.(file_exists(HC_PATH.'assets/js/admin.js')?filemtime(HC_PATH.'assets/js/admin.js'):HC_VERSION)); ?>"></script>
+<?php if (defined('HCK_ASSETS') && defined('HCK_PATH') && file_exists(HCK_PATH.'assets/admin/admin.js')): ?><script src="<?php echo esc_url(HCK_ASSETS.'admin/admin.js?v='.filemtime(HCK_PATH.'assets/admin/admin.js')); ?>"></script><?php endif; ?>
 <?php if (current_user_can('manage_options') && class_exists('HC_Web_Push')) HC_Web_Push::print_client_bootstrap(false); ?>
 </body>
 </html>
