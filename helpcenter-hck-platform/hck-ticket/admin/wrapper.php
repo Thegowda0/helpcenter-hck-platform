@@ -13,6 +13,10 @@ if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-s
     wp_safe_redirect(home_url('/support-operations/#configuration-' . $target));
     exit;
 }
+if ($hck_page === 'admin-tickets' || ($hck_page === 'admin-hub' && sanitize_key(get_query_var('hck_hub')) === 'tickets')) {
+    wp_safe_redirect(home_url('/support-operations/#history-hck'));
+    exit;
+}
 if ($hck_page === 'admin-settings') {
     wp_safe_redirect(home_url('/support-operations/#' . ($legacy_hck_settings === 'email' ? 'email' : 'general')));
     exit;
@@ -120,7 +124,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
             </a>
             <div class="hck-sidebar-section-label">SUPPORT</div>
             <a href="<?php echo esc_url(home_url('/support-operations/')); ?>" class="hck-sidebar-link"><i class="fas fa-gauge-high"></i><span>Support Operations</span></a>
-            <a href="<?php echo esc_url(hck_admin_url('section/tickets/')); ?>" class="hck-sidebar-link <?php echo in_array($active,array('tickets','hub'),true) && sanitize_key(get_query_var('hck_hub')) === 'tickets' ? 'active' : ($active === 'tickets' ? 'active' : ''); ?>"><i class="fas fa-ticket-alt"></i><span>Ticket Management</span><?php if ($stats['unassigned'] > 0): ?><span class="hck-sidebar-badge"><?php echo (int)$stats['unassigned']; ?></span><?php endif; ?></a>
+            <a href="<?php echo esc_url(home_url('/support-operations/#history-hck')); ?>" class="hck-sidebar-link <?php echo in_array($active,array('tickets','hub'),true) && sanitize_key(get_query_var('hck_hub')) === 'tickets' ? 'active' : ($active === 'tickets' ? 'active' : ''); ?>"><i class="fas fa-ticket-alt"></i><span>Ticket Management</span><?php if ($stats['unassigned'] > 0): ?><span class="hck-sidebar-badge"><?php echo (int)$stats['unassigned']; ?></span><?php endif; ?></a>
             <div class="hck-sidebar-section-label">CUSTOMERS</div>
             <a href="<?php echo esc_url(hck_admin_url('section/customers/')); ?>" class="hck-sidebar-link <?php echo $active === 'customers' || ($active === 'hub' && sanitize_key(get_query_var('hck_hub')) === 'customers') ? 'active' : ''; ?>"><i class="fas fa-users"></i><span>Customers</span></a>
             <?php if (hck_is_supervisor_user()): ?>
