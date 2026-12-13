@@ -292,6 +292,12 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-history-content>.hc-support-page-intro{margin-top:0}
 .hcops-history-content .hc-support-page-tabs{display:none}
 .hcops-history-content #hc-ai-escalations-card{margin-top:0}
+
+.hcops-analytics-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 15px;padding:5px;border:1px solid #e5e9f0;border-radius:12px;background:#f7f8fb}
+.hcops-analytics-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#68758a;font:700 10px Inter,sans-serif;cursor:pointer}
+.hcops-analytics-tabs button.is-active{border-color:#e5e8f0;background:#fff;color:#4d43ae;box-shadow:0 2px 7px #1d27400c}
+.hcops-analytics-content{display:none;min-width:0}
+.hcops-analytics-content.is-active{display:block}
 </style>
 </head>
 <body class="hc-admin-body hcops-body">
@@ -387,13 +393,20 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
 
   <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents">
-   <div class="hcops-page-heading"><div><h2>Support agent administration</h2><p>Search, create, edit, set availability, force logout, send secure password-reset emails and remove agent accounts. Existing protected agent actions are retained.</p></div></div>
-   <?php if(current_user_can('manage_options')): include HC_PATH . 'admin/operations/agents-manager.php'; else: ?>
-   <div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Agent account administration is restricted to site administrators. Supervisors can still review live workload and queue activity from the operational dashboard.</span></div>
-   <?php endif; ?>
+   <div class="hcops-page-heading"><div><h2>Support agent administration</h2><p>Search, create, edit, set availability, force logout, send secure password-reset emails and remove agent accounts. HCK team workload remains visible here as a separate product view.</p></div></div>
+   <?php if(current_user_can('manage_options')): ?>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and password-reset email.</p></div><?php include HC_PATH . 'admin/operations/agents-manager.php'; ?></div>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK team workload</h3><p>HCK ticket throughput, workload and shared agent capacity, with the existing supervisor-safe capacity editor.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/team-workload.php'; ?></div>
+   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Agent account administration is restricted to site administrators. Supervisors can still review live workload and queue activity from the operational dashboard.</span></div><?php endif; ?>
   </section>
 
   <section class="hcops-panel" id="hcops-performance-panel" data-ops-panel="performance">
+   <nav class="hcops-analytics-tabs" role="tablist" aria-label="Analytics and feedback views">
+    <button type="button" class="is-active" data-analytics-view="team" aria-selected="true"><i class="fa-solid fa-chart-line"></i> Team performance</button>
+    <button type="button" data-analytics-view="hck-csat" aria-selected="false"><i class="fa-solid fa-star"></i> HCK satisfaction</button>
+    <button type="button" data-analytics-view="helpcenter-feedback" aria-selected="false"><i class="fa-solid fa-robot"></i> HelpCenter AI feedback</button>
+   </nav>
+   <div class="hcops-analytics-content is-active" data-analytics-content="team">
    <div class="hcops-page-heading"><div><h2>Team performance</h2><p>Compare active workload, shared capacity, response performance and completed work across the combined team.</p></div><select class="hcops-select" id="hcops-performance-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents <span class="hcops-kpi-icon"><i class="fa-solid fa-users"></i></span></div><strong data-kpi="agent_count">—</strong><small>Eligible support staff</small></article>
@@ -402,6 +415,12 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
    <article class="hcops-card"><div class="hcops-card-head"><div><h3>Agent workload & performance</h3><p>Capacity and active work are shared. Resolution and first-response signals are shown where recorded.</p></div></div><div class="hcops-agent-performance" id="hcops-performance-grid"><div class="hcops-empty">Loading agent performance…</div></div></article>
    <p class="hcops-footer-note">Average first-response time is calculated from HCK public replies with retained message timestamps. It is not inferred for agents or tickets that have no response record. Resolution totals combine HelpCenter closed / archived conversations with HCK resolved / closed tickets.</p>
+  
+   </div>
+   <div class="hcops-analytics-content" data-analytics-content="hck-csat" hidden>
+    <div class="hcops-config-intro"><span class="hcops-eyebrow">HCK CUSTOMER QUALITY</span><h2>Customer satisfaction & ticket feedback</h2><p>Recorded customer ratings, comments, resolution outcome and agent-level rating signals from HCK ticket history.</p></div>
+    <?php if (current_user_can('manage_options') && function_exists('hck_phase2_admin_csat_page')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php hck_phase2_admin_csat_page(); ?><?php else: ?><div class="hcops-empty">HCK satisfaction reporting is available to administrators.</div><?php endif; ?>
+   </div>
   </section>
 
   <section class="hcops-panel" id="hcops-workload-panel" data-ops-panel="workload">
@@ -448,13 +467,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <div><label for="hcops-cooldown-minutes">Agent cooldown after closing (minutes)</label><input id="hcops-cooldown-minutes" type="number" min="0" max="240" step="1" value="<?php echo esc_attr(max(0,min(240,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7') : 7)))); ?>" required></div>
      <button type="submit" id="hcops-save-assignment">Save workload policy</button>
     </form>
-    <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. Cooldown begins after an agent closes a HelpCenter human-support conversation. Each queue keeps priority-first, oldest-first ticket ordering. Capacity modes rank utilization and active load first; the optional response-speed tie-break is used only when both tied agents have at least five recent first-response samples. Agents without enough history are not compared on response speed. Fresh installations start with both automatic-assignment switches off; existing installations retain their previous routing until changed here.</p>
+    <p class="hcops-policy-note">Agent Available / Unavailable status and active-work capacity remain shared across both products. The default capacity applies only when an agent has no individual limit; saved personal limits are preserved. Human handoff wait controls how long an unassigned HelpCenter escalation remains in the queue before an HCK follow-up is created; an assigned or connected agent stops that fallback. Cooldown begins after an agent closes a HelpCenter human-support conversation. Each queue keeps priority-first, oldest-first ticket ordering. Capacity modes rank utilization and active load first; the optional response-speed tie-break is used only when both tied agents have at least five recent first-response samples. Agents without enough history are not compared on response speed. v0.1.37 migrates both queues to manual assignment once. You can independently enable HelpCenter or HCK automatic assignment here at any time.</p>
     <div class="hcops-toast" id="hcops-assignment-feedback" role="status"></div>
    </div></article>
-   <div class="hcops-link-grid" style="margin-top:14px">
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/helpcenter/admin/human-support/#support-settings')); ?>"><i class="fa-solid fa-headset"></i><span><strong>HelpCenter routing & handoff settings</strong><small>Existing product-specific routing options, queue behavior and notifications.</small></span></a>
-    <a class="hcops-link-card" href="<?php echo esc_url(home_url('/ticket/admin/section/settings/')); ?>"><i class="fa-solid fa-ticket"></i><span><strong>HCK automation settings</strong><small>HCK ticket automation and assignment rules remain in their own settings scope.</small></span></a>
-   </div>
   </section>
 
   <section class="hcops-panel" id="hcops-sla-panel" data-ops-panel="sla">
@@ -542,16 +557,17 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var root=document.getElementById('hc-support-command-center');if(!root)return;
  var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
  var snapshot=null,product='all',range=30,assignmentPolicyDirty=false;
- var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents',workload:'Workload & assignment',performance:'Agent analytics',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'AI knowledge indexing',training:'AI training','ai-analytics':'Bot analytics & feedback',history:'Conversation history',email:'Email templates',general:'General'};
+ var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents',workload:'Workload & assignment',performance:'Analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'AI knowledge indexing',training:'AI training','ai-analytics':'Bot analytics & feedback',history:'Conversation history',email:'Email templates',general:'General'};
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
  function setTab(key,write){if(!names[key])key='overview';var aiMap={bot:'experience',indexing:'indexing',training:'training','ai-analytics':'feedback'},actualPanel=aiMap[key]?'configuration':key;root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===actualPanel)});if(aiMap[key]){var aiButton=root.querySelector('[data-config-editor="ai"]');if(aiButton)aiButton.click();var inner=root.querySelector('[data-hc-tab="'+aiMap[key]+'"]');if(inner)inner.click();}if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
  root.querySelectorAll('[data-ops-go]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();setTab(b.dataset.opsGo,true)})});
+ root.querySelectorAll('[data-analytics-view]').forEach(function(b){b.addEventListener('click',function(){var key=b.dataset.analyticsView;if(key==='helpcenter-feedback'){setTab('ai-analytics',true);return;}root.querySelectorAll('[data-analytics-view]').forEach(function(x){var active=x===b;x.classList.toggle('is-active',active);x.setAttribute('aria-selected',active?'true':'false')});root.querySelectorAll('[data-analytics-content]').forEach(function(panel){var active=panel.dataset.analyticsContent===key;panel.hidden=!active;panel.classList.toggle('is-active',active)});if(history.replaceState)history.replaceState(null,'','#performance-'+key);})});
  root.querySelectorAll('[data-history-view]').forEach(function(b){b.addEventListener('click',function(){var key=b.dataset.historyView;root.querySelectorAll('[data-history-view]').forEach(function(x){var active=x===b;x.classList.toggle('is-active',active);x.setAttribute('aria-selected',active?'true':'false')});root.querySelectorAll('[data-history-content]').forEach(function(panel){var active=panel.dataset.historyContent===key;panel.hidden=!active;panel.classList.toggle('is-active',active)});if(history.replaceState)history.replaceState(null,'','#history-'+key);})});
  var openAiHistory=root.querySelector('[data-open-ai-history]');if(openAiHistory)openAiHistory.addEventListener('click',function(){setTab('configuration',true);var ai=root.querySelector('[data-config-editor="ai"]');if(ai)ai.click();var inner=root.querySelector('[data-hc-tab="conversations"]');if(inner)inner.click()});
- var currentHash=(location.hash||'').replace('#',''),initial=currentHash.indexOf('configuration-')===0?'configuration':currentHash;if(initial==='ai'||initial==='integrations')initial='configuration';if(initial.indexOf('hc-ai-tab-')===0)initial=initial.replace('hc-ai-tab-','');if(initial==='experience')initial='bot';if(initial==='knowledge')initial='configuration';if(initial==='feedback')initial='ai-analytics';if(initial==='conversations')initial='history';setTab(names[initial]?initial:'overview',false);
+ var currentHash=(location.hash||'').replace('#',''),historyMatch=currentHash.match(/^history-(helpcenter|hck|ai)$/),analyticsMatch=currentHash.match(/^performance-(team|hck-csat)$/),initial=currentHash.indexOf('configuration-')===0?'configuration':currentHash;if(historyMatch)initial='history';if(analyticsMatch)initial='performance';if(initial==='ai'||initial==='integrations')initial='configuration';if(initial.indexOf('hc-ai-tab-')===0)initial=initial.replace('hc-ai-tab-','');if(initial==='experience')initial='bot';if(initial==='knowledge')initial='configuration';if(initial==='feedback')initial='ai-analytics';if(initial==='conversations')initial='history';setTab(names[initial]?initial:'overview',false);
  var configButtons=Array.prototype.slice.call(root.querySelectorAll('[data-config-editor]'));
  var configPanels=Array.prototype.slice.call(root.querySelectorAll('[data-config-panel]'));
  function chooseConfigEditor(button,writeHash){
@@ -591,6 +607,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   var initialButton=configButtons.find(function(button){return button.getAttribute('data-config-editor')===initialConfig})||configButtons[0];
   chooseConfigEditor(initialButton,false);
  }
+ if(analyticsMatch){var analyticsButton=root.querySelector('[data-analytics-view="'+analyticsMatch[1]+'"]');if(analyticsButton)analyticsButton.click();}
+ if(historyMatch){var historyButton=root.querySelector('[data-history-view="'+historyMatch[1]+'"]');if(historyButton)historyButton.click();}
+
  function req(action,data,nonce){var p=new URLSearchParams();p.set('action',action);p.set('nonce',nonce||opsNonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){p.append(k+'[]',v)});else p.set(k,data[k])});return fetch(ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:p.toString()}).then(function(r){return r.json()}).then(function(r){if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Request failed');return r.data})}
  function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
  function duration(seconds){seconds=Math.max(0,Number(seconds||0));var d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);if(d)return d+'d '+h+'h';if(h)return h+'h '+m+'m';return m+'m'}
