@@ -3629,8 +3629,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'The side conversation was not created because its first message could not be saved.'), 500);
         }
         $url = add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'));
-        $mail = 'A private side conversation was started about ticket #'.$ticket_id.'. Open the agent workspace: '.$url;
-        wp_mail($recipient->user_email, 'HelpCenter side conversation · Ticket #'.$ticket_id, $mail);
+        $agent_name = (string) ($u->display_name ?: $u->user_login);
+        $side_subject_template = (string) get_option('hc_escalation_side_start_subject', 'HelpCenter side conversation · Ticket #{ticket_id}');
+        $side_body_template = (string) get_option('hc_escalation_side_start_body', "A private side conversation \"{side_subject}\" was started by {agent_name}.\n\nOpen the agent workspace: {side_url}");
+        $side_subject = str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'), array((string)$ticket_id,$subject,$agent_name,$url), $side_subject_template);
+        $side_body = str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'), array((string)$ticket_id,$subject,$agent_name,$url), $side_body_template);
+        if (is_email($recipient->user_email)) wp_mail($recipient->user_email, $side_subject, $side_body);
         wp_send_json_success(array('id'=>$side_id,'subject'=>$subject,'recipient_name'=>$recipient->display_name ?: $recipient->user_login,'message'=>'Private side conversation created.','url'=>$url));
     }
 
@@ -3656,7 +3660,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $wpdb->update($t['sides'], array('updated_at'=>$now), array('id'=>$side_id), array('%s'), array('%d'));
         $other_id = (int)$side->created_by === (int)$u->ID ? (int)$side->recipient_id : (int)$side->created_by;
         $other = get_userdata($other_id);
-        if ($other && is_email($other->user_email)) wp_mail($other->user_email, 'New reply · '.$side->subject, $u->display_name.' replied to side conversation for ticket #'.$side->ticket_id.'.');
+        if ($other && is_email($other->user_email)) {
+            $side_url = add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'));
+            $agent_name = (string) ($u->display_name ?: $u->user_login);
+            $subject_template = (string) get_option('hc_escalation_side_reply_subject', 'New reply · {side_subject}');
+            $body_template = (string) get_option('hc_escalation_side_reply_body', "{agent_name} replied to side conversation \"{side_subject}\" for ticket #{ticket_id}.\n\nOpen the agent workspace: {side_url}");
+            $tags = array('{ticket_id}'=>(string)(int)$side->ticket_id,'{side_subject}'=>(string)$side->subject,'{agent_name}'=>$agent_name,'{side_url}'=>$side_url);
+            $mail_subject = str_replace(array_keys($tags),array_values($tags),$subject_template);
+            $mail_body = str_replace(array_keys($tags),array_values($tags),$body_template);
+            wp_mail($other->user_email,$mail_subject,$mail_body);
+        }
         wp_send_json_success(array('message'=>'Reply added to private side conversation.'));
     }
 
