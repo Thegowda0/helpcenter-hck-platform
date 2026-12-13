@@ -149,9 +149,9 @@ hck_history_check(
     'supervisor UI lists recent HCK outcomes and their specific contention/write counters'
 );
 hck_history_check(
-    strpos($plugin, '* Version: 0.1.38') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.38')") !== false,
-    'plugin header and runtime updater version are aligned at v0.1.38'
+    preg_match('/^[ \\t]*\\* Version: ([0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?)[ \\t]*$/m', $plugin, $version_match) === 1
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '" . $version_match[1] . "')") !== false,
+    'plugin header and runtime updater version are aligned'
 );
 
 echo "All HCK dispatch history regression checks passed.\n";
