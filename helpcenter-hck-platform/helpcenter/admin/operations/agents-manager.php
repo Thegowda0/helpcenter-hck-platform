@@ -65,7 +65,7 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
   'side_start_subject'=>'hc_escalation_side_start_subject','side_start_body'=>'hc_escalation_side_start_body',
   'side_reply_subject'=>'hc_escalation_side_reply_subject','side_reply_body'=>'hc_escalation_side_reply_body'
  ) as $field=>$option) {
-  $values[$field] = (substr($field,-7)==='_subject')
+  $values[$field] = (substr($field,-8)==='_subject')
    ? sanitize_text_field(wp_unslash($_POST[$field] ?? ''))
    : sanitize_textarea_field(wp_unslash($_POST[$field] ?? ''));
   update_option($option, $values[$field]);
