@@ -1,3 +1,14 @@
+## 0.1.38 — Support Operations workspace refinement
+
+- Reorganized the Operations navigation into clear operational, team, AI/knowledge and platform-settings groups.
+- Added a dedicated Agent details view backed by the existing live Operations snapshot. It displays availability-session time, shared workload/capacity, product-specific routing status, waiting counts, recorded HCK response/resolution measures, follow-up totals where available, and currently assigned actionable work. It does not add duplicate workload calculations or infer missing timing data.
+- Added a direct View details action to each agent directory row. Refined the Support Agents page controls, action hierarchy, button colors, focus/disabled states and small-screen layout.
+- Split General settings into separate HelpCenter and HCK workspaces, and Email templates into separate HelpCenter and HCK/lifecycle workspaces while retaining each product's original save scopes and handlers.
+- Moved bot appearance, knowledge indexing, AI training, AI feedback/analytics and AI conversation history into their own top-level Operations workspaces. Configuration's AI section is now limited to provider credentials, models, Pinecone retrieval and usage limits.
+- Replaced the AI conversation-history shortcut with the full existing searchable conversation-history panel.
+- Preserved all existing WordPress option keys, encrypted credential storage, API handlers, nonces and product-specific ticket/transcript stores. Moved AI controls retain their original AI settings form association when rendered in their dedicated workspaces.
+- Improved Support Operations navigation, panel spacing, responsive behavior and tab controls on tablet/mobile layouts.
+
 ## 0.1.36 — Native Support Operations configuration migration
 
 - Replaced the Configuration iframe/shortcut arrangement with native editors rendered directly inside Support Operations → Configuration.

@@ -151,7 +151,7 @@ hc_ops_check(
     && strpos($ui, 'data-ops-tab="email"') !== false
     && strpos($ui, 'R2 file storage') !== false
     && strpos($ui, 'Cloudflare infrastructure') !== false
-    && strpos($ui, 'AI & knowledge base') !== false
+    && strpos($ui, 'AI providers & retrieval') !== false
     && strpos($ui, 'Ably realtime') !== false
     && strpos($ui, 'data-config-editor="push"') !== false,
     'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'

@@ -176,9 +176,9 @@ hc_native_ops_check(
     'R2 and Cloudflare form submissions return to their Operations module after saving'
 );
 hc_native_ops_check(
-    strpos($src['plugin'], '* Version: 0.1.37') !== false
-    && strpos($src['plugin'], "define('HC_PLATFORM_VERSION', '0.1.37')") !== false,
-    'plugin header and runtime updater version are aligned at v0.1.37'
+    strpos($src['plugin'], '* Version: 0.1.38') !== false
+    && strpos($src['plugin'], "define('HC_PLATFORM_VERSION', '0.1.38')") !== false,
+    'plugin header and runtime updater version are aligned at v0.1.38'
 );
 
 hc_native_ops_check(
@@ -284,6 +284,76 @@ hc_native_ops_check(
     && strpos($ops, 'hck_phase2_admin_csat_page()') !== false
     && strpos($src['hck_phase2'], 'hck_phase2_admin_csat_page') !== false,
     'Conversation history and product-specific analytics/feedback are available as native Operations subviews'
+);
+
+
+hc_native_ops_check(
+    strpos($ops, 'data-ops-panel="bot"') !== false
+    && strpos($ops, 'data-ops-panel="indexing"') !== false
+    && strpos($ops, 'data-ops-panel="training"') !== false
+    && strpos($ops, 'data-ops-panel="ai-analytics"') !== false
+    && strpos($ops, 'data-ops-panel="agent-details"') !== false
+    && strpos($ops, "var aiMap={bot:") === false
+    && strpos($ops, "var aiDeepMap=") === false,
+    'Bot customization, indexing, training, AI analytics and Agent details are separate first-class Operations panels'
+);
+hc_native_ops_check(
+    strpos($ops, 'function relocateAiWorkspaces()') !== false
+    && strpos($ops, "['hc-ai-panel-experience','hcops-bot-content']") !== false
+    && strpos($ops, "['hc-ai-panel-indexing','hcops-indexing-content']") !== false
+    && strpos($ops, "['hc-ai-panel-training','hcops-training-content']") !== false
+    && strpos($ops, "['hc-ai-panel-feedback','hcops-ai-analytics-content']") !== false
+    && strpos($ops, "['hc-ai-panel-conversations','hcops-ai-history-content']") !== false
+    && strpos($ops, "control.setAttribute('form',form.id)") !== false
+    && strpos($ops, "document.addEventListener('DOMContentLoaded',relocateAiWorkspaces,{once:true})") !== false
+    && strpos($ops, "#hc-ai-panel-knowledge") !== false,
+    'AI experience, indexing, training, feedback and conversation controls are physically relocated while keeping the original settings form association'
+);
+hc_native_ops_check(
+    strpos($ops, 'data-open-ai-history') === false
+    && strpos($ops, 'id="hcops-ai-history-content"') !== false
+    && strpos($ops, 'data-history-view="ai"') !== false,
+    'AI conversation history renders in the Conversation History workspace instead of routing through a shortcut button'
+);
+hc_native_ops_check(
+    strpos($ops, 'data-email-view="helpcenter"') !== false
+    && strpos($ops, 'data-email-view="hck"') !== false
+    && strpos($ops, 'data-general-view="helpcenter"') !== false
+    && strpos($ops, 'data-general-view="hck"') !== false
+    && strpos($ops, 'data-email-content="hck" hidden') !== false
+    && strpos($ops, 'data-general-content="hck" hidden') !== false
+    && strpos($ops, "emailMatch=currentHash.match(/^email-(helpcenter|hck)$/)") !== false
+    && strpos($ops, "generalMatch=currentHash.match(/^general-(helpcenter|hck)$/)") !== false,
+    'Email and General editors are separated into native product-specific sub-workspaces'
+);
+hc_native_ops_check(
+    strpos($ops, 'id="hcops-agent-detail-select"') !== false
+    && strpos($ops, 'id="hcops-agent-detail-view"') !== false
+    && strpos($ops, 'function renderAgentDetails()') !== false
+    && strpos($ops, 'available_seconds_today') !== false
+    && strpos($ops, 'followups_created_30d') !== false
+    && strpos($ops, 'avg_response_minutes') !== false
+    && strpos($ops, 'hc_oldest_agent_wait_seconds') !== false
+    && strpos($ops, 'hc_oldest_customer_wait_seconds') !== false
+    && strpos($ops, 'hck_oldest_customer_wait_seconds') !== false
+    && strpos($ops, 'assignment_age_seconds') !== false
+    && strpos($ops, 'HCK does not persist a separate assigned_at timestamp') !== false,
+    'Agent details uses the existing snapshot to show recorded availability, workload, follow-up, response and wait-time measurements'
+);
+hc_native_ops_check(
+    strpos($src['agents_manager'], 'data-open-agent-details') !== false
+    && strpos($src['agents_manager'], 'hc-agent-view-details') !== false
+    && strpos($src['agents_manager'], '@media(max-width:900px)') !== false
+    && strpos($src['agents_manager'], '@media(max-width:600px)') !== false
+    && strpos($src['agents_manager'], '.button-primary:hover') !== false,
+    'Support Agents directory includes a details action and responsive premium button/action styling'
+);
+hc_native_ops_check(
+    strpos($ops, '.hcops-nav-label') !== false
+    && strpos($ops, '@media(max-width:760px)') !== false
+    && strpos($ops, '@media(max-width:430px)') !== false
+    && strpos($ops, '.hcops-agent-detail-kpis') !== false,
+    'Operations navigation, agent details and workspace controls have dedicated responsive layout refinements'
 );
 
 echo "All native Support Operations configuration relocation checks passed.\n";
