@@ -199,4 +199,53 @@ hc_agent_profile_upload_check(
     && strpos($portal, "set_availability_session(\$uid,\$available?'available':'offline','helpcenter')") !== false,
     'agent deletion, regular logout and self-service status changes all close or open the same availability ledger'
 );
+$reply_start = strpos($portal, 'public static function reply() {');
+$reply_end = $reply_start === false ? false : strpos($portal, 'public static function close()', $reply_start);
+$reply_method = ($reply_start !== false && $reply_end !== false) ? substr($portal, $reply_start, $reply_end - $reply_start) : '';
+$reply_tx = strpos($reply_method, "query('START TRANSACTION')");
+$reply_lock = strpos($reply_method, 'SELECT id,conversation_id,assigned_agent_id,status FROM {$t} WHERE id=%d FOR UPDATE');
+$reply_owner = strpos($reply_method, 'assigned_agent_id!==$uid');
+$reply_insert = strpos($reply_method, 'HC_Live_Support::insert_message(');
+$reply_update = strpos($reply_method, 'AND assigned_agent_id=%d AND status NOT IN');
+hc_agent_profile_upload_check(
+    $reply_method !== ''
+    && $reply_tx !== false && $reply_lock !== false && $reply_owner !== false && $reply_insert !== false && $reply_update !== false
+    && $reply_tx < $reply_lock && $reply_lock < $reply_owner && $reply_owner < $reply_insert && $reply_insert < $reply_update
+    && strpos($reply_method, 'This conversation is no longer assigned to you.') !== false
+    && strpos($reply_method, "query('COMMIT')===false") !== false,
+    'agent replies lock and re-check ticket ownership before inserting a message and condition the ticket update on that same owner'
+);
+$close_start = strpos($portal, 'public static function close() {');
+$close_end = $close_start === false ? false : strpos($portal, 'public static function presence()', $close_start);
+$close_method = ($close_start !== false && $close_end !== false) ? substr($portal, $close_start, $close_end - $close_start) : '';
+$close_tx = strpos($close_method, "query('START TRANSACTION')");
+$close_lock = strpos($close_method, 'SELECT id,conversation_id,assigned_agent_id,status FROM {$t} WHERE id=%d FOR UPDATE');
+$close_owner = strpos($close_method, 'assigned_agent_id!==$uid');
+$close_update = strpos($close_method, 'AND assigned_agent_id=%d AND status=%s');
+$close_message = strpos($close_method, 'HC_Live_Support::insert_message(');
+$close_commit = strpos($close_method, "query('COMMIT')");
+hc_agent_profile_upload_check(
+    $close_method !== ''
+    && $close_tx !== false && $close_lock !== false && $close_owner !== false && $close_update !== false && $close_message !== false && $close_commit !== false
+    && $close_tx < $close_lock && $close_lock < $close_owner && $close_owner < $close_update && $close_update < $close_message && $close_message < $close_commit,
+    'ticket closing is serialized with transfers, re-checks the assigned agent and commits the close audit message atomically'
+);
+$transfer_start = strpos($portal, 'public static function transfer() {');
+$transfer_end = $transfer_start === false ? false : strpos($portal, 'public static function generate_ticket_title_job(', $transfer_start);
+$transfer_method = ($transfer_start !== false && $transfer_end !== false) ? substr($portal, $transfer_start, $transfer_end - $transfer_start) : '';
+$transfer_capacity_lock = strpos($transfer_method, 'hck_acquire_agent_capacity_lock($target_id,3)');
+$transfer_tx = strpos($transfer_method, "query('START TRANSACTION')");
+$transfer_lock = strpos($transfer_method, 'SELECT * FROM {$t} WHERE id=%d FOR UPDATE');
+$transfer_snapshot = strpos($transfer_method, '(int)$locked_ticket->assigned_agent_id!==(int)$ticket->assigned_agent_id');
+$transfer_recount = strpos($transfer_method, 'hck_get_agent_workload_count($target_id,$id,0)');
+$transfer_update = strpos($transfer_method, 'WHERE id=%d AND assigned_agent_id=%d AND status=%s');
+$transfer_commit = strpos($transfer_method, "query('COMMIT')");
+hc_agent_profile_upload_check(
+    $transfer_method !== ''
+    && $transfer_capacity_lock !== false && $transfer_tx !== false && $transfer_lock !== false && $transfer_snapshot !== false && $transfer_recount !== false && $transfer_update !== false && $transfer_commit !== false
+    && $transfer_capacity_lock < $transfer_tx && $transfer_tx < $transfer_lock && $transfer_lock < $transfer_snapshot
+    && $transfer_snapshot < $transfer_recount && $transfer_recount < $transfer_update && $transfer_update < $transfer_commit
+    && strpos($transfer_method, 'Ticket changed ownership or status.') !== false,
+    'ticket transfer locks the row, rejects stale ownership/status, rechecks shared capacity and uses a compare-and-swap update'
+);
 echo "All agent profile and upload regression checks passed.\n";
