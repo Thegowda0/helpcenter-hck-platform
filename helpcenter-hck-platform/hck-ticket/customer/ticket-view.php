@@ -134,6 +134,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
             <div class="hck-admin-msg-content">
                 <div class="hck-admin-msg-head">
                     <strong><?php echo esc_html($name); ?></strong>
+                    <span class="hck-chat-role"><?php echo $is_admin ? 'Support team' : 'You'; ?></span>
                     <span class="hck-msg-time"><i class="far fa-clock"></i> <?php echo esc_html(hck_time_ago($msg->created_at)); ?></span>
                 </div>
                 <div class="hck-admin-msg-body">
