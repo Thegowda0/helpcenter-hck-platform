@@ -45,6 +45,12 @@ $configured_agent_ids = array_filter(array_map('absint', preg_split('/[,;\s]+/',
 if ($configured_agent_ids) { $configured_users = get_users(array('include' => $configured_agent_ids, 'number' => 500)); $by_id = array(); foreach (array_merge((array)$agent_users,(array)$configured_users) as $au) { if (in_array('hc_support_agent',(array)$au->roles,true) || in_array('hc_support_manager',(array)$au->roles,true)) $by_id[(int)$au->ID]=$au; } $agent_users = array_values($by_id); usort($agent_users,function($a,$b){return strcasecmp($a->display_name,$b->display_name);}); }
 $capacity_map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true); if (!is_array($capacity_map)) $capacity_map = array();
 $default_live_capacity = max(1, min(500, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')) ?: 1));
+$hc_access_ids = array_values(array_unique(array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''))))));
+if (!$hc_access_ids) $hc_access_ids = array_map('absint', (array) get_users(array('role'=>'administrator','fields'=>'ID','number'=>500)));
+$hc_access_agent_ids = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
+$hc_access_ids = array_values(array_unique(array_merge($hc_access_ids,array_map('absint',(array)$hc_access_agent_ids))));
+$hc_access_users = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager','administrator','editor','author','shop_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>1000));
+
 $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
 $agent_presence = array();
 $presence_rows = $wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$presence_table}", ARRAY_A);
@@ -91,8 +97,23 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
 ?>
 <div id="hc-agents-admin" class="hc-agents-admin">
  <header class="hc-agents-hero"><div class="hc-agents-hero-icon"><i class="fa-solid fa-headset"></i></div><div><span class="hc-agents-eyebrow">HUMAN SUPPORT WORKSPACE</span><h1>Support Agents</h1><p>Manage agent accounts, access, availability and workload eligibility from one workspace.</p></div><a class="hc-agents-portal-link" href="<?php echo esc_url(home_url('/support-agent/login/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open agent portal</a></header>
- <nav class="hc-agents-workspace-nav" aria-label="Agent workspace sections"><a href="#hc-agent-create"><i class="fa-solid fa-user-plus"></i><span>Create account</span></a><a href="#hc-agent-directory"><i class="fa-solid fa-users"></i><span>Agent directory</span></a><a href="#hc-agent-announcements"><i class="fa-solid fa-bullhorn"></i><span>Announcements</span></a></nav>
- <?php if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_admin_panel(); ?>
+ <nav class="hc-agents-workspace-nav" aria-label="Agent workspace sections"><a href="#hc-agent-create"><i class="fa-solid fa-user-plus"></i><span>Create account</span></a><a href="#hc-agent-directory"><i class="fa-solid fa-users"></i><span>Agent directory</span></a><a href="#hc-agent-access"><i class="fa-solid fa-shield-halved"></i><span>HelpCenter access</span></a><a href="#hc-agent-announcements"><i class="fa-solid fa-bullhorn"></i><span>Announcements</span></a></nav>
+ 
+<?php if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_admin_panel(); ?>
+<section class="hc-agents-card hc-agent-access-card" id="hc-agent-access">
+ <div class="hc-agents-card-head"><div><span class="hc-agents-kicker">HELP CENTER ELIGIBILITY</span><h2>HelpCenter agent access</h2><p>Choose which eligible team accounts may receive or reply to HelpCenter human-support conversations. This setting does not change HCK ticket permissions or shared workload capacity.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-shield-halved"></i></span></div>
+ <div class="hc-agent-access-toolbar"><label class="hc-agent-access-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="hc-agent-access-search" placeholder="Search by name, email or role…"></label><span><?php echo count($hc_access_users); ?> eligible accounts</span></div>
+ <div class="hc-agent-access-grid" id="hc-agent-access-grid">
+ <?php foreach ($hc_access_users as $access_user): $access_id=(int)$access_user->ID; $access_roles=(array)$access_user->roles; $auto_access=in_array('hc_support_agent',$access_roles,true)||in_array('hc_support_manager',$access_roles,true); $access_role_label=$auto_access?(in_array('hc_support_manager',$access_roles,true)?'Support manager':'Support agent'):(in_array('administrator',$access_roles,true)?'Administrator':(in_array('editor',$access_roles,true)?'Editor':(in_array('author',$access_roles,true)?'Author':'Shop manager'))); ?>
+ <label class="hc-agent-access-user" data-search="<?php echo esc_attr(strtolower(($access_user->display_name?:$access_user->user_login).' '.$access_user->user_email.' '.$access_role_label)); ?>">
+  <span class="hc-agent-access-user-main"><input type="checkbox" class="hc-agent-access-choice" value="<?php echo $access_id; ?>" <?php checked(in_array($access_id,$hc_access_ids,true)); ?> <?php disabled($auto_access); ?>><strong><?php echo esc_html($access_user->display_name?:$access_user->user_login); ?></strong></span>
+  <span class="hc-agent-access-user-meta"><small><?php echo esc_html($access_user->user_email); ?></small><em><?php echo esc_html($access_role_label); ?><?php echo $auto_access?' · automatic':''; ?></em></span>
+ </label>
+ <?php endforeach; ?>
+ </div>
+ <div class="hc-agent-access-footer"><span id="hc-agent-access-status" role="status" aria-live="polite">Support agent and manager roles are automatically eligible. Other selected staff accounts are saved here.</span><button type="button" class="button button-primary" id="hc-agent-access-save"><i class="fa-solid fa-floppy-disk"></i> Save HelpCenter access</button></div>
+</section>
+
  <div class="hc-agents-grid">
   <section class="hc-agents-card hc-agents-create" id="hc-agent-create"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">ACCESS MANAGEMENT</span><h2>Create an agent account</h2><p>Agent accounts are created by administrators and use a separate, restricted portal.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-user-plus"></i></span></div>
    <form id="hc-create-agent" class="hc-agent-form hc-agent-form-clean">
@@ -415,6 +436,36 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
 }
 
 </style>
+
+<style id="hc-agent-access-workspace-styles">
+#hc-agents-admin .hc-agent-access-card{margin:0 0 18px}
+#hc-agents-admin .hc-agent-access-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;color:#7c879a;font-size:10px}
+#hc-agents-admin .hc-agent-access-search{display:flex;align-items:center;gap:8px;min-width:min(100%,380px);padding:0 10px;border:1px solid #dfe5ef;border-radius:9px;background:#fff;color:#8993a5}
+#hc-agents-admin .hc-agent-access-search input{min-height:38px;padding:8px 0;border:0;box-shadow:none!important}
+#hc-agents-admin .hc-agent-access-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#hc-agents-admin .hc-agent-access-user{display:grid;gap:5px;min-width:0;padding:10px 11px;border:1px solid #e5e9f1;border-radius:10px;background:#fff}
+#hc-agents-admin .hc-agent-access-user:has(.hc-agent-access-choice:checked){border-color:#c9c4ee;background:#fbfaff}
+#hc-agents-admin .hc-agent-access-user-main{display:flex;align-items:center;gap:8px;min-width:0}
+#hc-agents-admin .hc-agent-access-user-main input{flex:0 0 15px;width:15px;min-height:15px;margin:0}
+#hc-agents-admin .hc-agent-access-user-main strong{min-width:0;color:#35435a;font-size:11px;overflow-wrap:anywhere}
+#hc-agents-admin .hc-agent-access-user-meta{display:flex;align-items:flex-start;justify-content:space-between;gap:7px;min-width:0}
+#hc-agents-admin .hc-agent-access-user-meta small{min-width:0;color:#8a95a7;font-size:9px;overflow-wrap:anywhere}
+#hc-agents-admin .hc-agent-access-user-meta em{flex:0 0 auto;color:#6559b9;font-size:8px;font-style:normal;font-weight:750}
+#hc-agents-admin .hc-agent-access-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:13px;padding-top:13px;border-top:1px solid #edf0f5}
+#hc-agents-admin .hc-agent-access-footer>span{color:#7d899c;font-size:10px;line-height:1.5}
+@media(max-width:960px){#hc-agents-admin .hc-agent-access-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){#hc-agents-admin .hc-agent-access-grid{grid-template-columns:1fr}#hc-agents-admin .hc-agent-access-toolbar{align-items:stretch;flex-direction:column}#hc-agents-admin .hc-agent-access-search{min-width:0}#hc-agents-admin .hc-agent-access-footer{align-items:stretch;flex-direction:column}#hc-agents-admin .hc-agent-access-footer .button{width:100%;justify-content:center}}
+</style>
+<script>
+(function(){
+ var root=document.getElementById('hc-agents-admin');if(!root||root.dataset.accessBound==='1')return;root.dataset.accessBound='1';
+ var grid=root.querySelector('#hc-agent-access-grid'),search=root.querySelector('#hc-agent-access-search'),save=root.querySelector('#hc-agent-access-save'),status=root.querySelector('#hc-agent-access-status');
+ var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
+ if(search&&grid)search.addEventListener('input',function(){var q=search.value.toLowerCase().trim();grid.querySelectorAll('.hc-agent-access-user').forEach(function(card){card.hidden=!!q&&card.getAttribute('data-search').indexOf(q)<0})});
+ if(save)save.addEventListener('click',function(){var ids=Array.prototype.slice.call(grid.querySelectorAll('.hc-agent-access-choice:checked')).map(function(input){return input.value}),fd=new FormData();fd.append('action','hc_agent_access_save');fd.append('nonce',nonce);ids.forEach(function(id){fd.append('agent_ids[]',id)});save.disabled=true;status.textContent='Saving access…';fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Could not save access');status.textContent=r.data.message}).catch(function(e){status.textContent=e.message||'Could not save access.'}).finally(function(){save.disabled=false})});
+})();
+</script>
+
 <style id="hc-agent-directory-v0145">
 /* v0.1.45: agent directory hierarchy and reliable action-menu sizing */
 #hc-agents-admin .hc-agent-directory-tools{display:grid;grid-template-columns:minmax(240px,1fr) auto auto;align-items:center;gap:10px}
