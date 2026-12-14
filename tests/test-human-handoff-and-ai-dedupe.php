@@ -74,4 +74,15 @@ hc_handoff_check(strpos($ai, "var existing=msgs.querySelector('[data-hc-message-
 hc_handoff_check(strpos($ai, 'applyAiRealtimeMessage({id:assistantId,role:\'assistant\',content:answer,sources:') !== false, 'HTTP assistant response is reconciled through the same message-ID dedupe path');
 hc_handoff_check(strpos($ai, 'if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector(\'.hc-ai-sources\'))') !== false, 'realtime-first assistant bubbles retain sources returned by the HTTP response');
 
+hc_handoff_check(strpos($ai, "hcRequestedTicketId=Math.max") !== false && strpos($ai, "hcRequestedTicketId=Math.max") < strpos($ai, "function hcInitialPageRestore"), 'explicit ticket deep links are resolved before the first chat restore');
+hc_handoff_check(strpos($ai, "supportActiveViewKey=historyKey.'_active_view'") !== false && strpos($ai, "hcTabSet(supportActiveViewKey,'human')") !== false && strpos($ai, "hcTabSet(supportActiveViewKey,'ai')") !== false, 'refresh restoration preserves the selected human or AI conversation view');
+hc_handoff_check(strpos($ai, "setTimeout(function(){openHumanTicket(requestedTicket);},450)") === false, 'ticket deep links do not race a second delayed ticket-open request');
+hc_handoff_check(strpos($ai, 'function hcParseBubbleTime(value)') !== false && strpos($ai, 'function hcApplyChatGrouping()') !== false, 'AI and human transcripts share the timestamp and message-grouping renderer');
+hc_handoff_check(strpos($ai, "previous.node.nextElementSibling===node") !== false && strpos($ai, 'delta<=300000') !== false && strpos($ai, 'delta>300000') !== false, 'same-sender messages group only when adjacent and within five minutes');
+hc_handoff_check(strpos($ai, '5+ minute gap') !== false, 'long message gaps receive a visible time divider');
+hc_handoff_check(strpos($ai, "time.className='msg-meta';time.textContent=''") !== false && strpos($ai, "time.className='hc-ai-support-time';time.textContent=m.created_at") === false, 'support timestamps are not stored as selectable text nodes');
+hc_handoff_check(strpos($ai, ".msg-meta:after{content:attr(data-time)") !== false && strpos($ai, 'user-select:none;-webkit-user-select:none;pointer-events:none') !== false, 'timestamps render through CSS pseudo-elements and cannot be selected');
+hc_handoff_check(strpos($ai, '.hc-ai-msg.user.hc-ai-support-message{background:#2878d0') !== false && strpos($ai, '.hc-ai-msg.hc-ai-agent-reply{background:#e5f6eb') !== false, 'customer bubbles are blue and human-agent bubbles are green');
+hc_handoff_check(strpos($ai, '.chat-avatar{position:absolute;bottom:2px;width:32px;height:32px;min-width:32px;min-height:32px') !== false, 'message avatars retain a 32px footprint with reserved layout space');
+
 echo "All human-handoff and AI duplicate-reply regression checks passed.\n";
