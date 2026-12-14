@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.48 regression checks for Agent Desk quick replies/routing and HCK customer authentication/UI.
+ * v0.1.49 compatibility checks for Agent Desk quick replies/routing and HCK customer authentication/UI.
  * Run from the repository root: php tests/test-v0148-agent-quick-replies-customer-portal.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -31,16 +31,16 @@ function hc_v148_check($condition, $label) {
 }
 
 hc_v148_check(
-    strpos($source['plugin'], '* Version: 0.1.48') !== false
-    && strpos($source['plugin'], "define('HC_PLATFORM_VERSION', '0.1.48')") !== false
-    && strpos($source['plugin'], 'hc_platform_v0148_agent_routes_migration') !== false
-    && strpos($source['plugin'], "update_option('hc_platform_v0148_agent_routes_flushed', '1', false)") !== false,
-    'plugin version is 0.1.48 and new Agent Desk rewrite rules are flushed once on upgrade'
+    strpos($source['plugin'], '* Version: 0.1.49') !== false
+    && strpos($source['plugin'], "define('HC_PLATFORM_VERSION', '0.1.49')") !== false
+    && strpos($source['plugin'], 'hc_platform_v0149_agent_routes_migration') !== false
+    && strpos($source['plugin'], "update_option('hc_platform_v0149_agent_routes_flushed', '1', false)") !== false,
+    'plugin version is 0.1.49 and Created queue rewrite routes are flushed once on upgrade'
 );
 
 hc_v148_check(
     strpos($source['agent'], "^support-agent/ticket/([0-9]+)/?$") !== false
-    && strpos($source['agent'], "^support-agent/queue/(assigned|closed)/?$") !== false
+    && strpos($source['agent'], "^support-agent/queue/(assigned|closed|created)/?$") !== false
     && strpos($source['agent'], "^support-agent/search/?$") !== false
     && strpos($source['agent'], "^support-agent/profile/?$") !== false
     && strpos($source['agent'], "array('hc_agent_ticket','hc_agent_tab','hc_agent_view')") !== false,
@@ -57,7 +57,7 @@ hc_v148_check(
 
 hc_v148_check(
     strpos($source['agent'], "public static function quick_reply_templates()") !== false
-    && strpos($source['agent'], "'message' => 'Hi, {customer name}.'") !== false
+    && strpos($source['agent'], "get_option('hc_agent_quick_replies', array())") !== false
     && strpos($source['agent'], 'quickReplies:<?php echo wp_json_encode(self::quick_reply_templates()); ?>') !== false
     && strpos($source['agent'], "Good Morning, '+quickReplyCustomerName()+'.") !== false
     && strpos($source['agent'], "Good afternoon, '+quickReplyCustomerName()+'.") !== false
@@ -92,10 +92,10 @@ hc_v148_check(
 );
 
 hc_v148_check(
-    strpos($source['agent'], 'msg-author-copy') !== false
-    && strpos($source['agent'], '.msg.agent .msg-content') !== false
-    && strpos($source['agent'], '.msg.is-grouped .msg-author') !== false
-    && strpos($source['customer_css'], '.hck-page-view .hck-admin-msg-admin .hck-admin-msg-body') !== false,
+    strpos($source['agent'], 'hck-admin-msg-head msg-author') !== false
+    && strpos($source['agent'], 'hck-role-customer') !== false
+    && strpos($source['agent'], 'hck-admin-msg-body msg-content') !== false
+    && strpos($source['customer_css'], '.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body') !== false,
     'Agent Desk and customer ticket conversations use the aligned HCK-style author rows and message bubbles'
 );
 
@@ -130,4 +130,4 @@ hc_v148_check(
     'HCK dashboard, ticket list, create-ticket form and responsive customer conversation UI are upgraded'
 );
 
-echo "All v0.1.48 Agent Desk and customer portal checks passed.\n";
+echo "All inherited Agent Desk and customer portal compatibility checks passed.\n";
