@@ -359,7 +359,7 @@ class HC_Agent_Announcements {
             document.addEventListener('click',function(e){if(!root.contains(e.target))shut()});
             document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden){shut();toggle.focus()}});
             load();window.setInterval(load,30000);
-            window.addEventListener('hc-realtime-event',function(e){var d=e.detail||{};if(d.event==='agent.announcement')load()});
+            window.addEventListener('hc-agent-announcement-event',function(){load()});
         })();
         </script>
         <?php
