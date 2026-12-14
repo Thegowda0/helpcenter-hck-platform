@@ -189,14 +189,14 @@ $manage_end = $manage_start === false ? false : strpos($portal, 'public static f
 $manage_method = ($manage_start !== false && $manage_end !== false) ? substr($portal, $manage_start, $manage_end - $manage_start) : '';
 hc_agent_profile_upload_check(
     $manage_method !== ''
-    && strpos($manage_method, "set_availability_session($id,$on?'available':'offline','admin')") !== false
-    && strpos($manage_method, "set_availability_session($id,'offline','admin_force_logout',true)") !== false,
+    && strpos($manage_method, "set_availability_session(\$id,\$on?'available':'offline','admin')") !== false
+    && strpos($manage_method, "set_availability_session(\$id,'offline','admin_force_logout',true)") !== false,
     'admin availability toggles and forced logout update the shared availability session ledger'
 );
 hc_agent_profile_upload_check(
-    strpos($portal, "set_availability_session($id,'offline','agent_delete',true)") !== false
-    && strpos($portal, "set_availability_session($uid,'offline','logout',true)") !== false
-    && strpos($portal, "set_availability_session($uid,$available?'available':'offline','helpcenter')") !== false,
+    strpos($portal, "set_availability_session(\$id,'offline','agent_delete',true)") !== false
+    && strpos($portal, "set_availability_session(\$uid,'offline','logout',true)") !== false
+    && strpos($portal, "set_availability_session(\$uid,$available?'available':'offline','helpcenter')") !== false,
     'agent deletion, regular logout and self-service status changes all close or open the same availability ledger'
 );
 echo "All agent profile and upload regression checks passed.\n";
