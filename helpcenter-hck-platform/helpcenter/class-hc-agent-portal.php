@@ -4432,7 +4432,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $uid=get_current_user_id();
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Ticket update could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
-            "SELECT id,assigned_agent_id,status FROM {$table} WHERE id=%d FOR UPDATE",
+            "SELECT id,assigned_agent_id,status,priority FROM {$table} WHERE id=%d FOR UPDATE",
             $ticket_id
         ));
         if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived'),true)) {
