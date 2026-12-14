@@ -401,11 +401,14 @@ $hck_temp_lock = strpos($hck_temp_method, 'SELECT * FROM {$wpdb->prefix}hck_tick
 $hck_temp_owner = strpos($hck_temp_method, 'hck_user_can_handle_ticket($locked_ticket,$user_id)');
 $hck_temp_insert = strpos($hck_temp_method, '$wpdb->insert($table, array(');
 $hck_temp_commit = strpos($hck_temp_method, "query('COMMIT') === false");
+$hck_temp_mirror = strpos($hck_temp_method, "hck_cf_live_enqueue_record('hck_attachment', $attachment_id)");
+
 hc_agent_profile_upload_check(
     $hck_temp_method !== ''
     && strpos($hck_temp_method, '$is_agent_upload = $ticket_id > 0 && $user_id > 0 && hck_is_agent()') !== false
     && $hck_temp_upload !== false && $hck_temp_tx !== false && $hck_temp_lock !== false && $hck_temp_owner !== false
-    && $hck_temp_insert !== false && $hck_temp_commit !== false
+    && $hck_temp_insert !== false && $hck_temp_mirror !== false && $hck_temp_commit !== false
+    && $hck_temp_insert < $hck_temp_mirror && $hck_temp_mirror < $hck_temp_commit
     && $hck_temp_upload < $hck_temp_tx && $hck_temp_tx < $hck_temp_lock && $hck_temp_lock < $hck_temp_owner
     && $hck_temp_owner < $hck_temp_insert && $hck_temp_insert < $hck_temp_commit
     && strpos($hck_temp_method, 'hck_cleanup_failed_agent_upload_file($up') !== false
