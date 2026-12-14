@@ -1580,6 +1580,27 @@ class HC_AI {
   filter:brightness(.96);
 }
 
+
+ /* v182: consistent sender grouping, unselectable in-bubble timestamps and sender colours. */
+ #hc-ai-root #hc-ai-messages .hc-ai-msg{position:relative!important;overflow:visible!important;margin-top:11px!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-chat-grouped{margin-top:3px!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-chat-group-start{margin-top:14px!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-chat-grouped{border-radius:14px!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-chat-grouped.user{border-bottom-right-radius:4px!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-chat-grouped.bot{border-bottom-left-radius:4px!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.user.hc-ai-support-message{background:#2878d0!important;border:1px solid #1f6fc6!important;color:#fff!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply{background:#e5f6eb!important;border:1px solid #c7e9d2!important;border-left:4px solid #27a45d!important;color:#174b2d!important}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply *{color:#174b2d!important;-webkit-text-fill-color:#174b2d!important}
+ #hc-ai-root #hc-ai-messages .chat-avatar{position:absolute;bottom:2px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:#e8edf5;color:#33465e;font-size:11px;font-weight:800;user-select:none;-webkit-user-select:none;pointer-events:none}
+ #hc-ai-root #hc-ai-messages .chat-avatar img{width:100%;height:100%;object-fit:cover}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.bot .chat-avatar{left:-39px}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.user .chat-avatar{right:-39px;background:#dcecff;color:#1764b1}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .chat-avatar{left:-39px;background:#d9f2e1;color:#16713b}
+ #hc-ai-root #hc-ai-messages .hc-ai-msg.hc-chat-grouped .chat-avatar{visibility:hidden}
+ #hc-ai-root #hc-ai-messages .msg-meta{display:block;width:100%;min-height:13px;margin-top:5px;text-align:right;font-size:9px;line-height:1.2;letter-spacing:.01em;opacity:.72;user-select:none;-webkit-user-select:none;pointer-events:none}
+ #hc-ai-root #hc-ai-messages .msg-meta:after{content:attr(data-time);white-space:nowrap}
+ #hc-ai-root #hc-ai-messages .time-divider{align-self:center;margin:5px 0;padding:3px 10px;border-radius:999px;background:#eef1f6;color:#68778a;font-size:10px;user-select:none;-webkit-user-select:none;pointer-events:none}
+ @media(max-width:600px){#hc-ai-root #hc-ai-messages .hc-ai-msg.bot{margin-left:35px!important}#hc-ai-root #hc-ai-messages .hc-ai-msg.user{margin-right:35px!important}#hc-ai-root #hc-ai-messages .chat-avatar{width:28px;height:28px}}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
