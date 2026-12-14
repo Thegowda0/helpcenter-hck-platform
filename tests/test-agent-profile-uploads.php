@@ -357,13 +357,15 @@ hc_agent_profile_upload_check(
 $upload_start = strpos($live, 'public static function upload_attachment() {');
 $upload_end = $upload_start === false ? false : strpos($live, 'public static function download_attachment()', $upload_start);
 $upload_method = ($upload_start !== false && $upload_end !== false) ? substr($live, $upload_start, $upload_end - $upload_start) : '';
-$upload_duplicate_guard = strpos($upload_method, '&& !$is_agent) {');
+$upload_duplicate_guard = strpos($upload_method, '&& !$is_admin) {');
 $upload_writer_guard = strpos($upload_method, '$expected_agent_id,$ownership_conflict');
+$upload_admin_owner = strpos($upload_method, '$expected_agent_id=$is_admin?get_current_user_id():null;');
+$upload_admin_conditional = strpos($upload_method, 'if($is_admin) {');
 $upload_conflict = strpos($upload_method, 'if($ownership_conflict) wp_send_json_error');
 $upload_conditional_update = strpos($upload_method, "'assigned_agent_id'=>");
 hc_agent_profile_upload_check(
     $upload_method !== ''
-    && $upload_duplicate_guard !== false && $upload_writer_guard !== false && $upload_conflict !== false && $upload_conditional_update !== false
+    && $upload_duplicate_guard !== false && $upload_writer_guard !== false && $upload_conflict !== false && $upload_conditional_update !== false && $upload_admin_owner !== false && $upload_admin_conditional !== false
     && $upload_duplicate_guard < $upload_writer_guard && $upload_writer_guard < $upload_conflict
     && strpos($upload_method, 'if($upload_updated===false) error_log') !== false,
     'direct Agent Desk uploads defer duplicate lookup to the locked writer and cannot change ticket state after ownership moves'
