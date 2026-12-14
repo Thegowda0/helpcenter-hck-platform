@@ -2883,6 +2883,13 @@ class HC_Live_Support {
             $reserved_wait_slot=true;
         }
         $release_wait_slot=function() use (&$reserved_wait_slot,$wpdb,$ticket){if($reserved_wait_slot){$wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET queued_extra_messages=GREATEST(queued_extra_messages-1,0) WHERE id=%d',(int)$ticket->id));$reserved_wait_slot=false;}};
+        $restore_staged_file=static function($stored_path,$final,$record){
+            if(strpos((string)$stored_path,'r2://')===0){
+                if(function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($stored_path,5));
+            } elseif($final&&is_file($final)) {
+                @rename($final,(string)$record['path']);
+            }
+        };
         $u=$sender==='agent'?wp_get_current_user():null;$sender_id=$sender==='agent'?(int)$u->ID:(int)$ticket->user_id;$sender_name=$sender==='agent'?($u->display_name?:$u->user_login):(string)$ticket->visitor_name;$now=current_time('mysql');$created=array();
         // R2-backed staged files never need a local final directory. Require
         // wp_upload_dir only for a local staged file that will remain local.
@@ -2890,7 +2897,23 @@ class HC_Live_Support {
         foreach($staged as $staged_entry){$staged_record=$staged_entry[1]??array();$is_r2_path=strpos((string)($staged_record['path']??''),'r2://')===0;$current_r2=function_exists('hck_r2_storage_mode')&&hck_r2_storage_mode()==='r2';if(!$is_r2_path&&!$current_r2)$needs_local_storage=true;}
         $private_base=$needs_local_storage?self::attachment_storage_dir():'';
         if($needs_local_storage&&!$private_base){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'Private HelpCenter attachment storage is unavailable. Check WordPress uploads permissions or enable R2 storage.'),500);}
-        if($text!==''){$duplicate=false;$mid=self::insert_message((int)$ticket->id,(int)$ticket->conversation_id,$sender,$sender_id,$sender_name,$text,sanitize_text_field(wp_unslash($_POST['client_message_id']??'')),$duplicate);if(!$mid){$release_wait_slot();wp_send_json_error(array('message'=>'Message text could not be saved.'),500);}$row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE id=%d',$mid));if($row)$created[]=self::format_message($row,$sender==='visitor'?$session:'');if($duplicate)$release_wait_slot();}
+        if($text!==''){
+            $duplicate=false; $ownership_conflict=false;
+            $expected_agent_id=$sender==='agent'?$sender_id:null;
+            $mid=self::insert_message(
+                (int)$ticket->id,(int)$ticket->conversation_id,$sender,$sender_id,$sender_name,$text,
+                sanitize_text_field(wp_unslash($_POST['client_message_id']??'')),$duplicate,'not_required',true,true,array(),
+                $expected_agent_id,$ownership_conflict
+            );
+            if(!$mid){
+                $release_wait_slot();
+                if($ownership_conflict) wp_send_json_error(array('message'=>'This conversation was transferred before your message could be saved. Refresh the Agent Desk and try again.'),409);
+                wp_send_json_error(array('message'=>'Message text could not be saved.'),500);
+            }
+            $row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE id=%d',$mid));
+            if($row)$created[]=self::format_message($row,$sender==='visitor'?$session:'');
+            if($duplicate)$release_wait_slot();
+        }
         foreach($staged as $entry){list($token,$record)=$entry;$client='hcfile-'.substr($token,0,24);
             $existing_attachment=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$client));
             if($existing_attachment){
@@ -2903,9 +2926,18 @@ class HC_Live_Support {
             if (strpos((string)$record['path'],'r2://')===0) { $stage_key=substr($record['path'],5); $bytes=hck_r2_get_object($stage_key); if(is_wp_error($bytes)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The staged R2 file could not be read. Please upload it again.'),503);} $r2key='helpcenter/'.$stored_path; $put=hck_r2_request('PUT',$r2key,$bytes,$record['mime']); if(is_wp_error($put)||wp_remote_retrieve_response_code($put)<200||wp_remote_retrieve_response_code($put)>=300){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be finalized in R2. The staged file remains available to retry.'),503);} $stored_path='r2://'.$r2key; }
             elseif (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') { $r2key='helpcenter/'.$stored_path; $put=hck_r2_put_file($r2key,$record['path'],$record['mime']); if(is_wp_error($put)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);} $stored_path='r2://'.$r2key; }
             else { if(!@rename($record['path'],$final)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'Could not move a staged file into the ticket. The staged file remains available to retry.'),500);} }
-            $wpdb->query('START TRANSACTION');
-            $attachment_duplicate=false;
-            $mid=self::insert_message((int)$ticket->id,(int)$ticket->conversation_id,$sender,$sender_id,$sender_name,'',$client,$attachment_duplicate,'not_required',false,false,array('attachment_path'=>$stored_path,'attachment_name'=>$record['name'],'attachment_mime'=>$record['mime'],'attachment_size'=>(int)$record['size'],'attachment_kind'=>$record['kind']));
+            if($wpdb->query('START TRANSACTION')===false){
+                $restore_staged_file($stored_path,$final,$record);
+                if($text==='')$release_wait_slot();
+                wp_send_json_error(array('message'=>'The attachment could not be saved safely because its transaction did not start. The staged file is ready to retry.'),500);
+            }
+            $attachment_duplicate=false; $ownership_conflict=false;
+            $mid=self::insert_message(
+                (int)$ticket->id,(int)$ticket->conversation_id,$sender,$sender_id,$sender_name,'',$client,
+                $attachment_duplicate,'not_required',false,false,
+                array('attachment_path'=>$stored_path,'attachment_name'=>$record['name'],'attachment_mime'=>$record['mime'],'attachment_size'=>(int)$record['size'],'attachment_kind'=>$record['kind']),
+                $sender==='agent'?$sender_id:null,$ownership_conflict
+            );
             if(!$mid || $attachment_duplicate){$wpdb->query('ROLLBACK');
                 $committed=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$client));
                 if($committed){
@@ -2915,13 +2947,25 @@ class HC_Live_Support {
                     delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
                 } else {
                     // Never remove a storage object while any committed row
-                    // references it. Restore local staging only when safe.
+                    // references it. Restore staged input only when safe.
                     $referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
-                    if(!$referenced){if(strpos($stored_path,'r2://')===0)hck_r2_delete_object(substr($stored_path,5));else @rename($final,$record['path']);}
-                    if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'A file could not be attached to the ticket. The staged upload remains available for a safe retry.'),500);
+                    if(!$referenced) $restore_staged_file($stored_path,$final,$record);
+                    if($text==='')$release_wait_slot();
+                    if($ownership_conflict) {
+                        $message=$text!==''?'The text reply was sent, but the ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.':'This ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.';
+                        wp_send_json_error(array('message'=>$message),409);
+                    }
+                    wp_send_json_error(array('message'=>'A file could not be attached to the ticket. The staged upload remains available for a safe retry.'),500);
                 }
             }
-            $ticket_update=$wpdb->update(self::table(),array('last_message_id'=>$mid,'last_activity'=>$now),array('id'=>(int)$ticket->id),array('%d','%s'),array('%d'));
+            if($sender==='agent') {
+                $ticket_update=$wpdb->query($wpdb->prepare(
+                    "UPDATE ".self::table()." SET last_message_id=%d,last_activity=%s WHERE id=%d AND assigned_agent_id=%d AND status NOT IN ('closed','archived','converted')",
+                    $mid,$now,(int)$ticket->id,$sender_id
+                ));
+            } else {
+                $ticket_update=$wpdb->update(self::table(),array('last_message_id'=>$mid,'last_activity'=>$now),array('id'=>(int)$ticket->id),array('%d','%s'),array('%d'));
+            }
             if($ticket_update!==false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', (int)$ticket->id);
             if($ticket_update===false||!class_exists('HC_Realtime')||!HC_Realtime::enqueue_ticket_event((int)$ticket->id,'message.attachment',$mid)){
                 $wpdb->query('ROLLBACK');
@@ -2953,7 +2997,18 @@ class HC_Live_Support {
         }
         $next_status=$ticket->status==='queued'?'queued':($sender==='agent'?'waiting_customer':'waiting_agent');
         $ticket_update=array('last_activity'=>$now,'status'=>$next_status,'visitor_typing_at'=>$sender==='visitor'?null:$ticket->visitor_typing_at,'agent_typing_at'=>$sender==='agent'?null:$ticket->agent_typing_at);
-        $wpdb->update(self::table(),$ticket_update,array('id'=>(int)$ticket->id));
+        if($sender==='agent') {
+            // Do not let a late finishing request restore an old waiting state
+            // after the conversation has been transferred or closed.
+            $finalized=$wpdb->query($wpdb->prepare(
+                "UPDATE ".self::table()." SET last_activity=%s,status=%s,visitor_typing_at=%s,agent_typing_at=%s WHERE id=%d AND assigned_agent_id=%d AND status=%s",
+                $now,$next_status,$ticket_update['visitor_typing_at'],$ticket_update['agent_typing_at'],
+                (int)$ticket->id,$sender_id,(string)$ticket->status
+            ));
+            if($finalized===false) error_log('[HelpCenter attachment] Could not refresh agent ticket state after committed attachment for ticket '.(int)$ticket->id.'.');
+        } else {
+            $wpdb->update(self::table(),$ticket_update,array('id'=>(int)$ticket->id));
+        }
         self::send_json_success_fast(array('messages'=>$created,'message'=>'Message delivered.'), $send_started_at);
     }
 
