@@ -295,3 +295,30 @@
 body.hcops-helpcenter-email-preview-open{overflow:hidden}
 @media(max-width:600px){#hcops-helpcenter-email-preview-modal{padding:8px}#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header,#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>footer{align-items:flex-start;flex-direction:column;padding:11px}#hcops-helpcenter-email-preview-modal iframe{min-height:300px}}
 </style>
+
+<style id="hcops-hck-email-design-parity">
+/* Use the HCK email-template visual language for HelpCenter templates. */
+.hcops-email-template-editor{padding:0!important;margin:0 0 10px!important;border:1px solid #e2e8f0!important;border-radius:10px!important;overflow:hidden!important;background:#fff!important}
+.hcops-email-template-editor>summary{display:flex;align-items:center!important;justify-content:flex-start!important;gap:10px!important;min-height:60px;padding:13px 18px!important;background:#f8fafc!important;color:#0f172a!important;cursor:pointer;list-style:none}
+.hcops-email-template-editor>summary:before{content:"\f0e0";display:inline-grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:8px;background:#eef2ff;color:#5146bd;font-family:"Font Awesome 6 Free";font-weight:900;font-size:13px}
+.hcops-email-template-editor>summary strong{color:#0f172a!important;font-size:13px!important;font-weight:700}
+.hcops-email-template-editor>summary span{max-width:56%!important;margin-left:auto;color:#64748b!important;font-size:10px!important;text-align:right!important}
+.hcops-email-template-editor>summary:hover{background:#f1f5f9!important}
+.hcops-email-template-editor[open]{display:grid;gap:12px!important;padding-bottom:16px!important;border-color:#d8deed!important;background:#fff!important;box-shadow:0 4px 12px rgba(15,23,42,.06)}
+.hcops-email-template-editor[open]>summary{margin-bottom:3px;padding-bottom:13px!important;border-bottom:1px solid #e2e8f0}
+.hcops-email-template-editor>.hc-template-field,.hcops-email-template-editor>.hcops-template-tokens{margin-right:18px!important;margin-left:18px!important}
+.hcops-email-template-editor .hc-template-field>span{font-size:10px!important;font-weight:800!important;letter-spacing:.45px;text-transform:uppercase;color:#64748b!important}
+.hcops-email-template-editor .hc-template-field input,.hcops-email-template-editor .hc-template-field textarea{border-color:#dce3ed!important;border-radius:8px!important;background:#fff!important;font-size:12px!important}
+.hcops-email-template-editor .hcops-template-tokens{padding:10px 12px!important;border-color:#e2e8f0!important;border-radius:9px!important;background:#f8fafc!important}
+.hcops-email-template-editor .hcops-template-token-insert{padding:4px 7px!important;border-color:#e0e7ff!important;border-radius:5px!important;background:#eef2ff!important;color:#4338a3!important;font-size:10px!important}
+.hcops-email-template-library .hcops-email-preview-trigger{margin-left:auto!important;border-color:#c7d2fe!important;border-radius:8px!important;background:#eef2ff!important;color:#4338a3!important}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog{width:min(720px,100%)!important;max-height:90vh!important;border-radius:16px!important;box-shadow:0 30px 80px rgba(0,0,0,.4)!important}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header{padding:16px 20px!important;background:#fff!important}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header span{color:#94a3b8!important;font-size:10px!important;letter-spacing:1px!important}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog h3{color:#0f172a!important;font-size:14px!important;font-weight:700!important}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>header button{width:34px!important;height:34px!important;border-radius:50%!important;background:#f1f5f9!important}
+#hcops-helpcenter-email-preview-modal .hcops-email-preview-dialog>footer{padding:12px 16px!important;background:#fff!important}
+#hcops-helpcenter-email-preview-modal iframe{min-height:340px!important;background:#f1f5f9!important}
+@media(max-width:600px){.hcops-email-template-editor>summary{display:grid!important;grid-template-columns:32px minmax(0,1fr)!important;align-items:center!important;gap:5px 9px!important}.hcops-email-template-editor>summary:before{grid-row:1/3}.hcops-email-template-editor>summary span{grid-column:2;max-width:none!important;margin-left:0!important;text-align:left!important}.hcops-email-template-editor>.hc-template-field,.hcops-email-template-editor>.hcops-template-tokens{margin-right:12px!important;margin-left:12px!important}}
+</style>
+
