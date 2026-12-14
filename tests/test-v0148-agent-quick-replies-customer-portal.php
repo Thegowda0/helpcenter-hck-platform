@@ -68,7 +68,7 @@ hc_v148_check(
 hc_v148_check(
     strpos($source['operations'], "wp_ajax_hc_ops_save_quick_replies") !== false
     && strpos($source['operations'], "current_user_can('manage_options')") !== false
-    && strpos($source['operations'], "update_option('hc_agent_quick_replies', $clean, false)") !== false
+    && strpos($source['operations'], "update_option('hc_agent_quick_replies', \$clean, false)") !== false
     && strpos($source['operations_ui'], 'data-ops-tab="quick-replies"') !== false
     && strpos($source['operations_ui'], 'data-ops-panel="quick-replies"') !== false
     && strpos($source['operations_ui'], "req('hc_ops_save_quick_replies'") !== false,
