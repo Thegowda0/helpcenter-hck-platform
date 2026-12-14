@@ -1,3 +1,15 @@
+## 0.1.47 — Agent workspace correctness and ownership hardening
+
+- Consolidates the latest merged agent-workspace fixes, including the CRM composer initialization-order correction.
+- Revalidates agent ownership at the write boundary for HelpCenter ticket replies, closes, transfers, CRM edits, internal notes, title changes and staged/direct attachments.
+- Prevents former assignees from committing or retrieving agent attachments after a ticket transfer.
+- Aligns agent presence and HelpCenter SLA calculations with the WordPress site timezone.
+- Serializes availability-session changes and keeps administrator availability toggles, forced logout and session totals consistent.
+- Restricts closed-conversation reopening to its original closer while preserving supervisor access.
+- Retains separate HelpCenter and HCK ticket stores, transcripts, permissions and customer workflows.
+
+**Validation:** Built from the development branch after its latest successful plugin regression run. The open HCK reply/upload ownership PR is not included until merged and validated.
+
 ## 0.1.38 — Support Operations workspace refinement
 
 - Reorganized the Operations navigation into clear operational, team, AI/knowledge and platform-settings groups.
