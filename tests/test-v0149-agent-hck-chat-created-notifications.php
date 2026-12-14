@@ -81,7 +81,7 @@ hc_v149_check(
 hc_v149_check(
     strpos($source['portal'], '<div class="actions hc-send-compat" hidden') !== false
     && strpos($source['portal'], "e.key==='Enter'&&!e.shiftKey&&!e.isComposing") !== false
-    && strpos($source['portal'], 'hc-admin-msg-head msg-author') !== false
+    && strpos($source['portal'], 'hck-admin-msg-head msg-author') !== false
     && strpos($source['portal'], 'hck-admin-msg-body msg-content') !== false
     && strpos($source['portal'], 'hck-role-customer') !== false
     && strpos($source['portal'], 'hck-admin-msg-files') !== false,
