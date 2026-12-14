@@ -99,7 +99,9 @@ class HC_Agent_Announcements {
             $link = esc_url_raw(wp_unslash($_POST['link_url'] ?? ''));
             if (!in_array($severity, array('info', 'important', 'urgent'), true)) $severity = 'info';
             if (!in_array($audience, array('all', 'selected'), true)) $audience = 'all';
-            if ($title === '' || mb_strlen($title) > 190 || $message === '' || mb_strlen($message) > 5000) {
+            $title_length = function_exists('mb_strlen') ? mb_strlen($title) : strlen($title);
+            $message_length = function_exists('mb_strlen') ? mb_strlen($message) : strlen($message);
+            if ($title === '' || $title_length > 190 || $message === '' || $message_length > 5000) {
                 wp_send_json_error(array('message' => 'Enter a title and message (up to 5,000 characters).'), 400);
             }
             $recipients = $audience === 'selected' ? self::recipient_ids(wp_unslash($_POST['recipient_ids'] ?? array())) : array();
