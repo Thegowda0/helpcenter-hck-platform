@@ -155,4 +155,25 @@ hc_agent_profile_upload_check(
     && strpos($claim_method, 'You can only reopen a conversation you closed.') !== false,
     'reopening a closed HelpCenter ticket is restricted to its closing agent or a site supervisor and uses a closer-aware conditional update'
 );
+$sla_helper = strpos($portal, 'private static function site_datetime_timestamp($value)');
+hc_agent_profile_upload_check(
+    $sla_helper !== false
+    && strpos($portal, "DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', \\$value, wp_timezone())", $sla_helper) !== false
+    && substr_count($portal, 'self::site_datetime_timestamp($due)') === 3
+    && strpos($portal, "strtotime(\\$due.' UTC')") === false
+    && strpos($portal, "current_time('timestamp') + HOUR_IN_SECONDS") === false
+    && strpos($portal, "current_datetime()->modify('+1 hour')->format('Y-m-d H:i:s')") !== false,
+    'HelpCenter inbox, live-conversation and prior-HCK SLA deadlines use WordPress-local parsing and real Unix comparisons'
+);
+$sla_tz = new DateTimeZone('Asia/Kolkata');
+$sla_now = new DateTimeImmutable('2026-12-14 16:00:00', $sla_tz);
+$sla_due = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', '2026-12-14 17:00:00', $sla_tz);
+$sla_errors = DateTimeImmutable::getLastErrors();
+hc_agent_profile_upload_check(
+    $sla_due instanceof DateTimeImmutable
+    && (!is_array($sla_errors) || (!$sla_errors['warning_count'] && !$sla_errors['error_count']))
+    && ($sla_due->getTimestamp() - $sla_now->getTimestamp()) === 3600
+    && $sla_due->getTimezone()->getName() === 'Asia/Kolkata',
+    'Asia/Kolkata SLA fixture produces an exact 60-minute countdown rather than applying the UTC offset twice'
+);
 echo "All agent profile and upload regression checks passed.\n";
