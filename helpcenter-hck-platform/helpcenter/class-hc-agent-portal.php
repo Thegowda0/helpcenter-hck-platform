@@ -226,6 +226,23 @@ class HC_Agent_Portal {
             return false;
         }
 
+        // Older releases could leave more than one open interval for an agent.
+        // Keep the oldest one as the canonical continuous session and collapse
+        // duplicate intervals to zero length so historical totals are not double-counted.
+        if (count($active_rows)>1) {
+            $canonical=$active_rows[count($active_rows)-1];
+            $repaired=$wpdb->query($wpdb->prepare(
+                "UPDATE {$table} SET ended_at=started_at WHERE user_id=%d AND ended_at IS NULL AND id<>%d",
+                $user_id,(int)$canonical->id
+            ));
+            if ($repaired===false) {
+                $wpdb->query('ROLLBACK');
+                error_log('[Support Availability] Could not reconcile duplicate open availability sessions.');
+                return false;
+            }
+            $active_rows=array($canonical);
+        }
+
         if (count($active_rows)===1 && (string)$active_rows[0]->status===$status) {
             if ($wpdb->query('COMMIT')===false) {
                 $wpdb->query('ROLLBACK');
