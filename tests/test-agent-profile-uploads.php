@@ -131,6 +131,7 @@ hc_agent_profile_upload_check(
     && $session_user_lock < $session_rows_lock
     && strpos($session_method, 'UPDATE {$table} SET ended_at=%s WHERE user_id=%d AND ended_at IS NULL') !== false
     && strpos($session_method, 'count($active_rows)===1') !== false
+    && strpos($session_method, 'SET ended_at=started_at WHERE user_id=%d AND ended_at IS NULL AND id<>%d') !== false
     && substr_count($session_method, "query('ROLLBACK')") >= 5,
     'availability transitions begin before reading state, serialize on the user row, lock and reconcile every open session, and roll back failed writes'
 );
