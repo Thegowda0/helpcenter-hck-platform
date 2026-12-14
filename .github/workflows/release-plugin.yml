@@ -120,7 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: ${{ inputs.release_notes || 'Agent workspace premium redesign: improved chat, composer, controls and mobile layouts; private self-service agent profile dashboard; HelpCenter R2 upload fix; and HCK attachment-only reply and upload failure handling.' }}
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes || 'Agent workspace premium redesign - improved chat, composer, controls and mobile layouts; private self-service agent profile dashboard; HelpCenter R2 upload fix; and HCK attachment-only reply and upload failure handling.' }}
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
