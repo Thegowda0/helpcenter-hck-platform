@@ -986,35 +986,80 @@ class HC_Live_Support {
         return (array) $wpdb->get_results($sql, ARRAY_A);
     }
 
-    public static function insert_message($ticket_id, $conversation_id, $sender_type, $sender_user_id, $sender_name, $content, $client_id = '', &$was_duplicate = null, $email_status = 'not_required', $update_ticket = true, $publish_event = true, $extra_fields = array()) {
+    public static function insert_message($ticket_id, $conversation_id, $sender_type, $sender_user_id, $sender_name, $content, $client_id = '', &$was_duplicate = null, $email_status = 'not_required', $update_ticket = true, $publish_event = true, $extra_fields = array(), $expected_assigned_agent_id = null, &$ownership_conflict = null) {
         global $wpdb;
         $was_duplicate = false;
+        if ($ownership_conflict !== null) $ownership_conflict = false;
         $content = trim((string) $content);
         $extra_fields=is_array($extra_fields)?$extra_fields:array();
         if ($content === '' && empty($extra_fields['attachment_name'])) return 0;
+
+        $expected_agent_id = $expected_assigned_agent_id !== null ? absint($expected_assigned_agent_id) : null;
+        if ($expected_assigned_agent_id !== null && !$expected_agent_id) return 0;
+
         $table = self::messages_table();
-        if ($client_id !== '') {
+        // Preserve the fast idempotency path for legacy callers. Agent writes
+        // defer this lookup until after the parent ticket row is locked so an
+        // old assignee cannot use a retry to bypass a just-completed transfer.
+        if ($client_id !== '' && $expected_agent_id === null) {
             $existing = (int) $wpdb->get_var($wpdb->prepare(
                 "SELECT id FROM {$table} WHERE ticket_id=%d AND client_message_id=%s LIMIT 1",
                 (int) $ticket_id, $client_id
             ));
             if ($existing) { $was_duplicate = true; return $existing; }
         }
+
         $now = current_time('mysql');
         $owns_transaction=(bool)$update_ticket;
         if($owns_transaction && $wpdb->query('START TRANSACTION')===false)return 0;
-        // Lock the parent ticket before allocating its next committed sequence.
-        // Callers passing update_ticket=false already own the surrounding transaction.
-        $parent_sequence=(int)$wpdb->get_var($wpdb->prepare("SELECT last_committed_sequence FROM ".self::table()." WHERE id=%d FOR UPDATE",(int)$ticket_id));
-        $ticket_exists=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM ".self::table()." WHERE id=%d",(int)$ticket_id));
-        if(!$ticket_exists){if($owns_transaction)$wpdb->query('ROLLBACK');return 0;}
-        $ticket_sequence=$parent_sequence+1;
-        $sequence_updated=$wpdb->query($wpdb->prepare("UPDATE ".self::table()." SET last_committed_sequence=%d WHERE id=%d",$ticket_sequence,(int)$ticket_id));
-        if($sequence_updated===false){error_log('[HelpCenter sequence writer] stage=parent_sequence_update ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\r\n\t]+/',' ',(string)$wpdb->last_error),0,500));if($owns_transaction)$wpdb->query('ROLLBACK');return 0;}
-        // A missing client ID is normal for internally-created messages (for
-        // example the initial escalation message and legacy backfills). Some
-        // production databases still have a NOT NULL column until v21 completes;
-        // give these rows a deterministic per-ticket/per-sequence key as a second
+
+        // Lock the stable parent record first. The row contains both the
+        // sequence counter and current assignment, so ownership and message
+        // sequencing are validated under the same lock.
+        $parent=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,last_committed_sequence,assigned_agent_id,status FROM " . self::table() . " WHERE id=%d FOR UPDATE",
+            (int)$ticket_id
+        ));
+        if(!$parent) {
+            if($owns_transaction)$wpdb->query('ROLLBACK');
+            return 0;
+        }
+        if($expected_agent_id !== null
+            && ((int)$parent->assigned_agent_id !== $expected_agent_id
+                || in_array((string)$parent->status,array('closed','archived','converted'),true))) {
+            if ($ownership_conflict !== null) $ownership_conflict = true;
+            if($owns_transaction)$wpdb->query('ROLLBACK');
+            return 0;
+        }
+
+        if ($client_id !== '' && $expected_agent_id !== null) {
+            $existing = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$table} WHERE ticket_id=%d AND client_message_id=%s LIMIT 1",
+                (int) $ticket_id, $client_id
+            ));
+            if ($existing) {
+                $was_duplicate = true;
+                if($owns_transaction && $wpdb->query('COMMIT')===false) {
+                    $wpdb->query('ROLLBACK');
+                    return 0;
+                }
+                return $existing;
+            }
+        }
+
+        $ticket_sequence=(int)$parent->last_committed_sequence+1;
+        $sequence_updated=$wpdb->query($wpdb->prepare(
+            "UPDATE " . self::table() . " SET last_committed_sequence=%d WHERE id=%d",
+            $ticket_sequence,(int)$ticket_id
+        ));
+        if($sequence_updated===false) {
+            error_log('[HelpCenter sequence writer] stage=parent_sequence_update ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\\r\\n\\t]+/',' ',(string)$wpdb->last_error),0,500));
+            if($owns_transaction)$wpdb->query('ROLLBACK');
+            return 0;
+        }
+
+        // A missing client ID is normal for internally-created messages. Give
+        // these rows a deterministic per-ticket/per-sequence key as a second
         // line of defence. The parent-row lock makes this key unique per ticket.
         $stored_client_id = sanitize_text_field((string)$client_id);
         if ($stored_client_id === '') $stored_client_id = 'hc-auto-' . (int)$ticket_id . '-' . (int)$ticket_sequence;
@@ -1032,7 +1077,7 @@ class HC_Live_Support {
         ),$extra_fields);
         $inserted = $wpdb->insert($table, $message_data);
         $message_id = $inserted ? (int) $wpdb->insert_id : 0;
-        if (!$message_id) error_log('[HelpCenter sequence writer] stage=message_insert ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\r\n\t]+/',' ',(string)$wpdb->last_error),0,500));
+        if (!$message_id) error_log('[HelpCenter sequence writer] stage=message_insert ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\\r\\n\\t]+/',' ',(string)$wpdb->last_error),0,500));
         if (!$message_id && $client_id !== '') {
             // A parallel request may have inserted the same client ID after our first lookup.
             $existing = (int) $wpdb->get_var($wpdb->prepare(
@@ -1053,11 +1098,14 @@ class HC_Live_Support {
             // Message and ticket cursor/activity move together for normal visitor
             // and agent message writes. Delivery happens only after COMMIT.
             if ($update_ticket) {
-                $updated=$wpdb->query($wpdb->prepare(
-                    "UPDATE " . self::table() . " SET last_message_id=GREATEST(last_message_id,%d), last_activity=GREATEST(COALESCE(last_activity,%s),%s) WHERE id=%d",
-                    $message_id, $now, $now, (int)$ticket_id
-                ));
-                if($updated===false){$wpdb->query('ROLLBACK');return 0;}
+                $update_sql = "UPDATE " . self::table() . " SET last_message_id=GREATEST(last_message_id,%d), last_activity=GREATEST(COALESCE(last_activity,%s),%s) WHERE id=%d";
+                $update_args = array($message_id, $now, $now, (int)$ticket_id);
+                if ($expected_agent_id !== null) {
+                    $update_sql .= " AND assigned_agent_id=%d AND status NOT IN ('closed','archived','converted')";
+                    $update_args[] = $expected_agent_id;
+                }
+                $updated=$wpdb->query($wpdb->prepare($update_sql,$update_args));
+                if($updated===false || ($expected_agent_id !== null && $updated===0)){$wpdb->query('ROLLBACK');return 0;}
                 if (function_exists('hck_cf_live_enqueue_record')) {
                     hck_cf_live_enqueue_record('hc_message', $message_id);
                     hck_cf_live_enqueue_record('hc_conversation', $ticket_id);
@@ -1080,7 +1128,6 @@ class HC_Live_Support {
         }
         return $message_id;
     }
-
     private static function format_message($row, $session_id = '', $session_hash_override = '') {
         $out = array(
             'id' => (int) $row->id,
