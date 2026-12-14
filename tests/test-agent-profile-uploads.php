@@ -247,7 +247,7 @@ hc_agent_profile_upload_check(
     && $transfer_capacity_lock !== false && $transfer_tx !== false && $transfer_lock !== false && $transfer_snapshot !== false && $transfer_recount !== false && $transfer_update !== false && $transfer_commit !== false
     && $transfer_capacity_lock < $transfer_tx && $transfer_tx < $transfer_lock && $transfer_lock < $transfer_snapshot
     && $transfer_snapshot < $transfer_recount && $transfer_recount < $transfer_update && $transfer_update < $transfer_commit
-    && strpos($transfer_method, 'Ticket changed ownership or status.') !== false,
+    && strpos($transfer_method, 'ticket changed ownership or status.') !== false,
     'ticket transfer locks the row, rejects stale ownership/status, rechecks shared capacity and uses a compare-and-swap update'
 );
 echo "All agent profile and upload regression checks passed.\n";
