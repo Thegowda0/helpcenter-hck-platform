@@ -176,4 +176,27 @@ hc_agent_profile_upload_check(
     && $sla_due->getTimezone()->getName() === 'Asia/Kolkata',
     'Asia/Kolkata SLA fixture produces an exact 60-minute countdown rather than applying the UTC offset twice'
 );
+hc_agent_profile_upload_check(
+    strpos($session_method, '$force_logged_out=false') !== false
+    && strpos($session_method, 'INSERT INTO {$presence_table} (user_id,is_available,last_seen,force_logged_out)') !== false
+    && strpos($session_method, '$presence_saved = $wpdb->query') !== false
+    && strpos($session_method, '$presence_saved === false') !== false
+    && strpos($session_method, '$presence_saved = $wpdb->query') < strpos($session_method, 'if (count($active_rows)===1'),
+    'availability session transitions persist the presence flag in the same locked transaction before any early commit'
+);
+$manage_start = strpos($portal, 'public static function manage_agent() {');
+$manage_end = $manage_start === false ? false : strpos($portal, 'public static function agent_directory()', $manage_start);
+$manage_method = ($manage_start !== false && $manage_end !== false) ? substr($portal, $manage_start, $manage_end - $manage_start) : '';
+hc_agent_profile_upload_check(
+    $manage_method !== ''
+    && strpos($manage_method, "set_availability_session($id,$on?'available':'offline','admin')") !== false
+    && strpos($manage_method, "set_availability_session($id,'offline','admin_force_logout',true)") !== false,
+    'admin availability toggles and forced logout update the shared availability session ledger'
+);
+hc_agent_profile_upload_check(
+    strpos($portal, "set_availability_session($id,'offline','agent_delete',true)") !== false
+    && strpos($portal, "set_availability_session($uid,'offline','logout',true)") !== false
+    && strpos($portal, "set_availability_session($uid,$available?'available':'offline','helpcenter')") !== false,
+    'agent deletion, regular logout and self-service status changes all close or open the same availability ledger'
+);
 echo "All agent profile and upload regression checks passed.\n";
