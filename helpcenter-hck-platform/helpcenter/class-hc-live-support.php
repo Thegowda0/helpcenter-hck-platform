@@ -3051,7 +3051,9 @@ class HC_Live_Support {
             if (!$session || HC_AI_Platform::session_hash($session) !== $ticket->session_hash) wp_send_json_error(array('message'=>'Conversation not found.'),403);
         }
         $client_id = sanitize_text_field(wp_unslash($_POST['client_message_id'] ?? ''));
-        if ($client_id !== '') {
+        // For Agent Desk retries, defer idempotency lookup to insert_message()
+        // so it happens only after the ticket owner is revalidated under lock.
+        if ($client_id !== '' && !$is_agent) {
             $existing_id = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM " . self::messages_table() . " WHERE ticket_id=%d AND client_message_id=%s LIMIT 1", $ticket_id, $client_id));
             if ($existing_id) {
                 $existing_row = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::messages_table() . " WHERE id=%d", $existing_id));
@@ -3096,10 +3098,18 @@ class HC_Live_Support {
         $sender_user = $is_admin ? wp_get_current_user() : null;
         $sender_name = $is_admin ? ($sender_user->display_name ?: $sender_user->user_login) : (string)$ticket->visitor_name;
         $now = current_time('mysql');
-        $was_duplicate=false;
-        $message_id=self::insert_message($ticket_id,(int)$ticket->conversation_id,$sender_type,$sender_id,$sender_name,'',$client_id,$was_duplicate,($is_admin && $ticket->status === 'pending_email') ? 'pending' : 'not_required',true,false,array('attachment_path'=>$stored_reference,'attachment_name'=>$original,'attachment_mime'=>$mime,'attachment_size'=>(int)$file['size'],'attachment_kind'=>$kind));
+        $was_duplicate=false; $ownership_conflict=false;
+        $expected_agent_id=$is_agent?get_current_user_id():null;
+        $message_id=self::insert_message(
+            $ticket_id,(int)$ticket->conversation_id,$sender_type,$sender_id,$sender_name,'',$client_id,$was_duplicate,
+            ($is_admin && $ticket->status === 'pending_email') ? 'pending' : 'not_required',
+            true,false,
+            array('attachment_path'=>$stored_reference,'attachment_name'=>$original,'attachment_mime'=>$mime,'attachment_size'=>(int)$file['size'],'attachment_kind'=>$kind),
+            $expected_agent_id,$ownership_conflict
+        );
         if (!$message_id || $was_duplicate) {
             if (strpos($stored_reference,'r2://')===0) hck_r2_delete_object(substr($stored_reference,5)); else @unlink($path);
+            if($ownership_conflict) wp_send_json_error(array('message'=>'This conversation was transferred before the attachment could be saved. Refresh the Agent Desk and try again.'),409);
             // A simultaneous retry with the same id may have won the insert race.
             $existing_id = $client_id !== '' ? (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM " . self::messages_table() . " WHERE ticket_id=%d AND client_message_id=%s LIMIT 1", $ticket_id, $client_id)) : 0;
             if ($existing_id) {
@@ -3115,8 +3125,20 @@ class HC_Live_Support {
         $next_status = $email_mode ? 'pending_email' : ($prejoin_visitor_upload ? $ticket->status : ($is_admin ? 'waiting_customer' : 'waiting_agent'));
         $upload_update=array('last_message_id'=>$message_id,'last_activity'=>$now,'status'=>$next_status,'agent_typing_at'=>$is_admin ? null : $ticket->agent_typing_at,'visitor_typing_at'=>$is_admin ? $ticket->visitor_typing_at : null);
         if ($prejoin_visitor_upload) $upload_update['queued_extra_messages']=(int)$ticket->queued_extra_messages+1;
-        $upload_updated = $wpdb->update(self::table(), $upload_update, array('id'=>$ticket_id));
-        if ($upload_updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', $ticket_id);
+        if($is_agent) {
+            // The message may already be committed if the ticket moved just
+            // after insert_message() released its parent-row lock. Only apply
+            // the status change when the same agent still owns the same state.
+            $upload_updated=$wpdb->update(
+                self::table(),$upload_update,
+                array('id'=>$ticket_id,'assigned_agent_id'=>$expected_agent_id,'status'=>(string)$ticket->status),
+                array_fill(0,count($upload_update),'%s'),array('%d','%d','%s')
+            );
+            if($upload_updated===false) error_log('[HelpCenter upload] Could not update agent ticket state after attachment '.$message_id.' for ticket '.$ticket_id.'.');
+        } else {
+            $upload_updated=$wpdb->update(self::table(),$upload_update,array('id'=>$ticket_id));
+        }
+        if ($upload_updated !== false && $upload_updated !== 0 && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', $ticket_id);
         if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id, 'message.attachment', $message_id);
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::messages_table() . " WHERE id=%d", $message_id));
         $formatted = self::format_message($row, $is_admin ? '' : $session);
