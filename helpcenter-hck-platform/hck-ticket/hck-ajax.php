@@ -667,14 +667,56 @@ function hck_ajax_send_reply() {
 
     global $wpdb;
 
-    // Idempotency: network retries must return the original saved message,
-    // not create another row or send another customer notification.
+    // Begin the reply transaction before idempotency and lock the current
+    // ticket owner. A transfer that wins before this lock must be rechecked;
+    // once locked, it cannot move the ticket until reply and attachments commit.
+    if ($wpdb->query('START TRANSACTION') === false) {
+        wp_send_json_error(array('message'=>'The reply could not be started safely. Please retry.'),500);
+    }
+    $ticket_table = $wpdb->prefix . 'hck_tickets';
+    $locked_ticket = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE",
+        $ticket_id
+    ));
+    if (!$locked_ticket) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Ticket not found.'),404);
+    }
+    $ticket = $locked_ticket;
+    if ($is_admin && !hck_user_can_handle_ticket($ticket, $user_id)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'This ticket was transferred or is no longer available to your agent account.'),403);
+    }
+    $owner_id = (int) hck_get_ticket_user_id($ticket);
+    if (!$is_admin && !$is_guest && $owner_id !== $user_id) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Ticket access changed. Refresh the ticket and try again.'),403);
+    }
+    if ($is_guest && (int)hck_guest_session_ticket_id($ticket_id) !== $ticket_id) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Your verified ticket session is no longer valid. Please verify again.'),403);
+    }
+    if (!$is_admin && in_array((string)$ticket->status,array('closed','resolved'),true)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'This ticket is closed or resolved. Please request reopening from the ticket page.'),409);
+    }
+    if (!empty($ticket->merged_into)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'This ticket was merged and is read-only. Please use the consolidated ticket.'),409);
+    }
+
+    // Idempotency is checked only after the owner/session recheck while the
+    // ticket row remains locked. Former agents cannot use retries after transfer.
     if ($client_message_id !== '') {
         $existing_row = $wpdb->get_row($wpdb->prepare(
             "SELECT id,is_internal,created_at FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d AND client_message_id=%s LIMIT 1",
             $ticket_id, $client_message_id
         ));
         if ($existing_row) {
+            if ($wpdb->query('COMMIT') === false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The original reply could not be confirmed. Please refresh and retry.'),500);
+            }
             if (empty($existing_row->is_internal)) hck_publish_saved_message_realtime($ticket_id, (int)$existing_row->id);
             wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>(int)$existing_row->id,'created_at'=>(string)($existing_row->created_at ?? ''),'duplicate'=>true));
         }
@@ -682,7 +724,6 @@ function hck_ajax_send_reply() {
 
     // Message, attachment rows and ticket status are committed together.
     // Realtime/email notification work is performed only after this commit.
-    $wpdb->query('START TRANSACTION');
     // 1. The message
     $reply_user = $user_id ? get_userdata($user_id) : false;
     $reply_name = $is_admin ? ($reply_user ? ($reply_user->display_name ?: $reply_user->user_login) : 'Support') : ($is_guest ? ($ticket->customer_name ?: 'Customer') : ($reply_user ? hck_get_user_display($user_id) : 'Customer'));
@@ -700,18 +741,24 @@ function hck_ajax_send_reply() {
         'created_at'  => $message_created_at,
     ));
     if (!$message_inserted) {
-        $wpdb->query('ROLLBACK');
+        // Keep the parent row lock while checking whether a simultaneous
+        // request inserted this client ID. Release it only after the retry has
+        // been confirmed or rejected, so an old assignee cannot bypass transfer.
         if ($client_message_id !== '') {
             $existing_row = $wpdb->get_row($wpdb->prepare(
                 "SELECT id,is_internal,created_at FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d AND client_message_id=%s LIMIT 1",
                 $ticket_id, $client_message_id
             ));
             if ($existing_row) {
-                $wpdb->query('ROLLBACK');
+                if ($wpdb->query('COMMIT') === false) {
+                    $wpdb->query('ROLLBACK');
+                    wp_send_json_error(array('message'=>'The original reply could not be confirmed. Please refresh and retry.'),500);
+                }
                 if (empty($existing_row->is_internal)) hck_publish_saved_message_realtime($ticket_id, (int)$existing_row->id);
                 wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>(int)$existing_row->id,'created_at'=>(string)($existing_row->created_at ?? ''),'duplicate'=>true));
             }
         }
+        $wpdb->query('ROLLBACK');
         wp_send_json_error(array('message' => 'The reply could not be saved. Please retry.'));
     }
     $msg_id = (int) $wpdb->insert_id;
@@ -1470,16 +1517,14 @@ function hck_ajax_upload_temp() {
 
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
     $user_id = (int) get_current_user_id();
+    $is_agent_upload = $ticket_id > 0 && $user_id > 0 && hck_is_agent();
 
     if ($ticket_id > 0) {
         $ticket = hck_get_ticket($ticket_id);
-
-        if (!$ticket) {
-            wp_send_json_error(array('message' => 'Ticket not found.'), 404);
-        }
+        if (!$ticket) wp_send_json_error(array('message' => 'Ticket not found.'), 404);
 
         if ($user_id > 0) {
-            if (hck_is_agent()) {
+            if ($is_agent_upload) {
                 if (!hck_user_can_handle_ticket($ticket, $user_id)) {
                     wp_send_json_error(array('message' => 'You cannot upload files to this ticket.'), 403);
                 }
@@ -1500,20 +1545,39 @@ function hck_ajax_upload_temp() {
         }
     }
 
-    if (empty($_FILES['file'])) {
-        wp_send_json_error(array('message' => 'No file'));
-    }
+    if (empty($_FILES['file'])) wp_send_json_error(array('message' => 'No file'));
 
     $up = hck_handle_upload($_FILES['file']);
-    if (isset($up['error'])) {
-        wp_send_json_error(array('message' => $up['error']));
+    if (is_wp_error($up) || !is_array($up) || isset($up['error'])) {
+        $upload_error = is_wp_error($up) ? $up->get_error_message() : (string)($up['error'] ?? 'The file could not be uploaded.');
+        wp_send_json_error(array('message' => $upload_error),400);
     }
 
     global $wpdb;
     $table = $wpdb->prefix . 'hck_ticket_attachments';
+    $owns_transaction = false;
 
-    // New-ticket uploads remain unattached. Existing-ticket uploads
-    // are bound to their authorized ticket immediately.
+    // The initial access check above protects expensive upload work. This
+    // second check is authoritative: a transfer can happen during hck_handle_upload().
+    if ($is_agent_upload) {
+        if ($wpdb->query('START TRANSACTION') === false) {
+            hck_cleanup_failed_agent_upload_file($up['file_path']);
+            wp_send_json_error(array('message'=>'The upload could not be registered safely. Please retry.'),500);
+        }
+        $owns_transaction = true;
+        $locked_ticket = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$wpdb->prefix}hck_tickets WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        if (!$locked_ticket || !hck_user_can_handle_ticket($locked_ticket,$user_id)) {
+            $wpdb->query('ROLLBACK');
+            hck_cleanup_failed_agent_upload_file($up['file_path']);
+            wp_send_json_error(array('message'=>'This ticket was transferred or closed before the file could be attached. Refresh the Agent Desk.'),403);
+        }
+    }
+
+    // New-ticket uploads remain unattached. Existing-ticket uploads are bound
+    // immediately; agent uploads do so while the parent ticket row is locked.
     $inserted = $wpdb->insert($table, array(
         'ticket_id'   => $ticket_id,
         'message_id'  => 0,
@@ -1526,15 +1590,24 @@ function hck_ajax_upload_temp() {
     ));
 
     if (!$inserted) {
-        $stored_name = basename((string) wp_parse_url($up['file_path'], PHP_URL_PATH));
-        if ($stored_name !== '') {
-            @unlink(trailingslashit(hck_upload_dir()) . $stored_name);
-        }
-        wp_send_json_error(array('message' => 'The file was uploaded but could not be registered. Please retry.'));
+        if ($owns_transaction) $wpdb->query('ROLLBACK');
+        hck_cleanup_failed_agent_upload_file($up['file_path']);
+        wp_send_json_error(array('message' => 'The file was uploaded but could not be registered. Please retry.'),500);
     }
 
+    $attachment_id = (int)$wpdb->insert_id;
+    if ($owns_transaction && $wpdb->query('COMMIT') === false) {
+        $wpdb->query('ROLLBACK');
+        // A lost commit acknowledgement must not leave an attachment row
+        // pointing at a file we just deleted.
+        $row_exists = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE id=%d",$attachment_id));
+        if (!$row_exists) hck_cleanup_failed_agent_upload_file($up['file_path']);
+        wp_send_json_error(array('message'=>'The file could not be registered. Please refresh the ticket and retry.'),500);
+    }
+
+    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', $attachment_id);
     wp_send_json_success(array(
-        'attachment_id' => (int) $wpdb->insert_id,
+        'attachment_id' => $attachment_id,
         'filename'      => $up['filename'],
         'file_path'     => $up['file_path'],
         'file_size'     => $up['file_size'],
@@ -1542,7 +1615,6 @@ function hck_ajax_upload_temp() {
     ));
 }
 
-// =============================================
 // PREVIEW EMAIL TEMPLATE
 // =============================================
 function hck_ajax_preview_email() {
