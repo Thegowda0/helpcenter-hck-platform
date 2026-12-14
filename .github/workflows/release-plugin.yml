@@ -122,7 +122,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: ${{ inputs.release_notes || 'Agent workspace premium redesign - improved chat, composer, controls and mobile layouts; private self-service agent profile dashboard; HelpCenter R2 upload fix; and HCK attachment-only reply and upload failure handling.' }}
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes || 'v0.1.45: Durable agent announcements with targeted audiences and read tracking; agent bug reports with administrator triage; restricted Support Manager role; two-mode human handoff; per-agent assignment, reply and announcement sounds with administrator-uploaded audio; HelpCenter/HCK email-template styling parity; HelpCenter agent access centralized under Support Agents; responsive agent directory and bot customizer refinements. Preserves separate HelpCenter and HCK ticket records and shared workload capacity.' }}
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
