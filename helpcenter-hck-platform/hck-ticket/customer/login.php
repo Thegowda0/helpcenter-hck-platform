@@ -147,6 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     delete_transient($key);
                     wp_set_current_user((int) $account->ID);
                     wp_set_auth_cookie((int) $account->ID, false, is_ssl());
+                    do_action('wp_login', $account->user_login, $account);
                     if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()) {
                         $destination = home_url('/ticket/admin/');
                     } elseif (function_exists('hck_is_agent') && hck_is_agent()) {
