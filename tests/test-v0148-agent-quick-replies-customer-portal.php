@@ -115,6 +115,7 @@ hc_v148_check(
     strpos($source['customer_login'], 'set_transient($rate_key, 1, 60)') !== false
     && strpos($source['customer_login'], 'delete_transient($key)') !== false
     && strpos($source['customer_login'], 'wp_safe_redirect($destination)') !== false
+    && strpos($source['customer_login'], "do_action('wp_login', \$account->user_login, \$account)") !== false
     && strpos($source['customer_login'], 'wp_login_url(') === false
     && strpos($source['customer_login'], 'wc_get_page_permalink(') === false,
     'customer OTP has a resend cooldown, single-use code lifecycle, safe redirects and no link-out login dependency'
