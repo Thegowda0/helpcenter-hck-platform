@@ -1053,7 +1053,7 @@ class HC_Live_Support {
             $ticket_sequence,(int)$ticket_id
         ));
         if($sequence_updated===false) {
-            error_log('[HelpCenter sequence writer] stage=parent_sequence_update ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\\r\\n\\t]+/',' ',(string)$wpdb->last_error),0,500));
+            error_log('[HelpCenter sequence writer] stage=parent_sequence_update ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\r\n\t]+/',' ',(string)$wpdb->last_error),0,500));
             if($owns_transaction)$wpdb->query('ROLLBACK');
             return 0;
         }
@@ -1077,7 +1077,7 @@ class HC_Live_Support {
         ),$extra_fields);
         $inserted = $wpdb->insert($table, $message_data);
         $message_id = $inserted ? (int) $wpdb->insert_id : 0;
-        if (!$message_id) error_log('[HelpCenter sequence writer] stage=message_insert ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\\r\\n\\t]+/',' ',(string)$wpdb->last_error),0,500));
+        if (!$message_id) error_log('[HelpCenter sequence writer] stage=message_insert ticket_id='.(int)$ticket_id.' db_error='.substr(preg_replace('/[\r\n\t]+/',' ',(string)$wpdb->last_error),0,500));
         if (!$message_id && $client_id !== '') {
             // A parallel request may have inserted the same client ID after our first lookup.
             $existing = (int) $wpdb->get_var($wpdb->prepare(
