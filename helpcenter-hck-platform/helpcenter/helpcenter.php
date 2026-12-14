@@ -41,6 +41,7 @@ $hc_files = array(
     'class-hc-live-support.php',
     'class-hc-realtime.php',
     'class-hc-agent-portal.php',
+    'class-hc-agent-announcements.php',
     'class-hc-operations-console.php',
 );
 
@@ -68,6 +69,7 @@ function hc_boot() {
     if (class_exists('HC_Live_Support')) { HC_Live_Support::register(); }
     if (class_exists('HC_Realtime')) { HC_Realtime::register(); }
     if (class_exists('HC_Agent_Portal')) { HC_Agent_Portal::register(); }
+    if (class_exists('HC_Agent_Announcements')) { HC_Agent_Announcements::register(); }
     if (class_exists('HC_Operations_Console')) { HC_Operations_Console::register(); }
     if (class_exists('HC_SEO')) {
         HC_SEO::register();
