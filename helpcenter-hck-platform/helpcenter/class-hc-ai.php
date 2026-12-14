@@ -1863,7 +1863,7 @@ function hcParseBubbleTime(value){
    if(sourceBox.children.length>1)target.appendChild(sourceBox);
   }
   var existing=msgs.querySelector('[data-hc-message-id="'+id+'"]');
-  if(existing){
+  if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector('.hc-ai-sources')){ensureSources(existing);}
    if(m.created_at)existing.setAttribute('data-created-at',String(m.created_at));
    existing.setAttribute('data-sender-id',String(senderId));
    if(committedSequence>0)existing.dataset.hcConversationSequence=String(committedSequence);
