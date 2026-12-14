@@ -373,7 +373,7 @@ $hck_reply_end = $hck_reply_start === false ? false : strpos($hck, '// RATE TICK
 $hck_reply_method = ($hck_reply_start !== false && $hck_reply_end !== false) ? substr($hck, $hck_reply_start, $hck_reply_end - $hck_reply_start) : '';
 $hck_reply_tx = strpos($hck_reply_method, "query('START TRANSACTION')");
 $hck_reply_lock = strpos($hck_reply_method, 'SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE');
-$hck_reply_owner = strpos($hck_reply_method, 'hck_user_can_handle_ticket($ticket, $user_id)');
+$hck_reply_owner = $hck_reply_lock === false ? false : strpos($hck_reply_method, 'hck_user_can_handle_ticket($ticket, $user_id)', $hck_reply_lock);
 $hck_reply_idempotency = strpos($hck_reply_method, 'SELECT id,is_internal,created_at FROM {$wpdb->prefix}hck_ticket_messages');
 $hck_reply_insert = strpos($hck_reply_method, '->insert($wpdb->prefix');
 $hck_reply_attach = strpos($hck_reply_method, 'hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true)');
