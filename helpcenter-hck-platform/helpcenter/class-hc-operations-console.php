@@ -7,6 +7,7 @@ final class HC_Operations_Console {
         add_action('wp_ajax_hc_ops_snapshot', array(__CLASS__,'snapshot_ajax'));
         add_action('wp_ajax_hc_ops_save_capacity', array(__CLASS__,'save_capacity_ajax'));
         add_action('wp_ajax_hc_ops_save_assignment', array(__CLASS__,'save_assignment_ajax'));
+        add_action('wp_ajax_hc_ops_save_quick_replies', array(__CLASS__,'save_quick_replies_ajax'));
     }
     private static function allowed() {
         return current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user());
@@ -1191,6 +1192,40 @@ final class HC_Operations_Console {
         if(!function_exists('hck_sync_agent_workload_capacity')||!hck_sync_agent_workload_capacity($id,$capacity))wp_send_json_error(array('message'=>'The shared capacity could not be saved.'),500);
         wp_send_json_success(array('message'=>'Shared workload capacity saved.','capacity'=>$capacity));
     }
+    public static function save_quick_replies_ajax() {
+        self::guard();
+        $raw = isset($_POST['templates']) ? wp_unslash($_POST['templates']) : '';
+        $templates = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($templates) || count($templates) > 40) {
+            wp_send_json_error(array('message' => 'Provide no more than 40 valid quick reply templates.'), 400);
+        }
+        $clean = array();
+        foreach (array_slice($templates, 0, 40) as $template) {
+            if (!is_array($template)) continue;
+            $label = sanitize_text_field($template['label'] ?? '');
+            $trigger = sanitize_text_field($template['trigger'] ?? '');
+            $message = sanitize_textarea_field($template['message'] ?? '');
+            if ($label === '' && $trigger === '' && $message === '') continue;
+            if ($trigger === '' || $message === '') {
+                wp_send_json_error(array('message' => 'Each template needs both a trigger phrase and a reply message.'), 400);
+            }
+            if (strlen($trigger) > 80 || strlen($message) > 4000) {
+                wp_send_json_error(array('message' => 'A trigger can be up to 80 characters and a message up to 4,000 characters.'), 400);
+            }
+            $clean[] = array(
+                'label' => $label !== '' ? $label : $trigger,
+                'trigger' => $trigger,
+                'message' => $message,
+            );
+        }
+        update_option('hc_agent_quick_replies', $clean, false);
+        $saved = get_option('hc_agent_quick_replies', null);
+        if (!is_array($saved) || $saved !== $clean) {
+            wp_send_json_error(array('message' => 'The quick reply settings could not be verified after saving.'), 500);
+        }
+        wp_send_json_success(array('message' => 'Quick reply templates saved.', 'count' => count($clean)));
+    }
+
     public static function save_assignment_ajax() {
         self::guard();
         global $wpdb;
