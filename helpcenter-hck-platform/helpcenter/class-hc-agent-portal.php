@@ -1668,6 +1668,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   const generation=++hcInboxGeneration;
   hcRealtimeConnected=false;configureRealtimeFallback(false);
   const pending=window.HCRealtimeClient.connect({ajaxUrl:HCAG.ajax,nonce:HCAG.nonce,channelType:'support',recoveryScope:'helpcenter-agent-inbox'},function(ev,eventName){
+   if(eventName==='agent.announcement'){window.dispatchEvent(new CustomEvent('hc-agent-announcement-event',{detail:ev||{}}));return;}
    let typingEvent=String(eventName||'').indexOf('typing.')===0;if(typingEvent)return;
    let eventTicket=Number(ev.ticket_id)||0;
    if(active&&eventTicket===Number(active)){requestTicketRefresh();return;}
