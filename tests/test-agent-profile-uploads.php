@@ -116,4 +116,27 @@ hc_agent_profile_upload_check(
     && strpos($agent_dashboard, '$site_now->modify(\'+1 hour\')') !== false,
     'both desktop and mobile HCK agent SLA labels use WordPress-local deadline parsing and a site-timezone one-hour cutoff'
 );
+$session_start = strpos($portal, 'private static function set_availability_session(');
+$session_end = $session_start === false ? false : strpos($portal, "\\n    /**", $session_start);
+$session_method = ($session_start !== false && $session_end !== false) ? substr($portal, $session_start, $session_end - $session_start) : '';
+$session_transaction = strpos($session_method, "query('START TRANSACTION')");
+$session_user_lock = strpos($session_method, 'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE');
+$session_rows_lock = strpos($session_method, 'SELECT id,status FROM {$table} WHERE user_id=%d AND ended_at IS NULL ORDER BY id DESC FOR UPDATE');
+hc_agent_profile_upload_check(
+    $session_method !== ''
+    && $session_transaction !== false
+    && $session_user_lock !== false
+    && $session_rows_lock !== false
+    && $session_transaction < $session_user_lock
+    && $session_user_lock < $session_rows_lock
+    && strpos($session_method, 'UPDATE {$table} SET ended_at=%s WHERE user_id=%d AND ended_at IS NULL') !== false
+    && strpos($session_method, 'count($active_rows)===1') !== false
+    && substr_count($session_method, "query('ROLLBACK')") >= 5,
+    'availability transitions begin before reading state, serialize on the user row, lock and reconcile every open session, and roll back failed writes'
+);
+hc_agent_profile_upload_check(
+    strpos($session_method, 'in_array($status,array(\\'available\\',\\'offline\\'),true)') !== false
+    && strpos($session_method, "query('COMMIT')===false") !== false,
+    'availability transitions accept only supported states and confirm transaction commits before reporting success'
+);
 echo "All agent profile and upload regression checks passed.\n";
