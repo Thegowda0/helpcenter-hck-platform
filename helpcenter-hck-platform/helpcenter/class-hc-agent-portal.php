@@ -79,13 +79,8 @@ class HC_Agent_Portal {
      * saved array means the administrator intentionally disabled templates.
      */
     public static function quick_reply_templates() {
-        $defaults = array(
-            array('message' => 'Hi, {customer name}.'),
-            array('message' => 'Thank you for contacting us, {customer name}. I’ll be happy to help.'),
-            array('message' => 'Thank you for your patience, {customer name}. I’m checking this for you.'),
-        );
-        $templates = get_option('hc_agent_quick_replies', null);
-        if (!is_array($templates)) $templates = $defaults;
+        $templates = get_option('hc_agent_quick_replies', array());
+        if (!is_array($templates)) $templates = array();
         $clean = array();
         foreach (array_slice($templates, 0, 40) as $template) {
             $message = is_string($template)
