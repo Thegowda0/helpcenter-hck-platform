@@ -91,6 +91,7 @@ jobs:
           php tests/test-assignment-policies.php
           php tests/test-agent-workspace-suite.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
+          node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
           python - <<'PY'
           import pathlib, tomllib
@@ -122,7 +123,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.45 — Durable agent announcements with targeted audiences and read tracking; agent bug reports with administrator triage; restricted Support Manager role; two-mode human handoff; per-agent assignment, reply and announcement sounds with administrator-uploaded audio; HelpCenter/HCK email-template styling parity; HelpCenter agent access centralized under Support Agents; responsive agent directory and bot customizer refinements. Preserves separate HelpCenter and HCK ticket records and shared workload capacity.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.46 — Fix CRM composer initialization order in the agent workspace and add inline agent-portal JavaScript compilation plus a regression assertion for the composer temporal-dead-zone failure.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
