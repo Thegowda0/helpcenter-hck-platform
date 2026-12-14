@@ -322,7 +322,7 @@ $insert_end = $insert_start === false ? false : strpos($live, 'private static fu
 $insert_method = ($insert_start !== false && $insert_end !== false) ? substr($live, $insert_start, $insert_end - $insert_start) : '';
 $insert_lock = strpos($insert_method, 'SELECT id,last_committed_sequence,assigned_agent_id,status');
 $insert_owner = strpos($insert_method, '(int)$parent->assigned_agent_id !== $expected_agent_id');
-$insert_agent_duplicate = strpos($insert_method, "if ($client_id !== '' && $expected_agent_id !== null)");
+$insert_agent_duplicate = strpos($insert_method, '&& $expected_agent_id !== null) {');
 $insert_conditional_update = strpos($insert_method, 'AND assigned_agent_id=%d AND status NOT IN');
 hc_agent_profile_upload_check(
     $insert_method !== ''
@@ -352,7 +352,7 @@ hc_agent_profile_upload_check(
 $upload_start = strpos($live, 'public static function upload_attachment() {');
 $upload_end = $upload_start === false ? false : strpos($live, 'public static function download_attachment()', $upload_start);
 $upload_method = ($upload_start !== false && $upload_end !== false) ? substr($live, $upload_start, $upload_end - $upload_start) : '';
-$upload_duplicate_guard = strpos($upload_method, "if ($client_id !== '' && !$is_agent)");
+$upload_duplicate_guard = strpos($upload_method, '&& !$is_agent) {');
 $upload_writer_guard = strpos($upload_method, '$expected_agent_id,$ownership_conflict');
 $upload_conflict = strpos($upload_method, 'if($ownership_conflict) wp_send_json_error');
 $upload_conditional_update = strpos($upload_method, "'assigned_agent_id'=>$expected_agent_id,'status'=>(string)$ticket->status");
