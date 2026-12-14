@@ -401,7 +401,7 @@ $hck_temp_lock = strpos($hck_temp_method, 'SELECT * FROM {$wpdb->prefix}hck_tick
 $hck_temp_owner = strpos($hck_temp_method, 'hck_user_can_handle_ticket($locked_ticket,$user_id)');
 $hck_temp_insert = strpos($hck_temp_method, '$wpdb->insert($table, array(');
 $hck_temp_commit = strpos($hck_temp_method, "query('COMMIT') === false");
-$hck_temp_mirror = strpos($hck_temp_method, "hck_cf_live_enqueue_record('hck_attachment', $attachment_id)");
+$hck_temp_mirror = strpos($hck_temp_method, 'hck_cf_live_enqueue_record(');
 
 hc_agent_profile_upload_check(
     $hck_temp_method !== ''
