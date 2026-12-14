@@ -131,7 +131,7 @@ jobs:
             dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip
             dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip.sha256
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
       - name: Publish GitHub Release
         if: steps.validate.outputs.release_needed == 'true'
