@@ -86,8 +86,8 @@ hc_agent_profile_upload_check(
     && strpos($portal, "DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', \$last_seen, wp_timezone())") !== false
     && substr_count($portal, 'self::is_presence_fresh(') === 5
     && strpos($portal, 'strtotime($presence_row->last_seen)') === false
-    && strpos($portal, 'strtotime($pr[\'last_seen\'])') === false
-    && strpos($portal, 'strtotime($presence_state[\'last_seen\'])') === false,
+    && strpos($portal, "strtotime(\$pr['last_seen'])") === false
+    && strpos($portal, "strtotime(\$presence_state['last_seen'])") === false,
     'all five agent online checks parse WordPress-local presence timestamps in the configured timezone and enforce a 35-second real-age window'
 );
 $presence_tz = new DateTimeZone('Asia/Kolkata');
