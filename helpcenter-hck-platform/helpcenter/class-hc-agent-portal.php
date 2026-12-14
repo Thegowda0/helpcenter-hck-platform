@@ -204,6 +204,27 @@ class HC_Agent_Portal {
         $wpdb->query('COMMIT'); return true;
     }
 
+    /**
+     * Presence rows are stored with current_time('mysql'), which is a
+     * WordPress site-local datetime (not UTC). Parse them in the configured
+     * WordPress timezone before comparing their real Unix age with time().
+     * A small future tolerance protects against minor clock skew while
+     * preventing a future-dated row from keeping an agent online indefinitely.
+     */
+    private static function is_presence_fresh($last_seen, $max_age = 35) {
+        $last_seen = trim((string) $last_seen);
+        if ($last_seen === '' || !function_exists('wp_timezone')) return false;
+
+        $seen = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $last_seen, wp_timezone());
+        $errors = DateTimeImmutable::getLastErrors();
+        if (!$seen || (is_array($errors) && ($errors['warning_count'] || $errors['error_count']))) return false;
+
+        $now = time();
+        $age = max(1, absint($max_age));
+        $seen_at = $seen->getTimestamp();
+        return $seen_at >= ($now - $age) && $seen_at <= ($now + 5);
+    }
+
     private static function availability_totals($user_id) {
         global $wpdb; $table=$wpdb->prefix.'support_agent_availability_sessions'; $today=current_time('Y-m-d'); $now=current_time('mysql');
         $seconds=(int)$wpdb->get_var($wpdb->prepare("SELECT COALESCE(SUM(GREATEST(0,TIMESTAMPDIFF(SECOND,GREATEST(started_at,%s),LEAST(COALESCE(ended_at,%s),%s)))),0) FROM {$table} WHERE user_id=%d AND status='available' AND started_at<%s AND (ended_at IS NULL OR ended_at>%s)",$today.' 00:00:00',$now,$now,$user_id,$now,$today.' 00:00:00'));
@@ -580,7 +601,7 @@ body:not(.hc-agent-dark) .details .btn{border-radius:4px!important;font-size:10p
         if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
         nocache_headers();
         if (!headers_sent()) header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
-        $u=wp_get_current_user(); global $wpdb; $presence_table=$wpdb->prefix.'hc_ai_support_presence'; $presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen,force_logged_out FROM {$presence_table} WHERE user_id=%d",(int)$u->ID)); $initial_available=$presence_row&&!empty($presence_row->is_available)&&empty($presence_row->force_logged_out)&&!empty($presence_row->last_seen)&&strtotime($presence_row->last_seen)>=time()-35; $nonce=wp_create_nonce('hc_agent_portal'); $hck_nonce=wp_create_nonce('hck_nonce'); $ajax=admin_url('admin-ajax.php');
+        $u=wp_get_current_user(); global $wpdb; $presence_table=$wpdb->prefix.'hc_ai_support_presence'; $presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen,force_logged_out FROM {$presence_table} WHERE user_id=%d",(int)$u->ID)); $initial_available=$presence_row&&!empty($presence_row->is_available)&&empty($presence_row->force_logged_out)&&self::is_presence_fresh($presence_row->last_seen); $nonce=wp_create_nonce('hc_agent_portal'); $hck_nonce=wp_create_nonce('hck_nonce'); $ajax=admin_url('admin-ajax.php');
         ?><!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Agent Workspace</title><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css"><style id="hc-agent-workspace-v134">
 :root{--hc-ink:#17243a;--hc-muted:#748198;--hc-border:#e2e7f0;--hc-bg:#f5f7fb;--hc-panel:#fff;--hc-primary:#625cf5;--hc-primary-dark:#5148e8;--hc-primary-soft:#f0efff;--hc-navy:#111d34;--hc-green:#0f9f6e;--hc-red:#d84c59;--hc-amber:#bf8427}
 *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}body{background:var(--hc-bg);color:var(--hc-ink);font:13px/1.45 Inter,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}button,input,select,textarea{font:inherit}button{cursor:pointer}.hidden,[hidden]{display:none!important}
@@ -2555,7 +2576,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $out=array();
         foreach($users as $u){
             $pr=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$u->ID),ARRAY_A);
-            $online=!empty($pr['is_available'])&&!empty($pr['last_seen'])&&strtotime($pr['last_seen'])>=time()-35;
+            $online=!empty($pr['is_available'])&&self::is_presence_fresh($pr['last_seen']??'');
             $active=function_exists('hck_get_agent_workload_count')
                 ? hck_get_agent_workload_count((int)$u->ID)
                 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_ai_escalations WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$u->ID));
@@ -3210,7 +3231,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             foreach(get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC')) as $agent_user){
                 $agent_id=(int)$agent_user->ID;
                 $presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$agent_id),ARRAY_A);
-                $online=!empty($presence_row['is_available'])&&!empty($presence_row['last_seen'])&&strtotime($presence_row['last_seen'])>=time()-35;
+                $online=!empty($presence_row['is_available'])&&self::is_presence_fresh($presence_row['last_seen']??'');
                 $active_count=function_exists('hck_get_agent_workload_count')
                     ? hck_get_agent_workload_count($agent_id)
                     : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$agent_id));
@@ -3452,7 +3473,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             ? $wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen,force_logged_out FROM {$presence_table} WHERE user_id=%d",$uid))
             : null;
         $available = $presence && !empty($presence->is_available) && empty($presence->force_logged_out)
-            && !empty($presence->last_seen) && strtotime($presence->last_seen) >= time()-35;
+            && self::is_presence_fresh($presence->last_seen??'');
         $availability = self::availability_totals($uid);
         $seconds = max(0,(int)($availability['available_seconds_today']??0));
         $hours = (int)floor($seconds/3600);
@@ -3503,7 +3524,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($target_id) {
             $presence=$wpdb->prefix.'hc_ai_support_presence';
             $presence_state=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$target_id),ARRAY_A);
-            $online=!empty($presence_state['is_available'])&&!empty($presence_state['last_seen'])&&strtotime($presence_state['last_seen'])>=time()-35;
+            $online=!empty($presence_state['is_available'])&&self::is_presence_fresh($presence_state['last_seen']??'');
             if(!$online) wp_send_json_error(array('message'=>'That agent is currently unavailable. Ask them to switch to Available and keep their agent session active.'),409);
             $presence_row=$wpdb->get_row($wpdb->prepare("SELECT cooldown_until FROM {$presence} WHERE user_id=%d",$target_id));
             if(!empty($presence_row->cooldown_until) && $presence_row->cooldown_until>current_time('mysql')) wp_send_json_error(array('message'=>'That agent is still in the post-resolution cooldown period.'),409);
