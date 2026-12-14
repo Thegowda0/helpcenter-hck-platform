@@ -196,7 +196,7 @@ hc_agent_profile_upload_check(
 hc_agent_profile_upload_check(
     strpos($portal, "set_availability_session(\$id,'offline','agent_delete',true)") !== false
     && strpos($portal, "set_availability_session(\$uid,'offline','logout',true)") !== false
-    && strpos($portal, "set_availability_session(\$uid,$available?'available':'offline','helpcenter')") !== false,
+    && strpos($portal, "set_availability_session(\$uid,\$available?'available':'offline','helpcenter')") !== false,
     'agent deletion, regular logout and self-service status changes all close or open the same availability ledger'
 );
 echo "All agent profile and upload regression checks passed.\n";
