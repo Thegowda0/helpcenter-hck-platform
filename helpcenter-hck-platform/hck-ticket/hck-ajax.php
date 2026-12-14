@@ -1596,6 +1596,9 @@ function hck_ajax_upload_temp() {
     }
 
     $attachment_id = (int)$wpdb->insert_id;
+    // Persist the Cloudflare mirror intent in the same transaction as the
+    // agent's attachment row whenever this endpoint owns the transaction.
+    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', $attachment_id);
     if ($owns_transaction && $wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
         // A lost commit acknowledgement must not leave an attachment row
@@ -1605,7 +1608,6 @@ function hck_ajax_upload_temp() {
         wp_send_json_error(array('message'=>'The file could not be registered. Please refresh the ticket and retry.'),500);
     }
 
-    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', $attachment_id);
     wp_send_json_success(array(
         'attachment_id' => $attachment_id,
         'filename'      => $up['filename'],
