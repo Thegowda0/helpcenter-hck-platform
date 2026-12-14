@@ -1995,6 +1995,7 @@ class HC_Live_Support {
             'next_before_sequence' => (int) $next_before_sequence,
             'next_ai_before_sequence' => (int) $next_ai_before_sequence,
             'wait_minutes' => $wait_minutes,
+            'wait_for_assignment' => $wait_for_assignment,
             'queue_started_at' => (string) ($ticket->queue_started_at ?: $ticket->created_at),
             'wait_seconds_remaining' => ($wait_for_assignment || !empty($ticket->assigned_agent_id) || !empty($ticket->accepted_at) || !empty($ticket->agent_connected_at) || !in_array($ticket->status,array('queued','active','waiting_agent','waiting_customer'),true)) ? 0 : max(0, (self::mysql_timestamp($ticket->queue_started_at ?: $ticket->created_at) + $wait_minutes * MINUTE_IN_SECONDS) - time()),
             'agent_assigned' => (!empty($ticket->assigned_agent_id) || !empty($ticket->accepted_at)),
