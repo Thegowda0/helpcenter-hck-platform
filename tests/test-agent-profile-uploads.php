@@ -158,9 +158,9 @@ hc_agent_profile_upload_check(
 $sla_helper = strpos($portal, 'private static function site_datetime_timestamp($value)');
 hc_agent_profile_upload_check(
     $sla_helper !== false
-    && strpos($portal, "DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', \\$value, wp_timezone())", $sla_helper) !== false
+    && strpos($portal, "DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', \$value, wp_timezone())", $sla_helper) !== false
     && substr_count($portal, 'self::site_datetime_timestamp($due)') === 3
-    && strpos($portal, "strtotime(\\$due.' UTC')") === false
+    && strpos($portal, "strtotime(\$due.' UTC')") === false
     && strpos($portal, "current_time('timestamp') + HOUR_IN_SECONDS") === false
     && strpos($portal, "current_datetime()->modify('+1 hour')->format('Y-m-d H:i:s')") !== false,
     'HelpCenter inbox, live-conversation and prior-HCK SLA deadlines use WordPress-local parsing and real Unix comparisons'
