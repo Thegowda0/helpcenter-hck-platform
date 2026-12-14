@@ -812,7 +812,7 @@ HC_PUSH_RENEWAL_JS;
         }
     }
 
-    public static function print_client_bootstrap($show_agent_prompt = true) {
+    public static function print_client_bootstrap($show_agent_prompt = false) {
         if (is_admin()) return;
         $keys=self::keys(); $public=$keys['publicKey']??'';
         $ajax=admin_url('admin-ajax.php'); $nonce=wp_create_nonce('hc_web_push');
