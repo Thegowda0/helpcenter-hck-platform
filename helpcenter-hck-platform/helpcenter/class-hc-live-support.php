@@ -3074,7 +3074,7 @@ class HC_Live_Support {
         $client_id = sanitize_text_field(wp_unslash($_POST['client_message_id'] ?? ''));
         // For Agent Desk retries, defer idempotency lookup to insert_message()
         // so it happens only after the ticket owner is revalidated under lock.
-        if ($client_id !== '' && !$is_agent) {
+        if ($client_id !== '' && !$is_admin) {
             $existing_id = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM " . self::messages_table() . " WHERE ticket_id=%d AND client_message_id=%s LIMIT 1", $ticket_id, $client_id));
             if ($existing_id) {
                 $existing_row = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::messages_table() . " WHERE id=%d", $existing_id));
@@ -3120,7 +3120,7 @@ class HC_Live_Support {
         $sender_name = $is_admin ? ($sender_user->display_name ?: $sender_user->user_login) : (string)$ticket->visitor_name;
         $now = current_time('mysql');
         $was_duplicate=false; $ownership_conflict=false;
-        $expected_agent_id=$is_agent?get_current_user_id():null;
+        $expected_agent_id=$is_admin?get_current_user_id():null;
         $message_id=self::insert_message(
             $ticket_id,(int)$ticket->conversation_id,$sender_type,$sender_id,$sender_name,'',$client_id,$was_duplicate,
             ($is_admin && $ticket->status === 'pending_email') ? 'pending' : 'not_required',
@@ -3146,7 +3146,7 @@ class HC_Live_Support {
         $next_status = $email_mode ? 'pending_email' : ($prejoin_visitor_upload ? $ticket->status : ($is_admin ? 'waiting_customer' : 'waiting_agent'));
         $upload_update=array('last_message_id'=>$message_id,'last_activity'=>$now,'status'=>$next_status,'agent_typing_at'=>$is_admin ? null : $ticket->agent_typing_at,'visitor_typing_at'=>$is_admin ? $ticket->visitor_typing_at : null);
         if ($prejoin_visitor_upload) $upload_update['queued_extra_messages']=(int)$ticket->queued_extra_messages+1;
-        if($is_agent) {
+        if($is_admin) {
             // The message may already be committed if the ticket moved just
             // after insert_message() released its parent-row lock. Only apply
             // the status change when the same agent still owns the same state.
