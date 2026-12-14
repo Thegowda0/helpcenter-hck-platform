@@ -2960,6 +2960,16 @@ class HC_Live_Support {
                 $sender==='agent'?$sender_id:null,$ownership_conflict
             );
             if(!$mid || $attachment_duplicate){$wpdb->query('ROLLBACK');
+                // Ownership rejection must take precedence over duplicate recovery.
+                // Otherwise an old assignee could still retrieve an earlier
+                // attachment by retrying its staged token after a transfer.
+                if($ownership_conflict) {
+                    $referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
+                    if(!$referenced) $restore_staged_file($stored_path,$final,$record);
+                    if($text==='')$release_wait_slot();
+                    $message=$text!==''?'The text reply was sent, but the ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.':'This ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.';
+                    wp_send_json_error(array('message'=>$message),409);
+                }
                 $committed=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$client));
                 if($committed){
                     $created[]=self::format_message($committed,$sender==='visitor'?$session:'');
@@ -2972,10 +2982,6 @@ class HC_Live_Support {
                     $referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
                     if(!$referenced) $restore_staged_file($stored_path,$final,$record);
                     if($text==='')$release_wait_slot();
-                    if($ownership_conflict) {
-                        $message=$text!==''?'The text reply was sent, but the ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.':'This ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.';
-                        wp_send_json_error(array('message'=>$message),409);
-                    }
                     wp_send_json_error(array('message'=>'A file could not be attached to the ticket. The staged upload remains available for a safe retry.'),500);
                 }
             }
