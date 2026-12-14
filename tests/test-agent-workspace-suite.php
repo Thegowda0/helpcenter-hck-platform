@@ -83,7 +83,7 @@ hc_suite_check(
 
 hc_suite_check(
     strpos($source['portal'], "\$account_type==='manager'?'hc_support_manager':'hc_support_agent'") !== false
-    && strpos($source['portal'], "'role__in' => array('hc_support_agent','hc_support_manager')") !== false
+    && strpos($source['portal'], "'role__in'=>array('hc_support_agent','hc_support_manager')") !== false
     && strpos($source['agents_ui'], 'Manager agents') !== false
     && strpos($source['agents_ui'], 'value="manager">Support manager') !== false,
     'manager accounts can be created and appear in the manager-only agent directory filter'
