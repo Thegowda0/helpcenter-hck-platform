@@ -100,7 +100,7 @@ hc_v148_check(
 );
 
 hc_v148_check(
-    strpos($source['customer_wrapper'], "if ($hck_page === 'login')") !== false
+    strpos($source['customer_wrapper'], "if (\$hck_page === 'login')") !== false
     && strpos($source['customer_wrapper'], "include HCK_CUSTOMER . 'login.php'") !== false
     && strpos($source['customer_login'], 'wp_signon(') !== false
     && strpos($source['customer_login'], 'wp_hash_password($code)') !== false
@@ -112,7 +112,7 @@ hc_v148_check(
 );
 
 hc_v148_check(
-    strpos($source['customer_login'], "set_transient($rate_key, 1, 60)") !== false
+    strpos($source['customer_login'], 'set_transient($rate_key, 1, 60)') !== false
     && strpos($source['customer_login'], 'delete_transient($key)') !== false
     && strpos($source['customer_login'], 'wp_safe_redirect($destination)') !== false
     && strpos($source['customer_login'], 'wp_login_url(') === false
