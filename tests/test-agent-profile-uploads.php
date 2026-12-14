@@ -344,12 +344,13 @@ $staged_conditional_update = strpos($staged_method, "WHERE id=%d AND assigned_ag
 $staged_final_update = strpos($staged_method, '$finalized=$wpdb->update(');
 $staged_final_owner = $staged_final_update === false ? false : strpos($staged_method, '$sender_id', $staged_final_update);
 $staged_final_status = $staged_final_update === false ? false : strpos($staged_method, '(string)$ticket->status', $staged_final_update);
-$staged_retry_lock = strpos($staged_method, 'SELECT assigned_agent_id,status FROM ".self::table()." WHERE id=%d FOR UPDATE');
+$staged_retry_lock = strpos($staged_method, 'SELECT assigned_agent_id,status FROM ');
+$staged_retry_lock_suffix = $staged_retry_lock === false ? false : strpos($staged_method, 'WHERE id=%d FOR UPDATE', $staged_retry_lock);
 hc_agent_profile_upload_check(
     $staged_method !== ''
     && $staged_text_guard !== false && $staged_file_guard !== false && $staged_tx !== false && $staged_restore !== false
-    && $staged_conditional_update !== false && $staged_final_update !== false && $staged_final_owner !== false && $staged_final_status !== false && $staged_retry_lock !== false
-    && $staged_final_update < $staged_final_owner && $staged_final_owner < $staged_final_status
+    && $staged_conditional_update !== false && $staged_final_update !== false && $staged_final_owner !== false && $staged_final_status !== false && $staged_retry_lock !== false && $staged_retry_lock_suffix !== false
+    && $staged_final_update < $staged_final_owner && $staged_final_owner < $staged_final_status && $staged_retry_lock < $staged_retry_lock_suffix
     && strpos($staged_method, 'transferred before the attachment could be committed') !== false
     && strpos($staged_method, 'transferred before the attachment retry could be confirmed') !== false,
     'staged agent text and files are checked at write time, failed storage finalization restores staging, and stale status updates cannot overwrite a transfer'
@@ -357,15 +358,27 @@ hc_agent_profile_upload_check(
 $upload_start = strpos($live, 'public static function upload_attachment() {');
 $upload_end = $upload_start === false ? false : strpos($live, 'public static function download_attachment()', $upload_start);
 $upload_method = ($upload_start !== false && $upload_end !== false) ? substr($live, $upload_start, $upload_end - $upload_start) : '';
-$upload_duplicate_guard = strpos($upload_method, '&& !$is_agent) {');
+$upload_duplicate_guard = strpos($upload_method, '&& !$is_admin) {');
 $upload_writer_guard = strpos($upload_method, '$expected_agent_id,$ownership_conflict');
+$upload_admin_owner = strpos($upload_method, '$expected_agent_id=$is_admin?get_current_user_id():null;');
+$upload_update_start = strpos($upload_method, '$upload_update=array(');
+$upload_admin_conditional = $upload_update_start === false ? false : strpos($upload_method, 'if($is_admin) {', $upload_update_start);
 $upload_conflict = strpos($upload_method, 'if($ownership_conflict) wp_send_json_error');
 $upload_conditional_update = strpos($upload_method, "'assigned_agent_id'=>");
 hc_agent_profile_upload_check(
     $upload_method !== ''
-    && $upload_duplicate_guard !== false && $upload_writer_guard !== false && $upload_conflict !== false && $upload_conditional_update !== false
+    && $upload_duplicate_guard !== false && $upload_writer_guard !== false && $upload_conflict !== false && $upload_conditional_update !== false && $upload_admin_owner !== false && $upload_admin_conditional !== false
     && $upload_duplicate_guard < $upload_writer_guard && $upload_writer_guard < $upload_conflict
+    && strpos($upload_method, "array('id'=>$ticket_id,'assigned_agent_id'=>$expected_agent_id,'status'=>(string)$ticket->status)") !== false
+    && $upload_admin_conditional > $upload_update_start
     && strpos($upload_method, 'if($upload_updated===false) error_log') !== false,
     'direct Agent Desk uploads defer duplicate lookup to the locked writer and cannot change ticket state after ownership moves'
+);
+$staged_conflict = strpos($staged_method, 'if($ownership_conflict) {');
+$staged_duplicate_recovery = strpos($staged_method, '$committed=$wpdb->get_row');
+hc_agent_profile_upload_check(
+    $staged_conflict !== false && $staged_duplicate_recovery !== false && $staged_conflict < $staged_duplicate_recovery
+    && strpos($staged_method, 'Ownership rejection must take precedence over duplicate recovery.') !== false,
+    'staged upload ownership conflicts are returned before any prior-attachment idempotency fallback can reveal an old message'
 );
 echo "All agent profile and upload regression checks passed.\n";
