@@ -126,7 +126,9 @@ hc_v148_check(
     && strpos($source['customer_css'], '.hck-page-my-tickets .hck-tabs') !== false
     && strpos($source['customer_css'], '.hck-page-create .hck-form-row') !== false
     && strpos($source['customer_css'], '@media(max-width:760px)') !== false
-    && strpos($source['customer_ticket'], 'hck-chat-role') !== false,
+    && strpos($source['customer_css'], 'linear-gradient(118deg,#111827') !== false
+    && strpos($source['customer_ticket'], 'hck-role-customer') !== false
+    && strpos($source['customer_ticket'], 'data-sender-key=') !== false,
     'HCK dashboard, ticket list, create-ticket form and responsive customer conversation UI are upgraded'
 );
 
