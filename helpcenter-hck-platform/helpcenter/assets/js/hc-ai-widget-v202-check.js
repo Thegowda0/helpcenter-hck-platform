@@ -320,7 +320,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    for(var ai=aiNodes.length-1;ai>=0;ai--){var aiBody=aiNodes[ai].querySelector('.hc-ai-message-content');if(aiBody&&aiBody.textContent.trim()===String(m.content||'').trim()){existing=aiNodes[ai];existing.classList.add('hc-ai-support-message');if(type==='ai')existing.classList.add('hc-ai-support-ai');existing.setAttribute('data-support-message-key',dedupeKey);break;}}
   }
   if(existing){
-   if(id){existing.setAttribute('data-support-message-key',dedupeKey);existing.classList.remove('hc-ai-pending-message');existing.dataset.deliveryState='sent';var oldBody=existing.querySelector('.hc-ai-message-content');if(oldBody&&m.content!==undefined)oldBody.textContent=String(m.content||'');var oldTime=existing.querySelector('.hc-ai-support-time');if(oldTime)oldTime.textContent=m.created_at||'';}
+   if(id){existing.setAttribute('data-support-message-key',dedupeKey);existing.classList.remove('hc-ai-pending-message');existing.dataset.deliveryState='sent';var oldBody=existing.querySelector('.hc-ai-message-content');if(oldBody&&m.content!==undefined)oldBody.textContent=String(m.content||'');existing.setAttribute('data-created-at',String(m.created_at||''));var oldTime=existing.querySelector('.msg-meta');if(oldTime){oldTime.setAttribute('data-time',hcFormatBubbleTime(m.created_at||''));oldTime.setAttribute('data-time-raw',String(m.created_at||''));}hcApplyChatGrouping();}
    if(id)supportCursor=Math.max(supportCursor,id);
    return;
   }
