@@ -43,6 +43,7 @@ $hc_files = array(
     'class-hc-agent-portal.php',
     'class-hc-agent-announcements.php',
     'class-hc-agent-notifications.php',
+    'class-hc-agent-bug-reports.php',
     'class-hc-operations-console.php',
 );
 
@@ -72,6 +73,7 @@ function hc_boot() {
     if (class_exists('HC_Agent_Portal')) { HC_Agent_Portal::register(); }
     if (class_exists('HC_Agent_Announcements')) { HC_Agent_Announcements::register(); }
     if (class_exists('HC_Agent_Notifications')) { HC_Agent_Notifications::register(); }
+    if (class_exists('HC_Agent_Bug_Reports')) { HC_Agent_Bug_Reports::register(); }
     if (class_exists('HC_Operations_Console')) { HC_Operations_Console::register(); }
     if (class_exists('HC_SEO')) {
         HC_SEO::register();
