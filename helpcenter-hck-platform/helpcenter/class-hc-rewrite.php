@@ -74,6 +74,8 @@ class HC_Rewrite {
 
     public static function add_query_vars($vars) {
         $vars[] = 'hc_page';
+        // Preserve public escalation deep links through WordPress canonical routing.
+        $vars[] = 'hc_support_ticket';
         $vars[] = 'hc_category';
         $vars[] = 'hc_article';
         $vars[] = 'hc_id';
