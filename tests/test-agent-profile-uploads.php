@@ -117,7 +117,7 @@ hc_agent_profile_upload_check(
     'both desktop and mobile HCK agent SLA labels use WordPress-local deadline parsing and a site-timezone one-hour cutoff'
 );
 $session_start = strpos($portal, 'private static function set_availability_session(');
-$session_end = $session_start === false ? false : strpos($portal, "\\n    /**", $session_start);
+$session_end = $session_start === false ? false : strpos($portal, PHP_EOL . '    /**', $session_start);
 $session_method = ($session_start !== false && $session_end !== false) ? substr($portal, $session_start, $session_end - $session_start) : '';
 $session_transaction = strpos($session_method, "query('START TRANSACTION')");
 $session_user_lock = strpos($session_method, 'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE');
@@ -135,7 +135,7 @@ hc_agent_profile_upload_check(
     'availability transitions begin before reading state, serialize on the user row, lock and reconcile every open session, and roll back failed writes'
 );
 hc_agent_profile_upload_check(
-    strpos($session_method, 'in_array($status,array(\\'available\\',\\'offline\\'),true)') !== false
+    strpos($session_method, "in_array(\$status,array('available','offline'),true)") !== false
     && strpos($session_method, "query('COMMIT')===false") !== false,
     'availability transitions accept only supported states and confirm transaction commits before reporting success'
 );
