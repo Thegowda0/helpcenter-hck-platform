@@ -121,13 +121,23 @@
     }
     function hckAdminReflowGroups() {
         if (!hckAdminThread) return;
+        hckAdminThread.querySelectorAll('[data-hc-time-gap="1"]').forEach(function(node){node.remove();});
         var previous = null;
         Array.prototype.forEach.call(hckAdminThread.querySelectorAll('.hck-admin-msg'), function (row) {
             var key = row.getAttribute('data-sender-key') || '', at = Date.parse(String(row.getAttribute('data-created-at') || '').replace(' ','T'));
-            var grouped = false;
-            if (previous && key && previous.key === key && Number.isFinite(at) && Number.isFinite(previous.at) && at >= previous.at && at - previous.at <= 300000) grouped = true;
+            var adjacent = !!(previous && previous.node && previous.node.nextElementSibling === row);
+            var delta = adjacent && Number.isFinite(at) && Number.isFinite(previous.at) ? at - previous.at : 0;
+            var grouped = !!(adjacent && key && previous.key === key && delta >= 0 && delta <= 300000);
             row.classList.toggle('is-grouped', grouped);
-            previous = {key:key,at:at};
+            if (adjacent && delta > 300000) {
+                var divider = document.createElement('div');
+                divider.className = 'hck-thread-time-divider';
+                divider.setAttribute('data-hc-time-gap', '1');
+                divider.setAttribute('role', 'separator');
+                divider.textContent = '5+ minute gap';
+                hckAdminThread.insertBefore(divider, row);
+            }
+            previous = {node:row,key:key,at:at};
         });
     }
     function hckAdminEnhanceThread() {
@@ -139,17 +149,17 @@
         if (!hckAdminThread || !message || message.is_internal) return;
         var clientId=String(message.client_message_id||''),id=Number(message.id)||0;
         var existing=clientId?hckAdminThread.querySelector('[data-client-message-id="'+CSS.escape(clientId)+'"]'):null;
-        if(existing){if(id){existing.id='msg-'+id;existing.setAttribute('data-message-id',String(id));}if(message.created_at)existing.setAttribute('data-created-at',String(message.created_at).replace(' ','T'));if(message.user_id){var existingSender=String(message.sender_type||'customer').toLowerCase(),existingAgent=['agent','staff','ai'].indexOf(existingSender)!==-1;existing.setAttribute('data-user-id',String(message.user_id));existing.setAttribute('data-sender-key',(existingAgent?'agent':'customer')+':'+String(message.user_id));}hckAdminAfterId=Math.max(hckAdminAfterId,id);hckAdminReflowGroups();return;}
+        if(existing){if(id){existing.id='msg-'+id;existing.setAttribute('data-message-id',String(id));}if(message.created_at){existing.setAttribute('data-created-at',String(message.created_at).replace(' ','T'));var existingTime=existing.querySelector('.hck-msg-time');if(existingTime)existingTime.setAttribute('data-time',String(message.created_at));}if(message.user_id){var existingSender=String(message.sender_type||'customer').toLowerCase(),existingAgent=['agent','staff','ai'].indexOf(existingSender)!==-1;existing.setAttribute('data-user-id',String(message.user_id));existing.setAttribute('data-sender-type',existingAgent?'agent':'customer');existing.setAttribute('data-sender-key',(existingAgent?'agent':'customer')+':'+String(message.user_id));}hckAdminAfterId=Math.max(hckAdminAfterId,id);hckAdminReflowGroups();return;}
         if(id&&document.getElementById('msg-'+id))return;
         var row=document.createElement('div'), sender=String(message.sender_type||'customer').toLowerCase(), isAgentSender=['agent','staff','ai'].indexOf(sender)!==-1||(!message.sender_type&&!!message.is_admin), name=message.sender_name||(isAgentSender?'Support':'Customer'), internal=!!message.is_internal;
         if(!internal && !(Number(message.user_id||0) && Number(message.user_id)===Number(data.userId||0))) hckAgentPlayAlert();
         if(!internal && ['customer','visitor','user'].indexOf(sender)!==-1) hckAgentDesktopNotify(name,message.content);
         row.className='hck-admin-msg '+(internal?'hck-admin-msg-internal':(isAgentSender?'hck-admin-msg-admin':'hck-admin-msg-customer'));
-        var userKey=String(message.user_id||name).toLowerCase();row.setAttribute('data-sender-key',(internal?'internal':isAgentSender?'agent':'customer')+':'+userKey);row.setAttribute('data-user-id',String(message.user_id||''));row.setAttribute('data-created-at',message.created_at||new Date().toISOString());row.setAttribute('data-sender-name',name);
+        var userKey=String(message.user_id||name).toLowerCase();row.setAttribute('data-sender-key',(internal?'internal':isAgentSender?'agent':'customer')+':'+userKey);row.setAttribute('data-sender-type',internal?'internal':isAgentSender?'agent':'customer');row.setAttribute('data-is-internal',internal?'1':'0');row.setAttribute('data-user-id',String(message.user_id||''));row.setAttribute('data-created-at',message.created_at||new Date().toISOString());row.setAttribute('data-sender-name',name);
         if(id){row.id='msg-'+id;row.setAttribute('data-message-id',String(id));} if(clientId)row.setAttribute('data-client-message-id',clientId);
         var avatar=document.createElement('div');avatar.className='hck-admin-msg-avatar';if(isAgentSender){var agentIcon=document.createElement('i');agentIcon.className='fas fa-headset';avatar.appendChild(agentIcon);}else{avatar.textContent=String(name).trim().charAt(0).toUpperCase()||'?';}
         var content=document.createElement('div');content.className='hck-admin-msg-content';
-        var head=document.createElement('div');head.className='hck-admin-msg-head';var strong=document.createElement('strong');strong.textContent=name;var role=document.createElement('span');role.className='hck-role '+(isAgentSender?'hck-role-admin':'hck-role-customer');role.textContent=isAgentSender?'Agent':'Customer';var stamp=document.createElement('span');stamp.className='hck-msg-time';stamp.innerHTML='<i class="far fa-clock"></i> '+hckAdminEscape(message.created_at||'Just now');head.appendChild(strong);head.appendChild(role);head.appendChild(stamp);
+        var head=document.createElement('div');head.className='hck-admin-msg-head';var strong=document.createElement('strong');strong.textContent=name;var role=document.createElement('span');role.className='hck-role '+(isAgentSender?'hck-role-admin':'hck-role-customer');role.textContent=isAgentSender?'Agent':'Customer';var stamp=document.createElement('span');stamp.className='hck-msg-time';stamp.setAttribute('data-time',String(message.created_at||new Date().toISOString()));stamp.setAttribute('title',String(message.created_at||''));head.appendChild(strong);head.appendChild(role);head.appendChild(stamp);
         var body=document.createElement('div');body.className='hck-admin-msg-body';var textNode=document.createElement('div');textNode.className='hck-msg-text';textNode.textContent=message.content||'';body.appendChild(textNode);
         var files=document.createElement('div');files.className='hck-admin-msg-files';(message.attachments||[]).forEach(function(att){if(!att.url)return;var link=document.createElement('a');link.className='hck-file-link';link.href=att.url;link.target='_blank';link.rel='noopener';link.textContent=att.name||'Attachment';files.appendChild(link);});if(files.childNodes.length)body.appendChild(files);
         content.appendChild(head);content.appendChild(body);row.appendChild(avatar);row.appendChild(content);hckAdminThread.appendChild(row);hckAdminAfterId=Math.max(hckAdminAfterId,id);hckAdminEnhanceThread();hckAdminThread.scrollTop=hckAdminThread.scrollHeight;
