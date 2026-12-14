@@ -8,7 +8,8 @@ $portal = file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
 $live = file_get_contents($root . 'helpcenter/class-hc-live-support.php');
 $hck = file_get_contents($root . 'hck-ticket/hck-ajax.php');
 $css = file_get_contents($root . 'helpcenter/assets/css/hc-agent-workspace-redesign.css');
-if ($portal === false || $live === false || $hck === false || $css === false) {
+$agent_dashboard = file_get_contents($root . 'hck-ticket/admin/agent-dashboard.php');
+if ($portal === false || $live === false || $hck === false || $css === false || $agent_dashboard === false) {
     fwrite(STDERR, "FAIL: One or more agent workspace sources are missing.\n");
     exit(1);
 }
@@ -105,5 +106,14 @@ hc_agent_profile_upload_check(
     && !$presence_is_fresh($presence_now->modify('-40 seconds')->format('Y-m-d H:i:s'))
     && !$presence_is_fresh($presence_now->modify('+20 seconds')->format('Y-m-d H:i:s')),
     'India-timezone heartbeat regression accepts fresh timestamps and rejects expired or future-dated timestamps'
+);
+hc_agent_profile_upload_check(
+    strpos($agent_dashboard, '$site_now = current_datetime();') !== false
+    && strpos($agent_dashboard, 'DateTimeImmutable::createFromFormat') !== false
+    && strpos($agent_dashboard, 'wp_timezone())') !== false
+    && substr_count($agent_dashboard, '$parse_site_datetime($due)') === 2
+    && strpos($agent_dashboard, 'strtotime($due)') === false
+    && strpos($agent_dashboard, '$site_now->modify(\'+1 hour\')') !== false,
+    'both desktop and mobile HCK agent SLA labels use WordPress-local deadline parsing and a site-timezone one-hour cutoff'
 );
 echo "All agent profile and upload regression checks passed.\n";
