@@ -193,15 +193,98 @@ class HC_Agent_Portal {
 
     private static function set_availability_session($user_id,$status,$source='helpcenter') {
         global $wpdb; $table=$wpdb->prefix.'support_agent_availability_sessions';
+        $user_id=absint($user_id);
+        if (!$user_id || !in_array($status,array('available','offline'),true)) return false;
+
         self::ensure_availability_session_table();
         $now=current_time('mysql');
-        $current=$wpdb->get_row($wpdb->prepare("SELECT id,status FROM {$table} WHERE user_id=%d AND ended_at IS NULL ORDER BY id DESC LIMIT 1",$user_id));
-        if($current && $current->status===$status) return;
-        $wpdb->query('START TRANSACTION');
-        if($current) $wpdb->update($table,array('ended_at'=>$now),array('id'=>(int)$current->id),array('%s'),array('%d'));
-        if($status!=='offline') $wpdb->insert($table,array('user_id'=>(int)$user_id,'status'=>$status,'started_at'=>$now,'ended_at'=>null,'source'=>sanitize_key($source)),array('%d','%s','%s','%s','%s'));
-        if($wpdb->last_error) { $wpdb->query('ROLLBACK'); error_log('[Support Availability] Session transition failed: '.$wpdb->last_error); return false; }
-        $wpdb->query('COMMIT'); return true;
+
+        // Start before reading session state. Locking the stable WordPress user
+        // row also serializes transitions when there is no active session row
+        // yet (a session-row lock alone cannot protect that empty state).
+        if ($wpdb->query('START TRANSACTION')===false) {
+            error_log('[Support Availability] Could not start session transition transaction.');
+            return false;
+        }
+        $locked_user=$wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",$user_id));
+        if ((int)$locked_user!==$user_id) {
+            $wpdb->query('ROLLBACK');
+            error_log('[Support Availability] Could not lock the agent user row for a session transition.');
+            return false;
+        }
+
+        // Lock every open row, not just the newest one. This repairs any
+        // duplicates left by older concurrent requests while ensuring only
+        // one current availability interval remains after this transaction.
+        $active_rows=$wpdb->get_results($wpdb->prepare(
+            "SELECT id,status FROM {$table} WHERE user_id=%d AND ended_at IS NULL ORDER BY id DESC FOR UPDATE",
+            $user_id
+        ));
+        if (!is_array($active_rows)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[Support Availability] Could not read active availability sessions.');
+            return false;
+        }
+
+        // Older releases could leave more than one open interval for an agent.
+        // Keep the oldest one as the canonical continuous session and collapse
+        // duplicate intervals to zero length so historical totals are not double-counted.
+        if (count($active_rows)>1) {
+            $canonical=$active_rows[count($active_rows)-1];
+            $repaired=$wpdb->query($wpdb->prepare(
+                "UPDATE {$table} SET ended_at=started_at WHERE user_id=%d AND ended_at IS NULL AND id<>%d",
+                $user_id,(int)$canonical->id
+            ));
+            if ($repaired===false) {
+                $wpdb->query('ROLLBACK');
+                error_log('[Support Availability] Could not reconcile duplicate open availability sessions.');
+                return false;
+            }
+            $active_rows=array($canonical);
+        }
+
+        if (count($active_rows)===1 && (string)$active_rows[0]->status===$status) {
+            if ($wpdb->query('COMMIT')===false) {
+                $wpdb->query('ROLLBACK');
+                error_log('[Support Availability] Could not commit an unchanged availability session.');
+                return false;
+            }
+            return true;
+        }
+
+        if ($active_rows) {
+            $closed=$wpdb->query($wpdb->prepare(
+                "UPDATE {$table} SET ended_at=%s WHERE user_id=%d AND ended_at IS NULL",
+                $now,$user_id
+            ));
+            if ($closed===false) {
+                $wpdb->query('ROLLBACK');
+                error_log('[Support Availability] Could not close previous availability sessions.');
+                return false;
+            }
+        }
+
+        if ($status!=='offline') {
+            $inserted=$wpdb->insert($table,array(
+                'user_id'=>$user_id,
+                'status'=>$status,
+                'started_at'=>$now,
+                'ended_at'=>null,
+                'source'=>sanitize_key($source)
+            ),array('%d','%s','%s','%s','%s'));
+            if ($inserted===false) {
+                $wpdb->query('ROLLBACK');
+                error_log('[Support Availability] Could not create the new availability session.');
+                return false;
+            }
+        }
+
+        if ($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            error_log('[Support Availability] Could not commit the availability session transition.');
+            return false;
+        }
+        return true;
     }
 
     /**
