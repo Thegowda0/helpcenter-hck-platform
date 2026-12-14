@@ -1194,6 +1194,9 @@ final class HC_Operations_Console {
     }
     public static function save_quick_replies_ajax() {
         self::guard();
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('message' => 'Site administrator access is required to edit quick replies.'), 403);
+        }
         $raw = isset($_POST['templates']) ? wp_unslash($_POST['templates']) : '';
         $templates = is_string($raw) ? json_decode($raw, true) : null;
         if (!is_array($templates) || count($templates) > 40) {
