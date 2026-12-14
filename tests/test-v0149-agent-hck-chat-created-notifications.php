@@ -53,7 +53,7 @@ hc_v149_check(
     strpos($source['portal'], "if (\$tab === 'created')") !== false
     && strpos($source['portal'], 'hl.converted_by=%d') !== false
     && strpos($source['portal'], "'is_hck' => true") !== false
-    && strpos($source['portal'], "hck_admin_url('view/' . $ticket_id . '/')") !== false
+    && strpos($source['portal'], "hck_admin_url('view/' . \$ticket_id . '/')") !== false
     && strpos($source['portal'], 'data-is-hck=') !== false
     && strpos($source['portal'], "window.location.assign(t.dataset.openUrl)") !== false,
     'Created lists the current agent’s converted HCK follow-ups and sends clicks directly to HCK ticket details'
