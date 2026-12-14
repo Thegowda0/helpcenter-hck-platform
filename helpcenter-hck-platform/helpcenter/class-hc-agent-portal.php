@@ -2483,7 +2483,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         global $wpdb;
         $configured_ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
-        $role_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
+        $role_ids=get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
         $portal_capability_ids=get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
         $manage_capability_ids=get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
         $agent_ids=array_values(array_unique(array_merge($configured_ids,array_map('absint',(array)$role_ids),array_map('absint',(array)$portal_capability_ids),array_map('absint',(array)$manage_capability_ids))));
