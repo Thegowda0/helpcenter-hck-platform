@@ -477,6 +477,35 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 @media(max-width:1050px){.hcops-dashboard-charts{grid-template-columns:minmax(0,1fr) minmax(230px,.9fr)}.hcops-chart-card-volume{grid-row:auto}}
 @media(max-width:760px){.hcops-overview-heading{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}.hcops-chart-range,.hcops-chart-range select{width:100%;min-width:0}.hcops-dashboard-charts{grid-template-columns:minmax(0,1fr)}.hcops-chart-card-priority{grid-column:auto}.hcops-agent-detail-tools{grid-template-columns:minmax(0,1fr)}.hcops-donut-layout{justify-content:flex-start}}
 @media(max-width:390px){.hcops-donut-layout{align-items:flex-start;flex-direction:column}.hcops-chart-key{width:100%}}
+</style><style id="hcops-quick-reply-styles">
+.hcops-quick-replies-guide{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(230px,.65fr);gap:16px;padding:17px;border:1px solid #e4e8f1;border-radius:14px;background:#fbfcff}
+.hcops-quick-replies-guide strong{display:block;color:#26364f;font-size:13px}
+.hcops-quick-replies-guide p,.hcops-quick-replies-toolbar p{margin:6px 0 0;color:#7b879a;font-size:10px;line-height:1.6}
+.hcops-quick-replies-guide code,.hcops-quick-replies-toolbar code{padding:2px 5px;border-radius:5px;background:#f0efff;color:#554bb1;font-size:10px}
+.hcops-quick-replies-guide-example{display:grid;justify-items:start;gap:5px;padding:12px 14px;border:1px solid #e4e5f4;border-radius:11px;background:#fff}
+.hcops-quick-replies-guide-example small{color:#949db0;font-size:8px;font-weight:850;letter-spacing:.1em}
+.hcops-quick-replies-guide-example span{color:#6f7b90;font-size:10px}
+.hcops-quick-replies-guide-example>i{color:#a19ad7;font-size:11px}
+.hcops-quick-replies-guide-example strong{padding:8px 12px;border:1px solid #d9e2ff;border-radius:10px 10px 3px 10px;background:#eaf0ff;color:#283e6c;font-size:12px}
+.hcops-quick-replies-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:20px 0 12px}
+.hcops-quick-replies-toolbar h3{margin:0;color:#2c3b53;font-size:14px}
+.hcops-quick-reply-rows{display:grid;gap:12px}
+.hcops-quick-reply-row{padding:15px;border:1px solid #e5e9f1;border-radius:13px;background:#fff}
+.hcops-quick-reply-row-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.hcops-quick-reply-row-head strong{color:#44536a;font-size:11px}
+.hcops-quick-reply-remove{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid #f0d9d9;border-radius:8px;background:#fff;color:#a34b4b;font-size:9px;font-weight:750;cursor:pointer}
+.hcops-quick-reply-fields{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr);gap:12px}
+.hcops-quick-reply-row label{display:grid;gap:6px;color:#66748a;font-size:9px;font-weight:800}
+.hcops-quick-reply-row input,.hcops-quick-reply-row textarea{width:100%;min-width:0;box-sizing:border-box;border:1px solid #dfe5ef;border-radius:8px;padding:9px 10px;background:#fff;color:#293951;font:500 11px/1.45 inherit;outline:none}
+.hcops-quick-reply-row input:focus,.hcops-quick-reply-row textarea:focus{border-color:#8d87e1;box-shadow:0 0 0 3px #665dc318}
+.hcops-quick-reply-message-label{margin-top:12px}
+.hcops-quick-reply-row textarea{resize:vertical;min-height:68px}
+.hcops-quick-replies-savebar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:15px;padding:13px 0;border-top:1px solid #eceff4}
+.hcops-quick-replies-savebar>span{color:#8792a4;font-size:10px;line-height:1.5}
+.hcops-quick-replies-savebar button,.hcops-quick-replies-toolbar button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 13px;border:1px solid #dce1ec;border-radius:9px;background:#fff;color:#44536a;font-size:10px;font-weight:800;cursor:pointer}
+.hcops-quick-replies-savebar #hcopsQuickReplySave{border-color:#5a51c7;background:#5a51c7;color:#fff}
+.hcops-quick-replies-savebar button:disabled{opacity:.6;cursor:wait}
+@media(max-width:680px){.hcops-quick-replies-guide{grid-template-columns:minmax(0,1fr)}.hcops-quick-replies-toolbar,.hcops-quick-replies-savebar{align-items:stretch;flex-direction:column}.hcops-quick-reply-fields{grid-template-columns:minmax(0,1fr)}}
 </style></head>
 <body class="hc-admin-body hcops-body">
 <div class="hcops-app" id="hc-support-command-center"
@@ -506,7 +535,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <button type="button" data-ops-tab="history"><i class="fa-solid fa-clock-rotate-left"></i title="Conversation history"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Conversation history</span></span></button>
    <div class="hcops-nav-label">PLATFORM SETTINGS</div>
    <?php if (current_user_can('manage_options')): ?><button type="button" data-ops-tab="configuration"><i class="fa-solid fa-sliders"></i title="Configuration"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Configuration</span></span></button><?php endif; ?>
-   <?php if (current_user_can('manage_options')): ?><button type="button" data-ops-tab="email"><i class="fa-solid fa-envelope-open-text"></i title="Email templates &amp; lifecycle"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Email templates & lifecycle</span></span></button><button type="button" data-ops-tab="general"><i class="fa-solid fa-gear"></i title="General settings"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></button><?php endif; ?>
+   <?php if (current_user_can('manage_options')): ?><button type="button" data-ops-tab="quick-replies"><i class="fa-solid fa-wand-magic-sparkles"></i title="Quick replies"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Quick replies</span></span></button><button type="button" data-ops-tab="email"><i class="fa-solid fa-envelope-open-text"></i title="Email templates &amp; lifecycle"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Email templates & lifecycle</span></span></button><button type="button" data-ops-tab="general"><i class="fa-solid fa-gear"></i title="General settings"><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></button><?php endif; ?>
   </nav>
   <div class="hcops-sidebar-foot">
    <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-book-open"></i><span>HelpCenter Admin</span></a>
@@ -758,6 +787,41 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
   </section>
 
+  <?php $hc_quick_reply_templates = class_exists('HC_Agent_Portal') ? HC_Agent_Portal::quick_reply_templates() : array(); ?>
+  <section class="hcops-panel" id="hcops-quick-replies-panel" data-ops-panel="quick-replies">
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">AGENT RESPONSE LIBRARY</span><h2>Quick replies</h2><p>Build reusable response templates for the Agent Desk. Agents see a suggestion only when their draft matches the trigger phrase. An empty library produces no saved-template recommendations.</p></div>
+   <?php if (current_user_can('manage_options')): ?>
+   <div class="hcops-quick-replies-guide">
+    <div><strong>How suggestions work</strong><p>Set a trigger such as <code>Hi</code> and a reply such as <code>Hi, {customer name}.</code> When an agent types the trigger, the suggestion is shown with the current customer's name filled in.</p></div>
+    <div class="hcops-quick-replies-guide-example"><small>EXAMPLE</small><span>Agent types <b>Hi</b></span><i class="fa-solid fa-arrow-down"></i><strong>Hi, Mohan.</strong></div>
+   </div>
+   <div class="hcops-quick-replies-toolbar"><div><h3>Saved templates</h3><p>Use <code>{customer name}</code> or <code>{agent name}</code> to personalize a message.</p></div><button type="button" id="hcopsQuickReplyAdd" class="hcops-button hcops-button-secondary"><i class="fa-solid fa-plus"></i> Add template</button></div>
+   <div id="hcopsQuickReplyRows" class="hcops-quick-reply-rows">
+    <?php foreach ($hc_quick_reply_templates as $template): ?>
+    <article class="hcops-quick-reply-row" data-quick-reply-row>
+     <div class="hcops-quick-reply-row-head"><strong>Quick reply template</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove template"><i class="fa-solid fa-trash"></i> Remove</button></div>
+     <div class="hcops-quick-reply-fields">
+      <label>Template name<input type="text" maxlength="80" data-qr-label value="<?php echo esc_attr($template['label'] ?? ''); ?>" placeholder="Personal greeting"></label>
+      <label>Trigger phrase<input type="text" maxlength="80" data-qr-trigger value="<?php echo esc_attr($template['trigger'] ?? ''); ?>" placeholder="Hi"></label>
+     </div>
+     <label class="hcops-quick-reply-message-label">Suggested message<textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."><?php echo esc_textarea($template['message'] ?? ''); ?></textarea></label>
+    </article>
+    <?php endforeach; ?>
+   </div>
+   <div class="hcops-quick-replies-savebar"><span id="hcopsQuickReplyStatus" role="status" aria-live="polite"><?php echo empty($hc_quick_reply_templates) ? 'No templates saved. No quick reply templates will be recommended to agents.' : count($hc_quick_reply_templates) . ' templates ready for the Agent Desk.'; ?></span><button type="button" id="hcopsQuickReplySave" class="hcops-button hcops-button-primary"><i class="fa-solid fa-floppy-disk"></i> Save quick replies</button></div>
+   <template id="hcopsQuickReplyRowTemplate">
+    <article class="hcops-quick-reply-row" data-quick-reply-row>
+     <div class="hcops-quick-reply-row-head"><strong>Quick reply template</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove template"><i class="fa-solid fa-trash"></i> Remove</button></div>
+     <div class="hcops-quick-reply-fields">
+      <label>Template name<input type="text" maxlength="80" data-qr-label placeholder="Personal greeting"></label>
+      <label>Trigger phrase<input type="text" maxlength="80" data-qr-trigger placeholder="Hi"></label>
+     </div>
+     <label class="hcops-quick-reply-message-label">Suggested message<textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."></textarea></label>
+    </article>
+   </template>
+   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Quick reply template editing is restricted to site administrators.</span></div><?php endif; ?>
+  </section>
+
   <section class="hcops-panel" id="hcops-email-panel" data-ops-panel="email">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">CENTRAL EMAIL TEMPLATE STUDIO</span><h2>Email templates & lifecycle</h2><p>HelpCenter agent email templates and HCK ticket email templates are edited here, alongside HCK automation and lifecycle rules. Each product keeps its own stored template keys and existing delivery handlers.</p></div>
    <?php if (current_user_can('manage_options')): ?>
@@ -802,7 +866,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var root=document.getElementById('hc-support-command-center');if(!root)return;
  var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
  var snapshot=null,product='all',range=30,assignmentPolicyDirty=false,agentDetailsSelectedId=0;
- var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents','agent-details':'Agent details',workload:'Workload & assignment',performance:'Team analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'Knowledge indexing',training:'AI training','ai-analytics':'AI analytics & feedback',history:'Conversation history',email:'Email templates & lifecycle',general:'General settings'};
+ var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents','agent-details':'Agent details',workload:'Workload & assignment',performance:'Team analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'Knowledge indexing',training:'AI training','ai-analytics':'AI analytics & feedback',history:'Conversation history','quick-replies':'Quick replies',email:'Email templates & lifecycle',general:'General settings'};
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
@@ -862,6 +926,50 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  if(historyMatch){var historyButton=root.querySelector('[data-history-view="'+historyMatch[1]+'"]');if(historyButton)historyButton.click();}
 
  function req(action,data,nonce){var p=new URLSearchParams();p.set('action',action);p.set('nonce',nonce||opsNonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){p.append(k+'[]',v)});else p.set(k,data[k])});return fetch(ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:p.toString()}).then(function(r){return r.json()}).then(function(r){if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Request failed');return r.data})}
+ function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
+ 
+ var quickReplyRows=document.getElementById('hcopsQuickReplyRows');
+ var quickReplyStatus=document.getElementById('hcopsQuickReplyStatus');
+ var quickReplyAdd=document.getElementById('hcopsQuickReplyAdd');
+ var quickReplySave=document.getElementById('hcopsQuickReplySave');
+ var quickReplyTemplate=document.getElementById('hcopsQuickReplyRowTemplate');
+ function quickReplyAddRow(values){
+  if(!quickReplyRows||!quickReplyTemplate)return;
+  var row=quickReplyTemplate.content.firstElementChild.cloneNode(true),data=values||{};
+  row.querySelector('[data-qr-label]').value=data.label||'';
+  row.querySelector('[data-qr-trigger]').value=data.trigger||'';
+  row.querySelector('[data-qr-message]').value=data.message||'';
+  quickReplyRows.appendChild(row);
+  row.querySelector('[data-qr-label]').focus();
+ }
+ quickReplyAdd?.addEventListener('click',function(){quickReplyAddRow({});});
+ quickReplyRows?.addEventListener('click',function(event){
+  var button=event.target.closest('[data-qr-remove]');if(!button)return;
+  var row=button.closest('[data-quick-reply-row]');if(row)row.remove();
+  if(quickReplyStatus)quickReplyStatus.textContent='Template removed from this draft. Save to apply the change.';
+ });
+ quickReplySave?.addEventListener('click',async function(){
+  if(!quickReplyRows||!quickReplySave)return;
+  var rows=Array.prototype.slice.call(quickReplyRows.querySelectorAll('[data-quick-reply-row]'));
+  var templates=rows.map(function(row){return {
+   label:row.querySelector('[data-qr-label]')?.value.trim()||'',
+   trigger:row.querySelector('[data-qr-trigger]')?.value.trim()||'',
+   message:row.querySelector('[data-qr-message]')?.value.trim()||''
+  };}).filter(function(item){return item.label||item.trigger||item.message;});
+  if(templates.some(function(item){return !item.trigger||!item.message;})){
+   if(quickReplyStatus)quickReplyStatus.textContent='Every template needs a trigger phrase and a suggested message.';
+   return;
+  }
+  quickReplySave.disabled=true;quickReplySave.setAttribute('aria-busy','true');
+  if(quickReplyStatus)quickReplyStatus.textContent='Saving quick replies…';
+  try{
+   var result=await req('hc_ops_save_quick_replies',{templates:JSON.stringify(templates)});
+   if(quickReplyStatus)quickReplyStatus.textContent=result.message||('Saved '+templates.length+' quick replies.');
+  }catch(error){
+   if(quickReplyStatus)quickReplyStatus.textContent=error.message||'Could not save quick replies.';
+  }finally{quickReplySave.disabled=false;quickReplySave.removeAttribute('aria-busy');}
+ });
+ 
  function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
  function duration(seconds){seconds=Math.max(0,Number(seconds||0));var d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);if(d)return d+'d '+h+'h';if(h)return h+'h '+m+'m';return m+'m'}
  function paintKpis(data){root.querySelectorAll('[data-kpi]').forEach(function(el){el.textContent=fmt(data[el.dataset.kpi])})}
