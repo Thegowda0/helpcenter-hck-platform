@@ -228,6 +228,8 @@ hc_agent_profile_upload_check(
     $close_method !== ''
     && $close_tx !== false && $close_lock !== false && $close_owner !== false && $close_update !== false && $close_message !== false && $close_commit !== false
     && $close_tx < $close_lock && $close_lock < $close_owner && $close_owner < $close_update && $close_update < $close_message && $close_message < $close_commit,
+    && strpos($close_method, '$was_duplicate') !== false
+    && strpos($close_method, ",false,false);") !== false
     'ticket closing is serialized with transfers, re-checks the assigned agent and commits the close audit message atomically'
 );
 $transfer_start = strpos($portal, 'public static function transfer() {');
