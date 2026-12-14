@@ -1,3 +1,18 @@
+## 0.1.49 — Restore HCK chat design and harden Agent Desk workflows
+
+- Restored the Agent Desk message renderer to the HCK message anatomy: sender avatar, sender name/role/time, separate message bubble, attachment group and matching internal-note/system states. Preserved the Agent Desk's message IDs, sequence metadata, edit/delete controls and retry hooks.
+- Restored the HCK customer conversation data attributes and role classes, and applied the premium navy/purple ticket subject hero to the customer ticket view. Kept the native HCK Admin ticket renderer and its original premium detail hero intact.
+- Added a **Created** Agent Desk queue backed by the HCK HelpCenter conversion-link table. Tickets created by the signed-in agent open directly in the native HCK ticket detail screen.
+- Fixed server-side route recovery for refreshing an open Agent Desk ticket, and added the Created queue URL with a one-time rewrite refresh.
+- Simplified Operations → Quick replies to a list of reply-message text boxes only. Agents see every matching saved reply when any typed word or character occurs in the reply. Suggestions are compact and scrollable; Good Morning, Good afternoon and Good evening remain separate greeting suggestions. With no matching saved reply, no saved-template suggestion appears.
+- Kept Enter-to-send and Shift+Enter line breaks, and made the compatibility Send action inaccessible in the visible composer.
+- Aligned Agent Desk staged-upload and bug-report authorization with the Agent Desk's actual eligible support-agent roles, resolving the incorrect session-refresh rejection.
+- Removed the floating “Get ticket alerts when away?” opt-in banner, repaired the missing announcement-sound setting that interrupted notification controls, and retained browser notification setup inside the Agent Desk notification panel.
+- Applied a consistent system/Inter font stack and mobile refinements to Agent Desk, HCK Admin and HCK customer screens.
+- Added regression coverage for Created ticket routing, HCK markup/hero preservation, quick reply search, uploads, bug reports and notification controls.
+
+**Architecture:** HelpCenter and HCK retain their separate tables, permissions and transcript formats. The Created view reads the existing conversion link table; uploads still use the existing staging flow; Ably and Cloudflare roles are unchanged.
+
 ## 0.1.48 — Agent quick replies, durable workspace routes and HCK customer portal
 
 - Added Operations → Quick replies for administrators to create, edit and remove agent response templates. Templates have a label, trigger phrase and suggested message; {customer name} and {agent name} placeholders are filled from the active conversation and agent profile.
