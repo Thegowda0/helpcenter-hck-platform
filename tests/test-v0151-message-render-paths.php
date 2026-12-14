@@ -20,7 +20,7 @@ $customer_css = $read('hck-ticket/assets/customer/customer.css');
 hc_v151_check(strpos($ai, '#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply){') !== false, 'HelpCenter human customer blue rule overrides old human-mode CSS');
 hc_v151_check(strpos($ai, '#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply{') !== false, 'HelpCenter human-agent green rule overrides old human-mode CSS');
 hc_v151_check(strpos($ai, "divider.textContent='5+ minute gap'") !== false, 'HelpCenter chat inserts a long-gap divider');
-hc_v151_check(strpos($ai, '.msg-meta:after{content:attr(data-time)!important}') !== false, 'HelpCenter timestamp is rendered by a CSS pseudo-element');
+hc_v151_check(strpos($ai, '.msg-meta:after{content:attr(data-time)!important;white-space:nowrap!important}') !== false, 'HelpCenter timestamp is rendered by a CSS pseudo-element');
 hc_v151_check(strpos($portal, 'id="hc-agent-chat-v0151"') !== false, 'Agent Desk has final CSS after older styles');
 hc_v151_check(strpos($portal, '.layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-customer .hck-admin-msg-body') !== false, 'Agent Desk customer bubble is blue');
 hc_v151_check(strpos($portal, '.layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-body') !== false, 'Agent Desk agent bubble is green');
