@@ -83,6 +83,7 @@ jobs:
           php -l tests/test-agent-workspace-suite.php
           php -l tests/test-v0148-agent-quick-replies-customer-portal.php
           php -l tests/test-v0149-agent-hck-chat-created-notifications.php
+          php -l tests/test-v0151-message-render-paths.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -95,6 +96,7 @@ jobs:
           php tests/test-agent-workspace-suite.php
           php tests/test-v0148-agent-quick-replies-customer-portal.php
           php tests/test-v0149-agent-hck-chat-created-notifications.php
+          php tests/test-v0151-message-render-paths.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -155,7 +157,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.50 — Fix HelpCenter human-support chat refresh and ticket deep-link restoration; preserve the selected human/AI conversation across reloads; unify AI and human message rendering across history, optimistic sends, HTTP reconciliation and realtime delivery; apply blue customer bubbles and green agent replies; add 32px avatars, five-minute sender grouping, long-gap dividers and CSS-only unselectable full timestamps; preserve realtime-first assistant sources; and add focused regression checks. Full PHP, JavaScript, Cloudflare Worker and ZIP validation required before publishing.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.51 — Apply the blue-customer/green-agent transcript style, 32px avatars, sender grouping, long-gap dividers and CSS-only timestamps across HelpCenter human chat, Agent Desk and HCK customer/admin ticket history and realtime renderers. Run render-path regressions plus full PHP, JavaScript, Cloudflare Worker and ZIP validation before publishing.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
