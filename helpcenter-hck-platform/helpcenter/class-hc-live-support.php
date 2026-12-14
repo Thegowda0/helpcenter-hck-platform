@@ -2917,6 +2917,25 @@ class HC_Live_Support {
         foreach($staged as $entry){list($token,$record)=$entry;$client='hcfile-'.substr($token,0,24);
             $existing_attachment=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$client));
             if($existing_attachment){
+                // A retry can reuse an already-finalized staged token, but an
+                // agent must still own the ticket at the moment that prior
+                // attachment is returned. Do not let an old assignee use the
+                // idempotency shortcut after a transfer.
+                if($sender==='agent') {
+                    if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'The attachment retry could not be verified safely. Please refresh and retry.'),500);
+                    $retry_owner=$wpdb->get_row($wpdb->prepare(
+                        "SELECT assigned_agent_id,status FROM ".self::table()." WHERE id=%d FOR UPDATE",
+                        (int)$ticket->id
+                    ));
+                    if(!$retry_owner||(int)$retry_owner->assigned_agent_id!==$sender_id||in_array((string)$retry_owner->status,array('closed','archived','converted'),true)) {
+                        $wpdb->query('ROLLBACK');
+                        wp_send_json_error(array('message'=>'This conversation was transferred before the attachment retry could be confirmed. Refresh the Agent Desk.'),409);
+                    }
+                    if($wpdb->query('COMMIT')===false) {
+                        $wpdb->query('ROLLBACK');
+                        wp_send_json_error(array('message'=>'The attachment retry could not be confirmed. Please retry.'),500);
+                    }
+                }
                 $created[]=self::format_message($existing_attachment,$sender==='visitor'?$session:'');
                 if(strpos((string)$record['path'],'r2://')===0){hck_r2_delete_object(substr($record['path'],5));if(function_exists('hck_r2_untrack_staged'))hck_r2_untrack_staged(substr($record['path'],5));}
                 elseif(is_file($record['path']))@unlink($record['path']);
