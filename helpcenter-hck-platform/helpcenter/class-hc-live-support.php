@@ -2751,7 +2751,12 @@ class HC_Live_Support {
         // Do not infer an admin request from manage_options: a logged-in site owner can
         // also be a customer using the public widget, whose nonce is hc_ai_public.
         // Only the restricted Agent Desk uses the agent nonce; everyone else is a visitor.
-        $is_agent = is_user_logged_in() && current_user_can('hc_agent_portal_access');
+        $current_user = is_user_logged_in() ? wp_get_current_user() : false;
+        $is_agent = is_user_logged_in() && (
+            ($current_user && in_array('hc_support_agent', (array) $current_user->roles, true))
+            || current_user_can('hc_agent_portal_access')
+            || current_user_can('hc_manage_ai_escalations')
+        );
         $is_admin = $is_agent; // Existing ownership checks below use this as the agent flag.
         if ($is_agent) {
             if (!wp_verify_nonce($_POST['nonce'] ?? '', 'hc_agent_portal')) wp_send_json_error(array('message'=>'Agent session expired. Please refresh the Agent Desk.'),403);
