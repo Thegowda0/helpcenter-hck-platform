@@ -7,7 +7,7 @@ const phpSource = fs.readFileSync(portalPath, 'utf8');
 
 // Compile the main browser script embedded in the PHP agent portal. This
 // catches JavaScript syntax regressions that "node --check *.js" cannot see.
-const scriptMarker = '<script data-cfasync="false">\\n        (()=>{';
+const scriptMarker = '<script data-cfasync="false">\n        (()=>{';
 const markerAt = phpSource.indexOf(scriptMarker);
 assert.notEqual(markerAt, -1, 'Main agent portal script marker must exist');
 
