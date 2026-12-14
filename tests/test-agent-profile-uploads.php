@@ -140,4 +140,19 @@ hc_agent_profile_upload_check(
     && strpos($session_method, "query('COMMIT')===false") !== false,
     'availability transitions accept only supported states and confirm transaction commits before reporting success'
 );
+$claim_start = strpos($portal, 'public static function claim() {');
+$claim_end = $claim_start === false ? false : strpos($portal, PHP_EOL . '    private static function send_json_success_fast', $claim_start);
+$claim_method = ($claim_start !== false && $claim_end !== false) ? substr($portal, $claim_start, $claim_end - $claim_start) : '';
+$claim_owner_check = strpos($claim_method, '$closed_by_agent_id=(int)($ticket->closed_by_agent_id??0);');
+$claim_capacity_check = strpos($claim_method, '$has_capacity_lock=');
+hc_agent_profile_upload_check(
+    $claim_method !== ''
+    && $claim_owner_check !== false
+    && strpos($claim_method, 'if($closed_by_agent_id!==$uid&&!self::supervisor())') !== false
+    && strpos($claim_method, 'AND closed_by_agent_id=%d') !== false
+    && $claim_capacity_check !== false
+    && $claim_owner_check < $claim_capacity_check
+    && strpos($claim_method, 'You can only reopen a conversation you closed.') !== false,
+    'reopening a closed HelpCenter ticket is restricted to its closing agent or a site supervisor and uses a closer-aware conditional update'
+);
 echo "All agent profile and upload regression checks passed.\n";
