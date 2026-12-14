@@ -3607,7 +3607,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $mid=HC_Live_Support::insert_message($id,(int)$locked_ticket->conversation_id,'system',0,'System','This ticket was closed by '.$u->display_name.'.','',$was_duplicate,'not_required',false,false);
         if(!$mid) {
             $wpdb->query('ROLLBACK');
-            wp_send_json_error(array('message'=>'The ticket was closed but the audit message could not be saved. Please retry.'),500);
+            wp_send_json_error(array('message'=>'The close audit message could not be saved. No changes were committed; please retry.'),500);
         }
         $message_updated=$wpdb->update($t,array('last_message_id'=>(int)$mid),array('id'=>$id,'assigned_agent_id'=>$uid,'status'=>'closed'),array('%d'),array('%d','%d','%s'));
         if($message_updated===false || $message_updated===0) {
@@ -3629,7 +3629,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('message'=>'Ticket closed.'));
     }
 
-        public static function presence() {
+    public static function presence() {
         self::agent_guard(); global $wpdb;
         $table=$wpdb->prefix.'hc_ai_support_presence'; $now=current_time('mysql'); $uid=get_current_user_id();
         self::ensure_availability_session_table();
@@ -3855,7 +3855,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('message'=>'Ticket assigned to '.$new_name.'. A fresh AI handover summary is being prepared.','agent_id'=>$target?(int)$target->ID:0,'agent_name'=>$new_name));
     }
 
-        public static function generate_ticket_title_job($ticket_id) {
+    public static function generate_ticket_title_job($ticket_id) {
         global $wpdb; $id=absint($ticket_id); if(!$id) return; if(!class_exists('HC_AI')){set_transient('hc_ticket_title_retry_'.$id,1,HOUR_IN_SECONDS);return;}
         $table=$wpdb->prefix.'hc_ai_escalations';
         $ticket=$wpdb->get_row($wpdb->prepare("SELECT id,issue,ai_title FROM {$table} WHERE id=%d",$id));
