@@ -14,9 +14,13 @@ $active_mode = 'password';
 
 if (is_user_logged_in()) {
     $current_id = get_current_user_id();
-    $destination = (user_can($current_id, 'manage_options') || user_can($current_id, 'manage_woocommerce') || user_can($current_id, 'hck_reply_tickets') || user_can($current_id, 'hc_agent_portal_access'))
-        ? home_url('/ticket/agent/')
-        : hck_customer_url();
+    if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()) {
+        $destination = home_url('/ticket/admin/');
+    } elseif (function_exists('hck_is_agent') && hck_is_agent()) {
+        $destination = home_url('/ticket/agent/');
+    } else {
+        $destination = hck_customer_url();
+    }
     wp_safe_redirect($destination);
     exit;
 }
@@ -56,9 +60,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $notice_type = 'error';
                 } else {
                     wp_set_current_user((int) $signed_in->ID);
-                    $destination = (user_can($signed_in, 'manage_options') || user_can($signed_in, 'manage_woocommerce') || user_can($signed_in, 'hck_reply_tickets') || user_can($signed_in, 'hc_agent_portal_access'))
-                        ? home_url('/ticket/agent/')
-                        : $redirect_to;
+                    if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()) {
+                        $destination = home_url('/ticket/admin/');
+                    } elseif (function_exists('hck_is_agent') && hck_is_agent()) {
+                        $destination = home_url('/ticket/agent/');
+                    } else {
+                        $destination = $redirect_to;
+                    }
                     wp_safe_redirect($destination);
                     exit;
                 }
@@ -139,9 +147,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     delete_transient($key);
                     wp_set_current_user((int) $account->ID);
                     wp_set_auth_cookie((int) $account->ID, false, is_ssl());
-                    $destination = (user_can($account, 'manage_options') || user_can($account, 'manage_woocommerce') || user_can($account, 'hck_reply_tickets') || user_can($account, 'hc_agent_portal_access'))
-                        ? home_url('/ticket/agent/')
-                        : $redirect_to;
+                    if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()) {
+                        $destination = home_url('/ticket/admin/');
+                    } elseif (function_exists('hck_is_agent') && hck_is_agent()) {
+                        $destination = home_url('/ticket/agent/');
+                    } else {
+                        $destination = $redirect_to;
+                    }
                     wp_safe_redirect($destination);
                     exit;
                 }
