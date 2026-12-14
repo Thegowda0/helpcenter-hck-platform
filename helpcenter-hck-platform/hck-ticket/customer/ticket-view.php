@@ -127,14 +127,26 @@ if (!empty($related) && function_exists('wc_get_order')) {
            $name      = !empty($msg->sender_name) ? $msg->sender_name : ($is_admin ? 'Support' : hck_get_user_display($owner_id));
             $initial   = strtoupper(substr($name, 0, 1));
         ?>
-        <div class="hck-admin-msg <?php echo $msg_class; ?>" id="msg-<?php echo (int) $msg->id; ?>" data-message-id="<?php echo (int) $msg->id; ?>" data-client-message-id="<?php echo esc_attr((string) ($msg->client_message_id ?? "")); ?>">
+        <?php
+            $sender_kind = $is_admin ? 'agent' : 'customer';
+            $sender_key = $sender_kind . ':' . ((int)$msg->user_id ?: strtolower(trim((string)$name)));
+        ?>
+        <div class="hck-admin-msg <?php echo $msg_class; ?>" id="msg-<?php echo (int) $msg->id; ?>"
+             data-message-id="<?php echo (int) $msg->id; ?>"
+             data-client-message-id="<?php echo esc_attr((string) ($msg->client_message_id ?? '')); ?>"
+             data-user-id="<?php echo (int) $msg->user_id; ?>"
+             data-is-internal="0"
+             data-sender-type="<?php echo esc_attr($sender_kind); ?>"
+             data-sender-key="<?php echo esc_attr($sender_key); ?>"
+             data-created-at="<?php echo esc_attr((string)$msg->created_at); ?>"
+             data-sender-name="<?php echo esc_attr((string)$name); ?>">
             <div class="hck-admin-msg-avatar">
                 <?php if ($is_admin): ?><i class="fas fa-headset"></i><?php else: echo esc_html($initial); endif; ?>
             </div>
             <div class="hck-admin-msg-content">
                 <div class="hck-admin-msg-head">
                     <strong><?php echo esc_html($name); ?></strong>
-                    <span class="hck-chat-role"><?php echo $is_admin ? 'Support team' : 'You'; ?></span>
+                    <span class="hck-role <?php echo $is_admin ? 'hck-role-admin' : 'hck-role-customer'; ?>"><?php echo $is_admin ? 'Agent' : 'Customer'; ?></span>
                     <span class="hck-msg-time"><i class="far fa-clock"></i> <?php echo esc_html(hck_time_ago($msg->created_at)); ?></span>
                 </div>
                 <div class="hck-admin-msg-body">
