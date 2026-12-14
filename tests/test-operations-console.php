@@ -269,12 +269,12 @@ hc_ops_check(
     'R2 and Cloudflare save actions return to their native Operations editors without replacing encrypted credential stores'
 );
 hc_ops_check(
-    strpos($support_admin, '$hc_handoff_timeout_label') !== false
-    && strpos($support_admin, 'within <?php echo esc_html($hc_handoff_timeout_label); ?>') !== false
-    && strpos($support_admin, 'value="<?php echo esc_attr($hc_handoff_timeout_label); ?>"') !== false
+    strpos($support_admin, 'settings[hc_ai_support_handoff_policy]') !== false
+    && strpos($support_admin, 'value="wait_assignment"') !== false
+    && strpos($support_admin, 'settings[hc_ai_support_handoff_timeout_minutes]') !== false
     && strpos($support_admin, 'within five minutes') === false
     && strpos($support_admin, 'value="5 minutes"') === false,
-    'Human Support describes the configured handoff timeout instead of a stale fixed five-minute value'
+    'Human Support exposes both live-queue handoff policies and a configurable timeout instead of a stale fixed five-minute value'
 );
 hc_ops_check(
     strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false

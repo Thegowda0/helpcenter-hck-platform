@@ -403,6 +403,19 @@ class HC_Realtime {
         return false;
     }
 
+    /**
+     * Publish a small staff-wide invalidation event to the shared staff channel.
+     * Durable feature state remains in MySQL; clients reconcile from their own feed.
+     */
+    public static function publish_staff_event($event, $payload = array()) {
+        $event = sanitize_key((string) $event);
+        if (!in_array($event, array('agent.announcement'), true)) return false;
+        $payload = is_array($payload) ? $payload : array();
+        $payload['event'] = $event;
+        $payload['occurred_at'] = time();
+        return self::publish_channel('hc-support-staff', $event, $payload, true);
+    }
+
     /** Publish one public HCK message to the sender-direction channel. */
     public static function publish_hck_message($ticket_id, $sender_type, $payload) {
         $ticket_id=absint($ticket_id);$sender_type=($sender_type==='agent')?'agent':'customer';

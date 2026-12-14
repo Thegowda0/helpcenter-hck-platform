@@ -352,7 +352,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
         modal.id = 'hckPreviewModal';
         modal.innerHTML =
             '<div class="hck-preview-backdrop"></div>' +
-            '<div class="hck-preview-container">' +
+            '<div class="hck-preview-container" role="dialog" aria-modal="true" aria-label="Email template preview">' +
                 '<div class="hck-preview-header">' +
                     '<div>' +
                         '<div class="hck-preview-label">Email Preview</div>' +
@@ -361,20 +361,18 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                     '<button type="button" class="hck-preview-close" onclick="document.getElementById(\'hckPreviewModal\').remove()">&times;</button>' +
                 '</div>' +
                 '<div class="hck-preview-body">' +
-                    '<iframe id="hckPreviewFrame" style="width:100%;height:100%;border:none;background:#F1F5F9;"></iframe>' +
+                    '<iframe id="hckPreviewFrame" title="Rendered email preview" sandbox="" style="width:100%;height:100%;border:none;background:#F1F5F9;"></iframe>' +
                 '</div>' +
             '</div>';
         document.body.appendChild(modal);
         
-        setTimeout(function() {
-            var frame = document.getElementById('hckPreviewFrame');
-            if (frame) {
-                var doc = frame.contentDocument || frame.contentWindow.document;
-                doc.open();
-                doc.write(body);
-                doc.close();
-            }
-        }, 50);
+        var frame = document.getElementById('hckPreviewFrame');
+        if (frame) {
+            // Keep custom template HTML isolated from the WordPress admin page.
+            // The preview renders markup but never executes scripts or inherits admin cookies.
+            frame.setAttribute('sandbox', '');
+            frame.srcdoc = String(body || '');
+        }
         
         modal.querySelector('.hck-preview-backdrop').addEventListener('click', function() {
             modal.remove();

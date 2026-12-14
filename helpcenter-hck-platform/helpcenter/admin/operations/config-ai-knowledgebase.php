@@ -275,7 +275,7 @@ var panelCopy={experience:['Assistant experience','Control what visitors see and
    var appearance=Array.prototype.slice.call(body.querySelectorAll('h4'));
    appearance.forEach(function(h){
      var t=title(h),next=h.nextElementSibling;
-     if(['Header & launcher','Chat panel & message area','AI assistant messages','Customer messages','Human agent messages','Composer & send button','Avatar, links, status & separators','Quick prompts, footer & handoff'].indexOf(t)===-1)return;
+     if(['Chat header','Chat launcher','Header & launcher','Chat panel & message area','AI assistant messages','Customer messages','Human agent messages','Composer & send button','Avatar, links, status & separators','Quick prompts, footer & handoff'].indexOf(t)===-1)return;
      if(!next||!next.classList.contains('hc-ai-color-grid'))return;
      var section=document.createElement('section');section.className='hc-ai-color-section';
      h.parentNode.insertBefore(section,h);section.appendChild(h);section.appendChild(next);
@@ -964,3 +964,39 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
  else run();
 })();
 </script>
+
+
+<style id="hc-ai-customizer-gradient-layout-repair">
+/* The gradient editor used to sit beside its label in a shrinking flex row.
+   Give the editor its own full-width control area so colour stops and angle stay usable. */
+#hc-ai-experience-card .hc-ai-color-grid .hc-admin-field:has(.hc-ai-bg-editor){
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:stretch!important;justify-content:stretch!important;gap:8px!important;min-width:0!important;width:100%!important;
+}
+#hc-ai-experience-card .hc-ai-bg-editor{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;align-items:start!important;width:100%!important;min-width:0!important}
+#hc-ai-experience-card .hc-ai-bg-mode{width:min(100%,180px)!important;min-width:0!important;min-height:36px!important;padding:6px 9px!important;border:1px solid #d8deea!important;border-radius:8px!important;background:#fff!important;color:#344258!important;font-size:11px!important}
+#hc-ai-experience-card .hc-ai-bg-stops{display:grid!important;grid-template-columns:44px 44px minmax(80px,1fr)!important;align-items:center!important;gap:8px!important;width:100%!important;min-width:0!important}
+#hc-ai-experience-card .hc-ai-bg-stops input[type=color]{display:block!important;width:44px!important;min-width:44px!important;height:38px!important;min-height:38px!important;padding:3px!important;border:1px solid #d9dfeb!important;border-radius:8px!important;background:#fff!important}
+#hc-ai-experience-card .hc-ai-bg-stops>label{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;min-width:0!important;margin:0!important;color:#6b778d!important;font-size:10px!important;font-weight:700!important;white-space:nowrap!important}
+#hc-ai-experience-card .hc-ai-gradient-angle{width:64px!important;min-width:48px!important;max-width:100%!important;height:36px!important;padding:5px 7px!important;border:1px solid #d8deea!important;border-radius:8px!important;background:#fff!important;color:#344258!important;font-size:11px!important;font-variant-numeric:tabular-nums!important}
+#hc-ai-experience-card .hc-ai-bg-stops [hidden]{display:none!important}
+#hc-ai-experience-card .hc-ai-color-section{min-width:0!important}
+#hc-ai-experience-card .hc-ai-color-section>h4{display:flex!important;align-items:center!important;gap:9px!important}
+#hc-ai-experience-card .hc-ai-color-grid .hc-admin-field>label{overflow-wrap:anywhere!important}
+#hc-ai-experience-card .hc-ai-form-grid .hc-admin-field small{display:block!important;line-height:1.5!important;overflow-wrap:anywhere!important}
+@media(max-width:1150px){
+ #hc-ai-experience-card .hc-ai-live-editor{grid-template-columns:minmax(0,1fr) minmax(260px,310px)!important;gap:12px!important}
+ #hc-ai-experience-card .hc-ai-color-grid .hc-admin-field:has(.hc-ai-bg-editor){padding:10px!important}
+}
+@media(max-width:900px){
+ #hc-ai-experience-card .hc-ai-live-editor{grid-template-columns:minmax(0,1fr)!important}
+ #hc-ai-experience-card .hc-ai-live-controls{grid-column:1!important;grid-row:2!important}
+ #hc-ai-experience-card .hc-ai-live-preview{grid-column:1!important;grid-row:1!important}
+ #hc-ai-experience-card .hc-ai-color-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:560px){
+ #hc-ai-experience-card .hc-ai-color-grid{grid-template-columns:minmax(0,1fr)!important}
+ #hc-ai-experience-card .hc-ai-bg-stops{grid-template-columns:42px 42px minmax(0,1fr)!important;gap:6px!important}
+ #hc-ai-experience-card .hc-ai-gradient-angle{width:100%!important;min-width:0!important}
+}
+</style>
+
