@@ -54,7 +54,7 @@ $js_ver   = file_exists($js_file)  ? filemtime($js_file)  : HCK_VERSION;
 }
 </style>
 </head>
-<body class="hck-body">
+<body class="hck-body hck-page-<?php echo esc_attr(sanitize_html_class($hck_page)); ?>">
 
 <header class="hck-header">
     <div class="hck-header-inner">
@@ -89,7 +89,7 @@ $js_ver   = file_exists($js_file)  ? filemtime($js_file)  : HCK_VERSION;
     </div>
 </header>
 
-<main class="hck-main">
+<main class="hck-main hck-main-<?php echo esc_attr(sanitize_html_class($hck_page)); ?>">
     <div class="hck-container">
         <?php
         switch ($hck_page) {
