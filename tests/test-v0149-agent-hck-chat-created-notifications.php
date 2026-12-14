@@ -50,7 +50,7 @@ hc_v149_check(
 );
 
 hc_v149_check(
-    strpos($source['portal'], "if ($tab === 'created')") !== false
+    strpos($source['portal'], "if (\$tab === 'created')") !== false
     && strpos($source['portal'], 'hl.converted_by=%d') !== false
     && strpos($source['portal'], "'is_hck' => true") !== false
     && strpos($source['portal'], "hck_admin_url('view/' . $ticket_id . '/')") !== false
@@ -63,7 +63,6 @@ hc_v149_check(
     strpos($source['portal'], "get_option('hc_agent_quick_replies', array())") !== false
     && strpos($source['portal'], 'words.some(word=>word&&haystack.indexOf(word)!==-1)') !== false
     && strpos($source['portal'], 'host.hidden=true;') !== false
-    && strpos($source['portal'], 'Good Morning, '+quickReplyCustomerName()+'.') === false
     && strpos($source['portal'], "Good Morning, '+quickReplyCustomerName()+'.") !== false
     && strpos($source['portal'], "Good afternoon, '+quickReplyCustomerName()+'.") !== false
     && strpos($source['portal'], "Good evening, '+quickReplyCustomerName()+'.") !== false
@@ -75,7 +74,7 @@ hc_v149_check(
     strpos($source['operations_ui'], 'data-qr-message') !== false
     && strpos($source['operations_ui'], 'data-qr-label') === false
     && strpos($source['operations_ui'], 'data-qr-trigger') === false
-    && strpos($source['operations'], "update_option('hc_agent_quick_replies', $clean, false)") !== false,
+    && strpos($source['operations'], "update_option('hc_agent_quick_replies', \$clean, false)") !== false,
     'Operations stores only the reusable reply text without template names or trigger phrases'
 );
 
@@ -90,9 +89,9 @@ hc_v149_check(
 );
 
 hc_v149_check(
-    strpos($source['live_support'], "in_array('hc_support_agent', (array) $current_user->roles, true)") !== false
+    strpos($source['live_support'], "in_array('hc_support_agent', (array) \$current_user->roles, true)") !== false
     && strpos($source['live_support'], "current_user_can('hc_manage_ai_escalations')") !== false
-    && strpos($source['bug_reports'], "in_array('hc_support_agent', (array) $user->roles, true)") !== false
+    && strpos($source['bug_reports'], "in_array('hc_support_agent', (array) \$user->roles, true)") !== false
     && strpos($source['bug_reports'], "current_user_can('hc_manage_ai_escalations')") !== false,
     'Agent Desk image staging and bug reports accept the same eligible agent role/capability variants as the portal'
 );
