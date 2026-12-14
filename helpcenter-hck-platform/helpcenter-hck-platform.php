@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.44: premium agent desk/chat finish, personal agent dashboard and image upload reliability fixes.
+// v0.1.44: premium agent desk, chat, self-service profile and image upload reliability; regression suite passed on the development branch.
 
 if (!defined('ABSPATH')) {
     exit;
