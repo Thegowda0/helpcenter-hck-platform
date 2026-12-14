@@ -1,3 +1,10 @@
+## 0.1.51 — Apply the chat design across live, history and realtime transcripts
+
+- Corrected the HelpCenter live human-chat CSS cascade so customer messages render blue and human-agent replies green despite older human-mode overrides.
+- Updated the HelpCenter Agent Desk transcript after the old v0.1.49 overrides: 32px reserved avatar lanes, blue customer bubbles, green agent bubbles, five-minute grouping, long-gap dividers and CSS-only unselectable timestamps.
+- Applied the same transcript design and timestamp treatment to HCK ticket admin and customer history, including messages appended from Ably in realtime.
+- Added targeted regression coverage for the actual render paths and strengthened CI to run the new checks before packaging.
+
 ## 0.1.50 — Restore-safe HelpCenter human chat and consistent message rendering
 
 - Fixed refresh and deep-link restoration so an open human-support conversation returns to the selected ticket instead of falling back to the AI welcome screen. The current human/AI view is stored per tab, and explicit ticket query links are resolved before transcript restoration.
