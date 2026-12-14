@@ -1,3 +1,15 @@
+## 0.1.48 — Agent quick replies, durable workspace routes and HCK customer portal
+
+- Added Operations → Quick replies for administrators to create, edit and remove agent response templates. Templates have a label, trigger phrase and suggested message; {customer name} and {agent name} placeholders are filled from the active conversation and agent profile.
+- Added contextual Agent Desk suggestions that appear only when the current draft matches a trigger. Typing Hi can suggest “Hi, Mohan.”; typing Good displays separate Good Morning, Good afternoon and Good evening greeting cards. No typed match produces no template recommendations. The built-in time-of-day greeting cards are only shown when the draft starts with “Good”.
+- Removed the visible Send button while retaining the existing keyboard/send compatibility handler. Reduced the composer height and aligned agent/customer bubbles with the HCK sender-row and bubble design.
+- Added refresh-safe Agent Desk URLs for ticket details, assigned/closed queues, search and the agent profile. Added a one-time rewrite refresh migration for existing installations. Opening a ticket no longer starts a redundant initial queue request, and idle queue polling pauses while a ticket is open.
+- Refreshed the HCK customer dashboard, ticket list, ticket creation, ticket detail and conversation layouts with responsive page-specific styling.
+- Replaced the HCK customer login link-out with a standalone account page supporting username/email plus password and email one-time codes. OTP codes are hashed, expire after 10 minutes, are single-use, have a five-attempt limit and resend cooldown, and use neutral send responses to avoid confirming whether an email is registered.
+- Added regression checks for routes, quick reply matching, admin-only saving, compact composer, customer password/OTP login and responsive customer pages.
+
+**Architecture:** HelpCenter and HCK ticket tables, transcript formats, permissions and customer workflows remain separate. The new customer login uses WordPress accounts; MySQL remains the live system of record, Ably remains realtime, and Cloudflare remains the existing mirror/limited-read pilot.
+
 ## 0.1.47 — Agent workspace correctness and ownership hardening
 
 - Consolidates the latest merged agent-workspace fixes, including the CRM composer initialization-order correction.
