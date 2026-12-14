@@ -190,8 +190,45 @@ function hck_ajax_create_ticket() {
  * Link files to a message: pre-uploaded temp files (only the user's own, still unattached)
  * and files sent directly with the form.
  */
-function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false) {
+if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
+    /**
+     * Remove a just-uploaded object when its agent reply cannot be committed.
+     * hck_handle_upload() returns either an R2 URI or a public uploads URL;
+     * resolve local URLs only inside the protected HCK ticket directory.
+     */
+    function hck_cleanup_failed_agent_upload_file($stored_path) {
+        $stored_path = (string) $stored_path;
+        if ($stored_path === '') return;
+        if (strpos($stored_path, 'r2://') === 0) {
+            if (function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($stored_path, 5));
+            return;
+        }
+        $candidate = $stored_path;
+        if (!is_file($candidate)) {
+            $url_path = wp_parse_url($stored_path, PHP_URL_PATH);
+            $filename = sanitize_file_name(basename((string) ($url_path ?: $stored_path)));
+            if ($filename === '') return;
+            $uploads = wp_upload_dir();
+            if (!empty($uploads['error']) || empty($uploads['basedir'])) return;
+            $candidate = trailingslashit($uploads['basedir']) . 'hck-tickets/' . $filename;
+        }
+        $upload_dir = wp_upload_dir();
+        if (!empty($upload_dir['error']) || empty($upload_dir['basedir'])) return;
+        $base = realpath(trailingslashit($upload_dir['basedir']) . 'hck-tickets');
+        $real = realpath($candidate);
+        if ($base && $real && strpos($real, $base . DIRECTORY_SEPARATOR) === 0 && is_file($real)) @unlink($real);
+    }
+}
+
+function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false) {
     global $wpdb;
+    $created_paths = array();
+    $created_ids = array();
+    $upload_failure = function($message) use (&$created_paths, &$created_ids, $wpdb, $strict) {
+        foreach ($created_ids as $created_id) $wpdb->delete($wpdb->prefix.'hck_ticket_attachments',array('id'=>(int)$created_id),array('%d'));
+        foreach ($created_paths as $created_path) hck_cleanup_failed_agent_upload_file($created_path);
+        return $strict ? new WP_Error('hck_agent_attachment_upload_failed',(string)$message) : false;
+    };
 
     $ticket_id = (int) $ticket_id;
     $message_id = (int) $message_id;
@@ -240,9 +277,24 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
     // Direct uploads are stored against the already-created ticket/message.
     if (!empty($_FILES['attachments']['name'][0])) {
         $files = $_FILES['attachments'];
+        $file_count = is_array($files['name'] ?? null) ? count($files['name']) : 0;
 
-        for ($i = 0; $i < count($files['name']); $i++) {
-            if ($files['error'][$i] !== UPLOAD_ERR_OK) continue;
+        for ($i = 0; $i < $file_count; $i++) {
+            $error_code = (int)($files['error'][$i] ?? UPLOAD_ERR_NO_FILE);
+            if ($error_code === UPLOAD_ERR_NO_FILE) continue;
+            if ($error_code !== UPLOAD_ERR_OK) {
+                $labels = array(
+                    UPLOAD_ERR_INI_SIZE => 'The image or file exceeds the server upload_max_filesize limit.',
+                    UPLOAD_ERR_FORM_SIZE => 'The image or file exceeds the form upload limit.',
+                    UPLOAD_ERR_PARTIAL => 'The upload was interrupted. Please select the file again.',
+                    UPLOAD_ERR_NO_TMP_DIR => 'The server upload temporary folder is missing.',
+                    UPLOAD_ERR_CANT_WRITE => 'The server could not write the uploaded file. Check free disk space and folder permissions.',
+                    UPLOAD_ERR_EXTENSION => 'A PHP extension stopped the upload.'
+                );
+                $failure = $labels[$error_code] ?? 'The attachment upload failed. Please retry.';
+                if ($strict) return $upload_failure($failure);
+                continue;
+            }
 
             $up = hck_handle_upload(array(
                 'name'     => $files['name'][$i],
@@ -252,8 +304,13 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                 'size'     => $files['size'][$i],
             ));
 
-            if (!isset($up['error'])) {
-                $inserted = $wpdb->insert($att_table, array(
+            if (is_wp_error($up) || !is_array($up) || isset($up['error'])) {
+                $failure = is_wp_error($up) ? $up->get_error_message() : (string)($up['error'] ?? 'The file type or size is not permitted.');
+                if ($strict) return $upload_failure($failure);
+                continue;
+            }
+            if (!empty($up['file_path'])) $created_paths[] = (string)$up['file_path'];
+            $inserted = $wpdb->insert($att_table, array(
                     'ticket_id'   => $ticket_id,
                     'message_id'  => $message_id,
                     'filename'    => $up['filename'],
@@ -263,10 +320,17 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                     'uploaded_by' => $user_id,
                     'created_at'  => current_time('mysql'),
                 ));
-                if ($inserted && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', (int) $wpdb->insert_id);
+            if ($inserted) {
+                $created_ids[] = (int)$wpdb->insert_id;
+                if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', (int) $wpdb->insert_id);
+            } else {
+                $failure = 'The uploaded file could not be linked to this ticket. Please retry.';
+                if ($strict) return $upload_failure($failure);
+                if (!empty($up['file_path'])) hck_cleanup_failed_agent_upload_file($up['file_path']);
             }
         }
     }
+    return true;
 }
 
 
@@ -571,8 +635,11 @@ function hck_ajax_send_reply() {
     $realtime_attempted = !empty($_POST['realtime_attempted']);
     if ($client_message_id !== '' && !preg_match('/^[A-Za-z0-9._:-]{8,64}$/', $client_message_id)) wp_send_json_error(array('message'=>'Invalid message reference.'), 400);
 
-    if (!$ticket_id || trim(wp_strip_all_tags($message)) === '') {
-        wp_send_json_error(array('message' => 'Missing data'));
+    $has_direct_files = !empty($_FILES['attachments']['name']) && is_array($_FILES['attachments']['name'])
+        && count(array_filter($_FILES['attachments']['name'],function($name){return trim((string)$name)!=='';})) > 0;
+    $has_existing_uploads = !empty($_POST['uploaded_file_ids']);
+    if (!$ticket_id || (trim(wp_strip_all_tags($message)) === '' && !$has_direct_files && !$has_existing_uploads)) {
+        wp_send_json_error(array('message' => 'Write a reply or attach at least one file.'),400);
     }
 
     $ticket = hck_get_ticket($ticket_id);
@@ -649,8 +716,13 @@ function hck_ajax_send_reply() {
     }
     $msg_id = (int) $wpdb->insert_id;
 
-    // 2. Attachments (own, unattached uploads only)
-    hck_attach_uploads($ticket_id, $msg_id, $user_id);
+    // 2. Attachments (own, unattached uploads only). In the agent desk a
+    // rejected or incomplete upload must not silently commit a text-only reply.
+    $attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true);
+    if (is_wp_error($attachments_saved)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>$attachments_saved->get_error_message()),400);
+    }
 
     // 3. Ticket status
     $update = array('updated_at' => current_time('mysql'));

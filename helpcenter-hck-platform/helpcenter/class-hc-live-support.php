@@ -2756,12 +2756,15 @@ class HC_Live_Support {
         $default=($kind==='video'||$kind==='zip')?'20':(($kind==='file')?'10':(($kind==='text')?'2':'5'));
         $limit=max(1,min(100,absint(HC_Core::get_setting('hc_ai_support_'.$kind.'_max_mb',$default))));
         if((int)$file['size']>$limit*MB_IN_BYTES)wp_send_json_error(array('message'=>'This file exceeds the '.$limit.' MB limit for '.$kind.' files.'),400);
-        $dir=self::attachment_storage_dir('staged');
-        if(!wp_mkdir_p($dir))wp_send_json_error(array('message'=>'The private upload folder could not be created.'),500);
-        foreach(array('index.php'=>"<?php // no direct access\n",'.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n") as $name=>$body){if(!file_exists($dir.'/'.$name))@file_put_contents($dir.'/'.$name,$body);}
-        $token=function_exists('random_bytes')?bin2hex(random_bytes(18)):wp_generate_password(36,false,false);$token=strtolower(preg_replace('/[^a-f0-9]/i','',$token));$stored=time().'-'.$token.'.'.$ext;$path=trailingslashit($dir).$stored;
-        if (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') { $stage_key='helpcenter/staged/'.$stored; $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime); if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503); if(function_exists('hck_r2_track_staged'))hck_r2_track_staged($stage_key); $path='r2://'.$stage_key; }
-        elseif(!move_uploaded_file($file['tmp_name'],$path))wp_send_json_error(array('message'=>'The file could not be staged on the server.'),500);
+        $use_r2 = function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2';
+        $dir = $use_r2 ? '' : self::attachment_storage_dir('staged');
+        if (!$use_r2 && (!$dir || !wp_mkdir_p($dir))) wp_send_json_error(array('message'=>'The private upload folder could not be created. Check WordPress uploads permissions or select R2 storage.'),500);
+        if (!$use_r2) {
+            foreach(array('index.php'=>"<?php // no direct access\n",'.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n") as $name=>$body){if(!file_exists($dir.'/'.$name))@file_put_contents($dir.'/'.$name,$body);}
+        }
+        $token=function_exists('random_bytes')?bin2hex(random_bytes(18)):wp_generate_password(36,false,false);$token=strtolower(preg_replace('/[^a-f0-9]/i','',$token));$stored=time().'-'.$token.'.'.$ext;$path=$use_r2?'':trailingslashit($dir).$stored;
+        if ($use_r2) { $stage_key='helpcenter/staged/'.$stored; $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime); if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503); if(function_exists('hck_r2_track_staged'))hck_r2_track_staged($stage_key); $path='r2://'.$stage_key; }
+        elseif(!$path || !move_uploaded_file($file['tmp_name'],$path))wp_send_json_error(array('message'=>'The file could not be staged on the server. Check WordPress uploads permissions and free disk space.'),500);
         $record=array('ticket_id'=>(int)$ticket->id,'owner'=>$owner,'sender'=>$sender,'path'=>$path,'stored'=>$stored,'name'=>$original,'mime'=>$mime,'size'=>(int)$file['size'],'kind'=>$kind,'created'=>time());
         set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
         $active_tokens[] = $token;
@@ -2814,7 +2817,13 @@ class HC_Live_Support {
             $reserved_wait_slot=true;
         }
         $release_wait_slot=function() use (&$reserved_wait_slot,$wpdb,$ticket){if($reserved_wait_slot){$wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET queued_extra_messages=GREATEST(queued_extra_messages-1,0) WHERE id=%d',(int)$ticket->id));$reserved_wait_slot=false;}};
-        $u=$sender==='agent'?wp_get_current_user():null;$sender_id=$sender==='agent'?(int)$u->ID:(int)$ticket->user_id;$sender_name=$sender==='agent'?($u->display_name?:$u->user_login):(string)$ticket->visitor_name;$now=current_time('mysql');$created=array();$private_base=self::attachment_storage_dir();if(!$private_base){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'Private HelpCenter attachment storage is unavailable. Check folder permissions.'),500);}
+        $u=$sender==='agent'?wp_get_current_user():null;$sender_id=$sender==='agent'?(int)$u->ID:(int)$ticket->user_id;$sender_name=$sender==='agent'?($u->display_name?:$u->user_login):(string)$ticket->visitor_name;$now=current_time('mysql');$created=array();
+        // R2-backed staged files never need a local final directory. Require
+        // wp_upload_dir only for a local staged file that will remain local.
+        $needs_local_storage=false;
+        foreach($staged as $staged_entry){$staged_record=$staged_entry[1]??array();$is_r2_path=strpos((string)($staged_record['path']??''),'r2://')===0;$current_r2=function_exists('hck_r2_storage_mode')&&hck_r2_storage_mode()==='r2';if(!$is_r2_path&&!$current_r2)$needs_local_storage=true;}
+        $private_base=$needs_local_storage?self::attachment_storage_dir():'';
+        if($needs_local_storage&&!$private_base){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'Private HelpCenter attachment storage is unavailable. Check WordPress uploads permissions or enable R2 storage.'),500);}
         if($text!==''){$duplicate=false;$mid=self::insert_message((int)$ticket->id,(int)$ticket->conversation_id,$sender,$sender_id,$sender_name,$text,sanitize_text_field(wp_unslash($_POST['client_message_id']??'')),$duplicate);if(!$mid){$release_wait_slot();wp_send_json_error(array('message'=>'Message text could not be saved.'),500);}$row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE id=%d',$mid));if($row)$created[]=self::format_message($row,$sender==='visitor'?$session:'');if($duplicate)$release_wait_slot();}
         foreach($staged as $entry){list($token,$record)=$entry;$client='hcfile-'.substr($token,0,24);
             $existing_attachment=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$client));
@@ -2824,7 +2833,7 @@ class HC_Live_Support {
                 elseif(is_file($record['path']))@unlink($record['path']);
                 delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
             }
-            $final=trailingslashit($private_base).'sent-'.$record['stored'];$stored_path=basename($final);
+            $final=$private_base?trailingslashit($private_base).'sent-'.$record['stored']:'';$stored_path='sent-'.$record['stored'];
             if (strpos((string)$record['path'],'r2://')===0) { $stage_key=substr($record['path'],5); $bytes=hck_r2_get_object($stage_key); if(is_wp_error($bytes)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The staged R2 file could not be read. Please upload it again.'),503);} $r2key='helpcenter/'.$stored_path; $put=hck_r2_request('PUT',$r2key,$bytes,$record['mime']); if(is_wp_error($put)||wp_remote_retrieve_response_code($put)<200||wp_remote_retrieve_response_code($put)>=300){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be finalized in R2. The staged file remains available to retry.'),503);} $stored_path='r2://'.$r2key; }
             elseif (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') { $r2key='helpcenter/'.$stored_path; $put=hck_r2_put_file($r2key,$record['path'],$record['mime']); if(is_wp_error($put)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);} $stored_path='r2://'.$r2key; }
             else { if(!@rename($record['path'],$final)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'Could not move a staged file into the ticket. The staged file remains available to retry.'),500);} }

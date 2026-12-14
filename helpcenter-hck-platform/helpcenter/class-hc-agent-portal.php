@@ -897,7 +897,33 @@ body button:focus-visible,body a:focus-visible,body input:focus-visible,body tex
 </style>
 <link rel="stylesheet" id="hc-agent-workspace-redesign-css" href="<?php echo esc_url(plugin_dir_url(__FILE__) . 'assets/css/hc-agent-workspace-redesign.css?ver=' . (is_file(plugin_dir_path(__FILE__) . 'assets/css/hc-agent-workspace-redesign.css') ? filemtime(plugin_dir_path(__FILE__) . 'assets/css/hc-agent-workspace-redesign.css') : '1')); ?>">
 </head><body><header class="top">'
-<div class="hc-top-brand"><a class="agent-home-link" id="agentHomeLink" href="<?php echo esc_url(home_url('/support-agent/')); ?>" title="Support Agent Home"><i class="fa-solid fa-headset"></i><span>Support Agent</span></a><span>HelpCenter Workspace</span></div><nav class="hc-top-nav" aria-label="Agent workspace navigation"><a href="<?php echo esc_url(home_url('/ticket/agent/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-ticket"></i> HCK Ticket Desk <i class="fa-solid fa-arrow-up-right-from-square"></i></a></nav><div class="agent"><span class="avatar"><?php echo esc_html(mb_strtoupper(mb_substr($u->display_name?:$u->user_login,0,1))); ?></span><span><?php echo esc_html($u->display_name?:$u->user_login); ?></span><span class="hc-connection-state is-checking" id="connectionStatus" role="status" aria-live="polite"><i></i><span>Checking connection…</span><small id="connectionUptime" aria-label="Current local time">--:--:--</small></span><button class="btn availability-control" id="availability" type="button" role="switch" aria-checked="false"><span class="availability-switch-track" aria-hidden="true"><span class="availability-switch-thumb"></span></span><span class="availability-label">Offline</span></button><button class="btn" onclick="location.href='<?php echo esc_js(wp_logout_url(home_url('/support-agent/login/'))); ?>'"><i class="fa-solid fa-right-from-bracket"></i> Sign out</button></div></header><div class="hc-connection-warning" id="connectionWarning" role="alert" hidden></div><form class="hc-global-search" id="hcGlobalSearchForm" role="search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="ticketSearch" type="search" placeholder="Search customers, emails, conversations and all tickets…" autocomplete="off" aria-label="Search all support records"><button type="submit" id="globalSearchSubmit"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button></form><div class="layout home-mode" id="layout"><aside class="side"><div class="side-heading"><div><span class="eyebrow">WORKSPACE</span><h2 id="sideTitle">Workspace</h2><p id="sideSubtitle">Your assigned conversations</p></div><button class="icon-btn" type="button" id="refreshTickets" aria-label="Refresh tickets" title="Refresh tickets"><i class="fa-solid fa-rotate"></i></button></div><div class="inbox-stats"><div class="inbox-stat"><span class="stat-dot purple"></span><strong id="assignedCount">—</strong><small>Assigned</small></div><div class="inbox-stat"><span class="stat-dot green"></span><strong id="closedCount">—</strong><small>Closed</small></div><div class="inbox-stat"><span class="stat-dot blue"></span><strong id="messageCount">—</strong><small>Messages</small></div></div><div class="tabs"><button class="tab active" data-tab="assigned"><i class="fa-solid fa-inbox"></i> Assigned to Me</button><button class="tab" data-tab="closed"><i class="fa-solid fa-check-double"></i> Closed by Me</button></div><div class="list" id="tickets"><div class="empty">Loading tickets…</div></div></aside><main class="main"><section class="hc-global-search-page" id="hcSearchResultsPage" hidden><header class="hc-global-search-page-head"><div><span class="eyebrow">UNIFIED SUPPORT SEARCH</span><h1>Search support records</h1><p id="hcSearchSubtitle">Search HelpCenter conversations, HCK tickets and follow-ups.</p></div><button type="button" class="btn" id="hcSearchBack"><i class="fa-solid fa-arrow-left"></i> Back to workspace</button></header><form class="hc-search-page-form" id="hcSearchPageForm" role="search"><label for="hcSearchPageInput">Search all support records</label><div class="hc-search-page-input-wrap"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="hcSearchPageInput" type="search" maxlength="120" placeholder="Customer name, email, ticket number or message…" autocomplete="off"><button type="submit" id="hcSearchPageSubmit"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button></div></form><div class="hc-search-counts" id="hcSearchCounts"></div><div id="hcSearchResults" class="hc-search-results" role="region" aria-live="polite" aria-label="Search results"><div class="hc-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>Search your support history</strong><span>Enter a customer, email, ticket number or message.</span></div></div></section><section class="home-overview" id="homeOverview"><div class="home-welcome">
+<div class="hc-top-brand"><a class="agent-home-link" id="agentHomeLink" href="<?php echo esc_url(home_url('/support-agent/')); ?>" title="Support Agent Home"><i class="fa-solid fa-headset"></i><span>Support Agent</span></a><span>HelpCenter Workspace</span></div><nav class="hc-top-nav" aria-label="Agent workspace navigation"><a href="<?php echo esc_url(home_url('/ticket/agent/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-ticket"></i> HCK Ticket Desk <i class="fa-solid fa-arrow-up-right-from-square"></i></a></nav><div class="agent"><button class="hc-agent-profile-trigger" id="hcAgentProfileOpen" type="button" aria-label="Open my agent profile" title="My profile"><span class="avatar"><?php echo esc_html(mb_strtoupper(mb_substr($u->display_name?:$u->user_login,0,1))); ?></span><span class="hc-agent-profile-trigger-label">My profile</span></button><span class="hc-agent-user-name"><?php echo esc_html($u->display_name?:$u->user_login); ?></span><span class="hc-connection-state is-checking" id="connectionStatus" role="status" aria-live="polite"><i></i><span>Checking connection…</span><small id="connectionUptime" aria-label="Current local time">--:--:--</small></span><button class="btn availability-control" id="availability" type="button" role="switch" aria-checked="false"><span class="availability-switch-track" aria-hidden="true"><span class="availability-switch-thumb"></span></span><span class="availability-label">Offline</span></button><button class="btn" onclick="location.href='<?php echo esc_js(wp_logout_url(home_url('/support-agent/login/'))); ?>'"><i class="fa-solid fa-right-from-bracket"></i> Sign out</button></div></header><div class="hc-connection-warning" id="connectionWarning" role="alert" hidden></div><div class="hc-agent-profile-overlay" id="hcAgentProfileModal" hidden>
+ <div class="hc-agent-profile-backdrop" data-agent-profile-close></div>
+ <section class="hc-agent-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="hcAgentProfileTitle">
+  <header class="hc-agent-profile-dialog-head"><div><span class="eyebrow">PERSONAL WORKSPACE</span><h2 id="hcAgentProfileTitle">My agent profile</h2><p>Your performance snapshot, account details and shared workload.</p></div><button type="button" class="hc-agent-profile-close" data-agent-profile-close aria-label="Close profile"><i class="fa-solid fa-xmark"></i></button></header>
+  <div class="hc-agent-profile-body">
+   <section class="hc-agent-profile-identity">
+    <img src="<?php echo esc_url(get_avatar_url($u->ID,array('size'=>112))); ?>" alt="<?php echo esc_attr($u->display_name?:$u->user_login); ?>" class="hc-agent-profile-photo">
+    <div class="hc-agent-profile-identity-main"><span class="hc-agent-profile-kicker">SUPPORT AGENT</span><h3><?php echo esc_html($u->display_name?:$u->user_login); ?></h3><p><?php echo esc_html($u->user_email); ?></p><div class="hc-agent-profile-tags"><span id="hcAgentProfileStatus" class="hc-agent-profile-status"><i></i> Checking status</span><span class="hc-agent-profile-id">Agent ID · #<?php echo (int)$u->ID; ?></span></div></div>
+    <div class="hc-agent-profile-member"><small>MEMBER SINCE</small><strong><?php echo esc_html($u->user_registered?wp_date('M j, Y',strtotime($u->user_registered.' UTC')):'—'); ?></strong></div>
+   </section>
+   <div class="hc-agent-profile-stats" aria-label="Agent performance summary">
+    <article><span><i class="fa-solid fa-comments"></i> HelpCenter active</span><strong id="hcProfileHelpcenterActive">—</strong><small>Assigned conversations</small></article>
+    <article><span><i class="fa-solid fa-ticket"></i> HCK active</span><strong id="hcProfileHckActive">—</strong><small>Assigned tickets</small></article>
+    <article><span><i class="fa-solid fa-layer-group"></i> Shared capacity</span><strong id="hcProfileCapacity">—</strong><small id="hcProfileCapacityCaption">Active work across both desks</small></article>
+    <article><span><i class="fa-solid fa-circle-check"></i> Completed</span><strong id="hcProfileCompleted">—</strong><small>Recorded completed work</small></article>
+    <article><span><i class="fa-regular fa-paper-plane"></i> Public replies</span><strong id="hcProfileReplies">—</strong><small>Messages sent by you</small></article>
+    <article><span><i class="fa-solid fa-lock"></i> Private notes</span><strong id="hcProfileNotes">—</strong><small>Internal team notes</small></article>
+    <article><span><i class="fa-solid fa-folder-open"></i> Assigned work</span><strong id="hcProfileAssignedTotal">—</strong><small>HelpCenter + HCK records</small></article>
+   </div>
+   <section class="hc-agent-profile-lower">
+    <div class="hc-agent-profile-card hc-agent-profile-capacity-card"><header><div><span class="eyebrow">WORKLOAD BALANCE</span><h4>Combined active workload</h4></div><strong id="hcProfileActiveFraction">—</strong></header><div class="hc-agent-profile-meter" id="hcProfileMeter" role="progressbar" aria-label="Agent active workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcProfileMeterFill"></span></div><div class="hc-agent-profile-breakdown"><span><i class="hc-profile-dot hc-profile-dot-hc"></i> HelpCenter <b id="hcProfileHcBreakdown">—</b></span><span><i class="hc-profile-dot hc-profile-dot-hck"></i> HCK <b id="hcProfileHckBreakdown">—</b></span></div><p>Both products use one shared workload capacity. Ticket transcripts and ownership remain separate.</p></div>
+    <div class="hc-agent-profile-card hc-agent-profile-account-card"><header><div><span class="eyebrow">ACCOUNT DETAILS</span><h4>Your account</h4></div><i class="fa-solid fa-id-card"></i></header><dl><div><dt>Login ID</dt><dd><?php echo esc_html($u->user_login); ?></dd></div><div><dt>Email address</dt><dd><?php echo esc_html($u->user_email); ?></dd></div><div><dt>Role</dt><dd>HelpCenter Support Agent</dd></div><div><dt>Available today</dt><dd id="hcProfileAvailableToday">—</dd></div><div><dt>Last active</dt><dd id="hcProfileLastSeen">—</dd></div></dl></div>
+   </section>
+   <div class="hc-agent-profile-footnote"><i class="fa-solid fa-shield-halved"></i><span>This profile is private to your signed-in agent account. Statistics are read from your own HelpCenter and HCK records.</span><button type="button" data-agent-profile-close>Done</button></div>
+  </div>
+ </section>
+</div><form class="hc-global-search" id="hcGlobalSearchForm" role="search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="ticketSearch" type="search" placeholder="Search customers, emails, conversations and all tickets…" autocomplete="off" aria-label="Search all support records"><button type="submit" id="globalSearchSubmit"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button></form><div class="layout home-mode" id="layout"><aside class="side"><div class="side-heading"><div><span class="eyebrow">WORKSPACE</span><h2 id="sideTitle">Workspace</h2><p id="sideSubtitle">Your assigned conversations</p></div><button class="icon-btn" type="button" id="refreshTickets" aria-label="Refresh tickets" title="Refresh tickets"><i class="fa-solid fa-rotate"></i></button></div><div class="inbox-stats"><div class="inbox-stat"><span class="stat-dot purple"></span><strong id="assignedCount">—</strong><small>Assigned</small></div><div class="inbox-stat"><span class="stat-dot green"></span><strong id="closedCount">—</strong><small>Closed</small></div><div class="inbox-stat"><span class="stat-dot blue"></span><strong id="messageCount">—</strong><small>Messages</small></div></div><div class="tabs"><button class="tab active" data-tab="assigned"><i class="fa-solid fa-inbox"></i> Assigned to Me</button><button class="tab" data-tab="closed"><i class="fa-solid fa-check-double"></i> Closed by Me</button></div><div class="list" id="tickets"><div class="empty">Loading tickets…</div></div></aside><main class="main"><section class="hc-global-search-page" id="hcSearchResultsPage" hidden><header class="hc-global-search-page-head"><div><span class="eyebrow">UNIFIED SUPPORT SEARCH</span><h1>Search support records</h1><p id="hcSearchSubtitle">Search HelpCenter conversations, HCK tickets and follow-ups.</p></div><button type="button" class="btn" id="hcSearchBack"><i class="fa-solid fa-arrow-left"></i> Back to workspace</button></header><form class="hc-search-page-form" id="hcSearchPageForm" role="search"><label for="hcSearchPageInput">Search all support records</label><div class="hc-search-page-input-wrap"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="hcSearchPageInput" type="search" maxlength="120" placeholder="Customer name, email, ticket number or message…" autocomplete="off"><button type="submit" id="hcSearchPageSubmit"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button></div></form><div class="hc-search-counts" id="hcSearchCounts"></div><div id="hcSearchResults" class="hc-search-results" role="region" aria-live="polite" aria-label="Search results"><div class="hc-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>Search your support history</strong><span>Enter a customer, email, ticket number or message.</span></div></div></section><section class="home-overview" id="homeOverview"><div class="home-welcome">
  <div class="home-welcome-copy">
   <span class="eyebrow">HELP CENTER · AGENT DESK</span>
   <h1>Welcome back, <?php echo esc_html($u->display_name?:$u->user_login); ?></h1>
@@ -1187,6 +1213,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  let hckRealtimeConnection=null,hckRealtimeConnectPromise=null,hckRealtimeGeneration=0,hckRealtimeTicketId=0,hckRealtimeConnected=false,hckRealtimePending=0,hckMessagePollBusy=false,hckMessagePollTimer=null,hckAfterId=0;
  const post=async(action,data={})=>{let f=new FormData();f.append('action',action);f.append('nonce',HCAG.nonce);Object.entries(data).forEach(([k,v])=>f.append(k,v));let ctl=window.AbortController?new AbortController():null,timeoutMs=/(?:summary)/.test(action)?120000:/(?:send|reply)/.test(action)?60000:45000,timedOut=false,timer=ctl?setTimeout(()=>{timedOut=true;ctl.abort()},timeoutMs):null;try{let r=await fetch(HCAG.ajax,{method:'POST',body:f,credentials:'same-origin',cache:'no-store',keepalive:action==='hc_agent_reply',signal:ctl?ctl.signal:undefined});let raw=await r.text(),json;try{json=JSON.parse(raw)}catch(e){json=null}if(!r.ok)throw new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+r.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));if(!json)throw new Error('Support server returned an invalid response.');return json}catch(e){if(e&&e.name==='AbortError'&&timedOut){let x=new Error('The support server took too long to respond. Check the conversation before retrying so the same reply is not sent twice.');x.code='HC_REQUEST_TIMEOUT';throw x}throw e}finally{if(timer)clearTimeout(timer)}};
  const postHck=async(action,data={})=>{let f=new FormData();f.append('action',action);f.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>f.append(k,v));let r=await fetch(HCAG.ajax,{method:'POST',body:f,credentials:'same-origin',cache:'no-store'});let j=await r.json();if(!r.ok||!j)throw new Error(j?.data?.message||'HCK request failed.');return j;};
+ const agentProfileModal=$('#hcAgentProfileModal');let agentProfileLoaded=false,agentProfileBusy=false,agentProfileFocus=null;
+ function profileSet(id,value){let node=document.getElementById(id);if(node)node.textContent=value===null||value===undefined?'—':String(value);}
+ function closeAgentProfile(){if(!agentProfileModal||agentProfileModal.hidden)return;agentProfileModal.hidden=true;document.body.classList.remove('hc-agent-profile-open');if(agentProfileFocus&&agentProfileFocus.isConnected)agentProfileFocus.focus();}
+ async function openAgentProfile(){if(!agentProfileModal)return;agentProfileFocus=document.activeElement;agentProfileModal.hidden=false;document.body.classList.add('hc-agent-profile-open');if(agentProfileBusy)return;agentProfileModal.querySelector('.hc-agent-profile-close')?.focus();agentProfileBusy=true;profileSet('hcAgentProfileStatus','Loading profile…');try{let r=await post('hc_agent_profile_data');if(!r.success)throw new Error(r.data?.message||'Your profile could not be loaded.');let d=r.data||{},u=d.user||{},s=d.stats||{};profileSet('hcAgentProfileStatus',u.available?'Available':'Offline');$('#hcAgentProfileStatus')?.classList.toggle('is-available',!!u.available);$('#hcAgentProfileStatus')?.classList.toggle('is-offline',!u.available);profileSet('hcProfileHelpcenterActive',s.helpcenter_active);profileSet('hcProfileHckActive',s.hck_active);profileSet('hcProfileCapacity',(s.shared_active===null?'—':s.shared_active)+' / '+(s.shared_capacity??'—'));profileSet('hcProfileCapacityCaption',s.shared_active===null?'Workload data temporarily unavailable':'Combined active work across both desks');profileSet('hcProfileCompleted',Number(s.completed_helpcenter||0)+Number(s.completed_hck||0));profileSet('hcProfileReplies',s.public_replies);profileSet('hcProfileNotes',s.private_notes);profileSet('hcProfileAssignedTotal',s.total_assigned);profileSet('hcProfileAvailableToday',s.available_today||'0m');profileSet('hcProfileLastSeen',u.last_seen||'Not recorded');profileSet('hcProfileActiveFraction',(s.shared_active===null?'—':s.shared_active)+' / '+(s.shared_capacity??'—'));profileSet('hcProfileHcBreakdown',s.helpcenter_active??'—');profileSet('hcProfileHckBreakdown',s.hck_active??'—');let pct=s.shared_active!==null&&Number(s.shared_capacity)>0?Math.min(100,Math.round(Number(s.shared_active)/Number(s.shared_capacity)*100)):0;$('#hcProfileMeterFill').style.width=pct+'%';$('#hcProfileMeter')?.setAttribute('aria-valuenow',String(pct));agentProfileLoaded=true;}catch(e){profileSet('hcAgentProfileStatus','Unable to load');profileSet('hcProfileLastSeen',e.message||'Please try again.');}finally{agentProfileBusy=false;}}
+ $('#hcAgentProfileOpen')?.addEventListener('click',openAgentProfile);
+ agentProfileModal?.querySelectorAll('[data-agent-profile-close]').forEach(b=>b.addEventListener('click',closeAgentProfile));
+ document.addEventListener('keydown',e=>{if(!agentProfileModal||agentProfileModal.hidden)return;if(e.key==='Escape'){e.preventDefault();closeAgentProfile();return;}if(e.key==='Tab'){let items=agentProfileModal.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])'),first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}});
  let agentSlaTimer=null;function paintAgentSla(sla){sla=sla||{};let label=$('#agentSlaLabel'),detail=$('#agentSlaDetail'),card=$('#agentSlaCard');if(agentSlaTimer)clearInterval(agentSlaTimer);if(card)card.classList.toggle('is-overdue',!!sla.overdue);if(sla.completed){if(label)label.textContent='SLA completed';if(detail)detail.textContent=sla.detail||'Ticket has been resolved or closed.';return;}if(!sla.due_at){if(label)label.textContent=sla.label||'SLA not scheduled';if(detail)detail.textContent=sla.detail||'No SLA deadline is recorded.';return;}let dueText=String(sla.due_at),remaining=Number(sla.remaining_seconds);if(!Number.isFinite(remaining)){if(label)label.textContent=sla.label||'SLA deadline recorded';if(detail)detail.textContent=sla.detail||dueText;return;}let deadline=Date.now()+remaining*1000;function tick(){let delta=Math.floor((deadline-Date.now())/1000),abs=Math.abs(delta),days=Math.floor(abs/86400),hours=Math.floor(abs%86400/3600),mins=Math.floor(abs%3600/60),secs=abs%60,clock=(days?days+'d ':'')+String(hours).padStart(2,'0')+':'+String(mins).padStart(2,'0')+':'+String(secs).padStart(2,'0');if(label)label.textContent=delta<0?'Overdue by '+clock:'Due in '+clock;if(detail)detail.textContent=(sla.detail||'SLA deadline')+' · '+dueText+' (site time)';if(card)card.classList.toggle('is-overdue',delta<0);}tick();agentSlaTimer=setInterval(tick,1000);}
  const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const renderMarkdown=s=>{
@@ -2010,7 +2043,7 @@ window.addEventListener('popstate',()=>{
  $('#send').addEventListener('click',e=>{
   e.preventDefault();
   if(activeHck){
-   let text=$('#replyText').value.trim(),files=Array.from($('#file').files||[]);if(!text||$('#send').disabled||agentUploading)return;
+   let text=$('#replyText').value.trim(),files=Array.from($('#file').files||[]);if((!text&&!files.length)||$('#send').disabled||agentUploading)return;
    let ticketId=Number(activeHck),clientId=((window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2));
    let isPrivate=crmComposerMode==='note';
    let fd=new FormData();fd.append('action','hck_admin_reply');fd.append('nonce',HCAG.hckNonce||'');fd.append('ticket_id',ticketId);fd.append('message',text);fd.append('client_message_id',clientId);fd.append('internal',isPrivate?'1':'0');files.forEach(f=>fd.append('attachments[]',f,f.name));
@@ -3311,6 +3344,95 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         $totals=self::availability_totals($uid);
         wp_send_json_success(array_merge(array('online'=>(bool)$state,'available'=>(bool)$state,'server_time'=>$now,'forced_logout'=>!empty($row->force_logged_out)), $totals));
+    }
+
+    /**
+     * Return a private, self-only profile snapshot for the signed-in agent.
+     * Counts are read from each product's own tables; this endpoint never
+     * exposes another agent's workload or any customer transcript content.
+     */
+    public static function profile_data() {
+        self::agent_guard();
+        global $wpdb;
+        $uid = get_current_user_id();
+        $user = get_userdata($uid);
+        if (!$user) wp_send_json_error(array('message'=>'Your agent account could not be found.'),404);
+
+        $table_exists = function($table) use ($wpdb) {
+            $like = method_exists($wpdb,'esc_like') ? $wpdb->esc_like($table) : addcslashes($table,'_%\\');
+            return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$like)) === $table;
+        };
+        list($hc_table,$hc_messages) = self::tables();
+        $hck_table = $wpdb->prefix.'hck_tickets';
+        $hck_messages = $wpdb->prefix.'hck_ticket_messages';
+        $notes_table = self::workspace_table_names()['notes'];
+
+        $hc_active = function_exists('hck_get_agent_helpcenter_workload_count') ? (int)hck_get_agent_helpcenter_workload_count($uid) : null;
+        $hck_active = function_exists('hck_get_agent_ticket_workload_count') ? (int)hck_get_agent_ticket_workload_count($uid) : null;
+        $shared_active = function_exists('hck_get_agent_workload_count') ? (int)hck_get_agent_workload_count($uid) : null;
+        $shared_capacity = function_exists('hck_get_agent_workload_capacity') ? (int)hck_get_agent_workload_capacity($uid) : null;
+        foreach (array('hc_active','hck_active','shared_active') as $metric) {
+            if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;
+        }
+
+        $hc_total = 0; $hc_completed = 0; $hc_replies = 0; $hc_notes = 0;
+        if ($table_exists($hc_table)) {
+            $hc_total = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d",$uid));
+            $hc_completed = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_table} WHERE closed_by_agent_id=%d AND status='closed'",$uid));
+        }
+        if ($table_exists($hc_messages)) {
+            $hc_replies = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_messages} WHERE sender_user_id=%d AND sender_type='agent'",$uid));
+        }
+        if ($table_exists($notes_table)) {
+            $hc_notes = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$notes_table} WHERE author_id=%d AND is_deleted=0",$uid));
+        }
+
+        $hck_total = 0; $hck_completed = 0; $hck_replies = 0; $hck_notes = 0;
+        if ($table_exists($hck_table)) {
+            $hck_scope = "(agent_id=%d OR assigned_to=%d) AND (merged_into IS NULL OR merged_into=0)";
+            $hck_total = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_table} WHERE {$hck_scope}",$uid,$uid));
+            $hck_completed = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_table} WHERE {$hck_scope} AND status IN ('closed','resolved')",$uid,$uid));
+        }
+        if ($table_exists($hck_messages)) {
+            $hck_replies = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_messages} WHERE user_id=%d AND is_admin=1 AND is_internal=0 AND is_system=0",$uid));
+            $hck_notes = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_messages} WHERE user_id=%d AND is_admin=1 AND is_internal=1 AND is_system=0",$uid));
+        }
+
+        $presence_table = $wpdb->prefix.'hc_ai_support_presence';
+        $presence = $table_exists($presence_table)
+            ? $wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen,force_logged_out FROM {$presence_table} WHERE user_id=%d",$uid))
+            : null;
+        $available = $presence && !empty($presence->is_available) && empty($presence->force_logged_out)
+            && !empty($presence->last_seen) && strtotime($presence->last_seen) >= time()-35;
+        $availability = self::availability_totals($uid);
+        $seconds = max(0,(int)($availability['available_seconds_today']??0));
+        $hours = (int)floor($seconds/3600);
+        $minutes = (int)floor(($seconds%3600)/60);
+        $available_label = $hours>0 ? $hours.'h '.$minutes.'m' : $minutes.'m';
+
+        wp_send_json_success(array(
+            'user'=>array(
+                'id'=>$uid,
+                'name'=>(string)($user->display_name?:$user->user_login),
+                'login'=>(string)$user->user_login,
+                'email'=>(string)$user->user_email,
+                'registered'=>(string)$user->user_registered,
+                'available'=>(bool)$available,
+                'last_seen'=>$presence&&!empty($presence->last_seen)?(string)$presence->last_seen:'Not recorded'
+            ),
+            'stats'=>array(
+                'helpcenter_active'=>$hc_active,
+                'hck_active'=>$hck_active,
+                'shared_active'=>$shared_active,
+                'shared_capacity'=>$shared_capacity,
+                'completed_helpcenter'=>$hc_completed,
+                'completed_hck'=>$hck_completed,
+                'total_assigned'=>$hc_total+$hck_total,
+                'public_replies'=>$hc_replies+$hck_replies,
+                'private_notes'=>$hc_notes+$hck_notes,
+                'available_today'=>$available_label
+            )
+        ));
     }
 
     public static function transfer() {

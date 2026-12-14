@@ -1,0 +1,84 @@
+<?php
+/**
+ * Regression checks for the HelpCenter agent profile, premium desk and file upload fixes.
+ * Run from the repository root with: php tests/test-agent-profile-uploads.php
+ */
+$root = __DIR__ . '/../helpcenter-hck-platform/';
+$portal = file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
+$live = file_get_contents($root . 'helpcenter/class-hc-live-support.php');
+$hck = file_get_contents($root . 'hck-ticket/hck-ajax.php');
+$css = file_get_contents($root . 'helpcenter/assets/css/hc-agent-workspace-redesign.css');
+if ($portal === false || $live === false || $hck === false || $css === false) {
+    fwrite(STDERR, "FAIL: One or more agent workspace sources are missing.\n");
+    exit(1);
+}
+function hc_agent_profile_upload_check($condition, $label) {
+    if (!$condition) { fwrite(STDERR, "FAIL: {$label}\n"); exit(1); }
+    echo "PASS: {$label}\n";
+}
+hc_agent_profile_upload_check(
+    strpos($portal, "add_action('wp_ajax_hc_agent_profile_data', array(__CLASS__,'profile_data'))") !== false
+    && strpos($portal, 'public static function profile_data()') !== false
+    && strpos($portal, "self::agent_guard();") !== false,
+    'the personal profile endpoint is registered and uses the authenticated agent guard'
+);
+hc_agent_profile_upload_check(
+    strpos($portal, 'hcAgentProfileModal') !== false
+    && strpos($portal, 'hcAgentProfileOpen') !== false
+    && strpos($portal, 'hc-agent-profile-photo') !== false
+    && strpos($portal, 'hc-agent-profile-stats') !== false
+    && strpos($portal, 'hcProfileAssignedTotal') !== false,
+    'agents have a dedicated profile dashboard with identity, account and performance panels'
+);
+hc_agent_profile_upload_check(
+    strpos($portal, 'if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;') !== false,
+    'shared workload sentinel values are converted to an unavailable state before display'
+);
+hc_agent_profile_upload_check(
+    strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
+    && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
+    && strpos($portal, 'hck_get_agent_workload_count($uid)') !== false
+    && strpos($portal, 'hck_get_agent_workload_capacity($uid)') !== false,
+    'the personal dashboard uses the canonical HelpCenter, HCK and combined workload helpers'
+);
+hc_agent_profile_upload_check(
+    strpos($portal, 'sender_user_id=%d AND sender_type=') !== false
+    && strpos($portal, 'is_admin=1 AND is_internal=0 AND is_system=0') !== false
+    && strpos($portal, 'author_id=%d AND is_deleted=0') !== false,
+    'profile reply and private-note metrics are counted from the current agent’s own messages and notes'
+);
+hc_agent_profile_upload_check(
+    strpos($portal, "if((!text&&!files.length)||$('#send').disabled||agentUploading)return;") !== false,
+    'the HCK composer allows an image/file-only message without requiring extra text'
+);
+hc_agent_profile_upload_check(
+    strpos($live, '$use_r2 = function_exists') !== false
+    && strpos($live, '$dir = $use_r2 ?') !== false
+    && strpos($live, '$needs_local_storage=false;') !== false,
+    'HelpCenter R2 staging and finalization no longer require a local uploads directory'
+);
+hc_agent_profile_upload_check(
+    strpos($hck, 'function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false)') !== false
+    && strpos($hck, 'hck_agent_attachment_upload_failed') !== false
+    && strpos($hck, 'hck_cleanup_failed_agent_upload_file') !== false
+    && strpos($hck, 'hck_r2_delete_object(substr($stored_path, 5))') !== false
+    && strpos($hck, '$attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true);') !== false,
+    'HCK agent attachment errors abort the reply transaction instead of being silently discarded'
+);
+hc_agent_profile_upload_check(
+    strpos($hck, 'Write a reply or attach at least one file.') !== false
+    && strpos($hck, 'UPLOAD_ERR_INI_SIZE') !== false
+    && strpos($hck, 'The uploaded file could not be linked to this ticket.') !== false,
+    'HCK permits attachment-only replies and returns actionable upload errors'
+);
+hc_agent_profile_upload_check(
+    strpos($css, '.hc-agent-profile-dialog') !== false
+    && strpos($css, '.hc-image-preview-trigger') !== false
+    && strpos($css, '.layout.ticket-mode .chatbody') !== false
+    && strpos($css, '.layout.ticket-mode .compose') !== false
+    && strpos($css, '.hc-agent-profile-stats') !== false
+    && strpos($css, '@media(max-width:760px)') !== false
+    && strpos($css, 'prefers-reduced-motion:reduce') !== false,
+    'premium chat/composer, details, profile and small-screen layouts are included'
+);
+echo "All agent profile and upload regression checks passed.\n";
