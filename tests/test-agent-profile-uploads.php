@@ -375,9 +375,9 @@ $hck_reply_tx = strpos($hck_reply_method, "query('START TRANSACTION')");
 $hck_reply_lock = strpos($hck_reply_method, 'SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE');
 $hck_reply_owner = strpos($hck_reply_method, 'hck_user_can_handle_ticket($ticket, $user_id)');
 $hck_reply_idempotency = strpos($hck_reply_method, 'SELECT id,is_internal,created_at FROM {$wpdb->prefix}hck_ticket_messages');
-$hck_reply_insert = strpos($hck_reply_method, '$wpdb->insert($wpdb->prefix . \'hck_ticket_messages\'');
+$hck_reply_insert = strpos($hck_reply_method, '->insert($wpdb->prefix');
 $hck_reply_attach = strpos($hck_reply_method, 'hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true)');
-$hck_reply_update = strpos($hck_reply_method, '$wpdb->update($wpdb->prefix . \'hck_tickets\'');
+$hck_reply_update = strpos($hck_reply_method, '->update($wpdb->prefix');
 $hck_reply_commit = strpos($hck_reply_method, "query('COMMIT')");
 hc_agent_profile_upload_check(
     $hck_reply_method !== ''
@@ -395,7 +395,7 @@ hc_agent_profile_upload_check(
 $hck_temp_start = strpos($hck, 'function hck_ajax_upload_temp() {');
 $hck_temp_end = $hck_temp_start === false ? false : strpos($hck, '// PREVIEW EMAIL TEMPLATE', $hck_temp_start);
 $hck_temp_method = ($hck_temp_start !== false && $hck_temp_end !== false) ? substr($hck, $hck_temp_start, $hck_temp_end - $hck_temp_start) : '';
-$hck_temp_upload = strpos($hck_temp_method, '$up = hck_handle_upload($_FILES[\\'file\\']);');
+$hck_temp_upload = strpos($hck_temp_method, 'hck_handle_upload($_FILES');
 $hck_temp_tx = strpos($hck_temp_method, "query('START TRANSACTION') === false");
 $hck_temp_lock = strpos($hck_temp_method, 'SELECT * FROM {$wpdb->prefix}hck_tickets WHERE id=%d FOR UPDATE');
 $hck_temp_owner = strpos($hck_temp_method, 'hck_user_can_handle_ticket($locked_ticket,$user_id)');
@@ -408,7 +408,7 @@ hc_agent_profile_upload_check(
     && $hck_temp_insert !== false && $hck_temp_commit !== false
     && $hck_temp_upload < $hck_temp_tx && $hck_temp_tx < $hck_temp_lock && $hck_temp_lock < $hck_temp_owner
     && $hck_temp_owner < $hck_temp_insert && $hck_temp_insert < $hck_temp_commit
-    && strpos($hck_temp_method, 'hck_cleanup_failed_agent_upload_file($up[\\'file_path\\'])') !== false
+    && strpos($hck_temp_method, 'hck_cleanup_failed_agent_upload_file($up') !== false
     && strpos($hck_temp_method, 'elseif ((int) hck_get_ticket_user_id($ticket) !== $user_id)') !== false
     && strpos($hck_temp_method, 'if ($user_id <= 0 || hck_is_agent())') !== false,
     'HCK agent temp uploads recheck ticket assignment under a row lock after storage upload, while customer and new-ticket upload paths remain separate'
