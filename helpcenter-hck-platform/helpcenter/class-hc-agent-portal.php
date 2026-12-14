@@ -3886,17 +3886,51 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function update_ticket_title() {
         self::agent_guard(); global $wpdb; list($t)=self::tables();
-        $id=absint($_POST['ticket_id']??0); $title=sanitize_text_field(wp_unslash($_POST['title']??''));
-        $title=trim(preg_replace('/\s+/u',' ',$title));
-        if(!$id || $title==='' || mb_strlen($title)>180) wp_send_json_error(array('message'=>'Enter a title between 1 and 180 characters.'),400);
+        $id=absint($_POST['ticket_id']??0);
+        $title=sanitize_text_field(wp_unslash($_POST['title']??''));
+        $title=trim(preg_replace('/\\s+/u',' ',$title));
+        if(!$id||$title===''||mb_strlen($title)>180) wp_send_json_error(array('message'=>'Enter a title between 1 and 180 characters.'),400);
         $ticket=self::access_ticket($id,true);
         if(!$ticket) wp_send_json_error(array('message'=>'Conversation not found.'),404);
-        $wpdb->update($t,array('ai_title'=>$title),array('id'=>$id),array('%s'),array('%d'));
+        $uid=get_current_user_id();
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Ticket title update could not be started safely. Please retry.'),500);
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,assigned_agent_id,status,closed_by_agent_id FROM {$t} WHERE id=%d FOR UPDATE",
+            $id
+        ));
+        $is_assigned=$locked_ticket&&(int)$locked_ticket->assigned_agent_id===$uid;
+        $is_closed_owner=$locked_ticket&&(string)$locked_ticket->status==='closed'&&(int)$locked_ticket->closed_by_agent_id===$uid;
+        if(!$is_assigned&&!$is_closed_owner) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or is no longer editable. Refresh the workspace.'),403);
+        }
+        $where=$is_assigned
+            ? array('id'=>$id,'assigned_agent_id'=>$uid)
+            : array('id'=>$id,'status'=>'closed','closed_by_agent_id'=>$uid);
+        $where_formats=$is_assigned?array('%d','%d'):array('%d','%s','%d');
+        $updated=$wpdb->update($t,array('ai_title'=>$title),$where,array('%s'),$where_formats);
+        if($updated===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The ticket title could not be saved.'),500);
+        }
         // Keep only linked automatic HelpCenter follow-up subjects in sync.
         $links=$wpdb->prefix.'hck_hc_links'; $hck=$wpdb->prefix.'hck_tickets';
         if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links))===$links && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hck))===$hck) {
             $hid=(int)$wpdb->get_var($wpdb->prepare("SELECT hck_ticket_id FROM {$links} WHERE hc_ticket_id=%d LIMIT 1",$id));
-            if($hid) { $old=(string)$wpdb->get_var($wpdb->prepare("SELECT subject FROM {$hck} WHERE id=%d",$hid)); if(stripos($old,'HelpCenter follow-up:')===0) $wpdb->update($hck,array('subject'=>'HelpCenter follow-up: '.$title,'updated_at'=>current_time('mysql')),array('id'=>$hid),array('%s','%s'),array('%d')); }
+            if($hid) {
+                $old=(string)$wpdb->get_var($wpdb->prepare("SELECT subject FROM {$hck} WHERE id=%d",$hid));
+                if(stripos($old,'HelpCenter follow-up:')===0) {
+                    $hck_updated=$wpdb->update($hck,array('subject'=>'HelpCenter follow-up: '.$title,'updated_at'=>current_time('mysql')),array('id'=>$hid),array('%s','%s'),array('%d'));
+                    if($hck_updated===false) {
+                        $wpdb->query('ROLLBACK');
+                        wp_send_json_error(array('message'=>'The linked HCK follow-up title could not be synchronized.'),500);
+                    }
+                }
+            }
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The ticket title could not be committed. Please retry.'),500);
         }
         if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.title_updated',0);
         wp_send_json_success(array('title'=>$title));
@@ -4179,50 +4213,121 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function workspace_note() {
         self::agent_guard(); global $wpdb;
-        $ticket_id = absint($_POST['ticket_id'] ?? 0);
-        $ticket = self::access_ticket($ticket_id);
-        if (in_array($ticket->status, array('closed','archived'), true)) wp_send_json_error(array('message'=>'Claim the ticket before adding an internal note.'), 409);
-        $note = trim(sanitize_textarea_field(wp_unslash($_POST['note'] ?? '')));
-        if ($note === '' || mb_strlen($note) > 5000) wp_send_json_error(array('message'=>'Enter an internal note up to 5,000 characters.'), 400);
-        $u = wp_get_current_user(); $t = self::workspace_table_names(); $now = current_time('mysql');
-        $ok = $wpdb->insert($t['notes'], array('ticket_id'=>$ticket_id,'author_id'=>$u->ID,'author_name'=>$u->display_name ?: $u->user_login,'note'=>$note,'created_at'=>$now), array('%d','%d','%s','%s','%s'));
-        if (!$ok) wp_send_json_error(array('message'=>'Internal note could not be saved.'), 500);
-        wp_send_json_success(array('id'=>(int)$wpdb->insert_id,'author_name'=>$u->display_name ?: $u->user_login,'note'=>$note,'created_at'=>$now,'message'=>'Private note saved. It is visible only to authorized support agents.'));
+        $ticket_id=absint($_POST['ticket_id']??0);
+        $ticket=self::access_ticket($ticket_id);
+        if(in_array($ticket->status,array('closed','archived'),true)) wp_send_json_error(array('message'=>'Claim the ticket before adding an internal note.'),409);
+        $note=trim(sanitize_textarea_field(wp_unslash($_POST['note']??'')));
+        if($note===''||mb_strlen($note)>5000) wp_send_json_error(array('message'=>'Enter an internal note up to 5,000 characters.'),400);
+        $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID;
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note could not be started safely. Please retry.'),500);
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,assigned_agent_id,status FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or is no longer editable. Refresh the workspace.'),409);
+        }
+        $ok=$wpdb->insert($t['notes'],array(
+            'ticket_id'=>$ticket_id,'author_id'=>$uid,'author_name'=>$u->display_name?:$u->user_login,
+            'note'=>$note,'created_at'=>$now
+        ),array('%d','%d','%s','%s','%s'));
+        if(!$ok) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Internal note could not be saved.'),500);
+        }
+        $note_id=(int)$wpdb->insert_id;
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Private note could not be committed. Please retry.'),500);
+        }
+        wp_send_json_success(array(
+            'id'=>$note_id,'author_name'=>$u->display_name?:$u->user_login,'note'=>$note,
+            'created_at'=>$now,'message'=>'Private note saved. It is visible only to authorized support agents.'
+        ));
     }
 
     public static function workspace_note_edit() {
         self::agent_guard(); global $wpdb;
-        $ticket_id = absint($_POST['ticket_id'] ?? 0);
+        $ticket_id=absint($_POST['ticket_id']??0);
         self::access_ticket_for_note($ticket_id);
-        $note_id = absint($_POST['note_id'] ?? 0);
-        $note = trim(sanitize_textarea_field(wp_unslash($_POST['note'] ?? '')));
-        if (!$note_id || $note === '' || mb_strlen($note) > 5000) wp_send_json_error(array('message'=>'Enter a private note up to 5,000 characters.'),400);
-        $t = self::workspace_table_names(); $uid = get_current_user_id();
-        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['notes']} WHERE id=%d AND ticket_id=%d",$note_id,$ticket_id));
-        if (!$row || !empty($row->is_deleted)) wp_send_json_error(array('message'=>'This private note is no longer available.'),404);
-        if ((int)$row->author_id !== $uid && !self::workspace_note_supervisor()) wp_send_json_error(array('message'=>'Only the note author or a supervisor can edit this note.'),403);
-        $now = current_time('mysql');
-        $ok = $wpdb->update($t['notes'],array('note'=>$note,'updated_at'=>$now,'updated_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%s','%d'),array('%d','%d'));
-        if ($ok === false) wp_send_json_error(array('message'=>'The private note could not be updated.'),500);
-        $user = wp_get_current_user();
-        wp_send_json_success(array('message'=>'Private note updated.','note'=>array('id'=>$note_id,'note'=>$note,'updated_at'=>$now,'updated_by_name'=>$user->display_name ?: $user->user_login)));
+        $note_id=absint($_POST['note_id']??0);
+        $note=trim(sanitize_textarea_field(wp_unslash($_POST['note']??'')));
+        if(!$note_id||$note===''||mb_strlen($note)>5000) wp_send_json_error(array('message'=>'Enter a private note up to 5,000 characters.'),400);
+        $t=self::workspace_table_names(); $uid=get_current_user_id(); $supervisor=self::workspace_note_supervisor();
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note update could not be started safely. Please retry.'),500);
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,assigned_agent_id,status,closed_by_agent_id FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        $can_access=$locked_ticket&&($supervisor||(int)$locked_ticket->assigned_agent_id===$uid||((string)$locked_ticket->status==='closed'&&(int)$locked_ticket->closed_by_agent_id===$uid));
+        if(!$can_access) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'You no longer have access to this ticket. Refresh the workspace.'),403);
+        }
+        $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['notes']} WHERE id=%d AND ticket_id=%d FOR UPDATE",$note_id,$ticket_id));
+        if(!$row||!empty($row->is_deleted)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This private note is no longer available.'),404);
+        }
+        if((int)$row->author_id!==$uid&&!$supervisor) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Only the note author or a supervisor can edit this note.'),403);
+        }
+        $now=current_time('mysql');
+        $ok=$wpdb->update($t['notes'],array('note'=>$note,'updated_at'=>$now,'updated_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%s','%d'),array('%d','%d'));
+        if($ok===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private note could not be updated.'),500);
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private note update could not be committed. Please retry.'),500);
+        }
+        $user=wp_get_current_user();
+        wp_send_json_success(array('message'=>'Private note updated.','note'=>array(
+            'id'=>$note_id,'note'=>$note,'updated_at'=>$now,'updated_by_name'=>$user->display_name?:$user->user_login
+        )));
     }
 
     public static function workspace_note_delete() {
         self::agent_guard(); global $wpdb;
-        $ticket_id = absint($_POST['ticket_id'] ?? 0);
+        $ticket_id=absint($_POST['ticket_id']??0);
         self::access_ticket_for_note($ticket_id);
-        $note_id = absint($_POST['note_id'] ?? 0);
-        if (!$note_id) wp_send_json_error(array('message'=>'Invalid private note.'),400);
-        $t = self::workspace_table_names(); $uid = get_current_user_id();
-        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['notes']} WHERE id=%d AND ticket_id=%d",$note_id,$ticket_id));
-        if (!$row || !empty($row->is_deleted)) wp_send_json_error(array('message'=>'This private note is already deleted or unavailable.'),404);
-        if ((int)$row->author_id !== $uid && !self::workspace_note_supervisor()) wp_send_json_error(array('message'=>'Only the note author or a supervisor can delete this note.'),403);
-        $now = current_time('mysql');
-        $ok = $wpdb->update($t['notes'],array('note'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%d','%s','%d'),array('%d','%d'));
-        if ($ok === false) wp_send_json_error(array('message'=>'The private note could not be deleted.'),500);
-        $user = wp_get_current_user();
-        wp_send_json_success(array('message'=>'Private note deleted.','deleted_by_name'=>$user->display_name ?: $user->user_login,'deleted_at'=>$now));
+        $note_id=absint($_POST['note_id']??0);
+        if(!$note_id) wp_send_json_error(array('message'=>'Invalid private note.'),400);
+        $t=self::workspace_table_names(); $uid=get_current_user_id(); $supervisor=self::workspace_note_supervisor();
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note deletion could not be started safely. Please retry.'),500);
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,assigned_agent_id,status,closed_by_agent_id FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        $can_access=$locked_ticket&&($supervisor||(int)$locked_ticket->assigned_agent_id===$uid||((string)$locked_ticket->status==='closed'&&(int)$locked_ticket->closed_by_agent_id===$uid));
+        if(!$can_access) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'You no longer have access to this ticket. Refresh the workspace.'),403);
+        }
+        $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['notes']} WHERE id=%d AND ticket_id=%d FOR UPDATE",$note_id,$ticket_id));
+        if(!$row||!empty($row->is_deleted)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This private note is already deleted or unavailable.'),404);
+        }
+        if((int)$row->author_id!==$uid&&!$supervisor) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Only the note author or a supervisor can delete this note.'),403);
+        }
+        $now=current_time('mysql');
+        $ok=$wpdb->update($t['notes'],array('note'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%d','%s','%d'),array('%d','%d'));
+        if($ok===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private note could not be deleted.'),500);
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private note deletion could not be committed. Please retry.'),500);
+        }
+        $user=wp_get_current_user();
+        wp_send_json_success(array('message'=>'Private note deleted.','deleted_by_name'=>$user->display_name?:$user->user_login,'deleted_at'=>$now));
     }
 
     public static function workspace_side_create() {
@@ -4292,35 +4397,83 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function workspace_update() {
         self::agent_guard(); global $wpdb;
-        $ticket_id = absint($_POST['ticket_id'] ?? 0);
-        $ticket = self::access_ticket($ticket_id);
-        if (in_array($ticket->status, array('closed','archived'), true)) wp_send_json_error(array('message'=>'Claim the ticket before editing its details.'), 409);
-        $table = $wpdb->prefix . 'hc_ai_escalations';
-        $t = self::workspace_table_names();
-        $u = wp_get_current_user(); $now = current_time('mysql');
-        $priority = sanitize_key($_POST['priority'] ?? '');
-        if ($priority !== '' && !in_array($priority, array('low','normal','high','urgent'), true)) wp_send_json_error(array('message'=>'Invalid priority.'), 400);
-        $ticket_status = sanitize_key($_POST['ticket_status'] ?? '');
-        if ($ticket_status !== '' && !in_array($ticket_status, array('active','waiting_customer'), true)) wp_send_json_error(array('message'=>'Invalid status transition. Use Resolve to close a ticket.'), 400);
-        $changes = array(); $formats = array();
-        if ($priority !== '') { $changes['priority'] = $priority; $formats[] = '%s'; }
-        if ($ticket_status !== '') { $changes['status'] = $ticket_status; $formats[] = '%s'; $changes['last_activity'] = $now; $formats[] = '%s'; }
-        $customer_name = isset($_POST['customer_name']) ? sanitize_text_field(wp_unslash($_POST['customer_name'])) : null;
-        $customer_email = isset($_POST['customer_email']) ? sanitize_email(wp_unslash($_POST['customer_email'])) : null;
-        if ($customer_name !== null) { if ($customer_name === '' || mb_strlen($customer_name)>190) wp_send_json_error(array('message'=>'Enter a valid customer name.'), 400); $changes['visitor_name']=$customer_name; $formats[]='%s'; }
-        if ($customer_email !== null) { if (!is_email($customer_email)) wp_send_json_error(array('message'=>'Enter a valid customer email address.'), 400); $changes['visitor_email']=$customer_email; $formats[]='%s'; }
-        if ($changes) { $ok=$wpdb->update($table,$changes,array('id'=>$ticket_id),$formats,array('%d')); if ($ok===false) wp_send_json_error(array('message'=>'Ticket/customer fields could not be updated.'),500); }
-        $sub = isset($_POST['sub_status']) ? sanitize_text_field(wp_unslash($_POST['sub_status'])) : null;
-        $tags = null;
-        if (isset($_POST['tags'])) { $raw=wp_unslash($_POST['tags']); if (is_string($raw)) $raw=json_decode($raw,true); if (!is_array($raw)) $raw=array(); $tags=array(); foreach($raw as $tag){if(!is_scalar($tag))continue;$tag=sanitize_text_field((string)$tag);$tag=mb_substr(trim($tag),0,40);if($tag!==''&&!in_array($tag,$tags,true))$tags[]=$tag;} $tags=array_slice($tags,0,12); }
-        if ($sub !== null || $tags !== null) {
-            $existing=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['meta']} WHERE ticket_id=%d",$ticket_id),ARRAY_A);
-            $old_tags=json_decode($existing['tags']??'[]',true);if(!is_array($old_tags))$old_tags=array();$stored_tags=$tags!==null?$tags:$old_tags;
-            $values=array('ticket_id'=>$ticket_id,'sub_status'=>$sub!==null?mb_substr($sub,0,80):($existing['sub_status']??''),'tags'=>wp_json_encode($stored_tags),'updated_by'=>$u->ID,'updated_at'=>$now);
-            $ok=$wpdb->replace($t['meta'],$values,array('%d','%s','%s','%d','%s'));
-            if (!$ok) wp_send_json_error(array('message'=>'Ticket metadata could not be saved.'),500);
+        $ticket_id=absint($_POST['ticket_id']??0);
+        $ticket=self::access_ticket($ticket_id);
+        if(in_array($ticket->status,array('closed','archived'),true)) wp_send_json_error(array('message'=>'Claim the ticket before editing its details.'),409);
+        $table=$wpdb->prefix.'hc_ai_escalations';
+        $t=self::workspace_table_names();
+        $u=wp_get_current_user(); $now=current_time('mysql');
+        $priority=sanitize_key($_POST['priority']??'');
+        if($priority!==''&&!in_array($priority,array('low','normal','high','urgent'),true)) wp_send_json_error(array('message'=>'Invalid priority.'),400);
+        $ticket_status=sanitize_key($_POST['ticket_status']??'');
+        if($ticket_status!==''&&!in_array($ticket_status,array('active','waiting_customer'),true)) wp_send_json_error(array('message'=>'Invalid status transition. Use Resolve to close a ticket.'),400);
+        $changes=array(); $formats=array();
+        if($priority!=='') { $changes['priority']=$priority; $formats[]='%s'; }
+        if($ticket_status!=='') { $changes['status']=$ticket_status; $formats[]='%s'; $changes['last_activity']=$now; $formats[]='%s'; }
+        $customer_name=isset($_POST['customer_name'])?sanitize_text_field(wp_unslash($_POST['customer_name'])):null;
+        $customer_email=isset($_POST['customer_email'])?sanitize_email(wp_unslash($_POST['customer_email'])):null;
+        if($customer_name!==null) { if($customer_name===''||mb_strlen($customer_name)>190) wp_send_json_error(array('message'=>'Enter a valid customer name.'),400); $changes['visitor_name']=$customer_name; $formats[]='%s'; }
+        if($customer_email!==null) { if(!is_email($customer_email)) wp_send_json_error(array('message'=>'Enter a valid customer email address.'),400); $changes['visitor_email']=$customer_email; $formats[]='%s'; }
+
+        $sub=isset($_POST['sub_status'])?sanitize_text_field(wp_unslash($_POST['sub_status'])):null;
+        $tags=null;
+        if(isset($_POST['tags'])) {
+            $raw=wp_unslash($_POST['tags']); if(is_string($raw)) $raw=json_decode($raw,true);
+            if(!is_array($raw)) $raw=array();
+            $tags=array();
+            foreach($raw as $tag) {
+                if(!is_scalar($tag)) continue;
+                $tag=sanitize_text_field((string)$tag); $tag=mb_substr(trim($tag),0,40);
+                if($tag!==''&&!in_array($tag,$tags,true)) $tags[]=$tag;
+            }
+            $tags=array_slice($tags,0,12);
         }
-        wp_send_json_success(array('message'=>'Ticket details updated.','priority'=>$priority ?: (string)$ticket->priority,'ticket_status'=>$ticket_status ?: (string)$ticket->status,'customer_name'=>$customer_name,'customer_email'=>$customer_email,'sub_status'=>$sub,'tags'=>$tags));
+
+        $uid=get_current_user_id();
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Ticket update could not be started safely. Please retry.'),500);
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,assigned_agent_id,status FROM {$table} WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or is no longer editable. Refresh the workspace.'),409);
+        }
+        if($changes) {
+            $ok=$wpdb->update($table,$changes,array('id'=>$ticket_id,'assigned_agent_id'=>$uid,'status'=>(string)$locked_ticket->status),$formats,array('%d','%d','%s'));
+            if($ok===false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'Ticket/customer fields could not be updated.'),500);
+            }
+        }
+        if($sub!==null||$tags!==null) {
+            $existing=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['meta']} WHERE ticket_id=%d FOR UPDATE",$ticket_id),ARRAY_A);
+            $old_tags=json_decode($existing['tags']??'[]',true); if(!is_array($old_tags)) $old_tags=array();
+            $stored_tags=$tags!==null?$tags:$old_tags;
+            $values=array(
+                'ticket_id'=>$ticket_id,
+                'sub_status'=>$sub!==null?mb_substr($sub,0,80):($existing['sub_status']??''),
+                'tags'=>wp_json_encode($stored_tags),
+                'updated_by'=>$u->ID,
+                'updated_at'=>$now
+            );
+            $ok=$wpdb->replace($t['meta'],$values,array('%d','%s','%s','%d','%s'));
+            if($ok===false||$ok===0) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'Ticket metadata could not be saved.'),500);
+            }
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Ticket details could not be committed. Please retry.'),500);
+        }
+        wp_send_json_success(array(
+            'message'=>'Ticket details updated.',
+            'priority'=>$priority ?: (string)$locked_ticket->priority,
+            'ticket_status'=>$ticket_status ?: (string)$locked_ticket->status,
+            'customer_name'=>$customer_name,'customer_email'=>$customer_email,'sub_status'=>$sub,'tags'=>$tags
+        ));
     }
+
 
 }
