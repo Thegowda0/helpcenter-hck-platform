@@ -15,6 +15,7 @@ class HC_Agent_Portal {
         add_action('init', array(__CLASS__,'ensure_workspace_tables'), 30);
         add_action('init', array(__CLASS__,'ensure_availability_session_table'), 31);
         add_action('wp_ajax_hc_agent_workspace_data', array(__CLASS__,'workspace_data'));
+        add_action('wp_ajax_hc_agent_profile_data', array(__CLASS__,'profile_data'));
         add_action('wp_ajax_hc_agent_workspace_note', array(__CLASS__,'workspace_note'));
         add_action('wp_ajax_hc_agent_workspace_note_edit', array(__CLASS__,'workspace_note_edit'));
         add_action('wp_ajax_hc_agent_workspace_note_delete', array(__CLASS__,'workspace_note_delete'));
