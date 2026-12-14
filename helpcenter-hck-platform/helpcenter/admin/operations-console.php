@@ -506,6 +506,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-quick-replies-savebar #hcopsQuickReplySave{border-color:#5a51c7;background:#5a51c7;color:#fff}
 .hcops-quick-replies-savebar button:disabled{opacity:.6;cursor:wait}
 @media(max-width:680px){.hcops-quick-replies-guide{grid-template-columns:minmax(0,1fr)}.hcops-quick-replies-toolbar,.hcops-quick-replies-savebar{align-items:stretch;flex-direction:column}.hcops-quick-reply-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* v0.1.49 — message-only quick reply library editor */
+.hcops-quick-reply-row{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+.hcops-quick-reply-row-head{margin-bottom:0!important}
+.hcops-quick-reply-message-label{display:grid!important;gap:7px!important;color:#66748a!important;font-size:10px!important;font-weight:800!important}
+.hcops-quick-reply-row textarea{width:100%!important;min-height:76px!important;font-family:inherit!important;font-size:12px!important;line-height:1.55!important}
+.hcops-quick-replies-guide-example strong+span{margin-top:2px!important}
 </style></head>
 <body class="hc-admin-body hcops-body">
 <div class="hcops-app" id="hc-support-command-center"
@@ -789,37 +796,29 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 
   <?php $hc_quick_reply_templates = class_exists('HC_Agent_Portal') ? HC_Agent_Portal::quick_reply_templates() : array(); ?>
   <section class="hcops-panel" id="hcops-quick-replies-panel" data-ops-panel="quick-replies">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">AGENT RESPONSE LIBRARY</span><h2>Quick replies</h2><p>Build reusable response templates for the Agent Desk. Agents see a suggestion only when their draft matches the trigger phrase. An empty library produces no saved-template recommendations.</p></div>
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">AGENT RESPONSE LIBRARY</span><h2>Quick replies</h2><p>Add the reply text you want agents to reuse. As they type, the Agent Desk searches inside every saved message and shows matching suggestions. There are no trigger phrases or template names to maintain.</p></div>
    <?php if (current_user_can('manage_options')): ?>
    <div class="hcops-quick-replies-guide">
-    <div><strong>How suggestions work</strong><p>Set a trigger such as <code>Hi</code> and a reply such as <code>Hi, {customer name}.</code> When an agent types the trigger, the suggestion is shown with the current customer's name filled in.</p></div>
-    <div class="hcops-quick-replies-guide-example"><small>EXAMPLE</small><span>Agent types <b>Hi</b></span><i class="fa-solid fa-arrow-down"></i><strong>Hi, Mohan.</strong></div>
+    <div><strong>Suggestions work as you type</strong><p>A single letter, word or part of a sentence can match any saved reply. For example, typing <code>refund</code> shows every saved message containing “refund”. Typing <code>Good</code> also shows separate morning, afternoon and evening greeting cards.</p></div>
+    <div class="hcops-quick-replies-guide-example"><small>PERSONALIZATION</small><span>Saved reply</span><strong>Hi, {customer name}.</strong><span>Filled in the conversation</span><strong>Hi, Mohan.</strong></div>
    </div>
-   <div class="hcops-quick-replies-toolbar"><div><h3>Saved templates</h3><p>Use <code>{customer name}</code> or <code>{agent name}</code> to personalize a message.</p></div><button type="button" id="hcopsQuickReplyAdd" class="hcops-button hcops-button-secondary"><i class="fa-solid fa-plus"></i> Add template</button></div>
+   <div class="hcops-quick-replies-toolbar"><div><h3>Saved replies</h3><p>Use <code>{customer name}</code> and <code>{agent name}</code> wherever a name should be filled automatically.</p></div><button type="button" id="hcopsQuickReplyAdd" class="hcops-button hcops-button-secondary"><i class="fa-solid fa-plus"></i> Add reply</button></div>
    <div id="hcopsQuickReplyRows" class="hcops-quick-reply-rows">
     <?php foreach ($hc_quick_reply_templates as $template): ?>
     <article class="hcops-quick-reply-row" data-quick-reply-row>
-     <div class="hcops-quick-reply-row-head"><strong>Quick reply template</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove template"><i class="fa-solid fa-trash"></i> Remove</button></div>
-     <div class="hcops-quick-reply-fields">
-      <label>Template name<input type="text" maxlength="80" data-qr-label value="<?php echo esc_attr($template['label'] ?? ''); ?>" placeholder="Personal greeting"></label>
-      <label>Trigger phrase<input type="text" maxlength="80" data-qr-trigger value="<?php echo esc_attr($template['trigger'] ?? ''); ?>" placeholder="Hi"></label>
-     </div>
-     <label class="hcops-quick-reply-message-label">Suggested message<textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."><?php echo esc_textarea($template['message'] ?? ''); ?></textarea></label>
+     <div class="hcops-quick-reply-row-head"><strong>Saved reply</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove reply"><i class="fa-solid fa-trash"></i> Remove</button></div>
+     <label class="hcops-quick-reply-message-label"><span>Reply message</span><textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."><?php echo esc_textarea($template['message'] ?? ''); ?></textarea></label>
     </article>
     <?php endforeach; ?>
    </div>
-   <div class="hcops-quick-replies-savebar"><span id="hcopsQuickReplyStatus" role="status" aria-live="polite"><?php echo empty($hc_quick_reply_templates) ? 'No templates saved. No quick reply templates will be recommended to agents.' : count($hc_quick_reply_templates) . ' templates ready for the Agent Desk.'; ?></span><button type="button" id="hcopsQuickReplySave" class="hcops-button hcops-button-primary"><i class="fa-solid fa-floppy-disk"></i> Save quick replies</button></div>
+   <div class="hcops-quick-replies-savebar"><span id="hcopsQuickReplyStatus" role="status" aria-live="polite"><?php echo empty($hc_quick_reply_templates) ? 'No replies saved. Nothing will be suggested to agents.' : count($hc_quick_reply_templates) . ' replies ready for the Agent Desk.'; ?></span><button type="button" id="hcopsQuickReplySave" class="hcops-button hcops-button-primary"><i class="fa-solid fa-floppy-disk"></i> Save quick replies</button></div>
    <template id="hcopsQuickReplyRowTemplate">
     <article class="hcops-quick-reply-row" data-quick-reply-row>
-     <div class="hcops-quick-reply-row-head"><strong>Quick reply template</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove template"><i class="fa-solid fa-trash"></i> Remove</button></div>
-     <div class="hcops-quick-reply-fields">
-      <label>Template name<input type="text" maxlength="80" data-qr-label placeholder="Personal greeting"></label>
-      <label>Trigger phrase<input type="text" maxlength="80" data-qr-trigger placeholder="Hi"></label>
-     </div>
-     <label class="hcops-quick-reply-message-label">Suggested message<textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."></textarea></label>
+     <div class="hcops-quick-reply-row-head"><strong>Saved reply</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove reply"><i class="fa-solid fa-trash"></i> Remove</button></div>
+     <label class="hcops-quick-reply-message-label"><span>Reply message</span><textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."></textarea></label>
     </article>
    </template>
-   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Quick reply template editing is restricted to site administrators.</span></div><?php endif; ?>
+   <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Quick reply editing is restricted to site administrators.</span></div><?php endif; ?>
   </section>
 
   <section class="hcops-panel" id="hcops-email-panel" data-ops-panel="email">
@@ -933,38 +932,34 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var quickReplyAdd=document.getElementById('hcopsQuickReplyAdd');
  var quickReplySave=document.getElementById('hcopsQuickReplySave');
  var quickReplyTemplate=document.getElementById('hcopsQuickReplyRowTemplate');
- function quickReplyAddRow(values){
+ function quickReplyAddRow(message){
   if(!quickReplyRows||!quickReplyTemplate)return;
-  var row=quickReplyTemplate.content.firstElementChild.cloneNode(true),data=values||{};
-  row.querySelector('[data-qr-label]').value=data.label||'';
-  row.querySelector('[data-qr-trigger]').value=data.trigger||'';
-  row.querySelector('[data-qr-message]').value=data.message||'';
+  var row=quickReplyTemplate.content.firstElementChild.cloneNode(true);
+  row.querySelector('[data-qr-message]').value=message||'';
   quickReplyRows.appendChild(row);
-  row.querySelector('[data-qr-label]').focus();
+  row.querySelector('[data-qr-message]').focus();
  }
- quickReplyAdd?.addEventListener('click',function(){quickReplyAddRow({});});
+ quickReplyAdd?.addEventListener('click',function(){quickReplyAddRow('');});
  quickReplyRows?.addEventListener('click',function(event){
   var button=event.target.closest('[data-qr-remove]');if(!button)return;
   var row=button.closest('[data-quick-reply-row]');if(row)row.remove();
-  if(quickReplyStatus)quickReplyStatus.textContent='Template removed from this draft. Save to apply the change.';
+  if(quickReplyStatus)quickReplyStatus.textContent='Reply removed from this draft. Save to apply the change.';
  });
  quickReplySave?.addEventListener('click',async function(){
   if(!quickReplyRows||!quickReplySave)return;
   var rows=Array.prototype.slice.call(quickReplyRows.querySelectorAll('[data-quick-reply-row]'));
   var templates=rows.map(function(row){return {
-   label:row.querySelector('[data-qr-label]')?.value.trim()||'',
-   trigger:row.querySelector('[data-qr-trigger]')?.value.trim()||'',
    message:row.querySelector('[data-qr-message]')?.value.trim()||''
-  };}).filter(function(item){return item.label||item.trigger||item.message;});
-  if(templates.some(function(item){return !item.trigger||!item.message;})){
-   if(quickReplyStatus)quickReplyStatus.textContent='Every template needs a trigger phrase and a suggested message.';
+  };}).filter(function(item){return item.message;});
+  if(templates.some(function(item){return item.message.length>4000;})){
+   if(quickReplyStatus)quickReplyStatus.textContent='Each reply must be 4,000 characters or fewer.';
    return;
   }
   quickReplySave.disabled=true;quickReplySave.setAttribute('aria-busy','true');
   if(quickReplyStatus)quickReplyStatus.textContent='Saving quick replies…';
   try{
    var result=await req('hc_ops_save_quick_replies',{templates:JSON.stringify(templates)});
-   if(quickReplyStatus)quickReplyStatus.textContent=result.message||('Saved '+templates.length+' quick replies.');
+   if(quickReplyStatus)quickReplyStatus.textContent=result.message||('Saved '+templates.length+' replies.');
   }catch(error){
    if(quickReplyStatus)quickReplyStatus.textContent=error.message||'Could not save quick replies.';
   }finally{quickReplySave.disabled=false;quickReplySave.removeAttribute('aria-busy');}
