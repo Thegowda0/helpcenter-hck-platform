@@ -4528,7 +4528,7 @@ body.woocommerce-account [class*="floating"][class*="order"] {
 .hck-page-view .hck-admin-system-msg{align-self:center!important;max-width:90%!important;padding:7px 12px!important;border:1px solid #e1e7f0!important;border-radius:999px!important;background:#edf1f7!important;color:#6f7e93!important;font-size:10px!important;text-align:center!important}
 .hck-page-view .hck-reply-card{padding:0!important}
 .hck-page-view .hck-reply-card form{padding:17px!important}
-.hck-page-view #hckReplyText,.hck-page-view .hck-reply-card .hck-input{width:100%!important;min-height:112px!important;padding:12px 13px!important;border:1px solid #dfe5ef!important;border-radius:10px!important;background:#fff!important;color:#2a3951!important;font:12px/1.6 inherit!important;resize:vertical!important}
+.hck-page-view #hckReplyText,.hck-page-view .hck-reply-card .hck-input{width:100%!important;min-height:112px!important;padding:12px 13px!important;border:1px solid #dfe5ef!important;border-radius:10px!important;background:#fff!important;color:#2a3951!important;font-family:inherit!important;font-size:12px!important;line-height:1.6!important;resize:vertical!important}
 .hck-page-view .hck-reply-actions{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;flex-wrap:wrap!important;margin-top:12px!important}
 .hck-page-view .hck-rate-card,.hck-page-view .hck-customer-reopen-request{padding:18px!important}
 .hck-page-view .hck-rate-card h3,.hck-page-view .hck-customer-reopen-request h3{margin-top:0!important;color:#27364e!important;font-size:14px!important}
@@ -4545,4 +4545,46 @@ body.woocommerce-account [class*="floating"][class*="order"] {
  .hck-page-view .hck-admin-msg{max-width:96%!important}
  .hck-page-view .hck-admin-msg-body{padding:9px 11px!important;font-size:12px!important}
  .hck-page-view .hck-ticket-hero-title{font-size:21px!important}
+}
+
+/* My tickets, ticket creation and recovery page polish */
+.hck-page-my-tickets .hck-main,.hck-page-create .hck-main,.hck-page-forgot-password .hck-main,.hck-page-reset-password .hck-main{padding-top:26px!important;padding-bottom:46px!important}
+.hck-page-my-tickets .hck-container,.hck-page-create .hck-container,.hck-page-forgot-password .hck-container,.hck-page-reset-password .hck-container{max-width:1080px!important}
+.hck-page-my-tickets .hck-filter-bar{display:flex!important;align-items:center!important;gap:12px!important;padding:13px 17px!important;border-bottom:1px solid #edf0f5!important}
+.hck-page-my-tickets .hck-search{display:flex!important;align-items:center!important;gap:9px!important;width:min(100%,420px)!important;min-height:38px!important;padding:0 11px!important;border:1px solid #e1e6ef!important;border-radius:9px!important;background:#fff!important;color:#99a4b5!important}
+.hck-page-my-tickets .hck-search input{width:100%!important;min-width:0!important;border:0!important;outline:0!important;background:transparent!important;color:#34445c!important;font-size:11px!important}
+.hck-page-my-tickets .hck-tabs{display:flex!important;gap:6px!important;overflow-x:auto!important;padding:11px 16px!important;border-bottom:1px solid #edf0f5!important;scrollbar-width:thin!important}
+.hck-page-my-tickets .hck-tab{flex:0 0 auto!important;padding:8px 11px!important;border:1px solid transparent!important;border-radius:8px!important;background:#f7f8fb!important;color:#748198!important;font-size:10px!important;font-weight:800!important;text-decoration:none!important}
+.hck-page-my-tickets .hck-tab.active{border-color:#dedcf7!important;background:#f0efff!important;color:#514ac0!important}
+.hck-page-my-tickets .hck-ticket-list{padding:2px 17px!important}
+.hck-page-my-tickets .hck-ticket-row{border-bottom:1px solid #edf0f5!important}
+.hck-page-my-tickets .hck-pagination{display:flex!important;flex-wrap:wrap!important;gap:6px!important;padding:15px 18px!important;border-top:1px solid #edf0f5!important}
+.hck-page-my-tickets .hck-pagination .hck-page{display:grid!important;place-items:center!important;min-width:31px!important;height:31px!important;border:1px solid #e4e8f0!important;border-radius:7px!important;background:#fff!important;color:#69778d!important;font-size:10px!important;text-decoration:none!important}
+.hck-page-my-tickets .hck-pagination .hck-page.active{border-color:#625bd0!important;background:#625bd0!important;color:#fff!important}
+.hck-page-create #hckCreateForm{padding:21px!important}
+.hck-page-create .hck-form-group{display:grid!important;gap:8px!important;margin-bottom:17px!important}
+.hck-page-create .hck-form-group>label,.hck-page-create .hck-form-row label{color:#47566d!important;font-size:11px!important;font-weight:800!important}
+.hck-page-create .hck-form-group>label i,.hck-page-create .hck-form-row label i{margin-right:5px!important;color:#7771d5!important}
+.hck-page-create .hck-input{width:100%!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #dfe5ef!important;border-radius:9px!important;background:#fff!important;color:#293951!important;font-family:inherit!important;font-size:12px!important;line-height:1.55!important;outline:none!important}
+.hck-page-create .hck-input:focus{border-color:#8c85e1!important;box-shadow:0 0 0 3px #655ed619!important}
+.hck-page-create textarea.hck-input{min-height:142px!important;resize:vertical!important}
+.hck-page-create .hck-form-row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+.hck-page-create .hck-form-hint{color:#939eae!important;font-size:10px!important;line-height:1.5!important}
+.hck-page-create .hck-dropzone{display:grid!important;justify-items:center!important;gap:8px!important;padding:24px!important;border:1.5px dashed #cfd7e5!important;border-radius:11px!important;background:#fafbfe!important;color:#68768c!important;text-align:center!important;cursor:pointer!important}
+.hck-page-create .hck-dropzone>i{color:#6b63d7!important;font-size:22px!important}
+.hck-page-create .hck-dropzone span{font-size:11px!important;font-weight:800!important}
+.hck-page-create .hck-dropzone small{color:#929daf!important;font-size:9px!important}
+.hck-page-create .hck-order-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.hck-page-create .hck-order-card{padding:11px!important;border:1px solid #e4e9f1!important;border-radius:10px!important;background:#fff!important}
+.hck-page-create .hck-order-card:hover,.hck-page-create .hck-order-card.selected{border-color:#bbb6ee!important;background:#faf9ff!important}
+.hck-page-create .hck-form-actions{margin-top:20px!important}
+.hck-page-create .hck-form-actions .hck-btn{min-height:46px!important}
+.hck-page-forgot-password .hck-login-wrap,.hck-page-reset-password .hck-login-wrap{padding-top:34px!important;padding-bottom:44px!important}
+.hck-page-forgot-password .hck-login-card,.hck-page-reset-password .hck-login-card{border:1px solid #e5eaf2!important;border-radius:15px!important;box-shadow:0 8px 28px rgba(24,41,69,.055)!important}
+@media(max-width:760px){
+ .hck-page-my-tickets .hck-main,.hck-page-create .hck-main,.hck-page-forgot-password .hck-main,.hck-page-reset-password .hck-main{padding:15px 0 28px!important}
+ .hck-page-my-tickets .hck-filter-bar{padding:10px!important}
+ .hck-page-my-tickets .hck-ticket-list{padding:2px 11px!important}
+ .hck-page-create #hckCreateForm{padding:14px!important}
+ .hck-page-create .hck-form-row,.hck-page-create .hck-order-grid{grid-template-columns:minmax(0,1fr)!important}
 }
