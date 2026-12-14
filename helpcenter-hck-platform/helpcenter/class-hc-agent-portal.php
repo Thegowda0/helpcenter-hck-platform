@@ -3341,6 +3341,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         if(!$ticket||$ticket->status!=='closed') wp_send_json_error(array('message'=>'This conversation is no longer waiting in the unassigned queue. Refresh the queue and try again.'),409);
 
+        // Closed tickets are shown in each agent's own history. Do not let a
+        // guessed ticket ID turn this endpoint into a cross-agent takeover path.
+        $closed_by_agent_id=(int)($ticket->closed_by_agent_id??0);
+        if($closed_by_agent_id!==$uid&&!self::supervisor()) {
+            wp_send_json_error(array('message'=>'You can only reopen a conversation you closed.'),403);
+        }
+
         $has_capacity_lock=function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) {
             wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
@@ -3355,9 +3362,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
 
         $u=wp_get_current_user(); $now=current_time('mysql');
-        $ok=$wpdb->query($wpdb->prepare("UPDATE {$t} SET assigned_agent_id=%d,assigned_agent_name=%s,status='active',closed_at=NULL,closed_by_agent_id=0,last_activity=%s,accepted_at=%s WHERE id=%d AND status='closed'",$uid,$u->display_name,$now,$now,$id));
+        // Compare the original closer as well as the closed state, so a stale
+        // request cannot reopen the ticket after another agent has closed it.
+        $ok=$wpdb->query($wpdb->prepare("UPDATE {$t} SET assigned_agent_id=%d,assigned_agent_name=%s,status='active',closed_at=NULL,closed_by_agent_id=0,last_activity=%s,accepted_at=%s WHERE id=%d AND status='closed' AND closed_by_agent_id=%d",$uid,$u->display_name,$now,$now,$id,$closed_by_agent_id));
         if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-        if(!$ok) wp_send_json_error(array('message'=>'Another agent claimed this ticket first. Refresh and try again.'),409);
+        if(!$ok) wp_send_json_error(array('message'=>'Another agent claimed or changed this ticket first. Refresh and try again.'),409);
         if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_ai_escalation_timeout',array($id));
         $mid=class_exists('HC_Live_Support')?HC_Live_Support::insert_message($id,(int)$ticket->conversation_id,'system',0,'System','Ticket reopened and claimed by '.$u->display_name.'. Previous conversation history is retained.'):0;
         if($mid&&class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.claimed',$mid);
