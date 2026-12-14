@@ -1200,33 +1200,25 @@ final class HC_Operations_Console {
         $raw = isset($_POST['templates']) ? wp_unslash($_POST['templates']) : '';
         $templates = is_string($raw) ? json_decode($raw, true) : null;
         if (!is_array($templates) || count($templates) > 40) {
-            wp_send_json_error(array('message' => 'Provide no more than 40 valid quick reply templates.'), 400);
+            wp_send_json_error(array('message' => 'Provide no more than 40 quick reply messages.'), 400);
         }
         $clean = array();
         foreach (array_slice($templates, 0, 40) as $template) {
-            if (!is_array($template)) continue;
-            $label = sanitize_text_field($template['label'] ?? '');
-            $trigger = sanitize_text_field($template['trigger'] ?? '');
-            $message = sanitize_textarea_field($template['message'] ?? '');
-            if ($label === '' && $trigger === '' && $message === '') continue;
-            if ($trigger === '' || $message === '') {
-                wp_send_json_error(array('message' => 'Each template needs both a trigger phrase and a reply message.'), 400);
+            $message = is_string($template)
+                ? sanitize_textarea_field($template)
+                : (is_array($template) ? sanitize_textarea_field($template['message'] ?? '') : '');
+            if ($message === '') continue;
+            if (strlen($message) > 4000) {
+                wp_send_json_error(array('message' => 'Each reply must be 4,000 characters or fewer.'), 400);
             }
-            if (strlen($trigger) > 80 || strlen($message) > 4000) {
-                wp_send_json_error(array('message' => 'A trigger can be up to 80 characters and a message up to 4,000 characters.'), 400);
-            }
-            $clean[] = array(
-                'label' => $label !== '' ? $label : $trigger,
-                'trigger' => $trigger,
-                'message' => $message,
-            );
+            $clean[] = array('message' => $message);
         }
         update_option('hc_agent_quick_replies', $clean, false);
         $saved = get_option('hc_agent_quick_replies', null);
         if (!is_array($saved) || $saved !== $clean) {
-            wp_send_json_error(array('message' => 'The quick reply settings could not be verified after saving.'), 500);
+            wp_send_json_error(array('message' => 'The quick replies could not be verified after saving.'), 500);
         }
-        wp_send_json_success(array('message' => 'Quick reply templates saved.', 'count' => count($clean)));
+        wp_send_json_success(array('message' => 'Quick replies saved.', 'count' => count($clean)));
     }
 
     public static function save_assignment_ajax() {
