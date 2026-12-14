@@ -378,7 +378,7 @@ $hck_reply_idempotency = strpos($hck_reply_method, 'SELECT id,is_internal,create
 $hck_reply_insert = strpos($hck_reply_method, '->insert($wpdb->prefix');
 $hck_reply_attach = strpos($hck_reply_method, 'hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true)');
 $hck_reply_update = strpos($hck_reply_method, '->update($wpdb->prefix');
-$hck_reply_commit = strpos($hck_reply_method, "query('COMMIT')");
+$hck_reply_commit = strrpos($hck_reply_method, "query('COMMIT')");
 hc_agent_profile_upload_check(
     $hck_reply_method !== ''
     && $hck_reply_tx !== false && $hck_reply_lock !== false && $hck_reply_owner !== false
