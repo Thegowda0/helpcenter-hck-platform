@@ -3132,7 +3132,7 @@ class HC_Live_Support {
             $upload_updated=$wpdb->update(
                 self::table(),$upload_update,
                 array('id'=>$ticket_id,'assigned_agent_id'=>$expected_agent_id,'status'=>(string)$ticket->status),
-                array_fill(0,count($upload_update),'%s'),array('%d','%d','%s')
+                null,array('%d','%d','%s')
             );
             if($upload_updated===false) error_log('[HelpCenter upload] Could not update agent ticket state after attachment '.$message_id.' for ticket '.$ticket_id.'.');
         } else {
