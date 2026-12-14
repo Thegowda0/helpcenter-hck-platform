@@ -128,14 +128,14 @@ class HC_Agent_Portal {
     }
 
     public static function agent_login_offline($login,$user) {
-        if(!$user || !in_array('hc_support_agent',(array)$user->roles,true)) return;
+        if(!$user || !user_can($user,'hc_agent_portal_access')) return;
         global $wpdb; $presence=$wpdb->prefix.'hc_ai_support_presence'; $now=current_time('mysql');
         // A new login does not reset an active availability session (another device may be in use).
         $wpdb->query($wpdb->prepare("INSERT INTO {$presence} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,0,%s,0) ON DUPLICATE KEY UPDATE last_seen=VALUES(last_seen),force_logged_out=0",(int)$user->ID,$now));
     }
     public static function agent_logout_offline() {
         $uid=get_current_user_id(); if(!$uid) return; $u=get_userdata($uid);
-        if(!$u || !in_array('hc_support_agent',(array)$u->roles,true)) return;
+        if(!$u || !user_can($u,'hc_agent_portal_access')) return;
         self::set_availability_session($uid,'offline','logout');
         global $wpdb; $wpdb->update($wpdb->prefix.'hc_ai_support_presence',array('is_available'=>0,'last_seen'=>current_time('mysql'),'force_logged_out'=>1),array('user_id'=>$uid),array('%d','%s','%d'),array('%d'));
         if(class_exists('HC_Realtime')) HC_Realtime::publish_agent_event($uid,'agent.presence',array('available'=>false));
@@ -927,7 +927,7 @@ body button:focus-visible,body a:focus-visible,body input:focus-visible,body tex
    </div>
    <section class="hc-agent-profile-lower">
     <div class="hc-agent-profile-card hc-agent-profile-capacity-card"><header><div><span class="eyebrow">WORKLOAD BALANCE</span><h4>Combined active workload</h4></div><strong id="hcProfileActiveFraction">—</strong></header><div class="hc-agent-profile-meter" id="hcProfileMeter" role="progressbar" aria-label="Agent active workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcProfileMeterFill"></span></div><div class="hc-agent-profile-breakdown"><span><i class="hc-profile-dot hc-profile-dot-hc"></i> HelpCenter <b id="hcProfileHcBreakdown">—</b></span><span><i class="hc-profile-dot hc-profile-dot-hck"></i> HCK <b id="hcProfileHckBreakdown">—</b></span></div><p>Both products use one shared workload capacity. Ticket transcripts and ownership remain separate.</p></div>
-    <div class="hc-agent-profile-card hc-agent-profile-account-card"><header><div><span class="eyebrow">ACCOUNT DETAILS</span><h4>Your account</h4></div><i class="fa-solid fa-id-card"></i></header><dl><div><dt>Login ID</dt><dd><?php echo esc_html($u->user_login); ?></dd></div><div><dt>Email address</dt><dd><?php echo esc_html($u->user_email); ?></dd></div><div><dt>Role</dt><dd>HelpCenter Support Agent</dd></div><div><dt>Available today</dt><dd id="hcProfileAvailableToday">—</dd></div><div><dt>Last active</dt><dd id="hcProfileLastSeen">—</dd></div></dl></div>
+    <div class="hc-agent-profile-card hc-agent-profile-account-card"><header><div><span class="eyebrow">ACCOUNT DETAILS</span><h4>Your account</h4></div><i class="fa-solid fa-id-card"></i></header><dl><div><dt>Login ID</dt><dd><?php echo esc_html($u->user_login); ?></dd></div><div><dt>Email address</dt><dd><?php echo esc_html($u->user_email); ?></dd></div><div><dt>Role</dt><dd><?php echo in_array('hc_support_manager',(array)$u->roles,true) ? 'HelpCenter Support Manager' : 'HelpCenter Support Agent'; ?></dd></div><div><dt>Available today</dt><dd id="hcProfileAvailableToday">—</dd></div><div><dt>Last active</dt><dd id="hcProfileLastSeen">—</dd></div></dl></div>
    </section>
    <div class="hc-agent-profile-footnote"><i class="fa-solid fa-shield-halved"></i><span>This profile is private to your signed-in agent account. Statistics are read from your own HelpCenter and HCK records.</span><button type="button" data-agent-profile-close>Done</button></div>
   </div>
@@ -2371,7 +2371,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
     private static function tables() { global $wpdb; return array($wpdb->prefix.'hc_ai_escalations',$wpdb->prefix.'hc_ai_escalation_messages'); }
     private static function visitor_label($name,$email='') { $name=trim((string)$name); $email=trim((string)$email); if($name==='' || ($email!=='' && strcasecmp($name,$email)===0) || is_email($name)) return 'Customer'; return $name; }
-    public static function reset_subject($title,$user_login='',$user_data=null) { if ($user_data && in_array('hc_support_agent',(array)$user_data->roles,true)) return get_option('hc_escalation_reset_subject','Reset your HelpCenter agent password'); return $title; }
+    public static function reset_subject($title,$user_login='',$user_data=null) { if ($user_data && (in_array('hc_support_agent',(array)$user_data->roles,true) || in_array('hc_support_manager',(array)$user_data->roles,true))) return get_option('hc_escalation_reset_subject','Reset your HelpCenter agent password'); return $title; }
     public static function reset_message($message,$key,$user_login,$user_data=null) { if (!$user_data || !(in_array('hc_support_agent',(array)$user_data->roles,true) || in_array('hc_support_manager',(array)$user_data->roles,true))) return $message; $url=add_query_arg(array('key'=>$key,'login'=>$user_login),home_url('/support-agent/reset-password/')); $tpl=get_option('hc_escalation_reset_body',"Hello {name},\n\nUse this secure link to reset your password: {reset_url}\n\nIf you did not request this, ignore this email."); return str_replace(array('{name}','{login}','{email}','{portal}','{reset_url}'),array($user_data->display_name?:$user_login,$user_login,$user_data->user_email,home_url('/support-agent/login/'),$url),$tpl); }
 
     public static function generate_password() {
