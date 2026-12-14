@@ -80,20 +80,19 @@ class HC_Agent_Portal {
      */
     public static function quick_reply_templates() {
         $defaults = array(
-            array('label' => 'Personal greeting', 'trigger' => 'Hi', 'message' => 'Hi, {customer name}.'),
-            array('label' => 'Thank you', 'trigger' => 'Thank you', 'message' => 'Thank you for contacting us, {customer name}. I’ll be happy to help.'),
-            array('label' => 'Patience update', 'trigger' => 'Please wait', 'message' => 'Thank you for your patience, {customer name}. I’m checking this for you.'),
+            array('message' => 'Hi, {customer name}.'),
+            array('message' => 'Thank you for contacting us, {customer name}. I’ll be happy to help.'),
+            array('message' => 'Thank you for your patience, {customer name}. I’m checking this for you.'),
         );
         $templates = get_option('hc_agent_quick_replies', null);
         if (!is_array($templates)) $templates = $defaults;
         $clean = array();
         foreach (array_slice($templates, 0, 40) as $template) {
-            if (!is_array($template)) continue;
-            $label = sanitize_text_field($template['label'] ?? '');
-            $trigger = sanitize_text_field($template['trigger'] ?? '');
-            $message = sanitize_textarea_field($template['message'] ?? '');
-            if ($trigger === '' || $message === '') continue;
-            $clean[] = array('label' => $label !== '' ? $label : $trigger, 'trigger' => $trigger, 'message' => $message);
+            $message = is_string($template)
+                ? sanitize_textarea_field($template)
+                : (is_array($template) ? sanitize_textarea_field($template['message'] ?? '') : '');
+            if ($message === '') continue;
+            $clean[] = array('message' => $message);
         }
         return $clean;
     }
