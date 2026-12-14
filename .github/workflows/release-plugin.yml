@@ -122,12 +122,23 @@ jobs:
           sha256sum "$PACKAGE" | awk '{print $1}' > "$PACKAGE.sha256"
           cat "$PACKAGE.sha256"
 
+      - name: Upload install package artifact
+        if: steps.validate.outputs.release_needed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}
+          path: |
+            dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip
+            dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish GitHub Release
         if: steps.validate.outputs.release_needed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.49 — Restore HCK-native message markup and bubbles in the Agent Desk and customer ticket view; restore a premium HCK ticket hero; add a Created queue that opens agent-created HCK follow-ups; fix refresh-safe Agent Desk ticket routes; simplify Quick Replies to message-only suggestions matching any typed word or character; hide the visible Send action while preserving Enter/Shift+Enter; fix Agent Desk upload and bug-report permission checks; repair notification settings and remove the floating away-alert banner; and improve typography/responsive layouts. Full PHP, JavaScript and Cloudflare validation required before publishing.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.50 — Fix HelpCenter human-support chat refresh and ticket deep-link restoration; preserve the selected human/AI conversation across reloads; unify AI and human message rendering across history, optimistic sends, HTTP reconciliation and realtime delivery; apply blue customer bubbles and green agent replies; add 32px avatars, five-minute sender grouping, long-gap dividers and CSS-only unselectable full timestamps; preserve realtime-first assistant sources; and add focused regression checks. Full PHP, JavaScript, Cloudflare Worker and ZIP validation required before publishing.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
