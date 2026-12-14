@@ -11,8 +11,18 @@ nocache_headers();
 global $wpdb;
 $table = $wpdb->prefix . 'hck_tickets';
 $user_id = get_current_user_id();
-$now = current_time('mysql');
-$soon = date('Y-m-d H:i:s', current_time('timestamp') + HOUR_IN_SECONDS);
+$site_now = current_datetime();
+$now = $site_now->format('Y-m-d H:i:s');
+$soon = $site_now->modify('+1 hour')->format('Y-m-d H:i:s');
+$now_ts = $site_now->getTimestamp();
+$parse_site_datetime = static function($value) {
+    $value = trim((string) $value);
+    if ($value === '' || !function_exists('wp_timezone')) return null;
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, wp_timezone());
+    $errors = DateTimeImmutable::getLastErrors();
+    if (!$parsed || (is_array($errors) && ($errors['warning_count'] || $errors['error_count']))) return null;
+    return $parsed->getTimestamp();
+};
 $owner = $wpdb->prepare('(agent_id=%d OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))', $user_id, $user_id);
 $not_merged = '(merged_into IS NULL OR merged_into=0)';
 $active_sql = "status IN ('open','in_progress','awaiting_reply')";
@@ -170,7 +180,7 @@ $categories = function_exists('hck_get_ticket_categories') ? hck_get_ticket_cate
         <?php foreach($rows as $ticket):
             $due = (!empty($ticket->sla_first_responded_at) ? $ticket->sla_resolution_due_at : ($ticket->sla_first_response_due_at ?: $ticket->sla_resolution_due_at));
             $sla_class='ok'; $sla_label='No deadline';
-            if ($due) { $due_ts=strtotime($due); $now_ts=current_time('timestamp'); if ($due_ts < $now_ts) { $sla_class='overdue'; $sla_label='Overdue'; } elseif ($due_ts <= $now_ts+HOUR_IN_SECONDS) { $sla_class='soon'; $sla_label='Due '.human_time_diff($now_ts,$due_ts); } else { $sla_label='Due '.mysql2date('M j, g:i a',$due); } }
+            if ($due) { $due_ts=$parse_site_datetime($due); if ($due_ts === null) { $sla_label='Deadline unavailable'; } elseif ($due_ts < $now_ts) { $sla_class='overdue'; $sla_label='Overdue'; } elseif ($due_ts <= $now_ts+HOUR_IN_SECONDS) { $sla_class='soon'; $sla_label='Due '.human_time_diff($now_ts,$due_ts); } else { $sla_label='Due '.mysql2date('M j, g:i a',$due); } }
             $source_label = (string)($ticket->source??'')==='agent_created' ? 'Agent Created' : (strpos((string)($ticket->source??''),'helpcenter')===0 ? 'HelpCenter' : 'Ticket Center');
             $customer_name = $ticket->customer_name ?: hck_get_user_name(hck_get_ticket_user_id($ticket));
             $open_url = hck_admin_url('view/'.(int)$ticket->id.'/');
@@ -180,7 +190,7 @@ $categories = function_exists('hck_get_ticket_categories') ? hck_get_ticket_cate
         <div class="hck-aw-mobile-cards">
         <?php foreach($rows as $ticket):
             $due = (!empty($ticket->sla_first_responded_at) ? $ticket->sla_resolution_due_at : ($ticket->sla_first_response_due_at ?: $ticket->sla_resolution_due_at));
-            $sla_class='ok'; $sla_label='No SLA deadline'; if($due){$due_ts=strtotime($due);$now_ts=current_time('timestamp');if($due_ts<$now_ts){$sla_class='overdue';$sla_label='SLA overdue';}elseif($due_ts<=$now_ts+HOUR_IN_SECONDS){$sla_class='soon';$sla_label='Due '.human_time_diff($now_ts,$due_ts);}}
+            $sla_class='ok'; $sla_label='No SLA deadline'; if($due){$due_ts=$parse_site_datetime($due);if($due_ts===null){$sla_label='Deadline unavailable';}elseif($due_ts<$now_ts){$sla_class='overdue';$sla_label='SLA overdue';}elseif($due_ts<=$now_ts+HOUR_IN_SECONDS){$sla_class='soon';$sla_label='Due '.human_time_diff($now_ts,$due_ts);}}
             $source_label = (string)($ticket->source??'')==='agent_created' ? 'Agent Created' : (strpos((string)($ticket->source??''),'helpcenter')===0 ? 'HelpCenter' : 'Ticket Center');
             $customer_name = $ticket->customer_name ?: hck_get_user_name(hck_get_ticket_user_id($ticket));
         ?><a class="hck-aw-mobile-ticket" href="<?php echo esc_url(hck_admin_url('view/'.(int)$ticket->id.'/')); ?>"><div class="hck-aw-mobile-top"><span class="hck-aw-ticket-id hck-aw-ticket-id-link" aria-hidden="true"><?php echo esc_html(hck_get_ticket_number($ticket)); ?> <i class="fas fa-arrow-up-right-from-square" aria-hidden="true" style="font-size:9px;opacity:.65"></i></span><span class="hck-aw-badge hck-aw-status-<?php echo esc_attr($ticket->status); ?>"><?php echo esc_html(hck_get_status_label($ticket->status)); ?></span></div><div class="hck-aw-mobile-subject"><?php echo esc_html(hck_ticket_subject_short($ticket->subject,80)); ?></div><div class="hck-aw-mobile-customer"><?php echo esc_html($customer_name); ?> · <?php echo esc_html($source_label); ?></div><div class="hck-aw-mobile-bottom"><div class="hck-aw-mobile-tags"><span class="hck-aw-priority" style="color:<?php echo esc_attr(hck_get_priority_color($ticket->priority)); ?>"><?php echo esc_html(hck_get_priority_label($ticket->priority)); ?></span><span class="hck-aw-sla <?php echo esc_attr($sla_class); ?>"><?php echo esc_html($sla_label); ?></span></div><span class="hck-aw-mobile-open">Open ticket <i class="fas fa-arrow-right"></i></span></div></a><?php endforeach; ?>
