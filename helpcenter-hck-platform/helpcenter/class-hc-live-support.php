@@ -1058,8 +1058,10 @@ class HC_Live_Support {
             return 0;
         }
 
-        // A missing client ID is normal for internally-created messages. Give
-        // these rows a deterministic per-ticket/per-sequence key as a second
+        // A missing client ID is normal for internally-created messages (for
+        // example the initial escalation message and legacy backfills). Some
+        // production databases still have a NOT NULL column until v21 completes;
+        // give these rows a deterministic per-ticket/per-sequence key as a second
         // line of defence. The parent-row lock makes this key unique per ticket.
         $stored_client_id = sanitize_text_field((string)$client_id);
         if ($stored_client_id === '') $stored_client_id = 'hc-auto-' . (int)$ticket_id . '-' . (int)$ticket_sequence;
@@ -3019,11 +3021,11 @@ class HC_Live_Support {
         if($sender==='agent') {
             // Do not let a late finishing request restore an old waiting state
             // after the conversation has been transferred or closed.
-            $finalized=$wpdb->query($wpdb->prepare(
-                "UPDATE ".self::table()." SET last_activity=%s,status=%s,visitor_typing_at=%s,agent_typing_at=%s WHERE id=%d AND assigned_agent_id=%d AND status=%s",
-                $now,$next_status,$ticket_update['visitor_typing_at'],$ticket_update['agent_typing_at'],
-                (int)$ticket->id,$sender_id,(string)$ticket->status
-            ));
+            $finalized=$wpdb->update(
+                self::table(),$ticket_update,
+                array('id'=>(int)$ticket->id,'assigned_agent_id'=>$sender_id,'status'=>(string)$ticket->status),
+                null,array('%d','%d','%s')
+            );
             if($finalized===false) error_log('[HelpCenter attachment] Could not refresh agent ticket state after committed attachment for ticket '.(int)$ticket->id.'.');
         } else {
             $wpdb->update(self::table(),$ticket_update,array('id'=>(int)$ticket->id));
