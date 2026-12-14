@@ -37,6 +37,7 @@ class HC_Agent_Portal {
         add_filter('retrieve_password_title', array(__CLASS__,'reset_subject'), 10, 3);
         add_filter('retrieve_password_message', array(__CLASS__,'reset_message'), 10, 4);
         add_action('wp_ajax_hc_agent_create', array(__CLASS__,'create_agent'));
+        add_action('wp_ajax_hc_agent_access_save', array(__CLASS__,'save_helpcenter_access'));
         add_action('wp_ajax_hc_agent_generate_password', array(__CLASS__,'generate_password'));
         add_action('wp_ajax_hc_agent_search', array(__CLASS__,'search_agents'));
         add_action('wp_ajax_hc_agent_manage', array(__CLASS__,'manage_agent'));
@@ -58,6 +59,29 @@ class HC_Agent_Portal {
         add_action('wp_ajax_hc_agent_summary', array(__CLASS__,'generate_summary'));
         add_action('hc_agent_generate_handover_summary', array(__CLASS__,'generate_handover_summary_job'), 10, 1);
         add_action('hc_agent_generate_ticket_title', array(__CLASS__,'generate_ticket_title_job'), 10, 1);
+    }
+
+
+    public static function save_helpcenter_access() {
+        if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
+        }
+        $raw = isset($_POST['agent_ids']) && is_array($_POST['agent_ids']) ? wp_unslash($_POST['agent_ids']) : array();
+        $ids = array_values(array_unique(array_filter(array_map('absint', $raw))));
+        $allowed = get_users(array(
+            'role__in' => array('hc_support_agent','hc_support_manager','administrator','editor','author','shop_manager'),
+            'fields' => 'ID',
+            'number' => 1000,
+        ));
+        $ids = array_values(array_intersect($ids, array_map('absint', (array) $allowed)));
+        if (!class_exists('HC_Core')) {
+            wp_send_json_error(array('message' => 'HelpCenter settings are unavailable.'), 500);
+        }
+        HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $ids));
+        wp_send_json_success(array(
+            'message' => 'HelpCenter agent eligibility saved.',
+            'selected_additional_users' => count($ids),
+        ));
     }
 
     public static function support_role_admin_notice() {
