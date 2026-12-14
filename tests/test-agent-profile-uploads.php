@@ -369,10 +369,10 @@ hc_agent_profile_upload_check(
     $upload_method !== ''
     && $upload_duplicate_guard !== false && $upload_writer_guard !== false && $upload_conflict !== false && $upload_conditional_update !== false && $upload_admin_owner !== false && $upload_admin_conditional !== false
     && $upload_duplicate_guard < $upload_writer_guard && $upload_writer_guard < $upload_conflict
-    && strpos($upload_method, "array('id'=>$ticket_id,'assigned_agent_id'=>$expected_agent_id,'status'=>(string)$ticket->status)") !== false
+    && strpos($upload_method, "array('id'=>\$ticket_id,'assigned_agent_id'=>\$expected_agent_id,'status'=>(string)\$ticket->status)") !== false
     && $upload_admin_conditional > $upload_update_start
     && strpos($upload_method, 'if($upload_updated===false) error_log') !== false,
-    'direct Agent Desk uploads defer duplicate lookup to the locked writer and cannot change ticket state after ownership moves'
+    'direct Agent Desk and nonce-authorized admin uploads defer duplicate lookup to the locked writer and cannot change ticket state after ownership moves'
 );
 $staged_conflict = strpos($staged_method, 'if($ownership_conflict) {');
 $staged_duplicate_recovery = strpos($staged_method, '$committed=$wpdb->get_row');
