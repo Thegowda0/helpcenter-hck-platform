@@ -74,6 +74,12 @@ class HC_Agent_Portal {
             'number' => 1000,
         ));
         $ids = array_values(array_intersect($ids, array_map('absint', (array) $allowed)));
+        // Preserve the legacy default: when no additional staff account is selected,
+        // administrator accounts remain the baseline HelpCenter recipients.
+        if (!$ids) {
+            $default_admins = get_users(array('role' => 'administrator', 'fields' => 'ID', 'number' => 500));
+            $ids = array_map('absint', (array) $default_admins);
+        }
         if (!class_exists('HC_Core')) {
             wp_send_json_error(array('message' => 'HelpCenter settings are unavailable.'), 500);
         }
