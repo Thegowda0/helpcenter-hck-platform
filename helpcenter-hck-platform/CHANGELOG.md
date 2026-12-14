@@ -1,3 +1,14 @@
+## 0.1.50 — Restore-safe HelpCenter human chat and consistent message rendering
+
+- Fixed refresh and deep-link restoration so an open human-support conversation returns to the selected ticket instead of falling back to the AI welcome screen. The current human/AI view is stored per tab, and explicit ticket query links are resolved before transcript restoration.
+- Unified the HelpCenter AI and human-support message presentation across history, optimistic customer sends, quick replies, HTTP reconciliation, Ably realtime updates and live agent replies.
+- Applied blue customer bubbles and green agent bubbles to the human-support transcript.
+- Added 32px sender avatars with a reserved avatar lane, compact same-sender grouping for adjacent messages within five minutes, and a visible divider after longer gaps.
+- Rendered full date/time labels only with CSS pseudo-elements so the timestamp text is not included as selectable message content.
+- Preserved AI source links when an assistant message arrives through realtime before the HTTP response.
+- Added regression assertions for refresh restoration, selected-view persistence, sender colours, avatar sizing, five-minute grouping, time-gap dividers and CSS-only timestamps.
+- PHP syntax and full regression, JavaScript, Cloudflare Worker and package ZIP validation are required by the release workflow before publishing.
+
 ## 0.1.49 — Restore HCK chat design and harden Agent Desk workflows
 
 - Restored the Agent Desk message renderer to the HCK message anatomy: sender avatar, sender name/role/time, separate message bubble, attachment group and matching internal-note/system states. Preserved the Agent Desk's message IDs, sequence metadata, edit/delete controls and retry hooks.
