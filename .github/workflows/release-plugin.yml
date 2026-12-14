@@ -123,7 +123,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.46 — Fix CRM composer initialization order in the agent workspace and add inline agent-portal JavaScript compilation plus a regression assertion for the composer temporal-dead-zone failure.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.47 — Bundle the merged December 14 agent-workspace hardening: CRM composer initialization, availability and SLA timezone correctness, stale-assignee write guards, and attachment ownership checks. Validation passed on development.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
