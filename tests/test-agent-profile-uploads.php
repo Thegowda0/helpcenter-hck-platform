@@ -341,12 +341,15 @@ $staged_file_guard = strpos($staged_method, '$sender===\'agent\'?$sender_id:null
 $staged_tx = strpos($staged_method, "query('START TRANSACTION')===false");
 $staged_restore = strpos($staged_method, '$restore_staged_file($stored_path,$final,$record)');
 $staged_conditional_update = strpos($staged_method, "WHERE id=%d AND assigned_agent_id=%d AND status NOT IN ('closed','archived','converted')");
-$staged_final_update = strpos($staged_method, 'WHERE id=%d AND assigned_agent_id=%d AND status=%s');
+$staged_final_update = strpos($staged_method, '$ticket_update,array(');
+$staged_final_owner = $staged_final_update === false ? false : strpos($staged_method, '$sender_id', $staged_final_update);
+$staged_final_status = $staged_final_update === false ? false : strpos($staged_method, '(string)$ticket->status', $staged_final_update);
 $staged_retry_lock = strpos($staged_method, 'SELECT assigned_agent_id,status FROM ".self::table()." WHERE id=%d FOR UPDATE');
 hc_agent_profile_upload_check(
     $staged_method !== ''
     && $staged_text_guard !== false && $staged_file_guard !== false && $staged_tx !== false && $staged_restore !== false
-    && $staged_conditional_update !== false && $staged_final_update !== false && $staged_retry_lock !== false
+    && $staged_conditional_update !== false && $staged_final_update !== false && $staged_final_owner !== false && $staged_final_status !== false && $staged_retry_lock !== false
+    && $staged_final_update < $staged_final_owner && $staged_final_owner < $staged_final_status
     && strpos($staged_method, 'transferred before the attachment could be committed') !== false
     && strpos($staged_method, 'transferred before the attachment retry could be confirmed') !== false,
     'staged agent text and files are checked at write time, failed storage finalization restores staging, and stale status updates cannot overwrite a transfer'
