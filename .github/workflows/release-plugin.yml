@@ -17,6 +17,10 @@ on:
     paths:
       - "helpcenter-hck-platform/helpcenter-hck-platform.php"
       - ".github/workflows/release-plugin.yml"
+      - "tests/test-v0151-message-render-paths.php"
+      - "helpcenter-hck-platform/helpcenter/class-hc-ai.php"
+      - "helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php"
+      - "helpcenter-hck-platform/hck-ticket/**"
 
 permissions:
   contents: write
