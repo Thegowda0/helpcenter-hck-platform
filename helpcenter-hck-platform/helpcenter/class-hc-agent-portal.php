@@ -1506,7 +1506,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   templates.forEach(template=>{
    const trigger=String(template.trigger||'').trim();if(!trigger)return;
    const key=trigger.toLowerCase();
-   if(key.startsWith(needle)||needle.startsWith(key))suggestions.push({label:String(template.label||trigger),text:fillQuickReplyTemplate(template.message)});
+   if(key.startsWith(needle))suggestions.push({label:String(template.label||trigger),text:fillQuickReplyTemplate(template.message)});
   });
   if(/^good(?:\s+(?:m|mo|mor|morn|morni|morning|a|af|aft|afte|aftern|afterno|afternoon|e|ev|eve|even|eveni|evenin|evening))?$/i.test(query)){
    const greetings=[
