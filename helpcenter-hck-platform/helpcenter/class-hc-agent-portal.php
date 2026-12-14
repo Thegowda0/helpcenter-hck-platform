@@ -3603,7 +3603,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The HelpCenter message service is unavailable.'),503);
         }
-        $mid=HC_Live_Support::insert_message($id,(int)$locked_ticket->conversation_id,'system',0,'System','This ticket was closed by '.$u->display_name.'.');
+        $was_duplicate=false;
+        $mid=HC_Live_Support::insert_message($id,(int)$locked_ticket->conversation_id,'system',0,'System','This ticket was closed by '.$u->display_name.'.','',$was_duplicate,'not_required',false,false);
         if(!$mid) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The ticket was closed but the audit message could not be saved. Please retry.'),500);
