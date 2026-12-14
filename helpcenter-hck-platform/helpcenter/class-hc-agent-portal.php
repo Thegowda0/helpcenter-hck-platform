@@ -166,8 +166,11 @@ class HC_Agent_Portal {
     public static function agent_logout_offline() {
         $uid=get_current_user_id(); if(!$uid) return; $u=get_userdata($uid);
         if(!$u || !user_can($u,'hc_agent_portal_access')) return;
-        self::set_availability_session($uid,'offline','logout');
-        global $wpdb; $wpdb->update($wpdb->prefix.'hc_ai_support_presence',array('is_available'=>0,'last_seen'=>current_time('mysql'),'force_logged_out'=>1),array('user_id'=>$uid),array('%d','%s','%d'),array('%d'));
+        global $wpdb;
+        if (self::set_availability_session($uid,'offline','logout',true) === false) {
+            error_log('[Support Availability] Availability session could not be closed during agent logout for user '.$uid.'.');
+            $wpdb->update($wpdb->prefix.'hc_ai_support_presence',array('is_available'=>0,'last_seen'=>current_time('mysql'),'force_logged_out'=>1),array('user_id'=>$uid),array('%d','%s','%d'),array('%d'));
+        }
         if(class_exists('HC_Realtime')) HC_Realtime::publish_agent_event($uid,'agent.presence',array('available'=>false));
     }
 
@@ -191,7 +194,7 @@ class HC_Agent_Portal {
         dbDelta($sql);
     }
 
-    private static function set_availability_session($user_id,$status,$source='helpcenter') {
+    private static function set_availability_session($user_id,$status,$source='helpcenter',$force_logged_out=false) {
         global $wpdb; $table=$wpdb->prefix.'support_agent_availability_sessions';
         $user_id=absint($user_id);
         if (!$user_id || !in_array($status,array('available','offline'),true)) return false;
@@ -223,6 +226,26 @@ class HC_Agent_Portal {
         if (!is_array($active_rows)) {
             $wpdb->query('ROLLBACK');
             error_log('[Support Availability] Could not read active availability sessions.');
+            return false;
+        }
+
+        // Keep the canonical presence flag and its time-accounting interval
+        // in the same transaction. Admin actions and logout must not leave an
+        // open "available" interval behind after setting the agent offline.
+        $force_logged_out = $force_logged_out ? 1 : 0;
+        if ($force_logged_out && $status !== 'offline') {
+            $wpdb->query('ROLLBACK');
+            error_log('[Support Availability] A forced-logout transition must be offline.');
+            return false;
+        }
+        $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
+        $presence_saved = $wpdb->query($wpdb->prepare(
+            "INSERT INTO {$presence_table} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,%d,%s,%d) ON DUPLICATE KEY UPDATE is_available=VALUES(is_available),last_seen=VALUES(last_seen),force_logged_out=VALUES(force_logged_out)",
+            $user_id, ($status === 'available' ? 1 : 0), $now, $force_logged_out
+        ));
+        if ($presence_saved === false) {
+            $wpdb->query('ROLLBACK');
+            error_log('[Support Availability] Could not save the agent presence state.');
             return false;
         }
 
@@ -2585,7 +2608,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $task=sanitize_key($_POST['task']??'');global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
         if ($task==='availability') {
             $on=absint($_POST['available']??0)?1:0;
-            $wpdb->query($wpdb->prepare("INSERT INTO {$presence} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,%d,%s,0) ON DUPLICATE KEY UPDATE is_available=VALUES(is_available),last_seen=VALUES(last_seen),force_logged_out=0",$id,$on,current_time('mysql')));
+            if (self::set_availability_session($id,$on?'available':'offline','admin') === false) {
+                wp_send_json_error(array('message'=>'Agent availability and session tracking could not be updated.'),500);
+            }
             if($on && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
         } elseif ($task==='capacity') {
             $cap=max(1,min(500,absint($_POST['capacity']??1)));
@@ -2598,8 +2623,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($map));
             }
         } elseif ($task==='force_logout') {
+            if (self::set_availability_session($id,'offline','admin_force_logout',true) === false) {
+                wp_send_json_error(array('message'=>'The agent could not be marked offline. Forced logout was not completed.'),500);
+            }
             if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);
-            $wpdb->update($presence,array('is_available'=>0,'force_logged_out'=>1),array('user_id'=>$id));
             if(class_exists('HC_Live_Support')){ $ticket_table=$wpdb->prefix.'hc_ai_escalations'; $message_table=$wpdb->prefix.'hc_ai_escalation_messages'; $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,status,queue_started_at,created_at FROM {$ticket_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$id)); foreach((array)$rows as $row){$wpdb->update($ticket_table,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$row->status==='pending_email'?'pending_email':'queued','queue_started_at'=>(string)($row->queue_started_at ?: $row->created_at),'last_activity'=>current_time('mysql')),array('id'=>(int)$row->id));HC_Live_Support::insert_message((int)$row->id,(int)$row->conversation_id,'system',0,'System','This ticket was returned to the support queue by an administrator.');} HC_Live_Support::dispatch_queue(); }
         } elseif ($task==='reset_password') {
             $reset=retrieve_password($user->user_login); if(is_wp_error($reset))wp_send_json_error(array('message'=>$reset->get_error_message()),400);
@@ -2702,7 +2729,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
     }
-    public static function bulk_delete_agents(){if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);$raw=wp_unslash($_POST['agent_ids']??array());$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one agent.'),400);if(count($ids)>100)wp_send_json_error(array('message'=>'Delete up to 100 agents per request.'),400);global $wpdb;$tt=$wpdb->prefix.'hc_ai_escalations';$mt=$wpdb->prefix.'hc_ai_escalation_messages';$deleted=0;$errors=array();foreach($ids as $id){$u=get_userdata($id);if(!$u||!(in_array('hc_support_agent',(array)$u->roles,true)||in_array('hc_support_manager',(array)$u->roles,true))){$errors[]='Agent or manager #'.$id.' was not found';continue;}if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);$rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,queue_started_at,created_at FROM {$tt} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer')",$id));foreach((array)$rows as $ticket){$now=current_time('mysql');$wpdb->update($tt,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>'queued','queue_started_at'=>(string)($ticket->queue_started_at ?: $ticket->created_at),'last_activity'=>$now),array('id'=>(int)$ticket->id));HC_Live_Support::insert_message((int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System','The assigned support agent account was removed. This ticket has returned to the queue.');if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$ticket->id,'ticket.transferred',0);} $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));require_once ABSPATH.'wp-admin/includes/user.php';$r=wp_delete_user($id);if($r)$deleted++;else $errors[]='Could not delete '.$u->user_login;} $configured=array_values(array_diff(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids','')))),$ids));HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));if(class_exists('HC_Live_Support'))HC_Live_Support::dispatch_queue();if($errors)wp_send_json_error(array('message'=>'Deleted '.$deleted.' agents. '.implode(' | ',array_slice($errors,0,4)),'deleted'=>$deleted));wp_send_json_success(array('message'=>'Deleted '.$deleted.' agent accounts. Active tickets were returned to the queue.','deleted'=>$deleted));}
+    public static function bulk_delete_agents(){if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);$raw=wp_unslash($_POST['agent_ids']??array());$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one agent.'),400);if(count($ids)>100)wp_send_json_error(array('message'=>'Delete up to 100 agents per request.'),400);global $wpdb;$tt=$wpdb->prefix.'hc_ai_escalations';$mt=$wpdb->prefix.'hc_ai_escalation_messages';$deleted=0;$errors=array();foreach($ids as $id){$u=get_userdata($id);if(!$u||!(in_array('hc_support_agent',(array)$u->roles,true)||in_array('hc_support_manager',(array)$u->roles,true))){$errors[]='Agent or manager #'.$id.' was not found';continue;}if(self::set_availability_session($id,'offline','agent_delete',true)===false){$errors[]='Could not close the availability session for '.$u->user_login;continue;}if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);$rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,queue_started_at,created_at FROM {$tt} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer')",$id));foreach((array)$rows as $ticket){$now=current_time('mysql');$wpdb->update($tt,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>'queued','queue_started_at'=>(string)($ticket->queue_started_at ?: $ticket->created_at),'last_activity'=>$now),array('id'=>(int)$ticket->id));HC_Live_Support::insert_message((int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System','The assigned support agent account was removed. This ticket has returned to the queue.');if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$ticket->id,'ticket.transferred',0);} $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));require_once ABSPATH.'wp-admin/includes/user.php';$r=wp_delete_user($id);if($r)$deleted++;else $errors[]='Could not delete '.$u->user_login;} $configured=array_values(array_diff(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids','')))),$ids));HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));if(class_exists('HC_Live_Support'))HC_Live_Support::dispatch_queue();if($errors)wp_send_json_error(array('message'=>'Deleted '.$deleted.' agents. '.implode(' | ',array_slice($errors,0,4)),'deleted'=>$deleted));wp_send_json_success(array('message'=>'Deleted '.$deleted.' agent accounts. Active tickets were returned to the queue.','deleted'=>$deleted));}
     public static function search_agents() { if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Forbidden'),403);$q=sanitize_text_field(wp_unslash($_POST['q']??''));$args=array('role__in'=>array('hc_support_agent','hc_support_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>100);if($q!==''){$args['search']='*'.esc_attr($q).'*';$args['search_columns']=array('user_login','user_email','display_name');}$users=get_users($args);$out=array();foreach($users as $u)$out[]=array('id'=>$u->ID,'name'=>$u->display_name,'email'=>$u->user_email,'login'=>$u->user_login);wp_send_json_success(array('agents'=>$out)); }
     private static function agent_guard() { self::guard(); if(!self::agent())wp_send_json_error(array('message'=>'Only agent accounts may use this endpoint.'),403); }
     public static function list_live_conversations() {
@@ -3502,7 +3529,6 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $available=absint($_POST['available']??0)?1:0;
             $ok=self::set_availability_session($uid,$available?'available':'offline','helpcenter');
             if($ok===false) wp_send_json_error(array('message'=>'Could not save availability. Please try again.'),500);
-            $wpdb->query($wpdb->prepare("INSERT INTO {$table} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,%d,%s,0) ON DUPLICATE KEY UPDATE is_available=VALUES(is_available),last_seen=VALUES(last_seen),force_logged_out=0",$uid,$available,$now));
             if(class_exists('HC_Realtime')) HC_Realtime::publish_agent_event($uid,'agent.presence',array('available'=>(bool)$available));
         } else {
             // Heartbeat never starts or ends a session; refresh/reconnect is not a status change.
