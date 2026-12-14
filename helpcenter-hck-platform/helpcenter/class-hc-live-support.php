@@ -1967,7 +1967,8 @@ class HC_Live_Support {
         }
         $guest_access_url='';
         if ($hck_ticket_id && (int)$ticket->user_id===0 && class_exists('HCK_HelpCenter_Integration')) { $guest_access_url=HCK_HelpCenter_Integration::guest_link_for_chat((int)$id,(int)$hck_ticket_id,(string)$ticket->visitor_email,(string)$ticket->visitor_name); }
-        $wait_minutes = self::handoff_timeout_minutes();
+        $wait_for_assignment = self::handoff_waits_for_assignment();
+        $wait_minutes = $wait_for_assignment ? 0 : self::handoff_timeout_minutes();
         $next_ai_before_sequence = 0;
         foreach ((array)($ai_history ?? array()) as $ai_cursor_row) { if (!empty($ai_cursor_row['conversation_sequence'])) $next_ai_before_sequence = $next_ai_before_sequence ? min($next_ai_before_sequence, (int)$ai_cursor_row['conversation_sequence']) : (int)$ai_cursor_row['conversation_sequence']; }
         foreach ((array)($older_ai ?? array()) as $ai_cursor_row) { if (!empty($ai_cursor_row['conversation_sequence'])) $next_ai_before_sequence = $next_ai_before_sequence ? min($next_ai_before_sequence, (int)$ai_cursor_row['conversation_sequence']) : (int)$ai_cursor_row['conversation_sequence']; }
