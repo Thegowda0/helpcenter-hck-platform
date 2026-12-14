@@ -3118,8 +3118,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $args = array($uid);
             if ($q !== '') {
                 $like = '%' . $wpdb->esc_like($q) . '%';
-                $sql .= " AND (CAST(hkt.id AS CHAR) LIKE %s OR hkt.ticket_number LIKE %s OR hkt.subject LIKE %s OR hkt.customer_email LIKE %s)";
-                array_push($args, $like, $like, $like, $like);
+                $sql .= " AND (CAST(hkt.id AS CHAR) LIKE %s OR hkt.ticket_number LIKE %s OR hkt.subject LIKE %s OR EXISTS (SELECT 1 FROM {$wpdb->users} hcku WHERE hcku.ID=hkt.user_id AND (hcku.user_email LIKE %s OR hcku.user_login LIKE %s)))";
+                array_push($args, $like, $like, $like, $like, $like);
             }
             $sql .= " ORDER BY hl.created_at DESC, hkt.id DESC LIMIT 250";
             $rows = $wpdb->get_results($wpdb->prepare($sql, $args));
@@ -3127,9 +3127,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             foreach ((array) $rows as $row) {
                 $ticket_id = (int) $row->id;
                 $customer_id = function_exists('hck_get_ticket_user_id') ? (int) hck_get_ticket_user_id($row) : (int) ($row->user_id ?? ($row->customer_id ?? 0));
+                $customer_user = $customer_id ? get_userdata($customer_id) : false;
                 $customer_name = function_exists('hck_get_user_display') && $customer_id
                     ? hck_get_user_display($customer_id)
-                    : (string) ($row->customer_email ?? 'Customer');
+                    : ($customer_user ? ($customer_user->display_name ?: $customer_user->user_login) : 'Customer');
                 $ticket_number = function_exists('hck_get_ticket_number')
                     ? hck_get_ticket_number($row)
                     : (string) ($row->ticket_number ?? ('#' . $ticket_id));
