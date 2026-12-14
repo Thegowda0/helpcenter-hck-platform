@@ -9,6 +9,14 @@ if (!defined('ABSPATH')) exit;
 $hck_page = get_query_var('hck_page') ?: 'dashboard';
 $ticket_id = get_query_var('hck_ticket');
 
+// The customer login is a fully standalone page. Do not render the normal
+// customer dashboard shell/navigation around authentication forms.
+if ($hck_page === 'login') {
+    include HCK_CUSTOMER . 'login.php';
+    return;
+}
+
+
 // Read theme color from Elessi theme, fallback to default
 $theme_color = get_theme_mod('nasa_primary_color', '#6366F1');
 if (empty($theme_color)) $theme_color = '#6366F1';
@@ -46,7 +54,7 @@ $js_ver   = file_exists($js_file)  ? filemtime($js_file)  : HCK_VERSION;
 }
 </style>
 </head>
-<body class="hck-body">
+<body class="hck-body hck-page-<?php echo esc_attr(sanitize_html_class($hck_page)); ?>">
 
 <header class="hck-header">
     <div class="hck-header-inner">
@@ -81,7 +89,7 @@ $js_ver   = file_exists($js_file)  ? filemtime($js_file)  : HCK_VERSION;
     </div>
 </header>
 
-<main class="hck-main">
+<main class="hck-main hck-main-<?php echo esc_attr(sanitize_html_class($hck_page)); ?>">
     <div class="hck-container">
         <?php
         switch ($hck_page) {
