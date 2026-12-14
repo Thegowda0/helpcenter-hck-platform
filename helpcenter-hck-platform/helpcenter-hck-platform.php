@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.47
+ * Version: 0.1.48
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.47: consolidate the latest merged agent-workspace correctness and ownership fixes.
+// v0.1.48: quick replies, durable Agent Desk URLs, faster ticket load, HCK customer portal and secure customer login.
 
 if (!defined('ABSPATH')) {
     exit;
@@ -34,7 +34,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.47');
+    define('HC_PLATFORM_VERSION', '0.1.48');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // v0.1.37 migrates both product queues to manual assignment once.
@@ -84,6 +84,24 @@ require_once HC_PLATFORM_DIR . 'includes/theme-integration.php';
 require_once HC_PLATFORM_DIR . 'includes/class-hc-platform-github-updater.php';
 
 new HC_Platform_GitHub_Updater(HC_PLATFORM_FILE, HC_PLATFORM_VERSION);
+
+/**
+ * Flush the new Agent Desk ticket, queue, search and profile routes once on
+ * upgrade. WordPress does not automatically rebuild rewrite rules when an
+ * existing plugin file is updated in place.
+ */
+function hc_platform_v0148_agent_routes_migration() {
+    if (get_option('hc_platform_v0148_agent_routes_flushed', '') === '1') {
+        return;
+    }
+    if (!function_exists('flush_rewrite_rules')) {
+        return;
+    }
+    flush_rewrite_rules(false);
+    update_option('hc_platform_v0148_agent_routes_flushed', '1', false);
+}
+add_action('init', 'hc_platform_v0148_agent_routes_migration', 9999);
+
 
 /**
  * Flush the existing HelpCenter/HCK rewrite routes and WooCommerce endpoint
