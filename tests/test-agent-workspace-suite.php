@@ -189,7 +189,7 @@ $crm_composer_decl = strpos($source['portal'], "let crmComposerMode='reply'");
 $crm_composer_first_ref = strpos($source['portal'], 'crmComposerMode');
 hc_suite_check(
     $crm_composer_decl !== false
-    && $crm_composer_first_ref === $crm_composer_decl
+    && $crm_composer_first_ref === $crm_composer_decl + strlen('let ')
     && substr_count($source['portal'], "let crmComposerMode='reply'") === 1,
     'CRM composer state is initialized before any composer handler reads it, preventing temporal-dead-zone errors'
 );
