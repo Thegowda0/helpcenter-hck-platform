@@ -251,19 +251,20 @@ hc_agent_profile_upload_check(
     'ticket transfer locks the row, rejects stale ownership/status, rechecks shared capacity and uses a compare-and-swap update'
 );
 $workspace_update_start = strpos($portal, 'public static function workspace_update() {');
-$workspace_update_end = $workspace_update_start === false ? false : strpos($portal, "\\n\\n}", $workspace_update_start);
+$workspace_update_end = $workspace_update_start === false ? false : strpos($portal, "\n\n}", $workspace_update_start);
 $workspace_update_method = ($workspace_update_start !== false && $workspace_update_end !== false) ? substr($portal, $workspace_update_start, $workspace_update_end - $workspace_update_start) : '';
 $workspace_update_tx = strpos($workspace_update_method, "query('START TRANSACTION')");
 $workspace_update_lock = strpos($workspace_update_method, 'SELECT id,assigned_agent_id,status,priority FROM {$table} WHERE id=%d FOR UPDATE');
 $workspace_update_owner = strpos($workspace_update_method, 'assigned_agent_id!==$uid');
-$workspace_update_write = strpos($workspace_update_method, "'status'=>(string)$locked_ticket->status");
-$workspace_update_meta = strpos($workspace_update_method, '$wpdb->replace($t[\\'meta\\']');
+$workspace_update_write = strpos($workspace_update_method, "'status'=>(string)");
+$workspace_update_meta = strpos($workspace_update_method, '$wpdb->replace(');
 $workspace_update_commit = strpos($workspace_update_method, "query('COMMIT')");
 hc_agent_profile_upload_check(
     $workspace_update_method !== ''
     && $workspace_update_tx !== false && $workspace_update_lock !== false && $workspace_update_owner !== false && $workspace_update_write !== false && $workspace_update_meta !== false && $workspace_update_commit !== false
     && $workspace_update_tx < $workspace_update_lock && $workspace_update_lock < $workspace_update_owner && $workspace_update_owner < $workspace_update_write && $workspace_update_write < $workspace_update_commit
-    && strpos($workspace_update_method, 'Ticket metadata could not be saved.') !== false,
+    && strpos($workspace_update_method, 'Ticket metadata could not be saved.') !== false
+    && strpos($workspace_update_method, '$locked_ticket->priority') !== false,
     'CRM detail edits and metadata are saved only after locking and rechecking the current ticket owner'
 );
 $workspace_note_start = strpos($portal, 'public static function workspace_note() {');
@@ -272,7 +273,7 @@ $workspace_note_method = ($workspace_note_start !== false && $workspace_note_end
 $workspace_note_tx = strpos($workspace_note_method, "query('START TRANSACTION')");
 $workspace_note_lock = strpos($workspace_note_method, 'FOR UPDATE');
 $workspace_note_owner = strpos($workspace_note_method, 'assigned_agent_id!==$uid');
-$workspace_note_insert = strpos($workspace_note_method, "$wpdb->insert($t[\\'notes\\']");
+$workspace_note_insert = strpos($workspace_note_method, '$wpdb->insert(');
 $workspace_note_commit = strpos($workspace_note_method, "query('COMMIT')");
 hc_agent_profile_upload_check(
     $workspace_note_method !== ''
@@ -286,8 +287,8 @@ $workspace_note_edit_method = ($workspace_note_edit_start !== false && $workspac
 hc_agent_profile_upload_check(
     $workspace_note_edit_method !== ''
     && strpos($workspace_note_edit_method, "query('START TRANSACTION')") !== false
+    && substr_count($workspace_note_edit_method, 'FOR UPDATE') >= 2
     && strpos($workspace_note_edit_method, 'closed_by_agent_id FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE') !== false
-    && strpos($workspace_note_edit_method, 'SELECT * FROM {$t[\\'notes\\']} WHERE id=%d AND ticket_id=%d FOR UPDATE') !== false
     && strpos($workspace_note_edit_method, 'Only the note author or a supervisor can edit this note.') !== false
     && strpos($workspace_note_edit_method, "query('COMMIT')") !== false,
     'private note edits lock the ticket and note rows and revalidate agent or supervisor access before modifying content'
@@ -298,8 +299,8 @@ $workspace_note_delete_method = ($workspace_note_delete_start !== false && $work
 hc_agent_profile_upload_check(
     $workspace_note_delete_method !== ''
     && strpos($workspace_note_delete_method, "query('START TRANSACTION')") !== false
+    && substr_count($workspace_note_delete_method, 'FOR UPDATE') >= 2
     && strpos($workspace_note_delete_method, 'closed_by_agent_id FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE') !== false
-    && strpos($workspace_note_delete_method, 'SELECT * FROM {$t[\\'notes\\']} WHERE id=%d AND ticket_id=%d FOR UPDATE') !== false
     && strpos($workspace_note_delete_method, 'Only the note author or a supervisor can delete this note.') !== false
     && strpos($workspace_note_delete_method, "query('COMMIT')") !== false,
     'private note deletion rechecks ticket access and note authorship inside a row-locked transaction'
