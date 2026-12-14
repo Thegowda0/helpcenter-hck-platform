@@ -1,0 +1,366 @@
+<?php
+/**
+ * Published staff announcements for the isolated HelpCenter agent workspace.
+ * Announcements are persisted and read per agent; the live channel is only a refresh hint.
+ */
+if (!defined('ABSPATH')) exit;
+
+class HC_Agent_Announcements {
+    const VERSION = '1.0.0';
+
+    public static function register() {
+        add_action('init', array(__CLASS__, 'install'), 32);
+        add_action('wp_ajax_hc_agent_announcement_admin', array(__CLASS__, 'admin_action'));
+        add_action('wp_ajax_hc_agent_announcement_feed', array(__CLASS__, 'agent_feed'));
+        add_action('wp_ajax_hc_agent_announcement_read', array(__CLASS__, 'mark_read'));
+    }
+
+    private static function tables() {
+        global $wpdb;
+        return array(
+            'announcements' => $wpdb->prefix . 'hc_agent_announcements',
+            'reads' => $wpdb->prefix . 'hc_agent_announcement_reads',
+        );
+    }
+
+    public static function install() {
+        if (get_option('hc_agent_announcements_db_version') === self::VERSION) return;
+        global $wpdb;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $tables = self::tables();
+        $charset = $wpdb->get_charset_collate();
+        dbDelta("CREATE TABLE {$tables['announcements']} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            title varchar(190) NOT NULL,
+            message text NOT NULL,
+            severity varchar(20) NOT NULL DEFAULT 'info',
+            audience varchar(20) NOT NULL DEFAULT 'all',
+            recipient_ids text NULL,
+            link_url text NULL,
+            published_at datetime NOT NULL,
+            expires_at datetime NULL,
+            status varchar(20) NOT NULL DEFAULT 'published',
+            created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL,
+            updated_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            KEY status_published (status,published_at),
+            KEY expires_at (expires_at)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$tables['reads']} (
+            announcement_id bigint(20) unsigned NOT NULL,
+            user_id bigint(20) unsigned NOT NULL,
+            read_at datetime NOT NULL,
+            PRIMARY KEY  (announcement_id,user_id),
+            KEY user_read (user_id,read_at)
+        ) {$charset};");
+        update_option('hc_agent_announcements_db_version', self::VERSION, false);
+    }
+
+    private static function admin_guard() {
+        if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
+        }
+    }
+
+    private static function agent_guard() {
+        $user = wp_get_current_user();
+        $allowed = $user && $user->exists() && current_user_can('hc_agent_portal_access');
+        if (!$allowed || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), 'hc_agent_portal')) {
+            wp_send_json_error(array('message' => 'Agent portal access required. Refresh and sign in again.'), 403);
+        }
+    }
+
+    private static function recipient_ids($raw) {
+        $ids = is_array($raw) ? $raw : preg_split('/[,;\s]+/', (string) $raw);
+        $ids = array_values(array_unique(array_filter(array_map('absint', $ids))));
+        if (!$ids) return array();
+        $users = get_users(array('include' => $ids, 'fields' => 'ID', 'number' => 500));
+        return array_values(array_intersect($ids, array_map('absint', (array) $users)));
+    }
+
+    private static function visible_to($announcement, $user_id) {
+        if ($announcement->audience === 'all') return true;
+        $ids = array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $announcement->recipient_ids)));
+        return in_array((int) $user_id, $ids, true);
+    }
+
+    public static function admin_action() {
+        self::admin_guard();
+        global $wpdb;
+        $tables = self::tables();
+        $task = sanitize_key(wp_unslash($_POST['task'] ?? 'list'));
+
+        if ($task === 'create') {
+            $title = sanitize_text_field(wp_unslash($_POST['title'] ?? ''));
+            $message = sanitize_textarea_field(wp_unslash($_POST['message'] ?? ''));
+            $severity = sanitize_key(wp_unslash($_POST['severity'] ?? 'info'));
+            $audience = sanitize_key(wp_unslash($_POST['audience'] ?? 'all'));
+            $link = esc_url_raw(wp_unslash($_POST['link_url'] ?? ''));
+            if (!in_array($severity, array('info', 'important', 'urgent'), true)) $severity = 'info';
+            if (!in_array($audience, array('all', 'selected'), true)) $audience = 'all';
+            if ($title === '' || mb_strlen($title) > 190 || $message === '' || mb_strlen($message) > 5000) {
+                wp_send_json_error(array('message' => 'Enter a title and message (up to 5,000 characters).'), 400);
+            }
+            $recipients = $audience === 'selected' ? self::recipient_ids(wp_unslash($_POST['recipient_ids'] ?? array())) : array();
+            if ($audience === 'selected' && !$recipients) {
+                wp_send_json_error(array('message' => 'Select at least one support agent or manager.'), 400);
+            }
+            $expires_raw = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
+            $expires = null;
+            if ($expires_raw !== '') {
+                $timestamp = strtotime($expires_raw);
+                if (!$timestamp || $timestamp <= current_time('timestamp')) {
+                    wp_send_json_error(array('message' => 'The expiry must be a future date and time.'), 400);
+                }
+                $expires = wp_date('Y-m-d H:i:s', $timestamp);
+            }
+            $now = current_time('mysql');
+            $saved = $wpdb->insert($tables['announcements'], array(
+                'title' => $title,
+                'message' => $message,
+                'severity' => $severity,
+                'audience' => $audience,
+                'recipient_ids' => $audience === 'selected' ? implode(',', $recipients) : '',
+                'link_url' => $link,
+                'published_at' => $now,
+                'expires_at' => $expires,
+                'status' => 'published',
+                'created_by' => get_current_user_id(),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ), array('%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s'));
+            if (!$saved) wp_send_json_error(array('message' => 'The announcement could not be saved. Please retry.'), 500);
+
+            // This shared-channel event is a hint only. The durable feed is the source of truth.
+            if (class_exists('HC_Realtime') && $recipients) {
+                HC_Realtime::publish_agent_event((int) $recipients[0], 'agent.announcement');
+            } elseif (class_exists('HC_Realtime')) {
+                $first = get_users(array('role__in' => array('hc_support_agent', 'hc_support_manager'), 'fields' => 'ID', 'number' => 1));
+                if ($first) HC_Realtime::publish_agent_event((int) $first[0], 'agent.announcement');
+            }
+            wp_send_json_success(array('message' => 'Announcement published to the selected audience.', 'id' => (int) $wpdb->insert_id));
+        }
+
+        if ($task === 'archive') {
+            $id = absint($_POST['announcement_id'] ?? 0);
+            if (!$id) wp_send_json_error(array('message' => 'Announcement not found.'), 404);
+            $updated = $wpdb->update($tables['announcements'], array('status' => 'archived', 'updated_at' => current_time('mysql')), array('id' => $id), array('%s','%s'), array('%d'));
+            if ($updated === false) wp_send_json_error(array('message' => 'The announcement could not be archived.'), 500);
+            wp_send_json_success(array('message' => 'Announcement archived.'));
+        }
+
+        $rows = $wpdb->get_results("SELECT a.*, (SELECT COUNT(*) FROM {$tables['reads']} r WHERE r.announcement_id=a.id) AS read_count FROM {$tables['announcements']} a ORDER BY a.published_at DESC LIMIT 40");
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $out[] = array(
+                'id' => (int) $row->id,
+                'title' => (string) $row->title,
+                'message' => (string) $row->message,
+                'severity' => (string) $row->severity,
+                'audience' => (string) $row->audience,
+                'published_at' => (string) $row->published_at,
+                'expires_at' => (string) ($row->expires_at ?? ''),
+                'status' => (string) $row->status,
+                'read_count' => (int) $row->read_count,
+            );
+        }
+        wp_send_json_success(array('announcements' => $out));
+    }
+
+    public static function agent_feed() {
+        self::agent_guard();
+        global $wpdb;
+        $tables = self::tables();
+        $uid = get_current_user_id();
+        $now = current_time('mysql');
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT a.*, r.read_at FROM {$tables['announcements']} a
+             LEFT JOIN {$tables['reads']} r ON r.announcement_id=a.id AND r.user_id=%d
+             WHERE a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s)
+             ORDER BY a.published_at DESC LIMIT 40",
+            $uid, $now
+        ));
+        $out = array();
+        foreach ((array) $rows as $row) {
+            if (!self::visible_to($row, $uid)) continue;
+            $out[] = array(
+                'id' => (int) $row->id,
+                'title' => (string) $row->title,
+                'message' => (string) $row->message,
+                'severity' => (string) $row->severity,
+                'link_url' => (string) $row->link_url,
+                'published_at' => (string) $row->published_at,
+                'is_read' => !empty($row->read_at),
+            );
+        }
+        wp_send_json_success(array('announcements' => $out));
+    }
+
+    public static function mark_read() {
+        self::agent_guard();
+        global $wpdb;
+        $tables = self::tables();
+        $id = absint($_POST['announcement_id'] ?? 0);
+        if (!$id) wp_send_json_error(array('message' => 'Announcement not found.'), 404);
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$tables['announcements']} WHERE id=%d AND status='published' AND (expires_at IS NULL OR expires_at>%s)",
+            $id, current_time('mysql')
+        ));
+        if (!$row || !self::visible_to($row, get_current_user_id())) {
+            wp_send_json_error(array('message' => 'This announcement is not available to your account.'), 404);
+        }
+        $wpdb->replace($tables['reads'], array(
+            'announcement_id' => $id,
+            'user_id' => get_current_user_id(),
+            'read_at' => current_time('mysql'),
+        ), array('%d','%d','%s'));
+        wp_send_json_success(array('message' => 'Marked as read.'));
+    }
+
+    public static function render_admin_panel() {
+        if (!current_user_can('manage_options')) return;
+        $users = get_users(array(
+            'role__in' => array('hc_support_agent', 'hc_support_manager'),
+            'orderby' => 'display_name',
+            'order' => 'ASC',
+            'number' => 500,
+        ));
+        ?>
+        <section class="hc-agents-card hc-announcement-studio" id="hc-agent-announcements">
+            <div class="hc-agents-card-head">
+                <div><span class="hc-agents-kicker">TEAM COMMUNICATION</span><h2>Agent announcements</h2><p>Publish operational notices, release updates and planned maintenance messages to the agent workspace.</p></div>
+                <span class="hc-agents-head-icon"><i class="fa-solid fa-bullhorn"></i></span>
+            </div>
+            <form id="hc-announcement-form" class="hc-announcement-form">
+                <div class="hc-announcement-fields">
+                    <label>Announcement title<input name="title" maxlength="190" required placeholder="e.g. New support workflow is live"></label>
+                    <label>Priority<select name="severity"><option value="info">Information</option><option value="important">Important</option><option value="urgent">Urgent</option></select></label>
+                    <label>Audience<select name="audience" id="hc-announcement-audience"><option value="all">All support agents and managers</option><option value="selected">Selected team members</option></select></label>
+                    <label>Optional link<input type="url" name="link_url" placeholder="https://…"></label>
+                    <label>Auto-expire (optional)<input type="datetime-local" name="expires_at"></label>
+                    <label class="hc-announcement-message">Message<textarea name="message" rows="4" maxlength="5000" required placeholder="Write the announcement for your team…"></textarea></label>
+                </div>
+                <div class="hc-announcement-recipient-box" id="hc-announcement-recipients" hidden>
+                    <strong>Choose recipients</strong>
+                    <div class="hc-announcement-recipient-grid">
+                    <?php foreach ($users as $agent): ?>
+                        <label><input type="checkbox" name="recipient_ids[]" value="<?php echo (int) $agent->ID; ?>"><span><?php echo esc_html($agent->display_name ?: $agent->user_login); ?></span><small><?php echo esc_html(in_array('hc_support_manager', (array) $agent->roles, true) ? 'Manager' : 'Support agent'); ?></small></label>
+                    <?php endforeach; ?>
+                    </div>
+                </div>
+                <div class="hc-announcement-form-foot"><span id="hc-announcement-status" role="status" aria-live="polite">Publishing creates a durable announcement and unread state for each recipient.</span><button type="submit" class="button button-primary"><i class="fa-solid fa-paper-plane"></i> Publish announcement</button></div>
+            </form>
+            <div class="hc-announcement-admin-list"><div class="hc-announcement-list-head"><strong>Recent announcements</strong><button type="button" class="button" id="hc-announcement-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div><div id="hc-announcement-list" aria-live="polite"><p class="description">Loading announcements…</p></div></div>
+        </section>
+        <style>
+        #hc-agents-admin .hc-announcement-studio{margin:0 0 18px}
+        #hc-agents-admin .hc-announcement-form{display:grid;gap:14px}
+        #hc-agents-admin .hc-announcement-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(140px,.7fr) minmax(180px,.8fr);gap:12px}
+        #hc-agents-admin .hc-announcement-fields label{display:grid;gap:6px;font-size:11px;font-weight:750;color:#44516a;min-width:0}
+        #hc-agents-admin .hc-announcement-fields input,#hc-agents-admin .hc-announcement-fields select,#hc-agents-admin .hc-announcement-fields textarea{width:100%;min-width:0;min-height:40px;border:1px solid #dfe5ef;border-radius:9px;padding:9px 11px;background:#fff;color:#253149}
+        #hc-agents-admin .hc-announcement-fields .hc-announcement-message{grid-column:1/-1}
+        #hc-agents-admin .hc-announcement-fields textarea{min-height:105px;resize:vertical}
+        #hc-agents-admin .hc-announcement-recipient-box{padding:13px;border:1px solid #e4e8f1;border-radius:11px;background:#f9faff}
+        #hc-agents-admin .hc-announcement-recipient-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+        #hc-agents-admin .hc-announcement-recipient-grid label{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:7px;padding:9px;border:1px solid #e5e9f2;border-radius:8px;background:#fff;font-size:11px}
+        #hc-agents-admin .hc-announcement-recipient-grid label input{width:15px;min-height:15px;margin:0}
+        #hc-agents-admin .hc-announcement-recipient-grid small{color:#7b879c}
+        #hc-agents-admin .hc-announcement-form-foot,.hc-announcement-list-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+        #hc-agents-admin .hc-announcement-form-foot span{color:#7c879b;font-size:11px}
+        #hc-agents-admin .hc-announcement-admin-list{margin-top:18px;padding-top:15px;border-top:1px solid #edf0f5}
+        #hc-agents-admin .hc-announcement-list-head{margin-bottom:9px}
+        #hc-agents-admin .hc-announcement-admin-item{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid #edf0f5}
+        #hc-agents-admin .hc-announcement-admin-item>div{min-width:0;flex:1}
+        #hc-agents-admin .hc-announcement-admin-item strong{display:block;font-size:12px;color:#29364d}
+        #hc-agents-admin .hc-announcement-admin-item p{margin:3px 0;color:#758198;white-space:pre-wrap;overflow-wrap:anywhere}
+        #hc-agents-admin .hc-announcement-admin-item small{color:#8b95a6}
+        #hc-agents-admin .hc-announcement-admin-item button{flex:0 0 auto}
+        @media(max-width:850px){#hc-agents-admin .hc-announcement-fields{grid-template-columns:1fr 1fr}#hc-agents-admin .hc-announcement-recipient-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media(max-width:520px){#hc-agents-admin .hc-announcement-fields,#hc-agents-admin .hc-announcement-recipient-grid{grid-template-columns:1fr}#hc-agents-admin .hc-announcement-fields .hc-announcement-message{grid-column:auto}}
+        </style>
+        <script>
+        (function(){
+            var root=document.getElementById('hc-agents-admin');if(!root)return;
+            var form=root.querySelector('#hc-announcement-form'),list=root.querySelector('#hc-announcement-list'),status=root.querySelector('#hc-announcement-status');
+            var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
+            var audience=root.querySelector('#hc-announcement-audience'),recipients=root.querySelector('#hc-announcement-recipients');
+            function request(task,data){var fd=new FormData();fd.append('action','hc_agent_announcement_admin');fd.append('nonce',nonce);fd.append('task',task);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
+            function el(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
+            function load(){request('list',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Could not load announcements');list.innerHTML='';var rows=r.data.announcements||[];if(!rows.length){list.appendChild(el('p','description','No announcements have been published.'));return;}rows.forEach(function(a){var row=el('article','hc-announcement-admin-item'),body=el('div'),title=el('strong','',a.title),message=el('p','',a.message),meta=el('small','',a.severity.toUpperCase()+' · '+a.audience+' · '+a.read_count+' read · '+a.published_at+' · '+a.status);body.append(title,message,meta);row.appendChild(body);if(a.status==='published'){var b=el('button','button','Archive');b.type='button';b.addEventListener('click',function(){if(!window.confirm('Archive this announcement? It will no longer appear in agent workspaces.'))return;b.disabled=true;request('archive',{announcement_id:a.id}).then(function(x){if(!x.success)throw new Error(x.data&&x.data.message||'Archive failed');load()}).catch(function(e){status.textContent=e.message;b.disabled=false})});row.appendChild(b);}list.appendChild(row);});}).catch(function(e){list.textContent=e.message||'Announcement list failed.'})}
+            if(audience&&recipients)audience.addEventListener('change',function(){recipients.hidden=audience.value!=='selected'});
+            if(form)form.addEventListener('submit',function(e){e.preventDefault();var submit=form.querySelector('[type=submit]');submit.disabled=true;status.textContent='Publishing…';var data=new FormData(form);var payload={title:data.get('title'),message:data.get('message'),severity:data.get('severity'),audience:data.get('audience'),link_url:data.get('link_url'),expires_at:data.get('expires_at'),recipient_ids:data.getAll('recipient_ids[]')};request('create',payload).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Publish failed');status.textContent=r.data.message;form.reset();if(recipients)recipients.hidden=true;load()}).catch(function(e){status.textContent=e.message||'Publish failed.'}).finally(function(){submit.disabled=false})});
+            var refresh=root.querySelector('#hc-announcement-refresh');if(refresh)refresh.addEventListener('click',load);load();
+        })();
+        </script>
+        <?php
+    }
+
+    public static function render_agent_button($nonce, $ajax_url) {
+        ?>
+        <div class="hc-agent-announcement-control" id="hcAgentAnnouncementControl">
+            <button type="button" id="hcAgentAnnouncementToggle" aria-label="Agent announcements" aria-haspopup="dialog" aria-expanded="false">
+                <i class="fa-solid fa-bullhorn" aria-hidden="true"></i><span>Updates</span><b id="hcAgentAnnouncementUnread" hidden>0</b>
+            </button>
+            <section id="hcAgentAnnouncementPanel" role="dialog" aria-label="Team announcements" hidden>
+                <header><div><small>TEAM UPDATES</small><strong>Announcements</strong></div><button type="button" id="hcAgentAnnouncementClose" aria-label="Close announcements"><i class="fa-solid fa-xmark"></i></button></header>
+                <div id="hcAgentAnnouncementFeed" aria-live="polite"><p class="hc-agent-announcement-empty">Loading team updates…</p></div>
+                <footer>Announcements from your support administrators</footer>
+            </section>
+        </div>
+        <style>
+        .hc-agent-announcement-control{position:relative;display:inline-flex;align-items:center;z-index:80;flex:0 0 auto}
+        #hcAgentAnnouncementToggle{height:38px;display:inline-flex;align-items:center;gap:7px;padding:0 11px;border:1px solid #e4e8f0;border-radius:10px;background:#fff;color:#40516c;font-size:10px;font-weight:750;cursor:pointer}
+        #hcAgentAnnouncementToggle:hover,#hcAgentAnnouncementToggle[aria-expanded=true]{border-color:#c9c6fa;background:#f6f5ff;color:#5146bd}
+        #hcAgentAnnouncementToggle b{min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px;border-radius:10px;background:#e95e68;color:#fff;font-size:9px}
+        #hcAgentAnnouncementPanel{position:absolute;right:0;top:calc(100% + 9px);z-index:100100;width:min(370px,calc(100vw - 24px));max-height:min(72vh,540px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #e2e7f0;border-radius:15px;background:#fff;box-shadow:0 18px 50px rgba(20,32,56,.20);color:#25354c;text-align:left}
+        #hcAgentAnnouncementPanel[hidden]{display:none}
+        #hcAgentAnnouncementPanel>header{display:flex;align-items:center;justify-content:space-between;padding:14px 15px;border-bottom:1px solid #edf0f5}
+        #hcAgentAnnouncementPanel>header small{display:block;color:#6b69c6;font-size:9px;font-weight:850;letter-spacing:.12em}
+        #hcAgentAnnouncementPanel>header strong{display:block;margin-top:3px;font-size:14px}
+        #hcAgentAnnouncementPanel>header button{width:30px;height:30px;border:0;border-radius:8px;background:#f3f5f9;color:#68758b;cursor:pointer}
+        #hcAgentAnnouncementFeed{overflow:auto;padding:5px 12px;min-height:70px}
+        .hc-agent-announcement-item{padding:12px 3px;border-bottom:1px solid #eef1f5}
+        .hc-agent-announcement-item:last-child{border-bottom:0}
+        .hc-agent-announcement-item.is-unread{padding-left:10px;border-left:3px solid #5e63c9}
+        .hc-agent-announcement-item>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+        .hc-agent-announcement-item strong{font-size:12px;color:#25354c}
+        .hc-agent-announcement-item small{font-size:9px;color:#8792a5}
+        .hc-agent-announcement-item p{margin:6px 0;color:#68778e;font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+        .hc-agent-announcement-item a{display:inline-flex;margin-top:5px;color:#4d55bd;font-size:10px;font-weight:750;text-decoration:none}
+        .hc-agent-announcement-item .hc-announcement-priority{font-size:8px;font-weight:850;letter-spacing:.06em;text-transform:uppercase}
+        .hc-agent-announcement-empty{padding:20px 8px;text-align:center;color:#8792a5;font-size:11px}
+        #hcAgentAnnouncementPanel>footer{padding:9px 14px;border-top:1px solid #edf0f5;color:#8994a7;font-size:9px}
+        .hc-agent-announcement-toast{position:fixed;right:20px;top:82px;z-index:100200;width:min(360px,calc(100vw - 28px));padding:13px 15px;border:1px solid #dce4f0;border-left:4px solid #625cf5;border-radius:12px;background:#fff;box-shadow:0 12px 34px rgba(20,32,56,.17);color:#25354c}
+        .hc-agent-announcement-toast strong{display:block;font-size:12px}
+        .hc-agent-announcement-toast span{display:block;margin-top:4px;color:#718096;font-size:10px;line-height:1.45}
+        @media(max-width:760px){#hcAgentAnnouncementToggle{width:36px;padding:0;justify-content:center}#hcAgentAnnouncementToggle span{display:none}#hcAgentAnnouncementPanel{right:-92px;max-height:70vh}.hc-agent-announcement-toast{right:12px;top:68px}}
+        </style>
+        <?php
+    }
+
+    public static function print_agent_script($nonce, $ajax_url) {
+        ?>
+        <script id="hc-agent-announcements-client">
+        (function(){
+            var root=document.getElementById('hcAgentAnnouncementControl');if(!root)return;
+            var ajax=<?php echo wp_json_encode($ajax_url); ?>,nonce=<?php echo wp_json_encode($nonce); ?>,toggle=root.querySelector('#hcAgentAnnouncementToggle'),panel=root.querySelector('#hcAgentAnnouncementPanel'),feed=root.querySelector('#hcAgentAnnouncementFeed'),badge=root.querySelector('#hcAgentAnnouncementUnread'),close=root.querySelector('#hcAgentAnnouncementClose');
+            var known={},loaded=false,busy=false;
+            function request(action,extra){var fd=new FormData();fd.append('action',action);fd.append('nonce',nonce);Object.keys(extra||{}).forEach(function(k){fd.append(k,extra[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
+            function node(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
+            function toast(item){var t=node('div','hc-agent-announcement-toast'),title=node('strong','',item.title),detail=node('span','','A new team announcement has been published. Open Updates to read it.');t.append(title,detail);document.body.appendChild(t);window.setTimeout(function(){if(t.isConnected)t.remove()},8500);if('Notification'in window&&Notification.permission==='granted'&&!document.hidden){try{new Notification('Support team update',{body:item.title,tag:'hc-announcement-'+item.id,renotify:false})}catch(e){}}}
+            function render(rows){feed.innerHTML='';if(!rows.length){feed.appendChild(node('p','hc-agent-announcement-empty','There are no current announcements.'));return;}rows.forEach(function(a){var item=node('article','hc-agent-announcement-item'+(a.is_read?'':' is-unread')),top=node('div'),title=node('strong','',a.title),meta=node('small','',a.published_at),message=node('p','',a.message),priority=node('span','hc-announcement-priority',a.severity);top.append(title,meta);item.append(top,priority,message);if(a.link_url){var link=node('a','','Open related link');link.href=a.link_url;link.target='_blank';link.rel='noopener noreferrer';item.appendChild(link);}if(!a.is_read){item.addEventListener('click',function(){request('hc_agent_announcement_read',{announcement_id:a.id}).then(function(){a.is_read=true;item.classList.remove('is-unread');updateBadge(rows)})},{once:true});}feed.appendChild(item);});updateBadge(rows)}
+            function updateBadge(rows){var count=rows.filter(function(a){return !a.is_read}).length;badge.hidden=!count;badge.textContent=count>99?'99+':String(count)}
+            function load(){if(busy)return;busy=true;request('hc_agent_announcement_feed',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Could not load announcements');var rows=r.data.announcements||[];rows.forEach(function(a){if(!a.is_read&&!known[a.id]){if(loaded)toast(a);known[a.id]=true;}});render(rows);loaded=true}).catch(function(e){if(!loaded)feed.textContent=e.message||'Announcements could not be loaded.'}).finally(function(){busy=false})}
+            function open(){panel.hidden=false;toggle.setAttribute('aria-expanded','true');load()}
+            function shut(){panel.hidden=true;toggle.setAttribute('aria-expanded','false')}
+            toggle.addEventListener('click',function(){panel.hidden?open():shut()});close.addEventListener('click',shut);
+            document.addEventListener('click',function(e){if(!root.contains(e.target))shut()});
+            document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden){shut();toggle.focus()}});
+            load();window.setInterval(load,30000);
+            window.addEventListener('hc-realtime-event',function(e){var d=e.detail||{};if(d.event==='agent.announcement')load()});
+        })();
+        </script>
+        <?php
+    }
+}
