@@ -27,7 +27,7 @@ new vm.Script(inlineScript, { filename: 'helpcenter-agent-portal.inline.js' });
 const declaration = inlineScript.indexOf("let crmComposerMode='reply'");
 const firstReference = inlineScript.indexOf('crmComposerMode');
 assert.notEqual(declaration, -1, 'CRM composer state declaration must exist');
-assert.equal(firstReference, declaration, 'CRM composer state must be the first occurrence');
+assert.equal(firstReference, declaration + 'let '.length, 'CRM composer identifier must first appear in its declaration');
 assert.equal(
   inlineScript.split("let crmComposerMode='reply'").length - 1,
   1,
