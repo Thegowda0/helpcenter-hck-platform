@@ -4637,3 +4637,19 @@ body.woocommerce-account [class*="floating"][class*="order"] {
  .hck-page-view .hck-ticket-hero-meta{gap:6px!important}
  .hck-page-view .hck-ticket-hero .hck-badge{font-size:9px!important}
 }
+
+/* v0.1.51: final customer-facing HCK transcript palette. */
+.hck-page-view .hck-admin-thread .hck-admin-msg{grid-template-columns:36px minmax(0,1fr)!important;gap:9px!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;font-size:11px!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{background:#2878d0!important;border-color:#1f6fc6!important;border-left:1px solid #1f6fc6!important;border-radius:13px 13px 13px 4px!important;color:#fff!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body *{color:#fff!important;-webkit-text-fill-color:#fff!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin{grid-template-columns:minmax(0,1fr) 36px!important;align-self:flex-end!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-avatar{grid-column:2!important;background:#d9f2e1!important;color:#16713b!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-content{grid-column:1!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{margin-left:auto!important;background:#e5f6eb!important;border-color:#c7e9d2!important;border-radius:13px 4px 13px 13px!important;color:#174b2d!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body *{color:#174b2d!important;-webkit-text-fill-color:#174b2d!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg.is-grouped .hck-admin-msg-avatar{visibility:hidden!important}
+.hck-page-view .hck-admin-thread .hck-msg-time{display:block!important;min-height:12px!important;font-size:9px!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
+.hck-page-view .hck-admin-thread .hck-msg-time:after{content:attr(data-time)!important}
+.hck-page-view .hck-admin-thread .hck-thread-time-divider[data-hc-time-gap="1"]{align-self:center!important;margin:12px auto 8px!important;padding:4px 11px!important;border:0!important;border-radius:999px!important;background:#eef1f6!important;color:#68778a!important;font-size:10px!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
+@media(max-width:760px){.hck-page-view .hck-admin-thread .hck-admin-msg{max-width:96%!important}.hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:32px!important;height:32px!important;min-width:32px!important}}
