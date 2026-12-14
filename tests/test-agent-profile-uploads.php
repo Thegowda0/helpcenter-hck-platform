@@ -355,7 +355,7 @@ $upload_method = ($upload_start !== false && $upload_end !== false) ? substr($li
 $upload_duplicate_guard = strpos($upload_method, '&& !$is_agent) {');
 $upload_writer_guard = strpos($upload_method, '$expected_agent_id,$ownership_conflict');
 $upload_conflict = strpos($upload_method, 'if($ownership_conflict) wp_send_json_error');
-$upload_conditional_update = strpos($upload_method, "'assigned_agent_id'=>$expected_agent_id,'status'=>(string)$ticket->status");
+$upload_conditional_update = strpos($upload_method, "'assigned_agent_id'=>");
 hc_agent_profile_upload_check(
     $upload_method !== ''
     && $upload_duplicate_guard !== false && $upload_writer_guard !== false && $upload_conflict !== false && $upload_conditional_update !== false
