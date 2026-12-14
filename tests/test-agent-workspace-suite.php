@@ -9,6 +9,7 @@ $files = array(
     'portal' => $root . 'helpcenter/class-hc-agent-portal.php',
     'announcements' => $root . 'helpcenter/class-hc-agent-announcements.php',
     'notifications' => $root . 'helpcenter/class-hc-agent-notifications.php',
+    'bug_reports' => $root . 'helpcenter/class-hc-agent-bug-reports.php',
     'realtime' => $root . 'helpcenter/class-hc-realtime.php',
     'portal_js' => $root . 'helpcenter/assets/js/hc-realtime-client.js',
     'agents_ui' => $root . 'helpcenter/admin/operations/agents-manager.php',
@@ -156,6 +157,32 @@ hc_suite_check(
     && strpos($source['customizer'], '.hc-ai-bg-stops') !== false
     && strpos($source['customizer'], '@media(max-width:900px)') !== false,
     'bot customization separates header and launcher groups and repairs gradient controls responsively'
+);
+
+hc_suite_check(
+    strpos($source['bootstrap'], "'class-hc-agent-bug-reports.php'") !== false
+    && strpos($source['bootstrap'], 'HC_Agent_Bug_Reports::register()') !== false
+    && strpos($source['bug_reports'], 'CREATE TABLE {$table}') !== false
+    && strpos($source['bug_reports'], 'wp_ajax_hc_agent_bug_report_submit') !== false
+    && strpos($source['bug_reports'], 'wp_ajax_hc_agent_bug_report_admin') !== false
+    && strpos($source['bug_reports'], '$rate >= 5') !== false,
+    'agent bug reports are stored durably, rate-limited and exposed through authenticated agent and administrator endpoints'
+);
+
+hc_suite_check(
+    strpos($source['portal'], 'HC_Agent_Bug_Reports::render_agent_button') !== false
+    && strpos($source['portal'], 'HC_Agent_Bug_Reports::print_agent_script') !== false
+    && strpos($source['bug_reports'], 'hcAgentBugReportForm') !== false
+    && strpos($source['agents_ui'], 'hc-agent-bug-reports') !== false
+    && strpos($source['agents_ui'], 'HC_Agent_Bug_Reports::render_admin_panel()') !== false,
+    'agents can submit structured bug reports and administrators can triage them in Support Agents'
+);
+
+hc_suite_check(
+    strpos($source['portal'], 'hcAgentAnnouncementSound') !== false
+    && strpos($source['portal'], "agentAlertEventPrefs.announcement") !== false
+    && strpos($source['announcements'], "hc-agent-announcement-received") !== false,
+    'agents can choose a separate alert sound for new team announcements'
 );
 
 hc_suite_check(
