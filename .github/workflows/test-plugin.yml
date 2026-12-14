@@ -49,6 +49,7 @@ jobs:
           php -l tests/test-agent-workspace-suite.php
           php -l tests/test-v0148-agent-quick-replies-customer-portal.php
           php -l tests/test-v0149-agent-hck-chat-created-notifications.php
+          php -l tests/test-v0151-message-render-paths.php
 
       - name: Run PHP regression tests
         run: |
@@ -68,6 +69,7 @@ jobs:
           php tests/test-agent-workspace-suite.php
           php tests/test-v0148-agent-quick-replies-customer-portal.php
           php tests/test-v0149-agent-hck-chat-created-notifications.php
+          php tests/test-v0151-message-render-paths.php
 
       - name: Validate JavaScript syntax
         run: |
