@@ -132,12 +132,13 @@ class HC_Agent_Announcements {
             ), array('%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s'));
             if (!$saved) wp_send_json_error(array('message' => 'The announcement could not be saved. Please retry.'), 500);
 
-            // This shared-channel event is a hint only. The durable feed is the source of truth.
-            if (class_exists('HC_Realtime') && $recipients) {
-                HC_Realtime::publish_agent_event((int) $recipients[0], 'agent.announcement');
-            } elseif (class_exists('HC_Realtime')) {
-                $first = get_users(array('role__in' => array('hc_support_agent', 'hc_support_manager'), 'fields' => 'ID', 'number' => 1));
-                if ($first) HC_Realtime::publish_agent_event((int) $first[0], 'agent.announcement');
+            // Shared staff-channel event is a refresh hint only; the durable feed above
+            // remains the source of truth and is also polled by the agent workspace.
+            if (class_exists('HC_Realtime') && method_exists('HC_Realtime', 'publish_staff_event')) {
+                HC_Realtime::publish_staff_event('agent.announcement', array(
+                    'announcement_id' => (int) $wpdb->insert_id,
+                    'audience' => $audience,
+                ));
             }
             wp_send_json_success(array('message' => 'Announcement published to the selected audience.', 'id' => (int) $wpdb->insert_id));
         }
