@@ -81,6 +81,7 @@ jobs:
           php -l tests/test-assignment-policies.php
           php -l tests/test-agent-workspace-suite.php
           php -l tests/test-v0148-agent-quick-replies-customer-portal.php
+          php -l tests/test-v0149-agent-hck-chat-created-notifications.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -92,6 +93,7 @@ jobs:
           php tests/test-assignment-policies.php
           php tests/test-agent-workspace-suite.php
           php tests/test-v0148-agent-quick-replies-customer-portal.php
+          php tests/test-v0149-agent-hck-chat-created-notifications.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -125,7 +127,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.48 — Add administrator-managed Agent Desk quick replies with customer-name placeholders and contextual greeting suggestions; compact the composer; add refresh-safe agent ticket/queue/search/profile URLs and remove duplicate initial queue loading; align HelpCenter chat bubbles with HCK; modernize HCK customer pages; and add standalone password/email-OTP login. Run PHP, JavaScript and regression checks before publishing.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.49 — Restore HCK-native message markup and bubbles in the Agent Desk and customer ticket view; restore a premium HCK ticket hero; add a Created queue that opens agent-created HCK follow-ups; fix refresh-safe Agent Desk ticket routes; simplify Quick Replies to message-only suggestions matching any typed word or character; hide the visible Send action while preserving Enter/Shift+Enter; fix Agent Desk upload and bug-report permission checks; repair notification settings and remove the floating away-alert banner; and improve typography/responsive layouts. Full PHP, JavaScript and Cloudflare validation required before publishing.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
