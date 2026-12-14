@@ -31,11 +31,11 @@ function hc_v148_check($condition, $label) {
 }
 
 hc_v148_check(
-    strpos($source['plugin'], '* Version: 0.1.49') !== false
-    && strpos($source['plugin'], "define('HC_PLATFORM_VERSION', '0.1.49')") !== false
+    strpos($source['plugin'], '* Version: 0.1.50') !== false
+    && strpos($source['plugin'], "define('HC_PLATFORM_VERSION', '0.1.50')") !== false
     && strpos($source['plugin'], 'hc_platform_v0149_agent_routes_migration') !== false
     && strpos($source['plugin'], "update_option('hc_platform_v0149_agent_routes_flushed', '1', false)") !== false,
-    'plugin version is 0.1.49 and Created queue rewrite routes are flushed once on upgrade'
+    'current plugin version retains the Created queue rewrite migration'
 );
 
 hc_v148_check(
