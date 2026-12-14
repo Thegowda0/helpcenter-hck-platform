@@ -185,6 +185,15 @@ hc_suite_check(
     'agents can choose a separate alert sound for new team announcements'
 );
 
+$crm_composer_decl = strpos($source['portal'], "let crmComposerMode='reply'");
+$crm_composer_first_ref = strpos($source['portal'], 'crmComposerMode');
+hc_suite_check(
+    $crm_composer_decl !== false
+    && $crm_composer_first_ref === $crm_composer_decl
+    && substr_count($source['portal'], "let crmComposerMode='reply'") === 1,
+    'CRM composer state is initialized before any composer handler reads it, preventing temporal-dead-zone errors'
+);
+
 hc_suite_check(
     strpos($source['portal'], "add_action('wp_ajax_hc_agent_profile_data'") !== false
     && strpos($source['portal'], 'hcAgentProfileModal') !== false
