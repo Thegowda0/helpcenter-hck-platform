@@ -1,3 +1,13 @@
+## 0.1.69 — Fix Agent Desk selection, Claim visibility and composer
+
+- Keep the selected HelpCenter ticket card synchronized immediately when a conversation opens, when the inbox list refreshes, and when returning to the workspace. Apply the same selected state to the home ticket cards.
+- Make the native hidden state authoritative for styled buttons. Standard HelpCenter Claim is now explicitly disabled unless the server-confirmed state permits reopening that agent's own closed ticket, and the click handler checks the same ticket ID and permission token before submitting.
+- Remove the redundant visible Send reply footer/button; keyboard Enter-to-send continues to use the existing message persistence path.
+- Compact the composer controls, textarea, and attachment/tool icons, and align the conversation title, edit control, and ticket metadata in the header.
+- Move message timestamps into the bubble metadata only and include seconds there.
+- Save HelpCenter private notes atomically to both the internal workspace-notes table and the ticket transcript as sender_type=internal_note. Customer-facing message queries continue to exclude these rows; support agents receive the note in chat and the internal-notes panel, with a realtime ticket event after commit.
+- Add regression coverage for selected-card state, Claim guards, compact composer controls, duplicate timestamps, and private-note transcript privacy.
+  
 ## 0.1.68 — Restore Agent Desk controls and prevent stale ticket state
 
 - Compared the workspace control behavior with the v0.1.50 release (17 versions back) and restored direct per-button listeners for the static queue tabs, customer-context tabs, and Reply / Private Note composer modes. The current chat transcript renderer, message ordering, chat layout and visual styling are retained.
