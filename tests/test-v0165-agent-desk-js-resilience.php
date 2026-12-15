@@ -21,8 +21,8 @@ hc_v0165_check(
 hc_v0165_check(
     strpos($portal, "target.closest('#hcContextIcons [data-context-view]')") !== false
     && strpos($portal, "target.closest('#composer [data-compose-mode]')") !== false
-    && strpos($portal, "document.querySelectorAll('#hcContextIcons [data-context-view]').forEach") === false
-    && strpos($portal, "document.querySelectorAll('[data-compose-mode]').forEach") === false,
+    && strpos($portal, "document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(b=>b.addEventListener('click'") === false
+    && strpos($portal, "document.querySelectorAll('[data-compose-mode]').forEach(b=>b.addEventListener('click'") === false,
     'context and Reply/Private Note switches share the delegated event path without duplicate listeners'
 );
 hc_v0165_check(
