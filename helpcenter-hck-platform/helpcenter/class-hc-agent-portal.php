@@ -2799,7 +2799,8 @@ function refreshAgentTranscriptGrouping(){
  let previous=null;
  rows.forEach(node=>{
   const current={sender_type:node.dataset.senderType||'',sender_user_id:Number(node.dataset.senderUserId||node.dataset.userId||0),sender_name:node.dataset.senderName||'',created_at:node.dataset.createdAt||''};
-  node.classList.toggle('is-grouped',messageWithinGroup(previous,current));
+  const grouped=messageWithinGroup(previous,current);
+  node.classList.toggle('is-grouped',grouped);
   previous=current;
  });
 }
