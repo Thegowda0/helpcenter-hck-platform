@@ -2116,7 +2116,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   let avatar=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i>':cls==='system'?'<i class="fa-solid fa-circle-info" aria-hidden="true"></i>':esc(initials);
   let who=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i> <span>AI Bot</span>':esc(name);
   let rawMessageContent=String(m.content||m.message||m.body||m.text||'');
-  let content=(cls==='ai'||isAiSummary)?renderMarkdown(isAiSummary?rawMessageContent.replace(/^(?:AI Ticket Summary|AI handover summary):\\s*/i,''):rawMessageContent):esc(rawMessageContent).replace(/\\n/g,'<br>');
+  let content=(cls==='ai'||isAiSummary)?renderMarkdown(isAiSummary?rawMessageContent.replace(/^(?:AI Ticket Summary|AI handover summary):\s*/i,''):rawMessageContent):esc(rawMessageContent).replace(/\n/g,'<br>');
   let grouped=messageWithinGroup(previous,m),key=messageGroupKey(m);
   let userId=Number(m.sender_user_id||m.user_id||0),internal=!!m.is_internal_note;
   let role=cls==='visitor'?'Customer':cls==='agent'?'Agent':cls==='ai'?'AI assistant':cls==='note'?'Private note':'System';
@@ -2925,7 +2925,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     public static function agent_directory(){
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         global $wpdb;
-        $configured_ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
+        $configured_ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
         $role_ids=get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
         $portal_capability_ids=get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
         $manage_capability_ids=get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
@@ -3091,16 +3091,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // first visitor message. Restore it to the transcript if older records
         // are missing that message row.
         $issue = trim(wp_strip_all_tags((string) $ticket->issue));
-        $issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', $issue);
-        $issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*)+/iu', ' ', (string) $issue);
-        $issue = preg_replace('/(?:\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', (string) $issue);
+        $issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', $issue);
+        $issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*)+/iu', ' ', (string) $issue);
+        $issue = preg_replace('/(?:\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', (string) $issue);
         $issue = trim((string) $issue);
         if ($after_id===0 && mb_strlen($issue) < 100) {
             foreach ($out as $message_row) {
                 $candidate_issue = trim(wp_strip_all_tags((string) ($message_row['content'] ?? '')));
-                $candidate_issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', $candidate_issue);
-                $candidate_issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*)+/iu', ' ', (string) $candidate_issue);
-                $candidate_issue = preg_replace('/(?:\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', (string) $candidate_issue);
+                $candidate_issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', $candidate_issue);
+                $candidate_issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*)+/iu', ' ', (string) $candidate_issue);
+                $candidate_issue = preg_replace('/(?:\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', (string) $candidate_issue);
                 $candidate_issue = trim((string) $candidate_issue);
                 if (($message_row['sender_type'] ?? '') === 'visitor' && mb_strlen($candidate_issue) >= 100) {
                     $issue = $candidate_issue;
@@ -3117,11 +3117,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             }
         }
         $last_id=$after_id;$last_sequence=$after_sequence; foreach((array)$rows as $row_for_cursor){$last_id=max($last_id,(int)$row_for_cursor['id']);$last_sequence=max($last_sequence,(int)($row_for_cursor['ticket_sequence']??0));}
-        $issue_key = preg_replace('/\\s+/u', ' ', mb_strtolower($issue));
+        $issue_key = preg_replace('/\s+/u', ' ', mb_strtolower($issue));
         $issue_found = false;
         if ($after_id===0 && $issue !== '') {
             foreach ($out as $message_row) {
-                if (($message_row['sender_type'] ?? '') === 'visitor' && preg_replace('/\\s+/u', ' ', mb_strtolower(trim(wp_strip_all_tags((string) ($message_row['content'] ?? ''))))) === $issue_key) {
+                if (($message_row['sender_type'] ?? '') === 'visitor' && preg_replace('/\s+/u', ' ', mb_strtolower(trim(wp_strip_all_tags((string) ($message_row['content'] ?? ''))))) === $issue_key) {
                     $issue_found = true;
                     break;
                 }
@@ -3690,7 +3690,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         $closed_by=''; if(!empty($ticket->closed_by_agent_id)){$u=get_userdata((int)$ticket->closed_by_agent_id);$closed_by=$u?($u->display_name.' ('.$u->user_email.')'):'';}
         $customer_phone=''; if(!empty($ticket->user_id)){foreach(array('billing_phone','phone','billing_phone_number') as $phone_key){$candidate=trim((string)get_user_meta((int)$ticket->user_id,$phone_key,true));if($candidate!==''){$customer_phone=$candidate;break;}}}
-        $agent_ids=array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))));
+        $agent_ids=array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))));
         $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
         $agent_ids=array_values(array_unique(array_merge($agent_ids,array_map('absint',(array)$role_agent_ids))));
         $agents=array();
@@ -4102,7 +4102,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(!$ticket || in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is closed, converted or unavailable.'),404);
         if((int)$ticket->assigned_agent_id!==$uid && !self::supervisor()) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
 
-        $ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
+        $ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
         $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
         $ids=array_values(array_unique(array_merge($ids,array_map('absint',(array)$role_agent_ids))));
         $target=$target_id?get_userdata($target_id):false;
@@ -4231,7 +4231,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb; list($t)=self::tables();
         $id=absint($_POST['ticket_id']??0);
         $title=sanitize_text_field(wp_unslash($_POST['title']??''));
-        $title=trim(preg_replace('/\\s+/u',' ',$title));
+        $title=trim(preg_replace('/\s+/u',' ',$title));
         if(!$id||$title===''||mb_strlen($title)>180) wp_send_json_error(array('message'=>'Enter a title between 1 and 180 characters.'),400);
         $ticket=self::access_ticket($id,true);
         if(!$ticket) wp_send_json_error(array('message'=>'Conversation not found.'),404);
