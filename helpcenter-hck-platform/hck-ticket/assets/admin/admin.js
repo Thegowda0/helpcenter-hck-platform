@@ -129,14 +129,6 @@
             var delta = adjacent && Number.isFinite(at) && Number.isFinite(previous.at) ? at - previous.at : 0;
             var grouped = !!(adjacent && key && previous.key === key && delta >= 0 && delta <= 300000);
             row.classList.toggle('is-grouped', grouped);
-            if (adjacent && delta > 300000) {
-                var divider = document.createElement('div');
-                divider.className = 'hck-thread-time-divider';
-                divider.setAttribute('data-hc-time-gap', '1');
-                divider.setAttribute('role', 'separator');
-                divider.textContent = '5+ minute gap';
-                hckAdminThread.insertBefore(divider, row);
-            }
             previous = {node:row,key:key,at:at};
         });
     }
@@ -156,7 +148,7 @@
         if (!hckAdminThread || !message || message.is_internal) return;
         var clientId=String(message.client_message_id||''),id=Number(message.id)||0;
         var existing=clientId?hckAdminThread.querySelector('[data-client-message-id="'+CSS.escape(clientId)+'"]'):null;
-        if(existing){if(id){existing.id='msg-'+id;existing.setAttribute('data-message-id',String(id));}if(message.created_at){existing.setAttribute('data-created-at',String(message.created_at).replace(' ','T'));var existingTime=existing.querySelector('.hck-msg-time');if(existingTime){existingTime.setAttribute('data-time',String(message.created_at));existingTime.textContent=hckAdminFormatMessageTime(message.created_at);}}if(message.user_id){var existingSender=String(message.sender_type||'customer').toLowerCase(),existingAgent=['agent','staff','ai'].indexOf(existingSender)!==-1;existing.setAttribute('data-user-id',String(message.user_id));existing.setAttribute('data-sender-type',existingAgent?'agent':'customer');existing.setAttribute('data-sender-key',(existingAgent?'agent':'customer')+':'+String(message.user_id));}hckAdminAfterId=Math.max(hckAdminAfterId,id);hckAdminReflowGroups();return;}
+        if(existing){if(id){existing.id='msg-'+id;existing.setAttribute('data-message-id',String(id));}if(message.created_at){existing.setAttribute('data-created-at',String(message.created_at).replace(' ','T'));var existingTime=existing.querySelector('.hck-msg-time');if(existingTime){existingTime.setAttribute('data-time',String(message.created_at));existingTime.setAttribute('title',String(message.created_at));existingTime.textContent=hckAdminFormatMessageTime(message.created_at);}}if(message.user_id){var existingSender=String(message.sender_type||'customer').toLowerCase(),existingAgent=['agent','staff','ai'].indexOf(existingSender)!==-1;existing.setAttribute('data-user-id',String(message.user_id));existing.setAttribute('data-sender-type',existingAgent?'agent':'customer');existing.setAttribute('data-sender-key',(existingAgent?'agent':'customer')+':'+String(message.user_id));}hckAdminAfterId=Math.max(hckAdminAfterId,id);hckAdminReflowGroups();return;}
         if(id&&document.getElementById('msg-'+id))return;
         var row=document.createElement('div'), sender=String(message.sender_type||'customer').toLowerCase(), isAgentSender=['agent','staff','ai'].indexOf(sender)!==-1||(!message.sender_type&&!!message.is_admin), name=message.sender_name||(isAgentSender?'Support':'Customer'), internal=!!message.is_internal;
         if(!internal && !(Number(message.user_id||0) && Number(message.user_id)===Number(data.userId||0))) hckAgentPlayAlert();
@@ -166,9 +158,10 @@
         if(id){row.id='msg-'+id;row.setAttribute('data-message-id',String(id));} if(clientId)row.setAttribute('data-client-message-id',clientId);
         var avatar=document.createElement('div');avatar.className='hck-admin-msg-avatar';if(isAgentSender){var agentIcon=document.createElement('i');agentIcon.className='fas fa-headset';avatar.appendChild(agentIcon);}else{avatar.textContent=String(name).trim().charAt(0).toUpperCase()||'?';}
         var content=document.createElement('div');content.className='hck-admin-msg-content';
-        var head=document.createElement('div');head.className='hck-admin-msg-head';var strong=document.createElement('strong');strong.textContent=name;var role=document.createElement('span');role.className='hck-role '+(isAgentSender?'hck-role-admin':'hck-role-customer');role.textContent=isAgentSender?'Agent':'Customer';var stamp=document.createElement('span');stamp.className='hck-msg-time';stamp.setAttribute('data-time',String(message.created_at||new Date().toISOString()));stamp.setAttribute('title',String(message.created_at||''));stamp.textContent=hckAdminFormatMessageTime(message.created_at||new Date().toISOString());head.appendChild(strong);head.appendChild(role);head.appendChild(stamp);
+        var head=document.createElement('div');head.className='hck-admin-msg-head';var strong=document.createElement('strong');strong.textContent=name;var role=document.createElement('span');role.className='hck-role '+(isAgentSender?'hck-role-admin':'hck-role-customer');role.textContent=isAgentSender?'Agent':'Customer';head.appendChild(strong);head.appendChild(role);
         var body=document.createElement('div');body.className='hck-admin-msg-body';var textNode=document.createElement('div');textNode.className='hck-msg-text';textNode.textContent=message.content||'';body.appendChild(textNode);
         var files=document.createElement('div');files.className='hck-admin-msg-files';(message.attachments||[]).forEach(function(att){if(!att.url)return;var link=document.createElement('a');link.className='hck-file-link';link.href=att.url;link.target='_blank';link.rel='noopener';link.textContent=att.name||'Attachment';files.appendChild(link);});if(files.childNodes.length)body.appendChild(files);
+        var stamp=document.createElement('span');stamp.className='hck-msg-time';stamp.setAttribute('data-time',String(message.created_at||new Date().toISOString()));stamp.setAttribute('title',String(message.created_at||''));stamp.textContent=hckAdminFormatMessageTime(message.created_at||new Date().toISOString());body.appendChild(stamp);
         content.appendChild(head);content.appendChild(body);row.appendChild(avatar);row.appendChild(content);hckAdminThread.appendChild(row);hckAdminAfterId=Math.max(hckAdminAfterId,id);hckAdminEnhanceThread();hckAdminThread.scrollTop=hckAdminThread.scrollHeight;
     }
     function hckAdminReceive(event,eventName,channelName){if(eventName!=='hck.message'||channelName!=='hck-customer-'+Number(data.ticketId||0))return;hckAdminAppendMessage(event&&event.message);}
@@ -455,9 +448,31 @@
             var isIndependentText = !!(msgText && !internalNote && !hasFiles);
             var pendingRow = null;
             if (msgText && !internalNote && !hasFiles && hckAdminThread) {
-                pendingRow = document.createElement('div'); pendingRow.className='hck-admin-msg hck-admin-msg-admin'; pendingRow.setAttribute('data-client-message-id',clientId);
-                pendingRow.setAttribute('data-sender-key','agent:'+String(data.userId||'you'));pendingRow.setAttribute('data-user-id',String(data.userId||''));pendingRow.setAttribute('data-created-at',new Date().toISOString());var ph=document.createElement('div');ph.className='hck-admin-msg-author';var av=document.createElement('span');av.className='hck-chat-avatar';av.textContent='Y';var ac=document.createElement('div');ac.className='hck-chat-author-copy';var pn=document.createElement('strong');pn.textContent='You';var pr=document.createElement('em');pr.className='hck-chat-role';pr.textContent='Agent';ac.appendChild(pn);ac.appendChild(pr);ph.appendChild(av);ph.appendChild(ac);
-                var pb=document.createElement('div');pb.className='hck-admin-msg-body';pb.textContent=msgText;var pf=document.createElement('div');pf.className='hck-admin-msg-footer';pf.innerHTML='<span><i class="far fa-clock"></i> <time>Sending…</time></span>';pendingRow.appendChild(ph);pendingRow.appendChild(pb);pendingRow.appendChild(pf);hckAdminThread.appendChild(pendingRow);hckAdminEnhanceThread();hckAdminThread.scrollTop=hckAdminThread.scrollHeight;
+                pendingRow = document.createElement('div');
+                var pendingTime = new Date().toISOString();
+                var pendingName = data.userName || data.agentName || 'You';
+                pendingRow.className = 'hck-admin-msg hck-admin-msg-admin is-pending';
+                pendingRow.setAttribute('data-client-message-id',clientId);
+                pendingRow.setAttribute('data-sender-key','agent:'+String(data.userId||pendingName).toLowerCase());
+                pendingRow.setAttribute('data-sender-type','agent');
+                pendingRow.setAttribute('data-is-internal','0');
+                pendingRow.setAttribute('data-user-id',String(data.userId||''));
+                pendingRow.setAttribute('data-sender-name',pendingName);
+                pendingRow.setAttribute('data-created-at',pendingTime);
+                var pendingAvatar=document.createElement('div');pendingAvatar.className='hck-admin-msg-avatar';
+                var pendingIcon=document.createElement('i');pendingIcon.className='fas fa-headset';pendingAvatar.appendChild(pendingIcon);
+                var pendingContent=document.createElement('div');pendingContent.className='hck-admin-msg-content';
+                var pendingHead=document.createElement('div');pendingHead.className='hck-admin-msg-head';
+                var pendingStrong=document.createElement('strong');pendingStrong.textContent=pendingName;
+                var pendingRole=document.createElement('span');pendingRole.className='hck-role hck-role-admin';pendingRole.textContent='Agent';
+                pendingHead.appendChild(pendingStrong);pendingHead.appendChild(pendingRole);
+                var pendingBody=document.createElement('div');pendingBody.className='hck-admin-msg-body';
+                var pendingText=document.createElement('div');pendingText.className='hck-msg-text';pendingText.textContent=msgText;
+                var pendingStamp=document.createElement('span');pendingStamp.className='hck-msg-time';pendingStamp.setAttribute('data-time',pendingTime);pendingStamp.setAttribute('title',pendingTime);pendingStamp.textContent='Sending…';
+                pendingBody.appendChild(pendingText);pendingBody.appendChild(pendingStamp);
+                pendingContent.appendChild(pendingHead);pendingContent.appendChild(pendingBody);
+                pendingRow.appendChild(pendingAvatar);pendingRow.appendChild(pendingContent);
+                hckAdminThread.appendChild(pendingRow);hckAdminEnhanceThread();hckAdminThread.scrollTop=hckAdminThread.scrollHeight;
             }
             var directPromise = (!internalNote && !hasFiles && msgText) ? hckAdminDeliver({client_message_id:clientId,sender_type:'agent',sender_name:'Support',content:msgText,created_at:new Date().toISOString(),attachments:[]}) : Promise.resolve(false);
             // Make sure it's tagged as admin (from admin view URL)
@@ -485,16 +500,16 @@
                     if (res.success) {
                         toast('Reply sent!');
                         var savedId = Number(res.data && res.data.message_id) || 0;
-                        if (pendingRow) { if (savedId) { pendingRow.id='msg-'+savedId; pendingRow.setAttribute('data-message-id',String(savedId)); } var stamp=pendingRow.querySelector('.hck-admin-msg-footer time'); if(stamp)stamp.textContent=(res.data && res.data.created_at) || new Date().toLocaleString();if(res.data&&res.data.created_at)pendingRow.setAttribute('data-created-at',String(res.data.created_at).replace(' ','T'));hckAdminReflowGroups(); }
+                        if (pendingRow) { if (savedId) { pendingRow.id='msg-'+savedId; pendingRow.setAttribute('data-message-id',String(savedId)); } var stamp=pendingRow.querySelector('.hck-msg-time'); if(stamp&&res.data&&res.data.created_at){stamp.setAttribute('data-time',String(res.data.created_at));stamp.setAttribute('title',String(res.data.created_at));stamp.textContent=hckAdminFormatMessageTime(res.data.created_at);}if(res.data&&res.data.created_at)pendingRow.setAttribute('data-created-at',String(res.data.created_at).replace(' ','T'));hckAdminReflowGroups(); }
                         if (!isIndependentText) { var messageField=replyForm.querySelector('[name=message]');if(messageField)messageField.value=''; if (fileField) fileField.value=''; btn.innerHTML=orig;btn.disabled=false; }
                     } else {
                         toast((res.data && res.data.message) || 'Error', 'error');
-                        if (pendingRow) { var failedStamp=pendingRow.querySelector('.hck-admin-msg-footer time'); if(failedStamp)failedStamp.textContent='Save failed · retry'; pendingRow.classList.add('hck-reply-save-failed'); }
+                        if (pendingRow) { var failedStamp=pendingRow.querySelector('.hck-msg-time'); if(failedStamp)failedStamp.textContent='Save failed · retry'; pendingRow.classList.add('hck-reply-save-failed'); }
                         if (!isIndependentText) { btn.innerHTML = orig; btn.disabled = false; }
                     }
                 } catch (err) {
                     toast('Server error', 'error');
-                    if (pendingRow) { var errorStamp=pendingRow.querySelector('.hck-admin-msg-footer time'); if(errorStamp)errorStamp.textContent='Save failed'; pendingRow.classList.add('hck-reply-save-failed'); }
+                    if (pendingRow) { var errorStamp=pendingRow.querySelector('.hck-msg-time'); if(errorStamp)errorStamp.textContent='Save failed'; pendingRow.classList.add('hck-reply-save-failed'); }
                     if (!isIndependentText) { btn.innerHTML = orig; btn.disabled = false; }
                 }
             };
