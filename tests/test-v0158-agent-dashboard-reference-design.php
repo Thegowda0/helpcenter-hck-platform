@@ -5,6 +5,7 @@
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
 $portal = (string) file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
+$style = (string) file_get_contents($root . 'helpcenter/assets/css/hc-agent-dashboard-reference.css');
 
 function hc_v0158_check($condition, $message) {
     if (!$condition) {
@@ -14,20 +15,16 @@ function hc_v0158_check($condition, $message) {
     echo "PASS: {$message}\n";
 }
 
-$marker = '<style id="hc-agent-dashboard-reference-design-v0158">';
-$start = strpos($portal, $marker);
-$end = $start !== false ? strpos($portal, '</style>', $start) : false;
-$style = ($start !== false && $end !== false) ? substr($portal, $start, $end - $start) : '';
-
-hc_v0158_check($style !== '', 'reference-led dashboard style is present as a final isolated stylesheet');
-hc_v0158_check(strpos($style, 'linear-gradient(105deg,#0d172b') !== false, 'dashboard header uses the reference dark navy treatment');
-hc_v0158_check(strpos($style, 'grid-template-columns:minmax(282px,304px) minmax(0,1fr) minmax(315px,348px)') !== false, 'ticket workspace keeps inbox, conversation and customer context panels');
-hc_v0158_check(strpos($style, 'body .layout.home-mode .side') !== false && strpos($style, 'body .home-metrics article') !== false, 'home dashboard and queue navigation are included in the refresh');
-hc_v0158_check(strpos($style, 'background:#fff!important;color:#344054!important') !== false, 'customer messages retain the white bubble style');
-hc_v0158_check(strpos($style, 'background:linear-gradient(135deg,#eaf0ff,#e3ecff)!important;color:#253b6d!important') !== false, 'agent messages use the blue-tinted bubble style');
-hc_v0158_check(strpos($style, 'background:#fff6df!important;color:#79570c!important') !== false, 'private notes remain visually distinct');
-hc_v0158_check(strpos($style, 'textarea#replyText') !== false && strpos($style, '#composer .hc-compose-toolbar-legacy') !== false, 'existing reply and private-note composer receives the new presentation');
-hc_v0158_check(strpos($style, '.hc-context-heading') !== false && strpos($style, '.hc-right-section') !== false, 'existing customer context sections receive the new panel treatment');
+hc_v0158_check($style !== '', 'reference dashboard styling is delivered as a dedicated final stylesheet');
+hc_v0158_check(strpos($portal, 'id="hc-agent-dashboard-reference-css"') !== false, 'agent portal links the reference stylesheet');
+hc_v0158_check(strpos($style, 'linear-gradient(90deg, #0b1424 0%, #12203a 50%, #0b1424 100%)') !== false, 'dashboard header uses the reference dark navy treatment');
+hc_v0158_check(strpos($style, 'grid-template-columns: 304px 1fr 348px') !== false || strpos($style, 'grid-template-columns:304px minmax(0,1fr) 348px') !== false, 'ticket workspace keeps inbox, conversation and customer context panels');
+hc_v0158_check(strpos($style, '.layout.home-mode .main') !== false && strpos($style, '.home-metrics article') !== false, 'home dashboard and queue navigation are included in the refresh');
+hc_v0158_check(strpos($style, 'rgba(255,255,255,.92)') !== false, 'customer messages retain the reference white glass bubble');
+hc_v0158_check(strpos($style, 'rgba(59,130,246,.92)') !== false, 'agent messages use the reference saturated blue-violet treatment');
+hc_v0158_check(strpos($style, 'rgba(254,243,199,.95)') !== false, 'private notes remain visually distinct');
+hc_v0158_check(strpos($style, 'textarea#replyText') !== false && strpos($style, '.hc-compose-toolbar-legacy') !== false, 'existing reply and private-note composer receives the reference presentation');
+hc_v0158_check(strpos($style, '.hc-context-heading') !== false && strpos($style, '.hc-right-section') !== false, 'existing customer context sections receive the reference panel treatment');
 hc_v0158_check(strpos($style, '@media(max-width:760px)') !== false, 'mobile workspace retains dedicated responsive overrides');
 
 hc_v0158_check(strpos($portal, 'id="layout"') !== false, 'real Agent Desk layout remains present');
