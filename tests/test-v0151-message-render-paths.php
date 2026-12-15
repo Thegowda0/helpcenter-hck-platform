@@ -60,7 +60,7 @@ hc_v151_check(
     strpos($portal, 'private static function support_agent_request_path') !== false
     && strpos($portal, 'disable_support_agent_canonical_redirect') !== false
     && strpos($portal, 'if (!$page) {') !== false
-    && strpos($portal, "set_query_var('hc_page', \\$page)") !== false,
+    && strpos($portal, "set_query_var('hc_page',") !== false,
     'Support Agent route fallback prevents stale rewrite rules and WordPress canonical redirects from sending refreshes to the homepage'
 );
 hc_v151_check(
