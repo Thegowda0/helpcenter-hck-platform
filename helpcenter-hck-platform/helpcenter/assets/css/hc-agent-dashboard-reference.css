@@ -48,7 +48,7 @@
     /* ============================================================
        TOP BAR — deep, colorful, premium
        ============================================================ */
-    .topbar {
+    .top {
       height: 58px;
       background: linear-gradient(90deg, #0b1424 0%, #12203a 50%, #0b1424 100%);
       display: flex;
@@ -61,7 +61,7 @@
       box-shadow: 0 1px 0 rgba(255,255,255,0.06), 0 6px 24px rgba(11,20,36,0.35);
       border-bottom: 1px solid rgba(255,255,255,0.06);
     }
-    .topbar::after {
+    .top::after {
       content: '';
       position: absolute;
       left: 0; right: 0; bottom: 0; height: 2px;
@@ -168,7 +168,7 @@
     /* ============================================================
        SIDEBAR — glass card
        ============================================================ */
-    .sidebar {
+    .side {
       background: var(--bg-panel);
       backdrop-filter: blur(18px) saturate(1.4);
       -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -881,8 +881,8 @@
 
     @media (max-width: 760px) {
       .layout.ticket-mode { grid-template-columns: 1fr; gap: 6px; padding: 6px; height: calc(100dvh - 58px); }
-      .sidebar { position: absolute; inset: 64px 6px 6px 6px; width: auto; z-index: 60; transition: transform 0.28s ease; }
-      .layout.ticket-mode.open .sidebar { transform: translateX(-110%); pointer-events: none; }
+      .side { position: absolute; inset: 64px 6px 6px 6px; width: auto; z-index: 60; transition: transform 0.28s ease; }
+      .layout.ticket-mode.open .side { transform: translateX(-110%); pointer-events: none; }
       .main { position: absolute; inset: 64px 6px 6px 6px; z-index: 50; display: none; }
       .layout.ticket-mode.open .main { display: flex; }
       .chatbody { padding: 14px 12px; }
@@ -902,7 +902,7 @@
     }
 
     @media (max-width: 480px) {
-      .topbar { padding: 0 12px; }
+      .top { padding: 0 12px; }
       .availability-control span { display: none; }
       .availability-control { padding: 6px 9px; }
       .side-heading h2 { font-size: 14px; }

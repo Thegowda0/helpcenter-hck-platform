@@ -29,6 +29,7 @@ hc_v0159_check(strpos($css, '.layout.ticket-mode.open .side') !== false && strpo
 
 $marker = 'id="hc-agent-dashboard-reference-css"';
 hc_v0159_check(strpos($portal, $marker) !== false, 'new reference stylesheet is linked by the agent portal');
+hc_v0159_check(strpos($portal, 'hc-agent-dashboard-reference-design-v0158') === false, 'older approximate dashboard skin is removed from the final CSS cascade');
 $layout = strpos($portal, '<div class="layout home-mode" id="layout">');
 $side = strpos($portal, '<aside class="side">', $layout);
 $form = strpos($portal, '<form class="hc-global-search" id="hcGlobalSearchForm"', $side);
