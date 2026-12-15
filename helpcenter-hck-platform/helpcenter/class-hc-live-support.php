@@ -3187,18 +3187,30 @@ class HC_Live_Support {
         global $wpdb;
         $ticket_id = absint($_GET['ticket_id'] ?? 0); $message_id = absint($_GET['message_id'] ?? 0);
         if (!self::verify_preview_signature($ticket_id, $message_id)) wp_die('This preview link is invalid or has expired. Reopen the conversation to generate a fresh preview.', 'Preview expired', array('response'=>403));
-        $row = $wpdb->get_row($wpdb->prepare("SELECT m.*,t.session_hash,t.status,t.assigned_agent_id FROM " . self::messages_table() . " m INNER JOIN " . self::table() . " t ON t.id=m.ticket_id WHERE m.id=%d AND m.ticket_id=%d", $message_id, $ticket_id));
+        $row = $wpdb->get_row($wpdb->prepare("SELECT m.*,t.session_hash,t.status,t.assigned_agent_id,t.closed_by_agent_id FROM " . self::messages_table() . " m INNER JOIN " . self::table() . " t ON t.id=m.ticket_id WHERE m.id=%d AND m.ticket_id=%d", $message_id, $ticket_id));
         if (!$row) wp_die('Attachment record not found.', '', array('response'=>404));
         $viewer = sanitize_text_field(wp_unslash($_GET['viewer'] ?? ''));
         if (strpos($viewer, 'v:') === 0) {
             if (!hash_equals((string)$row->session_hash, substr($viewer, 2))) wp_die('Access denied.', '', array('response'=>403));
         } else {
-            if (!is_user_logged_in() || ((int)$row->assigned_agent_id !== get_current_user_id() && !current_user_can('manage_options'))) wp_die('Access denied.', '', array('response'=>403));
+            $viewer_id = get_current_user_id();
+            $can_view_agent_attachment = is_user_logged_in() && (
+                (int)$row->assigned_agent_id === $viewer_id
+                || ((string)$row->status === 'closed' && (int)$row->closed_by_agent_id === $viewer_id)
+                || current_user_can('manage_options')
+                || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())
+            );
+            if (!$can_view_agent_attachment) wp_die('Access denied.', '', array('response'=>403));
         }
         if (empty($row->attachment_path)) wp_die('This attachment has expired under the configured retention policy.', 'Attachment expired', array('response'=>410));
         $path = self::attachment_absolute_path($row->attachment_path);
         if (!$path) wp_die('Attachment is unavailable.', '', array('response'=>404));
-        $mime = (string)($row->attachment_mime ?: 'application/octet-stream');
+        $mime = sanitize_mime_type((string)($row->attachment_mime ?: ''));
+        if ($mime === '' || $mime === 'application/octet-stream') {
+            $detected_type = wp_check_filetype((string)$row->attachment_name);
+            if (!empty($detected_type['type'])) $mime = sanitize_mime_type($detected_type['type']);
+        }
+        if ($mime === '') $mime = 'application/octet-stream';
         $previewable = strpos($mime, 'image/') === 0 || in_array($mime, array('application/pdf','video/mp4','video/webm','text/plain','text/csv'), true);
         if (!$previewable) wp_die('This file type cannot be previewed in chat. Only image, PDF, video and text previews are supported.', 'Preview unavailable', array('response'=>415));
         nocache_headers();
@@ -3208,14 +3220,18 @@ class HC_Live_Support {
             if (!function_exists('hck_r2_get_object')) wp_die('R2 storage is unavailable.', '', array('response'=>503));
             $r2_bytes = hck_r2_get_object(substr($path, 5));
             if (is_wp_error($r2_bytes)) wp_die('Attachment could not be retrieved from storage.', '', array('response'=>404));
+            if (!is_string($r2_bytes) || $r2_bytes === '') wp_die('The stored attachment is empty or unavailable.', '', array('response'=>404));
             $content_length = strlen($r2_bytes);
         } else {
             if (!is_file($path) || !is_readable($path)) wp_die('Attachment is unavailable.', '', array('response'=>404));
             $content_length = filesize($path);
         }
+        if (!$content_length) wp_die('The stored attachment is empty or unavailable.', '', array('response'=>404));
+        header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
         header('Content-Length: ' . $content_length);
         header('X-Content-Type-Options: nosniff');
-        header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; media-src \'self\';');
+        // CSP sandbox is useful for document previews, but should not be sent on image bytes.
+        if (strpos($mime, 'image/') !== 0) header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; media-src \'self\';');
         header('Content-Disposition: ' . (!empty($_GET['download']) ? 'attachment' : 'inline') . '; filename="' . rawurlencode($row->attachment_name ?: 'preview') . '"');
         if ($r2_bytes !== null) echo $r2_bytes; else readfile($path); exit;
     }

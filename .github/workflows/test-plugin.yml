@@ -88,3 +88,24 @@ jobs:
           tomllib.loads(pathlib.Path("helpcenter-hck-platform/cloudflare-worker/wrangler.toml").read_text())
           print("Cloudflare Worker TOML is valid.")
           PY
+
+      - name: Package installable WordPress plugin
+        if: success()
+        run: |
+          set -euo pipefail
+          test -f helpcenter-hck-platform/helpcenter-hck-platform.php
+          version="$(grep -m1 -F '* Version:' helpcenter-hck-platform/helpcenter-hck-platform.php | sed 's/.*Version: //')"
+          test "$version" = "0.1.54"
+          mkdir -p dist
+          zip -qr "dist/helpcenter-hck-platform-v${version}.zip" helpcenter-hck-platform \
+            -x 'helpcenter-hck-platform/.git/*' '*/.DS_Store' '*/.cache/*'
+          unzip -l "dist/helpcenter-hck-platform-v${version}.zip" | grep -q 'helpcenter-hck-platform/helpcenter-hck-platform.php'
+
+      - name: Upload installable plugin ZIP
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: helpcenter-hck-platform-v0.1.54
+          path: dist/helpcenter-hck-platform-v0.1.54.zip
+          if-no-files-found: error
+          retention-days: 30

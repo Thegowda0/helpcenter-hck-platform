@@ -30,12 +30,15 @@ function hc_v148_check($condition, $label) {
     echo "PASS: {$label}\n";
 }
 
+preg_match('/^\\s*\\* Version:\\s*([0-9.]+)/m', $source['plugin'], $plugin_header_version);
+preg_match("/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/", $source['plugin'], $runtime_plugin_version);
 hc_v148_check(
-    strpos($source['plugin'], '* Version: 0.1.52') !== false
-    && strpos($source['plugin'], "define('HC_PLATFORM_VERSION', '0.1.52')") !== false
+    !empty($plugin_header_version[1])
+    && !empty($runtime_plugin_version[1])
+    && $plugin_header_version[1] === $runtime_plugin_version[1]
     && strpos($source['plugin'], 'hc_platform_v0149_agent_routes_migration') !== false
     && strpos($source['plugin'], "update_option('hc_platform_v0149_agent_routes_flushed', '1', false)") !== false,
-    'current plugin version retains the Created queue rewrite migration'
+    'current plugin header and runtime versions remain aligned and retain the Created queue rewrite migration'
 );
 
 hc_v148_check(
