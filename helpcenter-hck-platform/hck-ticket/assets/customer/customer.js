@@ -19,14 +19,6 @@
             var delta = adjacent && Number.isFinite(at) && Number.isFinite(previous.at) ? at - previous.at : 0;
             var grouped = !!(adjacent && key && previous.key === key && delta >= 0 && delta <= 300000);
             row.classList.toggle('is-grouped', grouped);
-            if (adjacent && delta > 300000) {
-                var divider = document.createElement('div');
-                divider.className = 'hck-thread-time-divider';
-                divider.setAttribute('data-hc-time-gap','1');
-                divider.setAttribute('role','separator');
-                divider.textContent = '5+ minute gap';
-                hckCustomerThread.insertBefore(divider,row);
-            }
             previous = {node:row,key:key,at:at};
         });
     }
@@ -35,13 +27,23 @@
         if(!raw)return 'Time unavailable';
         var parsed=new Date(raw.indexOf('T')>=0?raw:raw.replace(' ','T'));
         if(!Number.isFinite(parsed.getTime()))return raw.replace('T',' ');
-        return parsed.toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
+        var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        var hour=parsed.getHours(),ampm=hour>=12?'pm':'am';hour=hour%12||12;
+        return parsed.getDate()+' '+months[parsed.getMonth()]+' · '+hour+':'+String(parsed.getMinutes()).padStart(2,'0')+':'+String(parsed.getSeconds()).padStart(2,'0')+' '+ampm;
     }
     function hckCustomerRenderIncoming(message) {
         if (!hckCustomerThread || !message || message.is_internal || message.sender_type !== 'agent') return;
         var clientId = String(message.client_message_id || ''), id = Number(message.id) || 0;
         var existing = clientId ? hckCustomerThread.querySelector('[data-client-message-id="' + CSS.escape(clientId) + '"]') : null;
-        if (existing) { if (id) { existing.id='msg-'+id; existing.setAttribute('data-message-id',String(id)); } hckCustomerAfterId=Math.max(hckCustomerAfterId,id); return; }
+        if (existing) {
+            if (id) { existing.id='msg-'+id; existing.setAttribute('data-message-id',String(id)); }
+            if (message.created_at) {
+                existing.setAttribute('data-created-at',String(message.created_at));
+                var existingTime=existing.querySelector('.hck-msg-time');
+                if(existingTime){existingTime.setAttribute('data-time',String(message.created_at));existingTime.setAttribute('title',String(message.created_at));existingTime.textContent=hckCustomerFormatMessageTime(message.created_at);}
+            }
+            hckCustomerAfterId=Math.max(hckCustomerAfterId,id);hckCustomerReflowGroups();return;
+        }
         if (id && document.getElementById('msg-' + id)) return;
         var empty = hckCustomerThread.querySelector('.hck-empty-mini'); if (empty) empty.remove();
         var row = document.createElement('div'); row.className = 'hck-admin-msg hck-admin-msg-admin';
@@ -53,11 +55,14 @@
         var content = document.createElement('div'); content.className = 'hck-admin-msg-content';
         var head = document.createElement('div'); head.className = 'hck-admin-msg-head';
         var name = document.createElement('strong'); name.textContent = message.sender_name || 'Support';
-        var time = document.createElement('span'); time.className = 'hck-msg-time'; time.setAttribute('data-time',String(message.created_at||new Date().toISOString())); time.setAttribute('title',String(message.created_at||'')); time.textContent=hckCustomerFormatMessageTime(message.created_at||new Date().toISOString());
-        head.appendChild(name); head.appendChild(time);
+        var role = document.createElement('span'); role.className = 'hck-role hck-role-admin'; role.textContent = 'Agent';
+        head.appendChild(name); head.appendChild(role);
         var body = document.createElement('div'); body.className = 'hck-admin-msg-body';
         var text = document.createElement('div'); text.className = 'hck-msg-text'; text.textContent = message.content || ''; body.appendChild(text);
-        (message.attachments || []).forEach(function (att) { if (!att.url) return; var link = document.createElement('a'); link.className = 'hck-file-link'; link.href = att.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = att.name || 'Attachment'; body.appendChild(link); });
+        var files = document.createElement('div'); files.className = 'hck-admin-msg-files';
+        (message.attachments || []).forEach(function (att) { if (!att.url) return; var link = document.createElement('a'); link.className = 'hck-file-link'; link.href = att.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = att.name || 'Attachment'; files.appendChild(link); });
+        if(files.childNodes.length)body.appendChild(files);
+        var time = document.createElement('span'); time.className = 'hck-msg-time'; time.setAttribute('data-time',String(message.created_at||new Date().toISOString())); time.setAttribute('title',String(message.created_at||'')); time.textContent=hckCustomerFormatMessageTime(message.created_at||new Date().toISOString());body.appendChild(time);
         content.appendChild(head); content.appendChild(body); row.appendChild(avatar); row.appendChild(content); hckCustomerThread.appendChild(row);
         hckCustomerAfterId = Math.max(hckCustomerAfterId, id); hckCustomerReflowGroups(); hckCustomerThread.scrollTop = hckCustomerThread.scrollHeight;
     }
