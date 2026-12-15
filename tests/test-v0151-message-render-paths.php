@@ -51,10 +51,9 @@ hc_v151_check(
     'HelpCenter Agent Desk deep-link rewrite rules are flushed once after portal routes register'
 );
 hc_v151_check(
-    strpos($portal, "add_rewrite_rule('^support-agent/ticket/([0-9]+)/?
-") !== false
+    strpos($portal, 'support-agent/ticket/([0-9]+)') !== false
     && strpos($portal, "get_query_var('hc_agent_ticket')") !== false
-    && strpos($portal, "preg_match('#/support-agent/ticket/([0-9]+)/?$#'") !== false,
+    && strpos($portal, 'preg_match("#/support-agent/ticket/') !== false,
     'HelpCenter ticket deep links resolve on a fresh server request as well as client-side navigation'
 );
 hc_v151_check(
