@@ -18,6 +18,7 @@ on:
       - "helpcenter-hck-platform/helpcenter-hck-platform.php"
       - ".github/workflows/release-plugin.yml"
       - "tests/test-v0151-message-render-paths.php"
+      - "tests/test-v0157-agent-chat-approved-design.php"
       - "helpcenter-hck-platform/helpcenter/class-hc-ai.php"
       - "helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php"
       - "helpcenter-hck-platform/hck-ticket/**"
@@ -88,6 +89,7 @@ jobs:
           php -l tests/test-v0148-agent-quick-replies-customer-portal.php
           php -l tests/test-v0149-agent-hck-chat-created-notifications.php
           php -l tests/test-v0151-message-render-paths.php
+          php -l tests/test-v0157-agent-chat-approved-design.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -101,6 +103,7 @@ jobs:
           php tests/test-v0148-agent-quick-replies-customer-portal.php
           php tests/test-v0149-agent-hck-chat-created-notifications.php
           php tests/test-v0151-message-render-paths.php
+          php tests/test-v0157-agent-chat-approved-design.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -161,7 +164,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.56 — Match the HelpCenter Agent Desk chat bubbles to the HCK ticket blue/green/internal-note palette, suppress repeated sender names/avatars on grouped messages, render HCK historical and realtime timestamps as actual text, and add a request-path fallback plus one-time rewrite refresh to stop Agent Desk refreshes from falling through to the homepage.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.57 — Apply the approved social-style support chat layout to the HelpCenter Agent Desk, with distinct customer/agent/private-note bubbles, refined inbox and customer-context panels, and a polished composer while preserving existing HelpCenter/HCK message, attachment and Ably workflows.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
