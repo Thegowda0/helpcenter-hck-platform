@@ -42,7 +42,7 @@ hc_v0165_check(
 );
 hc_v0165_check(
     strpos($portal, "const canTakeTicket=!!d.can_claim&&!d.can_handle&&!assignedAgentId&&!hasNamedAssignee") !== false
-    && strpos($portal, "\\$can_claim=(\\$agent_id===0 && absint(\\$ticket->agent_id??0)===0 && absint(\\$ticket->assigned_to??0)===0") !== false,
+    && strpos($portal, "\$can_claim=(\$agent_id===0 && absint(\$ticket->agent_id??0)===0 && absint(\$ticket->assigned_to??0)===0") !== false,
     'HCK Take ticket requires server-confirmed unassigned state and no current-agent ownership'
 );
 hc_v0165_check(
