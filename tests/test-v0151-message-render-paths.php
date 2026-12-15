@@ -53,7 +53,7 @@ hc_v151_check(
 hc_v151_check(
     strpos($portal, 'support-agent/ticket/([0-9]+)') !== false
     && strpos($portal, "get_query_var('hc_agent_ticket')") !== false
-    && strpos($portal, 'preg_match("#/support-agent/ticket/') !== false,
+    && strpos($portal, "preg_match('#/support-agent/ticket/") !== false,
     'HelpCenter ticket deep links resolve on a fresh server request as well as client-side navigation'
 );
 hc_v151_check(
