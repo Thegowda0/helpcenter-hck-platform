@@ -1,3 +1,11 @@
+## 0.1.68 — Restore Agent Desk controls and prevent stale ticket state
+
+- Compared the workspace control behavior with the v0.1.50 release (17 versions back) and restored direct per-button listeners for the static queue tabs, customer-context tabs, and Reply / Private Note composer modes. The current chat transcript renderer, message ordering, chat layout and visual styling are retained.
+- Prevented incremental ticket polling from forcing the composer back to Reply, so a selected Private Note mode stays selected while the transcript refreshes.
+- Fixed the HCK previous-ticket loading race: each details request now uses its captured ticket ID and a request generation, and an older response cannot overwrite the currently selected ticket or its Claim state.
+- Claim is hidden and disabled while a new HCK ticket is loading. Visibility now uses one server-backed predicate that checks `can_claim`, `can_handle`, ticket status, assignee name, and all supported assignee ID fields. The click handler rechecks the selected ticket and claim state before sending.
+- Added regression tests for direct control wiring, persistent composer mode, assignment-aware Claim visibility, and stale HCK response rejection.
+
 ## 0.1.67 — Repair Agent Desk initialization and ticket realtime permissions
 
 - Fixed the notification-settings DOM insertion so the reference node is always a direct child of the selected header. Optional alert setup now fails safely without preventing the rest of the Agent Desk from registering its controls.

@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.67 regression checks for Agent Desk JS event and AJAX resilience.
+ * v0.1.68 regression checks for Agent Desk JS event and AJAX resilience.
  * Run: php tests/test-v0165-agent-desk-js-resilience.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -13,17 +13,16 @@ function hc_v0165_check($ok, $label) {
 }
 
 hc_v0165_check(
-    strpos($portal, "document.addEventListener('click',function(event){") !== false
-    && strpos($portal, "target.closest('.tabs .tab[data-tab]')") !== false
-    && strpos($portal, "},true);") !== false,
-    'queue switching uses capture-phase delegated click handling'
+    strpos($portal, "document.querySelectorAll('.tabs .tab[data-tab]').forEach(button=>button.addEventListener('click'") !== false
+    && strpos($portal, "One capture-phase dispatcher owns workspace switching controls") === false,
+    'queue switching uses a direct listener on each static queue button'
 );
 hc_v0165_check(
-    strpos($portal, "target.closest('#hcContextIcons [data-context-view]')") !== false
-    && strpos($portal, "target.closest('#composer [data-compose-mode]')") !== false
-    && strpos($portal, "document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(b=>b.addEventListener('click'") === false
-    && strpos($portal, "document.querySelectorAll('[data-compose-mode]').forEach(b=>b.addEventListener('click'") === false,
-    'context and Reply/Private Note switches share the delegated event path without duplicate listeners'
+    strpos($portal, "document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(button=>button.addEventListener('click'") !== false
+    && strpos($portal, "document.querySelectorAll('#composer [data-compose-mode]').forEach(button=>button.addEventListener('click'") !== false
+    && strpos($portal, "target.closest('#hcContextIcons [data-context-view]')") === false
+    && strpos($portal, "target.closest('#composer [data-compose-mode]')") === false,
+    'context and Reply/Private Note switches are wired directly to their static buttons'
 );
 hc_v0165_check(
     strpos($portal, "add_action('wp_ajax_hc_agent_refresh_nonce', array(__CLASS__,'refresh_nonce'))") !== false
@@ -41,14 +40,15 @@ hc_v0165_check(
     'both AJAX clients refresh expired nonces once and coalesce concurrent refresh attempts'
 );
 hc_v0165_check(
-    strpos($portal, "const canTakeTicket=!!d.can_claim&&!d.can_handle&&!assignedAgentId&&!hasNamedAssignee") !== false
+    strpos($portal, 'function agentCanTakeHckTicket(data)') !== false
+    && strpos($portal, 'const canTakeTicket=agentCanTakeHckTicket(d)') !== false
     && strpos($portal, "\$can_claim=(\$agent_id===0 && absint(\$ticket->agent_id??0)===0 && absint(\$ticket->assigned_to??0)===0") !== false,
     'HCK Take ticket requires server-confirmed unassigned state and no current-agent ownership'
 );
 hc_v0165_check(
-    strpos($plugin, '* Version: 0.1.67') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.67')") !== false,
-    'plugin header and runtime updater version match v0.1.67'
+    strpos($plugin, '* Version: 0.1.68') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.68')") !== false,
+    'plugin header and runtime updater version match v0.1.68'
 );
 
-echo "All v0.1.67 Agent Desk JavaScript resilience checks passed.\n";
+echo "All v0.1.68 Agent Desk JavaScript resilience checks passed.\n";

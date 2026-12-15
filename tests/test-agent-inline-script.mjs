@@ -35,15 +35,40 @@ assert.equal(
 );
 
 
-// The interactive navigation controls must use the delegated capture path so
-// nested icons and third-party bubbling listeners cannot swallow a switch.
-assert.ok(inlineScript.includes("document.addEventListener('click',function(event){"), 'Agent Desk capture-phase click dispatcher must exist');
-assert.ok(inlineScript.includes("target.closest('.tabs .tab[data-tab]')"), 'queue tab clicks must resolve from nested descendants');
-assert.ok(inlineScript.includes("target.closest('#hcContextIcons [data-context-view]')"), 'customer context tabs must use delegated switching');
-assert.ok(inlineScript.includes("target.closest('#composer [data-compose-mode]')"), 'Reply / Private Note modes must use delegated switching');
-assert.ok(inlineScript.includes("},true);"), 'Agent Desk switching dispatcher must run in capture phase');
+// Restore the v0.1.50 direct event wiring for controls that are static in this workspace.
+assert.ok(inlineScript.includes("document.querySelectorAll('.tabs .tab[data-tab]').forEach(button=>button.addEventListener('click'"), 'queue tabs must have direct button listeners');
+assert.ok(inlineScript.includes("document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(button=>button.addEventListener('click'"), 'customer context buttons must have direct button listeners');
+assert.ok(inlineScript.includes("document.querySelectorAll('#composer [data-compose-mode]').forEach(button=>button.addEventListener('click'"), 'Reply / Private Note buttons must have direct button listeners');
+assert.ok(!inlineScript.includes('One capture-phase dispatcher owns workspace switching controls'), 'static workspace controls must not depend on the shared capture dispatcher');
 assert.ok(inlineScript.includes('await refreshPortalNonces();return post(action,data,false);'), 'HelpCenter requests must retry once after nonce refresh');
 assert.ok(inlineScript.includes('await refreshPortalNonces();return postHck(action,data,false);'), 'HCK requests must retry once after nonce refresh');
+
+// Private Note selection must survive incremental transcript polling.
+assert.ok(inlineScript.includes("if(!incremental)setComposerMode('reply')"), 'incremental ticket refresh must not reset the composer mode');
+
+// Exercise the real claim predicate with assigned, unassigned and closed HCK ticket data.
+const claimHelper = inlineScript.match(/function agentCanTakeHckTicket\(data\)\{[\s\S]*?\n\}/);
+assert.ok(claimHelper, 'HCK claim visibility must use a testable server-data predicate');
+const claimContext = vm.createContext({});
+new vm.Script(claimHelper[0] + `
+globalThis.claimChecks = [
+  agentCanTakeHckTicket({can_claim:true,can_handle:false,ticket:{status:'open',agent_id:0,assigned_to:0,assigned_agent_id:0,agent_name:'Unassigned'}}),
+  agentCanTakeHckTicket({can_claim:true,can_handle:false,ticket:{status:'open',agent_id:42,assigned_to:42,agent_name:'Assigned Agent'}}),
+  agentCanTakeHckTicket({can_claim:true,can_handle:false,ticket:{status:'open',agent_id:0,assigned_to:42,agent_name:'Unassigned'}}),
+  agentCanTakeHckTicket({can_claim:true,can_handle:false,ticket:{status:'open',agent_id:0,assigned_to:0,assigned_agent_id:42,agent_name:'Assigned Agent'}}),
+  agentCanTakeHckTicket({can_claim:true,can_handle:false,ticket:{status:'open',agent_id:0,assigned_to:0,agent_name:'Agent Name'}}),
+  agentCanTakeHckTicket({can_claim:true,can_handle:true,ticket:{status:'open',agent_id:0,assigned_to:0,agent_name:'Unassigned'}}),
+  agentCanTakeHckTicket({can_claim:true,can_handle:false,ticket:{status:'closed',agent_id:0,assigned_to:0,agent_name:'Unassigned'}})
+];
+`).runInContext(claimContext);
+assert.deepEqual(Array.from(claimContext.claimChecks), [true,false,false,false,false,false,false]);
+
+assert.ok(inlineScript.includes('hckPreviousRequestSeq=0'), 'HCK ticket request generation state must exist');
+assert.ok(inlineScript.includes('const requestGeneration=++hckPreviousRequestSeq;'), 'every HCK details load must carry a request generation');
+assert.ok(inlineScript.includes("post('hc_agent_hck_ticket',{ticket_id:requestedTicketId,current_hc_ticket_id:currentHcId})"), 'HCK details must request the ticket ID passed to the loader, not mutable global state');
+assert.ok(inlineScript.includes('if(requestGeneration!==hckPreviousRequestSeq||Number(activeHck)!==requestedTicketId)return false;'), 'late HCK responses must not overwrite the currently selected ticket');
+assert.ok(inlineScript.includes("$('#claim').hidden=true;$('#claim').disabled=true;$('#claim').dataset.canClaim='0';"), 'Claim must be hidden and disabled while a different HCK ticket is loading');
+assert.ok(inlineScript.includes("b.dataset.canClaim!=='1'||Number(b.dataset.ticketId)!==ticketId"), 'the Take ticket click must re-check the selected ticket and server-derived claim state');
 
 console.log('PASS: main agent portal inline JavaScript parses');
 console.log('PASS: CRM composer state initializes before any composer reference');
