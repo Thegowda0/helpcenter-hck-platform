@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.54 regression checks for HelpCenter Agent Desk routes, image previews and chat transcript paths.
+ * v0.1.55 regression checks for HelpCenter Agent Desk routes, image previews and chat transcript paths.
  * Run: php tests/test-v0151-message-render-paths.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -82,14 +82,6 @@ hc_v151_check(
     'HelpCenter image attachments load directly, avoid forced blending, and show a retry state when preview fails'
 );
 hc_v151_check(
-    strpos($agent_chat_style, '.layout.ticket-mode #messages .msg.hck-admin-msg .hck-admin-msg-body.msg-content{') !== false
-    && strpos($agent_chat_style, 'background:rgba(248,250,253,.91)!important') !== false
-    && strpos($agent_chat_style, 'background:rgba(226,238,250,.91)!important') !== false
-    && strpos($agent_chat_style, 'background:rgba(230,242,233,.91)!important') !== false,
-    'HelpCenter Agent Desk bubble styles outrank the generic messenger .msg-content reset so message bodies remain visible'
-);
-
-hc_v151_check(
     strpos($live, 't.closed_by_agent_id FROM') !== false
     && strpos($live, 'closed_by_agent_id === $viewer_id') !== false
     && strpos($live, 'hck_is_supervisor_user') !== false,
@@ -102,4 +94,34 @@ hc_v151_check(
     'image preview responses avoid document sandbox CSP and reject empty local/R2 payloads'
 );
 
-echo "All v0.1.54 HelpCenter Agent Desk and message render-path checks passed.\\n";
+hc_v151_check(
+    strpos($portal, "let rawMessageContent=String(m.content||m.message||m.body||m.text||'')") !== false
+    && strpos($portal, 'class="hck-admin-msg-body hc-agent-bubble"') !== false
+    && strpos($portal, 'class="hc-agent-message-text"') !== false
+    && strpos($agent_chat_style, '.hc-agent-bubble{') !== false
+    && strpos($agent_chat_style, '.hc-agent-message-text{') !== false,
+    'HelpCenter Agent Desk bubbles use dedicated non-generic classes and accept content/message/body/text payload variants'
+);
+
+hc_v151_check(
+    strpos($ajax, 'function hck_resolve_imported_helpcenter_message_content($msg)') !== false
+    && strpos($ajax, 'SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d') !== false
+    && strpos($ajax, 'FROM {$ai_table} ai_message') !== false
+    && strpos($ajax, 'FROM {$source_table} WHERE ticket_id=%d AND id=%d') !== false
+    && strpos($ajax, '$message_body = hck_resolve_imported_helpcenter_message_content($msg);') !== false,
+    'HCK Loading message/empty imported bodies resolve only through the linked HelpCenter source-message ID'
+);
+
+hc_v151_check(
+    strpos($admin_css, '.hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link *{color:#40536b!important;') !== false
+    && strpos($admin_css, '-webkit-text-fill-color:#40536b!important') !== false,
+    'HCK attachment chips keep readable dark labels inside white cards even in blue customer bubbles'
+);
+
+hc_v151_check(
+    strpos($portal, 'Message content was not returned by the server.') !== false
+    && strpos($portal, "String(m.content||m.message||m.body||m.text||'')") !== false,
+    'Missing Agent Desk message text is explicit rather than silently rendering an empty bubble'
+);
+
+echo "All v0.1.55 HelpCenter Agent Desk and message render-path checks passed.\\n";

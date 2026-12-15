@@ -456,6 +456,64 @@ function hck_ajax_publish_realtime_message() {
 
 // LOAD OLDER HCK TICKET MESSAGES (agent view)
 // =============================================
+/**
+ * Recover legacy placeholder/empty transcript bodies from the original linked
+ * HelpCenter row. HCK keeps source_message_id when converting a conversation,
+ * so this is a read-only lookup against the exact linked source, never a
+ * cross-customer search. It only runs for empty or known loading placeholders.
+ */
+function hck_resolve_imported_helpcenter_message_content($msg) {
+    $stored = (string)($msg->message ?? '');
+    $plain = trim(wp_strip_all_tags($stored));
+    $is_placeholder = $plain === '' || preg_match('/^(?:loading message|loading\\.{1,3}|message loading(?:\\.{1,3})?)$/i', $plain);
+    if (!$is_placeholder) return $stored;
+
+    $hck_ticket_id = absint($msg->ticket_id ?? 0);
+    $source = trim((string)($msg->source_message_id ?? ''));
+    if (!$hck_ticket_id || $source === '') return $stored;
+
+    global $wpdb;
+    $links = $wpdb->prefix . 'hck_hc_links';
+    $hc_id = (int)$wpdb->get_var($wpdb->prepare(
+        "SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d LIMIT 1",
+        $hck_ticket_id
+    ));
+    if (!$hc_id) return $stored;
+
+    $candidate = '';
+    if (preg_match('/^ai:(\\d+)$/', $source, $match)) {
+        $ai_table = $wpdb->prefix . 'hc_ai_messages';
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $candidate = (string)$wpdb->get_var($wpdb->prepare(
+            "SELECT ai_message.content
+             FROM {$ai_table} ai_message
+             INNER JOIN {$hc_table} hc_ticket ON hc_ticket.conversation_id=ai_message.conversation_id
+             WHERE hc_ticket.id=%d AND ai_message.id=%d
+             LIMIT 1",
+            $hc_id, (int)$match[1]
+        ));
+    } elseif (preg_match('/^hcmsg:(\\d+)$/', $source, $match)) {
+        $source_table = $wpdb->prefix . 'hc_ai_escalation_messages';
+        $candidate = (string)$wpdb->get_var($wpdb->prepare(
+            "SELECT content FROM {$source_table} WHERE ticket_id=%d AND id=%d LIMIT 1",
+            $hc_id, (int)$match[1]
+        ));
+    } elseif (preg_match('/^hcissue:(\\d+)$/', $source, $match) && (int)$match[1] === $hc_id) {
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $candidate = (string)$wpdb->get_var($wpdb->prepare(
+            "SELECT issue FROM {$hc_table} WHERE id=%d LIMIT 1",
+            $hc_id
+        ));
+    }
+
+    $candidate_plain = trim(wp_strip_all_tags($candidate));
+    if ($candidate_plain !== '' && !preg_match('/^(?:loading message|loading\\.{1,3}|message loading(?:\\.{1,3})?)$/i', $candidate_plain)) {
+        return $candidate;
+    }
+    if ($plain === '') return '';
+    return 'The original HelpCenter message could not be recovered from its linked source.';
+}
+
 /** Render one staff-side HCK transcript row in the shared WhatsApp-style layout. */
 function hck_render_admin_message_markup($msg, $attachments = array()) {
     $id = (int)($msg->id ?? 0);
@@ -490,7 +548,8 @@ function hck_render_admin_message_markup($msg, $attachments = array()) {
     $html .= '<div class="hck-admin-msg-avatar">'.$avatar_html.'</div><div class="hck-admin-msg-content">';
     $display_time = $created && function_exists('wp_date') ? wp_date('M j, Y g:i:s A', strtotime($created)) : $created;
     $html .= '<div class="hck-admin-msg-head"><strong>'.esc_html($name).'</strong><span class="hck-role '.$role_class.'">'.esc_html($role).'</span><span class="hck-msg-time" data-time="'.esc_attr($display_time).'" title="'.esc_attr($created).'" aria-label="'.esc_attr('Sent '.$display_time).'"></span></div>';
-    $html .= '<div class="hck-admin-msg-body"><div class="hck-msg-text">'.wp_kses_post((string)$msg->message).'</div>';
+    $message_body = hck_resolve_imported_helpcenter_message_content($msg);
+    $html .= '<div class="hck-admin-msg-body"><div class="hck-msg-text">'.wp_kses_post($message_body).'</div>';
     if (!empty($attachments)) {
         $html .= '<div class="hck-admin-msg-files">'; foreach ($attachments as $att) $html .= '<a href="'.esc_url(hck_attachment_url($att)).'" target="_blank" rel="noopener" class="hck-file-link"><i class="fas fa-paperclip"></i> <span>'.esc_html($att->filename).'</span></a>'; $html .= '</div>';
     }

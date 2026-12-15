@@ -1556,6 +1556,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-body.msg-content{margin-left:auto!important;border-color:rgba(111,154,124,.25)!important;border-radius:13px 13px 4px 13px!important;background:rgba(230,242,233,.91)!important;color:#2e4b38!important}
 .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-internal .hck-admin-msg-body.msg-content{border-color:rgba(180,151,87,.24)!important;border-radius:13px!important;background:rgba(250,245,229,.91)!important;color:#5d4e2b!important}
 .layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hck-admin-msg-body.msg-content{border-radius:8px 13px 13px 8px!important}
+
+/* v0.1.55: use Agent Desk-specific bubble/text classes. These intentionally do not
+   share the generic .msg-content/.msg-text classes used by the shell reset above. */
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-bubble{display:block!important;flex:0 1 auto!important;width:fit-content!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:10px 13px!important;border:1px solid rgba(105,128,157,.23)!important;border-radius:13px 13px 13px 4px!important;background:rgba(248,250,253,.91)!important;color:#2e3b4e!important;box-shadow:0 3px 12px rgba(22,39,62,.045),inset 0 1px 0 rgba(255,255,255,.58)!important;backdrop-filter:blur(8px) saturate(1.02)!important;-webkit-backdrop-filter:blur(8px) saturate(1.02)!important;font-size:13px!important;line-height:1.6!important;overflow-wrap:anywhere!important;white-space:normal!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-customer .hc-agent-bubble{border-color:rgba(104,143,183,.25)!important;background:rgba(226,238,250,.91)!important;color:#30465f!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin .hc-agent-bubble{margin-left:auto!important;border-color:rgba(111,154,124,.25)!important;border-radius:13px 13px 4px 13px!important;background:rgba(230,242,233,.91)!important;color:#2e4b38!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-internal .hc-agent-bubble{border-color:rgba(180,151,87,.24)!important;border-radius:13px!important;background:rgba(250,245,229,.91)!important;color:#5d4e2b!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-message-text{display:block!important;width:auto!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;box-shadow:none!important;font-size:13px!important;line-height:1.6!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hc-agent-bubble{border-radius:8px 13px 13px 8px!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-message-unavailable{display:inline-block!important;color:#6d7889!important;font-size:11px!important;font-style:italic!important}
 </style>
 <div class="hc-title-modal" id="hcTitleEditModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcTitleEditHeading" aria-describedby="hcTitleEditHelp"><div class="hc-title-modal-backdrop" data-title-modal-close></div><form class="hc-title-modal-dialog" id="hcTitleEditForm"><header class="hc-title-modal-head"><span class="hc-title-modal-icon"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span><div><small>CASE DETAILS</small><h3 id="hcTitleEditHeading">Edit ticket title</h3><p id="hcTitleEditHelp">Use a short, clear title that describes the customer's concern.</p></div><button type="button" class="hc-title-modal-x" data-title-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header><div class="hc-title-modal-body"><label for="hcTitleEditInput">Ticket title</label><input id="hcTitleEditInput" name="title" type="text" maxlength="180" autocomplete="off" required><div class="hc-title-modal-meta"><span>Keep the title under 180 characters.</span><span id="hcTitleEditCount">0 / 180</span></div><p class="hc-title-modal-error" id="hcTitleEditError" role="alert" hidden></p></div><footer class="hc-title-modal-actions"><button type="button" class="hc-title-cancel" data-title-modal-close>Cancel</button><button type="submit" class="hc-title-save" id="hcTitleEditSave"><i class="fa-solid fa-check" aria-hidden="true"></i> Save title</button></footer></form></div>
 <div class="hc-crm-modal hc-email-modal" id="hcEmailModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcEmailTitle" aria-describedby="hcEmailHelp">
@@ -2115,7 +2125,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   let initials=nameParts.slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase()||'?';
   let avatar=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i>':cls==='system'?'<i class="fa-solid fa-circle-info" aria-hidden="true"></i>':esc(initials);
   let who=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i> <span>AI Bot</span>':esc(name);
-  let content=(cls==='ai'||isAiSummary)?renderMarkdown(isAiSummary?String(m.content||'').replace(/^(?:AI Ticket Summary|AI handover summary):\s*/i,''):m.content):esc(m.content).replace(/\n/g,'<br>');
+  let rawMessageContent=String(m.content||m.message||m.body||m.text||'');
+  let content=(cls==='ai'||isAiSummary)?renderMarkdown(isAiSummary?rawMessageContent.replace(/^(?:AI Ticket Summary|AI handover summary):\s*/i,''):rawMessageContent):esc(rawMessageContent).replace(/\n/g,'<br>');
   let grouped=messageWithinGroup(previous,m),key=messageGroupKey(m);
   let userId=Number(m.sender_user_id||m.user_id||0),internal=!!m.is_internal_note;
   let role=cls==='visitor'?'Customer':cls==='agent'?'Agent':cls==='ai'?'AI assistant':cls==='note'?'Private note':'System';
@@ -2133,9 +2144,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
    gap=Number.isFinite(priorAt)&&Number.isFinite(currentAt)&&currentAt-priorAt>300000;
   }
   let dataAttrs=' data-message-key="'+esc(msgKey(m))+'" data-message-id="'+(Number(m.id)||0)+'" data-ticket-sequence="'+(Number(m.ticket_sequence)||0)+'" data-ai-sequence="'+(Number(m.conversation_sequence)||0)+'" data-source-type="'+esc(m.source_type||'ticket')+'" data-source-id="'+(Number(m.source_id)||0)+'" data-client-message-id="'+esc(m.client_message_id||'')+'" data-order-pending="'+(m._hc_pending?'1':'0')+'" data-group-key="'+esc(key)+'" data-created-at="'+esc(m.created_at||'')+'" data-sender-name="'+esc(name)+'" data-sender-type="'+esc(hckSenderType)+'" data-sender-user-id="'+userId+'" data-user-id="'+userId+'" data-is-internal="'+(internal?'1':'0')+'" data-sender-key="'+esc(hckSenderKey)+'"';
-  if(m.is_deleted)return '<div class="msg note hck-admin-msg hck-admin-msg-internal is-deleted"'+dataAttrs+'><div class="hck-admin-msg-content"><div class="hck-admin-msg-body msg-content"><div class="hck-msg-text msg-text"><i class="fa-solid fa-trash"></i> Private note deleted'+(m.deleted_by_name?' by '+esc(m.deleted_by_name):'')+' · '+esc(fullMessageTime(m.deleted_at||m.created_at))+'</div></div></div></div>';
+  if(m.is_deleted)return '<div class="msg note hck-admin-msg hck-admin-msg-internal is-deleted"'+dataAttrs+'><div class="hck-admin-msg-content"><div class="hck-admin-msg-body hc-agent-bubble"><div class="hc-agent-message-text"><i class="fa-solid fa-trash"></i> Private note deleted'+(m.deleted_by_name?' by '+esc(m.deleted_by_name):'')+' · '+esc(fullMessageTime(m.deleted_at||m.created_at))+'</div></div></div></div>';
   if(cls==='system')return '<div class="msg system hck-admin-system-msg"'+dataAttrs+'><div class="hck-admin-msg-body msg-content"><div class="hck-msg-text msg-text">'+content+'</div></div></div>';
-  return (gap?'<div class="hc-thread-time-divider" data-hc-time-gap="1" role="separator">5+ minute gap</div>':'')+'<div class="msg '+cls+' hck-admin-msg '+hckClass+(grouped?' is-grouped':'')+(isAiSummary?' hc-ai-summary-message':'')+(m.is_initial_concern?' initial-concern':'')+'"'+dataAttrs+'><div class="hck-admin-msg-avatar msg-avatar" aria-hidden="true">'+avatar+'</div><div class="hck-admin-msg-content"><div class="hck-admin-msg-head msg-author"><strong>'+who+'</strong><span class="hck-role '+roleClass+' msg-role">'+role+'</span>'+(internal?'<span class="hc-note-label">Internal note</span>':'')+'<span class="hck-msg-time msg-time" data-time="'+esc(timestamp)+'" title="'+esc(timestamp)+'" aria-label="Sent '+esc(timestamp)+'</span></div><div class="hck-admin-msg-body msg-content">'+(m.is_initial_concern?'<div class="initial-concern-label">ORIGINAL CUSTOMER CONCERN</div>':'')+'<div class="hck-msg-text msg-text">'+content+(compactTimestamp?'<span class="hc-message-meta-time" aria-hidden="true">'+esc(compactTimestamp)+'</span>':'')+'</div>'+files+audit+noteActions+'</div></div></div>';
+  return (gap?'<div class="hc-thread-time-divider" data-hc-time-gap="1" role="separator">5+ minute gap</div>':'')+'<div class="msg '+cls+' hck-admin-msg '+hckClass+(grouped?' is-grouped':'')+(isAiSummary?' hc-ai-summary-message':'')+(m.is_initial_concern?' initial-concern':'')+'"'+dataAttrs+'><div class="hck-admin-msg-avatar msg-avatar" aria-hidden="true">'+avatar+'</div><div class="hck-admin-msg-content"><div class="hck-admin-msg-head msg-author"><strong>'+who+'</strong><span class="hck-role '+roleClass+' msg-role">'+role+'</span>'+(internal?'<span class="hc-note-label">Internal note</span>':'')+'<span class="hck-msg-time msg-time" data-time="'+esc(timestamp)+'" title="'+esc(timestamp)+'" aria-label="Sent '+esc(timestamp)+'"></span></div><div class="hck-admin-msg-body hc-agent-bubble">'+(m.is_initial_concern?'<div class="initial-concern-label">ORIGINAL CUSTOMER CONCERN</div>':'')+'<div class="hc-agent-message-text">'+(rawMessageContent.trim()?content:(!media?'<span class="hc-message-unavailable">Message content was not returned by the server.</span>':''))+(compactTimestamp?'<span class="hc-message-meta-time" aria-hidden="true">'+esc(compactTimestamp)+'</span>':'')+'</div>'+files+audit+noteActions+'</div></div></div>';
  }
 
 
@@ -2924,7 +2935,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     public static function agent_directory(){
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         global $wpdb;
-        $configured_ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
+        $configured_ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
         $role_ids=get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
         $portal_capability_ids=get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
         $manage_capability_ids=get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
@@ -3090,16 +3101,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // first visitor message. Restore it to the transcript if older records
         // are missing that message row.
         $issue = trim(wp_strip_all_tags((string) $ticket->issue));
-        $issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', $issue);
-        $issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*)+/iu', ' ', (string) $issue);
-        $issue = preg_replace('/(?:\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', (string) $issue);
+        $issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', $issue);
+        $issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*)+/iu', ' ', (string) $issue);
+        $issue = preg_replace('/(?:\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', (string) $issue);
         $issue = trim((string) $issue);
         if ($after_id===0 && mb_strlen($issue) < 100) {
             foreach ($out as $message_row) {
                 $candidate_issue = trim(wp_strip_all_tags((string) ($message_row['content'] ?? '')));
-                $candidate_issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', $candidate_issue);
-                $candidate_issue = preg_replace('/(?:\\s*Five minutes have passed\\.?\\s*)+/iu', ' ', (string) $candidate_issue);
-                $candidate_issue = preg_replace('/(?:\\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\\s*)+/iu', ' ', (string) $candidate_issue);
+                $candidate_issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', $candidate_issue);
+                $candidate_issue = preg_replace('/(?:\s*Five minutes have passed\\.?\s*)+/iu', ' ', (string) $candidate_issue);
+                $candidate_issue = preg_replace('/(?:\s*Preparing your secure follow-up ticket(?:\\.{1,3}|…)?\s*)+/iu', ' ', (string) $candidate_issue);
                 $candidate_issue = trim((string) $candidate_issue);
                 if (($message_row['sender_type'] ?? '') === 'visitor' && mb_strlen($candidate_issue) >= 100) {
                     $issue = $candidate_issue;
@@ -3116,11 +3127,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             }
         }
         $last_id=$after_id;$last_sequence=$after_sequence; foreach((array)$rows as $row_for_cursor){$last_id=max($last_id,(int)$row_for_cursor['id']);$last_sequence=max($last_sequence,(int)($row_for_cursor['ticket_sequence']??0));}
-        $issue_key = preg_replace('/\\s+/u', ' ', mb_strtolower($issue));
+        $issue_key = preg_replace('/\s+/u', ' ', mb_strtolower($issue));
         $issue_found = false;
         if ($after_id===0 && $issue !== '') {
             foreach ($out as $message_row) {
-                if (($message_row['sender_type'] ?? '') === 'visitor' && preg_replace('/\\s+/u', ' ', mb_strtolower(trim(wp_strip_all_tags((string) ($message_row['content'] ?? ''))))) === $issue_key) {
+                if (($message_row['sender_type'] ?? '') === 'visitor' && preg_replace('/\s+/u', ' ', mb_strtolower(trim(wp_strip_all_tags((string) ($message_row['content'] ?? ''))))) === $issue_key) {
                     $issue_found = true;
                     break;
                 }
@@ -3689,7 +3700,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         $closed_by=''; if(!empty($ticket->closed_by_agent_id)){$u=get_userdata((int)$ticket->closed_by_agent_id);$closed_by=$u?($u->display_name.' ('.$u->user_email.')'):'';}
         $customer_phone=''; if(!empty($ticket->user_id)){foreach(array('billing_phone','phone','billing_phone_number') as $phone_key){$candidate=trim((string)get_user_meta((int)$ticket->user_id,$phone_key,true));if($candidate!==''){$customer_phone=$candidate;break;}}}
-        $agent_ids=array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))));
+        $agent_ids=array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))));
         $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
         $agent_ids=array_values(array_unique(array_merge($agent_ids,array_map('absint',(array)$role_agent_ids))));
         $agents=array();
@@ -4101,7 +4112,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(!$ticket || in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is closed, converted or unavailable.'),404);
         if((int)$ticket->assigned_agent_id!==$uid && !self::supervisor()) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
 
-        $ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
+        $ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
         $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
         $ids=array_values(array_unique(array_merge($ids,array_map('absint',(array)$role_agent_ids))));
         $target=$target_id?get_userdata($target_id):false;
@@ -4230,7 +4241,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb; list($t)=self::tables();
         $id=absint($_POST['ticket_id']??0);
         $title=sanitize_text_field(wp_unslash($_POST['title']??''));
-        $title=trim(preg_replace('/\\s+/u',' ',$title));
+        $title=trim(preg_replace('/\s+/u',' ',$title));
         if(!$id||$title===''||mb_strlen($title)>180) wp_send_json_error(array('message'=>'Enter a title between 1 and 180 characters.'),400);
         $ticket=self::access_ticket($id,true);
         if(!$ticket) wp_send_json_error(array('message'=>'Conversation not found.'),404);
