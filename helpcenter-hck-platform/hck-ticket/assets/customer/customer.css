@@ -4656,3 +4656,75 @@ body.woocommerce-account [class*="floating"][class*="order"] {
 
 /* v0.1.56: timestamps are real text nodes in history and realtime messages. */
 .hck-msg-time:after{content:none!important}
+
+/* v0.1.70 HCK transcript parity: mirror the same bubbles from the customer perspective. */
+.hck-page-view .hck-admin-thread{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:9px!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg{
+ display:grid!important;grid-template-columns:34px minmax(0,1fr)!important;
+ align-items:start!important;align-self:flex-start!important;
+ width:auto!important;max-width:min(84%,720px)!important;min-width:0!important;
+ margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+ background:transparent!important;box-shadow:none!important;gap:9px!important;
+}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin{grid-template-columns:34px minmax(0,1fr)!important;align-self:flex-start!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-avatar{grid-column:1!important;grid-row:1!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-content{grid-column:2!important;grid-row:1!important;text-align:left!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer{grid-template-columns:minmax(0,1fr) 34px!important;align-self:flex-end!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-avatar{grid-column:2!important;grid-row:1!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-content{grid-column:1!important;grid-row:1!important;text-align:right!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-avatar{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;
+ border-radius:50%!important;overflow:hidden!important;font-size:11px!important;font-weight:800!important;
+}
+.hck-page-view .hck-admin-thread .hck-admin-msg-content{min-width:0!important;max-width:100%!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-head{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;
+ gap:7px!important;flex-wrap:wrap!important;margin:0 0 5px!important;padding:0 3px!important;
+ border:0!important;background:transparent!important;font-size:10px!important;
+}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-head{justify-content:flex-end!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-head strong{font-size:10px!important;font-weight:750!important;color:#4a5669!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-head .hck-role{
+ display:inline-flex!important;padding:2px 6px!important;border-radius:5px!important;
+ font-size:8px!important;font-weight:800!important;letter-spacing:.04em!important;
+}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{
+ display:block!important;width:fit-content!important;max-width:100%!important;margin:0!important;
+ padding:11px 13px!important;border:1px solid #e7eaf0!important;
+ border-radius:13px 13px 13px 4px!important;background:#fff!important;
+ color:#344054!important;box-shadow:0 2px 7px rgba(27,42,70,.045)!important;
+ text-align:left!important;font-size:13px!important;line-height:1.6!important;
+ overflow-wrap:anywhere!important;white-space:normal!important;
+}
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-msg-text,
+.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-msg-text *{color:#344054!important;-webkit-text-fill-color:#344054!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{
+ display:block!important;width:fit-content!important;max-width:100%!important;margin:0 0 0 auto!important;
+ padding:11px 13px!important;border:1px solid #1f6fc6!important;border-radius:13px 13px 4px 13px!important;
+ background:#2878d0!important;color:#fff!important;box-shadow:0 2px 7px rgba(27,42,70,.06)!important;
+ text-align:left!important;font-size:13px!important;line-height:1.6!important;
+ overflow-wrap:anywhere!important;white-space:normal!important;
+}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-msg-text,
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-msg-text *{color:#fff!important;-webkit-text-fill-color:#fff!important}
+.hck-page-view .hck-admin-thread .hck-msg-time{
+ display:block!important;width:100%!important;margin:6px 0 0!important;
+ color:#8994a4!important;font-size:9px!important;font-weight:500!important;
+ line-height:1.25!important;text-align:right!important;white-space:nowrap!important;
+ font-variant-numeric:tabular-nums!important;user-select:none!important;
+ -webkit-user-select:none!important;pointer-events:none!important;
+}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-msg-time{color:rgba(255,255,255,.78)!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg.is-grouped .hck-admin-msg-head{display:none!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg.is-grouped .hck-admin-msg-avatar{visibility:hidden!important}
+.hck-page-view .hck-admin-thread .hck-thread-time-divider[data-hc-time-gap="1"]{display:none!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-files{display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;gap:7px!important;margin-top:8px!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-files{justify-content:flex-end!important}
+.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-file-link{border-color:rgba(255,255,255,.38)!important;background:rgba(255,255,255,.12)!important;color:#fff!important}
+@media(max-width:760px){
+ .hck-page-view .hck-admin-thread .hck-admin-msg{max-width:95%!important;gap:7px!important;grid-template-columns:30px minmax(0,1fr)!important}
+ .hck-page-view .hck-admin-thread .hck-admin-msg-customer{grid-template-columns:minmax(0,1fr) 30px!important}
+ .hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:29px!important;height:29px!important;min-width:29px!important;min-height:29px!important}
+ .hck-page-view .hck-admin-thread .hck-admin-msg-body{padding:9px 11px!important;font-size:12px!important}
+}

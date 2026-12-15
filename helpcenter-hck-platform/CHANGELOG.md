@@ -1,3 +1,12 @@
+## 0.1.70 — Align HCK conversation bubbles and restore Bot Customization save
+
+- Matched HCK agent ticket history and realtime messages to the HelpCenter conversation rules: customer bubbles on the left, agent bubbles on the right, consistent avatar/author/role headers, and each message timestamp inside its own bubble.
+- Mirrored the same presentation in the HCK customer ticket portal: the customer's own messages appear on the right and support-agent messages on the left. Initial history, realtime messages, and optimistic sending bubbles now share the same structure.
+- Kept sender grouping consistent across HCK agent and customer views: consecutive messages from the same sender within five minutes hide repeated author/avatar details while retaining an individual timestamp on every bubble. Removed the extra “5+ minute gap” divider.
+- Restored the existing AI settings Save button to the Bot Customization workspace. It remains connected to the original AI settings form, authenticated AJAX save handler, and success/error notice; it does not introduce a separate bot frontend or styling system.
+- Left the public chatbot frontend renderer and its appearance settings unchanged. The bot continues to read its saved appearance from the existing Bot Customization settings.
+- Added regressions for HCK server-rendered, realtime and optimistic message markup; five-minute grouping; mirrored customer/agent styling; and the relocated Bot Customization save control.
+
 ## 0.1.69 — Fix Agent Desk selection, Claim visibility and composer
 
 - Keep the selected HelpCenter ticket card synchronized immediately when a conversation opens, when the inbox list refreshes, and when returning to the workspace. Apply the same selected state to the home ticket cards.

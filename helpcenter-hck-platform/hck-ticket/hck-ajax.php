@@ -548,15 +548,15 @@ function hck_render_admin_message_markup($msg, $attachments = array()) {
     $html .= '<div class="hck-admin-msg-avatar">'.$avatar_html.'</div><div class="hck-admin-msg-content">';
     $created_timestamp = $created !== '' ? strtotime($created) : false;
     $display_time = $created_timestamp !== false && function_exists('wp_date')
-        ? wp_date('M j, Y g:i:s A', $created_timestamp)
+        ? wp_date('M j · g:i:s a', $created_timestamp)
         : ($created !== '' ? $created : 'Time unavailable');
-    $html .= '<div class="hck-admin-msg-head"><strong>'.esc_html($name).'</strong><span class="hck-role '.$role_class.'">'.esc_html($role).'</span><span class="hck-msg-time" data-time="'.esc_attr($display_time).'" title="'.esc_attr($created).'" aria-label="'.esc_attr('Sent '.$display_time).'">'.esc_html($display_time).'</span></div>';
+    $html .= '<div class="hck-admin-msg-head"><strong>'.esc_html($name).'</strong><span class="hck-role '.$role_class.'">'.esc_html($role).'</span></div>';
     $message_body = hck_resolve_imported_helpcenter_message_content($msg);
     $html .= '<div class="hck-admin-msg-body"><div class="hck-msg-text">'.wp_kses_post($message_body).'</div>';
     if (!empty($attachments)) {
         $html .= '<div class="hck-admin-msg-files">'; foreach ($attachments as $att) $html .= '<a href="'.esc_url(hck_attachment_url($att)).'" target="_blank" rel="noopener" class="hck-file-link"><i class="fas fa-paperclip"></i> <span>'.esc_html($att->filename).'</span></a>'; $html .= '</div>';
     }
-    $html .= '</div>';
+    $html .= '<span class="hck-msg-time" data-time="'.esc_attr($created).'" title="'.esc_attr($created).'" aria-label="'.esc_attr('Sent '.$display_time).'">'.esc_html($display_time).'</span></div>';
     if ($is_internal && !empty($msg->edited_at)) {
         $editor = !empty($msg->edited_by) ? get_userdata((int)$msg->edited_by) : false;
         $editor_name = $editor ? ($editor->display_name ?: $editor->user_login) : 'support agent';

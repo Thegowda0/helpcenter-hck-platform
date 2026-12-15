@@ -104,7 +104,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
 
 <div class="hck-card">
     <h3 class="hck-card-title"><i class="fas fa-comments"></i> Conversation</h3>
-    <div class="hck-admin-thread" data-ticket-id="<?php echo (int)$ticket_id; ?>" data-after-id="<?php echo (int)$hck_last_message_id; ?>">
+    <div class="hck-admin-thread" data-ticket-id="<?php echo (int)$ticket_id; ?>" data-user-id="<?php echo (int)$owner_id; ?>" data-after-id="<?php echo (int)$hck_last_message_id; ?>">
         <?php if (empty($messages)): ?>
         <div class="hck-empty-mini">
             <i class="fas fa-comment-slash"></i>
@@ -126,6 +126,11 @@ if (!empty($related) && function_exists('wc_get_order')) {
             $msg_class = $is_admin ? 'hck-admin-msg-admin' : 'hck-admin-msg-customer';
            $name      = !empty($msg->sender_name) ? $msg->sender_name : ($is_admin ? 'Support' : hck_get_user_display($owner_id));
             $initial   = strtoupper(substr($name, 0, 1));
+            $created_at = (string)($msg->created_at ?? '');
+            $created_timestamp = $created_at !== '' ? strtotime($created_at) : false;
+            $display_time = $created_timestamp !== false
+                ? wp_date('M j · g:i:s a', $created_timestamp)
+                : ($created_at !== '' ? $created_at : 'Time unavailable');
         ?>
         <?php
             $sender_kind = $is_admin ? 'agent' : 'customer';
@@ -147,7 +152,6 @@ if (!empty($related) && function_exists('wc_get_order')) {
                 <div class="hck-admin-msg-head">
                     <strong><?php echo esc_html($name); ?></strong>
                     <span class="hck-role <?php echo $is_admin ? 'hck-role-admin' : 'hck-role-customer'; ?>"><?php echo $is_admin ? 'Agent' : 'Customer'; ?></span>
-                    <span class="hck-msg-time" data-time="<?php echo esc_attr(wp_date('M j, Y g:i:s A', strtotime((string)$msg->created_at))); ?>" title="<?php echo esc_attr((string)$msg->created_at); ?>" aria-label="<?php echo esc_attr('Sent ' . (string)$msg->created_at); ?>"><?php echo esc_html(wp_date('M j, Y g:i:s A', strtotime((string)$msg->created_at))); ?></span>
                 </div>
                 <div class="hck-admin-msg-body">
                     <div class="hck-msg-text"><?php echo wp_kses_post($msg->message); ?></div>
@@ -166,6 +170,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
                         <?php endforeach; ?>
                     </div>
                     <?php endif; ?>
+                    <span class="hck-msg-time" data-time="<?php echo esc_attr($created_at); ?>" title="<?php echo esc_attr($created_at); ?>" aria-label="<?php echo esc_attr('Sent ' . $display_time); ?>"><?php echo esc_html($display_time); ?></span>
                 </div>
             </div>
         </div>

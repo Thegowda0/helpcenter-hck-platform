@@ -1141,6 +1141,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    panel.querySelectorAll('input,select,textarea,button').forEach(function(control){control.setAttribute('form',form.id);});
    host.innerHTML='';host.appendChild(panel);panel.hidden=false;panel.classList.add('hcops-ai-detached-panel');
   });
+  var saveDock=form.querySelector('.hc-admin-settings-foot')||document.querySelector('#hcOpsAiSettingsSaveBtn')?.closest('.hc-admin-settings-foot');
+  var botHost=document.getElementById('hcops-bot-content');
+  if(saveDock&&botHost){
+   var saveButton=saveDock.querySelector('#hcOpsAiSettingsSaveBtn');
+   if(saveButton){saveButton.type='submit';saveButton.setAttribute('form',form.id);saveButton.setAttribute('aria-label','Save bot customization and AI settings');}
+   botHost.appendChild(saveDock);saveDock.classList.add('hcops-bot-save-dock');
+  }
   var tabs=form.querySelector('.hc-ai-tabs');if(tabs)tabs.hidden=true;
   var providers=document.getElementById('hc-ai-panel-knowledge');
   if(providers){providers.hidden=false;providers.classList.add('hcops-ai-provider-panel');}
@@ -1421,6 +1428,24 @@ window.hcAdmin = {
 </script>
 
 
+<style id="hcops-bot-save-dock-v0170">
+#hcops-bot-panel #hcops-bot-content>.hc-admin-settings-foot.hcops-bot-save-dock{
+ position:sticky!important;inset:auto!important;bottom:0!important;right:auto!important;left:auto!important;
+ z-index:12!important;display:flex!important;justify-content:flex-end!important;
+ width:100%!important;max-width:none!important;margin:16px 0 0!important;padding:12px!important;
+ border:1px solid #e2e7f0!important;border-radius:13px!important;
+ background:rgba(255,255,255,.97)!important;box-shadow:0 8px 24px rgba(25,39,66,.09)!important;
+ backdrop-filter:blur(12px)!important;box-sizing:border-box!important;
+}
+#hcops-bot-panel #hcops-bot-content>.hc-admin-settings-foot.hcops-bot-save-dock button{
+ min-width:190px!important;min-height:42px!important;margin:0!important;border-radius:9px!important;
+}
+#hcops-bot-panel #hcops-bot-content>.hc-settings-save-notice{margin:14px 0 0!important}
+@media(max-width:700px){
+ #hcops-bot-panel #hcops-bot-content>.hc-admin-settings-foot.hcops-bot-save-dock{padding:9px!important}
+ #hcops-bot-panel #hcops-bot-content>.hc-admin-settings-foot.hcops-bot-save-dock button{width:100%!important}
+}
+</style>
 </body>
 </html>
 
