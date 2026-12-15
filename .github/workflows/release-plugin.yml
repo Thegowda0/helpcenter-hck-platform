@@ -161,7 +161,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.51 — Apply the blue-customer/green-agent transcript style, 32px avatars, sender grouping, long-gap dividers and CSS-only timestamps across HelpCenter human chat, Agent Desk and HCK customer/admin ticket history and realtime renderers. Run render-path regressions plus full PHP, JavaScript, Cloudflare Worker and ZIP validation before publishing.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.52 — Restore the exact open human-support ticket after refresh with a same-page hc_support_ticket URL state. Rebuild HelpCenter chat rows to match the supplied design: fixed sender avatar lanes, grouped messages, green visitor bubbles, white bot/agent bubbles, formatted time-gap dividers and CSS-only timestamps. Full PHP, JavaScript, Cloudflare Worker and ZIP validation required before publishing.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"

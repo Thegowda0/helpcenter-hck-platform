@@ -1,3 +1,10 @@
+## 0.1.52 — Exact reference chat layout and reliable human-ticket refresh
+
+- Human ticket opening now writes `hc_support_ticket` into the current page URL using `history.replaceState`; a refresh restores that exact ticket before considering stale AI-view state. Closing the widget or switching back to AI removes the route marker.
+- Rebuilt the HelpCenter transcript rows to match the supplied layout: 32px user/bot/agent avatars, fixed avatar spacers for grouped messages, user-right and other-left rows, green visitor bubbles, white bot/agent bubbles, copyable message text and CSS-only unselectable timestamps.
+- Same-sender messages group only when consecutive and within five minutes; longer gaps show the full formatted timestamp divider.
+- Added regression checks for URL-based ticket restoration, route cleanup, message row structure, palette, avatar lanes and timestamp grouping.
+
 ## 0.1.51 — Apply the chat design across live, history and realtime transcripts
 
 - Corrected the HelpCenter live human-chat CSS cascade so customer messages render blue and human-agent replies green despite older human-mode overrides.

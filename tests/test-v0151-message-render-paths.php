@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.51 regression checks for actual chat transcript render paths.
+ * v0.1.52 regression checks for actual chat transcript render paths.
  * Run: php tests/test-v0151-message-render-paths.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -19,7 +19,7 @@ $customer_js = $read('hck-ticket/assets/customer/customer.js');
 $customer_css = $read('hck-ticket/assets/customer/customer.css');
 hc_v151_check(strpos($ai, '#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply){') !== false, 'HelpCenter human customer blue rule overrides old human-mode CSS');
 hc_v151_check(strpos($ai, '#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply{') !== false, 'HelpCenter human-agent green rule overrides old human-mode CSS');
-hc_v151_check(strpos($ai, "divider.textContent='5+ minute gap'") !== false, 'HelpCenter chat inserts a long-gap divider');
+hc_v151_check(strpos($ai, "divider.textContent=hcFormatBubbleTime(item.raw)") !== false, 'HelpCenter chat inserts a long-gap divider');
 hc_v151_check(strpos($ai, '.msg-meta:after{content:attr(data-time)!important;white-space:nowrap!important}') !== false, 'HelpCenter timestamp is rendered by a CSS pseudo-element');
 hc_v151_check(strpos($portal, 'id="hc-agent-chat-v0151"') !== false, 'Agent Desk has final CSS after older styles');
 hc_v151_check(strpos($portal, '.layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-customer .hck-admin-msg-body') !== false, 'Agent Desk customer bubble is blue');
@@ -38,4 +38,4 @@ hc_v151_check(strpos($customer_js, "divider.textContent = '5+ minute gap'") !== 
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{background:#2878d0') !== false, 'HCK customer bubbles are blue');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{margin-left:auto!important;background:#e5f6eb') !== false, 'HCK customer agent bubbles are green');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:32px') !== false, 'HCK customer avatar size is 32px');
-echo "All v0.1.51 message render-path checks passed.\\n";
+echo "All v0.1.52 message render-path checks passed.\\n";

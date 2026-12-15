@@ -35,11 +35,11 @@ function hc_v149_check($condition, $label) {
 }
 
 hc_v149_check(
-    strpos($source['plugin'], '* Version: 0.1.51') !== false
-    && strpos($source['plugin'], "define('HC_PLATFORM_VERSION', '0.1.51')") !== false
+    strpos($source['plugin'], '* Version: 0.1.52') !== false
+    && strpos($source['plugin'], "define('HC_PLATFORM_VERSION', '0.1.52')") !== false
     && strpos($source['plugin'], 'hc_platform_v0149_agent_routes_migration') !== false
     && strpos($source['plugin'], "update_option('hc_platform_v0149_agent_routes_flushed', '1', false)") !== false,
-    'v0.1.51 plugin version and v0.1.49 one-time route migration are in place'
+    'v0.1.52 plugin version and v0.1.49 one-time route migration are in place'
 );
 
 hc_v149_check(
