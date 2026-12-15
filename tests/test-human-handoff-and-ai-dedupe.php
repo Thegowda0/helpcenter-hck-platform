@@ -88,7 +88,7 @@ hc_handoff_check(strpos($ai, "spacer.className='avatar-spacer'") !== false && st
 hc_handoff_check(strpos($ai, '#d9fdd3') !== false && strpos($ai, '#efeae2') !== false && strpos($ai, '#008069') !== false && strpos($ai, '#2563eb') !== false && strpos($ai, '#7c3aed') !== false, 'customer, AI and agent chat colours match the supplied reference design');
 hc_handoff_check(strpos($ai, "time.className='msg-meta';time.textContent=''") !== false && strpos($ai, "time.className='hc-ai-support-time';time.textContent=m.created_at") === false, 'support timestamps are not stored as selectable text nodes');
 hc_handoff_check(strpos($ai, ".msg-meta:after{content:attr(data-time)") !== false && strpos($ai, 'user-select:none;-webkit-user-select:none;pointer-events:none') !== false, 'timestamps render through CSS pseudo-elements and cannot be selected');
-hc_handoff_check(strpos($ai, '.hc-ai-msg.user.hc-ai-support-message{background:#2878d0') !== false && strpos($ai, '.hc-ai-msg.hc-ai-agent-reply{background:#e5f6eb') !== false, 'customer bubbles are blue and human-agent bubbles are green');
-hc_handoff_check(strpos($ai, '.chat-avatar{position:absolute;bottom:2px;width:32px;height:32px;min-width:32px;min-height:32px') !== false, 'message avatars retain a 32px footprint with reserved layout space');
+hc_handoff_check(strpos($ai, '#hc-ai-root #hc-ai-messages .msg-row.user .msg-bubble{background:#d9fdd3') !== false && strpos($ai, '#hc-ai-root #hc-ai-messages .msg-row.other .msg-bubble{background:#fff') !== false, 'visitor, AI and agent bubbles match the supplied green/white reference layout');
+hc_handoff_check(strpos($ai, '#hc-ai-root #hc-ai-messages .msg-row .chat-avatar,#hc-ai-root #hc-ai-messages .msg-row .avatar-spacer{width:32px!important;height:32px!important;min-width:32px!important') !== false, 'message avatars and grouped spacers retain a fixed 32px lane');
 
 echo "All human-handoff and AI duplicate-reply regression checks passed.\n";
