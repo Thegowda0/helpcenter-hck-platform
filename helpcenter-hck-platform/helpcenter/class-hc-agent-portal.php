@@ -2282,7 +2282,7 @@ body .layout.ticket-mode .details .hc-private-note{
  window.HCAgentPushGetActiveTicket=function(){return Number(active||activeLive||0)||0;};
  let hckRealtimeConnection=null,hckRealtimeConnectPromise=null,hckRealtimeGeneration=0,hckRealtimeTicketId=0,hckRealtimeConnected=false,hckRealtimePending=0,hckMessagePollBusy=false,hckMessagePollTimer=null,hckAfterId=0;
  let nonceRefreshPromise=null;
- const isNonceFailure=response=>/session expired|nonce|security token/i.test(String(response?.data?.message||''));
+ const isNonceFailure=(response,raw='')=>/session expired|nonce|security token/i.test(String(response?.data?.message||''))||String(raw).trim()==='-1';
  async function refreshPortalNonces(){
   if(nonceRefreshPromise)return nonceRefreshPromise;
   nonceRefreshPromise=(async()=>{
@@ -2304,7 +2304,7 @@ body .layout.ticket-mode .details .hc-private-note{
   try{
    const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:action==='hc_agent_reply',signal:ctl?ctl.signal:undefined});
    const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
-   if(allowNonceRefresh&&isNonceFailure(json)){await refreshPortalNonces();return post(action,data,false);}
+   if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return post(action,data,false);}
    if(!response.ok)throw new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
    if(!json)throw new Error('Support server returned an invalid response.');
    return json;
@@ -2316,9 +2316,9 @@ body .layout.ticket-mode .details .hc-private-note{
  const postHck=async(action,data={},allowNonceRefresh=true)=>{
   const form=new FormData();form.append('action',action);form.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>form.append(k,v));
   const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store'});
-  const json=await response.json().catch(()=>null);
-  if(allowNonceRefresh&&isNonceFailure(json)){await refreshPortalNonces();return postHck(action,data,false);}
-  if(!response.ok||!json)throw new Error(json?.data?.message||'HCK request failed.');
+  const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+  if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postHck(action,data,false);}
+  if(!response.ok||!json||json===-1)throw new Error(json?.data?.message||'HCK request failed.');
   return json;
  };
  function quickReplyCustomerName(){
