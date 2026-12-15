@@ -26,6 +26,7 @@ on:
       - "tests/test-v0163-live-agent-workspace.php"
       - "tests/test-v0164-agent-dashboard-controls.php"
       - "tests/test-v0165-agent-desk-js-resilience.php"
+      - "tests/test-v0166-agent-controls-audit.php"
       - "helpcenter-hck-platform/helpcenter/**"
       - "helpcenter-hck-platform/includes/theme-integration.php"
       - "helpcenter-hck-platform/CHANGELOG.md"
@@ -108,6 +109,7 @@ jobs:
           php -l tests/test-v0163-live-agent-workspace.php
           php -l tests/test-v0164-agent-dashboard-controls.php
           php -l tests/test-v0165-agent-desk-js-resilience.php
+          php -l tests/test-v0166-agent-controls-audit.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -129,6 +131,7 @@ jobs:
           php tests/test-v0163-live-agent-workspace.php
           php tests/test-v0164-agent-dashboard-controls.php
           php tests/test-v0165-agent-desk-js-resilience.php
+          php tests/test-v0166-agent-controls-audit.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -189,7 +192,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.65 — Harden queue/context/composer switching with capture-phase event delegation, recover expired AJAX nonces for HelpCenter and HCK actions, and suppress Claim for assigned tickets.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.66 — Restore assignment controls, recover multipart reply/upload requests after nonce expiry, and keep HelpCenter/HCK public replies database-first.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
