@@ -88,7 +88,7 @@ hc_v151_check(
     'HelpCenter attachment previews follow the same assigned, own-closed and supervisor read permissions as ticket_detail'
 );
 hc_v151_check(
-    strpos($live, "if (strpos($mime, 'image/') !== 0) header('Content-Security-Policy:") !== false
+    strpos($live, 'if (strpos($mime, \'image/\') !== 0) header(\'Content-Security-Policy:') !== false
     && strpos($live, 'r2_bytes ===') !== false
     && strpos($live, "header('Content-Length: ' . $content_length)") !== false,
     'image preview responses avoid document sandbox CSP and reject empty local/R2 payloads'
