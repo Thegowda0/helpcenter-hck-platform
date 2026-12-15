@@ -106,7 +106,7 @@ hc_v151_check(
 hc_v151_check(
     strpos($ajax, 'function hck_resolve_imported_helpcenter_message_content($msg)') !== false
     && strpos($ajax, 'SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d') !== false
-    && strpos($ajax, 'FROM {$ai_table} source') !== false
+    && strpos($ajax, 'FROM {$ai_table} ai_message') !== false
     && strpos($ajax, 'FROM {$source_table} WHERE ticket_id=%d AND id=%d') !== false
     && strpos($ajax, '$message_body = hck_resolve_imported_helpcenter_message_content($msg);') !== false,
     'HCK Loading message/empty imported bodies resolve only through the linked HelpCenter source-message ID'
