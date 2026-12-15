@@ -2262,3 +2262,35 @@ body.hck-admin-body .hck-header-alert-actions button:first-child{border-color:#d
 .hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link *{color:#40536b!important;-webkit-text-fill-color:#40536b!important}
 .hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link:hover{border-color:#9fb3cb!important;background:#f8fafc!important;color:#263b55!important;-webkit-text-fill-color:#263b55!important}
 .hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link:hover *{color:#263b55!important;-webkit-text-fill-color:#263b55!important}
+
+/* v0.1.70 HCK transcript parity: mirror HelpCenter sender roles and bubble metadata. */
+.hck-admin-body .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{
+ border:1px solid #e7eaf0!important;border-left:1px solid #e7eaf0!important;
+ border-radius:13px 13px 13px 4px!important;background:#fff!important;color:#344054!important;
+}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-customer .hck-msg-text,
+.hck-admin-body .hck-admin-thread .hck-admin-msg-customer .hck-msg-text *{color:#344054!important;-webkit-text-fill-color:#344054!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{
+ border:1px solid #dce7ff!important;border-radius:13px 13px 4px 13px!important;
+ background:#e9f0ff!important;color:#253b6d!important;
+}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-admin .hck-msg-text,
+.hck-admin-body .hck-admin-thread .hck-admin-msg-admin .hck-msg-text *{color:#253b6d!important;-webkit-text-fill-color:#253b6d!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg .hck-msg-time{
+ display:block!important;width:100%!important;margin:6px 0 0!important;
+ color:#8995a8!important;font-size:9px!important;font-weight:500!important;
+ line-height:1.25!important;text-align:right!important;white-space:nowrap!important;
+ font-variant-numeric:tabular-nums!important;user-select:none!important;
+ -webkit-user-select:none!important;pointer-events:none!important;
+}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-admin .hck-msg-time{margin:6px 0 0!important;color:#7585a2!important;text-align:right!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-customer .hck-msg-time{color:#929baa!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-content{text-align:right!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-content{text-align:left!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg-internal .hck-msg-time{color:#9a7c39!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg.is-grouped .hck-admin-msg-head{display:none!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg.is-grouped .hck-admin-msg-avatar{visibility:hidden!important}
+@media(max-width:760px){
+ .hck-admin-body .hck-admin-thread .hck-admin-msg{max-width:94%!important}
+ .hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-body{padding:10px 12px!important}
+}
