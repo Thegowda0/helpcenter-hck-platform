@@ -485,10 +485,10 @@ function hck_resolve_imported_helpcenter_message_content($msg) {
         $ai_table = $wpdb->prefix . 'hc_ai_messages';
         $hc_table = $wpdb->prefix . 'hc_ai_escalations';
         $candidate = (string)$wpdb->get_var($wpdb->prepare(
-            "SELECT source.content
-             FROM {$ai_table} source
-             INNER JOIN {$hc_table} ticket ON ticket.conversation_id=source.conversation_id
-             WHERE ticket.id=%d AND source.id=%d
+            "SELECT ai_message.content
+             FROM {$ai_table} ai_message
+             INNER JOIN {$hc_table} hc_ticket ON hc_ticket.conversation_id=ai_message.conversation_id
+             WHERE hc_ticket.id=%d AND ai_message.id=%d
              LIMIT 1",
             $hc_id, (int)$match[1]
         ));
