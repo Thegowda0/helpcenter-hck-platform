@@ -30,7 +30,7 @@ hc_v0163_check(strpos($portal, "post('hc_agent_transfer',{ticket_id:ticketId,age
 hc_v0163_check(strpos($portal, "fd.append('ticket_id',ticketId);fd.append('file',file);") !== false, 'file staging sends the active live-aware ticket id');
 hc_v0163_check(strpos($portal, "supportTicketId=activeSupportTicketId()") !== false && strpos($portal, "let ticketId=Number(supportTicketId)") !== false, 'reply and attachment send path supports activeLive');
 hc_v0163_check(strpos($portal, 'hcAgentVisibleSend') === false && strpos($portal, 'hc-agent-visible-send-row') === false && strpos($portal, "$('#send').addEventListener('click'") !== false && strpos($portal, "if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing)") !== false, 'redundant visible Send button is removed while keyboard send keeps the production persistence handler');
-hc_v0163_check(strpos($portal, "visible.classList.toggle('is-private',crmComposerMode==='note')") !== false, 'visible Send button switches to Save private note styling');
+hc_v0163_check(strpos($portal, 'hcAgentVisibleSend') === false && strpos($portal, "$('#send').classList.toggle('hc-private-send',crmComposerMode==='note')") !== false, 'Reply and Private Note modes update the canonical send controller without a duplicate footer');
 hc_v0163_check(strpos($portal, "['ai','assistant','bot','chatbot','ai_assistant','ai-assistant']") !== false, 'AI assistant and bot sender variants are normalized');
 hc_v0163_check(strpos($portal, "let senderKind=messageSenderType(m),cls=") !== false, 'transcript renderer uses normalized sender roles');
 hc_v0163_check(strpos($portal, "5+ minute gap") === false, 'five-minute gap notification has been removed');
