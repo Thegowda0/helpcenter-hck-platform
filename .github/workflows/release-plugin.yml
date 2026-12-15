@@ -30,6 +30,7 @@ on:
       - "tests/test-v0167-agent-dashboard-init-realtime.php"
       - "tests/test-v0168-agent-controls-restore-and-races.php"
       - "tests/test-v0169-agent-selection-claim-composer.php"
+      - "tests/test-v0170-hck-chat-parity-and-bot-save.php"
       - "helpcenter-hck-platform/helpcenter/**"
       - "helpcenter-hck-platform/includes/theme-integration.php"
       - "helpcenter-hck-platform/CHANGELOG.md"
@@ -116,6 +117,7 @@ jobs:
           php -l tests/test-v0167-agent-dashboard-init-realtime.php
           php -l tests/test-v0168-agent-controls-restore-and-races.php
           php -l tests/test-v0169-agent-selection-claim-composer.php
+          php -l tests/test-v0170-hck-chat-parity-and-bot-save.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -141,6 +143,7 @@ jobs:
           php tests/test-v0167-agent-dashboard-init-realtime.php
           php tests/test-v0168-agent-controls-restore-and-races.php
           php tests/test-v0169-agent-selection-claim-composer.php
+          php tests/test-v0170-hck-chat-parity-and-bot-save.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -201,7 +204,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.69 — Synchronize Agent Desk ticket selection, suppress Claim for assigned tickets, compact the composer, and show private notes in the agent transcript.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.70 — Match HCK customer and agent conversation bubbles, keep timestamps inside bubbles, and restore the Bot Customization Save action.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
