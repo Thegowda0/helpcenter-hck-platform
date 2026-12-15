@@ -1,0 +1,4 @@
+/* Inter typography shared by HelpCenter, HCK and WordPress admin. */
+:root{--hc-platform-font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+html,body,body :not(i):not(svg):not(path):not(code):not(pre):not(kbd):not(samp):not(.dashicons):not([class*="fa-"]):not([class*="dashicons"]):not([class*="icon"]){font-family:var(--hc-platform-font-family)!important;font-optical-sizing:auto}
+body button,body input,body select,body textarea,body option{font-family:var(--hc-platform-font-family)!important}

@@ -24,6 +24,25 @@ if (!defined('HC_ADMIN_PATH')) define('HC_ADMIN_PATH', HC_PATH . 'admin/');
 if (!defined('HC_ASSETS')) define('HC_ASSETS', HC_URL . 'assets/');
 if (!defined('HC_ADMIN_URL')) define('HC_ADMIN_URL', HC_URL . 'admin/');
 
+/**
+ * v0.1.60: use the supplied chat-standard Inter family across HelpCenter,
+ * HCK and WordPress admin pages. Isolated shells also link the assets directly.
+ */
+if (!function_exists('hc_platform_enqueue_typography')) {
+    function hc_platform_enqueue_typography() {
+        if (!defined('HC_ASSETS') || !defined('HC_PATH')) return;
+        wp_enqueue_style('hc-platform-inter-font', 'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap', array(), null);
+        $css_file = HC_PATH . 'assets/css/hc-platform-typography.css';
+        if (is_file($css_file)) {
+            wp_enqueue_style('hc-platform-typography', HC_ASSETS . 'css/hc-platform-typography.css', array('hc-platform-inter-font'), filemtime($css_file));
+        }
+    }
+}
+add_action('wp_enqueue_scripts', 'hc_platform_enqueue_typography', 1001);
+add_action('admin_enqueue_scripts', 'hc_platform_enqueue_typography', 1001);
+
+
+
 $hc_files = array(
     'class-hc-database.php',
     'class-hc-core.php',

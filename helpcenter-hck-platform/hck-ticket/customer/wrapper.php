@@ -45,6 +45,8 @@ $js_ver   = file_exists($js_file)  ? filemtime($js_file)  : HCK_VERSION;
 <meta name="robots" content="noindex, nofollow">
 <title><?php echo esc_html($site_name); ?> - Support</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap">
+<link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/hc-platform-typography.css?v=' . (defined('HC_PATH') && is_file(HC_PATH . 'assets/css/hc-platform-typography.css') ? filemtime(HC_PATH . 'assets/css/hc-platform-typography.css') : (defined('HC_VERSION') ? HC_VERSION : '1'))); ?>">
 <link rel="stylesheet" href="<?php echo esc_url(HCK_ASSETS . 'customer/customer.css?v=' . $css_ver); ?>">
 <style>
 :root {

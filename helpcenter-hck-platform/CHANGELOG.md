@@ -1,3 +1,11 @@
+## 0.1.60 — Reference-matched HelpCenter Agent chat and site-wide Inter typography
+
+- Reworked the HelpCenter Agent Desk conversation pane to match the supplied chat-standard.html: translucent glass shell and header, radial pale background, compact sender metadata, left/right grouped message rows, blue-violet agent bubbles, white customer bubbles, cyan AI bubbles, amber private notes, centered system events, glass attachment cards, and the reply/private-note composer.
+- Kept the existing inbox navigation, customer-context panel, live ticket data, permissions, AJAX requests, message persistence, Ably realtime delivery, deduplication, upload handlers, private-note editing and read acknowledgements. The stylesheet targets the real production DOM; it does not add the reference file's demo messages or fake actions.
+- Added responsive conversation styling for tablet, mobile and narrow phones without overriding the existing inbox/chat visibility switch.
+- Standardized the Inter Google Font weights to the exact family and weights used in the uploaded HTML and applied Inter to the full HelpCenter + HCK site and WordPress admin text UI while preserving Font Awesome, Dashicons and code fonts.
+- Added regression checks for the real transcript markup, chat palette, AI-vs-agent role mapping, composer, responsive rules, and retained production handlers.
+
 ## 0.1.58 — Reference-led Agent Desk dashboard and source cleanup
 
 - Refreshed the full HelpCenter Agent Desk presentation to follow the supplied three-panel reference: a clearer inbox, a more polished conversation workspace, and a compact customer-context rail.
