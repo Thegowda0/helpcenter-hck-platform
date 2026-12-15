@@ -30,6 +30,13 @@
             previous = {node:row,key:key,at:at};
         });
     }
+    function hckCustomerFormatMessageTime(value) {
+        var raw=String(value||'').trim();
+        if(!raw)return 'Time unavailable';
+        var parsed=new Date(raw.indexOf('T')>=0?raw:raw.replace(' ','T'));
+        if(!Number.isFinite(parsed.getTime()))return raw.replace('T',' ');
+        return parsed.toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
+    }
     function hckCustomerRenderIncoming(message) {
         if (!hckCustomerThread || !message || message.is_internal || message.sender_type !== 'agent') return;
         var clientId = String(message.client_message_id || ''), id = Number(message.id) || 0;
@@ -46,7 +53,7 @@
         var content = document.createElement('div'); content.className = 'hck-admin-msg-content';
         var head = document.createElement('div'); head.className = 'hck-admin-msg-head';
         var name = document.createElement('strong'); name.textContent = message.sender_name || 'Support';
-        var time = document.createElement('span'); time.className = 'hck-msg-time'; time.setAttribute('data-time',String(message.created_at||new Date().toISOString())); time.setAttribute('title',String(message.created_at||''));
+        var time = document.createElement('span'); time.className = 'hck-msg-time'; time.setAttribute('data-time',String(message.created_at||new Date().toISOString())); time.setAttribute('title',String(message.created_at||'')); time.textContent=hckCustomerFormatMessageTime(message.created_at||new Date().toISOString());
         head.appendChild(name); head.appendChild(time);
         var body = document.createElement('div'); body.className = 'hck-admin-msg-body';
         var text = document.createElement('div'); text.className = 'hck-msg-text'; text.textContent = message.content || ''; body.appendChild(text);
