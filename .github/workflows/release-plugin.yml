@@ -161,7 +161,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.54 — Fix HelpCenter Agent Desk deep-link refresh and authorized attachment previews. Restore visible message bubbles after correcting the generic msg-content CSS cascade collision. Keep per-message timestamps inside grouped bubbles, with timestamps excluded from selection and copied text. Use soft translucent customer and agent bubble fills. PHP, regression, JavaScript, Cloudflare Worker, ZIP and SHA-256 packaging validation passed.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.55 — Fix the HelpCenter Agent Desk blank-message rendering by removing generic message CSS classes from the bubble/body nodes and accepting all supported message text fields. In HCK Admin, restore attachment-card label contrast and recover known loading placeholders from the exact linked HelpCenter source message. PHP, regression, JavaScript, Cloudflare Worker, ZIP and SHA-256 packaging validation passed.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
