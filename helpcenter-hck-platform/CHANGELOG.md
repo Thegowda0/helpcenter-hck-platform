@@ -1,3 +1,11 @@
+## 0.1.64 — Restore Agent Desk navigation and correct claim/reopen states
+
+- Queue navigation now uses an early delegated click handler, so clicks on tab labels or icons switch between Assigned, Created and Closed by Me reliably.
+- Queue tabs remain clickable while list requests are loading. Existing request sequencing prevents stale responses from replacing the newly selected queue.
+- The Closed by Me action is now labelled **Reopen ticket**, and only appears for the agent who closed that ticket. It no longer presents an already-assigned closed ticket as something to claim.
+- HCK previous-ticket ownership is normalized across both `agent_id` and `assigned_to`. Claim is available only when both assignment fields are empty and the ticket status permits claiming; the browser and server enforce the same rule.
+- Added focused regression checks for queue event wiring, non-blocking tab navigation, reopen labelling and dual-column HCK ownership.
+
 ## 0.1.63 — Repair live Agent Desk controls, full-width chat and AI/customer transcript roles
 
 - Restored the full-width conversation workspace: removed the 880px/760px inner chat cap and made the transcript and composer stretch to the available centre column on desktop, tablet and mobile.
