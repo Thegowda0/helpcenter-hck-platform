@@ -1532,7 +1532,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-head{justify-content:flex-end!important}
 .layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-body *{color:inherit!important;-webkit-text-fill-color:currentColor!important}
 .layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-internal .hck-admin-msg-body{border-color:rgba(180,151,87,.24)!important;background:rgba(250,245,229,.86)!important;color:#5d4e2b!important}
-undefined
 .layout.ticket-mode .chatbody .msg.hck-admin-msg.is-grouped .hck-admin-msg-head{visibility:hidden!important;height:0!important;min-height:0!important;margin:0!important;overflow:hidden!important}
 .layout.ticket-mode .chatbody .msg.hck-admin-msg.is-grouped .hck-admin-msg-avatar{visibility:hidden!important}
 .layout.ticket-mode .chatbody .msg.hck-admin-msg.is-grouped .hck-admin-msg-body{border-radius:8px 13px 13px 8px!important}
