@@ -41,7 +41,7 @@ hc_v0164_check(
 );
 hc_v0164_check(
     strpos($portal, "const assignedAgentId=Number(t.assigned_agent_id||t.agent_id||t.assigned_to||0);") !== false
-    && strpos($portal, "const canTakeTicket=!!d.can_claim&&!assignedAgentId&&['open','in_progress','awaiting_reply'].includes(String(t.status||''));") !== false
+    && strpos($portal, "const canTakeTicket=!!d.can_claim&&!d.can_handle&&!assignedAgentId&&!hasNamedAssignee&&['open','in_progress','awaiting_reply'].includes(String(t.status||''));") !== false
     && strpos($portal, "AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)") !== false,
     'the HCK Claim control is hidden for assigned tickets and the atomic server claim requires both fields unassigned'
 );
