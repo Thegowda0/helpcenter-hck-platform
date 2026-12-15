@@ -29,7 +29,7 @@ hc_v0163_check(strpos($portal, "post('hc_agent_summary',{ticket_id:ticketId})") 
 hc_v0163_check(strpos($portal, "post('hc_agent_transfer',{ticket_id:ticketId,agent_id:target})") !== false, 'reassignment supports standalone live tickets');
 hc_v0163_check(strpos($portal, "fd.append('ticket_id',ticketId);fd.append('file',file);") !== false, 'file staging sends the active live-aware ticket id');
 hc_v0163_check(strpos($portal, "supportTicketId=activeSupportTicketId()") !== false && strpos($portal, "let ticketId=Number(supportTicketId)") !== false, 'reply and attachment send path supports activeLive');
-hc_v0163_check(strpos($portal, 'id="hcAgentVisibleSend"') !== false && strpos($portal, "$('#hcAgentVisibleSend')?.addEventListener('click'") !== false, 'visible Send button invokes the existing production send handler');
+hc_v0163_check(strpos($portal, 'hcAgentVisibleSend') === false && strpos($portal, 'hc-agent-visible-send-row') === false && strpos($portal, "$('#send').addEventListener('click'") !== false && strpos($portal, "if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing)") !== false, 'redundant visible Send button is removed while keyboard send keeps the production persistence handler');
 hc_v0163_check(strpos($portal, "visible.classList.toggle('is-private',crmComposerMode==='note')") !== false, 'visible Send button switches to Save private note styling');
 hc_v0163_check(strpos($portal, "['ai','assistant','bot','chatbot','ai_assistant','ai-assistant']") !== false, 'AI assistant and bot sender variants are normalized');
 hc_v0163_check(strpos($portal, "let senderKind=messageSenderType(m),cls=") !== false, 'transcript renderer uses normalized sender roles');
@@ -37,7 +37,7 @@ hc_v0163_check(strpos($portal, "5+ minute gap") === false, 'five-minute gap noti
 hc_v0163_check(strpos($polishCss, '#workspace:not(.hidden){') !== false && strpos($polishCss, 'width:100%!important;max-width:none!important;max-height:none!important;') !== false, 'conversation workspace expands to full center-column width');
 hc_v0163_check(strpos($polishCss, '.msg.initial-concern .hck-admin-msg-body.hc-agent-bubble{') !== false && strpos($polishCss, 'background:linear-gradient(135deg,#f5f1ff 0%,#eef2ff 58%,#edf6ff 100%)') !== false, 'original customer concern has its own premium colour');
 hc_v0163_check(strpos($polishCss, '.msg.ai{') !== false && strpos($polishCss, 'align-self:flex-end!important;flex-direction:row-reverse!important;') !== false, 'AI and bot replies are right-aligned');
-hc_v0163_check(strpos($polishCss, '#composer #hcAgentVisibleSend') !== false, 'visible send button is styled for reply and note modes');
+hc_v0163_check(strpos($portal, 'max-height:26dvh!important') !== false && strpos($portal, 'min-height:24px!important') !== false && strpos($portal, 'min-height:44px!important') !== false, 'reply and private-note composer stays compact without an oversized send footer');
 hc_v0163_check(strpos($plugin, '* Version: 0.1.69') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.69')") !== false, 'plugin header and runtime updater constant match v0.1.68');
 
 echo "All v0.1.68 live Agent Desk and responsive transcript checks passed.\n";
