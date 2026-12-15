@@ -1868,6 +1868,347 @@ body .layout.ticket-mode .details .detail-card {
  body .layout.ticket-mode * {scroll-behavior:auto!important;transition:none!important}
 }
 </style>
+<style id="hc-agent-dashboard-reference-design-v0158">
+/* Agent Desk visual refresh based on the supplied reference.
+   Existing WordPress/AJAX/Ably renderers remain the only source of ticket data and actions. */
+:root{
+ --hcr-ink:#17243a;--hcr-muted:#7d899b;--hcr-border:#e5eaf1;
+ --hcr-canvas:#eef2f8;--hcr-panel:#fff;--hcr-navy:#0d172b;
+ --hcr-blue:#3f66df;--hcr-blue-soft:#eaf0ff;--hcr-green:#168866;
+ --hcr-yellow:#fff5d8;--hcr-shadow:0 8px 28px rgba(15,29,54,.075);
+ --hcr-radius:16px;
+}
+/* Global header */
+body .top{
+ background:linear-gradient(105deg,#0d172b 0%,#17294a 58%,#202d55 100%)!important;
+ color:#f7f9ff!important;border:0!important;box-shadow:0 5px 22px rgba(13,23,43,.2)!important;
+}
+body .top:after{
+ content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+ background:linear-gradient(90deg,transparent,#4c7df2,#8a7cf3,#2ab68d,transparent);
+ opacity:.88;pointer-events:none;
+}
+body .agent-home-link{color:#fff!important;font-size:15px!important;font-weight:850!important}
+body .agent-home-link i{
+ background:linear-gradient(135deg,#477cf0,#7767d9)!important;
+ color:#fff!important;border-radius:11px!important;
+ box-shadow:0 4px 14px rgba(71,124,240,.34)!important;
+}
+body .hc-top-brand>span{color:#a9b9d2!important;border-color:rgba(255,255,255,.15)!important}
+body .hc-top-nav a{
+ color:#cfdaec!important;border:1px solid rgba(255,255,255,.14)!important;
+ background:rgba(255,255,255,.06)!important;border-radius:9px!important;
+}
+body .hc-top-nav a:hover{color:#fff!important;background:rgba(255,255,255,.13)!important;border-color:rgba(255,255,255,.24)!important}
+body .hc-agent-user-name{color:#e5ebf8!important}
+body .hc-connection-state{color:#aab9d0!important}
+body .hc-connection-state.is-good{color:#8fe0bc!important}
+body .agent .availability-control{
+ border:1px solid rgba(255,255,255,.2)!important;border-radius:9px!important;
+ background:rgba(255,255,255,.08)!important;color:#eaf0ff!important;
+}
+body .agent .availability-control[aria-checked=true]{
+ border-color:rgba(68,210,156,.35)!important;background:rgba(18,143,99,.2)!important;color:#b7f4da!important;
+}
+body .agent .btn:not(.availability-control){
+ border:1px solid rgba(255,255,255,.16)!important;border-radius:9px!important;
+ background:rgba(255,255,255,.07)!important;color:#e2e9f7!important;
+}
+body .agent .btn:not(.availability-control):hover{background:rgba(255,255,255,.14)!important;color:#fff!important}
+/* Search rail */
+body .hc-global-search{
+ background:#fff!important;border-bottom:1px solid var(--hcr-border)!important;
+ box-shadow:0 2px 9px rgba(18,32,57,.025)!important;
+}
+body .hc-global-search input{
+ border:1px solid #e1e6ee!important;border-radius:10px!important;
+ background:#f7f9fc!important;color:#27364d!important;
+}
+body .hc-global-search input:focus{border-color:#9eafe9!important;box-shadow:0 0 0 3px rgba(63,102,223,.11)!important}
+body .hc-global-search button{
+ border:1px solid #3f66df!important;border-radius:9px!important;
+ background:linear-gradient(135deg,#4778ed,#3c5fcb)!important;
+ color:#fff!important;box-shadow:0 4px 10px rgba(63,102,223,.18)!important;
+}
+/* Canvas and panel system */
+body .layout{background:var(--hcr-canvas)!important}
+@media(min-width:1251px){
+ body .layout.ticket-mode{
+  grid-template-columns:minmax(282px,304px) minmax(0,1fr) minmax(315px,348px)!important;
+  gap:12px!important;padding:12px!important;background:var(--hcr-canvas)!important;
+ }
+ body .layout.ticket-mode>.side,
+ body .layout.ticket-mode>.main,
+ body .layout.ticket-mode>.details{
+  min-width:0!important;min-height:0!important;overflow:hidden!important;
+  border:1px solid #e5e9f0!important;border-radius:var(--hcr-radius)!important;
+  background:#fff!important;box-shadow:var(--hcr-shadow)!important;
+ }
+ body .layout.ticket-mode>.side{border-right:1px solid #e5e9f0!important}
+ body .layout.ticket-mode>.details{border-left:1px solid #e5e9f0!important}
+ body .layout.ticket-mode>.main{display:flex!important;flex-direction:column!important;background:#fff!important}
+ body .layout.ticket-mode #workspace{height:100%!important;min-height:0!important;flex:1 1 auto!important}
+}
+body .side-heading{
+ background:linear-gradient(135deg,#fff 0%,#f8faff 100%)!important;
+ border-bottom:1px solid #edf0f5!important;
+}
+body .side-heading h2{color:#1c2a40!important;font-weight:850!important;letter-spacing:-.3px!important}
+body .side-heading p{color:#8490a2!important}
+body .inbox-stat{
+ border:1px solid #e8edf4!important;border-radius:10px!important;background:#fbfcfe!important;
+}
+body .inbox-stat strong{color:#22334d!important}
+body .tabs{border-bottom:1px solid #edf0f5!important}
+body .tab{border-radius:8px!important;color:#68768b!important;background:transparent!important}
+body .tab.active{
+ border:1px solid #dce5ff!important;background:#eef3ff!important;
+ color:#345fd0!important;box-shadow:inset 0 -2px #4b70dc!important;
+}
+body .side .ticket{
+ border:1px solid transparent!important;border-bottom-color:#edf0f5!important;
+ border-radius:11px!important;background:#fff!important;
+}
+body .side .ticket:hover{border-color:#e2e8f2!important;background:#f9fbff!important}
+body .side .ticket.sel{
+ border-color:#d9e3ff!important;background:#eef3ff!important;
+ box-shadow:inset 3px 0 #436be0!important;
+}
+body .side .ticket strong{color:#26374e!important;font-weight:800!important}
+body .side .ticket small{color:#7e8a9d!important;line-height:1.5!important}
+body .side .ticket .badge{border-radius:20px!important}
+/* Home dashboard */
+body .layout.home-mode{background:var(--hcr-canvas)!important}
+body .layout.home-mode .side{
+ background:#fff!important;border-right:1px solid var(--hcr-border)!important;
+ box-shadow:2px 0 12px rgba(17,34,62,.025)!important;
+}
+body .layout.home-mode .side .tabs{padding:17px 13px!important}
+body .layout.home-mode .side .tab{
+ min-height:43px!important;justify-content:flex-start!important;
+ padding:0 12px!important;border:1px solid transparent!important;
+ border-radius:10px!important;font-size:10px!important;
+}
+body .layout.home-mode .side .tab.active{
+ border-color:#e0e7ff!important;background:#eef3ff!important;
+ color:#385fc7!important;box-shadow:inset 3px 0 #456bdb!important;
+}
+body .layout.home-mode .main{background:var(--hcr-canvas)!important}
+body .home-overview{padding:clamp(20px,2.4vw,34px)!important}
+body .home-welcome{
+ position:relative!important;overflow:hidden!important;
+ padding:clamp(22px,2.7vw,36px)!important;border:1px solid #24365f!important;
+ border-radius:17px!important;
+ background:radial-gradient(circle at 86% 12%,rgba(129,150,241,.3),transparent 34%),
+ linear-gradient(115deg,#142542 0%,#253c6c 58%,#405596 100%)!important;
+ box-shadow:0 12px 30px rgba(25,44,86,.16)!important;
+}
+body .home-welcome h1{color:#fff!important;font-weight:850!important;letter-spacing:-.7px!important}
+body .home-welcome p{color:#d4def1!important}
+body .home-welcome .eyebrow{color:#b9cbfa!important}
+body .home-metrics{gap:11px!important}
+body .home-metrics article{
+ border:1px solid #e5eaf2!important;border-radius:12px!important;
+ background:#fff!important;box-shadow:0 5px 17px rgba(22,39,67,.04)!important;
+}
+body .home-metrics article strong{color:#172b49!important;font-weight:850!important}
+body .home-ticket-card{
+ border:1px solid #e4e9f1!important;border-radius:11px!important;
+ box-shadow:0 3px 10px rgba(19,37,66,.025)!important;
+}
+body .home-ticket-card:hover{border-color:#cdd8fa!important;background:#fbfcff!important}
+/* Conversation panel */
+body .layout.ticket-mode .chathead{
+ min-height:68px!important;padding:11px 17px!important;
+ background:#fff!important;border-bottom:1px solid #e9edf3!important;
+}
+body .layout.ticket-mode .chathead #ticketTitle{
+ color:#1e2e46!important;font-size:14px!important;font-weight:850!important;
+}
+body .layout.ticket-mode .chathead .muted{color:#8490a2!important}
+body .layout.ticket-mode .chathead .btn{
+ min-height:34px!important;padding:7px 10px!important;
+ border:1px solid #e3e8f0!important;border-radius:9px!important;
+ background:#fff!important;color:#58677e!important;font-size:10px!important;
+}
+body .layout.ticket-mode .chathead .btn:hover{border-color:#cad7fa!important;background:#f7f9ff!important;color:#355fc9!important}
+body .layout.ticket-mode .chathead #close{
+ border-color:#cce8dc!important;background:#eef9f3!important;color:#18754f!important;
+}
+body .layout.ticket-mode .chatbody{
+ display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+ min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;
+ gap:10px!important;padding:20px clamp(14px,2.5vw,30px)!important;
+ background-color:#f1f3f6!important;
+ background-image:radial-gradient(rgba(90,107,132,.10) .65px,transparent .65px)!important;
+ background-size:19px 19px!important;overscroll-behavior:contain!important;
+ scrollbar-width:thin!important;scrollbar-color:#ccd4df transparent!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg{
+ max-width:min(84%,760px)!important;min-width:0!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hck-admin-msg-avatar{
+ width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;
+ border:2px solid #fff!important;border-radius:50%!important;
+ background:#dbeafe!important;color:#2452a5!important;
+ box-shadow:0 2px 6px rgba(25,43,75,.08)!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-avatar{
+ background:#d9f4e9!important;color:#167456!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hck-admin-msg-head{
+ min-height:18px!important;margin:0 0 5px!important;padding:0 4px!important;
+ color:#69768a!important;font-size:10px!important;font-weight:700!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hck-admin-msg-head strong{
+ color:#536178!important;font-size:10px!important;font-weight:800!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hck-role{
+ padding:2px 6px!important;border-radius:5px!important;
+ background:#e9edf4!important;color:#728097!important;font-size:8px!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hck-msg-time,
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hc-message-meta-time{
+ color:#8995a6!important;font-size:9px!important;font-weight:500!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-bubble{
+ display:block!important;width:fit-content!important;max-width:100%!important;
+ margin:0!important;padding:10px 13px!important;
+ border:1px solid #e1e7ef!important;border-radius:15px 15px 15px 5px!important;
+ background:#fff!important;color:#344054!important;
+ box-shadow:0 2px 7px rgba(26,44,76,.045)!important;
+ font-size:12px!important;line-height:1.62!important;
+ overflow-wrap:anywhere!important;white-space:normal!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-message-text{
+ display:block!important;margin:0!important;padding:0!important;border:0!important;
+ border-radius:0!important;background:transparent!important;color:inherit!important;
+ box-shadow:none!important;font-size:12px!important;line-height:1.62!important;
+ white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:break-word!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-customer .hc-agent-bubble{
+ border-color:#e1e7ef!important;border-radius:15px 15px 15px 5px!important;
+ background:#fff!important;color:#344054!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin .hc-agent-bubble{
+ margin-left:auto!important;border-color:#cfddff!important;
+ border-radius:15px 15px 5px 15px!important;
+ background:linear-gradient(135deg,#eaf0ff,#e3ecff)!important;color:#253b6d!important;
+ box-shadow:0 3px 9px rgba(66,102,190,.075)!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-internal .hc-agent-bubble{
+ border:1px solid #f0dfa9!important;border-radius:12px!important;
+ background:#fff6df!important;color:#79570c!important;box-shadow:none!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-internal .hc-agent-message-text,
+body .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-internal .hc-agent-message-text *{color:#79570c!important}
+body .layout.ticket-mode #messages .msg.hc-ai-summary-message .hc-agent-bubble,
+body .layout.ticket-mode #messages .msg.ai .hc-agent-bubble{
+ border-color:#d9eafa!important;background:#eaf7ff!important;color:#205b78!important;
+}
+body .layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hc-agent-bubble{border-radius:8px 15px 15px 8px!important}
+body .layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin.is-grouped .hc-agent-bubble{border-radius:15px 8px 8px 15px!important}
+body .layout.ticket-mode #messages .hc-thread-time-divider{
+ align-self:center!important;margin:8px auto 4px!important;padding:4px 11px!important;
+ border:1px solid #e4e8ef!important;border-radius:20px!important;
+ background:rgba(255,255,255,.92)!important;color:#8994a4!important;font-size:9px!important;
+}
+body .layout.ticket-mode #messages .msg .attachment-list,
+body .layout.ticket-mode #messages .msg .hc-attachment-preview,
+body .layout.ticket-mode #messages .msg .msg-attachment,
+body .layout.ticket-mode #messages .msg .hc-message-attachment{
+ max-width:min(440px,100%)!important;margin-top:8px!important;
+ border:1px solid #e1e7ef!important;border-radius:11px!important;background:#f8faff!important;
+}
+body .layout.ticket-mode .compose{
+ min-height:0!important;max-height:32dvh!important;padding:10px 15px max(10px,env(safe-area-inset-bottom))!important;
+ border-top:1px solid #e8edf3!important;background:#fff!important;
+ box-shadow:0 -4px 14px rgba(23,39,67,.035)!important;
+}
+body .layout.ticket-mode #composer .hc-compose-toolbar-legacy{min-height:31px!important;margin-bottom:7px!important}
+body .layout.ticket-mode #composer .hc-compose-toolbar-legacy .hc-compose-mode{
+ min-height:29px!important;padding:6px 11px!important;border:1px solid #e5e9f0!important;
+ border-radius:8px!important;background:#f8f9fc!important;color:#758195!important;
+ font-size:10px!important;font-weight:750!important;
+}
+body .layout.ticket-mode #composer .hc-compose-toolbar-legacy .hc-compose-mode.active{
+ border-color:#d8e2ff!important;background:#edf2ff!important;color:#3f66d8!important;
+}
+body .layout.ticket-mode #composer .hc-compose-toolbar-legacy .hc-compose-mode[data-compose-mode="note"].active{
+ border-color:#f0dda5!important;background:#fff5d9!important;color:#926719!important;
+}
+body .layout.ticket-mode .compose textarea#replyText{
+ min-height:64px!important;max-height:130px!important;padding:11px 13px!important;
+ border:1px solid #dfe5ee!important;border-radius:11px!important;
+ background:#fbfcfe!important;color:#344054!important;font-size:13px!important;line-height:1.55!important;
+}
+body .layout.ticket-mode .compose textarea#replyText:focus{
+ border-color:#aebff3!important;background:#fff!important;box-shadow:0 0 0 3px rgba(63,102,223,.10)!important;
+}
+body .layout.ticket-mode #composer .assist .btn,
+body .layout.ticket-mode #composer .assist button{
+ min-width:33px!important;min-height:33px!important;border:1px solid #e7ebf2!important;
+ border-radius:8px!important;background:#fff!important;color:#718096!important;
+}
+body .layout.ticket-mode #composer .assist button:hover{
+ border-color:#ccd8fb!important;background:#f7f9ff!important;color:#3f66d8!important;
+}
+body .layout.ticket-mode #composer .actions #send{
+ min-height:38px!important;padding:9px 16px!important;border:1px solid #3e63d4!important;
+ border-radius:9px!important;background:linear-gradient(135deg,#4a78ee,#3f60ca)!important;
+ color:#fff!important;font-weight:850!important;box-shadow:0 4px 10px rgba(63,102,223,.18)!important;
+}
+body .layout.ticket-mode #composer .hc-quick-reply-chip{
+ border:1px solid #e3e8f0!important;border-radius:8px!important;background:#fff!important;
+ color:#65738a!important;font-size:9px!important;
+}
+body .layout.ticket-mode #composer .hc-quick-reply-chip:hover{
+ border-color:#cbd8fb!important;background:#f7f9ff!important;color:#3f66d8!important;
+}
+/* Customer context panel */
+body .layout.ticket-mode .details{background:#fff!important}
+body .layout.ticket-mode .details .hc-context-heading{
+ padding:15px!important;border-bottom:1px solid #edf0f5!important;
+ background:linear-gradient(135deg,#fff,#fafbfe)!important;
+}
+body .layout.ticket-mode .details .hc-customer-avatar{
+ width:42px!important;height:42px!important;border:1px solid #e1e8f2!important;
+ border-radius:13px!important;background:#edf2ff!important;color:#3d5db9!important;
+}
+body .layout.ticket-mode .details .hc-context-customer strong{color:#25354b!important;font-size:12px!important}
+body .layout.ticket-mode .details .hc-context-customer small{color:#8793a5!important}
+body .layout.ticket-mode .details .hc-right-section{
+ margin:8px 10px!important;border:1px solid #e7ebf1!important;
+ border-radius:10px!important;background:#fff!important;box-shadow:0 2px 7px rgba(24,42,73,.025)!important;
+}
+body .layout.ticket-mode .details .hc-right-section>summary{
+ min-height:41px!important;padding:10px 11px!important;color:#48566b!important;font-size:10px!important;
+}
+body .layout.ticket-mode .details .hc-right-section-body{padding:0 11px 11px!important}
+body .layout.ticket-mode .details .detail-card{
+ padding:10px!important;border:1px solid #e8edf3!important;border-radius:9px!important;background:#fff!important;
+}
+body .layout.ticket-mode .details .detail-row{padding:7px 0!important}
+body .layout.ticket-mode .details .hc-private-note{
+ border-color:#f0dfa9!important;border-left-color:#d8a03a!important;
+ border-radius:9px!important;background:#fff9e9!important;
+}
+@media(max-width:1120px){
+ body .layout.ticket-mode .details{background:#fff!important;box-shadow:-12px 0 30px rgba(16,31,56,.13)!important}
+}
+@media(max-width:760px){
+ body .top{background:linear-gradient(105deg,#0d172b,#1d3156)!important}
+ body .layout.ticket-mode .chatbody{padding:13px 9px!important;gap:9px!important}
+ body .layout.ticket-mode #messages .msg.hck-admin-msg{max-width:96%!important}
+ body .layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-bubble{padding:9px 10px!important;font-size:12px!important}
+ body .layout.ticket-mode .compose{max-height:37dvh!important;padding:7px 8px max(8px,env(safe-area-inset-bottom))!important}
+ body .layout.ticket-mode .compose textarea#replyText{min-height:50px!important;max-height:92px!important;font-size:16px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ body .top *,body .layout.ticket-mode *{scroll-behavior:auto!important;transition:none!important}
+}
+</style>
+
 <div class="hc-title-modal" id="hcTitleEditModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcTitleEditHeading" aria-describedby="hcTitleEditHelp"><div class="hc-title-modal-backdrop" data-title-modal-close></div><form class="hc-title-modal-dialog" id="hcTitleEditForm"><header class="hc-title-modal-head"><span class="hc-title-modal-icon"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span><div><small>CASE DETAILS</small><h3 id="hcTitleEditHeading">Edit ticket title</h3><p id="hcTitleEditHelp">Use a short, clear title that describes the customer's concern.</p></div><button type="button" class="hc-title-modal-x" data-title-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header><div class="hc-title-modal-body"><label for="hcTitleEditInput">Ticket title</label><input id="hcTitleEditInput" name="title" type="text" maxlength="180" autocomplete="off" required><div class="hc-title-modal-meta"><span>Keep the title under 180 characters.</span><span id="hcTitleEditCount">0 / 180</span></div><p class="hc-title-modal-error" id="hcTitleEditError" role="alert" hidden></p></div><footer class="hc-title-modal-actions"><button type="button" class="hc-title-cancel" data-title-modal-close>Cancel</button><button type="submit" class="hc-title-save" id="hcTitleEditSave"><i class="fa-solid fa-check" aria-hidden="true"></i> Save title</button></footer></form></div>
 <div class="hc-crm-modal hc-email-modal" id="hcEmailModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcEmailTitle" aria-describedby="hcEmailHelp">
   <div class="hc-crm-backdrop" data-crm-close></div>

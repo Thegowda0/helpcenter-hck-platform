@@ -1,3 +1,13 @@
+## 0.1.58 — Reference-led Agent Desk dashboard and source cleanup
+
+- Refreshed the full HelpCenter Agent Desk presentation to follow the supplied three-panel reference: a clearer inbox, a more polished conversation workspace, and a compact customer-context rail.
+- Updated the top navigation, search rail, ticket cards, home overview, message bubbles, sender rows, timestamps, attachment previews, reply/private-note composer, and customer detail cards.
+- Kept the existing production markup, ticket data, PHP permission checks, AJAX actions, message persistence, private notes, upload flow, deduplication, and Ably handlers. No demo messages or fake send/close actions were introduced.
+- Added a dedicated dashboard design regression test and included it in both CI validation and release packaging.
+- Consolidated legacy HelpCenter/HCK patch-note and deployment text files under the repository-level `docs/legacy-implementation-notes/` archive. They are no longer bundled inside the WordPress plugin ZIP; their original file bodies and paths are retained.
+- Kept `helpcenter-hck-platform/CHANGELOG.md` as the single package release changelog and moved the HCK Nginx attachment-protection instructions into `MIGRATION.md`.
+- Removed the obsolete one-time `incoming/README.md` import instruction. Vendor documentation, deployment requirements, current package documentation, and runtime source files are retained.
+
 ## 0.1.52 — Exact reference chat layout and reliable human-ticket refresh
 
 - Human ticket opening now writes `hc_support_ticket` into the current page URL using `history.replaceState`; a refresh restores that exact ticket before considering stale AI-view state. Closing the widget or switching back to AI removes the route marker.

@@ -19,6 +19,8 @@ on:
       - ".github/workflows/release-plugin.yml"
       - "tests/test-v0151-message-render-paths.php"
       - "tests/test-v0157-agent-chat-approved-design.php"
+      - "tests/test-v0158-agent-dashboard-reference-design.php"
+      - "helpcenter-hck-platform/helpcenter/assets/css/hc-agent-workspace-redesign.css"
       - "helpcenter-hck-platform/helpcenter/class-hc-ai.php"
       - "helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php"
       - "helpcenter-hck-platform/hck-ticket/**"
@@ -90,6 +92,7 @@ jobs:
           php -l tests/test-v0149-agent-hck-chat-created-notifications.php
           php -l tests/test-v0151-message-render-paths.php
           php -l tests/test-v0157-agent-chat-approved-design.php
+          php -l tests/test-v0158-agent-dashboard-reference-design.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -104,6 +107,7 @@ jobs:
           php tests/test-v0149-agent-hck-chat-created-notifications.php
           php tests/test-v0151-message-render-paths.php
           php tests/test-v0157-agent-chat-approved-design.php
+          php tests/test-v0158-agent-dashboard-reference-design.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -164,7 +168,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.57 — Apply the approved social-style support chat layout to the HelpCenter Agent Desk, with distinct customer/agent/private-note bubbles, refined inbox and customer-context panels, and a polished composer while preserving existing HelpCenter/HCK message, attachment and Ably workflows.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.58 — Refresh the full HelpCenter Agent Desk using the supplied three-panel dashboard reference, retaining the real inbox, transcript, composer, customer context, AJAX, attachments, permissions and Ably flows; move legacy patch-note files to repository docs and keep one package changelog.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
