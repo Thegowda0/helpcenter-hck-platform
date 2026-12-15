@@ -45,7 +45,7 @@ assert.ok(!inlineScript.includes('One capture-phase dispatcher owns workspace sw
 // and remain correct when renderList replaces the card DOM.
 assert.ok(inlineScript.includes('active=id;syncSelectedTicketCard(id);'), 'opening a HelpCenter ticket must immediately sync the selected inbox card');
 assert.ok(inlineScript.includes('updateRelativeTimes();syncSelectedTicketCard(active);'), 'a refreshed inbox must restore the selected ticket highlight');
-const selectedHelper = inlineScript.match(/function syncSelectedTicketCard\\(ticketId=active\\)\\{[\\s\\S]*?\\n \\}/);
+const selectedHelper = inlineScript.match(/function syncSelectedTicketCard\(ticketId=active\)\{[\s\S]*?\n \}/);
 assert.ok(selectedHelper, 'selected-ticket state helper must exist');
 const makeClassList = initial => {
   const values = new Set(initial);
@@ -73,7 +73,7 @@ const selectedCards = [
   makeCard(38, true, ['ticket'])
 ];
 const selectedContext = vm.createContext({ document: { querySelectorAll() { return selectedCards; } } });
-new vm.Script(selectedHelper[0] + '\\nsyncSelectedTicketCard(38);').runInContext(selectedContext);
+new vm.Script(selectedHelper[0] + '\nsyncSelectedTicketCard(38);').runInContext(selectedContext);
 assert.equal(selectedCards[0].classList.contains('sel'), true, 'the clicked left inbox card must be selected');
 assert.equal(selectedCards[1].classList.contains('sel'), false, 'the previously selected inbox card must clear');
 assert.equal(selectedCards[2].classList.contains('is-selected'), true, 'the matching home card must receive selected styling');
