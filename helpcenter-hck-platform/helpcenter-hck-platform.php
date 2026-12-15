@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.52
+ * Version: 0.1.53
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.52: restore the exact human ticket after refresh and render chat rows using the supplied avatar, grouping, bubble and unselectable timestamp layout.
+// v0.1.53: fix HelpCenter Agent Desk deep-refresh routes, authorized image previews, per-bubble timestamps and subtle glass chat styling.
 
 if (!defined('ABSPATH')) {
     exit;
@@ -34,7 +34,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.52');
+    define('HC_PLATFORM_VERSION', '0.1.53');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // v0.1.37 migrates both product queues to manual assignment once.
@@ -100,6 +100,24 @@ function hc_platform_v0149_agent_routes_migration() {
     update_option('hc_platform_v0149_agent_routes_flushed', '1', false);
 }
 add_action('init', 'hc_platform_v0149_agent_routes_migration', 9999);
+
+
+/**
+ * v0.1.53: refresh the HelpCenter Agent Desk deep-link rules once.
+ * Existing installations may have flushed v0.1.49 routes before the ticket
+ * detail route was added. This is additive and does not modify support data.
+ */
+function hc_platform_v0153_agent_dashboard_routes_migration() {
+    if (get_option('hc_platform_v0153_agent_dashboard_routes_flushed', '') === '1') {
+        return;
+    }
+    if (!function_exists('flush_rewrite_rules')) {
+        return;
+    }
+    flush_rewrite_rules(false);
+    update_option('hc_platform_v0153_agent_dashboard_routes_flushed', '1', false);
+}
+add_action('init', 'hc_platform_v0153_agent_dashboard_routes_migration', 9999);
 
 
 /**
