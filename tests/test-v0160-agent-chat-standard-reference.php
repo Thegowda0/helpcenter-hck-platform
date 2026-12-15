@@ -26,7 +26,7 @@ hc_v0160_check(strpos($chatCss, '.hc-compose-toolbar-legacy') !== false && strpo
 hc_v0160_check(strpos($chatCss, '@media(max-width:760px)') !== false && strpos($chatCss, '@media(max-width:480px)') !== false, 'chat layout includes tablet/mobile and small-phone breakpoints');
 $mainHasDisplay = preg_match('/body \.layout\.ticket-mode \.main\s*\{([^}]*)\}/s', $chatCss, $mainMatch) && strpos($mainMatch[1], 'display:') !== false;
 hc_v0160_check(!$mainHasDisplay, 'chat styling does not override mobile inbox/chat visibility');
-hc_v0160_check((bool) preg_match('/#workspace\.hidden\s*\{\s*display:\s*none\s*!important\s*;\s*\}/', $chatCss), 'hidden workspace state remains respected');
+hc_v0160_check(strpos($chatCss, '#workspace.hidden{display:none!important}') !== false, 'hidden workspace state remains respected');
 hc_v0160_check(strpos($typeCss, "'Inter'") !== false && strpos($typeCss, '--hc-platform-font-family') !== false, 'shared typography stylesheet defines Inter for site text');
 hc_v0160_check(strpos($bootstrap, "add_action('wp_enqueue_scripts', 'hc_platform_enqueue_typography', 1001)") !== false && strpos($bootstrap, "add_action('admin_enqueue_scripts', 'hc_platform_enqueue_typography', 1001)") !== false, 'Inter typography loads site-wide and in WordPress admin');
 hc_v0160_check(strpos($portal, 'function messageHTML(m,previous)') !== false, 'real transcript renderer remains in use');
