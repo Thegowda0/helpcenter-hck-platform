@@ -1620,6 +1620,32 @@ class HC_AI {
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg .msg-meta{display:block!important;min-height:13px!important;margin-top:5px!important;text-align:right!important;font-size:9px!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg .msg-meta:after{content:attr(data-time)!important;white-space:nowrap!important}
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .time-divider[data-hc-time-gap="1"]{align-self:center!important;display:block!important;margin:12px auto 8px!important;padding:4px 11px!important;border-radius:999px!important;background:#eef1f6!important;color:#68778a!important;font-size:10px!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
+/* v0.1.52 — reference chat layout: row, fixed avatar lane, bubble and CSS-only time. */
+#hc-ai-root #hc-ai-messages{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0!important;padding:16px!important;background:#efeae2!important}
+#hc-ai-root #hc-ai-messages .hc-ai-msg.msg-row{display:flex!important;flex-direction:row!important;align-items:flex-end!important;flex-wrap:wrap!important;gap:8px!important;width:100%!important;max-width:100%!important;margin:14px 0 0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#111b21!important;box-shadow:none!important;overflow:visible!important}
+#hc-ai-root #hc-ai-messages .hc-ai-msg.msg-row.grouped{margin-top:3px!important}
+#hc-ai-root #hc-ai-messages .hc-ai-msg.msg-row.user{flex-direction:row-reverse!important;align-self:stretch!important}
+#hc-ai-root #hc-ai-messages .hc-ai-msg.msg-row.other{flex-direction:row!important;align-self:stretch!important}
+#hc-ai-root #hc-ai-messages .msg-row .chat-avatar,#hc-ai-root #hc-ai-messages .msg-row .avatar-spacer{width:32px!important;height:32px!important;min-width:32px!important;max-width:32px!important;flex:0 0 32px!important;border-radius:50%!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow:hidden!important;font-size:13px!important;font-weight:700!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
+#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.user{background:#008069!important;color:#fff!important}
+#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.bot{background:#2563eb!important;color:#fff!important}
+#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.agent{background:#7c3aed!important;color:#fff!important}
+#hc-ai-root #hc-ai-messages .msg-row .chat-avatar img{display:block!important;width:100%!important;height:100%!important;object-fit:cover!important}
+#hc-ai-root #hc-ai-messages .msg-row .avatar-spacer{background:transparent!important}
+#hc-ai-root #hc-ai-messages .msg-row .msg-bubble{display:block!important;flex:0 1 auto!important;width:auto!important;max-width:75%!important;min-width:0!important;padding:8px 11px 6px!important;border:0!important;border-radius:12px!important;background:#fff!important;color:#111b21!important;font-size:13.5px!important;line-height:1.42!important;box-shadow:0 1px 1px rgba(11,20,26,.12)!important;word-wrap:break-word!important;overflow-wrap:anywhere!important;white-space:normal!important}
+#hc-ai-root #hc-ai-messages .msg-row.user .msg-bubble{background:#d9fdd3!important;color:#111b21!important;border-top-right-radius:4px!important}
+#hc-ai-root #hc-ai-messages .msg-row.user.grouped .msg-bubble{border-top-right-radius:12px!important}
+#hc-ai-root #hc-ai-messages .msg-row.other .msg-bubble{background:#fff!important;color:#111b21!important;border-top-left-radius:4px!important}
+#hc-ai-root #hc-ai-messages .msg-row.other.grouped .msg-bubble{border-top-left-radius:12px!important}
+#hc-ai-root #hc-ai-messages .msg-row .msg-text,#hc-ai-root #hc-ai-messages .msg-row .msg-text *{user-select:text!important;-webkit-user-select:text!important}
+#hc-ai-root #hc-ai-messages .msg-row .msg-meta{display:block!important;flex:0 0 100%!important;width:100%!important;min-height:10px!important;margin:4px 0 0!important;padding:0!important;background:transparent!important;border:0!important;text-align:right!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
+#hc-ai-root #hc-ai-messages .msg-row .msg-meta:after{content:attr(data-time)!important;display:block!important;font-size:10px!important;line-height:1.2!important;color:#667781!important;text-align:right!important;margin-top:4px!important;white-space:nowrap!important}
+#hc-ai-root #hc-ai-messages .time-divider{align-self:center!important;display:block!important;max-width:90%!important;margin:12px 0!important;padding:4px 12px!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.92)!important;color:#54656f!important;font-size:11px!important;line-height:1.4!important;box-shadow:0 1px 2px rgba(0,0,0,.06)!important;text-align:center!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
+#hc-ai-root #hc-ai-messages .msg-row .hc-ai-sources{max-width:100%!important;color:#53616a!important;font-size:11px!important}
+#hc-ai-root #hc-ai-messages .msg-row .hc-ai-sources a{color:#245e86!important;overflow-wrap:anywhere!important}
+#hc-ai-root #hc-ai-messages .msg-row>.hc-ai-message-actions{flex:0 0 auto!important;margin:2px 40px 0!important;padding-top:5px!important}
+#hc-ai-root #hc-ai-messages .msg-row.user>.hc-ai-message-actions{margin-left:auto!important;margin-right:40px!important}
+@media(max-width:600px){#hc-ai-root #hc-ai-messages{padding:12px!important}#hc-ai-root #hc-ai-messages .msg-row .msg-bubble{max-width:calc(100% - 44px)!important;font-size:13px!important}}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
@@ -1653,7 +1679,7 @@ class HC_AI {
  function readHumanSessionMap(){try{var value=JSON.parse(localStorage.getItem(ticketHumanSessionMapKey)||'{}');return value&&typeof value==='object'?value:{}}catch(e){hcLocalStorageHealthy=false;return {}}}
  function humanSessionForTicket(ticketId){ticketId=Number(ticketId)||0;if(!ticketId)return '';var key=String(ticketId),map=readHumanSessionMap(),entry=map[key],value=typeof entry==='string'?entry:(entry&&entry.session)||'';if(!value){try{value=sessionStorage.getItem(ticketHumanSessionMapKey+'_'+key)||''}catch(e){}}if(!value&&ticketId===Number(supportTicketId)&&/^[a-f0-9-]{32,64}$/i.test(supportSessionId||''))value=supportSessionId;if(/^[a-f0-9-]{32,64}$/i.test(value))return value;value=newId();try{map[key]={session:value,updated:Date.now()};localStorage.setItem(ticketHumanSessionMapKey,JSON.stringify(map));}catch(e){hcLocalStorageHealthy=false;try{sessionStorage.setItem(ticketHumanSessionMapKey+'_'+key,value)}catch(e2){/* Keep this tab functional; navigation recovery will warn if storage remains blocked. */}}return value;}
  function ticketAiSession(ticketId){var map=readTicketAiMap(),entry=map[String(Number(ticketId)||0)],value=typeof entry==='string'?entry:(entry&&entry.session)||'';if(value&&/^[a-f0-9-]{32,64}$/i.test(value))return value;return '';}function linkedAiSessionSet(){var map=readTicketAiMap(),set=Object.create(null);Object.keys(map).forEach(function(key){var entry=map[key],value=typeof entry==='string'?entry:(entry&&entry.session)||'';if(/^[a-f0-9-]{32,64}$/i.test(value))set[value]=true;});return set;}
- function readTitles(){try{return JSON.parse(localStorage.getItem(titleKey)||'{}')||{}}catch(e){return {}}}function readTimes(){try{return JSON.parse(localStorage.getItem(timeKey)||'{}')||{}}catch(e){return {}}}function setTitle(id,title){try{var t=readTitles(),times=readTimes();t[id]=String(title||'Conversation').slice(0,70);times[id]=Date.now();localStorage.setItem(titleKey,JSON.stringify(t));localStorage.setItem(timeKey,JSON.stringify(times))}catch(e){}}function persistSession(id){sessionId=String(id||'');hcTabSet(sessionKey,sessionId)}function saveAiReturnContext(){if(supportMode)return;aiSessionBeforeSupportView=sessionId;aiIsolatedBeforeSupportView=isolatedAiChat;hcTabSet(supportAiSessionKey,aiSessionBeforeSupportView);hcTabSet(supportAiIsolatedKey,aiIsolatedBeforeSupportView?'1':'0')}function beginHumanSupportView(preferredSession){if(!supportMode){saveAiReturnContext();var preferred=String(preferredSession||'');var humanSession=/^[a-f0-9-]{32,64}$/i.test(preferred)?preferred:((supportSessionId&&supportSessionId!==aiSessionBeforeSupportView)?supportSessionId:newId());persistSession(humanSession);isolatedAiChat=false;hcTabRemove(isolatedChatKey)}}function updateTicketReturnButton(){if(!ticketReturnBtn)return;var show=!!(supportSessionId&&supportTicketId&&!supportMode);ticketReturnBtn.hidden=!show;var label=ticketReturnBtn.querySelector('span');if(label)label.textContent='Human';ticketReturnBtn.title=show?'Return to human-support conversation #'+supportTicketId:'Return to human support';ticketReturnBtn.setAttribute('aria-label',show?'Return to human-support conversation #'+supportTicketId:'Return to human support')}function saveSupportContext(){if(!currentTicket||!currentTicket.id)return;supportSessionId=sessionId;supportTicketId=Number(currentTicket.id)||0;hcTabSet(supportActiveViewKey,'human');if(supportTicketId){try{var hm=readHumanSessionMap(),he=hm[String(supportTicketId)],hs=typeof he==='string'?he:(he&&he.session)||'';if(hs!==supportSessionId){hm[String(supportTicketId)]={session:supportSessionId,updated:Date.now()};localStorage.setItem(ticketHumanSessionMapKey,JSON.stringify(hm));}if(localStorage.getItem(ticketHumanActiveKey)!==String(supportTicketId))localStorage.setItem(ticketHumanActiveKey,String(supportTicketId));}catch(e){hcLocalStorageHealthy=false;try{sessionStorage.setItem(ticketHumanSessionMapKey+'_'+String(supportTicketId),supportSessionId)}catch(e2){}}}hcTabSet(supportSessionKey,supportSessionId);hcTabSet(supportTicketKey,String(supportTicketId));window.dispatchEvent(new CustomEvent('hc-customer-support-ticket-active',{detail:{ticketId:supportTicketId}}));updateTicketReturnButton();updateHeaderActions()}function clearSupportContext(ticketId){if(ticketId&&supportTicketId&&Number(ticketId)!==Number(supportTicketId))return;var clearingId=Number(ticketId)||Number(supportTicketId)||0;supportSessionId='';supportTicketId=0;hcTabRemove(supportSessionKey);hcTabRemove(supportTicketKey);try{if(!clearingId||localStorage.getItem(ticketHumanActiveKey)===String(clearingId))localStorage.removeItem(ticketHumanActiveKey)}catch(e){}updateTicketReturnButton()}function stopSupportTransport(){realtimeSupportGeneration++;realtimeSupportConnecting=null;if(supportRealtimeRestartTimer){clearTimeout(supportRealtimeRestartTimer);supportRealtimeRestartTimer=null;}if(supportPoll){clearInterval(supportPoll);supportPoll=null}if(realtimeSupport){try{realtimeSupport.close()}catch(e){}realtimeSupport=null}realtimeSupportConnected=false}function startIndependentAiChat(){if(busy||supportSending||supportUploadBusy)return;hcTabSet(supportActiveViewKey,'ai');hcConversationGeneration++;hcHumanOpenGeneration++;hcHistoryGeneration++;hcPendingHumanTicket=0;if(hcPendingHumanTimer){clearTimeout(hcPendingHumanTimer);hcPendingHumanTimer=null;}if(currentTicket&&supportMode)saveSupportContext();stopSupportTransport();if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null}stopAiRealtime();currentTicket=null;supportMode=false;supportCursor=0;supportSequence=0;supportTypingNode=null;supportTypingTimer=null;restoreBotIdentity();isolatedAiChat=true;hcTabSet(isolatedChatKey,'1');aiSyncCursor=0;aiSyncSequence=0;activeConversationId=0;var newSessionId=newId();persistSession(newSessionId);aiSessionBeforeSupportView=newSessionId;aiIsolatedBeforeSupportView=true;hcTabSet(supportAiSessionKey,newSessionId);hcTabSet(supportAiIsolatedKey,'1');clearMessages();rememberConversation(newSessionId,'New AI conversation');refreshConversationPicker();input.value='';input.style.height='auto';if(historyWrap&&!historyWrap.hidden)historyWrap.hidden=true;updateTicketReturnButton();showBotToast(supportTicketId?'Your support ticket remains saved. You can return to it using the ticket button.':'New conversation started')}function returnToSupportTicket(){if(!supportSessionId||!supportTicketId){showBotToast('No saved support ticket is available in this browser.');return}openHumanTicket(supportTicketId)}function rememberConversation(id,title){setTitle(id,title||'Conversation');try{var a=readSessions().filter(function(x){return x!==id});a.unshift(id);a=a.slice(0,500);localStorage.setItem(historyKey,JSON.stringify(a));var keep=Object.create(null);a.forEach(function(x){keep[String(x)]=true});var titles=readTitles(),times=readTimes();Object.keys(titles).forEach(function(k){if(!keep[k])delete titles[k]});Object.keys(times).forEach(function(k){if(!keep[k])delete times[k]});localStorage.setItem(titleKey,JSON.stringify(titles));localStorage.setItem(timeKey,JSON.stringify(times));}catch(e){}refreshConversationPicker()}
+ function readTitles(){try{return JSON.parse(localStorage.getItem(titleKey)||'{}')||{}}catch(e){return {}}}function readTimes(){try{return JSON.parse(localStorage.getItem(timeKey)||'{}')||{}}catch(e){return {}}}function setTitle(id,title){try{var t=readTitles(),times=readTimes();t[id]=String(title||'Conversation').slice(0,70);times[id]=Date.now();localStorage.setItem(titleKey,JSON.stringify(t));localStorage.setItem(timeKey,JSON.stringify(times))}catch(e){}}function persistSession(id){sessionId=String(id||'');hcTabSet(sessionKey,sessionId)}function saveAiReturnContext(){if(supportMode)return;aiSessionBeforeSupportView=sessionId;aiIsolatedBeforeSupportView=isolatedAiChat;hcTabSet(supportAiSessionKey,aiSessionBeforeSupportView);hcTabSet(supportAiIsolatedKey,aiIsolatedBeforeSupportView?'1':'0')}function beginHumanSupportView(preferredSession){if(!supportMode){saveAiReturnContext();var preferred=String(preferredSession||'');var humanSession=/^[a-f0-9-]{32,64}$/i.test(preferred)?preferred:((supportSessionId&&supportSessionId!==aiSessionBeforeSupportView)?supportSessionId:newId());persistSession(humanSession);isolatedAiChat=false;hcTabRemove(isolatedChatKey)}}function updateTicketReturnButton(){if(!ticketReturnBtn)return;var show=!!(supportSessionId&&supportTicketId&&!supportMode);ticketReturnBtn.hidden=!show;var label=ticketReturnBtn.querySelector('span');if(label)label.textContent='Human';ticketReturnBtn.title=show?'Return to human-support conversation #'+supportTicketId:'Return to human support';ticketReturnBtn.setAttribute('aria-label',show?'Return to human-support conversation #'+supportTicketId:'Return to human support')}function saveSupportContext(){if(!currentTicket||!currentTicket.id)return;supportSessionId=sessionId;supportTicketId=Number(currentTicket.id)||0;hcTabSet(supportActiveViewKey,'human');if(supportTicketId){try{var hm=readHumanSessionMap(),he=hm[String(supportTicketId)],hs=typeof he==='string'?he:(he&&he.session)||'';if(hs!==supportSessionId){hm[String(supportTicketId)]={session:supportSessionId,updated:Date.now()};localStorage.setItem(ticketHumanSessionMapKey,JSON.stringify(hm));}if(localStorage.getItem(ticketHumanActiveKey)!==String(supportTicketId))localStorage.setItem(ticketHumanActiveKey,String(supportTicketId));}catch(e){hcLocalStorageHealthy=false;try{sessionStorage.setItem(ticketHumanSessionMapKey+'_'+String(supportTicketId),supportSessionId)}catch(e2){}}}hcTabSet(supportSessionKey,supportSessionId);hcTabSet(supportTicketKey,String(supportTicketId));window.dispatchEvent(new CustomEvent('hc-customer-support-ticket-active',{detail:{ticketId:supportTicketId}}));updateTicketReturnButton();updateHeaderActions()}function clearSupportContext(ticketId){if(ticketId&&supportTicketId&&Number(ticketId)!==Number(supportTicketId))return;var clearingId=Number(ticketId)||Number(supportTicketId)||0;supportSessionId='';supportTicketId=0;hcTabRemove(supportSessionKey);hcTabRemove(supportTicketKey);try{if(!clearingId||localStorage.getItem(ticketHumanActiveKey)===String(clearingId))localStorage.removeItem(ticketHumanActiveKey)}catch(e){}updateTicketReturnButton()}function stopSupportTransport(){realtimeSupportGeneration++;realtimeSupportConnecting=null;if(supportRealtimeRestartTimer){clearTimeout(supportRealtimeRestartTimer);supportRealtimeRestartTimer=null;}if(supportPoll){clearInterval(supportPoll);supportPoll=null}if(realtimeSupport){try{realtimeSupport.close()}catch(e){}realtimeSupport=null}realtimeSupportConnected=false}function startIndependentAiChat(){if(busy||supportSending||supportUploadBusy)return;hcSetHumanTicketRoute(0);hcTabSet(supportActiveViewKey,'ai');hcConversationGeneration++;hcHumanOpenGeneration++;hcHistoryGeneration++;hcPendingHumanTicket=0;if(hcPendingHumanTimer){clearTimeout(hcPendingHumanTimer);hcPendingHumanTimer=null;}if(currentTicket&&supportMode)saveSupportContext();stopSupportTransport();if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null}stopAiRealtime();currentTicket=null;supportMode=false;supportCursor=0;supportSequence=0;supportTypingNode=null;supportTypingTimer=null;restoreBotIdentity();isolatedAiChat=true;hcTabSet(isolatedChatKey,'1');aiSyncCursor=0;aiSyncSequence=0;activeConversationId=0;var newSessionId=newId();persistSession(newSessionId);aiSessionBeforeSupportView=newSessionId;aiIsolatedBeforeSupportView=true;hcTabSet(supportAiSessionKey,newSessionId);hcTabSet(supportAiIsolatedKey,'1');clearMessages();rememberConversation(newSessionId,'New AI conversation');refreshConversationPicker();input.value='';input.style.height='auto';if(historyWrap&&!historyWrap.hidden)historyWrap.hidden=true;updateTicketReturnButton();showBotToast(supportTicketId?'Your support ticket remains saved. You can return to it using the ticket button.':'New conversation started')}function returnToSupportTicket(){if(!supportSessionId||!supportTicketId){showBotToast('No saved support ticket is available in this browser.');return}openHumanTicket(supportTicketId)}function rememberConversation(id,title){setTitle(id,title||'Conversation');try{var a=readSessions().filter(function(x){return x!==id});a.unshift(id);a=a.slice(0,500);localStorage.setItem(historyKey,JSON.stringify(a));var keep=Object.create(null);a.forEach(function(x){keep[String(x)]=true});var titles=readTitles(),times=readTimes();Object.keys(titles).forEach(function(k){if(!keep[k])delete titles[k]});Object.keys(times).forEach(function(k){if(!keep[k])delete times[k]});localStorage.setItem(titleKey,JSON.stringify(titles));localStorage.setItem(timeKey,JSON.stringify(times));}catch(e){}refreshConversationPicker()}
  function getSession(){try{var id=hcTabGet(sessionKey);if(id&&/^[a-f0-9-]{32,64}$/i.test(id))return id}catch(e){}var fresh=newId();hcTabSet(sessionKey,fresh);return fresh}
  sessionId=getSession();
  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -1682,62 +1708,101 @@ function hcParseBubbleTime(value){
   var nodes=Array.prototype.slice.call(msgs.querySelectorAll('.hc-ai-msg')).filter(function(node){
    return !node.classList.contains('hc-ai-typing')&&!node.classList.contains('hc-ai-slow-wait')&&!node.classList.contains('hc-ai-support-system');
   });
-  var previous=null;
+  var prepared=[];
   nodes.forEach(function(node){
    var isAgent=node.classList.contains('hc-ai-agent-reply');
    var isCustomer=node.classList.contains('user')&&!isAgent;
    var isBot=node.classList.contains('bot')&&!isAgent;
-   var type=isAgent?'agent':isCustomer?'customer':isBot?'bot':'system';
-   var senderNameNode=node.querySelector('.hc-ai-support-sender');
-   var senderLabel=senderNameNode?String(senderNameNode.textContent||'').trim():'';
-   var senderId=node.getAttribute('data-sender-id')||node.getAttribute('data-ticket-message-sender')||senderLabel||(type==='customer'?'customer':type==='agent'?'agent':type);
-   var senderKey=type+':'+String(senderId).trim().toLowerCase();
-   var raw=node.getAttribute('data-created-at')||node.dataset.createdAt||(node.querySelector('.msg-meta')&&node.querySelector('.msg-meta').getAttribute('data-time-raw'))||'';
-   var stamp=hcParseBubbleTime(raw);
+   var senderType=isCustomer?'user':(isAgent?'agent':'bot');
+   var senderNode=node.querySelector('.hc-ai-support-sender');
+   var senderName=String(node.getAttribute('data-sender-name')||(senderNode&&senderNode.textContent)|| (senderType==='user'?'You':senderType==='agent'?'Support specialist':'AI')).trim();
+   if(senderType==='user'&&!senderName)senderName='You';
+   if(senderType==='bot'&&!senderName)senderName='AI';
+   node.setAttribute('data-sender-name',senderName);
+   node.setAttribute('data-sender-type',senderType);
+   node.classList.add('msg-row');
+   node.classList.toggle('user',senderType==='user');
+   node.classList.toggle('other',senderType!=='user');
+
+   var bubble=node.querySelector(':scope > .msg-bubble');
+   if(!bubble){
+    bubble=document.createElement('div');
+    bubble.className='msg-bubble';
+    var children=Array.prototype.slice.call(node.children);
+    var actions=[];
+    var meta=null;
+    children.forEach(function(child){
+     if(child.classList.contains('chat-avatar')||child.classList.contains('avatar-spacer')){child.remove();return;}
+     if(child.classList.contains('hc-ai-support-sender')){child.remove();return;}
+     if(child.classList.contains('hc-ai-message-actions')){actions.push(child);return;}
+     if(child.classList.contains('msg-meta')){meta=child;return;}
+     if(child.classList.contains('hc-ai-message-content'))child.classList.add('msg-text');
+     bubble.appendChild(child);
+    });
+    if(!meta){meta=document.createElement('span');meta.className='msg-meta';}
+    bubble.appendChild(meta);
+    node.appendChild(bubble);
+    actions.forEach(function(action){node.appendChild(action);});
+    node.setAttribute('data-hc-chat-row-built','1');
+   }else{
+    var existingText=bubble.querySelector('.hc-ai-message-content');
+    if(existingText)existingText.classList.add('msg-text');
+   }
+   var metaNode=bubble.querySelector('.msg-meta');
+   if(!metaNode){metaNode=document.createElement('span');metaNode.className='msg-meta';bubble.appendChild(metaNode);}
+   var rawTime=node.getAttribute('data-created-at')||metaNode.getAttribute('data-time-raw')||'';
+   metaNode.textContent='';
+   metaNode.setAttribute('data-time',hcFormatBubbleTime(rawTime));
+   metaNode.setAttribute('data-time-raw',String(rawTime));
+   metaNode.setAttribute('aria-hidden','true');
+   prepared.push({node:node,type:senderType,name:senderName,stamp:hcParseBubbleTime(rawTime),raw:rawTime});
+  });
+  var previous=null;
+  prepared.forEach(function(item){
+   var node=item.node;
    var adjacent=!!(previous&&previous.node&&previous.node.nextElementSibling===node);
-   var delta=adjacent&&stamp&&previous.stamp?stamp-previous.stamp:0;
-   var gap=!!(adjacent&&stamp&&previous.stamp&&delta>300000);
-   var grouped=!!(adjacent&&previous.key===senderKey&&stamp&&previous.stamp&&delta>=0&&delta<=300000);
+   var delta=adjacent&&item.stamp&&previous.stamp?item.stamp-previous.stamp:0;
+   var gap=!!(adjacent&&item.stamp&&previous.stamp&&delta>300000);
+   var sameSender=!!(adjacent&&previous.type===item.type&&previous.name===item.name);
+   var grouped=!!(sameSender&&!gap&&item.stamp&&previous.stamp&&delta>=0&&delta<=300000);
+   node.classList.toggle('grouped',grouped);
    node.classList.toggle('hc-chat-grouped',grouped);
    node.classList.toggle('hc-chat-group-start',!grouped);
    node.classList.toggle('hc-chat-group-gap',gap);
+
+   Array.prototype.forEach.call(node.querySelectorAll(':scope > .chat-avatar,:scope > .avatar-spacer'),function(oldAvatar){oldAvatar.remove();});
+   if(grouped){
+    var spacer=document.createElement('div');
+    spacer.className='avatar-spacer';
+    spacer.setAttribute('aria-hidden','true');
+    node.insertBefore(spacer,node.firstChild);
+   }else{
+    var avatarNode=document.createElement('div');
+    avatarNode.className='chat-avatar '+item.type;
+    avatarNode.setAttribute('aria-hidden','true');
+    avatarNode.setAttribute('title',item.name);
+    if(item.type==='bot'){
+     var logo=root.dataset.botLogo||'';
+     if(logo){
+      var imageNode=document.createElement('img');
+      imageNode.src=logo;imageNode.alt='';imageNode.loading='lazy';
+      avatarNode.appendChild(imageNode);
+     }else avatarNode.textContent='AI';
+    }else avatarNode.textContent=(item.name.trim().charAt(0)|| (item.type==='user'?'U':'A')).toUpperCase();
+    node.insertBefore(avatarNode,node.firstChild);
+   }
    if(gap){
     var divider=document.createElement('div');
     divider.className='time-divider';
     divider.setAttribute('data-hc-time-gap','1');
     divider.setAttribute('role','separator');
-    divider.textContent='5+ minute gap';
+    divider.textContent=hcFormatBubbleTime(item.raw);
     msgs.insertBefore(divider,node);
    }
-   var avatarNode=node.querySelector('.chat-avatar');
-   if(!avatarNode){
-    avatarNode=document.createElement('span');
-    avatarNode.className='chat-avatar chat-avatar-'+type;
-    avatarNode.setAttribute('aria-hidden','true');
-    var avatarLabel=type==='customer'?'You':(type==='agent'?(senderLabel||'Agent'):type==='bot'?'AI':'Support');
-    avatarNode.title=avatarLabel;
-    if(type==='bot'){
-     var logo=root.dataset.botLogo||'';
-     if(logo){var imageNode=document.createElement('img');imageNode.src=logo;imageNode.alt='';avatarNode.appendChild(imageNode);}
-     else avatarNode.textContent='AI';
-    }else{
-     avatarNode.textContent=(avatarLabel.trim().charAt(0)||'A').toUpperCase();
-    }
-    node.appendChild(avatarNode);
-   }
-   var meta=node.querySelector('.msg-meta');
-   if(!meta){meta=document.createElement('span');meta.className='msg-meta';node.appendChild(meta);}
-   // CSS ::after paints the timestamp; the DOM contains no selectable timestamp text.
-   meta.textContent='';
-   meta.setAttribute('data-time',hcFormatBubbleTime(raw));
-   meta.setAttribute('data-time-raw',String(raw||''));
-   meta.setAttribute('aria-hidden','true');
-   var legacyTime=node.querySelector('.hc-ai-support-time');
-   if(legacyTime)legacyTime.remove();
-   previous={node:node,key:senderKey,stamp:stamp};
+   previous={node:node,type:item.type,name:item.name,stamp:item.stamp};
   });
  }
-  function add(text,who,sources,shouldRender,typewriter,messageId,trackCursor,conversationSequence,createdAt,senderId){var follow=hcIsNearBottom();var feedbackQuestion=lastQuestion;var feedbackAnswer=String(text||'');var feedbackSources=Array.isArray(sources)?sources.slice(0,8):[];if(welcome&&welcome.parentNode===msgs){welcome.remove()}hasMessages=true;var el=document.createElement('div');el.className='hc-ai-msg '+who;var bubbleCreatedAt=createdAt||new Date();if(bubbleCreatedAt instanceof Date&&bubbleCreatedAt.toISOString)bubbleCreatedAt=bubbleCreatedAt.toISOString();el.setAttribute('data-created-at',String(bubbleCreatedAt));el.setAttribute('data-sender-id',String(who==='user'?'customer':(senderId||(who==='bot'?'assistant':'system'))));if(messageId){el.dataset.hcMessageId=String(messageId);if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,parseInt(messageId,10)||0)}if(Number(conversationSequence)>0)el.dataset.hcConversationSequence=String(Number(conversationSequence));var content=document.createElement('div');content.className='hc-ai-message-content';el.appendChild(content);if(who==='bot'&&shouldRender!==false){if(typewriter)typewriteText(content,text);else renderMarkdown(content,text)}else content.textContent=String(text||'');if(sources&&sources.length){var box=document.createElement('div');box.className='hc-ai-sources';box.appendChild(document.createTextNode('Sources'));sources.forEach(function(s){if(!s||!s.url||!/^https?:\/\//i.test(s.url))return;var a=document.createElement('a');a.href=s.url;a.textContent=s.title||'Help article';a.target='_blank';a.rel='noopener noreferrer';box.appendChild(a)});el.appendChild(box)}if(who==='bot'&&String(text||'').trim()&&String(text).indexOf('Searching the Help Center')!==0){var actions=document.createElement('div');actions.className='hc-ai-message-actions';var copy=document.createElement('button');copy.type='button';copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer');copy.addEventListener('click',function(){var value=feedbackAnswer;function copied(){copy.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast('Markdown answer copied');window.setTimeout(function(){copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer')},1250)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(value).then(copied).catch(function(){fallbackCopy(value,copied)})}else fallbackCopy(value,copied)});actions.appendChild(copy);var good=document.createElement('button');good.type='button';good.innerHTML='<i class="fa-regular fa-thumbs-up" aria-hidden="true"></i>';good.title='Helpful';good.setAttribute('aria-label','Mark answer helpful');var notGood=document.createElement('button');notGood.type='button';notGood.innerHTML='<i class="fa-regular fa-thumbs-down" aria-hidden="true"></i>';notGood.title='Not helpful';notGood.setAttribute('aria-label','Mark answer not helpful');good.addEventListener('click',function(){sendFeedback('helpful',good,notGood,feedbackQuestion,feedbackAnswer,feedbackSources)});notGood.addEventListener('click',function(){sendFeedback('not_helpful',notGood,good,feedbackQuestion,feedbackAnswer,feedbackSources)});actions.appendChild(good);actions.appendChild(notGood);el.appendChild(actions)}msgs.appendChild(el);updateHeaderActions();hcApplyChatGrouping();scrollBottom(follow);return el}
+  function add(text,who,sources,shouldRender,typewriter,messageId,trackCursor,conversationSequence,createdAt,senderId){var follow=hcIsNearBottom();var feedbackQuestion=lastQuestion;var feedbackAnswer=String(text||'');var feedbackSources=Array.isArray(sources)?sources.slice(0,8):[];if(welcome&&welcome.parentNode===msgs){welcome.remove()}hasMessages=true;var el=document.createElement('div');el.className='hc-ai-msg '+who;var bubbleCreatedAt=createdAt||new Date();if(bubbleCreatedAt instanceof Date&&bubbleCreatedAt.toISOString)bubbleCreatedAt=bubbleCreatedAt.toISOString();el.setAttribute('data-created-at',String(bubbleCreatedAt));el.setAttribute('data-sender-id',String(who==='user'?'customer':(senderId||(who==='bot'?'assistant':'system'))));el.setAttribute('data-sender-name',String(who==='user'?'You':(who==='bot'?'AI':(senderId||'Support'))));if(messageId){el.dataset.hcMessageId=String(messageId);if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,parseInt(messageId,10)||0)}if(Number(conversationSequence)>0)el.dataset.hcConversationSequence=String(Number(conversationSequence));var content=document.createElement('div');content.className='hc-ai-message-content';el.appendChild(content);if(who==='bot'&&shouldRender!==false){if(typewriter)typewriteText(content,text);else renderMarkdown(content,text)}else content.textContent=String(text||'');if(sources&&sources.length){var box=document.createElement('div');box.className='hc-ai-sources';box.appendChild(document.createTextNode('Sources'));sources.forEach(function(s){if(!s||!s.url||!/^https?:\/\//i.test(s.url))return;var a=document.createElement('a');a.href=s.url;a.textContent=s.title||'Help article';a.target='_blank';a.rel='noopener noreferrer';box.appendChild(a)});el.appendChild(box)}if(who==='bot'&&String(text||'').trim()&&String(text).indexOf('Searching the Help Center')!==0){var actions=document.createElement('div');actions.className='hc-ai-message-actions';var copy=document.createElement('button');copy.type='button';copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer');copy.addEventListener('click',function(){var value=feedbackAnswer;function copied(){copy.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast('Markdown answer copied');window.setTimeout(function(){copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer')},1250)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(value).then(copied).catch(function(){fallbackCopy(value,copied)})}else fallbackCopy(value,copied)});actions.appendChild(copy);var good=document.createElement('button');good.type='button';good.innerHTML='<i class="fa-regular fa-thumbs-up" aria-hidden="true"></i>';good.title='Helpful';good.setAttribute('aria-label','Mark answer helpful');var notGood=document.createElement('button');notGood.type='button';notGood.innerHTML='<i class="fa-regular fa-thumbs-down" aria-hidden="true"></i>';notGood.title='Not helpful';notGood.setAttribute('aria-label','Mark answer not helpful');good.addEventListener('click',function(){sendFeedback('helpful',good,notGood,feedbackQuestion,feedbackAnswer,feedbackSources)});notGood.addEventListener('click',function(){sendFeedback('not_helpful',notGood,good,feedbackQuestion,feedbackAnswer,feedbackSources)});actions.appendChild(good);actions.appendChild(notGood);el.appendChild(actions)}msgs.appendChild(el);updateHeaderActions();hcApplyChatGrouping();scrollBottom(follow);return el}
  function showBotToast(message){var t=document.getElementById('hc-ai-toast');if(!t)return;t.textContent=message;t.classList.add('is-visible');clearTimeout(t._timer);t._timer=setTimeout(function(){t.classList.remove('is-visible')},1600)}function showSupportSendNotice(message,kind){var host=document.getElementById('hc-ai-send-status-stack');if(!host){host=document.createElement('div');host.id='hc-ai-send-status-stack';host.className='hc-ai-send-status-stack';host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');panel.appendChild(host);}var item=document.createElement('div');item.className='hc-ai-send-status '+(kind||'');var icon=document.createElement('i');icon.className='fa-solid '+(kind==='success'?'fa-circle-check':kind==='error'?'fa-circle-exclamation':'fa-paper-plane');icon.setAttribute('aria-hidden','true');var label=document.createElement('span');label.textContent=message;item.append(icon,label);host.appendChild(item);window.setTimeout(function(){item.classList.add('is-leaving');window.setTimeout(function(){item.remove();if(!host.children.length)host.remove();},180);},2400)}
  function fallbackCopy(value,done){var ta=document.createElement('textarea');ta.value=value;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){showBotToast('Could not copy answer')}ta.remove()}
  function sendFeedback(rating,button,other,question,answer,sources){var original=button.innerHTML;button.disabled=true;other.disabled=true;button.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast(rating==='helpful'?'Thanks for your feedback':'Feedback received');post('hc_ai_feedback',{session_id:sessionId,rating:rating,question:String(question||''),answer:String(answer||''),source_urls:(sources||[]).map(function(s){return s&&s.url?s.url:''}).filter(Boolean).join('\n'),sources_json:JSON.stringify((sources||[]).slice(0,8).map(function(s){return {title:s.title||'Help article',url:s.url||'',score:typeof s.score==='number'?s.score:null}}))}).then(function(r){if(!r.success)showBotToast('Feedback could not be saved')}).catch(function(){showBotToast('Feedback could not be saved')}).finally(function(){setTimeout(function(){button.disabled=false;other.disabled=false;button.innerHTML=original;},1300)})}
@@ -1806,7 +1871,7 @@ function hcParseBubbleTime(value){
   }).catch(function(error){console.warn('[HelpCenter] Conversation history could not be refreshed.',error);return humanHistoryItems;}).finally(function(){humanHistoryLoading=false;if(humanHistoryHasMore)refreshConversationPicker();});
  }
  function returnToAiConversation(){
-  if(!aiSessionBeforeSupportView)return;hcTabSet(supportActiveViewKey,'ai');hcConversationGeneration++;hcHumanOpenGeneration++;hcHistoryGeneration++;hcPendingHumanTicket=0;if(hcPendingHumanTimer){clearTimeout(hcPendingHumanTimer);hcPendingHumanTimer=null;}
+  if(!aiSessionBeforeSupportView)return;hcSetHumanTicketRoute(0);hcTabSet(supportActiveViewKey,'ai');hcConversationGeneration++;hcHumanOpenGeneration++;hcHistoryGeneration++;hcPendingHumanTicket=0;if(hcPendingHumanTimer){clearTimeout(hcPendingHumanTimer);hcPendingHumanTimer=null;}
   var target=aiSessionBeforeSupportView,restoreIsolated=aiIsolatedBeforeSupportView;
   stopSupportTransport();stopAiRealtime();if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null;}
   currentTicket=null;supportMode=false;supportCursor=0;supportTypingNode=null;stopSupportCountdown();isolatedAiChat=restoreIsolated;
@@ -1829,6 +1894,7 @@ function hcParseBubbleTime(value){
   var ticketHumanSession=humanSessionForTicket(ticketId);
   if(!ticketHumanSession){showHistoryLoadFailure('',true,new Error('The support session could not be saved in this browser. Enable site storage and retry.'));return;}
   supportSessionId=ticketHumanSession;supportTicketId=ticketId;
+  hcSetHumanTicketRoute(ticketId);
   persistSession(ticketHumanSession);hcTabSet(supportSessionKey,ticketHumanSession);hcTabSet(supportTicketKey,String(ticketId));try{if(localStorage.getItem(ticketHumanActiveKey)!==String(ticketId))localStorage.setItem(ticketHumanActiveKey,String(ticketId));}catch(storageError){}updateTicketReturnButton();isolatedAiChat=false;hcTabRemove(isolatedChatKey);
   if(supportPoll){clearInterval(supportPoll);supportPoll=null;}stopSupportTransport();stopAiRealtime();if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null;}
   supportCursor=0;supportSequence=0;supportLastPollAt=0;supportReadAckIds=[];supportReadAckLookup=Object.create(null);supportMode=true;currentTicket={id:ticketId,status:'loading',agent_connected:false};
@@ -1947,6 +2013,16 @@ function startAiRealtime(){if(supportMode||panel.hidden||!sessionId||!window.HCR
  // sessionStorage survives refreshes and same-tab page changes without reopening chats in unrelated tabs.
  function hcReadChatOpenState(){try{return window.sessionStorage.getItem(hcChatOpenKey)==='1'}catch(e){return false}}
  function hcWriteChatOpenState(open){try{window.sessionStorage.setItem(hcChatOpenKey,open?'1':'0')}catch(e){}}
+ // Keep the actual page URL tied to the selected human ticket. This is the
+ // authoritative refresh/deep-link signal; tab storage remains the fallback.
+ function hcSetHumanTicketRoute(ticketId){
+  try{
+   var url=new URL(window.location.href),id=Number(ticketId)||0;
+   if(id>0)url.searchParams.set('hc_support_ticket',String(id));
+   else url.searchParams.delete('hc_support_ticket');
+   window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
+  }catch(error){console.warn('[HelpCenter] Could not update the human-ticket route.',error);}
+ }
  try{hcUnreadCount=Math.max(0,parseInt(localStorage.getItem(hcUnreadKey)||'0',10)||0);hcLastSeenId=Math.max(0,parseInt(localStorage.getItem(hcSeenKey)||'0',10)||0);hcHasSeenBaseline=hcLastSeenId>0;hcWasChatOpen=hcReadChatOpenState();hcMuted=localStorage.getItem(hcMuteKey)==='1'}catch(e){}
  // On desktop, preserve the transcript across navigation but keep the panel closed on a newly loaded page. A manual refresh may restore the open panel.
  var hcSkipAutoRestoreOnDesktopNavigation=false,hcRequestedTicketId=0;var hcLastPageKey='hc_ai_last_page_v49';var hcCurrentPageKey=String(window.location.pathname||'/')+String(window.location.search||'');try{
@@ -2025,6 +2101,7 @@ function startAiRealtime(){if(supportMode||panel.hidden||!sessionId||!window.HCR
      launch.style.setProperty('display','none','important');
      root.classList.add('hc-ai-open');
    }else{
+     hcSetHumanTicketRoute(0);
      if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null}stopAiRealtime();
      panel.hidden=true;launch.hidden=false;
      panel.style.setProperty('display','none','important');
@@ -2043,7 +2120,7 @@ function startAiRealtime(){if(supportMode||panel.hidden||!sessionId||!window.HCR
   historyWrap.hidden=true;historyToggle.setAttribute('aria-expanded','false');
   if(selected.indexOf('human:')===0){var ticketId=parseInt(selected.slice(6),10)||0;if(ticketId)openHumanTicket(ticketId);return;}
   if(selected.indexOf('ai:')!==0)return;
-  var target=selected.slice(3);if(!/^[a-f0-9-]{32,64}$/i.test(target))return;hcTabSet(supportActiveViewKey,'ai');
+  var target=selected.slice(3);if(!/^[a-f0-9-]{32,64}$/i.test(target))return;hcSetHumanTicketRoute(0);hcTabSet(supportActiveViewKey,'ai');
   if(supportTypingTimer){clearTimeout(supportTypingTimer);supportTypingTimer=null;}
   stopSupportTransport();stopAiRealtime();if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null;}
   realtimeSupportConnected=false;activeConversationId=0;aiSyncCursor=0;aiSyncSequence=0;currentTicket=null;supportMode=false;supportCursor=0;sessionId=target;persistSession(sessionId);hcHistoryLoadedSession='';isolatedAiChat=false;
@@ -2240,7 +2317,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    }
   }
   var cls=type==='visitor'?'user':type==='system'?'hc-ai-support-system':type==='ai'?'hc-ai-support-ai':'hc-ai-agent-reply';
-  var box=document.createElement('div');box.className='hc-ai-msg '+(type==='visitor'?'user':'bot')+' hc-ai-support-message '+cls;box.setAttribute('data-created-at',String(m.created_at||''));box.setAttribute('data-sender-id',String(type==='visitor'?'customer':(m.sender_id||m.user_id||m.sender_name||type)));if(m._hc_pending||(!id&&m.client_message_id))box.setAttribute('data-order-pending','1');box.setAttribute('data-support-message-key',dedupeKey);if(id)box.setAttribute('data-ticket-message-id',String(id));if(Number(m.ticket_sequence)>0)box.setAttribute('data-ticket-sequence',String(Number(m.ticket_sequence)));if(Number(m.conversation_sequence)>0)box.setAttribute('data-ai-sequence',String(Number(m.conversation_sequence)));if(m.client_message_id)box.setAttribute('data-client-message-id',String(m.client_message_id));
+  var box=document.createElement('div');box.className='hc-ai-msg '+(type==='visitor'?'user':'bot')+' hc-ai-support-message '+cls;box.setAttribute('data-created-at',String(m.created_at||''));box.setAttribute('data-sender-id',String(type==='visitor'?'customer':(m.sender_id||m.user_id||m.sender_name||type)));box.setAttribute('data-sender-name',String(type==='visitor'?'You':(m.sender_name||(type==='ai'?'AI':'Support specialist'))));if(m._hc_pending||(!id&&m.client_message_id))box.setAttribute('data-order-pending','1');box.setAttribute('data-support-message-key',dedupeKey);if(id)box.setAttribute('data-ticket-message-id',String(id));if(Number(m.ticket_sequence)>0)box.setAttribute('data-ticket-sequence',String(Number(m.ticket_sequence)));if(Number(m.conversation_sequence)>0)box.setAttribute('data-ai-sequence',String(Number(m.conversation_sequence)));if(m.client_message_id)box.setAttribute('data-client-message-id',String(m.client_message_id));
   var name=document.createElement('small');name.className='hc-ai-support-sender';name.textContent=type==='visitor'?'You':type==='system'?'Support update':(m.sender_name||(type==='ai'?'AI Assistant':'Support specialist'));box.append(name);
   var body=document.createElement('div');body.className='hc-ai-message-content';
   if(type==='ai')renderMarkdown(body,String(m.content||''));else body.textContent=String(m.content||'');
@@ -2386,8 +2463,14 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
  function restoreSupportTicketInternal(){
   if(supportMode&&currentTicket&&currentTicket.id&&sessionId===supportSessionId)return Promise.resolve(true);
   var restoreGeneration=++hcHumanOpenGeneration;
-  var savedTicketId=Number(supportTicketId)||0;
-  if(savedTicketId&&hcTabGet(supportActiveViewKey)==='ai'&&sessionId!==supportSessionId){loadHumanHistory();return Promise.resolve(false);}
+  var savedTicketId=Number(hcRequestedTicketId)||Number(supportTicketId)||0;
+  if(hcRequestedTicketId>0){
+   supportTicketId=savedTicketId;
+   hcTabSet(supportTicketKey,String(savedTicketId));
+   hcTabSet(supportActiveViewKey,'human');
+   hcWasChatOpen=true;hcWriteChatOpenState(true);
+  }
+  if(!hcRequestedTicketId&&savedTicketId&&hcTabGet(supportActiveViewKey)==='ai'&&sessionId!==supportSessionId){loadHumanHistory();return Promise.resolve(false);}
   var restoreSession=(savedTicketId&&humanSessionForTicket(savedTicketId))||supportSessionId||'';
   if(savedTicketId&&restoreSession&&restoreSession!==sessionId){
    // The active human ticket is a separate durable conversation. A tab that
