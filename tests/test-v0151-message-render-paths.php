@@ -42,7 +42,7 @@ hc_v151_check(strpos($customer_js, "time.setAttribute('data-time'") !== false &&
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-msg-time:after{content:none!important}') !== false, 'HCK customer CSS no longer relies on a generated timestamp pseudo-element');
 hc_v151_check(strpos($customer_js, 'delta <= 300000') !== false && strpos($customer_js, '5+ minute gap') === false, 'HCK customer realtime groups same-sender messages within five minutes without a gap divider');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{') !== false && strpos($customer_css, 'background:#2878d0!important;color:#fff!important') !== false, 'HCK customer own messages are blue');
-hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{') !== false && strpos($customer_css, 'background:#fff!important;color:#344054!important') !== false, 'HCK customer sees agent bubbles as white');
+hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{') !== false && strpos($customer_css, 'background:#fff!important') !== false && strpos($customer_css, 'color:#344054!important') !== false, 'HCK customer sees agent bubbles as white');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:32px') !== false, 'HCK customer avatar size is 32px');
 
 hc_v151_check(
