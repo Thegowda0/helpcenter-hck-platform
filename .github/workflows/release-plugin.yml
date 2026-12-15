@@ -28,6 +28,7 @@ on:
       - "tests/test-v0165-agent-desk-js-resilience.php"
       - "tests/test-v0166-agent-controls-audit.php"
       - "tests/test-v0167-agent-dashboard-init-realtime.php"
+      - "tests/test-v0168-agent-controls-restore-and-races.php"
       - "helpcenter-hck-platform/helpcenter/**"
       - "helpcenter-hck-platform/includes/theme-integration.php"
       - "helpcenter-hck-platform/CHANGELOG.md"
@@ -112,6 +113,7 @@ jobs:
           php -l tests/test-v0165-agent-desk-js-resilience.php
           php -l tests/test-v0166-agent-controls-audit.php
           php -l tests/test-v0167-agent-dashboard-init-realtime.php
+          php -l tests/test-v0168-agent-controls-restore-and-races.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -135,6 +137,7 @@ jobs:
           php tests/test-v0165-agent-desk-js-resilience.php
           php tests/test-v0166-agent-controls-audit.php
           php tests/test-v0167-agent-dashboard-init-realtime.php
+          php tests/test-v0168-agent-controls-restore-and-races.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -195,7 +198,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.67 — Prevent Agent Desk initialization crashes and grant scoped Ably publish access to authorized HelpCenter ticket agents.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.68 — Restore v0.1.50 direct Agent Desk control wiring, preserve Private Note mode during polling, and prevent stale HCK Claim state.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
