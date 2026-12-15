@@ -165,7 +165,7 @@ const ajaxSources = phpSource + liveSupportSource + hckAjaxSource;
  
 // HelpCenter private notes are stored in both agent-only surfaces without
 // entering customer-facing transcripts.
-const workspaceNoteMethod = phpSource.match(/public static function workspace_note\\(\\) \\{[\\s\\S]*?public static function workspace_note_edit\\(\\)/);
+const workspaceNoteMethod = phpSource.match(/public static function workspace_note\(\)\s*\{[\s\S]*?public static function workspace_note_edit\(\)/);
 assert.ok(workspaceNoteMethod, 'private note endpoint must remain present');
 assert.ok(workspaceNoteMethod[0].includes("HC_Live_Support::insert_message(") && workspaceNoteMethod[0].includes("'internal_note',$uid"), 'private notes must be inserted into the HelpCenter transcript as internal_note rows');
 assert.ok(workspaceNoteMethod[0].includes("'message_data'=>array("), 'the saved private transcript row must be returned for immediate rendering');
