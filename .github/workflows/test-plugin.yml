@@ -61,6 +61,7 @@ jobs:
           php -l tests/test-v0166-agent-controls-audit.php
           php -l tests/test-v0167-agent-dashboard-init-realtime.php
           php -l tests/test-v0168-agent-controls-restore-and-races.php
+          php -l tests/test-v0169-agent-selection-claim-composer.php
 
       - name: Run PHP regression tests
         run: |
@@ -92,6 +93,7 @@ jobs:
           php tests/test-v0166-agent-controls-audit.php
           php tests/test-v0167-agent-dashboard-init-realtime.php
           php tests/test-v0168-agent-controls-restore-and-races.php
+          php tests/test-v0169-agent-selection-claim-composer.php
 
       - name: Validate JavaScript syntax
         run: |
