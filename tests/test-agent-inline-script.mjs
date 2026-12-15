@@ -97,5 +97,15 @@ assert.ok(inlineScript.includes('cancelAgentUpload.onclick=()=>{agentUploadSeque
 assert.ok(!inlineScript.includes('hc_agent_realtime_relay'), 'the unregistered pre-save relay action must not remain');
 assert.ok(!inlineScript.includes('publishAgentLiveMessage'), 'public HelpCenter replies must not depend on pre-save realtime delivery');
 
+
+
+// Notification settings are optional UI. Their DOM insertion must never throw
+// and abort registration of the dashboard's remaining event handlers.
+assert.ok(inlineScript.includes("while(alertAnchor&&alertAnchor.parentNode!==header)alertAnchor=alertAnchor.parentNode;"), 'alert settings resolve a direct-child insertion anchor before insertBefore');
+assert.ok(inlineScript.includes("if(alertAnchor)header.insertBefore(host,alertAnchor);else header.appendChild(host);"), 'alert settings fall back to appendChild when no direct anchor exists');
+assert.ok(inlineScript.includes("let alertTarget=host.parentNode;if(alertTarget&&alertTarget.isConnected&&!el.contains(host)&&!host.contains(el))alertTarget.insertBefore(el,host);"), 'floating alert relocation inserts relative to the actual parent and avoids ancestor cycles');
+assert.ok(!inlineScript.includes("header.insertBefore(host,header.querySelector("), 'unsafe descendant reference is not passed directly to insertBefore');
+assert.ok(inlineScript.includes("Notification settings initialization failed; dashboard controls remain available."), 'notification initialization errors are contained instead of aborting Agent Desk setup');
+
 console.log('PASS: assignment state transitions and registered AJAX endpoint coverage');
 console.log('PASS: multipart message saves and uploads recover from stale nonce state');

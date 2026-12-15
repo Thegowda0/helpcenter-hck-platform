@@ -332,7 +332,7 @@ class HC_Realtime {
         if (isset($is_agent) && ($admin_nonce_ok || $agent_nonce_ok) && $channel_type === 'agent_ticket') {
             foreach ($channels as $name) $capability[$name] = array('subscribe');
             $reply_channel = 'hc-agent-reply-' . (int)$ticket_id;
-            $capability[$reply_channel] = array('subscribe');
+            $capability[$reply_channel] = !empty($can_publish_agent) ? array('publish', 'subscribe') : array('subscribe');
             $customer_channel = 'hc-customer-msg-' . (int)$ticket_id;
             $capability[$customer_channel] = array('subscribe');
         } elseif (isset($is_agent) && ($admin_nonce_ok || $agent_nonce_ok) && $channel_type !== 'agent_ticket') {
