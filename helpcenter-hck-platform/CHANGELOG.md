@@ -1,3 +1,9 @@
+## 0.1.62 — Agent notification sound preview and action audit
+
+- Fixed the Agent Desk “Test ticket sound” action so it no longer fails silently. It is disabled when sound alerts are disabled by the administrator; when browser-local sound volume is zero it tells the agent how to fix it; otherwise an explicit preview click can play the selected sound even when routine incoming alerts are muted for that agent.
+- Kept site-admin sound policy, browser push permission, per-agent mute preference and selected assignment/reply sounds separate. The test preview does not unmute routine incoming alerts or change saved preferences.
+- Added regression coverage for the test-preview handler, muted-preview behaviour, administrator-disabled state, zero-volume feedback, and the existing notification permission delegation.
+
 ## 0.1.61 — Correct sender grouping, customer bubbles and premium Agent Desk actions
 
 - Fixed sender grouping at the transcript source: after chronological ordering, initial history, realtime additions and older-history prepends are regrouped against the actual previous sender. Repeated avatars and sender headers now collapse for consecutive same-sender messages up to and including five minutes; larger gaps get one divider.
