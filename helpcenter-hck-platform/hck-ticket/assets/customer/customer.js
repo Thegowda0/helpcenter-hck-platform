@@ -297,8 +297,16 @@
             var empty = replyThread.querySelector('.hck-empty-mini');
             if (empty) empty.remove();
             var row = document.createElement('div');
+            var createdAt = new Date().toISOString();
+            var senderKey = 'customer:' + String(data.userId || 'you').toLowerCase();
             row.className = 'hck-admin-msg hck-admin-msg-customer hck-pending-reply';
             row.setAttribute('data-client-message-id', entry.clientId);
+            row.setAttribute('data-sender-type','customer');
+            row.setAttribute('data-sender-key',senderKey);
+            row.setAttribute('data-user-id',String(data.userId||''));
+            row.setAttribute('data-is-internal','0');
+            row.setAttribute('data-sender-name','You');
+            row.setAttribute('data-created-at',createdAt);
             var avatar = document.createElement('div');
             avatar.className = 'hck-admin-msg-avatar';
             avatar.textContent = 'Y';
@@ -308,22 +316,29 @@
             head.className = 'hck-admin-msg-head';
             var who = document.createElement('strong');
             who.textContent = 'You';
-            var time = document.createElement('span');
-            time.className = 'hck-msg-time hck-reply-save-state';
-            time.textContent = 'Sending…';
+            var role = document.createElement('span');
+            role.className = 'hck-role hck-role-customer';
+            role.textContent = 'Customer';
             head.appendChild(who);
-            head.appendChild(time);
+            head.appendChild(role);
             var body = document.createElement('div');
             body.className = 'hck-admin-msg-body';
             var text = document.createElement('div');
             text.className = 'hck-msg-text';
             text.textContent = entry.message;
+            var time = document.createElement('span');
+            time.className = 'hck-msg-time hck-reply-save-state';
+            time.setAttribute('data-time',createdAt);
+            time.setAttribute('title',createdAt);
+            time.textContent = 'Sending…';
             body.appendChild(text);
+            body.appendChild(time);
             content.appendChild(head);
             content.appendChild(body);
             row.appendChild(avatar);
             row.appendChild(content);
             replyThread.appendChild(row);
+            hckCustomerReflowGroups();
             row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             return row;
         }
@@ -363,8 +378,15 @@
                 entry.saving = false;
                 if (xhr.status >= 200 && xhr.status < 300 && res && res.success) {
                     var messageId = Number(res.data && res.data.message_id) || 0;
-                    if (messageId && entry.node) entry.node.id = 'msg-' + messageId;
+                    if (messageId && entry.node) { entry.node.id = 'msg-' + messageId; entry.node.setAttribute('data-message-id',String(messageId)); }
                     setReplyState(entry, 'Saved', false);
+                    if(entry.node){
+                        var savedAt=String(res.data&&res.data.created_at||new Date().toISOString());
+                        entry.node.setAttribute('data-created-at',savedAt);
+                        var savedStamp=entry.node.querySelector('.hck-msg-time');
+                        if(savedStamp){savedStamp.setAttribute('data-time',savedAt);savedStamp.setAttribute('title',savedAt);savedStamp.textContent=hckCustomerFormatMessageTime(savedAt);savedStamp.classList.remove('hck-reply-save-state');}
+                        hckCustomerReflowGroups();
+                    }
                     delete hckPendingReplies[entry.clientId];
                 } else {
                     setReplyState(entry, (res && res.data && res.data.message) || 'Save failed · retry', true);
