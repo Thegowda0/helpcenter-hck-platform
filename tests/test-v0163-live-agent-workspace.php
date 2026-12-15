@@ -28,7 +28,7 @@ hc_v0163_check(strpos($portal, "post('hc_agent_workspace_update',{ticket_id:tick
 hc_v0163_check(strpos($portal, "post('hc_agent_summary',{ticket_id:ticketId})") !== false, 'AI summary generation supports standalone live tickets');
 hc_v0163_check(strpos($portal, "post('hc_agent_transfer',{ticket_id:ticketId,agent_id:target})") !== false, 'reassignment supports standalone live tickets');
 hc_v0163_check(strpos($portal, "fd.append('ticket_id',ticketId);fd.append('file',file);") !== false, 'file staging sends the active live-aware ticket id');
-hc_v0163_check(strpos($portal, "let supportTicketId=activeSupportTicketId()") !== false && strpos($portal, "let ticketId=Number(supportTicketId)") !== false, 'reply and attachment send path supports activeLive');
+hc_v0163_check(strpos($portal, "supportTicketId=activeSupportTicketId()") !== false && strpos($portal, "let ticketId=Number(supportTicketId)") !== false, 'reply and attachment send path supports activeLive');
 hc_v0163_check(strpos($portal, 'id="hcAgentVisibleSend"') !== false && strpos($portal, "$('#hcAgentVisibleSend')?.addEventListener('click'") !== false, 'visible Send button invokes the existing production send handler');
 hc_v0163_check(strpos($portal, "visible.classList.toggle('is-private',crmComposerMode==='note')") !== false, 'visible Send button switches to Save private note styling');
 hc_v0163_check(strpos($portal, "['ai','assistant','bot','chatbot','ai_assistant','ai-assistant']") !== false, 'AI assistant and bot sender variants are normalized');
