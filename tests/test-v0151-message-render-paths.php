@@ -72,8 +72,9 @@ hc_v151_check(
 hc_v151_check(
     strpos($portal, 'messageWithinGroup(a,b)') !== false
     && strpos($portal, 'hck-admin-msg.is-grouped .hck-admin-msg-head') !== false
-    && strpos($portal, 'hck-admin-msg.is-grouped > .hck-admin-msg-avatar') !== false,
-    'consecutive messages from one sender hide the repeated name, role and avatar/logo together'
+    && strpos($portal, 'hck-admin-msg.is-grouped > .hck-admin-msg-avatar') !== false
+    && strpos($portal, "cls==='agent'?'<i class=\\\"fa-solid fa-headset\\\"") !== false,
+    'consecutive messages hide repeated sender details and first human-agent messages use the same headset avatar as HCK'
 );
 hc_v151_check(
     strpos($portal, 'function shortMessageTime(value)') !== false
