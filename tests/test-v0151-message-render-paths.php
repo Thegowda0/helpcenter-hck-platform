@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.55 regression checks for HelpCenter Agent Desk routes, image previews and chat transcript paths.
+ * v0.1.56 regression checks for HelpCenter Agent Desk routes, image previews and chat transcript paths.
  * Run: php tests/test-v0151-message-render-paths.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -29,16 +29,17 @@ hc_v151_check(strpos($ai, '.msg-meta:after{content:attr(data-time)!important;whi
 hc_v151_check(strpos($portal, 'id="hc-agent-chat-v0151"') !== false, 'Agent Desk has final CSS after older styles');
 hc_v151_check(strpos($portal, '.layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-customer .hck-admin-msg-body') !== false, 'Agent Desk customer bubble is blue');
 hc_v151_check(strpos($portal, '.layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-body') !== false, 'Agent Desk agent bubble is green');
-hc_v151_check(strpos($portal, 'data-time="\'+esc(timestamp)') !== false, 'Agent Desk timestamp has no visible text node');
+hc_v151_check(strpos($portal, "esc(timestamp)+'</span>") !== false, 'Agent Desk timestamp is actual visible text, not only a CSS attribute');
 hc_v151_check(strpos($portal, '5+ minute gap</div>') !== false, 'Agent Desk inserts a long-gap divider');
-hc_v151_check(strpos($ajax, '$display_time = $created') !== false && strpos($ajax, 'data-time="\'.esc_attr($display_time)') !== false, 'HCK admin history uses a CSS-only timestamp attribute');
+hc_v151_check(strpos($ajax, '$display_time =') !== false && strpos($ajax, 'esc_html($display_time)') !== false, 'HCK admin history renders timestamp text in the HTML');
 hc_v151_check(strpos($admin_js, "divider.textContent = '5+ minute gap'") !== false, 'HCK admin realtime view inserts long-gap dividers');
-hc_v151_check(strpos($admin_js, "stamp.setAttribute('data-time'") !== false, 'HCK admin realtime timestamp has no visible text node');
+hc_v151_check(strpos($admin_js, "stamp.setAttribute('data-time'") !== false && strpos($admin_js, 'stamp.textContent=hckAdminFormatMessageTime') !== false, 'HCK admin realtime messages render a visible formatted timestamp');
 hc_v151_check(strpos($admin_css, '.hck-admin-body .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{background:#2878d0') !== false, 'HCK admin customer bubbles are blue');
 hc_v151_check(strpos($admin_css, '.hck-admin-body .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{background:#e5f6eb') !== false, 'HCK admin agent bubbles are green');
 hc_v151_check(strpos($admin_css, '.hck-admin-body .hck-admin-thread .hck-admin-msg-avatar{width:32px') !== false, 'HCK admin avatar size is 32px');
-hc_v151_check(strpos($customer_php, 'data-time="<?php echo esc_attr(wp_date') !== false, 'HCK customer historical timestamps are CSS-only');
-hc_v151_check(strpos($customer_js, "time.setAttribute('data-time'") !== false, 'HCK customer realtime timestamp has no visible text node');
+hc_v151_check(strpos($customer_php, 'data-time="<?php echo esc_attr(wp_date') !== false && strpos($customer_php, "<?php echo esc_html(wp_date(") !== false, 'HCK customer history renders its timestamp as visible text');
+hc_v151_check(strpos($customer_js, "time.setAttribute('data-time'") !== false && strpos($customer_js, 'time.textContent=hckCustomerFormatMessageTime') !== false, 'HCK customer realtime messages render a visible formatted timestamp');
+hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-msg-time:after{content:none!important}') !== false, 'HCK customer CSS no longer relies on a generated timestamp pseudo-element');
 hc_v151_check(strpos($customer_js, "divider.textContent = '5+ minute gap'") !== false, 'HCK customer realtime view inserts long-gap dividers');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{background:#2878d0') !== false, 'HCK customer bubbles are blue');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{margin-left:auto!important;background:#e5f6eb') !== false, 'HCK customer agent bubbles are green');
@@ -57,6 +58,27 @@ hc_v151_check(
     'HelpCenter ticket deep links resolve on a fresh server request as well as client-side navigation'
 );
 hc_v151_check(
+    strpos($portal, 'private static function support_agent_request_path') !== false
+    && strpos($portal, 'disable_support_agent_canonical_redirect') !== false
+    && strpos($portal, 'if (!$page) {') !== false
+    && strpos($portal, "set_query_var('hc_page',") !== false,
+    'Support Agent route fallback prevents stale rewrite rules and WordPress canonical redirects from sending refreshes to the homepage'
+);
+hc_v151_check(
+    strpos($main, "function hc_platform_v0156_agent_routes_migration()") !== false
+    && strpos($main, "hc_platform_v0156_agent_routes_flushed") !== false
+    && strpos($main, "add_action('init', 'hc_platform_v0156_agent_routes_migration', 10000)") !== false,
+    'v0.1.56 performs a one-time rewrite flush for existing Agent Desk installations'
+);
+hc_v151_check(
+    strpos($portal, 'messageWithinGroup(a,b)') !== false
+    && strpos($portal, 'hck-admin-msg.is-grouped .hck-admin-msg-head') !== false
+    && strpos($portal, 'hck-admin-msg.is-grouped > .hck-admin-msg-avatar') !== false
+    && strpos($portal, "cls==='agent'?") !== false
+    && strpos($portal, 'fa-solid fa-headset') !== false,
+    'consecutive messages hide repeated sender details and first human-agent messages use the same headset avatar as HCK'
+);
+hc_v151_check(
     strpos($portal, 'function shortMessageTime(value)') !== false
     && strpos($portal, 'class="hc-message-meta-time" aria-hidden="true"') !== false,
     'every HelpCenter agent message renders its own compact timestamp inside the bubble, including grouped messages'
@@ -69,11 +91,12 @@ hc_v151_check(
     'HelpCenter bubble timestamps are excluded from text selection and copied message content'
 );
 hc_v151_check(
-    strpos($agent_chat_style, 'background:rgba(226,238,250,.82)!important') !== false
-    && strpos($agent_chat_style, 'background:rgba(230,242,233,.83)!important') !== false
-    && strpos($agent_chat_style, 'backdrop-filter:blur(8px) saturate(1.02)!important') !== false
-    && strpos($agent_chat_style, 'background:#2878d0!important') === false,
-    'HelpCenter agent/customer bubbles use restrained translucent glass colors rather than saturated fills'
+    strpos($agent_chat_style, 'background:#2878d0!important') !== false
+    && strpos($agent_chat_style, 'background:#e5f6eb!important') !== false
+    && strpos($agent_chat_style, 'color:#174b2d!important') !== false
+    && strpos($agent_chat_style, 'border-color:#1f6fc6!important') !== false
+    && strpos($agent_chat_style, '.msg.hck-admin-msg.is-grouped .hck-admin-msg-head') !== false,
+    'HelpCenter Agent Desk uses the HCK ticket blue/green palette and hides repeated sender headers'
 );
 hc_v151_check(
     strpos($portal, 'loading="eager" decoding="async" referrerpolicy="same-origin"') !== false
@@ -124,4 +147,4 @@ hc_v151_check(
     'Missing Agent Desk message text is explicit rather than silently rendering an empty bubble'
 );
 
-echo "All v0.1.55 HelpCenter Agent Desk and message render-path checks passed.\\n";
+echo "All v0.1.56 HelpCenter Agent Desk, HCK timestamp and refresh-route checks passed.\\n";

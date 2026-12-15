@@ -147,7 +147,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
                 <div class="hck-admin-msg-head">
                     <strong><?php echo esc_html($name); ?></strong>
                     <span class="hck-role <?php echo $is_admin ? 'hck-role-admin' : 'hck-role-customer'; ?>"><?php echo $is_admin ? 'Agent' : 'Customer'; ?></span>
-                    <span class="hck-msg-time" data-time="<?php echo esc_attr(wp_date('M j, Y g:i:s A', strtotime((string)$msg->created_at))); ?>" title="<?php echo esc_attr((string)$msg->created_at); ?>" aria-label="<?php echo esc_attr('Sent ' . (string)$msg->created_at); ?>"></span>
+                    <span class="hck-msg-time" data-time="<?php echo esc_attr(wp_date('M j, Y g:i:s A', strtotime((string)$msg->created_at))); ?>" title="<?php echo esc_attr((string)$msg->created_at); ?>" aria-label="<?php echo esc_attr('Sent ' . (string)$msg->created_at); ?>"><?php echo esc_html(wp_date('M j, Y g:i:s A', strtotime((string)$msg->created_at))); ?></span>
                 </div>
                 <div class="hck-admin-msg-body">
                     <div class="hck-msg-text"><?php echo wp_kses_post($msg->message); ?></div>

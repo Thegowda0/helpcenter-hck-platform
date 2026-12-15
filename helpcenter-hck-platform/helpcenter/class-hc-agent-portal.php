@@ -42,6 +42,7 @@ class HC_Agent_Portal {
         add_action('wp_ajax_hc_agent_bulk_delete', array(__CLASS__,'bulk_delete_agents'));
         add_action('template_redirect', array(__CLASS__,'disable_cache'), -1000);
         add_action('template_redirect', array(__CLASS__,'route'), 0);
+        add_filter('redirect_canonical', array(__CLASS__,'disable_support_agent_canonical_redirect'), 10, 2);
         add_action('admin_init', array(__CLASS__,'restrict_agent_admin'));
         add_action('admin_notices', array(__CLASS__,'support_role_admin_notice'));
         add_filter('show_admin_bar', array(__CLASS__,'hide_admin_bar'));
@@ -171,20 +172,71 @@ class HC_Agent_Portal {
         exit;
     }
     public static function hide_admin_bar($show) { return self::agent() ? false : $show; }
+    /**
+     * Return the request path relative to the WordPress home path. This also
+     * works when WordPress is installed in a subdirectory.
+     */
+    private static function support_agent_request_path($url = '') {
+        if ($url === '') $url = wp_unslash($_SERVER['REQUEST_URI'] ?? '');
+        $path = (string) wp_parse_url((string) $url, PHP_URL_PATH);
+        $home_path = (string) wp_parse_url(home_url('/'), PHP_URL_PATH);
+        $home_path = untrailingslashit($home_path);
+        if ($home_path !== '' && $home_path !== '/' && strpos($path, $home_path . '/') === 0) {
+            $path = substr($path, strlen($home_path));
+        }
+        return '/' . trim($path, '/') . '/';
+    }
+
+    public static function disable_support_agent_canonical_redirect($redirect_url, $requested_url) {
+        $path = self::support_agent_request_path($requested_url);
+        return preg_match('#^/support-agent(?:/|$)#', $path) ? false : $redirect_url;
+    }
+
     public static function disable_cache() {
-        if (!in_array(get_query_var('hc_page'), array('agent-portal','agent-login','agent-forgot','agent-reset'), true)) return;
+        $page = get_query_var('hc_page');
+        $path = self::support_agent_request_path();
+        $is_agent_page = in_array($page, array('agent-portal','agent-login','agent-forgot','agent-reset'), true)
+            || (bool) preg_match('#^/support-agent(?:/(?:ticket/\\d+|queue/(?:assigned|closed|created)|search|profile|login|forgot-password|reset-password))?/$#', $path);
+        if (!$is_agent_page) return;
         if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
         if (!defined('DONOTCACHEOBJECT')) define('DONOTCACHEOBJECT', true);
         if (!defined('DONOTCACHEDB')) define('DONOTCACHEDB', true);
         nocache_headers();
         if (!headers_sent()) header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
     }
+
     public static function route() {
-        $page=get_query_var('hc_page');
-        if ($page==='agent-login') { self::login_page(); exit; }
-        if ($page==='agent-forgot') { self::forgot_password_page(); exit; }
-        if ($page==='agent-reset') { self::reset_password_page(); exit; }
-        if ($page==='agent-portal') { if (!self::agent()) { wp_safe_redirect(home_url('/support-agent/login/')); exit; } self::portal_page(); exit; }
+        $page = get_query_var('hc_page');
+        if (!$page) {
+            $path = self::support_agent_request_path();
+            if ($path === '/support-agent/' || preg_match('#^/support-agent/(?:ticket/\\d+|queue/(?:assigned|closed|created)|search|profile)/$#', $path)) {
+                $page = 'agent-portal';
+                if (preg_match('#^/support-agent/ticket/(\\d+)/$#', $path, $match)) {
+                    set_query_var('hc_agent_ticket', absint($match[1]));
+                } elseif (preg_match('#^/support-agent/queue/(assigned|closed|created)/$#', $path, $match)) {
+                    set_query_var('hc_agent_tab', sanitize_key($match[1]));
+                } elseif ($path === '/support-agent/search/') {
+                    set_query_var('hc_agent_view', 'search');
+                } elseif ($path === '/support-agent/profile/') {
+                    set_query_var('hc_agent_view', 'profile');
+                }
+            } elseif ($path === '/support-agent/login/') {
+                $page = 'agent-login';
+            } elseif ($path === '/support-agent/forgot-password/') {
+                $page = 'agent-forgot';
+            } elseif ($path === '/support-agent/reset-password/') {
+                $page = 'agent-reset';
+            }
+            if ($page) set_query_var('hc_page', $page);
+        }
+        if ($page === 'agent-login') { self::login_page(); exit; }
+        if ($page === 'agent-forgot') { self::forgot_password_page(); exit; }
+        if ($page === 'agent-reset') { self::reset_password_page(); exit; }
+        if ($page === 'agent-portal') {
+            if (!self::agent()) { wp_safe_redirect(home_url('/support-agent/login/')); exit; }
+            self::portal_page();
+            exit;
+        }
     }
 
     public static function agent_login_offline($login,$user) {
@@ -1566,6 +1618,28 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-message-text{display:block!important;width:auto!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;box-shadow:none!important;font-size:13px!important;line-height:1.6!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:break-word!important}
 .layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hc-agent-bubble{border-radius:8px 13px 13px 8px!important}
 .layout.ticket-mode #messages .msg.hck-admin-msg .hc-message-unavailable{display:inline-block!important;color:#6d7889!important;font-size:11px!important;font-style:italic!important}
+/* v0.1.56: mirror the HCK ticket transcript palette and hide every repeated sender header. */
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-bubble{display:block!important;flex:0 1 auto!important;width:fit-content!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:10px 13px!important;border:1px solid #dbe3ee!important;border-radius:13px 13px 13px 4px!important;background:#fff!important;color:#28354c!important;box-shadow:0 2px 7px rgba(25,39,65,.04)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;font-size:13px!important;line-height:1.6!important;overflow-wrap:anywhere!important;white-space:normal!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-customer .hc-agent-bubble{border-color:#1f6fc6!important;border-radius:13px 13px 13px 4px!important;background:#2878d0!important;color:#fff!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin .hc-agent-bubble{margin-left:auto!important;border-color:#c7e9d2!important;border-radius:13px 4px 13px 13px!important;background:#e5f6eb!important;color:#174b2d!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-internal .hc-agent-bubble{border-color:#f1dfaa!important;border-style:dashed!important;border-radius:13px!important;background:#fff9e9!important;color:#6a5421!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-bubble *{color:inherit!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-customer .hc-agent-bubble .hc-agent-message-text{color:#fff!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hck-admin-msg-avatar{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;border-radius:50%!important;background:#dcecff!important;color:#1764b1!important;font-size:11px!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-avatar{background:#d9f2e1!important;color:#16713b!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hck-admin-msg-head{display:flex!important;align-items:center!important;gap:7px!important;margin:0 0 5px!important;min-height:20px!important;padding:0 2px!important;color:#526078!important;font-size:11px!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped > .hck-admin-msg-avatar,
+.layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hck-admin-msg-head{visibility:hidden!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hc-agent-bubble{border-top-left-radius:8px!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin.is-grouped .hc-agent-bubble{border-top-left-radius:13px!important;border-top-right-radius:8px!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hck-msg-time{display:inline!important;margin-left:auto!important;color:#8b96a8!important;font-size:9px!important;white-space:nowrap!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hck-msg-time:after{content:none!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-message-meta-time{display:block!important;margin:4px 1px 0!important;color:rgba(255,255,255,.76)!important;font-size:9px!important;text-align:right!important;line-height:1.25!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-admin .hc-message-meta-time{color:#758a7b!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg.hck-admin-msg-internal .hc-message-meta-time{color:#96845a!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-agent-message-text{display:block!important;width:auto!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;box-shadow:none!important;font-size:13px!important;line-height:1.6!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+.layout.ticket-mode #messages .msg.hck-admin-msg .hc-message-unavailable{display:inline-block!important;color:#6d7889!important;font-size:11px!important;font-style:italic!important}
+
 </style>
 <div class="hc-title-modal" id="hcTitleEditModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcTitleEditHeading" aria-describedby="hcTitleEditHelp"><div class="hc-title-modal-backdrop" data-title-modal-close></div><form class="hc-title-modal-dialog" id="hcTitleEditForm"><header class="hc-title-modal-head"><span class="hc-title-modal-icon"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span><div><small>CASE DETAILS</small><h3 id="hcTitleEditHeading">Edit ticket title</h3><p id="hcTitleEditHelp">Use a short, clear title that describes the customer's concern.</p></div><button type="button" class="hc-title-modal-x" data-title-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header><div class="hc-title-modal-body"><label for="hcTitleEditInput">Ticket title</label><input id="hcTitleEditInput" name="title" type="text" maxlength="180" autocomplete="off" required><div class="hc-title-modal-meta"><span>Keep the title under 180 characters.</span><span id="hcTitleEditCount">0 / 180</span></div><p class="hc-title-modal-error" id="hcTitleEditError" role="alert" hidden></p></div><footer class="hc-title-modal-actions"><button type="button" class="hc-title-cancel" data-title-modal-close>Cancel</button><button type="submit" class="hc-title-save" id="hcTitleEditSave"><i class="fa-solid fa-check" aria-hidden="true"></i> Save title</button></footer></form></div>
 <div class="hc-crm-modal hc-email-modal" id="hcEmailModal" hidden role="dialog" aria-modal="true" aria-labelledby="hcEmailTitle" aria-describedby="hcEmailHelp">
@@ -2110,9 +2184,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
    let stamp=d.getDate()+' '+months[d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?' '+String(d.getFullYear()).slice(-2):'');
    return stamp+' · '+hour+':'+String(d.getMinutes()).padStart(2,'0')+' '+ampm;
   }
- function messageSenderType(m){let type=String(m&&m.sender_type||'').trim().toLowerCase();if(type==='visitor'||type==='customer'||type==='guest')return 'customer';if(type==='agent'||type==='support_agent'||type==='staff')return 'agent';return type||'unknown';}
- function messageGroupKey(m){let type=messageSenderType(m),name=String(m&&m.sender_name||'').trim().toLowerCase(),uid=Number(m&&(m.sender_user_id||m.user_id)||0);return type+':'+(uid||name||'unknown');}
- function messageWithinGroup(a,b){if(!a||!b||messageSenderType(a)==='system'||messageSenderType(b)==='system')return false;let ak=String(a.group_key||messageGroupKey(a)),bk=String(b.group_key||messageGroupKey(b));if(ak!==bk)return false;let at=Date.parse(String(a.created_at||'').replace(' ','T')),bt=Date.parse(String(b.created_at||'').replace(' ','T'));return Number.isFinite(at)&&Number.isFinite(bt)&&bt>=at&&(bt-at)<300000;}
+ function messageSenderType(m){let type=String(m&&m.sender_type||'').trim().toLowerCase();if(m&&(m.is_system||type==='system'))return 'system';if(m&&(m.is_internal_note||m.is_internal)||type==='internal_note'||type==='private_note'||type==='internal')return 'internal';if(type==='visitor'||type==='customer'||type==='guest'||type==='user')return 'customer';if(type==='agent'||type==='support_agent'||type==='staff')return 'agent';return type||'unknown';}
+ function messageGroupKey(m){let type=messageSenderType(m),uid=Number(m&&(m.sender_user_id||m.user_id||m.sender_id)||0),name=String(m&&(m.sender_name||m.name)||'').trim().toLowerCase().replace(/\s+/g,' ');return type+':'+(uid?'id:'+uid:(name?'name:'+name:'unknown'));}
+ function messageWithinGroup(a,b){if(!a||!b)return false;let atype=messageSenderType(a),btype=messageSenderType(b);if(atype==='system'||btype==='system'||atype!==btype)return false;let aid=Number(a.sender_user_id||a.user_id||a.sender_id||0),bid=Number(b.sender_user_id||b.user_id||b.sender_id||0),aname=String(a.sender_name||a.name||'').trim().toLowerCase().replace(/\s+/g,' '),bname=String(b.sender_name||b.name||'').trim().toLowerCase().replace(/\s+/g,' ');if(aid&&bid&&aid!==bid)return false;if(!(aid&&bid)&&(!aname||!bname||aname!==bname))return false;let at=Date.parse(String(a.created_at||'').replace(' ','T')),bt=Date.parse(String(b.created_at||'').replace(' ','T'));return Number.isFinite(at)&&Number.isFinite(bt)&&bt>=at&&(bt-at)<300000;}
  function handoffRead(raw){let lines=String(raw||'').replace(/\r/g,'').split('\n');let out={headline:lines.shift()||'HelpCenter handoff',meta:{},sections:{},counts:[]};let known=['Source conversation','Customer','Transferred by','Transferred at','Handoff reason'];while(lines.length){let line=lines[0]||'';let matched=known.find(k=>line.indexOf(k+':')===0);if(matched){out.meta[matched]=line.slice(matched.length+1).trim();lines.shift();continue;}break;}let headings=['CUSTOMER’S ORIGINAL CONCERN',"CUSTOMER'S ORIGINAL CONCERN",'CONVERSATION BACKGROUND','LATEST CUSTOMER UPDATE','LATEST HUMAN-AGENT UPDATE','EXISTING AI CONVERSATION SUMMARY'];let current='';lines.forEach(line=>{let title=headings.find(h=>line.trim().toUpperCase()===h);if(title){current=title;out.sections[current]=[];return;}if(current)out.sections[current].push(line);else if(line.trim())out.sections['NOTES']=(out.sections['NOTES']||[]).concat([line]);});Object.keys(out.sections).forEach(k=>out.sections[k]=out.sections[k].join('\n').trim());let stats=String(out.sections['CONVERSATION BACKGROUND']||'').match(/Customer messages:\s*(\d+)\s*·\s*AI replies:\s*(\d+)\s*·\s*Human-agent replies:\s*(\d+)\s*·\s*Private notes:\s*(\d+)\s*·\s*System events:\s*(\d+)/i);if(stats)out.counts=[['Customer',stats[1]],['AI replies',stats[2]],['Agent replies',stats[3]],['Private notes',stats[4]],['System events',stats[5]]];if(out.sections['CONVERSATION BACKGROUND'])out.sections['CONVERSATION BACKGROUND']=out.sections['CONVERSATION BACKGROUND'].replace(/^Customer messages:.*\n?/i,'').replace(/The complete imported AI and human-support transcript[\s\S]*$/i,'');return out;}
  function handoffSection(title,icon,body,extra){if(!body)return '';return `<section class="hc-handoff-section ${extra||''}"><h4><i class="fa-solid ${icon}"></i>${esc(title)}</h4><p>${esc(body)}</p></section>`;}
  function handoffAiSections(raw){let value=String(raw||'').replace(/\r/g,'').replace(/This note is private to authorized support agents[\s\S]*$/i,'').trim();if(!value)return '';let re=/(?:^|\s)#{1,4}\s*(Customer(?:’|')s original (?:issue|concern)|Investigation and agent actions|Final resolution and outcome|Outstanding items)\s*[:—-]?\s*/gim,hits=[],m;while((m=re.exec(value))!==null)hits.push({index:m.index,end:re.lastIndex,title:m[1].replace(/\s+/g,' ').trim()});let icon='fa-wand-magic-sparkles';if(!hits.length)return handoffSection('Existing AI conversation summary',icon,value,'is-ai-summary');let html='',intro=value.slice(0,hits[0].index).trim();if(intro)html+=handoffSection('Summary notes',icon,intro,'is-ai-summary');hits.forEach((h,i)=>{let body=value.slice(h.end,i+1<hits.length?hits[i+1].index:value.length).trim();if(body)html+=handoffSection(h.title,icon,body,'is-ai-summary');});return html;}
@@ -2123,7 +2197,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   let name=cls==='ai'?'AI Bot':(m.sender_name||m.sender_type||'Support');
   let nameParts=String(name).trim().split(/\s+/).filter(Boolean);
   let initials=nameParts.slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase()||'?';
-  let avatar=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i>':cls==='system'?'<i class="fa-solid fa-circle-info" aria-hidden="true"></i>':esc(initials);
+  let avatar=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i>':cls==='system'?'<i class="fa-solid fa-circle-info" aria-hidden="true"></i>':cls==='agent'?'<i class="fa-solid fa-headset" aria-hidden="true"></i>':esc(initials);
   let who=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i> <span>AI Bot</span>':esc(name);
   let rawMessageContent=String(m.content||m.message||m.body||m.text||'');
   let content=(cls==='ai'||isAiSummary)?renderMarkdown(isAiSummary?rawMessageContent.replace(/^(?:AI Ticket Summary|AI handover summary):\s*/i,''):rawMessageContent):esc(rawMessageContent).replace(/\n/g,'<br>');
@@ -2146,7 +2220,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   let dataAttrs=' data-message-key="'+esc(msgKey(m))+'" data-message-id="'+(Number(m.id)||0)+'" data-ticket-sequence="'+(Number(m.ticket_sequence)||0)+'" data-ai-sequence="'+(Number(m.conversation_sequence)||0)+'" data-source-type="'+esc(m.source_type||'ticket')+'" data-source-id="'+(Number(m.source_id)||0)+'" data-client-message-id="'+esc(m.client_message_id||'')+'" data-order-pending="'+(m._hc_pending?'1':'0')+'" data-group-key="'+esc(key)+'" data-created-at="'+esc(m.created_at||'')+'" data-sender-name="'+esc(name)+'" data-sender-type="'+esc(hckSenderType)+'" data-sender-user-id="'+userId+'" data-user-id="'+userId+'" data-is-internal="'+(internal?'1':'0')+'" data-sender-key="'+esc(hckSenderKey)+'"';
   if(m.is_deleted)return '<div class="msg note hck-admin-msg hck-admin-msg-internal is-deleted"'+dataAttrs+'><div class="hck-admin-msg-content"><div class="hck-admin-msg-body hc-agent-bubble"><div class="hc-agent-message-text"><i class="fa-solid fa-trash"></i> Private note deleted'+(m.deleted_by_name?' by '+esc(m.deleted_by_name):'')+' · '+esc(fullMessageTime(m.deleted_at||m.created_at))+'</div></div></div></div>';
   if(cls==='system')return '<div class="msg system hck-admin-system-msg"'+dataAttrs+'><div class="hck-admin-msg-body msg-content"><div class="hck-msg-text msg-text">'+content+'</div></div></div>';
-  return (gap?'<div class="hc-thread-time-divider" data-hc-time-gap="1" role="separator">5+ minute gap</div>':'')+'<div class="msg '+cls+' hck-admin-msg '+hckClass+(grouped?' is-grouped':'')+(isAiSummary?' hc-ai-summary-message':'')+(m.is_initial_concern?' initial-concern':'')+'"'+dataAttrs+'><div class="hck-admin-msg-avatar msg-avatar" aria-hidden="true">'+avatar+'</div><div class="hck-admin-msg-content"><div class="hck-admin-msg-head msg-author"><strong>'+who+'</strong><span class="hck-role '+roleClass+' msg-role">'+role+'</span>'+(internal?'<span class="hc-note-label">Internal note</span>':'')+'<span class="hck-msg-time msg-time" data-time="'+esc(timestamp)+'" title="'+esc(timestamp)+'" aria-label="Sent '+esc(timestamp)+'"></span></div><div class="hck-admin-msg-body hc-agent-bubble">'+(m.is_initial_concern?'<div class="initial-concern-label">ORIGINAL CUSTOMER CONCERN</div>':'')+'<div class="hc-agent-message-text">'+(rawMessageContent.trim()?content:(!media?'<span class="hc-message-unavailable">Message content was not returned by the server.</span>':''))+(compactTimestamp?'<span class="hc-message-meta-time" aria-hidden="true">'+esc(compactTimestamp)+'</span>':'')+'</div>'+files+audit+noteActions+'</div></div></div>';
+  return (gap?'<div class="hc-thread-time-divider" data-hc-time-gap="1" role="separator">5+ minute gap</div>':'')+'<div class="msg '+cls+' hck-admin-msg '+hckClass+(grouped?' is-grouped':'')+(isAiSummary?' hc-ai-summary-message':'')+(m.is_initial_concern?' initial-concern':'')+'"'+dataAttrs+'><div class="hck-admin-msg-avatar msg-avatar" aria-hidden="true">'+avatar+'</div><div class="hck-admin-msg-content"><div class="hck-admin-msg-head msg-author"><strong>'+who+'</strong><span class="hck-role '+roleClass+' msg-role">'+role+'</span>'+(internal?'<span class="hc-note-label">Internal note</span>':'')+'<span class="hck-msg-time msg-time" data-time="'+esc(timestamp)+'" title="'+esc(timestamp)+'" aria-label="Sent '+esc(timestamp)+'">'+esc(timestamp)+'</span></div><div class="hck-admin-msg-body hc-agent-bubble">'+(m.is_initial_concern?'<div class="initial-concern-label">ORIGINAL CUSTOMER CONCERN</div>':'')+'<div class="hc-agent-message-text">'+(rawMessageContent.trim()?content:(!media?'<span class="hc-message-unavailable">Message content was not returned by the server.</span>':''))+(compactTimestamp?'<span class="hc-message-meta-time" aria-hidden="true">'+esc(compactTimestamp)+'</span>':'')+'</div>'+files+audit+noteActions+'</div></div></div>';
  }
 
 

@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.55
+ * Version: 0.1.56
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.55: isolate Agent Desk bubble classes, recover linked HCK transcript placeholders and restore readable attachment labels.
+// v0.1.56: match Agent Desk chat visuals to HCK, render timestamps, group sender headers and repair refresh-safe routes.
 
 if (!defined('ABSPATH')) {
     exit;
@@ -34,7 +34,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.55');
+    define('HC_PLATFORM_VERSION', '0.1.56');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // v0.1.37 migrates both product queues to manual assignment once.
@@ -118,6 +118,18 @@ function hc_platform_v0153_agent_dashboard_routes_migration() {
     update_option('hc_platform_v0153_agent_dashboard_routes_flushed', '1', false);
 }
 add_action('init', 'hc_platform_v0153_agent_dashboard_routes_migration', 9999);
+
+/**
+ * v0.1.56: refresh Agent Desk rewrite rules after adding the request-path
+ * fallback. This repairs installs whose older rewrite option was already set.
+ */
+function hc_platform_v0156_agent_routes_migration() {
+    if (get_option('hc_platform_v0156_agent_routes_flushed', '') === '1') return;
+    if (!function_exists('flush_rewrite_rules')) return;
+    flush_rewrite_rules(false);
+    update_option('hc_platform_v0156_agent_routes_flushed', '1', false);
+}
+add_action('init', 'hc_platform_v0156_agent_routes_migration', 10000);
 
 
 /**
