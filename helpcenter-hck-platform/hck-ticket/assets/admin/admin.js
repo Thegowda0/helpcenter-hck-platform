@@ -142,7 +142,9 @@
         if(!raw)return 'Time unavailable';
         var parsed=new Date(raw.indexOf('T')>=0?raw:raw.replace(' ','T'));
         if(!Number.isFinite(parsed.getTime()))return raw.replace('T',' ');
-        return parsed.toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
+        var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        var hour=parsed.getHours(),ampm=hour>=12?'pm':'am';hour=hour%12||12;
+        return parsed.getDate()+' '+months[parsed.getMonth()]+' · '+hour+':'+String(parsed.getMinutes()).padStart(2,'0')+':'+String(parsed.getSeconds()).padStart(2,'0')+' '+ampm;
     }
     function hckAdminAppendMessage(message) {
         if (!hckAdminThread || !message || message.is_internal) return;
