@@ -201,7 +201,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.68 — Restore v0.1.50 direct Agent Desk control wiring, preserve Private Note mode during polling, and prevent stale HCK Claim state.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.69 — Synchronize Agent Desk ticket selection, suppress Claim for assigned tickets, compact the composer, and show private notes in the agent transcript.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
