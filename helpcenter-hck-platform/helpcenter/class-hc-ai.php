@@ -1653,6 +1653,11 @@ class HC_AI {
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-agent-reply .msg-bubble,#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-agent-reply .msg-bubble *{background:#fff!important;color:#111b21!important;-webkit-text-fill-color:#111b21!important}
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble{border-top-right-radius:4px!important}
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-agent-reply .msg-bubble{border-top-left-radius:4px!important}
+/* Complete the reference sizing and win over the former human-mode avatar colours. */
+#hc-ai-root #hc-ai-messages{width:100%!important;max-width:480px!important;margin:0 auto!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-message.user:not(.hc-ai-agent-reply) .chat-avatar.user{background:#008069!important;color:#fff!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-agent-reply .chat-avatar.agent{background:#7c3aed!important;color:#fff!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-ai .chat-avatar.bot{background:#2563eb!important;color:#fff!important}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
