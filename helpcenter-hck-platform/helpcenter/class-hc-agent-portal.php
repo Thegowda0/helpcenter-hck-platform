@@ -196,7 +196,7 @@ class HC_Agent_Portal {
         $page = get_query_var('hc_page');
         $path = self::support_agent_request_path();
         $is_agent_page = in_array($page, array('agent-portal','agent-login','agent-forgot','agent-reset'), true)
-            || (bool) preg_match('#^/support-agent/(?:ticket/\\d+|queue/(?:assigned|closed|created)|search|profile|login|forgot-password|reset-password)?/$#', $path);
+            || (bool) preg_match('#^/support-agent(?:/(?:ticket/\\d+|queue/(?:assigned|closed|created)|search|profile|login|forgot-password|reset-password))?/$#', $path);
         if (!$is_agent_page) return;
         if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
         if (!defined('DONOTCACHEOBJECT')) define('DONOTCACHEOBJECT', true);
