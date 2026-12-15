@@ -25,6 +25,7 @@ class HC_Agent_Portal {
         add_action('init', array(__CLASS__,'ensure_role'), 15);
         add_action('init', array(__CLASS__,'ensure_workspace_tables'), 30);
         add_action('init', array(__CLASS__,'ensure_availability_session_table'), 31);
+        add_action('wp_ajax_hc_agent_refresh_nonce', array(__CLASS__,'refresh_nonce'));
         add_action('wp_ajax_hc_agent_workspace_data', array(__CLASS__,'workspace_data'));
         add_action('wp_ajax_hc_agent_profile_data', array(__CLASS__,'profile_data'));
         add_action('wp_ajax_hc_agent_workspace_note', array(__CLASS__,'workspace_note'));
@@ -154,6 +155,17 @@ class HC_Agent_Portal {
     private static function agent() { $u=wp_get_current_user(); return $u && $u->exists() && (in_array('hc_support_agent',(array)$u->roles,true) || user_can($u,'hc_agent_portal_access') || user_can($u,'hc_manage_ai_escalations')); }
     private static function supervisor() { return current_user_can('manage_options'); }
     private static function workspace_note_supervisor() { return self::supervisor() || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()); }
+    /** Issue fresh agent/HCK nonces when a cached page outlives its AJAX security token. */
+    public static function refresh_nonce() {
+        if (!is_user_logged_in() || (!self::agent() && !self::supervisor())) {
+            wp_send_json_error(array('message'=>'Your agent session has expired. Sign in again to continue.'), 403);
+        }
+        wp_send_json_success(array(
+            'nonce' => wp_create_nonce('hc_agent_portal'),
+            'hck_nonce' => wp_create_nonce('hck_nonce'),
+        ));
+    }
+
     private static function guard() { if (!self::agent() && !self::supervisor()) wp_send_json_error(array('message'=>'Agent portal access required.'),403); if (!wp_verify_nonce($_POST['nonce']??'','hc_agent_portal')) wp_send_json_error(array('message'=>'Session expired. Refresh and sign in again.'),403); }
     public static function restrict_agent_admin() {
         if (!is_admin() || wp_doing_ajax() || !self::agent()) {
@@ -2237,30 +2249,78 @@ body .layout.ticket-mode .details .hc-private-note{
   return base;
  }
  function setContextView(view){let map={profile:['customer','details'],previous:['previous'],ai:['ai'],attachments:['attachments'],history:['history'],notes:['notes']};document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(b=>b.classList.toggle('active',b.dataset.contextView===view));document.querySelectorAll('#hcContextContent .hc-right-section').forEach(sec=>{let key=sec.dataset.contextSection;sec.hidden=!(map[view]||map.profile).includes(key);if(!sec.hidden)sec.open=true;});let box=$('#hcContextContent');if(box)box.scrollTop=0;}
- document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(b=>b.addEventListener('click',()=>setContextView(b.dataset.contextView)));setContextView('profile');
+ setContextView('profile');
  ['prioritySelect','ticketStatusSelect','subStatusSelect','ticketTagsInput'].forEach(id=>$('#'+id)?.addEventListener('change',()=>{if(activeSupportTicketId()||activeHck)$('#saveTicketMeta')?.click();}));
  $('#agentHomeLink')?.addEventListener('click',e=>{e.preventDefault();goHome();});
  let tab='assigned',homeTab='assigned',active=0,activeLive=0,activeHck=0,activeHckOriginConverted=false,hckPreviousTimer=null,liveConversationTimer=null,liveConversationBusy=false,liveConversationRefreshQueued=false,after=0,aiAfter=0,afterSequence=0,aiAfterSequence=0,olderBefore=0,olderAiBefore=0,hasOlderMessages=false,hasOlderAiMessages=false,loadingOlderMessages=false,tickets=[],available=!!HCAG.initialAvailable,listLoaded=false,pollBusy=false,requestSeq=0,listRequestSeq=0,listInteractiveBusy=false,known=new Set(),poller=null,assignmentAgents=[];
   // Install queue navigation before the rest of the workspace initializes.
   // Delegation keeps clicks on nested icons/labels working and survives tab DOM refreshes.
+  // One capture-phase dispatcher owns workspace switching controls.
+  // Capture phase prevents another theme/plugin's bubbling handler swallowing navigation.
   document.addEventListener('click',function(event){
    const target=event.target&&event.target.nodeType===1?event.target:event.target&&event.target.parentElement;
-   const button=target&&target.closest?target.closest('.tabs .tab[data-tab]'):null;
-   if(!button||button.disabled)return;
-   const nextTab=String(button.dataset.tab||'');
-   if(!['assigned','created','closed'].includes(nextTab))return;
-   event.preventDefault();
-   document.querySelectorAll('.tab').forEach(item=>item.classList.toggle('active',item.dataset.tab===nextTab));
-   tab=nextTab;homeTab=nextTab;known.clear();tickets=[];ticketSnapshots.clear();listLoaded=false;
-   goHome();
-  });
+   if(!target||!target.closest)return;
+   const queueButton=target.closest('.tabs .tab[data-tab]');
+   if(queueButton&&!queueButton.disabled){
+    const nextTab=String(queueButton.dataset.tab||'');
+    if(['assigned','created','closed'].includes(nextTab)){
+     event.preventDefault();
+     document.querySelectorAll('.tab').forEach(item=>item.classList.toggle('active',item.dataset.tab===nextTab));
+     tab=nextTab;homeTab=nextTab;known.clear();tickets=[];ticketSnapshots.clear();listLoaded=false;
+     goHome();
+    }
+    return;
+   }
+   const contextButton=target.closest('#hcContextIcons [data-context-view]');
+   if(contextButton&&!contextButton.disabled){event.preventDefault();setContextView(contextButton.dataset.contextView);return;}
+   const composerButton=target.closest('#composer [data-compose-mode]');
+   if(composerButton&&!composerButton.disabled){event.preventDefault();setComposerMode(composerButton.dataset.composeMode);return;}
+  },true);
 
   // Initialize CRM composer state before registering handlers that read it.
   let crmComposerMode='reply', crmCurrentTicket=null, crmPrivateNotes=[], crmSideRows=[], crmCurrentSide=0, activeHckPrivateNotes=[];
  window.HCAgentPushGetActiveTicket=function(){return Number(active||activeLive||0)||0;};
  let hckRealtimeConnection=null,hckRealtimeConnectPromise=null,hckRealtimeGeneration=0,hckRealtimeTicketId=0,hckRealtimeConnected=false,hckRealtimePending=0,hckMessagePollBusy=false,hckMessagePollTimer=null,hckAfterId=0;
- const post=async(action,data={})=>{let f=new FormData();f.append('action',action);f.append('nonce',HCAG.nonce);Object.entries(data).forEach(([k,v])=>f.append(k,v));let ctl=window.AbortController?new AbortController():null,timeoutMs=/(?:summary)/.test(action)?120000:/(?:send|reply)/.test(action)?60000:45000,timedOut=false,timer=ctl?setTimeout(()=>{timedOut=true;ctl.abort()},timeoutMs):null;try{let r=await fetch(HCAG.ajax,{method:'POST',body:f,credentials:'same-origin',cache:'no-store',keepalive:action==='hc_agent_reply',signal:ctl?ctl.signal:undefined});let raw=await r.text(),json;try{json=JSON.parse(raw)}catch(e){json=null}if(!r.ok)throw new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+r.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));if(!json)throw new Error('Support server returned an invalid response.');return json}catch(e){if(e&&e.name==='AbortError'&&timedOut){let x=new Error('The support server took too long to respond. Check the conversation before retrying so the same reply is not sent twice.');x.code='HC_REQUEST_TIMEOUT';throw x}throw e}finally{if(timer)clearTimeout(timer)}};
- const postHck=async(action,data={})=>{let f=new FormData();f.append('action',action);f.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>f.append(k,v));let r=await fetch(HCAG.ajax,{method:'POST',body:f,credentials:'same-origin',cache:'no-store'});let j=await r.json();if(!r.ok||!j)throw new Error(j?.data?.message||'HCK request failed.');return j;};
+ let nonceRefreshPromise=null;
+ const isNonceFailure=(response,raw='')=>/session expired|nonce|security token/i.test(String(response?.data?.message||''))||String(raw).trim()==='-1';
+ async function refreshPortalNonces(){
+  if(nonceRefreshPromise)return nonceRefreshPromise;
+  nonceRefreshPromise=(async()=>{
+   const form=new FormData();form.append('action','hc_agent_refresh_nonce');
+   const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store'});
+   const json=await response.json();
+   if(!response.ok||!json?.success||!json.data?.nonce)throw new Error(json?.data?.message||'Your agent session has expired. Sign in again to continue.');
+   HCAG.nonce=json.data.nonce;
+   if(json.data.hck_nonce)HCAG.hckNonce=json.data.hck_nonce;
+   return true;
+  })().finally(()=>{nonceRefreshPromise=null;});
+  return nonceRefreshPromise;
+ }
+ const post=async(action,data={},allowNonceRefresh=true)=>{
+  const form=new FormData();form.append('action',action);form.append('nonce',HCAG.nonce);Object.entries(data).forEach(([k,v])=>form.append(k,v));
+  const ctl=window.AbortController?new AbortController():null;
+  const timeoutMs=/(?:summary)/.test(action)?120000:/(?:send|reply)/.test(action)?60000:45000;
+  let timedOut=false;const timer=ctl?setTimeout(()=>{timedOut=true;ctl.abort();},timeoutMs):null;
+  try{
+   const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:action==='hc_agent_reply',signal:ctl?ctl.signal:undefined});
+   const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+   if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return post(action,data,false);}
+   if(!response.ok)throw new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
+   if(!json)throw new Error('Support server returned an invalid response.');
+   return json;
+  }catch(error){
+   if(error&&error.name==='AbortError'&&timedOut){const timeoutError=new Error('The support server took too long to respond. Check the conversation before retrying so the same reply is not sent twice.');timeoutError.code='HC_REQUEST_TIMEOUT';throw timeoutError;}
+   throw error;
+  }finally{if(timer)clearTimeout(timer);}
+ };
+ const postHck=async(action,data={},allowNonceRefresh=true)=>{
+  const form=new FormData();form.append('action',action);form.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>form.append(k,v));
+  const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store'});
+  const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+  if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postHck(action,data,false);}
+  if(!response.ok||!json||json===-1)throw new Error(json?.data?.message||'HCK request failed.');
+  return json;
+ };
  function quickReplyCustomerName(){
   const raw=String($('#contextCustomerName')?.textContent||'').trim();
   return raw&&raw!=='Select a ticket'&&raw!=='—'?raw:'there';
@@ -3390,7 +3450,9 @@ async function openHckPreviousTicket(ticketId,incremental=false){
   ['prioritySelect','ticketStatusSelect','saveTicketMeta'].forEach(id=>{let el=$('#'+id);if(el)el.disabled=!canHandle;});
   ['subStatusSelect','ticketTagsInput','assignTicket','assignAgent','assignAgentSearch','editCustomer','editCustomerInline','composeEmail','openInternalNoteModal','newSideConversation'].forEach(id=>{let el=$('#'+id);if(el)el.disabled=true;});
   const assignedAgentId=Number(t.assigned_agent_id||t.agent_id||t.assigned_to||0);
-  const canTakeTicket=!!d.can_claim&&!assignedAgentId&&['open','in_progress','awaiting_reply'].includes(String(t.status||''));
+  const assignedAgentName=String(t.agent_name||'').trim();
+  const hasNamedAssignee=!!assignedAgentName&&!/^(unassigned|none|—|-)$/.test(assignedAgentName.toLowerCase());
+  const canTakeTicket=!!d.can_claim&&!d.can_handle&&!assignedAgentId&&!hasNamedAssignee&&['open','in_progress','awaiting_reply'].includes(String(t.status||''));
   $('#claim').hidden=!canTakeTicket;
   $('#claim').disabled=false;
   $('#claim').innerHTML='<i class="fa-solid fa-hand" aria-hidden="true"></i> Take ticket';
@@ -3439,7 +3501,7 @@ function renderTicketActivity(rows){const box=$('#ticketActivity');if(!box)retur
 function activeSupportTicketId(){return Number(active||activeLive||0)||0;}
 async function loadWorkspaceExtras(ticketId, messages, ticket){if(!ticketId)return;try{let r=await post('hc_agent_workspace_data',{ticket_id:ticketId});if(!r.success)throw new Error(r.data?.message||'Workspace details unavailable');if(activeSupportTicketId()!==Number(ticketId))return;crmCurrentTicket=ticket||crmCurrentTicket;crmPrivateNotes=r.data.notes||[];crmSideRows=r.data.side_conversations||[];renderPrivateNotes();renderSideRows();let meta=r.data.meta||{};if($('#subStatusSelect'))$('#subStatusSelect').value=meta.sub_status||'';if($('#ticketTagsInput'))$('#ticketTagsInput').value=(meta.tags||[]).join(', ');renderTicketActivity(messages||[]);}catch(e){console.warn('Could not load private CRM workspace details:',e);if($('#privateNotesList'))$('#privateNotesList').innerHTML='<div class="hc-private-empty">Private workspace details could not be loaded. Refresh the ticket to retry.</div>';}}
 function setComposerMode(mode){crmComposerMode=mode==='note'?'note':'reply';document.querySelectorAll('[data-compose-mode]').forEach(b=>b.classList.toggle('active',b.dataset.composeMode===crmComposerMode));$('#replyText').placeholder=crmComposerMode==='note'?'Write a private internal note for support agents…':'Write a professional reply to the customer…';$('#send').innerHTML=crmComposerMode==='note'?'<i class="fa-solid fa-lock"></i> Save private note':'<i class="fa-solid fa-paper-plane"></i> Send reply';$('#send').classList.toggle('hc-private-send',crmComposerMode==='note');let visible=$('#hcAgentVisibleSend');if(visible){visible.innerHTML=crmComposerMode==='note'?'<i class="fa-solid fa-lock" aria-hidden="true"></i><span>Save private note</span>':'<i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Send reply</span>';visible.classList.toggle('is-private',crmComposerMode==='note');}if($('#attach'))$('#attach').disabled=crmComposerMode==='note';}
-document.querySelectorAll('[data-compose-mode]').forEach(b=>b.addEventListener('click',()=>setComposerMode(b.dataset.composeMode)));$('#hcAgentVisibleSend')?.addEventListener('click',()=>{let send=$('#send');if(!send||send.disabled||(!activeHck&&!activeSupportTicketId()))return;send.click();});
+$('#hcAgentVisibleSend')?.addEventListener('click',()=>{let send=$('#send');if(!send||send.disabled||(!activeHck&&!activeSupportTicketId()))return;send.click();});
 $('#messages')?.addEventListener('click',async e=>{let edit=e.target.closest('[data-hck-note-edit]'),del=e.target.closest('[data-hck-note-delete]');if(!edit&&!del)return;let id=Number((edit||del).dataset[edit?'hckNoteEdit':'hckNoteDelete']),row=activeHckPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(edit){let value=window.prompt('Edit this private HCK note:',row.message||'');if(value===null)return;try{let r=await postHck('hck_edit_internal_note',{ticket_id:activeHck,message_id:id,message:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private HCK note? Its text will be removed and an audit marker will remain.')){try{let r=await postHck('hck_delete_internal_note',{ticket_id:activeHck,message_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}});
 $('#privateNotesList')?.addEventListener('click',async e=>{let edit=e.target.closest('[data-note-edit]'),del=e.target.closest('[data-note-delete]'),hckEdit=e.target.closest('[data-hck-note-edit]'),hckDel=e.target.closest('[data-hck-note-delete]');if(edit||del){let id=Number((edit||del).dataset[edit?'noteEdit':'noteDelete']),row=crmPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(edit){let value=window.prompt('Edit this private note:',row.note||'');if(value===null)return;try{let r=await post('hc_agent_workspace_note_edit',{ticket_id:activeSupportTicketId(),note_id:id,note:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private note? Its text will be removed and an audit entry will remain.')){try{let r=await post('hc_agent_workspace_note_delete',{ticket_id:activeSupportTicketId(),note_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){window.alert(err.message);}}return;}if(hckEdit||hckDel){let id=Number((hckEdit||hckDel).dataset[hckEdit?'hckNoteEdit':'hckNoteDelete']),row=activeHckPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(hckEdit){let value=window.prompt('Edit this private HCK note:',row.message||'');if(value===null)return;try{let r=await postHck('hck_edit_internal_note',{ticket_id:activeHck,message_id:id,message:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private HCK note? Its text will be removed and an audit marker will remain.')){try{let r=await postHck('hck_delete_internal_note',{ticket_id:activeHck,message_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}}});
 async function submitPrivateNote(text){const ticketId=activeSupportTicketId();if(!ticketId||!text.trim())throw new Error('Open an assigned conversation before saving a private note.');let r=await post('hc_agent_workspace_note',{ticket_id:ticketId,note:text.trim()});if(!r.success)throw new Error(r.data?.message||'Private note could not be saved.');await loadWorkspaceExtras(ticketId,[],crmCurrentTicket);crmContextTab('notes');}

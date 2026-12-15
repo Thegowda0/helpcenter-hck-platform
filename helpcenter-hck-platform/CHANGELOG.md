@@ -1,3 +1,10 @@
+## 0.1.65 — Harden Agent Desk switching, action requests and claim visibility
+
+- Moved queue, customer-context and Reply/Private Note switching to a single capture-phase delegated click dispatcher. Nested icons and labels now resolve to their parent control, and unrelated bubbling listeners cannot swallow the switch action.
+- Added authenticated nonce refresh for the Agent Desk and HCK AJAX clients. A stale page token is refreshed once and the original request retried; concurrent refresh attempts share one request. This prevents expired cached page tokens from making the dashboard's actions appear dead.
+- Tightened HCK Take ticket visibility: the action is suppressed when the API reports the current agent can already handle the ticket, either assignment column contains an owner, or an assignee name is present.
+- Added regression coverage for capture-phase navigation, delegated context/composer switching, nonce recovery and assignment-safe Take ticket visibility.
+
 ## 0.1.64 — Restore Agent Desk navigation and correct claim/reopen states
 
 - Queue navigation now uses an early delegated click handler, so clicks on tab labels or icons switch between Assigned, Created and Closed by Me reliably.

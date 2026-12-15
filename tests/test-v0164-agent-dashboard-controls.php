@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.64 regression checks for Agent Desk navigation and assignment-aware actions.
+ * v0.1.65 regression checks for Agent Desk navigation and assignment-aware actions.
  * Run: php tests/test-v0164-agent-dashboard-controls.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -41,14 +41,14 @@ hc_v0164_check(
 );
 hc_v0164_check(
     strpos($portal, "const assignedAgentId=Number(t.assigned_agent_id||t.agent_id||t.assigned_to||0);") !== false
-    && strpos($portal, "const canTakeTicket=!!d.can_claim&&!assignedAgentId&&['open','in_progress','awaiting_reply'].includes(String(t.status||''));") !== false
+    && strpos($portal, "const canTakeTicket=!!d.can_claim&&!d.can_handle&&!assignedAgentId&&!hasNamedAssignee&&['open','in_progress','awaiting_reply'].includes(String(t.status||''));") !== false
     && strpos($portal, "AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)") !== false,
     'the HCK Claim control is hidden for assigned tickets and the atomic server claim requires both fields unassigned'
 );
 hc_v0164_check(
-    strpos($plugin, '* Version: 0.1.64') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.64')") !== false,
-    'plugin header and updater version match v0.1.64'
+    strpos($plugin, '* Version: 0.1.65') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.65')") !== false,
+    'plugin header and updater version match v0.1.65'
 );
 
-echo "All v0.1.64 Agent Desk navigation and assignment-state checks passed.\n";
+echo "All v0.1.65 Agent Desk navigation and assignment-state checks passed.\n";
