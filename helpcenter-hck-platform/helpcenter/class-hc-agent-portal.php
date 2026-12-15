@@ -2327,7 +2327,7 @@ body .layout.ticket-mode .details .hc-private-note{
   const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:!!options.keepalive});
   const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
   if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postFormData(form,nonceKind,false,options);}
-  if(!response.ok)throw new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\\s+/g,' '):'')));
+  if(!response.ok)throw new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
   if(!json)throw new Error('Support server returned an invalid response for '+action+'.');
   return json;
  };
