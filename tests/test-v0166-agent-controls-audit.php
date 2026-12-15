@@ -1,0 +1,76 @@
+<?php
+/**
+ * v0.1.66 Support Agent control and request lifecycle audit.
+ * Run: php tests/test-v0166-agent-controls-audit.php
+ */
+$root = __DIR__ . '/../helpcenter-hck-platform/';
+$portal = (string) file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
+$live = (string) file_get_contents($root . 'helpcenter/class-hc-live-support.php');
+$hck_ajax = (string) file_get_contents($root . 'hck-ticket/hck-ajax.php');
+$plugin = (string) file_get_contents($root . 'helpcenter-hck-platform.php');
+
+function hc_v0166_check($condition, $message) {
+    if (!$condition) { fwrite(STDERR, "FAIL: {$message}\n"); exit(1); }
+    echo "PASS: {$message}\n";
+}
+
+hc_v0166_check(
+    strpos($portal, '$can_assign=($is_assigned || self::supervisor()) && !in_array($ticket->status,array(\'closed\',\'archived\',\'converted\'),true);') !== false
+    && substr_count($portal, "'can_assign'=>\$can_assign") === 2,
+    'ticket detail returns server-derived assignment permission on initial and incremental loads'
+);
+
+$script = '';
+if (preg_match_all('/<script\b[^>]*>([\s\S]*?)<\/script>/i', $portal, $matches)) {
+    foreach ($matches[1] as $candidate) {
+        if (strpos($candidate, 'const $=s=>document.querySelector') !== false) { $script = $candidate; break; }
+    }
+}
+hc_v0166_check(
+    $script !== ''
+    && strpos($script, 'function setAssignmentControlsEnabled(enabled)') !== false
+    && strpos($script, 'setAssignmentControlsEnabled(false)') !== false
+    && strpos($script, 'setAssignmentControlsEnabled(canAssign)') !== false
+    && strpos($script, "['assignAgent','assignAgentSearch','hcAssignmentPickerToggle','assignTicket']") !== false,
+    'assignment picker, search, select and commit button follow the server permission after loading'
+);
+
+hc_v0166_check(
+    strpos($script, 'const postFormData=async(form,nonceKind=') !== false
+    && strpos($script, "postFormData(entry.formData,'hck'") !== false
+    && strpos($script, "postFormData(fd,'agent'") !== false
+    && strpos($script, 'await refreshPortalNonces();return postFormData(form,nonceKind,false,options);') !== false,
+    'multipart HCK replies and staged HelpCenter replies retry once after refreshing stale nonces'
+);
+
+hc_v0166_check(
+    strpos($live, "wp_ajax_hc_ai_escalation_stage_upload") !== false
+    && strpos($live, "wp_ajax_hc_ai_escalation_cancel_staged") !== false
+    && strpos($live, "wp_ajax_hc_ai_escalation_send_staged") !== false
+    && strpos($hck_ajax, "wp_ajax_hck_admin_reply") !== false,
+    'attachment stage, cancel, staged-send and HCK reply endpoints are registered'
+);
+
+hc_v0166_check(
+    strpos($script, 'isNonceFailure(r,xhr.responseText)') !== false
+    && strpos($script, 'uploadOne(file,true)') !== false
+    && strpos($script, 'agentUploadSequence++') !== false
+    && strpos($script, 'cancelAgentUpload.onclick=()=>{agentUploadSequence++;') !== false,
+    'file uploads retain progress and retry a stale nonce once without restarting after cancellation'
+);
+
+hc_v0166_check(
+    strpos($script, 'hc_agent_realtime_relay') === false
+    && strpos($script, 'publishAgentLiveMessage') === false
+    && strpos($script, 'publishHckAgentMessage') === false
+    && strpos($script, 'entry.requireRealtime') === false,
+    'obsolete pre-save realtime code cannot block a database-first public reply'
+);
+
+hc_v0166_check(
+    strpos($plugin, '* Version: 0.1.66') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.66')") !== false,
+    'plugin header and runtime updater version match v0.1.66'
+);
+
+echo "All v0.1.66 Support Agent audit checks passed.\n";

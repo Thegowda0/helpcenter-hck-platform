@@ -2321,6 +2321,24 @@ body .layout.ticket-mode .details .hc-private-note{
   if(!response.ok||!json||json===-1)throw new Error(json?.data?.message||'HCK request failed.');
   return json;
  };
+ const postFormData=async(form,nonceKind='agent',allowNonceRefresh=true,options={})=>{
+  const action=String(form.get('action')||'support request');
+  form.set('nonce',nonceKind==='hck'?(HCAG.hckNonce||''):(HCAG.nonce||''));
+  const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:!!options.keepalive});
+  const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+  if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postFormData(form,nonceKind,false,options);}
+  if(!response.ok)throw new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
+  if(!json)throw new Error('Support server returned an invalid response for '+action+'.');
+  return json;
+ };
+ function setAssignmentControlsEnabled(enabled){
+  const ids=['assignAgent','assignAgentSearch','hcAssignmentPickerToggle','assignTicket'];
+  ids.forEach(id=>{const node=document.getElementById(id);if(node)node.disabled=!enabled;});
+  const panel=document.getElementById('hcAssignmentPickerPanel');
+  const toggle=document.getElementById('hcAssignmentPickerToggle');
+  if(!enabled&&panel)panel.hidden=true;
+  if(!enabled&&toggle)toggle.setAttribute('aria-expanded','false');
+ }
  function quickReplyCustomerName(){
   const raw=String($('#contextCustomerName')?.textContent||'').trim();
   return raw&&raw!=='Select a ticket'&&raw!=='—'?raw:'there';
@@ -2683,84 +2701,6 @@ body .layout.ticket-mode .details .hc-private-note{
   return pending;
  }
 
- function waitForAgentTicketRealtime(ticketId,timeoutMs){
-  ticketId=Number(ticketId)||0;
-  if(!ticketId||ticketId!==Number(active))return Promise.reject(new Error('The requested ticket is no longer active in this agent workspace.'));
-  const timeout=Math.max(5000,Math.min(30000,Number(timeoutMs)||15000));
-  const deadline=Date.now()+timeout;
-  function attempt(lastError){
-   if(ticketId!==Number(active))return Promise.reject(new Error('The requested ticket is no longer active in this agent workspace.'));
-   const remaining=deadline-Date.now();
-   if(remaining<=0)return Promise.reject(lastError||new Error('The agent ticket realtime channels did not become ready before the timeout.'));
-   return connectTicketRealtime(ticketId).then(connection=>{
-    if(!connection)throw new Error('The agent ticket realtime connection was closed while initializing.');
-    if(typeof connection.whenReady==='function')return connection.whenReady(Math.min(remaining,12000)).then(()=>connection);
-    if(ticketRealtimeConnected)return connection;
-    throw new Error('The agent ticket realtime channels are not attached.');
-   }).then(connection=>{
-    if(ticketId!==Number(active))throw new Error('The active ticket changed before realtime publishing.');
-    if(connection.isReady&& !connection.isReady())throw new Error('The agent ticket realtime connection lost readiness before publishing.');
-    return connection;
-   }).catch(error=>{
-    if(ticketId!==Number(active))throw error;
-    const left=deadline-Date.now();
-    if(left<=0)throw error;
-    return new Promise(resolve=>window.setTimeout(resolve,Math.min(300,Math.max(50,left)))).then(()=>attempt(error));
-   });
-  }
-  return attempt(null);
- }
- function publishAgentServerRelay(ticketId,message){
-  const fd=new FormData();
-  fd.append('action','hc_agent_realtime_relay');
-  fd.append('nonce',HCAG.nonce);
-  fd.append('ticket_id',String(ticketId));
-  fd.append('client_message_id',String(message.client_message_id||''));
-  fd.append('content',String(message.content||''));
-  return fetch(HCAG.ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store',keepalive:true})
-   .then(response=>response.json().then(data=>({response:response,data:data})))
-   .then(result=>{
-    if(!result.response.ok||!result.data||!result.data.success)throw new Error(result.data&&result.data.data&&result.data.data.message||'The HelpCenter realtime relay did not acknowledge delivery.');
-    console.debug('[HelpCenter Realtime] Server relay publish acknowledged by Ably before transcript persistence.',{ticket_id:ticketId,client_message_id:message.client_message_id});
-    setAgentMessageState(message.client_message_id,'Realtime accepted · saving',false);
-    return true;
-   });
- }
- function publishAgentLiveMessage(ticketId,message){
-  ticketId=Number(ticketId)||0;
-  if(!ticketId||!message)return Promise.resolve(false);
-  return waitForAgentTicketRealtime(ticketId,15000).then(connection=>{
-   if(!connection.directPublish)throw new Error('The agent ticket token does not grant direct publish permission on the reply channel.');
-   return connection.publishTo('hc-agent-reply-'+ticketId,'agent.message',{ticket_id:ticketId,message:message}).then(()=>true);
-  }).then(delivered=>{
-   if(!delivered)return false;
-   console.info('[HC Support Realtime] Agent browser published to Ably before the transcript save.',{ticket_id:ticketId,client_message_id:message.client_message_id});
-   setAgentMessageState(message.client_message_id,'Realtime accepted · saving',false);
-   return true;
-  }).catch(error=>{
-   const realtimeConnection=(ticketRealtimeId===ticketId)?ticketRealtimeConnection:null;
-   const channelStates=realtimeConnection&&Array.isArray(realtimeConnection.channels)?realtimeConnection.channels.map(channel=>({name:channel.name||'',state:channel.state||'',error:channel.errorReason&&channel.errorReason.message?channel.errorReason.message:''})):[];
-   const cause=error&&error.cause?error.cause:null;
-   console.warn('[HC Support Realtime] Direct browser publish did not complete; attempting authenticated pre-save relay.',{
-    ticket_id:ticketId,
-    client_message_id:message.client_message_id,
-    error_name:error&&error.name?String(error.name):'Error',
-    error_message:error&&error.message?String(error.message):String(error||'Unknown direct publish error'),
-    error_code:error&&error.code!==undefined?error.code:null,
-    error_status_code:error&&error.statusCode!==undefined?error.statusCode:null,
-    error_cause:cause&&cause.message?String(cause.message):null,
-    token_allows_direct_publish:realtimeConnection?!!realtimeConnection.directPublish:null,
-    connection_state:realtimeConnection&&realtimeConnection.client&&realtimeConnection.client.connection?realtimeConnection.client.connection.state:null,
-    channel_states:channelStates,
-    original_error:error
-   });
-   return publishAgentServerRelay(ticketId,message).catch(relayError=>{
-    console.error('[HC Support Realtime] Both pre-save delivery paths failed. Reply will remain unsaved.',{ticket_id:ticketId,client_message_id:message.client_message_id,browser_error:error,relay_error:relayError});
-    return false;
-   });
-  });
- }
-
  function requestTicketRefresh(){if(activeHck)return;const ticketId=activeSupportTicketId();if(!ticketId)return;if(activeLive&&!active){if(liveConversationBusy){liveConversationRefreshQueued=true;return;}refreshLiveConversation(ticketId);return;}if(pollBusy){ticketRefreshQueued=true;return;}openTicket(ticketId,true);}
  function goHome(){closeHckAgentRealtime();$('#hcLiveSupportInfoCard').hidden=true;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;layout.classList.remove('details-open','inbox-open','ticket-mode','open');layout.classList.add('home-mode');active=0;activeLive=0;liveConversationRefreshQueued=false;liveConversationBusy=false;activeHck=0;tickets=[];ticketSnapshots.clear();listLoaded=false;crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();ticketRefreshQueued=false;ticketRealtimeGeneration++;if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}ticketRealtimeId=0;ticketRealtimePending=0;ticketRealtimeConnected=false;ticketRealtimeConnectPromise=null;ticketRealtimeRetryAttempt=0;ticketServerReadyId=0;ticketReadyPublishedId=0;if(ticketRealtimeConnection){ticketRealtimeConnection.close();ticketRealtimeConnection=null;}configureTicketFallback();known.clear();$('#workspace').classList.add('hidden');$('#blank').classList.add('hidden');$('#homeOverview').style.display='block';$('#sideTitle').textContent='Workspace';$('#sideSubtitle').textContent='Choose a ticket queue';$('#messages').innerHTML='';$('#detailName').textContent='—';$('#detailEmail').textContent='—';$('#detailId').textContent='—';$('#detailPriority').textContent='—';$('#detailStatus').textContent='—';$('#detailAssignedTo').textContent='—';$('#detailIssue').textContent='Select a conversation to view its details.';$('#customerHistory').innerHTML='<span class="muted">Customer history will appear when you open a conversation.</span>';$('#detailAttachments').innerHTML='<span class="muted">No conversation selected</span>';$('#summarySide').textContent='Open a conversation to view or generate its summary.';$('#convertLiveToHck').hidden=true;$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');let homeRouteTab=homeTab||tab;let u=agentRouteUrl({tab:homeRouteTab});history.replaceState({tab:homeRouteTab},'',u);tab=homeRouteTab;loadList();}
  let hcRealtimeConnection=null,hcRealtimeConnectPromise=null,hcRealtimeConnected=false,listTimer=null,ticketTimer=null,hcInboxRetryTimer=null,hcInboxRetryAttempt=0,hcInboxGeneration=0;
@@ -2980,7 +2920,8 @@ function refreshAgentTranscriptGrouping(){
   const htmlDefaults={'#customerHistory':'<span class=\"muted\">Loading customer history…</span>','#detailAttachments':'<span class=\"muted\">Loading attachments…</span>','#summarySide':'<span class=\"muted\">Loading AI summary…</span>','#ticketActivity':'<div class=\"muted\">Loading timeline…</div>','#privateNotesList':'<div class=\"muted\">Loading private notes…</div>','#sideConversationList':'<div class=\"muted\">Loading side conversations…</div>'};
   Object.entries(htmlDefaults).forEach(([sel,html])=>{let el=$(sel);if(el)el.innerHTML=html;});
   set('#contextAvatar','…');
-  ['#prioritySelect','#ticketStatusSelect','#subStatusSelect','#ticketTagsInput','#saveTicketMeta','#editCustomer','#editCustomerInline','#composeEmail','#newSideConversation','#openInternalNoteModal','#assignTicket','#generateSummary'].forEach(sel=>{let el=$(sel);if(el)el.disabled=true;});
+  setAssignmentControlsEnabled(false);
+  ['#prioritySelect','#ticketStatusSelect','#subStatusSelect','#ticketTagsInput','#saveTicketMeta','#editCustomer','#editCustomerInline','#composeEmail','#newSideConversation','#openInternalNoteModal','#generateSummary'].forEach(sel=>{let el=$(sel);if(el)el.disabled=true;});
   if($('#prioritySelect'))$('#prioritySelect').value='normal';if($('#ticketStatusSelect'))$('#ticketStatusSelect').value='active';if($('#subStatusSelect'))$('#subStatusSelect').value='';if($('#ticketTagsInput'))$('#ticketTagsInput').value='';
   $('#editTicketTitle').hidden=true;$('#claim').hidden=true;$('#close').hidden=true;$('#closedBanner').classList.add('hidden');
   let assignSearch=$('#assignAgentSearch');if(assignSearch)assignSearch.value='';
@@ -3001,12 +2942,12 @@ function refreshAgentTranscriptGrouping(){
    d.messages.sort(compareAgentMessages);
   }
  }
-if(linkedLive&&!incremental){try{let liveResponse=await post('hc_agent_live_ticket',{conversation_id:id});if(seq!==requestSeq||Number(active)!==Number(id))return;if(liveResponse.success&&Array.isArray(liveResponse.data.messages)){liveAfter=Math.max(liveAfter,Number(liveResponse.data.last_sequence)||0);liveAiAfter=Math.max(liveAiAfter,Number(liveResponse.data.last_ai_sequence)||0);let merged=new Map();(d.messages||[]).forEach(m=>merged.set(msgKey(m),m));liveResponse.data.messages.forEach(m=>{let key=msgKey(m);if(!m.message_key)m.message_key=key;let existing=merged.get(key);if(existing){merged.set(key,Object.assign({},m,existing));}else merged.set(key,m);});d.messages=Array.from(merged.values()).sort(compareAgentMessages);}}catch(liveErr){console.warn('Could not merge complete live transcript; standard ticket transcript retained.',liveErr);}}activeLive=linkedLive?Number(id):0;if(!linkedLive){liveAfter=0;liveAiAfter=0;}$('#hcLiveSupportInfoCard').hidden=!linkedLive;configureLiveConversationFallback();$('#convertLiveToHck').hidden=!linkedLive;$('#convertLiveToHck').disabled=!linkedLive;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';$('#workspace').classList.remove('hc-followup-created');$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');after=Math.max(after,Number(d.last_id)||0);aiAfter=Math.max(aiAfter,Number(d.last_ai_id)||0);afterSequence=Math.max(afterSequence,Number(d.last_sequence)||0);aiAfterSequence=Math.max(aiAfterSequence,Number(d.last_ai_sequence)||0);$('#editTicketTitle').hidden=false;$('#ticketTitle').textContent=d.ticket.title||('Preparing title… · #'+d.ticket.id);$('#ticketMeta').textContent='#'+d.ticket.id+' · '+(d.ticket.visitor_name||'Customer')+' · '+(d.ticket.visitor_email||'No email')+' · '+d.ticket.status;if(Array.isArray(d.agents)){assignmentAgents=d.agents;renderAssignmentAgents(d.ticket.assigned_agent_id||0);}$('#detailAssignedTo').textContent=d.ticket.assigned_agent_name||(assignmentAgents.find(a=>Number(a.id)===Number(d.ticket.assigned_agent_id))||{}).name||(Number(d.ticket.assigned_agent_id)?'Assigned agent':'Unassigned');if($('#detailAssignedToAdditional'))$('#detailAssignedToAdditional').textContent=$('#detailAssignedTo').textContent;$('#assignTicket').disabled=d.ticket.status==='closed'||d.ticket.status==='archived'||d.ticket.status==='converted';if($('#summarySide'))$('#summarySide').innerHTML=d.ticket.ai_summary?'<article class="hc-ai-summary-card"><div class="hc-ai-summary-card-head"><i class="fa-solid fa-wand-magic-sparkles"></i> Final conversation summary</div><div class="hc-ai-summary-content">'+renderMarkdown(d.ticket.ai_summary)+'</div></article>':'No summary generated yet.';$('#detailName').textContent=d.ticket.visitor_name||'—';$('#detailEmail').textContent=d.ticket.visitor_email||'—';if(typeof d.ticket.customer_phone!=='undefined')$('#detailPhone').textContent=d.ticket.customer_phone||'Not available';$('#detailId').textContent='#'+d.ticket.id;$('#detailPriority').innerHTML='<span class="priority">'+esc(d.ticket.priority||'normal')+'</span>';if($('#prioritySelect'))$('#prioritySelect').value=['low','normal','high','urgent'].includes(String(d.ticket.priority||'normal').toLowerCase())?String(d.ticket.priority||'normal').toLowerCase():'normal';if($('#ticketStatusSelect'))$('#ticketStatusSelect').value=['active','waiting_customer'].includes(String(d.ticket.status||'').toLowerCase())?String(d.ticket.status).toLowerCase():'active';$('#detailStatus').textContent=d.ticket.status||'—';$('#detailIssue').textContent=d.ticket.issue||'No issue description provided.';if(typeof d.customer_history!=='undefined')renderCustomerHistory(d.customer_history);let rows=d.messages||[];let added=0;if(!incremental){activityTimelineRows=rows.slice();$('#messages').innerHTML='';added=appendUnique(rows,true);ensureAgentOlderButton();}else{activityTimelineRows=activityTimelineRows.concat(rows);let activitySeen=new Set();activityTimelineRows=activityTimelineRows.filter(m=>{let k=msgKey(m);if(activitySeen.has(k))return false;activitySeen.add(k);return true;});}renderTicketActivity(activityTimelineRows);if(incremental){let nearBottom=$('#messages').scrollHeight-$('#messages').scrollTop-$('#messages').clientHeight<100;added=appendUnique(rows,false);if(nearBottom&&added)$('#messages').scrollTop=$('#messages').scrollHeight;let incomingCustomer=rows.filter(m=>m.sender_type==='visitor');if(added&&incomingCustomer.length){let last=incomingCustomer[incomingCustomer.length-1];notifyAgent('New customer message','#'+id+' · '+String(last.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'message:'+id+':'+msgKey(last));}}if(!incremental){requestAnimationFrame(()=>$('#messages').scrollTop=$('#messages').scrollHeight);setTimeout(()=>$('#messages').scrollTop=$('#messages').scrollHeight,250);$('#messages').querySelectorAll('img').forEach(img=>{if(!img.complete)img.addEventListener('load',()=>$('#messages').scrollTop=$('#messages').scrollHeight,{once:true})});}
+if(linkedLive&&!incremental){try{let liveResponse=await post('hc_agent_live_ticket',{conversation_id:id});if(seq!==requestSeq||Number(active)!==Number(id))return;if(liveResponse.success&&Array.isArray(liveResponse.data.messages)){liveAfter=Math.max(liveAfter,Number(liveResponse.data.last_sequence)||0);liveAiAfter=Math.max(liveAiAfter,Number(liveResponse.data.last_ai_sequence)||0);let merged=new Map();(d.messages||[]).forEach(m=>merged.set(msgKey(m),m));liveResponse.data.messages.forEach(m=>{let key=msgKey(m);if(!m.message_key)m.message_key=key;let existing=merged.get(key);if(existing){merged.set(key,Object.assign({},m,existing));}else merged.set(key,m);});d.messages=Array.from(merged.values()).sort(compareAgentMessages);}}catch(liveErr){console.warn('Could not merge complete live transcript; standard ticket transcript retained.',liveErr);}}activeLive=linkedLive?Number(id):0;if(!linkedLive){liveAfter=0;liveAiAfter=0;}$('#hcLiveSupportInfoCard').hidden=!linkedLive;configureLiveConversationFallback();$('#convertLiveToHck').hidden=!linkedLive;$('#convertLiveToHck').disabled=!linkedLive;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';$('#workspace').classList.remove('hc-followup-created');$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');after=Math.max(after,Number(d.last_id)||0);aiAfter=Math.max(aiAfter,Number(d.last_ai_id)||0);afterSequence=Math.max(afterSequence,Number(d.last_sequence)||0);aiAfterSequence=Math.max(aiAfterSequence,Number(d.last_ai_sequence)||0);$('#editTicketTitle').hidden=false;$('#ticketTitle').textContent=d.ticket.title||('Preparing title… · #'+d.ticket.id);$('#ticketMeta').textContent='#'+d.ticket.id+' · '+(d.ticket.visitor_name||'Customer')+' · '+(d.ticket.visitor_email||'No email')+' · '+d.ticket.status;if(Array.isArray(d.agents)){assignmentAgents=d.agents;renderAssignmentAgents(d.ticket.assigned_agent_id||0);}$('#detailAssignedTo').textContent=d.ticket.assigned_agent_name||(assignmentAgents.find(a=>Number(a.id)===Number(d.ticket.assigned_agent_id))||{}).name||(Number(d.ticket.assigned_agent_id)?'Assigned agent':'Unassigned');if($('#detailAssignedToAdditional'))$('#detailAssignedToAdditional').textContent=$('#detailAssignedTo').textContent;/* Assignment controls are enabled after the response's can_assign permission is applied. */if($('#summarySide'))$('#summarySide').innerHTML=d.ticket.ai_summary?'<article class="hc-ai-summary-card"><div class="hc-ai-summary-card-head"><i class="fa-solid fa-wand-magic-sparkles"></i> Final conversation summary</div><div class="hc-ai-summary-content">'+renderMarkdown(d.ticket.ai_summary)+'</div></article>':'No summary generated yet.';$('#detailName').textContent=d.ticket.visitor_name||'—';$('#detailEmail').textContent=d.ticket.visitor_email||'—';if(typeof d.ticket.customer_phone!=='undefined')$('#detailPhone').textContent=d.ticket.customer_phone||'Not available';$('#detailId').textContent='#'+d.ticket.id;$('#detailPriority').innerHTML='<span class="priority">'+esc(d.ticket.priority||'normal')+'</span>';if($('#prioritySelect'))$('#prioritySelect').value=['low','normal','high','urgent'].includes(String(d.ticket.priority||'normal').toLowerCase())?String(d.ticket.priority||'normal').toLowerCase():'normal';if($('#ticketStatusSelect'))$('#ticketStatusSelect').value=['active','waiting_customer'].includes(String(d.ticket.status||'').toLowerCase())?String(d.ticket.status).toLowerCase():'active';$('#detailStatus').textContent=d.ticket.status||'—';$('#detailIssue').textContent=d.ticket.issue||'No issue description provided.';if(typeof d.customer_history!=='undefined')renderCustomerHistory(d.customer_history);let rows=d.messages||[];let added=0;if(!incremental){activityTimelineRows=rows.slice();$('#messages').innerHTML='';added=appendUnique(rows,true);ensureAgentOlderButton();}else{activityTimelineRows=activityTimelineRows.concat(rows);let activitySeen=new Set();activityTimelineRows=activityTimelineRows.filter(m=>{let k=msgKey(m);if(activitySeen.has(k))return false;activitySeen.add(k);return true;});}renderTicketActivity(activityTimelineRows);if(incremental){let nearBottom=$('#messages').scrollHeight-$('#messages').scrollTop-$('#messages').clientHeight<100;added=appendUnique(rows,false);if(nearBottom&&added)$('#messages').scrollTop=$('#messages').scrollHeight;let incomingCustomer=rows.filter(m=>m.sender_type==='visitor');if(added&&incomingCustomer.length){let last=incomingCustomer[incomingCustomer.length-1];notifyAgent('New customer message','#'+id+' · '+String(last.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'message:'+id+':'+msgKey(last));}}if(!incremental){requestAnimationFrame(()=>$('#messages').scrollTop=$('#messages').scrollHeight);setTimeout(()=>$('#messages').scrollTop=$('#messages').scrollHeight,250);$('#messages').querySelectorAll('img').forEach(img=>{if(!img.complete)img.addEventListener('load',()=>$('#messages').scrollTop=$('#messages').scrollHeight,{once:true})});}
  let at=rows.filter(m=>m.attachment_url||m.attachment_expired||m.attachment_deleted_at||(m.attachment&&m.attachment.url));$('#detailAttachments').innerHTML=at.length?at.map(m=>attachmentHTML(m)).join(''):'<span class="muted">No attachments</span>';$('#contextCustomerName').textContent=d.ticket.visitor_name||'Customer';$('#contextCustomerEmail').textContent=d.ticket.visitor_email||'No email on file';$('#contextAvatar').textContent=(d.ticket.visitor_name||'C').trim().charAt(0).toUpperCase();if(!incremental)loadWorkspaceExtras(active,rows,d.ticket);let closed=d.ticket.status==='closed'||d.ticket.status==='archived';let canHandle=!!d.can_handle;['prioritySelect','ticketStatusSelect','subStatusSelect','ticketTagsInput','saveTicketMeta','editCustomer','editCustomerInline','composeEmail','newSideConversation','openInternalNoteModal'].forEach(id=>{let el=$('#'+id);if(el)el.disabled=!canHandle;});$('#closedBanner').classList.toggle('hidden',canHandle);$('#closedBanner').textContent=canHandle?'':(closed?'This ticket is closed and available for historical viewing.':(d.ticket.status==='converted'?'This conversation was transferred to an HCK ticket and is now read-only.':'This ticket is assigned to another agent. You can view its history, but only the assigned agent can reply or change its status.'));const canReopen = d.ticket.status==='closed' && tab==='closed' && Number(d.ticket.closed_by_agent_id||0)===Number(HCAG.currentUserId||0);
   $('#claim').hidden=!canReopen;$('#claim').disabled=false;
   $('#claim').innerHTML=canReopen?'<i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reopen ticket':'<i class="fa-solid fa-hand" aria-hidden="true"></i> Claim ticket';
   $('#claim').setAttribute('aria-label',canReopen?'Reopen your closed ticket':'Claim ticket');
-  $('#claim').title=canReopen?'Reopen this ticket you closed':'Claim unassigned ticket';$('#close').hidden=!canHandle;$('#composer').classList.toggle('hidden',!canHandle);$('#assignTicket').disabled=!canHandle;if($('#generateSummary'))$('#generateSummary').disabled=!canHandle;
+  $('#claim').title=canReopen?'Reopen this ticket you closed':'Claim unassigned ticket';$('#close').hidden=!canHandle;$('#composer').classList.toggle('hidden',!canHandle);const canAssign=Object.prototype.hasOwnProperty.call(d,'can_assign')?!!d.can_assign:canHandle;setAssignmentControlsEnabled(canAssign);if($('#generateSummary'))$('#generateSummary').disabled=!canHandle;
  }catch(e){if(!incremental){$('#replyText').disabled=false;$('#composer').classList.remove('hc-composer-loading');$('#messages').innerHTML='<div class="empty"><p>'+esc(e.message||'Could not load this conversation. Please retry.')+'</p><button class="btn" type="button" id="retryTicketLoad">Retry loading</button></div>';$('#retryTicketLoad')?.addEventListener('click',()=>openTicket(id,false));}}finally{if(seq===requestSeq){pollBusy=false;if(ticketRefreshQueued&&active){ticketRefreshQueued=false;window.setTimeout(()=>{if(active&&!pollBusy)openTicket(active,true)},0);}}}}
  async function openLiveTicket(id){$('#hcAgentLoadOlder')?.remove();hasOlderMessages=false;hasOlderAiMessages=false;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';$('#handoffBanner').hidden=true;$('#workspace').classList.remove('hc-followup-created');$('#convertLiveToHck').hidden=true;$('#convertLiveToHck').disabled=false;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';activeLive=Number(id)||0;active=0;liveConversationRefreshQueued=false;activityTimelineRows=[];known.clear();after=0;aiAfter=0;liveAfter=0;liveAiAfter=0;requestSeq++;if(!activeLive)return;if(window.matchMedia('(min-width: 1121px)').matches){layout.classList.remove('details-collapsed');$('#toggleDetails')?.setAttribute('aria-expanded','true');}else{layout.classList.remove('details-open');$('#toggleDetails')?.setAttribute('aria-expanded','false');}layout.classList.add('open');$('#blank').classList.add('hidden');$('#workspace').classList.remove('hidden');$('#messages').innerHTML=conversationLoadingMarkup('Loading live conversation','Restoring the live chat history and attachments…');$('#ticketTitle').textContent='Live conversation #'+activeLive;$('#editTicketTitle').hidden=true;$('#ticketMeta').textContent='HelpCenter human support · Read and convert';$('#composer').classList.remove('hidden');$('#composer').removeAttribute('aria-hidden');$('#claim').hidden=true;$('#close').hidden=false;$('#closedBanner').classList.add('hidden');if($('#generateSummary'))$('#generateSummary').disabled=false;try{let r=await post('hc_agent_live_ticket',{conversation_id:activeLive});if(!r.success)throw new Error(r.data?.message||'Could not load live conversation');let d=r.data,t=d.ticket;liveAfter=Number(d.last_sequence)||0;liveAiAfter=Number(d.last_ai_sequence)||0;paintAgentSla(d.sla);setComposerMode('reply');crmContextTab('details');crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();
  // Defensive client reconciliation for legacy live-conversation rows.
@@ -3222,10 +3163,10 @@ window.addEventListener('popstate',()=>{
   // Ably/relay promises have already started independently for every message.
   // Persist immediately; never wait for a socket handshake, publish ACK, or
   // server relay. The PHP save handler emits the durable event after commit.
-  if(entry.directPromise&&typeof entry.directPromise.catch==='function')entry.directPromise.catch(error=>console.warn('[HCK Realtime] Agent direct publish failed; saved-message event will recover delivery.',error));
+  // HCK replies persist first; the PHP save handler emits the committed event.
   if(!entry.formData.has('realtime_delivered'))entry.formData.append('realtime_delivered','0');
-  let run=enqueueAgentPersistence(entry.ticketId,()=>fetch(HCAG.ajax,{method:'POST',body:entry.formData,credentials:'same-origin',cache:'no-store',keepalive:!entry.formData.get('attachments[]')}).then(response=>response.json().then(r=>({response,r})))).then(({response,r})=>{
-   if(!response.ok||!r||!r.success)throw new Error(r&&r.data&&r.data.message||'HCK reply could not be saved.');
+  let run=enqueueAgentPersistence(entry.ticketId,()=>postFormData(entry.formData,'hck',true,{keepalive:!entry.formData.get('attachments[]')})).then(r=>{
+   if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'HCK reply could not be saved.');
    let node=$('#messages').querySelector('[data-client-message-id="'+CSS.escape(entry.clientId)+'"]');
    if(node){let id=Number(r.data.message_id)||0;if(id){node.dataset.messageKey='hck:'+id;node.dataset.messageId=String(id);}let who=node.querySelector('.who');if(who)who.textContent=(HCAG.agentName||'You');node.classList.remove('hc-message-delivery-uncertain');node.querySelector('.hc-hck-retry')?.remove();}
    delete agentPendingSends[entry.clientId];
@@ -3247,7 +3188,7 @@ window.addEventListener('popstate',()=>{
    entry.realtimeDelivered=false;
    if(entry.ids.length){
     let fd=new FormData();fd.append('action','hc_ai_escalation_send_staged');fd.append('nonce',HCAG.nonce);fd.append('ticket_id',entry.ticketId);fd.append('message',entry.text);fd.append('client_message_id',entry.clientId);fd.append('realtime_delivered',entry.realtimeDelivered?'1':'0');entry.ids.forEach(id=>fd.append('staged_ids[]',id));
-    let response=await fetch(HCAG.ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store',keepalive:!entry.ids.length});let raw=await response.text();try{r=JSON.parse(raw)}catch(e){throw new Error('Upload/send endpoint returned an invalid response (HTTP '+response.status+'). Check the server upload limits and PHP error log.')}
+    r=await postFormData(fd,'agent',true,{keepalive:!entry.ids.length});
    }else{
     r=await post('hc_agent_reply',{ticket_id:entry.ticketId,message:entry.text,client_message_id:entry.clientId,realtime_delivered:entry.realtimeDelivered?1:0});
    }
@@ -3257,10 +3198,10 @@ window.addEventListener('popstate',()=>{
    setAgentMessageState(entry.clientId,'Saved',false);delete agentPendingSends[entry.clientId];
    // Catch up every committed message without trusting the POST response as a cursor.
    requestTicketRefresh();return r;
-  }).catch(error=>{entry.error=error;let deliveryPending=!!entry.requireRealtime&&!entry.realtimeDelivered;setAgentMessageState(entry.clientId,deliveryPending?'Live delivery failed · not saved':'Save failed · retry',true,deliveryPending?'Retry live delivery':'Retry saving');console.error('[HelpCenter] Agent reply did not complete. A public reply is never saved before live delivery acknowledgement.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,realtime_delivered:!!entry.realtimeDelivered,error:error});return null;}).finally(()=>{entry.saving=false;entry.savingPromise=null;finishAgentSaveCount();});
+  }).catch(error=>{entry.error=error;setAgentMessageState(entry.clientId,'Save failed · retry',true,'Retry saving');console.error('[HelpCenter] Agent reply could not be saved. The database remains authoritative; retry will reuse the same idempotency key.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});return null;}).finally(()=>{entry.saving=false;entry.savingPromise=null;finishAgentSaveCount();});
   entry.savingPromise=task;return task;
  }
- function retryAgentSave(clientId){let entry=agentPendingSends[String(clientId)];if(!entry||entry.saving)return;if(entry.requireRealtime&&!entry.realtimeDelivered){entry.directPromise=publishAgentLiveMessage(entry.ticketId,entry.realtimePayload);}else{entry.directPromise=Promise.resolve(!!entry.realtimeDelivered);}setAgentMessageState(entry.clientId,'Retrying delivery/save…',false);saveAgentMessage(entry);}
+ function retryAgentSave(clientId){let entry=agentPendingSends[String(clientId)];if(!entry||entry.saving)return;setAgentMessageState(entry.clientId,'Retrying save…',false);saveAgentMessage(entry);}
  $('#messages').addEventListener('click',e=>{let b=e.target.closest('.hc-message-retry');if(b){e.preventDefault();e.stopPropagation();}});
  $('#send').addEventListener('click',e=>{
   e.preventDefault();
@@ -3273,19 +3214,15 @@ window.addEventListener('popstate',()=>{
    $('#replyText').value='';$('#replyText').style.height='auto';$('#file').value='';$('#stagedAttachments').innerHTML='';$('#stagedAttachments').hidden=true;$('#send').disabled=false;$('#send').innerHTML=isPrivate?'<i class="fa-solid fa-lock"></i> Save private note':'<i class="fa-solid fa-paper-plane"></i> Send reply';
    // HCK replies also persist first. The PHP reply handler publishes the
    // committed row afterward; never expose an optimistic pre-save Ably event.
-   let directPromise=Promise.resolve(false);
-   let entry={ticketId:ticketId,clientId:clientId,formData:fd,directPromise:directPromise,realtimeDelivered:false,saving:false,savingPromise:null};agentPendingSends[clientId]=entry;sendHckAgentMessage(entry);
+   let entry={ticketId:ticketId,clientId:clientId,formData:fd,saving:false,savingPromise:null};agentPendingSends[clientId]=entry;sendHckAgentMessage(entry);
    return;
   }
   let text=$('#replyText').value.trim(),ids=stagedAgentFiles.map(x=>x.token),supportTicketId=activeSupportTicketId();if((!text&&!ids.length)||!supportTicketId||$('#send').disabled||agentUploading||agentAttachmentSendBusy)return;
   let ticketId=Number(supportTicketId),clientId=((window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2));
   $('#replyText').value='';$('#replyText').style.height='auto';
   if(text)appendUnique([{client_message_id:clientId,sender_type:'agent',sender_name:HCAG.agentName||'You',content:text,created_at:'',_hc_pending:true}],false);
-  let realtimePayload=(!ids.length&&text&&crmComposerMode!=='note')?{client_message_id:clientId,sender_name:HCAG.agentName||'Support agent',content:text,created_at:new Date().toISOString()}:null;
-  // No pre-save Ably publish: it can expose a phantom message if MySQL
-  // rejects the insert. The reply endpoint emits after successful persistence.
-  let directPromise=Promise.resolve(false);
-  let entry={ticketId:ticketId,clientId:clientId,text:text,ids:ids.slice(),directPromise:directPromise,realtimePayload:realtimePayload,requireRealtime:false,realtimeDelivered:false,saving:false,savingPromise:null,error:null};agentPendingSends[clientId]=entry;
+  // No pre-save Ably publish: the committed PHP save handler emits the event.
+  let entry={ticketId:ticketId,clientId:clientId,text:text,ids:ids.slice(),saving:false,savingPromise:null,error:null};agentPendingSends[clientId]=entry;
   if(ids.length){agentAttachmentSendBusy=true;stagedAgentFiles=[];renderAgentStaged();}
   // Keep the composer ready for the next text while this message is being
   // published/saved. Each message owns its own promise and idempotency key.
@@ -3308,9 +3245,63 @@ window.addEventListener('popstate',()=>{
  titleEditForm?.addEventListener('submit',async e=>{e.preventDefault();if(!active)return;let next=String(titleEditInput.value||'').trim();if(!next||next.length>180){titleEditError.textContent='Enter a title between 1 and 180 characters.';titleEditError.hidden=false;titleEditInput.focus();return;}let ticketId=Number(active);titleEditSave.disabled=true;titleEditInput.disabled=true;titleEditSave.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Saving…';titleEditError.hidden=true;try{let r=await post('hc_agent_title_update',{ticket_id:ticketId,title:next});if(!r.success)throw new Error(r.data?.message||'Title could not be saved.');if(Number(active)===ticketId){$('#ticketTitle').textContent=r.data.title;let row=tickets.find(x=>Number(x.id)===ticketId);if(row)row.title=r.data.title;loadList(undefined,{silent:true});}closeTitleEditModal();}catch(err){titleEditError.textContent=err.message||'Title could not be saved. Please try again.';titleEditError.hidden=false;}finally{titleEditSave.disabled=false;titleEditInput.disabled=false;titleEditSave.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i> Save title';}});
  $('#generateSummary')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId(),b=$('#generateSummary'),box=$('#summarySide');if(!activeHck&&!ticketId)return;b.disabled=true;b.setAttribute('aria-busy','true');b.innerHTML='<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Generating…';box.classList.add('hc-summary-generating');box.setAttribute('aria-live','polite');box.textContent='';try{let r=activeHck?await postHck('hck_generate_ticket_ai_summary',{ticket_id:activeHck}):await post('hc_agent_summary',{ticket_id:ticketId});if(!r.success)throw new Error(r.data?.message||'Summary generation failed');box.classList.remove('hc-summary-generating');box.innerHTML='<article class="hc-ai-summary-card"><div class="hc-ai-summary-card-head"><i class="fa-solid fa-wand-magic-sparkles"></i> Final conversation summary</div><div class="hc-ai-summary-content">'+renderMarkdown(r.data.summary||'No summary returned.')+'</div></article>';b.innerHTML='<i class="fa-solid fa-rotate"></i> Regenerate summary';}catch(e){box.classList.remove('hc-summary-generating');box.textContent=e.message||'Could not generate summary.';b.innerHTML='<i class="fa-solid fa-rotate"></i> Try again';}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
   $('#assignTicket')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId();if(!ticketId)return;let target=Number($('#assignAgent').value||0);if(!confirm('Reassign ticket #'+ticketId+' to '+($('#assignAgent').selectedOptions[0]?.textContent||'the unassigned queue')+'?'))return;let b=$('#assignTicket');b.disabled=true;try{let r=await post('hc_agent_transfer',{ticket_id:ticketId,agent_id:target});if(!r.success)throw new Error(r.data?.message||'Reassignment failed');goHome();}catch(e){alert(e.message||'Could not reassign ticket.');}finally{b.disabled=false;}});
-  var stagedAgentFiles=[],agentUploading=false,agentUploadXhr=null;function clearStagedAgentFiles(){if(agentUploadXhr){try{agentUploadXhr.abort();}catch(e){}agentUploadXhr=null;}agentUploading=false;(stagedAgentFiles||[]).forEach(f=>post('hc_ai_escalation_cancel_staged',{ticket_id:activeSupportTicketId(),staged_id:f.token}).catch(()=>{}));stagedAgentFiles=[];$('#file').value='';$('#stagedAttachments').innerHTML='';$('#stagedAttachments').hidden=true;$('#uploadProgress').hidden=true;if(cancelAgentUpload)cancelAgentUpload.hidden=true;}function renderAgentStaged(){let box=$('#stagedAttachments');box.innerHTML='';stagedAgentFiles.forEach(f=>{let chip=document.createElement('span');chip.className='staged-agent-file';let name=document.createElement('span');name.textContent=f.name+' · '+(f.size/1048576).toFixed(2)+' MB';let remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+f.name);remove.onclick=()=>{stagedAgentFiles=stagedAgentFiles.filter(x=>x.token!==f.token);renderAgentStaged();post('hc_ai_escalation_cancel_staged',{ticket_id:activeSupportTicketId(),staged_id:f.token}).catch(()=>{});};chip.append(name,remove);box.appendChild(chip);});box.hidden=!stagedAgentFiles.length;}
-  $('#attach').onclick=()=>$('#file').click();$('#file').onchange=()=>{let files=Array.from($('#file').files||[]);if(!files.length)return;if(activeHck){if(files.length>Number(HCAG.maxFiles||3)){alert('You can attach up to '+HCAG.maxFiles+' files to one message.');$('#file').value='';return;}let box=$('#stagedAttachments');box.innerHTML=files.map(f=>'<span class="staged-agent-file">'+esc(f.name)+' · '+(f.size/1048576).toFixed(2)+' MB</span>').join('');box.hidden=false;return;}const ticketId=activeSupportTicketId();if(!ticketId){alert('Open an assigned conversation before attaching a file.');$('#file').value='';return;}if(stagedAgentFiles.length+files.length>Number(HCAG.maxFiles||3)){alert('You can attach up to '+HCAG.maxFiles+' files to one message.');$('#file').value='';return;}agentUploading=true;$('#attach').disabled=true;cancelAgentUpload.hidden=false;let index=0;function next(){if(index>=files.length){agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;renderAgentStaged();return;}let file=files[index++],fd=new FormData();fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',HCAG.nonce);fd.append('ticket_id',ticketId);fd.append('file',file);let xhr=new XMLHttpRequest();agentUploadXhr=xhr;xhr.open('POST',HCAG.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;$('#uploadProgress').hidden=false;$('#uploadProgressBar').style.width='0%';$('#uploadProgressText').textContent='Uploading '+file.name+'…';xhr.upload.onprogress=e=>{if(e.lengthComputable){let pct=Math.round(e.loaded/e.total*100);$('#uploadProgressBar').style.width=pct+'%';$('#uploadProgressText').textContent='Uploading '+file.name+' · '+pct+'%';}};xhr.onload=()=>{let r;try{r=JSON.parse(xhr.responseText)}catch(e){r=null;}if(xhr.status>=200&&xhr.status<300&&r&&r.success){stagedAgentFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});renderAgentStaged();next();}else{agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;alert(r&&r.data&&r.data.message||('Upload failed (HTTP '+xhr.status+'). If this is a large file, check Nginx client_max_body_size and PHP upload_max_filesize/post_max_size.'));}};xhr.onerror=()=>{agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;alert('Network error during upload.');};xhr.ontimeout=()=>{agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;alert('Upload timed out. Try a smaller file or check the server upload limits.');};xhr.onabort=()=>{agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;};xhr.send(fd);}next();};
-  var cancelAgentUpload=document.createElement('button');cancelAgentUpload.type='button';cancelAgentUpload.className='upload-cancel';cancelAgentUpload.textContent='Cancel upload';cancelAgentUpload.onclick=()=>{if(agentUploadXhr)agentUploadXhr.abort();};$('#uploadProgress').appendChild(cancelAgentUpload);
+  var stagedAgentFiles=[],agentUploading=false,agentUploadXhr=null,agentUploadSequence=0,cancelAgentUpload=null;
+  function clearStagedAgentFiles(){
+   agentUploadSequence++;
+   if(agentUploadXhr){try{agentUploadXhr.abort();}catch(e){}agentUploadXhr=null;}
+   agentUploading=false;
+   (stagedAgentFiles||[]).forEach(f=>post('hc_ai_escalation_cancel_staged',{ticket_id:activeSupportTicketId(),staged_id:f.token}).catch(()=>{}));
+   stagedAgentFiles=[];$('#file').value='';$('#stagedAttachments').innerHTML='';$('#stagedAttachments').hidden=true;$('#uploadProgress').hidden=true;
+   if(cancelAgentUpload)cancelAgentUpload.hidden=true;
+   $('#attach').disabled=false;
+  }
+  function renderAgentStaged(){
+   let box=$('#stagedAttachments');box.innerHTML='';
+   stagedAgentFiles.forEach(f=>{let chip=document.createElement('span');chip.className='staged-agent-file';let name=document.createElement('span');name.textContent=f.name+' · '+(f.size/1048576).toFixed(2)+' MB';let remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+f.name);remove.onclick=()=>{stagedAgentFiles=stagedAgentFiles.filter(x=>x.token!==f.token);renderAgentStaged();post('hc_ai_escalation_cancel_staged',{ticket_id:activeSupportTicketId(),staged_id:f.token}).catch(()=>{});};chip.append(name,remove);box.appendChild(chip);});
+   box.hidden=!stagedAgentFiles.length;
+  }
+  $('#attach').onclick=()=>$('#file').click();
+  $('#file').onchange=()=>{
+   let files=Array.from($('#file').files||[]);if(!files.length)return;
+   if(activeHck){if(files.length>Number(HCAG.maxFiles||3)){alert('You can attach up to '+HCAG.maxFiles+' files to one message.');$('#file').value='';return;}let box=$('#stagedAttachments');box.innerHTML=files.map(f=>'<span class="staged-agent-file">'+esc(f.name)+' · '+(f.size/1048576).toFixed(2)+' MB</span>').join('');box.hidden=false;return;}
+   const ticketId=activeSupportTicketId();
+   if(!ticketId){alert('Open an assigned conversation before attaching a file.');$('#file').value='';return;}
+   if(stagedAgentFiles.length+files.length>Number(HCAG.maxFiles||3)){alert('You can attach up to '+HCAG.maxFiles+' files to one message.');$('#file').value='';return;}
+   const run=++agentUploadSequence;agentUploading=true;$('#attach').disabled=true;cancelAgentUpload.hidden=false;
+   let index=0;
+   const finishError=(message)=>{if(run!==agentUploadSequence)return;agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;renderAgentStaged();alert(message);};
+   const uploadOne=(file,nonceRetried)=>{
+    if(run!==agentUploadSequence||!agentUploading)return;
+    const fd=new FormData();fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',HCAG.nonce);fd.append('ticket_id',ticketId);fd.append('file',file);
+    const xhr=new XMLHttpRequest();agentUploadXhr=xhr;xhr.open('POST',HCAG.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;
+    $('#uploadProgress').hidden=false;$('#uploadProgressBar').style.width='0%';$('#uploadProgressText').textContent='Uploading '+file.name+'…';
+    xhr.upload.onprogress=e=>{if(e.lengthComputable&&run===agentUploadSequence){let pct=Math.round(e.loaded/e.total*100);$('#uploadProgressBar').style.width=pct+'%';$('#uploadProgressText').textContent='Uploading '+file.name+' · '+pct+'%';}};
+    xhr.onload=async()=>{
+     if(run!==agentUploadSequence)return;
+     let r;try{r=JSON.parse(xhr.responseText)}catch(e){r=null;}
+     if(xhr.status>=200&&xhr.status<300&&r&&r.success){stagedAgentFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});renderAgentStaged();next();return;}
+     if(!nonceRetried&&isNonceFailure(r,xhr.responseText)){
+      try{await refreshPortalNonces();if(run!==agentUploadSequence||!agentUploading)return;uploadOne(file,true);}
+      catch(error){finishError(error.message||'Your agent session expired. Sign in again and retry the attachment.');}
+      return;
+     }
+     finishError(r&&r.data&&r.data.message||('Upload failed (HTTP '+xhr.status+'). If this is a large file, check Nginx client_max_body_size and PHP upload_max_filesize/post_max_size.'));
+    };
+    xhr.onerror=()=>finishError('Network error during upload.');
+    xhr.ontimeout=()=>finishError('Upload timed out. Try a smaller file or check the server upload limits.');
+    xhr.onabort=()=>{if(run===agentUploadSequence)finishError('Upload cancelled.');};
+    xhr.send(fd);
+   };
+   function next(){
+    if(run!==agentUploadSequence||!agentUploading)return;
+    if(index>=files.length){agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;renderAgentStaged();return;}
+    uploadOne(files[index++],false);
+   }
+   next();
+  };
+  cancelAgentUpload=document.createElement('button');cancelAgentUpload.type='button';cancelAgentUpload.className='upload-cancel';cancelAgentUpload.textContent='Cancel upload';
+  cancelAgentUpload.onclick=()=>{agentUploadSequence++;const xhr=agentUploadXhr;agentUploadXhr=null;agentUploading=false;if(xhr){try{xhr.abort();}catch(e){}}$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;};
+  $('#uploadProgress').appendChild(cancelAgentUpload);
  const preview=$('#attachmentPreview'),previewContent=$('#previewContent'),previewDownload=$('#previewDownload');let previewUrl='';function closePreview(){preview.hidden=true;previewContent.innerHTML='';previewUrl='';document.body.classList.remove('hc-preview-open');}document.querySelectorAll('[data-preview-close]').forEach(x=>x.addEventListener('click',closePreview));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!preview.hidden)closePreview()});document.addEventListener('click',e=>{let b=e.target.closest('[data-preview-url]');if(!b)return;let url=b.dataset.previewUrl,name=b.dataset.previewName||'Attachment',kind=b.dataset.previewKind,mime=b.dataset.previewMime||'';previewUrl=url;$('#previewTitle').textContent=name;previewContent.innerHTML='';if(kind==='image'||mime.startsWith('image/')){let img=document.createElement('img');img.src=url;img.alt=name;previewContent.appendChild(img);}else if(kind==='video'||mime.startsWith('video/')){let video=document.createElement('video');video.src=url;video.controls=true;video.autoplay=false;video.playsInline=true;previewContent.appendChild(video);}else{let a=document.createElement('a');a.href=url;a.className='preview-download';a.target='_blank';a.rel='noopener';a.textContent='Open attachment';previewContent.appendChild(a);}previewDownload.href=url+(url.indexOf('?')>=0?'&':'?')+'download=1';previewDownload.setAttribute('download',name);preview.hidden=false;document.body.classList.add('hc-preview-open');});
  let heartbeatFailures=0,lastHeartbeatOk=0,connectionSince=0,connectionState='is-checking';const connectionNode=$('#footerNetwork');function paintConnection(state){if(!connectionNode)return;connectionState=state;if(state!=='is-good')connectionSince=0;connectionNode.classList.remove('is-checking','is-good','is-unstable','is-offline');connectionNode.classList.add(state);let label=state==='is-good'?'Internet connected':state==='is-unstable'?'Connection unstable':'Internet disconnected';connectionNode.querySelector('b').textContent=label;let warning=$('#connectionWarning');if(warning){warning.hidden=state==='is-good'||state==='is-checking';warning.textContent=state==='is-offline'?'Internet connection lost. Live updates and new assignments may stop until you reconnect.':'Your internet connection is unstable. Live updates may be delayed; HelpCenter is retrying automatically.';}}let hcAvailableSince=0,hcAvailableAccumulated=0;function updateConnectionUptime(){let clock=$('#footerClock'),session=$('#footerSession');let now=new Date();if(clock)clock.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(now)+' GMT';if(session){let sec=hcAvailableAccumulated+(available&&hcAvailableSince?Math.floor((Date.now()-hcAvailableSince)/1000):0),h=String(Math.floor(sec/3600)).padStart(2,'0'),m=String(Math.floor(sec%3600/60)).padStart(2,'0'),ss=String(sec%60).padStart(2,'0');session.textContent=available?'Available '+h+':'+m+':'+ss:'Available time paused';}}async function heartbeat(){if(!navigator.onLine){heartbeatFailures=Math.max(heartbeatFailures,2);paintConnection('is-offline');return;}try{let r=await post('hc_agent_presence');if(r.success){heartbeatFailures=0;lastHeartbeatOk=Date.now();if(!connectionSince)connectionSince=Date.now();paintConnection('is-good');let wasAvailable=available;available=!!r.data.available;hcAvailableAccumulated=Math.max(0,Number(r.data.available_seconds_today)||0);hcAvailableSince=available?Date.now():0;renderAvailability();if(available!==wasAvailable)configureRealtimeFallback(hcRealtimeConnected);}else{heartbeatFailures++;paintConnection(heartbeatFailures>=3?'is-offline':'is-unstable');}}catch(e){heartbeatFailures++;paintConnection(heartbeatFailures>=3?'is-offline':'is-unstable');}}window.addEventListener('online',()=>{heartbeatFailures=0;paintConnection('is-unstable');heartbeat();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){heartbeat();configureRealtimeFallback(hcRealtimeConnected);}else{if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(listTimer)clearInterval(listTimer);listTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;}});window.addEventListener('offline',()=>{heartbeatFailures=3;paintConnection('is-offline');});setInterval(updateConnectionUptime,1000);setInterval(updateRelativeTimes,30000);updateConnectionUptime();document.addEventListener('click',unlockAgentAlerts,{once:true});$('#availability').onclick=async()=>{let next=!available;let b=$('#availability');b.disabled=true;try{let r=await post('hc_agent_presence',{available:next?1:0,manual_toggle:1});if(r.success){available=!!r.data.available;hcAvailableAccumulated=Math.max(0,Number(r.data.available_seconds_today)||0);hcAvailableSince=available?Date.now():0;renderAvailability();configureRealtimeFallback(hcRealtimeConnected);}else alert(r.data?.message||'Could not update availability')}catch(e){alert(e.message||'Could not update availability')}finally{b.disabled=false}};
  function syncAgentViewport(){let h=window.visualViewport?window.visualViewport.height:window.innerHeight;document.documentElement.style.setProperty('--hc-agent-vh',Math.max(320,Math.round(h))+'px');}syncAgentViewport();if(window.visualViewport){window.visualViewport.addEventListener('resize',syncAgentViewport);window.visualViewport.addEventListener('scroll',syncAgentViewport);}window.addEventListener('resize',syncAgentViewport);$('#replyText').addEventListener('focus',()=>{syncAgentViewport();setTimeout(()=>{let c=$('#composer');if(c)c.scrollIntoView({block:'end',behavior:'smooth'});},80)});
@@ -3361,27 +3352,6 @@ function connectHckAgentRealtime(ticketId){
   if(generation!==hckRealtimeGeneration)return null;hckRealtimePending=0;hckRealtimeTicketId=0;hckRealtimeConnected=false;hckRealtimeConnectPromise=null;console.warn('[HCK Ably] Agent Desk ticket connection failed; incremental polling enabled.',{ticket_id:ticketId,error:error});configureHckPreviousFallback();return null;
  });
  return hckRealtimeConnectPromise;
-}
-function publishHckAgentMessage(ticketId,message){
- ticketId=Number(ticketId)||0;if(!ticketId||!message)return Promise.resolve(false);
- const connect=hckRealtimeConnectPromise||connectHckAgentRealtime(ticketId);
- return Promise.resolve(connect).then(connection=>{
-  if(!connection||Number(activeHck)!==ticketId||message._hcPublishCancelled)return false;
-  const publicMessage=Object.assign({},message);delete publicMessage._hcPublishCancelled;
-  return connection.publishTo('hck-agent-'+ticketId,'hck.message',{ticket_id:ticketId,message:publicMessage}).then(()=>{console.debug('[HCK Ably] Agent message publish acknowledged.',{ticket_id:ticketId,client_message_id:message.client_message_id});return true;}).catch(error=>{console.warn('[HCK Ably] Agent direct publish failed; saved-message fallback will be used.',{ticket_id:ticketId,client_message_id:message.client_message_id,error:error});return false;});
- }).catch(()=>false);
-}
-function relayHckAgentMessage(ticketId,message){
- const fd=new FormData();fd.append('action','hck_publish_realtime_message');fd.append('nonce',HCAG.hckNonce||'');fd.append('ticket_id',String(ticketId));fd.append('client_message_id',String(message.client_message_id));fd.append('message',String(message.content||''));
- return fetch(HCAG.ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(r=>{if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Realtime server relay failed.');console.info('[HCK Realtime] Agent pre-save relay acknowledged.',{ticket_id:ticketId,client_message_id:message.client_message_id});return true;}).catch(error=>{console.warn('[HCK Realtime] Agent relay failed; database recovery remains available.',{ticket_id:ticketId,client_message_id:message.client_message_id,error:error});return false;});
-}
-function deliverHckAgentMessage(ticketId,message){
- let timer;const direct=publishHckAgentMessage(ticketId,message);
- return Promise.race([direct,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),650);})]).then(delivered=>{
-  clearTimeout(timer);if(delivered)return true;
-  message._hcPublishCancelled=true;
-  return relayHckAgentMessage(ticketId,message);
- });
 }
 async function pollHckAgentMessages(){
  const ticketId=Number(activeHck)||0;if(!ticketId||hckMessagePollBusy||document.hidden)return;
@@ -4340,6 +4310,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $is_assigned=(int)$ticket->assigned_agent_id===$uid;
         $is_own_closed=$ticket->status==='closed' && (int)$ticket->closed_by_agent_id===$uid;
         $can_handle=$is_assigned && !in_array($ticket->status,array('closed','archived','converted'),true);
+        $can_assign=($is_assigned || self::supervisor()) && !in_array($ticket->status,array('closed','archived','converted'),true);
         $after=absint($_POST['after_id']??0);$ai_after=absint($_POST['ai_after_id']??0);$after_sequence=absint($_POST['after_sequence']??0);$ai_after_sequence=absint($_POST['ai_after_sequence']??0);
         $before_id=absint($_POST['before_id']??0);$ai_before_id=absint($_POST['ai_before_id']??0);$before_sequence=absint($_POST['before_sequence']??0);$ai_before_sequence=absint($_POST['ai_before_sequence']??0);
         $older_page=($before_id>0||$ai_before_id>0||$before_sequence>0||$ai_before_sequence>0);
@@ -4436,7 +4407,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'last_ai_id'=>$ai_last,
                 'last_sequence'=>$last_message_sequence,
                 'last_ai_sequence'=>$ai_last_sequence,
-                'can_handle'=>$can_handle
+                'can_handle'=>$can_handle,
+                'can_assign'=>$can_assign
             ));
         }
         $closed_by=''; if(!empty($ticket->closed_by_agent_id)){$u=get_userdata((int)$ticket->closed_by_agent_id);$closed_by=$u?($u->display_name.' ('.$u->user_email.')'):'';}
@@ -4465,7 +4437,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $sla=array('due_at'=>'','overdue'=>false,'due_soon'=>false,'label'=>'SLA not scheduled','detail'=>'A linked HCK ticket is required for an SLA countdown.');
         $links=$wpdb->prefix.'hck_hc_links';$hck=$wpdb->prefix.'hck_tickets';
         if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links))===$links && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hck))===$hck){$hr=$wpdb->get_row($wpdb->prepare("SELECT ht.* FROM {$links} hl INNER JOIN {$hck} ht ON ht.id=hl.hck_ticket_id WHERE hl.hc_ticket_id=%d",$id));if($hr){$due=!empty($hr->sla_first_responded_at)?(string)$hr->sla_resolution_due_at:(string)($hr->sla_first_response_due_at?:$hr->sla_resolution_due_at);$ts=$due?self::site_datetime_timestamp($due):null;$now_ts=time();$completed=in_array((string)$hr->status,array('closed','resolved'),true);$over=$ts!==null && $ts<$now_ts && !$completed;$soon=$ts!==null && $ts>=$now_ts && $ts<=$now_ts+HOUR_IN_SECONDS;$sla=array('due_at'=>$due,'remaining_seconds'=>(int)($ts!==null?($ts-$now_ts):0),'overdue'=>(bool)$over,'due_soon'=>(bool)$soon,'completed'=>(bool)$completed,'label'=>$completed?'SLA completed':($over?'SLA overdue':($due?'SLA due '.$due:'SLA not scheduled')),'detail'=>$due?'HCK ticket '.(string)$hr->ticket_number:'No HCK SLA deadline is recorded.');}}
-        wp_send_json_success(array('ticket'=>array('id'=>(int)$ticket->id,'visitor_name'=>self::visitor_label($ticket->visitor_name,$ticket->visitor_email),'visitor_email'=>$ticket->visitor_email,'customer_phone'=>$customer_phone,'title'=>(string)$ticket->ai_title,'issue'=>$ticket->issue,'priority'=>$ticket->priority,'status'=>$ticket->status,'assigned_agent_id'=>(int)$ticket->assigned_agent_id,'assigned_agent_name'=>(string)$ticket->assigned_agent_name,'created_at'=>(string)$ticket->created_at,'ai_summary'=>$ticket->ai_summary,'closed_by'=>$closed_by,'closed_by_agent_id'=>(int)($ticket->closed_by_agent_id??0)),'messages'=>$msgs,'last_id'=>$last_message_cursor,'last_ai_id'=>$ai_last,'last_sequence'=>$last_message_sequence,'last_ai_sequence'=>$ai_last_sequence,'has_older_messages'=>$has_older_messages,'has_older_ai_messages'=>$has_older_ai_messages,'next_before_id'=>$next_before_id,'next_ai_before_id'=>$next_ai_before_id,'agents'=>$agents,'can_handle'=>$can_handle,'sla'=>$sla,'customer_history'=>self::customer_history((int)$ticket->user_id,(string)$ticket->visitor_email,0)));
+        wp_send_json_success(array('ticket'=>array('id'=>(int)$ticket->id,'visitor_name'=>self::visitor_label($ticket->visitor_name,$ticket->visitor_email),'visitor_email'=>$ticket->visitor_email,'customer_phone'=>$customer_phone,'title'=>(string)$ticket->ai_title,'issue'=>$ticket->issue,'priority'=>$ticket->priority,'status'=>$ticket->status,'assigned_agent_id'=>(int)$ticket->assigned_agent_id,'assigned_agent_name'=>(string)$ticket->assigned_agent_name,'created_at'=>(string)$ticket->created_at,'ai_summary'=>$ticket->ai_summary,'closed_by'=>$closed_by,'closed_by_agent_id'=>(int)($ticket->closed_by_agent_id??0)),'messages'=>$msgs,'last_id'=>$last_message_cursor,'last_ai_id'=>$ai_last,'last_sequence'=>$last_message_sequence,'last_ai_sequence'=>$ai_last_sequence,'has_older_messages'=>$has_older_messages,'has_older_ai_messages'=>$has_older_ai_messages,'next_before_id'=>$next_before_id,'next_ai_before_id'=>$next_ai_before_id,'agents'=>$agents,'can_handle'=>$can_handle,'can_assign'=>$can_assign,'sla'=>$sla,'customer_history'=>self::customer_history((int)$ticket->user_id,(string)$ticket->visitor_email,0)));
     }
     public static function claim() {
         self::agent_guard(); global $wpdb; list($t,$m)=self::tables();
