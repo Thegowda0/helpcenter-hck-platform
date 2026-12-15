@@ -39,6 +39,7 @@ hc_v151_check(strpos($admin_css, '.hck-admin-body .hck-admin-thread .hck-admin-m
 hc_v151_check(strpos($admin_css, '.hck-admin-body .hck-admin-thread .hck-admin-msg-avatar{width:32px') !== false, 'HCK admin avatar size is 32px');
 hc_v151_check(strpos($customer_php, 'data-time="<?php echo esc_attr(wp_date') !== false && strpos($customer_php, "<?php echo esc_html(wp_date(") !== false, 'HCK customer history renders its timestamp as visible text');
 hc_v151_check(strpos($customer_js, "time.setAttribute('data-time'") !== false && strpos($customer_js, 'time.textContent=hckCustomerFormatMessageTime') !== false, 'HCK customer realtime messages render a visible formatted timestamp');
+hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-msg-time:after{content:none!important}') !== false, 'HCK customer CSS no longer relies on a generated timestamp pseudo-element');
 hc_v151_check(strpos($customer_js, "divider.textContent = '5+ minute gap'") !== false, 'HCK customer realtime view inserts long-gap dividers');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{background:#2878d0') !== false, 'HCK customer bubbles are blue');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{margin-left:auto!important;background:#e5f6eb') !== false, 'HCK customer agent bubbles are green');
