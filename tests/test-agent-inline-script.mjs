@@ -40,6 +40,61 @@ assert.ok(inlineScript.includes("document.querySelectorAll('.tabs .tab[data-tab]
 assert.ok(inlineScript.includes("document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(button=>button.addEventListener('click'"), 'customer context buttons must have direct button listeners');
 assert.ok(inlineScript.includes("document.querySelectorAll('#composer [data-compose-mode]').forEach(button=>button.addEventListener('click'"), 'Reply / Private Note buttons must have direct button listeners');
 assert.ok(!inlineScript.includes('One capture-phase dispatcher owns workspace switching controls'), 'static workspace controls must not depend on the shared capture dispatcher');
+ 
+// Selected ticket styling must switch synchronously with the conversation ID,
+// and remain correct when renderList replaces the card DOM.
+assert.ok(inlineScript.includes('active=id;syncSelectedTicketCard(id);'), 'opening a HelpCenter ticket must immediately sync the selected inbox card');
+assert.ok(inlineScript.includes('updateRelativeTimes();syncSelectedTicketCard(active);'), 'a refreshed inbox must restore the selected ticket highlight');
+const selectedHelper = inlineScript.match(/function syncSelectedTicketCard\\(ticketId=active\\)\\{[\\s\\S]*?\\n \\}/);
+assert.ok(selectedHelper, 'selected-ticket state helper must exist');
+const makeClassList = initial => {
+  const values = new Set(initial);
+  return {
+    values,
+    contains(name) { return values.has(name); },
+    toggle(name, force) {
+      const enabled = force === undefined ? !values.has(name) : !!force;
+      if (enabled) values.add(name); else values.delete(name);
+      return enabled;
+    }
+  };
+};
+const makeCard = (id, isHck, initialClasses) => ({
+  dataset: { id: String(id), isHck: isHck ? '1' : '0' },
+  classList: makeClassList(initialClasses),
+  attrs: {},
+  setAttribute(name, value) { this.attrs[name] = value; },
+  removeAttribute(name) { delete this.attrs[name]; }
+});
+const selectedCards = [
+  makeCard(38, false, ['ticket']),
+  makeCard(52, false, ['ticket']),
+  makeCard(38, false, ['home-ticket-card']),
+  makeCard(38, true, ['ticket'])
+];
+const selectedContext = vm.createContext({ document: { querySelectorAll() { return selectedCards; } } });
+new vm.Script(selectedHelper[0] + '\\nsyncSelectedTicketCard(38);').runInContext(selectedContext);
+assert.equal(selectedCards[0].classList.contains('sel'), true, 'the clicked left inbox card must be selected');
+assert.equal(selectedCards[1].classList.contains('sel'), false, 'the previously selected inbox card must clear');
+assert.equal(selectedCards[2].classList.contains('is-selected'), true, 'the matching home card must receive selected styling');
+assert.equal(selectedCards[3].classList.contains('sel'), false, 'an HCK redirect card must not be selected as a HelpCenter ticket');
+assert.equal(selectedCards[0].attrs['aria-current'], 'true', 'selected inbox card must expose aria-current');
+vm.runInContext('syncSelectedTicketCard(52);', selectedContext);
+assert.equal(selectedCards[0].classList.contains('sel'), false, 'switching tickets must clear the old card immediately');
+assert.equal(selectedCards[1].classList.contains('sel'), true, 'switching tickets must highlight the new card');
+
+// The hidden compatibility send control remains the keyboard persistence
+// target; the visible duplicate Send reply footer is removed.
+assert.ok(!phpSource.includes('hcAgentVisibleSend'), 'the redundant visible Send reply control must be removed');
+assert.ok(!phpSource.includes('hc-agent-visible-send-row'), 'the large send footer row must be removed');
+assert.ok(inlineScript.includes("if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('#send').disabled)$('#send').click()}"), 'Enter-to-send must continue using the existing hidden send controller');
+assert.ok(phpSource.includes('button[hidden]') && phpSource.includes('max-height:26dvh!important') && phpSource.includes('min-height:24px!important'), 'hidden controls and compact composer styling must be enforced');
+assert.ok(phpSource.includes('grid-template-columns:auto auto minmax(0,1fr) auto!important'), 'ticket title and metadata must use the aligned header grid');
+assert.ok(!phpSource.includes('hck-msg-time msg-time'), 'duplicate sender-row timestamps must be removed');
+assert.ok(phpSource.includes("String(d.getSeconds()).padStart(2,'0')"), 'the single bubble timestamp must display seconds');
+assert.ok(inlineScript.includes("$('#claim').dataset.canClaim=canReopen?'1':'0';$('#claim').hidden=!canReopen;$('#claim').disabled=!canReopen;"), 'HelpCenter Claim must only become enabled for its server-approved reopen state');
+assert.ok(inlineScript.includes("claimButton.dataset.canClaim!=='1'||Number(claimButton.dataset.ticketId)!==ticketId"), 'HelpCenter Claim clicks must revalidate the ticket ID and permission');
+
 assert.ok(inlineScript.includes('await refreshPortalNonces();return post(action,data,false);'), 'HelpCenter requests must retry once after nonce refresh');
 assert.ok(inlineScript.includes('await refreshPortalNonces();return postHck(action,data,false);'), 'HCK requests must retry once after nonce refresh');
 
@@ -107,6 +162,16 @@ assert.equal(mockElements.hcAssignmentPickerToggle.attributes['aria-expanded'], 
 const liveSupportSource = fs.readFileSync(new URL('../helpcenter-hck-platform/helpcenter/class-hc-live-support.php', import.meta.url), 'utf8');
 const hckAjaxSource = fs.readFileSync(new URL('../helpcenter-hck-platform/hck-ticket/hck-ajax.php', import.meta.url), 'utf8');
 const ajaxSources = phpSource + liveSupportSource + hckAjaxSource;
+ 
+// HelpCenter private notes are stored in both agent-only surfaces without
+// entering customer-facing transcripts.
+const workspaceNoteMethod = phpSource.match(/public static function workspace_note\\(\\) \\{[\\s\\S]*?public static function workspace_note_edit\\(\\)/);
+assert.ok(workspaceNoteMethod, 'private note endpoint must remain present');
+assert.ok(workspaceNoteMethod[0].includes("HC_Live_Support::insert_message(") && workspaceNoteMethod[0].includes("'internal_note',$uid"), 'private notes must be inserted into the HelpCenter transcript as internal_note rows');
+assert.ok(workspaceNoteMethod[0].includes("'message_data'=>array("), 'the saved private transcript row must be returned for immediate rendering');
+assert.ok(liveSupportSource.includes("sender_type<>'internal_note'"), 'customer-facing ticket history must continue filtering internal_note rows');
+assert.ok(inlineScript.includes('if(r.data?.message_data)appendUnique([r.data.message_data],false)'), 'the current agent must see the saved note in chat immediately');
+
 const wrappedActions = [...new Set([...inlineScript.matchAll(/\bpost(?:Hck)?\(\s*['"]([^'"]+)['"]/g)].map(match => match[1]))];
 const formActions = [...new Set([...inlineScript.matchAll(/\.append\('action','([^']+)'\)/g)].map(match => match[1]))];
 const missingActions = [...new Set([...wrappedActions, ...formActions])]
