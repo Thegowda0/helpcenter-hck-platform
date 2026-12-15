@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.53 regression checks for HelpCenter Agent Desk routes, image previews and chat transcript paths.
+ * v0.1.54 regression checks for HelpCenter Agent Desk routes, image previews and chat transcript paths.
  * Run: php tests/test-v0151-message-render-paths.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -82,6 +82,14 @@ hc_v151_check(
     'HelpCenter image attachments load directly, avoid forced blending, and show a retry state when preview fails'
 );
 hc_v151_check(
+    strpos($agent_chat_style, '.layout.ticket-mode #messages .msg.hck-admin-msg .hck-admin-msg-body.msg-content{') !== false
+    && strpos($agent_chat_style, 'background:rgba(248,250,253,.91)!important') !== false
+    && strpos($agent_chat_style, 'background:rgba(226,238,250,.91)!important') !== false
+    && strpos($agent_chat_style, 'background:rgba(230,242,233,.91)!important') !== false,
+    'HelpCenter Agent Desk bubble styles outrank the generic messenger .msg-content reset so message bodies remain visible'
+);
+
+hc_v151_check(
     strpos($live, 't.closed_by_agent_id FROM') !== false
     && strpos($live, 'closed_by_agent_id === $viewer_id') !== false
     && strpos($live, 'hck_is_supervisor_user') !== false,
@@ -94,4 +102,4 @@ hc_v151_check(
     'image preview responses avoid document sandbox CSP and reject empty local/R2 payloads'
 );
 
-echo "All v0.1.53 HelpCenter Agent Desk and message render-path checks passed.\\n";
+echo "All v0.1.54 HelpCenter Agent Desk and message render-path checks passed.\\n";
