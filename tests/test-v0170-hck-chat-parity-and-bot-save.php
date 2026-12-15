@@ -46,7 +46,7 @@ hc_v0170_check(
     $customer_head_at !== false && $customer_body_at !== false && $customer_time_at !== false
     && $customer_head_at < $customer_body_at && $customer_body_at < $customer_time_at
     && strpos($customer_view, "wp_date('M j · g:i:s a'") !== false
-    && strpos($customer_view, "'Customer';") !== false,
+    && strpos($customer_view, "'Agent' : 'Customer'") !== false,
     'HCK customer history mirrors the sender header and in-bubble seconds timestamp'
 );
 
