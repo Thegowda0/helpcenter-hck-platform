@@ -1,3 +1,10 @@
+## 0.1.67 — Repair Agent Desk initialization and ticket realtime permissions
+
+- Fixed the notification-settings DOM insertion so the reference node is always a direct child of the selected header. Optional alert setup now fails safely without preventing the rest of the Agent Desk from registering its controls.
+- Hardened relocation of the existing floating Alerts control to use the settings host's actual parent and avoid moving an ancestor/descendant into itself.
+- Applied the existing server-side `$can_publish_agent` decision to the private HelpCenter ticket reply channel. Only an administrator or the currently assigned agent on a non-closed ticket receives publish access; other staff remain subscribe-only.
+- Added regression checks for safe DOM insertion and least-privilege Ably capability generation.
+
 ## 0.1.66 — Repair Agent Desk assignment controls and request recovery
 
 - Added a server-calculated `can_assign` permission to both initial and incremental HelpCenter ticket responses. The assignment picker, search, hidden select, and Reassign button now enable only for the assigned agent or a supervisor authorized to transfer the ticket.
