@@ -1,3 +1,12 @@
+## 0.1.66 — Repair Agent Desk assignment controls and request recovery
+
+- Added a server-calculated `can_assign` permission to both initial and incremental HelpCenter ticket responses. The assignment picker, search, hidden select, and Reassign button now enable only for the assigned agent or a supervisor authorized to transfer the ticket.
+- Fixed the loading-state regression that left assignment search and picker controls disabled after ticket details loaded.
+- Added a shared multipart request helper for HCK replies and HelpCenter staged replies. It refreshes an expired nonce once and retries the original FormData without dropping uploaded files or repeated attachment fields.
+- Added one-time nonce refresh to staged XHR file uploads while preserving upload progress. Cancelling or switching tickets invalidates the retry sequence, so a cancelled upload cannot restart unexpectedly.
+- Removed the unused pre-save realtime relay path. Public replies remain database-first and use the committed server event for realtime delivery; a failed browser relay cannot block saving.
+- Expanded the Agent Desk regression suite with runtime assignment-state checks, registered AJAX endpoint coverage, multipart nonce recovery checks, and upload-cancellation checks.
+
 ## 0.1.65 — Harden Agent Desk switching, action requests and claim visibility
 
 - Moved queue, customer-context and Reply/Private Note switching to a single capture-phase delegated click dispatcher. Nested icons and labels now resolve to their parent control, and unrelated bubbling listeners cannot swallow the switch action.
