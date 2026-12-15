@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.52 regression checks for actual chat transcript render paths.
+ * v0.1.53 regression checks for HelpCenter Agent Desk routes, image previews and chat transcript paths.
  * Run: php tests/test-v0151-message-render-paths.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -17,6 +17,11 @@ $admin_css = $read('hck-ticket/assets/admin/admin.css');
 $customer_php = $read('hck-ticket/customer/ticket-view.php');
 $customer_js = $read('hck-ticket/assets/customer/customer.js');
 $customer_css = $read('hck-ticket/assets/customer/customer.css');
+$live = $read('helpcenter/class-hc-live-support.php');
+$main = $read('helpcenter-hck-platform.php');
+$agent_chat_style_start = strpos($portal, '<style id="hc-agent-chat-v0151">');
+$agent_chat_style_end = $agent_chat_style_start !== false ? strpos($portal, '</style>', $agent_chat_style_start) : false;
+$agent_chat_style = ($agent_chat_style_start !== false && $agent_chat_style_end !== false) ? substr($portal, $agent_chat_style_start, $agent_chat_style_end - $agent_chat_style_start) : '';
 hc_v151_check(strpos($ai, '#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply){') !== false, 'HelpCenter human customer blue rule overrides old human-mode CSS');
 hc_v151_check(strpos($ai, '#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply{') !== false, 'HelpCenter human-agent green rule overrides old human-mode CSS');
 hc_v151_check(strpos($ai, "divider.textContent=hcFormatBubbleTime(item.raw)") !== false, 'HelpCenter chat inserts a long-gap divider');
@@ -38,4 +43,56 @@ hc_v151_check(strpos($customer_js, "divider.textContent = '5+ minute gap'") !== 
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-customer .hck-admin-msg-body{background:#2878d0') !== false, 'HCK customer bubbles are blue');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-admin .hck-admin-msg-body{margin-left:auto!important;background:#e5f6eb') !== false, 'HCK customer agent bubbles are green');
 hc_v151_check(strpos($customer_css, '.hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:32px') !== false, 'HCK customer avatar size is 32px');
-echo "All v0.1.52 message render-path checks passed.\\n";
+
+hc_v151_check(
+    strpos($main, "function hc_platform_v0153_agent_dashboard_routes_migration()") !== false
+    && strpos($main, "hc_platform_v0153_agent_dashboard_routes_flushed") !== false
+    && strpos($main, "add_action('init', 'hc_platform_v0153_agent_dashboard_routes_migration', 9999)") !== false,
+    'HelpCenter Agent Desk deep-link rewrite rules are flushed once after portal routes register'
+);
+hc_v151_check(
+    strpos($portal, "add_rewrite_rule('^support-agent/ticket/([0-9]+)/?
+") !== false
+    && strpos($portal, "get_query_var('hc_agent_ticket')") !== false
+    && strpos($portal, "preg_match('#/support-agent/ticket/([0-9]+)/?$#'") !== false,
+    'HelpCenter ticket deep links resolve on a fresh server request as well as client-side navigation'
+);
+hc_v151_check(
+    strpos($portal, 'function shortMessageTime(value)') !== false
+    && strpos($portal, 'class="hc-message-meta-time" aria-hidden="true"') !== false,
+    'every HelpCenter agent message renders its own compact timestamp inside the bubble, including grouped messages'
+);
+hc_v151_check(
+    strpos($portal, "fragment.querySelectorAll?.('.hc-message-meta-time,.hck-msg-time')") !== false
+    && strpos($portal, "event.clipboardData.setData('text/plain',plain)") !== false
+    && strpos($agent_chat_style, '.hc-message-meta-time{') !== false
+    && strpos($agent_chat_style, 'user-select:none!important') !== false,
+    'HelpCenter bubble timestamps are excluded from text selection and copied message content'
+);
+hc_v151_check(
+    strpos($agent_chat_style, 'background:rgba(226,238,250,.82)!important') !== false
+    && strpos($agent_chat_style, 'background:rgba(230,242,233,.83)!important') !== false
+    && strpos($agent_chat_style, 'backdrop-filter:blur(8px) saturate(1.02)!important') !== false
+    && strpos($agent_chat_style, 'background:#2878d0!important') === false,
+    'HelpCenter agent/customer bubbles use restrained translucent glass colors rather than saturated fills'
+);
+hc_v151_check(
+    strpos($portal, 'loading="eager" decoding="async" referrerpolicy="same-origin"') !== false
+    && strpos($portal, 'data-hc-retry-image') !== false
+    && strpos($agent_chat_style, 'mix-blend-mode:normal!important') !== false,
+    'HelpCenter image attachments load directly, avoid forced blending, and show a retry state when preview fails'
+);
+hc_v151_check(
+    strpos($live, 't.closed_by_agent_id FROM') !== false
+    && strpos($live, 'closed_by_agent_id === $viewer_id') !== false
+    && strpos($live, 'hck_is_supervisor_user') !== false,
+    'HelpCenter attachment previews follow the same assigned, own-closed and supervisor read permissions as ticket_detail'
+);
+hc_v151_check(
+    strpos($live, "if (strpos($mime, 'image/') !== 0) header('Content-Security-Policy:") !== false
+    && strpos($live, "$r2_bytes === ''") !== false
+    && strpos($live, "header('Content-Length: ' . $content_length)") !== false,
+    'image preview responses avoid document sandbox CSP and reject empty local/R2 payloads'
+);
+
+echo "All v0.1.53 HelpCenter Agent Desk and message render-path checks passed.\\n";
