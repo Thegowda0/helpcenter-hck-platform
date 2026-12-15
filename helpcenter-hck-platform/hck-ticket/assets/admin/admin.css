@@ -2255,3 +2255,10 @@ body.hck-admin-body .hck-header-alert-actions button:first-child{border-color:#d
 .hck-admin-body .hck-admin-thread .hck-msg-time:after{content:attr(data-time)!important}
 .hck-admin-body .hck-admin-thread .hck-thread-time-divider[data-hc-time-gap="1"]{align-self:center!important;margin:12px auto 8px!important;padding:4px 11px!important;border:0!important;border-radius:999px!important;background:#eef1f6!important;color:#68778a!important;font-size:10px!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
 @media(max-width:760px){.hck-admin-body .hck-admin-thread .hck-admin-msg{max-width:96%!important}.hck-admin-body .hck-admin-thread .hck-admin-msg-avatar{width:32px!important;height:32px!important;min-width:32px!important}}
+
+
+/* v0.1.55: preserve readable attachment cards inside contrasting message bubbles. */
+.hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link{display:inline-flex!important;align-items:center!important;gap:7px!important;max-width:100%!important;padding:7px 10px!important;border:1px solid #dbe3ee!important;border-radius:8px!important;background:#fff!important;color:#40536b!important;-webkit-text-fill-color:#40536b!important;font-size:11px!important;font-weight:650!important;line-height:1.35!important;text-decoration:none!important;overflow-wrap:anywhere!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link *{color:#40536b!important;-webkit-text-fill-color:#40536b!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link:hover{border-color:#9fb3cb!important;background:#f8fafc!important;color:#263b55!important;-webkit-text-fill-color:#263b55!important}
+.hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-files .hck-file-link:hover *{color:#263b55!important;-webkit-text-fill-color:#263b55!important}
