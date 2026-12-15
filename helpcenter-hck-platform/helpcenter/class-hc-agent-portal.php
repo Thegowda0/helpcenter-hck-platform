@@ -2225,7 +2225,7 @@ body .layout.ticket-mode .chathead button[hidden],
 body .layout.ticket-mode .chathead .btn[hidden],
 body .layout.ticket-mode #claim[hidden] { display:none!important; }
 /* Keep the selected conversation visibly synchronized with the open transcript. */
-body .side .ticket.sel {
+body #tickets .ticket.sel {
  border-color:#d9e3ff!important;background:#eef3ff!important;
  box-shadow:inset 3px 0 #436be0!important;
 }
