@@ -56,7 +56,7 @@ $note_end = strpos($portal, 'public static function workspace_note_edit()', $not
 $note_method = ($note_start !== false && $note_end !== false) ? substr($portal, $note_start, $note_end - $note_start) : '';
 hc_v0169_check(
     $note_method !== ''
-    && strpos($note_method, "$wpdb->insert($t['notes']") !== false
+    && strpos($note_method, '$wpdb->insert($t[\'notes\']') !== false
     && strpos($note_method, 'HC_Live_Support::insert_message(') !== false
     && strpos($note_method, "'internal_note',$uid") !== false
     && strpos($note_method, "'message_data'=>array(") !== false
@@ -65,7 +65,7 @@ hc_v0169_check(
 );
 
 hc_v0169_check(
-    strpos($note_method, "if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event") > strpos($note_method, "if($wpdb->query('COMMIT')===false)") 
+    strpos($note_method, "if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event") > strpos($note_method, 'if($wpdb->query(\'COMMIT\')===false)') 
     && strpos($live, "sender_type<>'internal_note'") !== false,
     'private-note realtime is emitted only after commit and customer transcript queries filter internal rows'
 );
