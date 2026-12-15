@@ -161,7 +161,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.55 — Fix the HelpCenter Agent Desk blank-message rendering by removing generic message CSS classes from the bubble/body nodes and accepting all supported message text fields. In HCK Admin, restore attachment-card label contrast and recover known loading placeholders from the exact linked HelpCenter source message. PHP, regression, JavaScript, Cloudflare Worker, ZIP and SHA-256 packaging validation passed.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.56 — Match the HelpCenter Agent Desk chat bubbles to the HCK ticket blue/green/internal-note palette, suppress repeated sender names/avatars on grouped messages, render HCK historical and realtime timestamps as actual text, and add a request-path fallback plus one-time rewrite refresh to stop Agent Desk refreshes from falling through to the homepage.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
