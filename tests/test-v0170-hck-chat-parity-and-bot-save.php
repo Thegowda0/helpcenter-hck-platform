@@ -55,7 +55,7 @@ $admin_group_end = strpos($admin_js, 'function hckAdminEnhanceThread()', $admin_
 $admin_group = ($admin_group_start !== false && $admin_group_end !== false)
     ? substr($admin_js, $admin_group_start, $admin_group_end - $admin_group_start) : '';
 $customer_group_start = strpos($customer_js, 'function hckCustomerReflowGroups()');
-$customer_group_end = strpos($customer_js, 'function hckCustomerFormatMessageTime()', $customer_group_start);
+$customer_group_end = strpos($customer_js, 'function hckCustomerFormatMessageTime(', $customer_group_start);
 $customer_group = ($customer_group_start !== false && $customer_group_end !== false)
     ? substr($customer_js, $customer_group_start, $customer_group_end - $customer_group_start) : '';
 hc_v0170_check(
