@@ -29,7 +29,7 @@ hc_v151_check(strpos($ai, '.msg-meta:after{content:attr(data-time)!important;whi
 hc_v151_check(strpos($portal, 'id="hc-agent-chat-v0151"') !== false, 'Agent Desk has final CSS after older styles');
 hc_v151_check(strpos($portal, '.layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-customer .hck-admin-msg-body') !== false, 'Agent Desk customer bubble is blue');
 hc_v151_check(strpos($portal, '.layout.ticket-mode .chatbody .msg.hck-admin-msg.hck-admin-msg-admin .hck-admin-msg-body') !== false, 'Agent Desk agent bubble is green');
-hc_v151_check(strpos($portal, "esc(timestamp)+'</span>") !== false, 'Agent Desk timestamp is actual visible text, not only a CSS attribute');
+hc_v151_check(strpos($portal, "esc(compactTimestamp)+'</span>") !== false && strpos($portal, "String(d.getSeconds()).padStart(2,'0')") !== false && strpos($portal, 'hck-msg-time msg-time') === false, 'Agent Desk timestamp is actual visible text inside the message bubble and includes seconds');
 hc_v151_check(strpos($portal, '5+ minute gap</div>') === false && strpos($portal, "divider.textContent='5+ minute gap'") === false, 'Agent Desk no longer inserts or displays a long-gap divider');
 hc_v151_check(strpos($ajax, '$display_time =') !== false && strpos($ajax, 'esc_html($display_time)') !== false, 'HCK admin history renders timestamp text in the HTML');
 hc_v151_check(strpos($admin_js, "divider.textContent = '5+ minute gap'") !== false, 'HCK admin realtime view inserts long-gap dividers');
