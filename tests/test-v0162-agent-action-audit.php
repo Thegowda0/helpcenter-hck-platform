@@ -28,6 +28,6 @@ hc_v0162_check(strpos($portal, "$('#generateSummary')?.addEventListener('click'"
 hc_v0162_check(strpos($portal, "$('#saveCustomerDetails')?.addEventListener('click'") !== false, 'customer save action is bound');
 hc_v0162_check(strpos($portal, "$('#createSideConversation')?.addEventListener('click'") !== false, 'side conversation creation action is bound');
 hc_v0162_check(strpos($portal, "target.closest('#hcContextIcons [data-context-view]')") !== false && strpos($portal, "setContextView(contextButton.dataset.contextView)") !== false, 'customer context navigation buttons use the delegated view action');
-hc_v0162_check(strpos($plugin, '* Version: 0.1.66') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.66')") !== false, 'plugin header and updater constant match v0.1.66');
+hc_v0162_check(strpos($plugin, '* Version: 0.1.67') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.67')") !== false, 'plugin header and updater constant match v0.1.67');
 
 echo "All Agent Desk action-audit checks passed.\n";
