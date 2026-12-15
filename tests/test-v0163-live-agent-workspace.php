@@ -1,0 +1,43 @@
+<?php
+/**
+ * v0.1.63 regression checks for responsive chat layout, live ticket controls and transcript roles.
+ * Run: php tests/test-v0163-live-agent-workspace.php
+ */
+$root = __DIR__ . '/../helpcenter-hck-platform/';
+$portal = (string) file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
+$chatCss = (string) file_get_contents($root . 'helpcenter/assets/css/hc-agent-chat-standard.css');
+$polishCss = (string) file_get_contents($root . 'helpcenter/assets/css/hc-agent-dashboard-polish.css');
+$plugin = (string) file_get_contents($root . 'helpcenter-hck-platform.php');
+
+function hc_v0163_check($ok, $message) {
+    if (!$ok) { fwrite(STDERR, "FAIL: {$message}\n"); exit(1); }
+    echo "PASS: {$message}\n";
+}
+
+hc_v0163_check(strpos($portal, 'function activeSupportTicketId(){return Number(active||activeLive||0)||0;}') !== false, 'live and normal HelpCenter tickets resolve to one safe ticket id');
+hc_v0163_check(strpos($portal, "if(activeLive&&!active){if(liveConversationBusy){liveConversationRefreshQueued=true;return;}refreshLiveConversation(ticketId);return;}") !== false, 'realtime refresh routes standalone live conversations to the live refresh endpoint');
+hc_v0163_check(strpos($portal, "$('#composer').classList.remove('hidden');$('#composer').removeAttribute('aria-hidden')") !== false, 'standalone live conversation shows the production reply composer');
+hc_v0163_check(strpos($portal, "await loadWorkspaceExtras(activeLive,d.messages||[],t)") !== false, 'standalone live conversation loads private notes, side threads and metadata');
+hc_v0163_check(strpos($portal, "post('hc_agent_workspace_note',{ticket_id:ticketId,note:text.trim()})") !== false, 'private note save uses the live-aware assigned ticket id');
+hc_v0163_check(strpos($portal, "if(crmComposerMode!=='note'||activeHck)return") !== false, 'HelpCenter private-note capture does not steal HCK note/reply clicks');
+hc_v0163_check(strpos($portal, "postHck('hck_admin_reply',{ticket_id:activeHck,message:text,internal:1})") !== false, 'private-note modal saves to HCK store when an HCK ticket is open');
+hc_v0163_check(strpos($portal, "post('hc_agent_workspace_update',{ticket_id:ticketId,customer_name:name,customer_email:email})") !== false, 'customer edit save uses the assigned ticket id for normal and live mode');
+hc_v0163_check(strpos($portal, "post('hc_agent_send_followup_email',{ticket_id:ticketId,subject,message})") !== false, 'follow-up email uses the active assigned conversation id');
+hc_v0163_check(strpos($portal, "post('hc_agent_workspace_side_create',{ticket_id:ticketId,recipient_id,subject,message})") !== false, 'side conversation creation uses the active assigned conversation id');
+hc_v0163_check(strpos($portal, "post('hc_agent_workspace_update',{ticket_id:ticketId,priority,ticket_status:") !== false, 'ticket metadata saves against the active assigned conversation id');
+hc_v0163_check(strpos($portal, "post('hc_agent_summary',{ticket_id:ticketId})") !== false, 'AI summary generation supports standalone live tickets');
+hc_v0163_check(strpos($portal, "post('hc_agent_transfer',{ticket_id:ticketId,agent_id:target})") !== false, 'reassignment supports standalone live tickets');
+hc_v0163_check(strpos($portal, "fd.append('ticket_id',ticketId);fd.append('file',file);") !== false, 'file staging sends the active live-aware ticket id');
+hc_v0163_check(strpos($portal, "let supportTicketId=activeSupportTicketId()") !== false && strpos($portal, "let ticketId=Number(supportTicketId)") !== false, 'reply and attachment send path supports activeLive');
+hc_v0163_check(strpos($portal, 'id="hcAgentVisibleSend"') !== false && strpos($portal, "$('#hcAgentVisibleSend')?.addEventListener('click'") !== false, 'visible Send button invokes the existing production send handler');
+hc_v0163_check(strpos($portal, "visible.classList.toggle('is-private',crmComposerMode==='note')") !== false, 'visible Send button switches to Save private note styling');
+hc_v0163_check(strpos($portal, "['ai','assistant','bot','chatbot','ai_assistant','ai-assistant']") !== false, 'AI assistant and bot sender variants are normalized');
+hc_v0163_check(strpos($portal, "let senderKind=messageSenderType(m),cls=") !== false, 'transcript renderer uses normalized sender roles');
+hc_v0163_check(strpos($portal, "5+ minute gap") === false, 'five-minute gap notification has been removed');
+hc_v0163_check(strpos($polishCss, '#workspace:not(.hidden){') !== false && strpos($polishCss, 'width:100%!important;max-width:none!important;max-height:none!important;') !== false, 'conversation workspace expands to full center-column width');
+hc_v0163_check(strpos($polishCss, '.msg.initial-concern .hck-admin-msg-body.hc-agent-bubble{') !== false && strpos($polishCss, 'background:linear-gradient(135deg,#f5f1ff 0%,#eef2ff 58%,#edf6ff 100%)') !== false, 'original customer concern has its own premium colour');
+hc_v0163_check(strpos($polishCss, '.msg.ai{') !== false && strpos($polishCss, 'align-self:flex-end!important;flex-direction:row-reverse!important;') !== false, 'AI and bot replies are right-aligned');
+hc_v0163_check(strpos($polishCss, '#composer #hcAgentVisibleSend') !== false, 'visible send button is styled for reply and note modes');
+hc_v0163_check(strpos($plugin, '* Version: 0.1.63') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.63')") !== false, 'plugin header and runtime updater constant match v0.1.63');
+
+echo "All v0.1.63 live Agent Desk and responsive transcript checks passed.\n";

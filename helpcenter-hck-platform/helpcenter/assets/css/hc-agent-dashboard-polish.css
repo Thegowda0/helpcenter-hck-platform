@@ -261,3 +261,146 @@ body .layout #messages{scrollbar-width:thin!important;scrollbar-color:rgba(82,10
  body .layout.ticket-mode .chathead #convertLiveToHck{min-height:31px!important}
 }
 @media(prefers-reduced-motion:reduce){body .layout *,body .top *{transition:none!important}}
+
+/* v0.1.63 — full-width, usable conversation workspace and distinct transcript roles. */
+body .layout.ticket-mode>.main{
+ min-width:0!important;min-height:0!important;display:flex!important;flex-direction:column!important;
+ align-items:stretch!important;justify-content:stretch!important;overflow:hidden!important;
+}
+body .layout.ticket-mode #workspace:not(.hidden){
+ width:100%!important;max-width:none!important;max-height:none!important;
+ height:100%!important;min-width:0!important;min-height:0!important;
+ flex:1 1 auto!important;align-self:stretch!important;margin:0!important;
+}
+body .layout.ticket-mode #workspace>.chathead,
+body .layout.ticket-mode #workspace>#messages,
+body .layout.ticket-mode #workspace>.compose{
+ width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box!important;
+}
+body .layout.ticket-mode #workspace>#messages{
+ flex:1 1 auto!important;min-height:0!important;height:auto!important;max-height:none!important;
+}
+body .layout.ticket-mode #workspace>.compose{
+ flex:0 0 auto!important;width:100%!important;max-height:min(38vh,320px)!important;
+ overflow-x:hidden!important;overflow-y:auto!important;
+}
+body .layout.ticket-mode #messages .hc-thread-time-divider{display:none!important}
+
+/* Original customer concern is important context, not an ordinary white chat bubble. */
+body .layout.ticket-mode #messages .msg.initial-concern .hck-admin-msg-avatar{
+ background:linear-gradient(145deg,#e9e5ff,#cfcaff)!important;color:#5144b5!important;
+ border:1px solid rgba(111,96,225,.18)!important;
+ box-shadow:0 4px 12px rgba(96,81,202,.14)!important;
+}
+body .layout.ticket-mode #messages .msg.initial-concern .hck-admin-msg-body.hc-agent-bubble{
+ border:1px solid rgba(129,112,229,.25)!important;border-left:4px solid #7868e8!important;
+ border-radius:15px 17px 17px 5px!important;
+ background:linear-gradient(135deg,#f5f1ff 0%,#eef2ff 58%,#edf6ff 100%)!important;
+ color:#2c3154!important;
+ box-shadow:0 5px 16px rgba(103,88,202,.09),inset 0 1px 0 rgba(255,255,255,.9)!important;
+}
+body .layout.ticket-mode #messages .msg.initial-concern .hc-agent-message-text,
+body .layout.ticket-mode #messages .msg.initial-concern .hc-agent-message-text *{
+ color:#2c3154!important;-webkit-text-fill-color:#2c3154!important;font-size:12.5px!important;line-height:1.65!important;
+}
+body .layout.ticket-mode #messages .msg.initial-concern .initial-concern-label{
+ background:linear-gradient(90deg,#ebe7ff,#e5efff)!important;border:1px solid rgba(122,103,227,.19)!important;
+ border-radius:7px!important;color:#5546bc!important;font-size:9px!important;font-weight:850!important;
+ letter-spacing:.065em!important;padding:4px 9px!important;
+}
+
+/* AI/bot replies use a right-side cyan bubble, separate from human agent and customer messages. */
+body .layout.ticket-mode #messages .msg.ai{
+ align-self:flex-end!important;flex-direction:row-reverse!important;justify-content:flex-start!important;
+ margin-left:auto!important;margin-right:0!important;
+}
+body .layout.ticket-mode #messages .msg.ai .hck-admin-msg-content{
+ align-items:flex-end!important;margin-left:auto!important;margin-right:0!important;
+}
+body .layout.ticket-mode #messages .msg.ai .hck-admin-msg-head{
+ justify-content:flex-end!important;text-align:right!important;
+}
+body .layout.ticket-mode #messages .msg.ai .hck-admin-msg-body.hc-agent-bubble{
+ border-radius:17px 16px 5px 17px!important;border:1px solid rgba(45,174,198,.24)!important;
+ background:linear-gradient(135deg,#e6f8ff 0%,#dff7f4 100%)!important;color:#10536b!important;
+ box-shadow:0 5px 16px rgba(14,165,180,.11),inset 0 1px 0 rgba(255,255,255,.92)!important;
+}
+body .layout.ticket-mode #messages .msg.ai .hc-agent-message-text,
+body .layout.ticket-mode #messages .msg.ai .hc-agent-message-text *{
+ color:#15566b!important;-webkit-text-fill-color:#15566b!important;
+}
+body .layout.ticket-mode #messages .msg.ai .hck-admin-msg-avatar{
+ background:linear-gradient(145deg,#d8f5ff,#c4eee8)!important;color:#087d91!important;
+ border:1px solid rgba(14,165,180,.15)!important;box-shadow:0 3px 10px rgba(14,165,180,.1)!important;
+}
+body .layout.ticket-mode #messages .msg.ai.is-grouped{
+ padding-left:0!important;padding-right:44px!important;
+}
+body .layout.ticket-mode #messages .msg.ai.is-grouped .hck-admin-msg-content{
+ align-items:flex-end!important;
+}
+
+/* The visible Send button forwards to the existing persisted reply/private-note handler. */
+body .layout.ticket-mode #composer .hc-agent-visible-send-row{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;
+ flex:0 0 auto!important;width:100%!important;min-width:0!important;margin:1px 0 0!important;
+}
+body .layout.ticket-mode #composer .hc-agent-visible-send-row>span{
+ color:#8995aa!important;font-size:9px!important;font-weight:600!important;
+}
+body .layout.ticket-mode #composer .hc-agent-visible-send-row>span i{color:#6b7fd7!important;margin-right:5px!important}
+body .layout.ticket-mode #composer #hcAgentVisibleSend{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;
+ min-width:118px!important;min-height:37px!important;padding:0 15px!important;border:1px solid transparent!important;
+ border-radius:10px!important;background:linear-gradient(135deg,#5369e8,#7255dd)!important;
+ color:#fff!important;font-size:11px!important;font-weight:800!important;
+ box-shadow:0 5px 13px rgba(86,93,216,.22)!important;cursor:pointer!important;
+ transition:transform .16s ease,box-shadow .16s ease,filter .16s ease!important;
+}
+body .layout.ticket-mode #composer #hcAgentVisibleSend:hover{
+ transform:translateY(-1px)!important;filter:saturate(1.1)!important;box-shadow:0 7px 17px rgba(86,93,216,.27)!important;
+}
+body .layout.ticket-mode #composer #hcAgentVisibleSend.is-private{
+ background:linear-gradient(135deg,#d48a2e,#b96a2f)!important;
+ box-shadow:0 5px 13px rgba(190,116,45,.2)!important;
+}
+body .layout.ticket-mode #composer #hcAgentVisibleSend:disabled{
+ opacity:.5!important;cursor:not-allowed!important;transform:none!important;
+}
+body .layout.ticket-mode #composer .hc-compose-mode[data-compose-mode="reply"].active{
+ color:#4e5fce!important;background:linear-gradient(135deg,#eef1ff,#e5ebff)!important;
+ border-color:#dbe3ff!important;box-shadow:inset 0 -2px 0 #6575e5!important;
+}
+body .layout.ticket-mode #composer .hc-compose-mode[data-compose-mode="note"].active{
+ color:#a8651e!important;background:linear-gradient(135deg,#fff6e9,#ffedd5)!important;
+ border-color:#ffe2ba!important;box-shadow:inset 0 -2px 0 #e3a04b!important;
+}
+
+/* Premium focus and colour states for edit/customer/note dialogs. */
+body .hc-crm-modal input:focus,
+body .hc-crm-modal textarea:focus,
+body .hc-crm-modal select:focus{
+ outline:none!important;border-color:rgba(99,102,241,.6)!important;
+ box-shadow:0 0 0 3px rgba(99,102,241,.1)!important;
+}
+body .hc-crm-modal button.primary,
+body .hc-crm-modal button.hc-title-save{
+ background:linear-gradient(135deg,#5369e8,#7255dd)!important;border-color:transparent!important;color:#fff!important;
+ box-shadow:0 4px 12px rgba(86,93,216,.18)!important;
+}
+body .hc-crm-modal button.primary:hover,
+body .hc-crm-modal button.hc-title-save:hover{filter:brightness(.97)!important;transform:translateY(-1px)!important}
+@media(max-width:760px){
+ body .layout.ticket-mode>.main{padding:7px!important;overflow:hidden!important}
+ body .layout.ticket-mode #workspace:not(.hidden){width:100%!important;max-width:none!important;max-height:none!important;height:100%!important;margin:0!important;border-radius:13px!important}
+ body .layout.ticket-mode #workspace>.chathead,
+ body .layout.ticket-mode #workspace>#messages,
+ body .layout.ticket-mode #workspace>.compose{width:100%!important;max-width:none!important}
+ body .layout.ticket-mode #workspace>.compose{max-height:42dvh!important;padding:9px 10px calc(9px + env(safe-area-inset-bottom))!important}
+ body .layout.ticket-mode #composer .hc-agent-visible-send-row>span{font-size:8px!important}
+ body .layout.ticket-mode #composer #hcAgentVisibleSend{min-width:108px!important;min-height:36px!important}
+ body .layout.ticket-mode #messages .msg.ai{max-width:94%!important}
+}
+@media(prefers-reduced-motion:reduce){
+ body .layout.ticket-mode #composer #hcAgentVisibleSend{transition:none!important}
+}

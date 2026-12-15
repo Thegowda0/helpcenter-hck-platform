@@ -1,3 +1,13 @@
+## 0.1.63 — Repair live Agent Desk controls, full-width chat and AI/customer transcript roles
+
+- Restored the full-width conversation workspace: removed the 880px/760px inner chat cap and made the transcript and composer stretch to the available centre column on desktop, tablet and mobile.
+- Fixed standalone live conversations using the actual assigned HelpCenter ticket ID for customer edits, private notes, metadata, assignment, summaries, follow-up email, text assistance, file staging and replies. Workspace notes and side conversations now load in live mode too. Server-side ownership checks remain in force.
+- Fixed the private-note event handler so it does not intercept HCK's own composer path; the private-note modal now saves to the selected product's correct store.
+- Added a visible Send / Save private note action that forwards to the existing message persistence handler, with a distinct colour for private-note mode.
+- AI/assistant/bot sender variants now resolve to the AI style and AI replies align on the right. The customer's original concern has a premium violet/blue treatment distinct from ordinary white customer messages.
+- Removed the five-minute gap pill entirely while retaining the five-minute sender/avatar grouping rule.
+- Added regression coverage for active-live control wiring, HCK note isolation, visible send action, full-width responsive layout, customer-concern styling, AI alignment and the absence of gap warnings.
+
 ## 0.1.62 — Agent notification sound preview and action audit
 
 - Fixed the Agent Desk “Test ticket sound” action so it no longer fails silently. It is disabled when sound alerts are disabled by the administrator; when browser-local sound volume is zero it tells the agent how to fix it; otherwise an explicit preview click can play the selected sound even when routine incoming alerts are muted for that agent.

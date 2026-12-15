@@ -23,6 +23,7 @@ on:
       - "tests/test-v0160-agent-chat-standard-reference.php"
       - "tests/test-v0161-agent-dashboard-polish.php"
       - "tests/test-v0162-agent-action-audit.php"
+      - "tests/test-v0163-live-agent-workspace.php"
       - "helpcenter-hck-platform/helpcenter/**"
       - "helpcenter-hck-platform/includes/theme-integration.php"
       - "helpcenter-hck-platform/CHANGELOG.md"
@@ -102,6 +103,7 @@ jobs:
           php -l tests/test-v0160-agent-chat-standard-reference.php
           php -l tests/test-v0161-agent-dashboard-polish.php
           php -l tests/test-v0162-agent-action-audit.php
+          php -l tests/test-v0163-live-agent-workspace.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -120,6 +122,7 @@ jobs:
           php tests/test-v0160-agent-chat-standard-reference.php
           php tests/test-v0161-agent-dashboard-polish.php
           php tests/test-v0162-agent-action-audit.php
+          php tests/test-v0163-live-agent-workspace.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-cloudflare-live-worker.mjs
@@ -180,7 +183,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.62 — Fix notification sound preview feedback and add Agent Desk action-audit regression checks.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.63 — Repair live Agent Desk controls, full-width responsive chat, original-concern styling, AI message alignment and remove gap warnings.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
