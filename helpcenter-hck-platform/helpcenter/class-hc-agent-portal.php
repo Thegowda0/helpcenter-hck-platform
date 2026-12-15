@@ -2197,7 +2197,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   let name=cls==='ai'?'AI Bot':(m.sender_name||m.sender_type||'Support');
   let nameParts=String(name).trim().split(/\s+/).filter(Boolean);
   let initials=nameParts.slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase()||'?';
-  let avatar=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i>':cls==='system'?'<i class="fa-solid fa-circle-info" aria-hidden="true"></i>':esc(initials);
+  let avatar=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i>':cls==='system'?'<i class="fa-solid fa-circle-info" aria-hidden="true"></i>':cls==='agent'?'<i class="fa-solid fa-headset" aria-hidden="true"></i>':esc(initials);
   let who=cls==='ai'?'<i class="fa-solid fa-robot" aria-hidden="true"></i> <span>AI Bot</span>':esc(name);
   let rawMessageContent=String(m.content||m.message||m.body||m.text||'');
   let content=(cls==='ai'||isAiSummary)?renderMarkdown(isAiSummary?rawMessageContent.replace(/^(?:AI Ticket Summary|AI handover summary):\s*/i,''):rawMessageContent):esc(rawMessageContent).replace(/\n/g,'<br>');
