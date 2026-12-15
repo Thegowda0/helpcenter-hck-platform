@@ -546,8 +546,11 @@ function hck_render_admin_message_markup($msg, $attachments = array()) {
     $role_class = $is_internal ? 'hck-role-internal' : ($is_agent_message ? 'hck-role-admin' : 'hck-role-customer');
     $avatar_html = $is_agent_message ? '<i class="fas fa-headset"></i>' : esc_html($first ?: '?');
     $html .= '<div class="hck-admin-msg-avatar">'.$avatar_html.'</div><div class="hck-admin-msg-content">';
-    $display_time = $created && function_exists('wp_date') ? wp_date('M j, Y g:i:s A', strtotime($created)) : $created;
-    $html .= '<div class="hck-admin-msg-head"><strong>'.esc_html($name).'</strong><span class="hck-role '.$role_class.'">'.esc_html($role).'</span><span class="hck-msg-time" data-time="'.esc_attr($display_time).'" title="'.esc_attr($created).'" aria-label="'.esc_attr('Sent '.$display_time).'"></span></div>';
+    $created_timestamp = $created !== '' ? strtotime($created) : false;
+    $display_time = $created_timestamp !== false && function_exists('wp_date')
+        ? wp_date('M j, Y g:i:s A', $created_timestamp)
+        : ($created !== '' ? $created : 'Time unavailable');
+    $html .= '<div class="hck-admin-msg-head"><strong>'.esc_html($name).'</strong><span class="hck-role '.$role_class.'">'.esc_html($role).'</span><span class="hck-msg-time" data-time="'.esc_attr($display_time).'" title="'.esc_attr($created).'" aria-label="'.esc_attr('Sent '.$display_time).'">'.esc_html($display_time).'</span></div>';
     $message_body = hck_resolve_imported_helpcenter_message_content($msg);
     $html .= '<div class="hck-admin-msg-body"><div class="hck-msg-text">'.wp_kses_post($message_body).'</div>';
     if (!empty($attachments)) {
