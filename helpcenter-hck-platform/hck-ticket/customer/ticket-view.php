@@ -104,7 +104,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
 
 <div class="hck-card">
     <h3 class="hck-card-title"><i class="fas fa-comments"></i> Conversation</h3>
-    <div class="hck-admin-thread" data-ticket-id="<?php echo (int)$ticket_id; ?>" data-after-id="<?php echo (int)$hck_last_message_id; ?>">
+    <div class="hck-admin-thread" data-ticket-id="<?php echo (int)$ticket_id; ?>" data-user-id="<?php echo (int)$owner_id; ?>" data-after-id="<?php echo (int)$hck_last_message_id; ?>">
         <?php if (empty($messages)): ?>
         <div class="hck-empty-mini">
             <i class="fas fa-comment-slash"></i>
