@@ -33,7 +33,8 @@ hc_v0165_check(
     'authenticated nonce refresh endpoint issues both HelpCenter and HCK tokens'
 );
 hc_v0165_check(
-    strpos($portal, 'const isNonceFailure=response=>/session expired|nonce|security token/i.test') !== false
+    strpos($portal, 'const isNonceFailure=(response,raw=') !== false
+    && strpos($portal, "String(raw).trim()==='-1'") !== false
     && strpos($portal, 'await refreshPortalNonces();return post(action,data,false);') !== false
     && strpos($portal, 'await refreshPortalNonces();return postHck(action,data,false);') !== false
     && strpos($portal, 'let nonceRefreshPromise=null;') !== false,
