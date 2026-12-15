@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.67 regression checks for Agent Desk navigation and assignment-aware actions.
+ * v0.1.68 regression checks for Agent Desk navigation and assignment-aware actions.
  * Run: php tests/test-v0164-agent-dashboard-controls.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -46,9 +46,9 @@ hc_v0164_check(
     'the HCK Claim control is hidden for assigned tickets and the atomic server claim requires both fields unassigned'
 );
 hc_v0164_check(
-    strpos($plugin, '* Version: 0.1.67') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.67')") !== false,
-    'plugin header and updater version match v0.1.67'
+    strpos($plugin, '* Version: 0.1.68') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.68')") !== false,
+    'plugin header and updater version match v0.1.68'
 );
 
-echo "All v0.1.67 Agent Desk navigation and assignment-state checks passed.\n";
+echo "All v0.1.68 Agent Desk navigation and assignment-state checks passed.\n";
