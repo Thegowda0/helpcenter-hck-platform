@@ -4653,3 +4653,6 @@ body.woocommerce-account [class*="floating"][class*="order"] {
 .hck-page-view .hck-admin-thread .hck-msg-time:after{content:attr(data-time)!important}
 .hck-page-view .hck-admin-thread .hck-thread-time-divider[data-hc-time-gap="1"]{align-self:center!important;margin:12px auto 8px!important;padding:4px 11px!important;border:0!important;border-radius:999px!important;background:#eef1f6!important;color:#68778a!important;font-size:10px!important;user-select:none!important;-webkit-user-select:none!important;pointer-events:none!important}
 @media(max-width:760px){.hck-page-view .hck-admin-thread .hck-admin-msg{max-width:96%!important}.hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:32px!important;height:32px!important;min-width:32px!important}}
+
+/* v0.1.56: timestamps are real text nodes in history and realtime messages. */
+.hck-page-view .hck-msg-time:after{content:none!important}
