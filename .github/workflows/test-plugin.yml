@@ -57,6 +57,7 @@ jobs:
           php -l tests/test-v0162-agent-action-audit.php
           php -l tests/test-v0163-live-agent-workspace.php
           php -l tests/test-v0164-agent-dashboard-controls.php
+          php -l tests/test-v0165-agent-desk-js-resilience.php
 
       - name: Run PHP regression tests
         run: |
@@ -84,6 +85,7 @@ jobs:
           php tests/test-v0162-agent-action-audit.php
           php tests/test-v0163-live-agent-workspace.php
           php tests/test-v0164-agent-dashboard-controls.php
+          php tests/test-v0165-agent-desk-js-resilience.php
 
       - name: Validate JavaScript syntax
         run: |
@@ -109,7 +111,7 @@ jobs:
           set -euo pipefail
           test -f helpcenter-hck-platform/helpcenter-hck-platform.php
           version="$(grep -m1 -F '* Version:' helpcenter-hck-platform/helpcenter-hck-platform.php | sed 's/.*Version: //')"
-          test "$version" = "0.1.64"
+          test "$version" = "0.1.65"
           mkdir -p dist
           zip -qr "dist/helpcenter-hck-platform-v${version}.zip" helpcenter-hck-platform \
             -x 'helpcenter-hck-platform/.git/*' '*/.DS_Store' '*/.cache/*'
@@ -119,7 +121,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: helpcenter-hck-platform-v0.1.64
-          path: dist/helpcenter-hck-platform-v0.1.64.zip
+          name: helpcenter-hck-platform-v0.1.65
+          path: dist/helpcenter-hck-platform-v0.1.65.zip
           if-no-files-found: error
           retention-days: 30
