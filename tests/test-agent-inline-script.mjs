@@ -34,5 +34,16 @@ assert.equal(
   'CRM composer state must have exactly one lexical declaration'
 );
 
+
+// The interactive navigation controls must use the delegated capture path so
+// nested icons and third-party bubbling listeners cannot swallow a switch.
+assert.ok(inlineScript.includes("document.addEventListener('click',function(event){"), 'Agent Desk capture-phase click dispatcher must exist');
+assert.ok(inlineScript.includes("target.closest('.tabs .tab[data-tab]')"), 'queue tab clicks must resolve from nested descendants');
+assert.ok(inlineScript.includes("target.closest('#hcContextIcons [data-context-view]')"), 'customer context tabs must use delegated switching');
+assert.ok(inlineScript.includes("target.closest('#composer [data-compose-mode]')"), 'Reply / Private Note modes must use delegated switching');
+assert.ok(inlineScript.includes("},true);"), 'Agent Desk switching dispatcher must run in capture phase');
+assert.ok(inlineScript.includes('await refreshPortalNonces();return post(action,data,false);'), 'HelpCenter requests must retry once after nonce refresh');
+assert.ok(inlineScript.includes('await refreshPortalNonces();return postHck(action,data,false);'), 'HCK requests must retry once after nonce refresh');
+
 console.log('PASS: main agent portal inline JavaScript parses');
 console.log('PASS: CRM composer state initializes before any composer reference');
