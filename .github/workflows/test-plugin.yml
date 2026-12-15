@@ -94,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f helpcenter-hck-platform/helpcenter-hck-platform.php
-          version="$(sed -n 's/^ \\* Version: \\([0-9.]*\\).*/\\1/p' helpcenter-hck-platform/helpcenter-hck-platform.php | head -n1)"
+          version="$(grep -m1 -F '* Version:' helpcenter-hck-platform/helpcenter-hck-platform.php | sed 's/.*Version: //')"
           test "$version" = "0.1.53"
           mkdir -p dist
           zip -qr "dist/helpcenter-hck-platform-v${version}.zip" helpcenter-hck-platform \
