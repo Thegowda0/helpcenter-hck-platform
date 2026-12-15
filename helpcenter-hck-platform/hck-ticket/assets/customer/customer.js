@@ -298,12 +298,13 @@
             if (empty) empty.remove();
             var row = document.createElement('div');
             var createdAt = new Date().toISOString();
-            var senderKey = 'customer:' + String(data.userId || 'you').toLowerCase();
+            var customerId=Number(data.userId||replyThread.getAttribute('data-user-id')||0);
+            var senderKey = 'customer:' + String(customerId || 'you').toLowerCase();
             row.className = 'hck-admin-msg hck-admin-msg-customer hck-pending-reply';
             row.setAttribute('data-client-message-id', entry.clientId);
             row.setAttribute('data-sender-type','customer');
             row.setAttribute('data-sender-key',senderKey);
-            row.setAttribute('data-user-id',String(data.userId||''));
+            row.setAttribute('data-user-id',String(customerId||''));
             row.setAttribute('data-is-internal','0');
             row.setAttribute('data-sender-name','You');
             row.setAttribute('data-created-at',createdAt);
