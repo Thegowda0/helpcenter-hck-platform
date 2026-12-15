@@ -1,12 +1,3 @@
-## 0.1.59 — Exact reference dashboard styling and responsive layout
-
-- Replaced the previous approximate dashboard treatment with a direct port of the uploaded premium glass agent-portal CSS: same colour tokens, gradients, glass panels, shadows, border radii, typography, spacing, message roles, message bubble treatments, composer and customer-detail design.
-- Mapped the supplied reference selectors to the existing HelpCenter Agent Desk markup and real message renderer. No sample customer data, demo send action, or mock ticket action is imported.
-- Moved the existing unified support search form into the inbox sidebar to match the reference layout while preserving its existing form ID, search page, AJAX workflow and query behaviour.
-- Applied the supplied responsive breakpoints (1200px, 760px and 480px) to the live layout: customer details become an overlay, mobile inbox and conversation switch with the existing controls, and the profile/queue/home views remain scroll-safe.
-- Kept the real ticket list, sender grouping, visible timestamps, attachment previews, reply/private-note composer, upload progress, private notes, customer context, ticket permissions, AJAX persistence and Ably realtime handlers.
-- Added a regression test for the reference palette, live selector mapping, sidebar search placement, real render/actions and responsive breakpoints.
-
 ## 0.1.58 — Reference-led Agent Desk dashboard and source cleanup
 
 - Refreshed the full HelpCenter Agent Desk presentation to follow the supplied three-panel reference: a clearer inbox, a more polished conversation workspace, and a compact customer-context rail.
