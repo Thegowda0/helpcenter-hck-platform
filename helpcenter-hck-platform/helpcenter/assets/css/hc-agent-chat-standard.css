@@ -148,7 +148,10 @@ body .layout.ticket-mode #messages .msg.hck-admin-msg .initial-concern-label{
  border:1px solid rgba(251,191,36,.25)!important;border-radius:5px!important;background:rgba(245,158,11,.15)!important;
  color:#b45309!important;font-size:8px!important;font-weight:800!important;letter-spacing:.05em!important;
 }
-body .layout.ticket-mode #messages .msg.initial-concern .hck-admin-msg-body.hc-agent-bubble{border-left:3px solid #f59e0b!important;background:linear-gradient(135deg,rgba(255,251,235,.95),rgba(255,247,237,.85))!important}
+body .layout.ticket-mode #messages .msg.initial-concern .hck-admin-msg-body.hc-agent-bubble{border-left:3px solid rgba(59,130,246,.42)!important;border-color:rgba(191,219,254,.7)!important;background:linear-gradient(135deg,rgba(255,255,255,.98),rgba(248,250,255,.94))!important;color:#1e293b!important}
+body .layout.ticket-mode #messages .msg.hck-admin-msg-customer .hc-agent-message-text,
+body .layout.ticket-mode #messages .msg.hck-admin-msg-customer .hc-agent-message-text *{color:#1e293b!important;-webkit-text-fill-color:#1e293b!important;font-size:12.5px!important;line-height:1.62!important}
+body .layout.ticket-mode #messages .msg.initial-concern .initial-concern-label{background:rgba(59,130,246,.09)!important;border-color:rgba(59,130,246,.17)!important;color:#315da8!important;font-size:9px!important;padding:4px 8px!important;letter-spacing:.045em!important}
 /* Consecutive sender grouping removes duplicate name/avatar but preserves the avatar lane. */
 body .layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hck-admin-msg-avatar,
 body .layout.ticket-mode #messages .msg.hck-admin-msg.is-grouped .hck-admin-msg-head{display:none!important}

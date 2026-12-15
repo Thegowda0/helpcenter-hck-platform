@@ -1,3 +1,11 @@
+## 0.1.61 — Correct sender grouping, customer bubbles and premium Agent Desk actions
+
+- Fixed sender grouping at the transcript source: after chronological ordering, initial history, realtime additions and older-history prepends are regrouped against the actual previous sender. Repeated avatars and sender headers now collapse for consecutive same-sender messages up to and including five minutes; larger gaps get one divider.
+- Kept customer messages and the original customer concern on the white glass bubble with dark readable text at the same message size. The concern marker is a small blue label and no longer turns the whole customer bubble amber.
+- Added a dedicated premium colour layer for Agent Desk counters, queue tabs, ticket status/priority chips, unread markers, action buttons, customer-context tabs/cards, message tools and focus states. Existing Font Awesome icons are colour-accented by action; button labels and functions are unchanged.
+- Preserved the actual PHP/HTML/JS workspace, real inbox/card navigation, ticket claim/resolve, follow-up creation, assignment, customer editing/email, reply/private-note composer, attachment upload, Ably realtime, deep links and permissions.
+- Added regression coverage for sender identity grouping, the inclusive five-minute boundary, history/realtime grouping hooks, white customer/original-concern treatment, dashboard action colours and retained event handlers.
+
 ## 0.1.60 — Reference-matched HelpCenter Agent chat and site-wide Inter typography
 
 - Reworked the HelpCenter Agent Desk conversation pane to match the supplied chat-standard.html: translucent glass shell and header, radial pale background, compact sender metadata, left/right grouped message rows, blue-violet agent bubbles, white customer bubbles, cyan AI bubbles, amber private notes, centered system events, glass attachment cards, and the reply/private-note composer.
