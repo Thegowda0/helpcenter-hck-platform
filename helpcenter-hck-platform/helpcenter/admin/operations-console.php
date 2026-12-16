@@ -593,6 +593,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <article class="hcops-card" id="hcops-workload-intelligence" style="margin-top:14px">
     <div class="hcops-card-head"><div><h3>Workload intelligence</h3><p>Live shared-capacity headroom, routing readiness and actual queue age across both products.</p></div><a class="hcops-link" href="#agents" data-ops-go="agents">Review agents <i class="fa-solid fa-arrow-right"></i></a></div>
     <div class="hcops-intelligence-grid">
+     <div class="hcops-intel-stat"><small>HelpCenter active / capacity</small><strong id="hcops-intel-hc-load">—</strong><span id="hcops-intel-hc-utilisation">Conversation workload</span></div>
+     <div class="hcops-intel-stat"><small>HCK active / capacity</small><strong id="hcops-intel-hck-load">—</strong><span id="hcops-intel-hck-utilisation">Ticket workload</span></div>
+     <div class="hcops-intel-stat"><small>HelpCenter spare slots</small><strong data-kpi="hc_spare_capacity_slots">—</strong><span>Verified HelpCenter slots across ready agents</span></div>
+     <div class="hcops-intel-stat"><small>HCK spare slots</small><strong data-kpi="hck_spare_capacity_slots">—</strong><span>Verified HCK slots across ready agents</span></div>
+    </div>
      <div class="hcops-intel-stat"><small>Active work / total capacity</small><strong id="hcops-intel-load">—</strong><span id="hcops-intel-utilisation">Combined workload utilisation</span></div>
      <div class="hcops-intel-stat"><small>Spare slots right now</small><strong data-kpi="spare_capacity_slots">—</strong><span>Online, eligible agents outside cooldown</span></div>
      <div class="hcops-intel-stat"><small>Agents near capacity</small><strong data-kpi="near_capacity_agents">—</strong><span>At least 80% of shared limit used</span></div>
@@ -602,7 +607,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <div class="hcops-intel-queue"><strong>HelpCenter unassigned</strong><span>Loading current queue age…</span></div>
      <div class="hcops-intel-queue"><strong>HCK unassigned</strong><span>Loading current queue age…</span></div>
     </div>
-    <div class="hcops-routing-explanation" id="hcops-routing-explanation">Checking live agent eligibility, availability, cooldown and shared capacity…</div>
+      <div class="hcops-routing-explanation" id="hcops-routing-explanation">Checking product-specific capacity, shared availability and cooldown…</div>
    </article>
 
    <div class="hcops-overview-grid" style="margin-top:14px">
@@ -610,7 +615,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Recent chatbot activity <span class="hcops-source-count" data-kpi="active_ai_chats">—</span></h3><p>Active AI conversations updated within 10 minutes</p></div><a class="hcops-link" href="/support-operations/#configuration-ai">Conversation history <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-live-list" id="hcops-ai-session-list"><div class="hcops-empty">Loading recent chatbot activity…</div></div><p class="hcops-policy-note">Current visitor page path is not stored in existing AI session records, so it is not displayed or inferred here.</p></div></article>
    </div>
    <article class="hcops-card" style="margin-top:14px"><div class="hcops-card-head"><div><h3>HCK SLA breach monitoring <span class="hcops-source-count" data-kpi="overdue">—</span></h3><p>First-response and resolution deadlines from HCK's current SLA policy</p></div><a class="hcops-link" href="#sla" data-ops-go="sla">Manage SLA policy <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-live-list" id="hcops-sla-breach-list"><div class="hcops-empty">Checking HCK SLA deadlines…</div></div></div></article>
-   <div class="hcops-card" style="margin-top:14px"><div class="hcops-card-head"><div><h3>Assignment readiness</h3><p>Shared capacity protects both support queues from over-assignment.</p></div><a class="hcops-link" href="#workload" data-ops-go="workload">Workload policy <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-callout"><i class="fa-solid fa-shield-halved"></i><span>HelpCenter and HCK remain independent ticket systems. Shared capacity counts only HelpCenter active / waiting-agent conversations and HCK open / in-progress tickets. Customer-waiting, pending-email, awaiting-reply, resolved, closed and merged records do not consume an active-work slot.</span></div></div></div>
+    <article class="hcops-card"><div class="hcops-card-head"><div><h3>Assignment readiness</h3><p>Each queue checks its own active-work count and capacity limit.</p></div><a class="hcops-link" href="#workload" data-ops-go="workload">Workload policy <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-callout"><i class="fa-solid fa-shield-halved"></i><span>Agent identity, availability, presence and cooldown are shared. HelpCenter conversations and HCK tickets have separate active-work limits and cannot consume each other’s capacity.</span></div></div></div>
   </section>
 
   <section class="hcops-panel" id="hcops-tickets-panel" data-ops-panel="tickets">
@@ -633,7 +638,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and secure password-reset email.</p></div><?php include HC_PATH . 'admin/operations/agents-manager.php'; ?></div>
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Creating, editing, resetting and removing agent accounts is restricted to site administrators.</span></div><?php endif; ?>
    <?php if(current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())): ?>
-   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK team workload</h3><p>HCK ticket throughput, workload and shared agent capacity, with the existing supervisor-safe capacity editor.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/team-workload.php'; ?></div>
+    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK team workload</h3><p>HCK ticket throughput and HCK-specific capacity, with the existing supervisor-safe capacity editor.</p></div><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/team-workload.php'; ?></div>
    <?php endif; ?>
   </section>
 
@@ -650,13 +655,14 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <button type="button" data-analytics-view="helpcenter-feedback" aria-selected="false"><i class="fa-solid fa-robot"></i> HelpCenter AI feedback</button>
    </nav>
    <div class="hcops-analytics-content is-active" data-analytics-content="team">
-   <div class="hcops-page-heading"><div><h2>Team performance</h2><p>Compare active workload, shared capacity, response performance and completed work across the combined team.</p></div><select class="hcops-select" id="hcops-performance-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
+    <div class="hcops-page-heading"><div><h2>Team performance</h2><p>Compare separate HelpCenter and HCK workload, response performance and completed work across the combined team.</p></div><select class="hcops-select" id="hcops-performance-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents <span class="hcops-kpi-icon"><i class="fa-solid fa-users"></i></span></div><strong data-kpi="agent_count">—</strong><small>Eligible support staff</small></article>
-    <article class="hcops-kpi"><div class="hcops-kpi-head">Combined active work <span class="hcops-kpi-icon"><i class="fa-solid fa-layer-group"></i></span></div><strong data-kpi="combined_workload">—</strong><small>Across both ticket systems</small></article>
+     <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>Across HelpCenter conversations</small></article>
+     <article class="hcops-kpi"><div class="hcops-kpi-head">HCK active work</div><strong data-kpi="hck_active_workload">—</strong><small>Across actionable HCK tickets</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Completed in period <span class="hcops-kpi-icon"><i class="fa-solid fa-circle-check"></i></span></div><strong data-kpi="completed">—</strong><small>Closed HelpCenter + resolved HCK</small></article>
    </div>
-   <article class="hcops-card"><div class="hcops-card-head"><div><h3>Agent workload & performance</h3><p>Capacity and active work are shared. Resolution and first-response signals are shown where recorded.</p></div></div><div class="hcops-agent-performance" id="hcops-performance-grid"><div class="hcops-empty">Loading agent performance…</div></div></article>
+    <article class="hcops-card"><div class="hcops-card-head"><div><h3>Agent workload & performance</h3><p>HelpCenter and HCK capacity are managed separately. Resolution and first-response signals are shown where recorded.</p></div></div><div class="hcops-agent-performance" id="hcops-performance-grid"><div class="hcops-empty">Loading agent performance…</div></div></article>
    <p class="hcops-footer-note">Average first-response time is calculated from HCK public replies with retained message timestamps. It is not inferred for agents or tickets that have no response record. Resolution totals combine HelpCenter closed / archived conversations with HCK resolved / closed tickets.</p>
   
    </div>
@@ -667,15 +673,17 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
 
   <section class="hcops-panel" id="hcops-workload-panel" data-ops-panel="workload">
-   <div class="hcops-config-intro"><span class="hcops-eyebrow">SHARED WORKLOAD ENGINE</span><h2>Workload & assignment</h2><p>One active-work capacity is shared across HelpCenter and HCK. Product ownership, eligibility, ticket records and transcripts remain separate.</p></div>
+    <div class="hcops-config-intro"><span class="hcops-eyebrow">INDEPENDENT PRODUCT CAPACITY</span><h2>Workload & assignment</h2><p>HelpCenter conversations and HCK tickets use separate capacity limits. Agent identity, availability, presence and cooldown remain shared.</p></div>
    <div class="hcops-kpis">
-    <article class="hcops-kpi"><div class="hcops-kpi-head">Combined actionable work</div><strong data-kpi="active">—</strong><small>HelpCenter + HCK</small></article>
+     <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>HelpCenter conversations only</small></article>
+     <article class="hcops-kpi"><div class="hcops-kpi-head">HCK active work</div><strong data-kpi="hck_active_workload">—</strong><small>HCK tickets only</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Unassigned tickets</div><strong data-kpi="unassigned">—</strong><small>Both queues</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents ready to receive</div><strong data-kpi="assignable_agents">—</strong><small>At least one enabled queue; see product readiness below</small></article>
-    <article class="hcops-kpi"><div class="hcops-kpi-head">Spare shared capacity</div><strong data-kpi="spare_capacity_slots">—</strong><small>Verified slots across agents ready to receive</small></article>
+     <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter spare slots</div><strong data-kpi="hc_spare_capacity_slots">—</strong><small>Verified slots across HelpCenter-ready agents</small></article>
+     <article class="hcops-kpi"><div class="hcops-kpi-head">HCK spare slots</div><strong data-kpi="hck_spare_capacity_slots">—</strong><small>Verified slots across HCK-ready agents</small></article>
    </div>
    <article class="hcops-card hcops-dispatch-diagnostics-card"><div class="hcops-card-head"><div><h3>Why tickets are still waiting</h3><p>Read-only snapshot of the next queued records, the product's routing eligibility and the current agent blockers. This does not trigger assignment.</p></div><span class="hcops-diagnostics-updated" id="hcops-diagnostics-updated"></span></div><div class="hcops-dispatch-diagnostics" id="hcops-dispatch-diagnostics"><div class="hcops-empty">Loading dispatch diagnostics…</div></div><p class="hcops-policy-note">Queue order follows each product's configured priority and queue-age rules. Agent readiness is a current snapshot, not proof that a past dispatcher run acquired its locks or completed a ticket write. HelpCenter exposes its last recorded dispatch summary; HCK does not yet persist an equivalent per-run trace.</p></article>
-   <article class="hcops-card"><div class="hcops-card-head"><div><h3>Queue timing & workload defaults</h3><p>Control how long a human handoff waits, how soon agents can receive follow-up work and the default shared capacity.</p></div></div><div class="hcops-card-body">
+    <article class="hcops-card"><div class="hcops-card-head"><div><h3>Queue timing & HelpCenter capacity defaults</h3><p>Control how long a human handoff waits, how soon agents can receive follow-up work and the default HelpCenter conversation capacity.</p></div></div><div class="hcops-card-body">
     <form class="hcops-policy-form" id="hcops-assignment-form">
      <div class="hcops-settings-grid">
       <div class="hcops-setting-card">
@@ -696,13 +704,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
        <p>Each full interval waiting promotes an unassigned ticket one level, up to Urgent. This changes routing order only; saved ticket priority is never overwritten.</p>
       </div>
       <div class="hcops-setting-card">
-       <h3>Default shared capacity</h3>
-       <label for="hcops-default-capacity">Active work per agent</label>
+        <h3>Default HelpCenter conversation capacity</h3>
+        <label for="hcops-default-capacity">Active HelpCenter conversations per agent</label>
        <input id="hcops-default-capacity" type="number" min="1" max="500" step="1" value="<?php echo esc_attr(max(1,min(500,absint(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_default_workload_capacity','1') : 1) ?: 1))); ?>" required>
-       <p>Used for new agent accounts and agents without an individual capacity. Existing per-agent capacity settings remain unchanged.</p>
+        <p>Used for new HelpCenter agent accounts and agents without an individual HelpCenter limit. HCK limits are managed separately in the HCK team workspace.</p>
       </div>
      </div>
-     <div class="hcops-assignment-section-title"><h4>Dispatch and handoff controls</h4><p>Keep queue switches independent while distributing work against each agent’s verified shared capacity.</p></div>
+      <div class="hcops-assignment-section-title"><h4>Dispatch and handoff controls</h4><p>Keep queue switches independent while each dispatcher checks its own product capacity.</p></div>
      <div class="hcops-assignment-tuning-grid"><div class="hcops-assignment-control-card"><label for="hcops-assignment-strategy">Agent distribution</label><select id="hcops-assignment-strategy">
       <option value="capacity_balanced" <?php selected(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') : 'least_workload', 'capacity_balanced'); ?>>Balance by capacity usage (recommended)</option>
       <option value="capacity_performance" <?php selected(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload') : 'least_workload', 'capacity_performance'); ?>>Capacity balance + proven response speed</option>
