@@ -5611,32 +5611,59 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function workspace_side_create() {
         self::agent_guard(); global $wpdb;
-        $ticket_id = absint($_POST['ticket_id'] ?? 0);
-        $ticket = self::access_ticket($ticket_id);
-        if (in_array($ticket->status, array('closed','archived'), true)) wp_send_json_error(array('message'=>'Claim the ticket before starting a side conversation.'), 409);
-        $recipient_id = absint($_POST['recipient_id'] ?? 0);
-        $recipient = get_userdata($recipient_id);
-        if (!$recipient || $recipient_id === get_current_user_id() || !(in_array('hc_support_agent', (array)$recipient->roles, true) || user_can($recipient, 'hc_agent_portal_access'))) wp_send_json_error(array('message'=>'Choose another active HelpCenter support agent.'), 400);
-        $subject = sanitize_text_field(wp_unslash($_POST['subject'] ?? ''));
-        $message = trim(sanitize_textarea_field(wp_unslash($_POST['message'] ?? '')));
-        if ($subject === '' || $message === '' || mb_strlen($subject) > 180 || mb_strlen($message) > 5000) wp_send_json_error(array('message'=>'Enter a subject and a message (up to 5,000 characters).'), 400);
-        $u = wp_get_current_user(); $t = self::workspace_table_names(); $now = current_time('mysql');
-        $ok = $wpdb->insert($t['sides'], array('ticket_id'=>$ticket_id,'created_by'=>$u->ID,'created_by_name'=>$u->display_name ?: $u->user_login,'recipient_id'=>$recipient_id,'recipient_name'=>$recipient->display_name ?: $recipient->user_login,'subject'=>$subject,'status'=>'open','created_at'=>$now,'updated_at'=>$now), array('%d','%d','%s','%d','%s','%s','%s','%s','%s'));
-        if (!$ok) wp_send_json_error(array('message'=>'Side conversation could not be created.'), 500);
-        $side_id = (int)$wpdb->insert_id;
-        $first_message_ok = $wpdb->insert($t['side_messages'], array('side_id'=>$side_id,'author_id'=>$u->ID,'author_name'=>$u->display_name ?: $u->user_login,'content'=>$message,'created_at'=>$now), array('%d','%d','%s','%s','%s'));
-        if (!$first_message_ok) {
-            $wpdb->delete($t['sides'], array('id'=>$side_id), array('%d'));
-            wp_send_json_error(array('message'=>'The side conversation was not created because its first message could not be saved.'), 500);
+        $ticket_id=absint($_POST['ticket_id']??0);
+        $ticket=self::access_ticket($ticket_id);
+        if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'Claim the ticket before starting a side conversation.'),409);
+        $recipient_id=absint($_POST['recipient_id']??0);
+        $recipient=get_userdata($recipient_id);
+        if(!$recipient || $recipient_id===get_current_user_id() || !(in_array('hc_support_agent',(array)$recipient->roles,true) || user_can($recipient,'hc_agent_portal_access'))) {
+            wp_send_json_error(array('message'=>'Choose another active HelpCenter support agent.'),400);
         }
-        $url = add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'));
-        $agent_name = (string) ($u->display_name ?: $u->user_login);
-        $side_subject_template = (string) get_option('hc_escalation_side_start_subject', 'HelpCenter side conversation · Ticket #{ticket_id}');
-        $side_body_template = (string) get_option('hc_escalation_side_start_body', "A private side conversation \"{side_subject}\" was started by {agent_name}.\n\nOpen the agent workspace: {side_url}");
-        $side_subject = str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'), array((string)$ticket_id,$subject,$agent_name,$url), $side_subject_template);
-        $side_body = str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'), array((string)$ticket_id,$subject,$agent_name,$url), $side_body_template);
-        if (is_email($recipient->user_email)) wp_mail($recipient->user_email, $side_subject, $side_body);
-        wp_send_json_success(array('id'=>$side_id,'subject'=>$subject,'recipient_name'=>$recipient->display_name ?: $recipient->user_login,'message'=>'Private side conversation created.','url'=>$url));
+        $subject=sanitize_text_field(wp_unslash($_POST['subject']??''));
+        $message=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
+        if($subject==='' || $message==='' || mb_strlen($subject)>180 || mb_strlen($message)>5000) {
+            wp_send_json_error(array('message'=>'Enter a subject and a message (up to 5,000 characters).'),400);
+        }
+        $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID;
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Side conversation could not be started safely. Please retry.'),500);
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,assigned_agent_id,status FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket changed ownership or was closed. Refresh the workspace before starting a side conversation.'),409);
+        }
+        $ok=$wpdb->insert($t['sides'],array(
+            'ticket_id'=>$ticket_id,'created_by'=>$uid,'created_by_name'=>$u->display_name?:$u->user_login,
+            'recipient_id'=>$recipient_id,'recipient_name'=>$recipient->display_name?:$recipient->user_login,
+            'subject'=>$subject,'status'=>'open','created_at'=>$now,'updated_at'=>$now
+        ),array('%d','%d','%s','%d','%s','%s','%s','%s','%s'));
+        if(!$ok) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation could not be created.'),500);
+        }
+        $side_id=(int)$wpdb->insert_id;
+        $first_message_ok=$wpdb->insert($t['side_messages'],array(
+            'side_id'=>$side_id,'author_id'=>$uid,'author_name'=>$u->display_name?:$u->user_login,
+            'content'=>$message,'created_at'=>$now
+        ),array('%d','%d','%s','%s','%s'));
+        if(!$first_message_ok) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The side conversation was not created because its first message could not be saved.'),500);
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The side conversation could not be committed. Please retry.'),500);
+        }
+        $url=add_query_arg(array('side_conversation'=>$side_id),home_url('/support-agent/'));
+        $agent_name=(string)($u->display_name?:$u->user_login);
+        $side_subject_template=(string)get_option('hc_escalation_side_start_subject','HelpCenter side conversation · Ticket #{ticket_id}');
+        $side_body_template=(string)get_option('hc_escalation_side_start_body',"A private side conversation \"{side_subject}\" was started by {agent_name}.\n\nOpen the agent workspace: {side_url}");
+        $side_subject=str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'),array((string)$ticket_id,$subject,$agent_name,$url),$side_subject_template);
+        $side_body=str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'),array((string)$ticket_id,$subject,$agent_name,$url),$side_body_template);
+        if(is_email($recipient->user_email)) wp_mail($recipient->user_email,$side_subject,$side_body);
+        wp_send_json_success(array('id'=>$side_id,'subject'=>$subject,'recipient_name'=>$recipient->display_name?:$recipient->user_login,'message'=>'Private side conversation created.','url'=>$url));
     }
 
     public static function workspace_side_get() {
@@ -5650,25 +5677,49 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function workspace_side_reply() {
         self::agent_guard(); global $wpdb;
-        $side_id = absint($_POST['side_id'] ?? 0); $t = self::workspace_table_names();
-        $side = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['sides']} WHERE id=%d", $side_id));
-        if (!self::workspace_can_access_side($side)) wp_send_json_error(array('message'=>'You are not a participant in this side conversation.'), 403);
-        $message = trim(sanitize_textarea_field(wp_unslash($_POST['message'] ?? '')));
-        if ($message === '' || mb_strlen($message) > 5000) wp_send_json_error(array('message'=>'Enter a message up to 5,000 characters.'), 400);
-        $u = wp_get_current_user(); $now = current_time('mysql');
-        $ok = $wpdb->insert($t['side_messages'], array('side_id'=>$side_id,'author_id'=>$u->ID,'author_name'=>$u->display_name ?: $u->user_login,'content'=>$message,'created_at'=>$now), array('%d','%d','%s','%s','%s'));
-        if (!$ok) wp_send_json_error(array('message'=>'Side conversation reply could not be saved.'), 500);
-        $wpdb->update($t['sides'], array('updated_at'=>$now), array('id'=>$side_id), array('%s'), array('%d'));
-        $other_id = (int)$side->created_by === (int)$u->ID ? (int)$side->recipient_id : (int)$side->created_by;
-        $other = get_userdata($other_id);
-        if ($other && is_email($other->user_email)) {
-            $side_url = add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'));
-            $agent_name = (string) ($u->display_name ?: $u->user_login);
-            $subject_template = (string) get_option('hc_escalation_side_reply_subject', 'New reply · {side_subject}');
-            $body_template = (string) get_option('hc_escalation_side_reply_body', "{agent_name} replied to side conversation \"{side_subject}\" for ticket #{ticket_id}.\n\nOpen the agent workspace: {side_url}");
-            $tags = array('{ticket_id}'=>(string)(int)$side->ticket_id,'{side_subject}'=>(string)$side->subject,'{agent_name}'=>$agent_name,'{side_url}'=>$side_url);
-            $mail_subject = str_replace(array_keys($tags),array_values($tags),$subject_template);
-            $mail_body = str_replace(array_keys($tags),array_values($tags),$body_template);
+        $side_id=absint($_POST['side_id']??0);
+        if(!$side_id) wp_send_json_error(array('message'=>'Invalid side conversation.'),400);
+        $message=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
+        if($message==='' || mb_strlen($message)>5000) wp_send_json_error(array('message'=>'Enter a message up to 5,000 characters.'),400);
+        $t=self::workspace_table_names();
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Side conversation reply could not be started safely. Please retry.'),500);
+        $side=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['sides']} WHERE id=%d FOR UPDATE",$side_id));
+        if(!self::workspace_can_access_side($side)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'You are not a participant in this side conversation.'),403);
+        }
+        if((string)$side->status!=='open') {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This side conversation is closed.'),409);
+        }
+        $u=wp_get_current_user(); $now=current_time('mysql');
+        $ok=$wpdb->insert($t['side_messages'],array(
+            'side_id'=>$side_id,'author_id'=>$u->ID,'author_name'=>$u->display_name?:$u->user_login,
+            'content'=>$message,'created_at'=>$now
+        ),array('%d','%d','%s','%s','%s'));
+        if(!$ok) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation reply could not be saved.'),500);
+        }
+        $updated=$wpdb->update($t['sides'],array('updated_at'=>$now),array('id'=>$side_id),array('%s'),array('%d'));
+        if($updated===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation activity could not be updated. Please retry.'),500);
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation reply could not be committed. Please retry.'),500);
+        }
+        $other_id=(int)$side->created_by===(int)$u->ID?(int)$side->recipient_id:(int)$side->created_by;
+        $other=get_userdata($other_id);
+        if($other && is_email($other->user_email)) {
+            $side_url=add_query_arg(array('side_conversation'=>$side_id),home_url('/support-agent/'));
+            $agent_name=(string)($u->display_name?:$u->user_login);
+            $subject_template=(string)get_option('hc_escalation_side_reply_subject','New reply · {side_subject}');
+            $body_template=(string)get_option('hc_escalation_side_reply_body',"{agent_name} replied to side conversation \"{side_subject}\" for ticket #{ticket_id}.\n\nOpen the agent workspace: {side_url}");
+            $tags=array('{ticket_id}'=>(string)(int)$side->ticket_id,'{side_subject}'=>(string)$side->subject,'{agent_name}'=>$agent_name,'{side_url}'=>$side_url);
+            $mail_subject=str_replace(array_keys($tags),array_values($tags),$subject_template);
+            $mail_body=str_replace(array_keys($tags),array_values($tags),$body_template);
             wp_mail($other->user_email,$mail_subject,$mail_body);
         }
         wp_send_json_success(array('message'=>'Reply added to private side conversation.'));
