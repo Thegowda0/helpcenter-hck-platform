@@ -3716,7 +3716,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $pass=$mode==='manual'?(string)wp_unslash($_POST['manual_password']??''):(string)wp_unslash($_POST['password']??'');
         if ($mode==='auto' && strlen($pass)<12) { $pass=wp_generate_password(24,true,true); }
         if (!$login||!validate_username($login)||!is_email($email)||strlen($pass)<12||username_exists($login)||email_exists($email)) wp_send_json_error(array('message'=>'Please provide a unique Login ID, valid email and a password of at least 12 characters.'),400);
-        $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
+        $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';if($account_type==='manager'&&!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Only a site administrator can create a support-manager account.'),403);$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
         $id=wp_insert_user(array('user_login'=>$login,'user_email'=>$email,'display_name'=>$name?:$login,'user_pass'=>$pass,'role'=>$account_role));
         if (is_wp_error($id)) wp_send_json_error(array('message'=>$id->get_error_message()),400);
         // New agents start with one shared actionable-work slot unless the
@@ -3833,6 +3833,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if (!self::supervisor() || !check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         $id=absint($_POST['agent_id']??0);$user=get_user_by('id',$id);
         if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true) || in_array('hc_support_manager',(array)$user->roles,true))) wp_send_json_error(array('message'=>'Support agent or manager not found.'),404);
+        $is_admin=current_user_can('manage_options');
+        if(!$is_admin && (in_array('hc_support_manager',(array)$user->roles,true) || $id===get_current_user_id())) wp_send_json_error(array('message'=>'Only a site administrator can change another support manager or modify their own support-manager account.'),403);
         $task=sanitize_key($_POST['task']??'');global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
         if ($task==='availability') {
             $on=absint($_POST['available']??0)?1:0;
@@ -3968,10 +3970,19 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         global $wpdb;
         $deleted=0; $deleted_ids=array(); $errors=array();
         require_once ABSPATH.'wp-admin/includes/user.php';
+        $actor_id=get_current_user_id(); $actor_is_admin=current_user_can('manage_options');
         foreach($ids as $id) {
             $user=get_userdata($id);
             if(!$user || !(in_array('hc_support_agent',(array)$user->roles,true)||in_array('hc_support_manager',(array)$user->roles,true))) {
                 $errors[]='Agent or manager #'.$id.' was not found.';
+                continue;
+            }
+            if($id===$actor_id) {
+                $errors[]='You cannot delete the account you are currently using.';
+                continue;
+            }
+            if(!$actor_is_admin && in_array('hc_support_manager',(array)$user->roles,true)) {
+                $errors[]='Only a site administrator can delete a support-manager account.';
                 continue;
             }
             if(self::set_availability_session($id,'offline','agent_delete',true)===false) {
