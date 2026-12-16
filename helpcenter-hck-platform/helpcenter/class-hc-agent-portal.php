@@ -4938,8 +4938,6 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $uid=get_current_user_id();
         $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
         if(!$ticket || in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is closed, converted or unavailable.'),404);
-        if((int)$ticket->assigned_agent_id!==$uid && !self::supervisor()) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
-
         $is_supervisor=self::workspace_note_supervisor();
         if((int)$ticket->assigned_agent_id!==$uid && !$is_supervisor) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
 
@@ -5401,18 +5399,18 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb;
         list($ticket_table, $message_table) = self::tables();
         $ticket_id=absint($_POST['ticket_id']??0);
-        $ticket=self::access_ticket($ticket_id);
-        if(in_array($ticket->status,array('closed','archived'),true)) wp_send_json_error(array('message'=>'Claim the ticket before adding an internal note.'),409);
+        $ticket=self::access_ticket_for_note($ticket_id);
+        if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is closed or converted and cannot accept a new internal note.'),409);
         if(!class_exists('HC_Live_Support')) wp_send_json_error(array('message'=>'The HelpCenter message service is unavailable.'),503);
         $note=trim(sanitize_textarea_field(wp_unslash($_POST['note']??'')));
         if($note===''||mb_strlen($note)>5000) wp_send_json_error(array('message'=>'Enter an internal note up to 5,000 characters.'),400);
-        $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID;
+        $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID; $supervisor=self::workspace_note_supervisor();
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
             "SELECT id,conversation_id,assigned_agent_id,status FROM {$ticket_table} WHERE id=%d FOR UPDATE",
             $ticket_id
         ));
-        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived'),true)) {
+        if(!$locked_ticket || ((int)$locked_ticket->assigned_agent_id!==$uid && !$supervisor) || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or is no longer editable. Refresh the workspace.'),409);
         }
