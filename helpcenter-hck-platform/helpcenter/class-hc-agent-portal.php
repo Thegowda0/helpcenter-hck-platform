@@ -5444,6 +5444,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be verified in the conversation. Nothing was saved; please retry.'),500);
         }
+        $linked_note=$wpdb->update($t['notes'],array('message_id'=>(int)$message_row->id),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%d'),array('%d','%d'));
+        if($linked_note===false || $linked_note===0) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private note could not be linked to its conversation entry. Nothing was saved; please retry.'),500);
+        }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'Private note could not be committed. Please retry.'),500);
@@ -5460,6 +5465,22 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'content'=>$note,'created_at'=>$now,'is_internal_note'=>true
             )
         ));
+    }
+
+    /** Resolve the transcript copy for notes created before the message_id link was added. */
+    private static function workspace_note_message_id($row, $ticket_id) {
+        $message_id=absint($row->message_id??0);
+        if($message_id) return $message_id;
+        global $wpdb;
+        $table=$wpdb->prefix.'hc_ai_escalation_messages';
+        return absint($wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$table}
+             WHERE ticket_id=%d AND sender_type='internal_note' AND sender_user_id=%d AND content=%s
+               AND created_at BETWEEN DATE_SUB(%s, INTERVAL 2 SECOND) AND DATE_ADD(%s, INTERVAL 2 SECOND)
+             ORDER BY (created_at=%s) DESC,ABS(TIMESTAMPDIFF(SECOND,created_at,%s)) ASC,id DESC LIMIT 1",
+            (int)$ticket_id,(int)$row->author_id,(string)$row->note,
+            (string)$row->created_at,(string)$row->created_at,(string)$row->created_at,(string)$row->created_at
+        )));
     }
 
     public static function workspace_note_edit() {
