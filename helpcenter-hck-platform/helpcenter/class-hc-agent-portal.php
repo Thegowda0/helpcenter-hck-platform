@@ -4189,7 +4189,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $like = '%' . $wpdb->esc_like($query) . '%';
         $phone_digits = preg_replace('/\D+/', '', $query);
         $uid = get_current_user_id();
-        $supervisor = self::supervisor();
+        $supervisor = self::workspace_note_supervisor();
         list($hc_tickets, $hc_messages) = self::tables();
         $results = array();
         $seen = array();
