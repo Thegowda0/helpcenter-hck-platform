@@ -15,7 +15,7 @@ function hc_v0166_check($condition, $message) {
 }
 
 hc_v0166_check(
-    strpos($portal, '$can_assign=($is_assigned || self::supervisor()) && !in_array($ticket->status,array(\'closed\',\'archived\',\'converted\'),true);') !== false
+    strpos($portal, '$can_assign=($is_assigned || $is_supervisor) && !in_array($ticket->status,array(\'closed\',\'archived\',\'converted\'),true);') !== false
     && substr_count($portal, "'can_assign'=>\$can_assign") === 2,
     'ticket detail returns server-derived assignment permission on initial and incremental loads'
 );
