@@ -1,3 +1,10 @@
+## 0.1.72 — Allow support managers to convert assigned follow-up conversations
+
+- Matched the supervisor conversion endpoint's existing `hc_manage_ai_escalations` permission with the ownership check in the shared HelpCenter-to-HCK transaction.
+- Support managers can now convert a conversation assigned to another agent from the supervisor inbox or Agent Desk; ordinary agents still must be the assigned owner.
+- Kept the same supervisor check in both the Agent Desk conversion service and the transaction's final ownership recheck, so the permission remains enforced under the row lock.
+- Added regression coverage for support-manager authorization and retained agent ownership restrictions.
+
 ## 0.1.71 — Fix Agent Desk follow-up ticket conversion
 
 - Corrected the shared workload check during HelpCenter-to-HCK conversion. The source HelpCenter conversation is excluded while capacity is checked, so transferring an existing assigned conversation does not double-count it as new work.
