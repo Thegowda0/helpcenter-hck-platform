@@ -531,8 +531,18 @@ class HC_Agent_Discovery {
             ));
         }
 
-        $id = array_key_exists('id', $payload) ? $payload['id'] : null;
         $method = $payload['method'];
+        if (!array_key_exists('id', $payload)) {
+            if ($method === 'notifications/initialized'
+                && in_array($header_version, array(self::MCP_LEGACY_VERSION, '2025-06-18'), true)) {
+                return array('http_status' => 202, 'body' => null);
+            }
+            return self::mcp_error(null, -32600, 'Notifications are not supported for this request.', 400);
+        }
+        $id = $payload['id'];
+        if ($id === null || (!is_string($id) && !is_int($id) && !is_float($id))) {
+            return self::mcp_error(null, -32600, 'JSON-RPC request id must be a string or number.', 400);
+        }
         $params = isset($payload['params']) && is_array($payload['params']) ? $payload['params'] : array();
         $meta = isset($params['_meta']) && is_array($params['_meta']) ? $params['_meta'] : array();
         $modern_version = $meta['io.modelcontextprotocol/protocolVersion'] ?? '';
@@ -578,9 +588,6 @@ class HC_Agent_Discovery {
             ));
         }
 
-        if ($method === 'notifications/initialized') {
-            return array('http_status' => 202, 'body' => null);
-        }
 
         if ($method === 'ping') {
             if ($is_modern && !self::mcp_has_modern_meta($meta, $header_version)) {
@@ -646,7 +653,7 @@ class HC_Agent_Discovery {
 
     private static function mcp_server_info() {
         return array(
-            'name' => 'helpcenter-public-knowledge',
+            'name' => 'site.hckimg/public-knowledge',
             'title' => self::site_name() . ' Public Knowledge',
             'version' => defined('HC_PLATFORM_VERSION') ? HC_PLATFORM_VERSION : '1.0.0',
         );
@@ -765,6 +772,16 @@ class HC_Agent_Discovery {
         $body_name = (string)($params['name'] ?? '');
         $method_header = sanitize_text_field((string)($_SERVER['HTTP_MCP_METHOD'] ?? ''));
         $name_header = sanitize_text_field((string)($_SERVER['HTTP_MCP_NAME'] ?? ''));
+        if ($version === '') {
+            status_header(400);
+            header('Content-Type: application/json; charset=UTF-8', true);
+            echo wp_json_encode(array(
+                'jsonrpc' => '2.0',
+                'id' => $payload['id'] ?? null,
+                'error' => array('code' => -32020, 'message' => 'MCP-Protocol-Version header is required.'),
+            ));
+            exit;
+        }
 
         if ($version === self::MCP_VERSION) {
             if ($method_header === '' || $method_header !== $rpc_method
