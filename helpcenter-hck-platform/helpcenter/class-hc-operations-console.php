@@ -862,19 +862,26 @@ final class HC_Operations_Console {
         $near_capacity=0; $at_capacity=0; $cooldown_agents=0; $offline_agents=0;
         $workload_unavailable=0; $hc_workload_unavailable=0; $hck_workload_unavailable=0;
         foreach($agents as $a) {
-            if(is_numeric($a['hc_active']??null)) $hc_workload_total+=(int)$a['hc_active'];
-            else $hc_workload_unavailable++;
-            if(is_numeric($a['hck_active']??null)) $hck_workload_total+=(int)$a['hck_active'];
-            else $hck_workload_unavailable++;
-            $hc_capacity_total+=max(0,(int)($a['hc_capacity']??0));
-            $hck_capacity_total+=max(0,(int)($a['hck_capacity']??0));
-            $hc_spare_capacity+=max(0,(int)($a['hc_capacity_remaining']??0));
-            $hck_spare_capacity+=max(0,(int)($a['hck_capacity_remaining']??0));
-            if(($a['hc_routing_state']??'')==='near_capacity'||($a['hck_routing_state']??'')==='near_capacity') $near_capacity++;
+            $hc_near = false; $hck_near = false; $agent_workload_unavailable = false;
+            if(!empty($a['hc_eligible'])) {
+                if(is_numeric($a['hc_active']??null)) $hc_workload_total+=(int)$a['hc_active'];
+                else { $hc_workload_unavailable++; $agent_workload_unavailable=true; }
+                $hc_capacity_total+=max(0,(int)($a['hc_capacity']??0));
+                $hc_spare_capacity+=max(0,(int)($a['hc_capacity_remaining']??0));
+                $hc_near = ($a['hc_routing_state']??'')==='near_capacity';
+            }
+            if(!empty($a['hck_eligible'])) {
+                if(is_numeric($a['hck_active']??null)) $hck_workload_total+=(int)$a['hck_active'];
+                else { $hck_workload_unavailable++; $agent_workload_unavailable=true; }
+                $hck_capacity_total+=max(0,(int)($a['hck_capacity']??0));
+                $hck_spare_capacity+=max(0,(int)($a['hck_capacity_remaining']??0));
+                $hck_near = ($a['hck_routing_state']??'')==='near_capacity';
+            }
+            if($hc_near||$hck_near) $near_capacity++;
             if(($a['routing_state']??'')==='at_capacity') $at_capacity++;
             if(($a['routing_state']??'')==='cooldown') $cooldown_agents++;
             if(empty($a['online'])) $offline_agents++;
-            if(($a['hc_workload_verified']??false)!==true||($a['hck_workload_verified']??false)!==true) $workload_unavailable++;
+            if($agent_workload_unavailable) $workload_unavailable++;
         }
         $workload=$hc_workload_total+$hck_workload_total;
         $capacity_total=$hc_capacity_total+$hck_capacity_total;
