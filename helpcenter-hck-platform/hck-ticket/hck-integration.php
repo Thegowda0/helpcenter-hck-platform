@@ -1193,7 +1193,7 @@ class HCK_HelpCenter_Integration {
         // A manual conversion may assign the new HCK ticket to the current
         // agent. Acquire the shared capacity lock before locking the source HC
         // row so all assignment paths use the same lock order.
-        $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
+        $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (user_can($actor_id,'hc_agent_portal_access') || user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
         $has_capacity_lock = $default_agent_id && function_exists('hck_acquire_agent_capacity_lock');
         if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($default_agent_id, 3)) {
             return new WP_Error('agent_workload_busy','The selected agent workload is being updated. Please retry the conversion shortly.');
