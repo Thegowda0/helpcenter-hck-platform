@@ -1,0 +1,5 @@
+# Live support uploads are runtime data and must never be committed.
+/helpcenter/storage/attachments/sent-*
+/helpcenter/storage/attachments/staged/*
+!/helpcenter/storage/attachments/staged/.htaccess
+!/helpcenter/storage/attachments/staged/index.php
