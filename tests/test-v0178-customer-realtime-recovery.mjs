@@ -51,7 +51,11 @@ assert.match(realtimeClient, /channel\.subscribe\(messageHandler\)/, 'client sub
 assert.match(realtimeClient, /target\.state !== 'attached'/, 'publishing requires an attached target channel');
 console.log('PASS: token refresh, authorized subscriptions and ready-channel publishing remain enforced');
 
-assert.match(realtimePhp, /if \(\$channel_type === 'ai'\)[\s\S]*?\$capability\[\$channel\] = array\('subscribe'\)/, 'AI visitor token remains subscribe-only');
+const aiChannelBranch = realtimePhp.slice(realtimePhp.indexOf("if ($channel_type === 'ai')"), realtimePhp.indexOf("$capability = array();"));
+assert.match(aiChannelBranch, /\$channel = 'hc-ai-visitor-'/, 'AI token is scoped to the private visitor channel');
+assert.match(aiChannelBranch, /\$channels = array\(\$channel\)/, 'AI token only receives its own visitor channel');
+const capabilityBlock = realtimePhp.slice(realtimePhp.indexOf("$capability = array();"), realtimePhp.indexOf("$token_ttl"));
+assert.match(capabilityBlock, /else \{\s*foreach \(\$channels as \$name\) \$capability\[\$name\] = array\('subscribe'\);/, 'public AI visitor capability is subscribe-only');
 assert.match(realtimePhp, /'support','agent_ticket'[\s\S]*?300000/, 'support and agent realtime tokens remain short-lived');
 assert.match(realtimePhp, /function publish_ai_message_event/, 'AI message event publisher remains present');
 assert.match(realtimePhp, /self::publish_channel\(\(string\)\$channel, 'ai\.message\.created', \$payload, true\)/, 'failed AI publish enters the durable outbox path');
