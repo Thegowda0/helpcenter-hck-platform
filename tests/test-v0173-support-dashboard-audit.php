@@ -152,9 +152,9 @@ hc_v0173_check(
 // Email action must not use an undefined by-reference variable or retry an ambiguous send.
 hc_v0173_check(
     strpos($portal, '$note_duplicate=false;') !== false
-    && strpos($portal, '\$audit_message_id=HC_Live_Support::insert_message(') !== false
+    && strpos($portal, '$audit_message_id=HC_Live_Support::insert_message(') !== false
     && strpos($portal, 'retrying wp_mail after a false result can deliver a duplicate') !== false
-    && strpos($portal, "'audit_saved'=>(bool)\$audit_message_id") !== false,
+    && strpos($portal, "'audit_saved'=>(bool)$audit_message_id") !== false,
     'follow-up email uses one transport attempt, initializes duplicate tracking and reports missing audit records'
 );
 
