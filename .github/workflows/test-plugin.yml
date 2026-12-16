@@ -145,6 +145,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: helpcenter-hck-platform-v0.1.78
-          path: dist/helpcenter-hck-platform-v0.1.77.zip
+          path: dist/helpcenter-hck-platform-v0.1.78.zip
           if-no-files-found: error
           retention-days: 30
