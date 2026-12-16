@@ -1,3 +1,10 @@
+## 0.1.79 — Customer bot theme parity
+
+- Fixed the customer bot theme mismatch caused by legacy hard-coded human-chat CSS overriding the saved Bot Customization palette.
+- Added a root-scoped, high-specificity stylesheet that consumes the saved palette for the header, controls, transcript canvas, AI/customer/agent bubbles, system notices, handoff divider, composer, disabled read-only composer, and footer.
+- Removed WhatsApp beige/green colours from the effective customer human-ticket transcript styling without changing message storage, transcript markup, ticket permissions, or realtime flows.
+- Added a regression test for the active customer widget palette bindings and read-only ticket view.
+
 ## 0.1.78 — Customer AI realtime reconnection and transport audit
 
 - Fixed the customer AI bot realtime lifecycle: failed/closed Ably connections now clear their stale connection reference and schedule a fresh token-backed connection.
