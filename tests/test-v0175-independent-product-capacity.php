@@ -78,8 +78,10 @@ hc_v0175_check(
     && strpos($operations_ui, 'HelpCenter conversations') !== false
     && strpos($operations_ui, 'HCK tickets') !== false
     && strpos($operations_ui, 'a.hc_active') !== false
-    && strpos($operations_ui, 'a.hck_active') !== false,
-    'Operations UI renders separate workload metrics and product-aware assignment choices'
+    && strpos($operations_ui, 'a.hck_active') !== false
+    && strpos($operations_ui, "requiresCapacity=isHc?['queued','active','waiting_agent']") !== false
+    && strpos($operations_ui, "['open','in_progress'].indexOf(ticket.status)") !== false,
+    'Operations UI renders separate workload metrics and only applies capacity checks to actionable statuses'
 );
 hc_v0175_check(
     strpos($agent_directory, 'HelpCenter conversations') !== false
