@@ -1,3 +1,10 @@
+## 0.1.71 — Fix Agent Desk follow-up ticket conversion
+
+- Corrected the shared workload check during HelpCenter-to-HCK conversion. The source HelpCenter conversation is excluded while capacity is checked, so transferring an existing assigned conversation does not double-count it as new work.
+- Aligned the Agent Desk conversion service with its portal-access capability check and retained the server-side assigned-agent ownership restriction.
+- Ensured portal-access agents who create a follow-up ticket remain assigned to that HCK ticket.
+- Added regression coverage for workload transfer exclusion, conversion endpoint wiring, capability parity, and assignment preservation.
+
 ## 0.1.70 — Align HCK conversation bubbles and restore Bot Customization save
 
 - Matched HCK agent ticket history and realtime messages to the HelpCenter conversation rules: customer bubbles on the left, agent bubbles on the right, consistent avatar/author/role headers, and each message timestamp inside its own bubble.
