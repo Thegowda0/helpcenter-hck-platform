@@ -83,35 +83,48 @@ function hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id =
     return max(0, (int) $value);
 }
 
-function hck_get_agent_helpcenter_capacity($agent_id) {
+function hck_get_helpcenter_capacity_settings() {
     global $wpdb;
-    $agent_id = absint($agent_id);
-    if (!$agent_id) return 1;
-    if (empty($wpdb) || empty($wpdb->prefix)) return 0;
+    if (isset($GLOBALS['hck_helpcenter_capacity_settings_cache'])) {
+        return $GLOBALS['hck_helpcenter_capacity_settings_cache'];
+    }
+    if (empty($wpdb) || empty($wpdb->prefix)) {
+        return $GLOBALS['hck_helpcenter_capacity_settings_cache'] = array('verified'=>false,'map'=>array(),'default'=>'');
+    }
     $table = $wpdb->prefix . 'hc_settings';
-    // Read the settings table directly. HC_Core::get_setting() keeps a static
-    // request cache which update_setting() does not invalidate after an edit.
-    $stored_map = $wpdb->get_var($wpdb->prepare(
-        "SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1",
-        'hc_ai_support_agent_capacity_json'
-    ));
-    if ($stored_map === null && !empty($wpdb->last_error)) {
-        error_log('[HCK workload] HelpCenter capacity map could not be verified: ' . $wpdb->last_error);
-        return 0;
-    }
-    $map = json_decode((string) $stored_map, true);
-    if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
-        return max(1, min(500, absint($map[(string) $agent_id])));
-    }
-    $default = $wpdb->get_var($wpdb->prepare(
-        "SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1",
+    $rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT setting_key,setting_value FROM {$table} WHERE setting_key IN (%s,%s)",
+        'hc_ai_support_agent_capacity_json',
         'hc_ai_support_default_workload_capacity'
     ));
-    if ($default === null && !empty($wpdb->last_error)) {
-        error_log('[HCK workload] HelpCenter default capacity could not be verified: ' . $wpdb->last_error);
-        return 0;
+    if ($rows === false && !empty($wpdb->last_error)) {
+        error_log('[HCK workload] HelpCenter capacity settings could not be verified: ' . $wpdb->last_error);
+        return $GLOBALS['hck_helpcenter_capacity_settings_cache'] = array('verified'=>false,'map'=>array(),'default'=>'');
     }
-    return ($default !== null && $default !== '') ? max(1, min(500, absint($default))) : 1;
+    $settings = array();
+    foreach ((array) $rows as $row) {
+        if (is_object($row)) $settings[(string)($row->setting_key ?? '')] = (string)($row->setting_value ?? '');
+        elseif (is_array($row)) $settings[(string)($row['setting_key'] ?? '')] = (string)($row['setting_value'] ?? '');
+    }
+    $map = json_decode((string)($settings['hc_ai_support_agent_capacity_json'] ?? ''), true);
+    return $GLOBALS['hck_helpcenter_capacity_settings_cache'] = array(
+        'verified'=>true,
+        'map'=>is_array($map)?$map:array(),
+        'default'=>(string)($settings['hc_ai_support_default_workload_capacity'] ?? ''),
+    );
+}
+
+function hck_get_agent_helpcenter_capacity($agent_id) {
+    $agent_id = absint($agent_id);
+    if (!$agent_id) return 1;
+    $settings = hck_get_helpcenter_capacity_settings();
+    if (empty($settings['verified'])) return 0;
+    $map = (array)($settings['map'] ?? array());
+    if (array_key_exists((string) $agent_id, $map)) {
+        return max(1, min(500, absint($map[(string) $agent_id])));
+    }
+    $default = (string)($settings['default'] ?? '');
+    return $default !== '' ? max(1, min(500, absint($default))) : 1;
 }
 
 function hck_get_agent_ticket_capacity($agent_id) {
@@ -135,6 +148,9 @@ function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
     $verify = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1", 'hc_ai_support_agent_capacity_json'));
     $verify = json_decode((string) $verify, true);
     $saved = is_array($verify) && (int) ($verify[(string) $agent_id] ?? 0) === $capacity;
+    if ($saved && isset($GLOBALS['hck_helpcenter_capacity_settings_cache']) && is_array($GLOBALS['hck_helpcenter_capacity_settings_cache'])) {
+        $GLOBALS['hck_helpcenter_capacity_settings_cache']['map'] = $verify;
+    }
     if ($saved && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
     return $saved;
 }
