@@ -5138,7 +5138,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if ($$metric !== null && (!is_numeric($$metric) || (float)$$metric < 0 || (float)$$metric >= PHP_INT_MAX)) $$metric = null;
         }
         foreach (array('hc_capacity','hck_capacity') as $metric) {
-            if ($metric !== null && (!is_numeric($metric) || (int)$metric < 1 || (int)$metric > 500)) $metric = null;
+            if ($$metric !== null && (!is_numeric($$metric) || (int)$$metric < 1 || (int)$$metric > 500)) $$metric = null;
         }
 
         $hc_total = 0; $hc_completed = 0; $hc_replies = 0; $hc_notes = 0;
