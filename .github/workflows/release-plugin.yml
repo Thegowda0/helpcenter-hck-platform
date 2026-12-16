@@ -204,7 +204,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.71 — Fix HelpCenter follow-up ticket conversion, capacity transfer checks and Agent Desk assignment access.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.72 — Allow authorized support managers to convert assigned HelpCenter follow-up conversations.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
