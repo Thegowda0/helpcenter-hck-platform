@@ -51,7 +51,7 @@ assert.match(helpcenter, /Support Operations access required/,
   'insufficient permissions no longer look like a blank screen');
 assert.match(helpcenter, /function hc_platform_helpcenter_path_conflicts/ ,
   'legacy global HelpCenter path constants are validated against the plugin location');
-assert.match(helpcenter, /Support Operations path conflict/,
+assert.match(helpcenter, /HelpCenter path conflict/,
   'a legacy path collision produces a visible HTTP 503 diagnostic');
 assert.ok(helpcenter.includes('Canonical operations-console.php is missing'),
   'a missing packaged Operations template produces an explicit diagnostic');
