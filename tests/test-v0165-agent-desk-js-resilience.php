@@ -1,6 +1,6 @@
 <?php
 /**
- * current release v0.1.83 regression checks for Agent Desk JS event and AJAX resilience.
+ * current release regression checks for Agent Desk JS event and AJAX resilience.
  * Run: php tests/test-v0165-agent-desk-js-resilience.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -46,9 +46,10 @@ hc_v0165_check(
     'HCK Take ticket requires server-confirmed unassigned state and no current-agent ownership'
 );
 hc_v0165_check(
-    strpos($plugin, '* Version: 0.1.83') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.83')") !== false,
-    'plugin header and runtime updater version match current release v0.1.83'
+    preg_match('/^\\s*\\* Version:\\s*([^\\s]+)/m', $plugin, $header_version)
+    && preg_match("/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/", $plugin, $runtime_version)
+    && $header_version[1] === $runtime_version[1],
+    'plugin header and runtime updater version match current release'
 );
 
-echo "All current release v0.1.83 Agent Desk JavaScript resilience checks passed.\n";
+echo "All current release Agent Desk JavaScript resilience checks passed.\n";
