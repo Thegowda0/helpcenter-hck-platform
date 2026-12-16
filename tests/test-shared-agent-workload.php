@@ -57,6 +57,7 @@ class HCK_Test_WPDB {
     public $last_error = '';
     public $fail_hc_count = false;
     public $fail_hck_count = false;
+    public $fail_capacity_settings = false;
     public $queries = array();
     public function esc_like($value) { return addcslashes($value, '_%\\'); }
     public function prepare($query, $args = array()) {
@@ -99,8 +100,10 @@ class HCK_Test_WPDB {
         return null;
     }
     public function get_results($query, $output = null) {
+        $this->last_error = '';
         $this->queries[] = (string) $query;
         if (strpos($query, 'FROM wp_hc_settings') !== false) {
+            if ($this->fail_capacity_settings) { $this->last_error = 'Simulated HelpCenter settings query failure'; return null; }
             return array(
                 (object) array('setting_key'=>'hc_ai_support_agent_capacity_json','setting_value'=>HC_Core::$settings['hc_ai_support_agent_capacity_json'] ?? ''),
                 (object) array('setting_key'=>'hc_ai_support_default_workload_capacity','setting_value'=>HC_Core::$settings['hc_ai_support_default_workload_capacity'] ?? ''),
@@ -267,6 +270,11 @@ check_result(hck_get_agent_helpcenter_capacity(42) === 5, 'HCK capacity save lea
 check_result(hck_sync_agent_helpcenter_capacity(42, 6) === true, 'HelpCenter conversation capacity can be saved independently');
 check_result(hck_get_agent_helpcenter_capacity(42) === 6, 'HelpCenter capacity reader returns the newly saved conversation limit');
 check_result(hck_get_agent_ticket_capacity(42) === 8, 'HelpCenter capacity save leaves HCK capacity unchanged');
+unset($GLOBALS['hck_helpcenter_capacity_settings_cache']);
+$GLOBALS['wpdb']->fail_capacity_settings = true;
+check_result(hck_get_agent_helpcenter_capacity(42) === 0, 'HelpCenter capacity settings query errors fail closed instead of inventing a one-slot limit');
+$GLOBALS['wpdb']->fail_capacity_settings = false;
+unset($GLOBALS['hck_helpcenter_capacity_settings_cache']);
 check_result(hck_sync_agent_shared_capacity(42, 10) === true, 'legacy shared capacity writer remains callable');
 check_result(hck_get_agent_ticket_capacity(42) === 10, 'legacy shared capacity writer now updates HCK only');
 check_result(hck_get_agent_helpcenter_capacity(42) === 6, 'legacy shared capacity writer cannot change HelpCenter capacity');
