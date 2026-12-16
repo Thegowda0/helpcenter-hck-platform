@@ -2,13 +2,14 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.82
+ * Version: 0.1.83
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.81: Recover direct Support Operations requests, tolerate a separately loaded HCK module and show PHP fatal diagnostics.
+// v0.1.83: Detect legacy HelpCenter path collisions and fail visibly instead of exiting after a failed include.
+// v0.1.82: Register Support Operations recovery before product module imports and show early PHP fatal diagnostics.
 // v0.1.80: Restore Admin and Support Operation route/AJAX boot reliability and expose backend load errors.
 // v0.1.79: Restore the pre-v0.1.77 customer bot frontend; retain saved Bot Customization settings and v0.1.78 realtime recovery.
 // v0.1.78: Recover customer AI Ably connections after terminal failure; retain HTTP sync fallback.
@@ -143,7 +144,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.82');
+    define('HC_PLATFORM_VERSION', '0.1.83');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // v0.1.37 migrates both product queues to manual assignment once.
