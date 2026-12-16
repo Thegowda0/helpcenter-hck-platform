@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.68 Agent Desk initialization and least-privilege Ably regression checks.
+ * current release v0.1.77 Agent Desk initialization and least-privilege Ably regression checks.
  * Run: php tests/test-v0167-agent-dashboard-init-realtime.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -50,9 +50,9 @@ hc_v0167_check(
 );
 
 hc_v0167_check(
-    strpos($plugin, '* Version: 0.1.76') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.76')") !== false,
-    'plugin header and runtime updater version match v0.1.68'
+    strpos($plugin, '* Version: 0.1.77') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.77')") !== false,
+    'plugin header and runtime updater version match current release v0.1.77'
 );
 
-echo "All v0.1.68 Agent Desk initialization and Ably checks passed.\n";
+echo "All current release v0.1.77 Agent Desk initialization and Ably checks passed.\n";

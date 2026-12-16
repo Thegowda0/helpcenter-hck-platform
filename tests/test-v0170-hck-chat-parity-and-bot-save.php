@@ -136,14 +136,15 @@ hc_v0170_check(
     && strpos($ai_settings, 'id="hcOpsAiSettingsSaveBtn"') !== false
     && strpos($ai_settings, 'name="settings[hc_ai_bot_name]"') !== false
     && strpos($bot_frontend, "HC_Core::get_setting('hc_ai_bot_name'") !== false
-    && strpos($bot_frontend, "HC_Core::get_setting('hc_ai_primary_color'") !== false,
-    'Bot Customization continues using the original saved settings and public chatbot reads those settings without new frontend styling'
+    && strpos($bot_frontend, "HC_Core::get_setting('hc_ai_primary_color'") !== false
+    && strpos($bot_frontend, 'v0.1.77 — customer bot premium UI system') !== false,
+    'Bot Customization retains its original Save flow and its saved colours are consumed by the live customer widget'
 );
 
 hc_v0170_check(
-    strpos($plugin, '* Version: 0.1.76') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.76')") !== false,
+    strpos($plugin, '* Version: 0.1.77') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.77')") !== false,
     'plugin header and updater version match v0.1.75'
 );
 
-echo "All v0.1.75 HCK transcript and Bot Customization regression checks passed.\n";
+echo "All HCK transcript and Bot Customization regression checks passed for the current release.\n";
