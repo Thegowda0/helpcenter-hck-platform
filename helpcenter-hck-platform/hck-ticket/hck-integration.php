@@ -1139,7 +1139,7 @@ class HCK_HelpCenter_Integration {
     /** Convert an assigned HelpCenter live conversation from the isolated Agent Desk. */
     public static function agent_convert($hc_id, $actor_id) {
         $hc_id = absint($hc_id); $actor_id = absint($actor_id);
-        if (!$hc_id || !$actor_id || !user_can($actor_id, 'hc_manage_ai_escalations')) return new WP_Error('forbidden','You are not allowed to convert this live conversation.');
+        if (!$hc_id || !$actor_id || !(user_can($actor_id, 'hc_agent_portal_access') || user_can($actor_id, 'hc_manage_ai_escalations'))) return new WP_Error('forbidden','You are not allowed to convert this live conversation.');
         global $wpdb;
         $hc = $wpdb->get_row($wpdb->prepare('SELECT * FROM '.$wpdb->prefix.'hc_ai_escalations WHERE id=%d',$hc_id));
         if (!$hc) return new WP_Error('missing_conversation','The live conversation no longer exists.');
@@ -1206,7 +1206,8 @@ class HCK_HelpCenter_Integration {
             return self::response_for_link($existing_after_lock);
         }
         if ($default_agent_id && function_exists('hck_get_agent_workload_count')) {
-            $ticket_load = hck_get_agent_workload_count($default_agent_id);
+            // Conversion replaces the assigned HC conversation with one HCK ticket; exclude the source HC row so the same work is not counted twice.
+            $ticket_load = hck_get_agent_workload_count($default_agent_id, (int) $hc_id);
             $ticket_capacity = hck_get_agent_workload_capacity($default_agent_id);
             if ($ticket_load >= $ticket_capacity) {
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
