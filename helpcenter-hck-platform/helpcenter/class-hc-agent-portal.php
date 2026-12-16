@@ -2411,18 +2411,20 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    return json;
   }catch(error){reportAgentRequestFailure(action,error);throw error;}
  };
- const postFormData=async(form,nonceKind='agent',allowNonceRefresh=true,options={})=>{
-  const action=String(form.get('action')||'support request');
-  form.set('nonce',nonceKind==='hck'?(HCAG.hckNonce||''):(HCAG.nonce||''));
-  const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:!!options.keepalive});
-  const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
-  if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postFormData(form,nonceKind,false,options);}
-  if(!response.ok){const requestError=new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));reportAgentRequestFailure(action,requestError);throw requestError;}
-  if(!json){const requestError=new Error('Support server returned an invalid response for '+action+'.');reportAgentRequestFailure(action,requestError);throw requestError;}
-  if(json.success===false)reportAgentApiFailure(action,json);
-  return json;
- };
- function setAssignmentControlsEnabled(enabled){
+   const postFormData=async(form,nonceKind='agent',allowNonceRefresh=true,options={})=>{
+   const action=String(form.get('action')||'support request');
+   try{
+    form.set('nonce',nonceKind==='hck'?(HCAG.hckNonce||''):(HCAG.nonce||''));
+    const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:!!options.keepalive});
+    const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+    if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postFormData(form,nonceKind,false,options);}
+    if(!response.ok)throw new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
+    if(!json)throw new Error('Support server returned an invalid response for '+action+'.');
+    if(json.success===false)reportAgentApiFailure(action,json);
+    return json;
+   }catch(error){reportAgentRequestFailure(action,error);throw error;}
+  };
+function setAssignmentControlsEnabled(enabled){
   const ids=['assignAgent','assignAgentSearch','hcAssignmentPickerToggle','assignTicket'];
   ids.forEach(id=>{const node=document.getElementById(id);if(node)node.disabled=!enabled;});
   const panel=document.getElementById('hcAssignmentPickerPanel');
@@ -2695,7 +2697,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    }
    if(t.issue&&$('#detailIssue'))$('#detailIssue').textContent=t.issue;
    if(d.customer_history)renderCustomerHistory(d.customer_history);
-  }catch(e){if(forceFull)liveConversationForceFullQueued=true;console.warn('Live conversation background refresh failed:',e.message||e);}
+  }catch(e){if(forceFull){liveConversationForceFullQueued=true;liveConversationRefreshQueued=true;}console.warn('Live conversation background refresh failed:',e.message||e);}
   finally{
    liveConversationBusy=false;
    // If another realtime/poll tick occurred during an in-flight request, run
