@@ -629,10 +629,10 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
 }
 
 /**
- * Product-specific counts remain available for reporting, but assignment and
- * admission decisions must use the combined shared-workload helper below.
+ * Product-specific counts and capacities are the authoritative admission
+ * helpers. Combined reporting functions remain for historical analytics only.
  *
- * @deprecated Historical reporting helper only; HCK admission uses hck_get_agent_ticket_workload_count().
+ * @deprecated Historical reporting helper only; each product must use its own workload helper.
  * Count work that currently requires agent action across both products.
  *
  * A case waiting for the customer does not consume an active-work slot:
@@ -700,10 +700,10 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
 }
 
 /**
- * One per-agent capacity shared by the HelpCenter and HCK assignment paths.
+ * Historical combined capacity reader retained for backward-compatible reporting.
  *
  * @deprecated Historical combined capacity reader; HCK admission uses hck_get_agent_ticket_capacity().
- * Return the one capacity shared by HelpCenter and HCK.
+ * Return a historical combined capacity value; neither product uses this for admission.
  *
  * Existing explicit HelpCenter capacity remains authoritative because it
  * already controlled automatic HelpCenter assignment. HCK's saved per-user
@@ -803,7 +803,9 @@ function hck_get_agent_workload_count($agent_id, $exclude_hc_ticket_id = 0, $exc
     return hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id);
 }
 
-function hck_get_agent_ticket_capacity($agent_id) {
+function hck_get_agent_workload_capacity($agent_id) {
+    // Legacy generic alias is now HCK-only. HelpCenter code uses its
+    // explicit hck_get_agent_helpcenter_capacity() helper.
     return hck_get_agent_ticket_capacity($agent_id);
 }
 
