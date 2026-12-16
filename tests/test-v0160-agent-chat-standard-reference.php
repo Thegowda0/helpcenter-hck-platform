@@ -35,7 +35,7 @@ hc_v0160_check(strpos($portal, 'function sendHckAgentMessage(entry)') !== false,
 hc_v0160_check(strpos($portal, 'function submitPrivateNote(text)') !== false, 'private-note persistence handler remains present');
 hc_v0160_check(strpos($portal, 'function appendUnique(') !== false, 'message deduplication path remains present');
 hc_v0160_check(strpos($portal, 'var stagedAgentFiles=[]') !== false && strpos($portal, 'agentUploadXhr') !== false, 'existing attachment upload path remains present');
-hc_v0160_check(strpos($plugin, '* Version: 0.1.70') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.70')") !== false, 'plugin version header and updater constant match 0.1.68');
+hc_v0160_check(strpos($plugin, '* Version: 0.1.71') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.71')") !== false, 'plugin version header and updater constant match 0.1.68');
 hc_v0160_check(strpos($portal, 'Alex Johnson') === false && strpos($portal, 'John Doe') === false, 'reference sample names and demo conversation were not copied into production');
 
 echo "All chat-standard Agent Desk regression checks passed.\n";
