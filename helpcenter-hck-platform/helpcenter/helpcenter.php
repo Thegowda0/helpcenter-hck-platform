@@ -57,9 +57,6 @@ if (!function_exists('hc_platform_helpcenter_path_conflicts')) {
                 $expected_normalized = $expected_real !== false
                     ? str_replace('\\', '/', $expected_real)
                     : rtrim(str_replace('\\', '/', $expected_value), '/');
-            } else {
-                $actual_normalized = rtrim($actual_value, '/');
-                $expected_normalized = rtrim($expected_value, '/');
             }
 
             if ($actual_normalized !== $expected_normalized) {
