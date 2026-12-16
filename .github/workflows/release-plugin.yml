@@ -31,6 +31,7 @@ on:
       - "tests/test-v0168-agent-controls-restore-and-races.php"
       - "tests/test-v0169-agent-selection-claim-composer.php"
       - "tests/test-v0170-hck-chat-parity-and-bot-save.php"
+      - "tests/test-v0177-customer-bot-ui.mjs"
       - "tests/test-v0173-support-dashboard-audit.php"
       - "tests/test-v0174-support-dashboard-toasts.php"
       - "tests/test-v0175-independent-product-capacity.php"
@@ -224,7 +225,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.76 — Public agent discovery: RFC 9727 API catalog, OpenAPI, ARD v0.9 catalog, Agent Skills v0.2 index, SEP-2127 Server Card, modern/legacy MCP read-only article tools, WebMCP, Accept variation and DNS-AID/Cloudflare deployment guidance.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.77 — Customer bot frontend redesign: premium responsive widget, AI/human surface separation, saved Bot Customization colour parity, customer interaction UI audit and regression tests.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
