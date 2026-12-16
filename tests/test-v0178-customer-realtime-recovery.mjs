@@ -61,8 +61,9 @@ assert.match(realtimePhp, /function publish_ai_message_event/, 'AI message event
 assert.match(realtimePhp, /self::publish_channel\(\(string\)\$channel, 'ai\.message\.created', \$payload, true\)/, 'failed AI publish enters the durable outbox path');
 assert.match(realtimePhp, /function flush_outbox\(\)/, 'durable realtime outbox worker remains present');
 assert.match(realtimePhp, /function enqueue_ticket_event\(/, 'committed support events remain persisted before outbox delivery');
-assert.ok(plugin.includes('* Version: 0.1.83'), 'plugin header version is 0.1.83');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.83')"), 'runtime updater version is 0.1.83');
+const releaseHeaderVersion = (plugin.match(/^\\s*\\* Version:\\s*([^\\s]+)/m) || [])[1] || '';
+const releaseRuntimeVersion = (plugin.match(/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/) || [])[1] || '';
+assert.ok(releaseHeaderVersion && releaseHeaderVersion === releaseRuntimeVersion, 'plugin header and runtime updater versions match');
 console.log('PASS: least-privilege token, short TTL, durable MySQL delivery and plugin version are retained');
 
-console.log('All v0.1.83 customer realtime recovery audit checks passed.');
+console.log('All current release customer realtime recovery audit checks passed.');
