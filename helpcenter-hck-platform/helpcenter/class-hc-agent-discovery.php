@@ -552,7 +552,7 @@ class HC_Agent_Discovery {
             }
             if ($modern_version !== self::MCP_VERSION) {
                 return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
-                    'supported' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
+                    'supported' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION, self::MCP_LEGACY_COMPAT_VERSION),
                     'requested' => (string)$modern_version,
                 ));
             }
@@ -577,7 +577,7 @@ class HC_Agent_Discovery {
             if ($requested !== $header_version) {
                 return self::mcp_error($id, -32020, 'MCP-Protocol-Version header must match params.protocolVersion on initialize.', 400);
             }
-            if (!in_array($requested, array(self::MCP_LEGACY_VERSION, '2025-06-18'), true)) {
+            if (!in_array($requested, array(self::MCP_LEGACY_VERSION, self::MCP_LEGACY_COMPAT_VERSION), true)) {
                 return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
                     'supported' => array(self::MCP_LEGACY_VERSION, '2025-06-18'),
                     'requested' => $requested,
