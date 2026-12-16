@@ -204,9 +204,9 @@ hc_v0173_check(
 );
 
 hc_v0173_check(
-    strpos($plugin, '* Version: 0.1.78') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.78')") !== false,
-    'plugin header and updater version remain aligned for current release v0.1.78'
+    strpos($plugin, '* Version: 0.1.79') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.79')") !== false,
+    'plugin header and updater version remain aligned for current release v0.1.79'
 );
 
 echo "All v0.1.75 support-dashboard audit checks passed.\n";

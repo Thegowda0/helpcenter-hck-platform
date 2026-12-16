@@ -1,3 +1,11 @@
+## 0.1.79 — Restore previous customer bot frontend
+
+- Reverted the v0.1.77 customer-facing premium UI redesign that changed the established bot layout and styling.
+- Restored the prior customer widget presentation from before v0.1.77.
+- Kept existing Bot Customization settings and saved values; no new theme override layer is introduced.
+- Preserved v0.1.78 customer AI realtime reconnection recovery and HTTP fallback.
+- No changes to HCK ticket UI, agent dashboard, message storage, or ticket workflows.
+
 ## 0.1.78 — Customer AI realtime reconnection and transport audit
 
 - Fixed the customer AI bot realtime lifecycle: failed/closed Ably connections now clear their stale connection reference and schedule a fresh token-backed connection.

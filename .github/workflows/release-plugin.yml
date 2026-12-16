@@ -228,7 +228,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.78 — Customer AI Ably reconnect recovery, bounded retry/backoff, active HTTP fallback and transport regression audit.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.79 — Customer AI Ably reconnect recovery, bounded retry/backoff, active HTTP fallback and transport regression audit.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
