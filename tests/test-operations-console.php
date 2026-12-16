@@ -375,7 +375,7 @@ hc_ops_check(
 );
 hc_ops_check(
     strpos($ops, "'no_enabled_queue'") !== false
-    && strpos($ops, "} elseif (!\$can_receive) {") !== false,
+    && strpos($ops, "} elseif (\$can_receive) {") !== false,
     'global agent readiness cannot say Ready when no enabled product queue can receive the agent'
 );
 hc_ops_check(
@@ -389,7 +389,7 @@ hc_ops_check(
     strpos($ops, "'hc_capacity' => (int)\$hc_capacity") !== false
     && strpos($ops, "'hck_capacity' => (int)\$hck_capacity") !== false
     && strpos($ops, "'capacity_mismatch_agents'=>\$capacity_mismatch_agents") !== false
-    && strpos($ops, "'capacity_mirror_status' => 'independent_limits'") !== false,
+    && strpos($ops, "\$capacity_mirror_status = 'independent_limits';") !== false,
     'HelpCenter and HCK capacity are returned independently and differing saved limits are not treated as drift'
 );
 hc_ops_check(
