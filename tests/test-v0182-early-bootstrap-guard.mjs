@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 
-const read = path => fs.readFileSync(path, 'utf8');
+const root = process.cwd();
+const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const helpcenter = read('helpcenter-hck-platform/helpcenter/helpcenter.php');
 const testWorkflow = read('.github/workflows/test-plugin.yml');
@@ -12,12 +15,12 @@ assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.82'\)/);
 
 const shutdownAt = plugin.indexOf("register_shutdown_function('hc_platform_support_operations_fatal_diagnostic')");
 const routeHookAt = plugin.indexOf("add_action('template_redirect', 'hc_platform_support_operations_request_fallback', -1000)");
-const hckOrHelpcenterLoadAt = plugin.indexOf("require_once HC_PLATFORM_DIR . 'helpcenter/helpcenter.php'");
-assert.ok(shutdownAt >= 0 && hckOrHelpcenterLoadAt > shutdownAt,
+const moduleLoadAt = plugin.indexOf("require_once HC_PLATFORM_DIR . 'helpcenter/helpcenter.php'");
+assert.ok(shutdownAt >= 0 && moduleLoadAt > shutdownAt,
   'shutdown diagnostics must be registered before HelpCenter/HCK module loading');
-assert.ok(routeHookAt >= 0 && hckOrHelpcenterLoadAt > routeHookAt,
+assert.ok(routeHookAt >= 0 && moduleLoadAt > routeHookAt,
   'direct route repair must be registered before product module loading');
-assert.ok(plugin.indexOf('$GLOBALS[\'hc_platform_support_ops_boot_stage\'] = \'combined plugin entry\'') < shutdownAt,
+assert.ok(plugin.indexOf("$GLOBALS['hc_platform_support_ops_boot_stage'] = 'combined plugin entry'") < shutdownAt,
   'bootstrap stage is recorded before risky module imports');
 assert.match(plugin, /ob_start\(\)/,
   'Support Operations output is buffered from the start of plugin bootstrap');
@@ -27,8 +30,6 @@ assert.match(plugin, /Bootstrap stage:/,
   'admin diagnostics identify which bootstrap stage failed');
 assert.match(plugin, /current_user_can\('manage_options'\)/,
   'technical fatal details are administrator-only');
-assert.match(plugin, /add_action\('template_redirect',[\s\S]*?-1000\)/,
-  'direct request recovery runs before both product routers');
 assert.doesNotMatch(helpcenter, /hc_platform_support_operations_(?:request_fallback|fatal_diagnostic)/,
   'late duplicate diagnostics were removed from HelpCenter bootstrap');
 
@@ -36,7 +37,6 @@ for (const workflow of [testWorkflow, releaseWorkflow]) {
   assert.match(workflow, /node tests\/test-v0182-early-bootstrap-guard\.mjs/,
     'both validation and release workflows execute the bootstrap regression');
 }
-for (const missingBefore in []) void missingBefore;
 for (const file of [
   'test-hck-dispatch-history.php',
   'test-web-push-outbox-health.php',
@@ -47,6 +47,57 @@ for (const file of [
   assert.ok(releaseWorkflow.includes('php tests/' + file),
     'release workflow executes ' + file);
 }
+assert.equal((releaseWorkflow.match(/node tests\/test-v0182-early-bootstrap-guard\.mjs/g) || []).length, 1,
+  'release workflow runs the new bootstrap regression only once');
 
-console.log('PASS: Support Operations route recovery and fatal diagnostics are installed before every product module import.');
-console.log('PASS: release workflow covers the same missing PHP regression tests as normal validation.');
+const phpBootstrap = `
+define('ABSPATH', getcwd() . '/');
+define('HC_VERSION', 'legacy-helpcenter-loaded');
+$_SERVER['REQUEST_URI'] = '/support-operations/';
+$GLOBALS['test_hooks'] = array();
+$GLOBALS['test_query_vars'] = array();
+function add_action($hook, $callback, $priority = 10) {
+    $GLOBALS['test_hooks'][$hook][$priority][] = $callback;
+}
+function home_url($path = '') { return 'https://example.test' . $path; }
+function set_query_var($key, $value) { $GLOBALS['test_query_vars'][$key] = $value; }
+function current_user_can($capability) { return $capability === 'manage_options'; }
+function status_header($status) { $GLOBALS['test_status'] = $status; }
+class HCOperationsTestQuery {
+    public $is_404 = true;
+    public $vars = array();
+    public function set($key, $value) { $this->vars[$key] = $value; }
+}
+$GLOBALS['wp_query'] = new HCOperationsTestQuery();
+require getcwd() . '/helpcenter-hck-platform/helpcenter-hck-platform.php';
+$callback = $GLOBALS['test_hooks']['template_redirect'][-1000][0] ?? null;
+if (is_callable($callback)) { $callback(); }
+$resolved = $GLOBALS['test_query_vars']['hc_page'] ?? 'missing';
+trigger_error('simulated bootstrap fatal; hc_page=' . $resolved, E_USER_ERROR);
+`;
+const fatalRun = spawnSync('php', ['-r', phpBootstrap], { cwd: root, encoding: 'utf8' });
+assert.equal(fatalRun.error, undefined, 'PHP runtime test must start successfully');
+assert.notEqual(fatalRun.status, 0, 'the test fixture should terminate through its deliberate simulated fatal');
+assert.match(fatalRun.stdout, /Support Operations could not load/,
+  'fatal shutdown handler must emit the administrator diagnostic page');
+assert.match(fatalRun.stdout, /simulated bootstrap fatal/,
+  'the diagnostic page must include the actual simulated fatal message');
+assert.match(fatalRun.stdout, /hc_page=support-operations-console/,
+  'the early request fallback must set the Support Operations route before module import');
+assert.match(fatalRun.stdout, /Bootstrap stage: combined plugin entry/,
+  'the diagnostic must identify the exact early bootstrap stage');
+assert.match(fatalRun.stderr, /simulated bootstrap fatal/,
+  'the original PHP fatal must remain visible in the server error stream');
+console.log('PASS: a real PHP E_USER_ERROR during plugin bootstrap is replaced with an admin diagnostic page.');
+console.log('PASS: direct route recovery sets hc_page before HelpCenter/HCK modules load.');
+
+const normalBootstrap = phpBootstrap
+  .replace("$_SERVER['REQUEST_URI'] = '/support-operations/';", "$_SERVER['REQUEST_URI'] = '/helpcenter/';")
+  .replace("if (is_callable($callback)) { $callback(); }\n$resolved = $GLOBALS['test_query_vars']['hc_page'] ?? 'missing';\ntrigger_error('simulated bootstrap fatal; hc_page=' . $resolved, E_USER_ERROR);", "echo 'buffer-level=' . ob_get_level();");
+const normalRun = spawnSync('php', ['-r', normalBootstrap], { cwd: root, encoding: 'utf8' });
+assert.equal(normalRun.status, 0, 'a normal non-Operations request should exit successfully');
+assert.match(normalRun.stdout, /buffer-level=0/,
+  'ordinary customer and agent requests must not be wrapped in the Support Operations output buffer');
+console.log('PASS: output buffering remains scoped to the Support Operations route.');
+
+console.log('PASS: release workflow covers the PHP regressions previously run only by validation.');
