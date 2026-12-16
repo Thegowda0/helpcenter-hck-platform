@@ -71,10 +71,10 @@ hc_v0175_check(
     'agent self-profile reads both product workloads and both limits independently'
 );
 hc_v0175_check(
-    strpos($operations, "'hc_workload_verified' => (bool)$hc_workload_verified") !== false
-    && strpos($operations, "'hck_workload_verified' => (bool)$hck_workload_verified") !== false
-    && strpos($operations, "'hc_capacity' => (int)$hc_capacity") !== false
-    && strpos($operations, "'hck_capacity' => (int)$hck_capacity") !== false
+    strpos($operations, "'hc_workload_verified' => (bool)\$hc_workload_verified") !== false
+    && strpos($operations, "'hck_workload_verified' => (bool)\$hck_workload_verified") !== false
+    && strpos($operations, "'hc_capacity' => (int)\$hc_capacity") !== false
+    && strpos($operations, "'hck_capacity' => (int)\$hck_capacity") !== false
     && strpos($operations, "'hc_spare_capacity_slots'") !== false
     && strpos($operations, "'hck_spare_capacity_slots'") !== false,
     'Operations snapshot returns separate product readiness, capacity and spare slots'
