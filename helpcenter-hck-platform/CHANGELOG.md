@@ -1,3 +1,13 @@
+## 0.1.78 — Customer AI realtime reconnection and transport audit
+
+- Fixed the customer AI bot realtime lifecycle: failed/closed Ably connections now clear their stale connection reference and schedule a fresh token-backed connection.
+- Added bounded exponential reconnect backoff (1–30 seconds), retry on an SDK/client script that was not ready at initial chat open, and retry cancellation when switching away from AI.
+- Kept the WordPress conversation-sync poll active as the reliable fallback during realtime outages. The AI polling interval remains faster while Ably is attached and reverts to its fallback cadence during disconnects.
+- Preserved existing transient Ably reconnect behavior for connecting/disconnected/suspended states; the plugin only rebuilds the client for terminal failed/closed states or a failed initial connect.
+- Kept human-support realtime handling separate and unchanged; its existing reconnect/backoff and status polling remain intact.
+- Added customer realtime regression coverage for the exact inline widget script, reconnect lifecycle, backoff, polling fallback, fresh-token callback, channel attachment readiness, least-privilege customer token, and durable MySQL outbox.
+- This is a source and CI audit. It does not claim a live two-browser Ably test against the installed site's credentials; deployment verification remains required.
+
 ## 0.1.77 — Customer chatbot frontend redesign and UI audit
 
 - Added a consolidated premium design-system override for the customer-facing widget: launcher, header, AI conversation canvas, welcome state, prompt cards, bubbles, composer, history, feedback actions, upload progress, handoff notices and error/retry states.
