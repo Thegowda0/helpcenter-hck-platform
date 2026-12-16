@@ -591,17 +591,12 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <div class="hcops-agent-performance" id="hcops-active-agent-grid"><div class="hcops-empty">Loading active agent details…</div></div>
    </article>
    <article class="hcops-card" id="hcops-workload-intelligence" style="margin-top:14px">
-    <div class="hcops-card-head"><div><h3>Workload intelligence</h3><p>Live shared-capacity headroom, routing readiness and actual queue age across both products.</p></div><a class="hcops-link" href="#agents" data-ops-go="agents">Review agents <i class="fa-solid fa-arrow-right"></i></a></div>
+    <div class="hcops-card-head"><div><h3>Workload intelligence</h3><p>Live product-specific capacity headroom, routing readiness and actual queue age across both queues.</p></div><a class="hcops-link" href="#agents" data-ops-go="agents">Review agents <i class="fa-solid fa-arrow-right"></i></a></div>
     <div class="hcops-intelligence-grid">
      <div class="hcops-intel-stat"><small>HelpCenter active / capacity</small><strong id="hcops-intel-hc-load">—</strong><span id="hcops-intel-hc-utilisation">Conversation workload</span></div>
      <div class="hcops-intel-stat"><small>HCK active / capacity</small><strong id="hcops-intel-hck-load">—</strong><span id="hcops-intel-hck-utilisation">Ticket workload</span></div>
      <div class="hcops-intel-stat"><small>HelpCenter spare slots</small><strong data-kpi="hc_spare_capacity_slots">—</strong><span>Verified HelpCenter slots across ready agents</span></div>
      <div class="hcops-intel-stat"><small>HCK spare slots</small><strong data-kpi="hck_spare_capacity_slots">—</strong><span>Verified HCK slots across ready agents</span></div>
-    </div>
-     <div class="hcops-intel-stat"><small>Active work / total capacity</small><strong id="hcops-intel-load">—</strong><span id="hcops-intel-utilisation">Combined workload utilisation</span></div>
-     <div class="hcops-intel-stat"><small>Spare slots right now</small><strong data-kpi="spare_capacity_slots">—</strong><span>Online, eligible agents outside cooldown</span></div>
-     <div class="hcops-intel-stat"><small>Agents near capacity</small><strong data-kpi="near_capacity_agents">—</strong><span>At least 80% of shared limit used</span></div>
-     <div class="hcops-intel-stat"><small>Agents at capacity</small><strong data-kpi="at_capacity_agents">—</strong><span>No spare active-work slots</span></div>
     </div>
     <div class="hcops-intelligence-queues" id="hcops-intelligence-queues">
      <div class="hcops-intel-queue"><strong>HelpCenter unassigned</strong><span>Loading current queue age…</span></div>
