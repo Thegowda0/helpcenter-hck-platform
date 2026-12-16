@@ -1139,7 +1139,9 @@ class HCK_HelpCenter_Integration {
     /** Convert an assigned HelpCenter live conversation from the isolated Agent Desk. */
     public static function agent_convert($hc_id, $actor_id) {
         $hc_id = absint($hc_id); $actor_id = absint($actor_id);
-        if (!$hc_id || !$actor_id || !(user_can($actor_id, 'hc_agent_portal_access') || user_can($actor_id, 'hc_manage_ai_escalations'))) return new WP_Error('forbidden','You are not allowed to convert this live conversation.');
+        $actor_user = $actor_id ? get_userdata($actor_id) : false;
+        $is_agent_account = $actor_user && (in_array('hc_support_agent', (array) $actor_user->roles, true) || user_can($actor_user, 'hc_agent_portal_access') || user_can($actor_user, 'hc_manage_ai_escalations'));
+        if (!$hc_id || !$actor_id || !$is_agent_account) return new WP_Error('forbidden','You are not allowed to convert this live conversation.');
         global $wpdb;
         $hc = $wpdb->get_row($wpdb->prepare('SELECT * FROM '.$wpdb->prefix.'hc_ai_escalations WHERE id=%d',$hc_id));
         if (!$hc) return new WP_Error('missing_conversation','The live conversation no longer exists.');
@@ -1193,7 +1195,8 @@ class HCK_HelpCenter_Integration {
         // A manual conversion may assign the new HCK ticket to the current
         // agent. Acquire the shared capacity lock before locking the source HC
         // row so all assignment paths use the same lock order.
-        $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (user_can($actor_id,'hc_agent_portal_access') || user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
+        $actor_user = $actor_id > 0 ? get_userdata($actor_id) : false;
+        $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (($actor_user && in_array('hc_support_agent',(array)$actor_user->roles,true)) || user_can($actor_id,'hc_agent_portal_access') || user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
         $has_capacity_lock = $default_agent_id && function_exists('hck_acquire_agent_capacity_lock');
         if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($default_agent_id, 3)) {
             return new WP_Error('agent_workload_busy','The selected agent workload is being updated. Please retry the conversion shortly.');
