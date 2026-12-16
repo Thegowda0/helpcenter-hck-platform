@@ -246,10 +246,6 @@ final class HC_Operations_Console {
         $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
         $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
         $cutoff = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (30 * DAY_IN_SECONDS));
-        $capacity_map = class_exists('HC_Core')
-            ? json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true)
-            : array();
-        if (!is_array($capacity_map)) $capacity_map = array();
 
         foreach ($users as $u) {
             $id = (int) $u->ID;
