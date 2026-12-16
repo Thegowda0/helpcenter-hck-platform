@@ -36,7 +36,7 @@ assert.match(helpcenter, /function hc_platform_helpcenter_path_conflicts/,
   'pre-existing HelpCenter filesystem constants are checked against this plugin');
 assert.match(helpcenter, /HC_PATH[\\s\\S]*HC_ADMIN_PATH[\\s\\S]*HC_TEMPLATES/,
   'path guard covers the three filesystem roots that drive template includes');
-assert.match(helpcenter, /Support Operations path conflict/,
+assert.match(helpcenter, /HelpCenter path conflict/,
   'legacy directory collisions produce a visible failure instead of an include warning and empty response');
 assert.ok(helpcenter.includes("include $operations_file"),
   'the workspace is included from the canonical plugin directory after path validation');
