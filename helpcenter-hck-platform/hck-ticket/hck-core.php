@@ -349,6 +349,12 @@ function hck_is_supervisor_user($user_id = 0) {
         return true;
     }
 
+    // HelpCenter support managers deliberately also receive agent-portal access
+    // so they can use the unified workspace. The portal capability must not
+    // downgrade this explicit manager role to an ordinary assigned-only agent.
+    $user = get_userdata($user_id);
+    if ($user && in_array('hc_support_manager', (array) $user->roles, true)) return true;
+
     return user_can($user_id, 'hc_manage_ai_escalations')
         && !user_can($user_id, 'hc_agent_portal_access');
 }
@@ -357,7 +363,7 @@ function hck_user_can_access_ticket($ticket, $user_id = 0) {
     if (!$ticket) return false;
     $user_id = $user_id ? (int) $user_id : (int) get_current_user_id();
     if (!$user_id) return false;
-    if (user_can($user_id, 'manage_options') || user_can($user_id, 'manage_woocommerce')) return true;
+    if (user_can($user_id, 'manage_options') || user_can($user_id, 'manage_woocommerce') || hck_is_supervisor_user($user_id)) return true;
     // A HelpCenter support-agent account is deliberately scoped to its own assignments.
     // Custom non-agent staff with hck_view_tickets may still browse all tickets.
     if (user_can($user_id, 'hck_view_tickets') && !user_can($user_id, 'hc_agent_portal_access')) return true;
