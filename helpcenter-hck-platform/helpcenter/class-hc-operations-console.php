@@ -931,6 +931,26 @@ final class HC_Operations_Console {
             'hck_unassigned_actionable'=>$tu, 'hck_oldest_wait_seconds'=>$hck_oldest_wait
         );
         }
+    private static function queue_readiness_assessment($product, $agents, $auto_enabled) {
+        $prefix = $product === 'hck' ? 'hck' : 'hc';
+        $label = $product === 'hck' ? 'HCK' : 'HelpCenter';
+        $eligible_key = $prefix . '_eligible';
+        $ready_key = $prefix . '_can_receive';
+        $state_key = $prefix . '_routing_state';
+        $eligible = array_values(array_filter((array) $agents, function($agent) use ($eligible_key) {
+            return !empty($agent[$eligible_key]);
+        }));
+
+        if (!$auto_enabled) {
+            return array(
+                'code' => 'manual_assignment',
+                'label' => 'Automatic assignment is off',
+                'reason' => 'Automatic assignment is disabled for ' . $label . '. New actionable records stay in its manual queue.',
+                'eligible_agents' => count($eligible),
+                'ready_agents' => 0,
+                'blockers' => array(),
+            );
+        }
         if (!$eligible) {
             return array(
                 'code' => 'no_eligible_agents',
