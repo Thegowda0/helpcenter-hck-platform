@@ -32,6 +32,7 @@ on:
       - "tests/test-v0169-agent-selection-claim-composer.php"
       - "tests/test-v0170-hck-chat-parity-and-bot-save.php"
       - "tests/test-v0173-support-dashboard-audit.php"
+      - "tests/test-v0174-support-dashboard-toasts.php"
       - "tests/test-support-agent-directory-inline-js.mjs"
       - "helpcenter-hck-platform/helpcenter/**"
       - "helpcenter-hck-platform/includes/theme-integration.php"
@@ -121,6 +122,7 @@ jobs:
           php -l tests/test-v0169-agent-selection-claim-composer.php
           php -l tests/test-v0170-hck-chat-parity-and-bot-save.php
           php -l tests/test-v0173-support-dashboard-audit.php
+          php -l tests/test-v0174-support-dashboard-toasts.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -148,6 +150,7 @@ jobs:
           php tests/test-v0169-agent-selection-claim-composer.php
           php tests/test-v0170-hck-chat-parity-and-bot-save.php
           php tests/test-v0173-support-dashboard-audit.php
+          php tests/test-v0174-support-dashboard-toasts.php
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-support-agent-directory-inline-js.mjs
@@ -209,7 +212,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.73 — Comprehensive support dashboard audit: assignment permissions, private notes, safe agent lifecycle, ticket state and responsive UI fixes.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.74 — Support dashboard diagnostic toasts, server/request failure visibility and live transcript recovery.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
