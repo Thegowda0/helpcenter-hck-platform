@@ -153,7 +153,7 @@ class HC_Agent_Portal {
         }
     }
     private static function agent() { $u=wp_get_current_user(); return $u && $u->exists() && (in_array('hc_support_agent',(array)$u->roles,true) || user_can($u,'hc_agent_portal_access') || user_can($u,'hc_manage_ai_escalations')); }
-    private static function supervisor() { return current_user_can('manage_options'); }
+    private static function supervisor() { return current_user_can('manage_options') || current_user_can('hc_manage_support_team'); }
     private static function workspace_note_supervisor() {
         $user = wp_get_current_user();
         // Support managers are supervisors in the Agent Desk. Do not infer
