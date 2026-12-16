@@ -858,18 +858,32 @@ final class HC_Operations_Console {
         $forced_logout_agents=count(array_filter($agents,function($a){return !empty($a['force_logged_out']);}));
         $heartbeat_stale_agents=count(array_filter($agents,function($a){return ($a['heartbeat_status']??'')==='stale';}));
         $heartbeat_missing_agents=count(array_filter($agents,function($a){return ($a['heartbeat_status']??'')==='missing';}));
-        $capacity_mismatch_agents=count(array_filter($agents,function($a){return ($a['capacity_mirror_status']??'')==='mismatch';}));
-        $workload=0; $capacity_total=0; $spare_capacity=0;
-        $near_capacity=0; $at_capacity=0; $cooldown_agents=0; $offline_agents=0; $workload_unavailable=0;
+        // Aggregate totals are reporting only. Each admission decision uses
+        // the corresponding product-specific workload and capacity below.
+        $hc_workload_total=0; $hck_workload_total=0;
+        $hc_capacity_total=0; $hck_capacity_total=0;
+        $hc_spare_capacity=0; $hck_spare_capacity=0;
+        $near_capacity=0; $at_capacity=0; $cooldown_agents=0; $offline_agents=0;
+        $workload_unavailable=0; $hc_workload_unavailable=0; $hck_workload_unavailable=0;
         foreach($agents as $a) {
-            if(is_numeric($a['active'])) $workload+=(int)$a['active'];
-            $capacity_total+=max(0,(int)($a['capacity']??0));
-            $spare_capacity+=max(0,(int)($a['capacity_remaining']??0));
-            if(($a['routing_state']??'')==='near_capacity') $near_capacity++;
+            if(is_numeric($a['hc_active']??null)) $hc_workload_total+=(int)$a['hc_active'];
+            else $hc_workload_unavailable++;
+            if(is_numeric($a['hck_active']??null)) $hck_workload_total+=(int)$a['hck_active'];
+            else $hck_workload_unavailable++;
+            $hc_capacity_total+=max(0,(int)($a['hc_capacity']??0));
+            $hck_capacity_total+=max(0,(int)($a['hck_capacity']??0));
+            $hc_spare_capacity+=max(0,(int)($a['hc_capacity_remaining']??0));
+            $hck_spare_capacity+=max(0,(int)($a['hck_capacity_remaining']??0));
+            if(($a['hc_routing_state']??'')==='near_capacity'||($a['hck_routing_state']??'')==='near_capacity') $near_capacity++;
             if(($a['routing_state']??'')==='at_capacity') $at_capacity++;
             if(($a['routing_state']??'')==='cooldown') $cooldown_agents++;
             if(empty($a['online'])) $offline_agents++;
-            if(($a['routing_state']??'')==='workload_unavailable') $workload_unavailable++;
+            if(($a['hc_workload_verified']??false)!==true||($a['hck_workload_verified']??false)!==true) $workload_unavailable++;
+        }
+        $workload=$hc_workload_total+$hck_workload_total;
+        $capacity_total=$hc_capacity_total+$hck_capacity_total;
+        $spare_capacity=$hc_spare_capacity+$hck_spare_capacity;
+        $capacity_mismatch_agents=0; // independent product limits are not a mirror mismatch.
         }
         $now=current_time('mysql');
         $hc_oldest_wait=null;
