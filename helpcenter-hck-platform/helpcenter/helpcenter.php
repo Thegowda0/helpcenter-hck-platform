@@ -32,15 +32,14 @@ if (!defined('HC_ADMIN_URL')) define('HC_ADMIN_URL', HC_URL . 'admin/');
  */
 if (!function_exists('hc_platform_helpcenter_path_conflicts')) {
     function hc_platform_helpcenter_path_conflicts() {
-        if (!defined('HC_PLATFORM_DIR') || !defined('HC_PLATFORM_URL')) return array();
+        if (!defined('HC_PLATFORM_DIR')) return array();
 
+        // Only filesystem roots are fatal conflicts here. Asset URLs may be
+        // intentionally rewritten to a CDN by the site's URL configuration.
         $expected = array(
             'HC_PATH'       => HC_PLATFORM_DIR . 'helpcenter/',
             'HC_ADMIN_PATH' => HC_PLATFORM_DIR . 'helpcenter/admin/',
             'HC_TEMPLATES'  => HC_PLATFORM_DIR . 'helpcenter/templates/',
-            'HC_URL'        => HC_PLATFORM_URL . 'helpcenter/',
-            'HC_ASSETS'     => HC_PLATFORM_URL . 'helpcenter/assets/',
-            'HC_ADMIN_URL'  => HC_PLATFORM_URL . 'helpcenter/admin/',
         );
         $filesystem_constants = array('HC_PATH', 'HC_ADMIN_PATH', 'HC_TEMPLATES');
         $conflicts = array();
