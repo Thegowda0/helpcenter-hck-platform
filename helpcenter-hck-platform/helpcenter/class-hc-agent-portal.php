@@ -5320,10 +5320,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0);
         if (!$id) wp_send_json_error(array('message'=>'Invalid ticket.'),400);
-        // Summaries are shared internal case records: every authenticated agent
-        // and administrator may view or regenerate them, independent of assignment.
-        $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
-        if (!$ticket) wp_send_json_error(array('message'=>'Ticket not found.'),404);
+        // A summary contains customer data and transcript-derived details. Keep
+        // the same assignment/own-closed/supervisor boundary as the ticket view.
+        $ticket=self::access_ticket_for_note($id);
         // AI summaries are available to authorized support staff whenever the AI provider is configured.
         if(!class_exists('HC_AI') || !method_exists('HC_AI','chat_model')) wp_send_json_error(array('message'=>'The configured AI provider is unavailable.'),503);
         $events=array();
@@ -5907,7 +5906,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb;
         $ticket_id=absint($_POST['ticket_id']??0);
         $ticket=self::access_ticket($ticket_id);
-        if(in_array($ticket->status,array('closed','archived'),true)) wp_send_json_error(array('message'=>'Claim the ticket before editing its details.'),409);
+        if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation has been converted. Edit its linked HCK ticket instead.':'Claim the ticket before editing its details.'),409);
         $table=$wpdb->prefix.'hc_ai_escalations';
         $t=self::workspace_table_names();
         $u=wp_get_current_user(); $now=current_time('mysql');
@@ -5943,7 +5942,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             "SELECT id,assigned_agent_id,status,priority FROM {$table} WHERE id=%d FOR UPDATE",
             $ticket_id
         ));
-        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived'),true)) {
+        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or is no longer editable. Refresh the workspace.'),409);
         }
