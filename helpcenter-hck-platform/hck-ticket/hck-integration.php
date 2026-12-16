@@ -1178,7 +1178,7 @@ class HCK_HelpCenter_Integration {
         $existing = self::linked($hc_id);
         if ($existing) return self::response_for_link($existing);
         if (!in_array($hc->status, array('active','waiting_agent','waiting_customer','pending_email','queued'), true)) return new WP_Error('not_eligible','This conversation is not eligible for conversion.');
-        if ($mode === 'agent' && (int)$hc->assigned_agent_id !== (int)$actor_id && !user_can($actor_id,'manage_options')) return new WP_Error('not_assigned','Only the assigned agent or a supervisor can convert this conversation.');
+        if ($mode === 'agent' && (int)$hc->assigned_agent_id !== (int)$actor_id && !user_can($actor_id,'manage_options') && !user_can($actor_id,'hc_manage_ai_escalations')) return new WP_Error('not_assigned','Only the assigned agent or a support supervisor can convert this conversation.');
         try { self::ensure_ticket_schema(); }
         catch (Throwable $schema_error) {
             error_log('[HCK integration] Ticket schema preparation failed for HC ticket '.$hc_id.': '.$schema_error->getMessage());
