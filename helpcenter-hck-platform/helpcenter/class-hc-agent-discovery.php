@@ -658,21 +658,50 @@ class HC_Agent_Discovery {
     }
 
     private static function handle_mcp_http() {
-        $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-        header('Access-Control-Allow-Origin: *', true);
+        $http_method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        $origin = trim((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
+        $site = wp_parse_url(home_url('/'));
+        $site_origin = strtolower((string)($site['scheme'] ?? 'https')) . '://' . strtolower((string)($site['host'] ?? ''));
+        if (!empty($site['port'])) $site_origin .= ':' . (int)$site['port'];
+
+        // MCP Streamable HTTP must reject a foreign browser Origin rather than
+        // reflecting arbitrary origins. Server-to-server clients normally omit Origin.
+        if ($origin !== '') {
+            $parsed_origin = wp_parse_url($origin);
+            $incoming_origin = is_array($parsed_origin)
+                ? strtolower((string)($parsed_origin['scheme'] ?? '')) . '://' . strtolower((string)($parsed_origin['host'] ?? ''))
+                : '';
+            if (!empty($parsed_origin['port'])) $incoming_origin .= ':' . (int)$parsed_origin['port'];
+            if ($incoming_origin === '' || !hash_equals($site_origin, $incoming_origin)) {
+                status_header(403);
+                exit;
+            }
+            header('Access-Control-Allow-Origin: ' . $origin, true);
+            header('Access-Control-Expose-Headers: MCP-Protocol-Version', true);
+        }
         header('Access-Control-Allow-Methods: POST, OPTIONS', true);
         header('Access-Control-Allow-Headers: Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name', true);
-        header('Access-Control-Expose-Headers: MCP-Protocol-Version', true);
         header('Vary: Origin, Accept', true);
         header('X-Content-Type-Options: nosniff', true);
 
-        if ($method === 'OPTIONS') {
+        if ($http_method === 'OPTIONS') {
             status_header(204);
             exit;
         }
-        if ($method !== 'POST') {
+        if ($http_method !== 'POST') {
             header('Allow: POST, OPTIONS', true);
             status_header(405);
+            exit;
+        }
+
+        $content_type = strtolower(trim(explode(';', (string)($_SERVER['CONTENT_TYPE'] ?? ''))[0]));
+        if ($content_type !== 'application/json') {
+            status_header(415);
+            exit;
+        }
+        $accept = (string)($_SERVER['HTTP_ACCEPT'] ?? '');
+        if ($accept !== '' && stripos($accept, 'application/json') === false && stripos($accept, 'text/event-stream') === false) {
+            status_header(406);
             exit;
         }
 
@@ -690,12 +719,32 @@ class HC_Agent_Discovery {
         }
 
         $version = sanitize_text_field((string)($_SERVER['HTTP_MCP_PROTOCOL_VERSION'] ?? ''));
+        $rpc_method = (string)($payload['method'] ?? '');
+        $params = isset($payload['params']) && is_array($payload['params']) ? $payload['params'] : array();
+        $body_name = (string)($params['name'] ?? '');
+        $method_header = sanitize_text_field((string)($_SERVER['HTTP_MCP_METHOD'] ?? ''));
+        $name_header = sanitize_text_field((string)($_SERVER['HTTP_MCP_NAME'] ?? ''));
+
+        if ($version === self::MCP_VERSION) {
+            if ($method_header === '' || $method_header !== $rpc_method
+                || ($rpc_method === 'tools/call' && ($name_header === '' || $name_header !== $body_name))) {
+                status_header(400);
+                header('Content-Type: application/json; charset=UTF-8', true);
+                echo wp_json_encode(array(
+                    'jsonrpc' => '2.0',
+                    'id' => $payload['id'] ?? null,
+                    'error' => array('code' => -32020, 'message' => 'MCP method/name headers must match the JSON-RPC request body.'),
+                ));
+                exit;
+            }
+        }
+
         $response = self::mcp_dispatch_payload($payload, $version);
         $status = (int)($response['http_status'] ?? 200);
         status_header($status);
         if ($status === 202 || ($response['body'] ?? null) === null) exit;
         header('Content-Type: application/json; charset=UTF-8', true);
-        header('MCP-Protocol-Version: ' . ($version ?: self::MCP_LEGACY_VERSION), true);
+        if ($version !== '') header('MCP-Protocol-Version: ' . $version, true);
         header('Cache-Control: no-store', true);
         echo wp_json_encode($response['body'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         exit;
