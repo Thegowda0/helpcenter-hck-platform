@@ -947,7 +947,7 @@ final class HC_Operations_Console {
             return array(
                 'code' => 'ready_candidates',
                 'label' => 'Eligible agent capacity is available',
-                'reason' => count($ready) . ' eligible agent(s) currently have spare shared capacity. A ticket still waiting may be between dispatcher passes, in a concurrent assignment race, or have encountered a conditional write failure. This read-only snapshot cannot prove which occurred.',
+                'reason' => count($ready) . ' eligible agent(s) currently have product-specific capacity available. A ticket still waiting may be between dispatcher passes, in a concurrent assignment race, or have encountered a conditional write failure. This read-only snapshot cannot prove which occurred.',
                 'eligible_agents' => count($eligible),
                 'ready_agents' => count($ready),
                 'blockers' => array(),
@@ -959,9 +959,9 @@ final class HC_Operations_Console {
             'offline' => array('label' => 'Manually offline', 'reason' => 'The agent has set availability to Offline.'),
             'heartbeat_stale' => array('label' => 'Stale heartbeat', 'reason' => 'The agent workspace has not refreshed presence inside the 35-second window.'),
             'heartbeat_missing' => array('label' => 'Missing heartbeat', 'reason' => 'No agent-workspace heartbeat is recorded.'),
-            'cooldown' => array('label' => 'Cooldown', 'reason' => 'The agent is still inside the shared post-conversation cooldown.'),
-            'at_capacity' => array('label' => 'At capacity', 'reason' => 'The agent has no free shared active-work slots.'),
-            'workload_unavailable' => array('label' => 'Workload unverified', 'reason' => 'The cross-product workload could not be verified, so assignment is held safely.'),
+            'cooldown' => array('label' => 'Cooldown', 'reason' => 'The agent is still inside the team post-conversation cooldown.'),
+            'at_capacity' => array('label' => 'At capacity', 'reason' => 'The agent has no free capacity in this product queue.'),
+            'workload_unavailable' => array('label' => 'Workload unverified', 'reason' => 'This product workload could not be verified, so assignment is held safely.'),
             'no_enabled_queue' => array('label' => 'No enabled queue', 'reason' => 'No enabled assignment queue can accept this agent.'),
         );
         $counts = array();
@@ -1187,8 +1187,8 @@ final class HC_Operations_Console {
         self::guard(); $id=absint($_POST['agent_id']??0); $capacity=absint($_POST['capacity']??0); $u=$id?get_userdata($id):false;
         $eligible=$u&&(user_can($id,'manage_options')||user_can($id,'hc_agent_portal_access')||user_can($id,'hc_manage_ai_escalations')||user_can($id,'hck_reply_tickets')||in_array('hc_support_agent',(array)$u->roles,true));
         if(!$eligible||$capacity<1||$capacity>500)wp_send_json_error(array('message'=>'Choose a valid support agent and a capacity from 1 to 500.'),400);
-        if(!function_exists('hck_sync_agent_workload_capacity')||!hck_sync_agent_workload_capacity($id,$capacity))wp_send_json_error(array('message'=>'The shared capacity could not be saved.'),500);
-        wp_send_json_success(array('message'=>'Shared workload capacity saved.','capacity'=>$capacity));
+        if(!function_exists('hck_sync_agent_helpcenter_capacity')||!hck_sync_agent_helpcenter_capacity($id,$capacity))wp_send_json_error(array('message'=>'The HelpCenter conversation capacity could not be saved.'),500);
+        wp_send_json_success(array('message'=>'HelpCenter conversation capacity saved.','capacity'=>$capacity));
     }
     public static function save_quick_replies_ajax() {
         self::guard();
