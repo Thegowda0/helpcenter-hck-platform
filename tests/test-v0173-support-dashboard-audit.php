@@ -180,9 +180,12 @@ hc_v0173_check(
 );
 hc_v0173_check(
     strpos($portal, "'workload_available'=>\$workload_available") !== false
+    && strpos($portal, "'helpcenter_capacity_available'=>\$hc_capacity_available") !== false
+    && strpos($portal, "'hck_capacity_available'=>\$hck_capacity_available") !== false
     && strpos($agents_admin, 'a.helpcenter_workload_available===false||a.workload_available===false?null') !== false
-    && strpos($agents_admin, 'active===null?0:') !== false,
-    'Support Agents directory shows unknown HelpCenter workload as unavailable rather than zero or full capacity'
+    && strpos($agents_admin, 'a.helpcenter_capacity_available===false?null:') !== false
+    && strpos($agents_admin, 'active===null||capacity===null?0:') !== false,
+    'Support Agents directory shows unknown product workload and capacity as unavailable rather than zero or full capacity'
 );
 
 // Responsive layout guardrails for desktop, tablet and mobile.
