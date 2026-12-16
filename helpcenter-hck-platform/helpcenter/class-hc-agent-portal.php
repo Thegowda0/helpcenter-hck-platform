@@ -3831,8 +3831,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 ),array('id'=>(int)$ticket->id,'assigned_agent_id'=>$agent_id,'status'=>(string)$ticket->status));
                 if($updated===false) throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.$wpdb->last_error);
                 if($updated>0) {
+                    // This release helper owns the cross-product transaction.
+                    // Do not let insert_message() start/commit a nested transaction:
+                    // MySQL START TRANSACTION would implicitly commit the outer one.
+                    $message_duplicate=false;
                     $message_id=HC_Live_Support::insert_message(
-                        (int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System',$reason
+                        (int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System',$reason,
+                        '',$message_duplicate,'not_required',false,false
                     );
                     if(!$message_id) throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
                     $hc_events[]=(int)$ticket->id;
