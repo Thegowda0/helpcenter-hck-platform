@@ -88,7 +88,9 @@ hc_v0175_check(
     strpos($agent_directory, 'HelpCenter conversations') !== false
     && strpos($agent_directory, 'HCK tickets') !== false
     && strpos($agent_directory, 'helpcenter_capacity') !== false
-    && strpos($agent_directory, 'hck_capacity') !== false,
+    && strpos($agent_directory, 'hck_capacity') !== false
+    && strpos($agent_directory, 'helpcenter_capacity_available') !== false
+    && strpos($agent_directory, 'hck_capacity_available') !== false,
     'Support Agents directory displays separate product workloads and limits'
 );
 hc_v0175_check(
