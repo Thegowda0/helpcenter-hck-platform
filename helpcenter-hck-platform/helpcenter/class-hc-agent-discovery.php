@@ -20,7 +20,6 @@ class HC_Agent_Discovery {
         add_action('template_redirect', array(__CLASS__, 'dispatch'), -10);
         add_action('template_redirect', array(__CLASS__, 'homepage_link_headers'), -9);
         add_filter('wp_headers', array(__CLASS__, 'response_headers'), 20, 1);
-        add_filter('robots_txt', array(__CLASS__, 'robots_txt'), 25, 2);
         add_action('wp_enqueue_scripts', array(__CLASS__, 'enqueue_webmcp'), 1100);
     }
 
@@ -95,12 +94,6 @@ class HC_Agent_Discovery {
         // Emit after the main query is available; wp_headers runs before
         // is_front_page() can be reliably evaluated.
         header('Link: ' . implode(', ', $links), false);
-    }
-
-    public static function robots_txt($output, $public) {
-        $url = home_url('/.well-known/ai-catalog.json');
-        $rules = "\n# Public, read-only agent discovery metadata.\nAgentmap: " . $url . "\n";
-        return rtrim((string)$output) . "\n" . $rules;
     }
 
     public static function enqueue_webmcp() {
@@ -310,7 +303,7 @@ class HC_Agent_Discovery {
         $skills = array();
         if (is_string($contents)) {
             $skills[] = array(
-                'name' => 'site.hckimg/public-knowledge',
+                'name' => 'helpcenter-public-knowledge',
                 'type' => 'skill-md',
                 'description' => 'Search and retrieve published public HelpCenter documentation.',
                 'url' => home_url('/.well-known/agent-skills/helpcenter-public-knowledge/SKILL.md'),
