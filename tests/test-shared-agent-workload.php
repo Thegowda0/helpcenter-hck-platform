@@ -293,7 +293,7 @@ check_result(
     && strpos($hc_agents_admin_source, 'value="<?php echo esc_attr($default_live_capacity); ?>"') !== false
     && strpos($hc_agents_admin_source, 'hc-agent-storage') === false
     && strpos($hc_agents_admin_source, '<details class="hc-agents-disclosure"') !== false,
-    'agent console seeds new accounts from the configurable shared capacity default'
+    'agent console seeds new HelpCenter accounts from the configurable HelpCenter-only capacity default'
 );
 
 check_result(
