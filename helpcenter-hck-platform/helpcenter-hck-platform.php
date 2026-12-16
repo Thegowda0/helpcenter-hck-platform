@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.80
+ * Version: 0.1.81
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.81: Recover direct Support Operations requests, tolerate a separately loaded HCK module and show PHP fatal diagnostics.
 // v0.1.80: Restore Admin and Support Operation route/AJAX boot reliability and expose backend load errors.
 // v0.1.79: Restore the pre-v0.1.77 customer bot frontend; retain saved Bot Customization settings and v0.1.78 realtime recovery.
 // v0.1.78: Recover customer AI Ably connections after terminal failure; retain HTTP sync fallback.
@@ -19,12 +20,23 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-if (defined('HC_VERSION') || defined('HCK_VERSION')) {
+if (defined('HC_VERSION')) {
+    add_action('template_redirect', function () {
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+        $request_path = (string) parse_url($request_uri, PHP_URL_PATH);
+        $target_path = (string) parse_url(home_url('/support-operations/'), PHP_URL_PATH);
+        if (rtrim($request_path, '/') !== rtrim($target_path, '/')) return;
+        wp_die(
+            '<h1>Support Operations is blocked by a duplicate HelpCenter loader</h1><p>The HelpCenter core is already loaded before this plugin. Disable the legacy theme HelpCenter loader or duplicate HelpCenter plugin, then reload this page. HCK may remain loaded independently.</p>',
+            'Duplicate HelpCenter installation',
+            array('response' => 503)
+        );
+    }, -100);
     add_action('admin_notices', function () {
         if (!current_user_can('activate_plugins')) {
             return;
         }
-        echo '<div class="notice notice-error"><p><strong>HelpCenter + HCK Support Platform:</strong> another copy of HelpCenter or HCK has already been loaded. Disable the legacy theme loader or duplicate support plugin before enabling this package. Do not load the theme copy and plugin copy together.</p></div>';
+        echo '<div class="notice notice-error"><p><strong>HelpCenter + HCK Support Platform:</strong> another HelpCenter copy has already been loaded. Disable the legacy HelpCenter theme loader or duplicate HelpCenter plugin before enabling this package. A separately loaded HCK module is supported and does not prevent this plugin from starting.</p></div>';
     });
     return;
 }
@@ -39,7 +51,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.80');
+    define('HC_PLATFORM_VERSION', '0.1.81');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // v0.1.37 migrates both product queues to manual assignment once.

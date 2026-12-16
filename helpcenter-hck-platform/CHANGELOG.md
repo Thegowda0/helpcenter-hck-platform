@@ -1,3 +1,11 @@
+## 0.1.81 — Recover completely blank Support Operations requests
+
+- Permit the combined platform to load HelpCenter when HCK was already loaded independently; still stop when a duplicate HelpCenter implementation is present to avoid class/function redeclaration.
+- Add a direct `/support-operations/` request fallback before either product router, so stale host/CDN rewrite tables cannot prevent the route from resolving.
+- Buffer the route response and render an administrator-visible PHP fatal diagnostic with the error message, file basename and line when an unrecoverable error interrupts the workspace; log the complete error server-side.
+- Replace silent redirects for insufficient Support Operations permissions with an explicit HTTP 403 explanation.
+- Preserve existing ticket, transcript, realtime and saved Bot Customization data.
+
 ## 0.1.80 — Restore Admin and Support Operation availability
 
 - Advance the HelpCenter rewrite migration to 0.1.21 so existing installations refresh HelpCenter Admin and `/support-operations/` routes once after upgrade.
