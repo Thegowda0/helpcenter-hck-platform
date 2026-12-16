@@ -153,8 +153,31 @@ class HC_Agent_Portal {
         }
     }
     private static function agent() { $u=wp_get_current_user(); return $u && $u->exists() && (in_array('hc_support_agent',(array)$u->roles,true) || user_can($u,'hc_agent_portal_access') || user_can($u,'hc_manage_ai_escalations')); }
-    private static function supervisor() { return current_user_can('manage_options'); }
-    private static function workspace_note_supervisor() { return self::supervisor() || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()); }
+    private static function supervisor() { return current_user_can('manage_options') || current_user_can('hc_manage_support_team'); }
+    private static function workspace_note_supervisor() {
+        $user = wp_get_current_user();
+        // Support managers are supervisors in the Agent Desk. Do not infer
+        // supervisor access from hc_manage_ai_escalations alone: regular agents
+        // also hold that capability for live-chat conversion.
+        return self::supervisor()
+            || ($user && $user->exists() && in_array('hc_support_manager', (array) $user->roles, true))
+            || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user());
+    }
+
+    /** The directory, ticket picker and transfer endpoint share one eligible-staff set. */
+    private static function eligible_support_agent_ids() {
+        $configured_ids = array_values(array_unique(array_filter(array_map(
+            'absint',
+            preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''))
+        ))));
+        $role_ids = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
+        $portal_ids = get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
+        $manage_ids = get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
+        return array_values(array_unique(array_filter(array_map('absint', array_merge(
+            $configured_ids, (array)$role_ids, (array)$portal_ids, (array)$manage_ids
+        )))));
+    }
+
     /** Issue fresh agent/HCK nonces when a cached page outlives its AJAX security token. */
     public static function refresh_nonce() {
         if (!is_user_logged_in() || (!self::agent() && !self::supervisor())) {
@@ -2328,7 +2351,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
  setContextView('profile');
  ['prioritySelect','ticketStatusSelect','subStatusSelect','ticketTagsInput'].forEach(id=>$('#'+id)?.addEventListener('change',()=>{if(activeSupportTicketId()||activeHck)$('#saveTicketMeta')?.click();}));
  $('#agentHomeLink')?.addEventListener('click',e=>{e.preventDefault();goHome();});
- let tab='assigned',homeTab='assigned',active=0,activeLive=0,activeHck=0,activeHckOriginConverted=false,hckPreviousTimer=null,hckPreviousRequestSeq=0,liveConversationTimer=null,liveConversationBusy=false,liveConversationRefreshQueued=false,after=0,aiAfter=0,afterSequence=0,aiAfterSequence=0,olderBefore=0,olderAiBefore=0,hasOlderMessages=false,hasOlderAiMessages=false,loadingOlderMessages=false,tickets=[],available=!!HCAG.initialAvailable,listLoaded=false,pollBusy=false,requestSeq=0,listRequestSeq=0,listInteractiveBusy=false,known=new Set(),poller=null,assignmentAgents=[];
+ let tab='assigned',homeTab='assigned',active=0,activeLive=0,activeHck=0,activeHckOriginConverted=false,hckPreviousTimer=null,hckPreviousRequestSeq=0,liveConversationTimer=null,liveConversationBusy=false,liveConversationRefreshQueued=false,liveConversationForceFullQueued=false,after=0,aiAfter=0,afterSequence=0,aiAfterSequence=0,olderBefore=0,olderAiBefore=0,hasOlderMessages=false,hasOlderAiMessages=false,loadingOlderMessages=false,tickets=[],available=!!HCAG.initialAvailable,listLoaded=false,pollBusy=false,requestSeq=0,listRequestSeq=0,listInteractiveBusy=false,known=new Set(),poller=null,assignmentAgents=[];
   // v0.1.50 used direct listeners for these static workspace controls.
   // Keep the current design and chat renderer; restore the proven control wiring.
   document.querySelectorAll('.tabs .tab[data-tab]').forEach(button=>button.addEventListener('click',event=>{
@@ -2367,33 +2390,41 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:action==='hc_agent_reply',signal:ctl?ctl.signal:undefined});
    const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
    if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return post(action,data,false);}
-   if(!response.ok)throw new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
-   if(!json)throw new Error('Support server returned an invalid response.');
+   if(!response.ok){const requestError=new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));reportAgentRequestFailure(action,requestError);throw requestError;}
+   if(!json){const requestError=new Error('Support server returned an invalid response.');reportAgentRequestFailure(action,requestError);throw requestError;}
+   if(json.success===false)reportAgentApiFailure(action,json);
    return json;
   }catch(error){
-   if(error&&error.name==='AbortError'&&timedOut){const timeoutError=new Error('The support server took too long to respond. Check the conversation before retrying so the same reply is not sent twice.');timeoutError.code='HC_REQUEST_TIMEOUT';throw timeoutError;}
+   if(error&&error.name==='AbortError'&&timedOut){const timeoutError=new Error('The support server took too long to respond. Check the conversation before retrying so the same reply is not sent twice.');timeoutError.code='HC_REQUEST_TIMEOUT';reportAgentRequestFailure(action,timeoutError);throw timeoutError;}
+   if(!(error&&error.code==='HC_REQUEST_TIMEOUT'))reportAgentRequestFailure(action,error);
    throw error;
   }finally{if(timer)clearTimeout(timer);}
  };
  const postHck=async(action,data={},allowNonceRefresh=true)=>{
-  const form=new FormData();form.append('action',action);form.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>form.append(k,v));
-  const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store'});
-  const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
-  if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postHck(action,data,false);}
-  if(!response.ok||!json||json===-1)throw new Error(json?.data?.message||'HCK request failed.');
-  return json;
+  try{
+   const form=new FormData();form.append('action',action);form.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>form.append(k,v));
+   const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store'});
+   const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+   if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postHck(action,data,false);}
+   if(!response.ok||!json||json===-1){const requestError=new Error(json?.data?.message||'HCK request failed.');reportAgentRequestFailure(action,requestError);throw requestError;}
+   if(json.success===false)reportAgentApiFailure(action,json);
+   return json;
+  }catch(error){reportAgentRequestFailure(action,error);throw error;}
  };
- const postFormData=async(form,nonceKind='agent',allowNonceRefresh=true,options={})=>{
-  const action=String(form.get('action')||'support request');
-  form.set('nonce',nonceKind==='hck'?(HCAG.hckNonce||''):(HCAG.nonce||''));
-  const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:!!options.keepalive});
-  const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
-  if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postFormData(form,nonceKind,false,options);}
-  if(!response.ok)throw new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
-  if(!json)throw new Error('Support server returned an invalid response for '+action+'.');
-  return json;
- };
- function setAssignmentControlsEnabled(enabled){
+   const postFormData=async(form,nonceKind='agent',allowNonceRefresh=true,options={})=>{
+   const action=String(form.get('action')||'support request');
+   try{
+    form.set('nonce',nonceKind==='hck'?(HCAG.hckNonce||''):(HCAG.nonce||''));
+    const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:!!options.keepalive});
+    const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+    if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postFormData(form,nonceKind,false,options);}
+    if(!response.ok)throw new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
+    if(!json)throw new Error('Support server returned an invalid response for '+action+'.');
+    if(json.success===false)reportAgentApiFailure(action,json);
+    return json;
+   }catch(error){reportAgentRequestFailure(action,error);throw error;}
+  };
+function setAssignmentControlsEnabled(enabled){
   const ids=['assignAgent','assignAgentSearch','hcAssignmentPickerToggle','assignTicket'];
   ids.forEach(id=>{const node=document.getElementById(id);if(node)node.disabled=!enabled;});
   const panel=document.getElementById('hcAssignmentPickerPanel');
@@ -2485,6 +2516,56 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
  let ticketSnapshots=new Map(),activityTimelineRows=[];
  function claimCrossTabAlert(key){try{let storageKey='hc_agent_alert_'+String(key||'').replace(/[^a-z0-9:_-]/gi,'_'),now=Date.now(),prior=Number(localStorage.getItem(storageKey)||0);if(prior&&now-prior<12000)return false;localStorage.setItem(storageKey,String(now));return true;}catch(e){return true;}}
  function ensureToastHost(){let host=document.getElementById('hcAgentToastHost');if(!host){host=document.createElement('div');host.id='hcAgentToastHost';host.className='hc-agent-toast-host';host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');document.body.appendChild(host);}return host;}
+ const hcAgentToastDedupe=new Map();
+ function agentDiagnosticText(values){
+  return (Array.isArray(values)?values:[values]).map(value=>{
+   if(value instanceof Error)return value.message||value.name||'Unexpected error';
+   if(value&&typeof value==='object'){
+    const candidate=value.message||value.error?.message||value.data?.message||value.reason?.message||value.code||value.name;
+    if(candidate)return String(candidate);
+    try{return JSON.stringify(value);}catch(e){return '[Diagnostic details unavailable]';}
+   }
+   return String(value??'');
+  }).filter(Boolean).join(' · ').replace(/\s+/g,' ').slice(0,420);
+ }
+ function showAgentSystemToast(level,title,detail,dedupeKey){
+  level=['success','info','warning','error'].includes(String(level))?String(level):'info';
+  const message=String(detail||'').trim(),key=String(dedupeKey||level+':'+title+':'+message).slice(0,500),now=Date.now();
+  const prior=hcAgentToastDedupe.get(key);if(prior&&now-prior<10000)return;
+  hcAgentToastDedupe.set(key,now);
+  if(hcAgentToastDedupe.size>100){for(const [k,v] of hcAgentToastDedupe){if(now-v>30000)hcAgentToastDedupe.delete(k);}if(hcAgentToastDedupe.size>100)hcAgentToastDedupe.delete(hcAgentToastDedupe.keys().next().value);}
+  const host=ensureToastHost();while(host.children.length>=5)host.firstElementChild?.remove();
+  const node=document.createElement('div');node.className='hc-agent-toast hc-agent-system-toast is-'+level;node.setAttribute('role',level==='error'?'alert':'status');
+  const icon=document.createElement('span');icon.className='toast-icon';
+  const iconName={success:'fa-circle-check',info:'fa-circle-info',warning:'fa-triangle-exclamation',error:'fa-circle-exclamation'}[level];
+  icon.innerHTML='<i class="fa-solid '+iconName+'" aria-hidden="true"></i>';
+  const copy=document.createElement('div');copy.className='hc-agent-toast-copy';
+  const heading=document.createElement('strong');heading.textContent=String(title||({success:'Completed',info:'Information',warning:'Warning',error:'Action failed'}[level]));
+  const body=document.createElement('small');body.textContent=message||'Please review this notification.';
+  copy.append(heading,body);
+  const close=document.createElement('button');close.type='button';close.setAttribute('aria-label','Dismiss notification');close.textContent='×';
+  node.append(icon,copy,close);host.appendChild(node);
+  const timer=window.setTimeout(()=>{if(node.isConnected)node.remove();},level==='error'?15000:(level==='warning'?12000:(level==='success'?5500:8000)));
+  close.addEventListener('click',()=>{window.clearTimeout(timer);node.remove();});
+ }
+ function reportAgentRequestFailure(action,error){
+  const name=String(action||'Support request').replace(/^hc_agent_/,'HelpCenter ').replace(/^hck_/,'HCK ').replace(/_/g,' ').replace(/\s+/g,' ').trim();
+  const detail=agentDiagnosticText(error||'The server did not complete the request.');
+  showAgentSystemToast('error',name+' failed',detail,'request:'+String(action)+':'+detail);
+ }
+ function reportAgentApiFailure(action,payload){
+  const detail=agentDiagnosticText(payload?.data?.message||payload?.message||'The request was rejected by the support server.');
+  showAgentSystemToast('error',String(action||'Support action').replace(/^hc_agent_/,'HelpCenter ').replace(/^hck_/,'HCK ').replace(/_/g,' ')+' failed',detail,'api:'+String(action)+':'+detail);
+ }
+ function installAgentDiagnosticToasts(){
+  if(window.__hcAgentToastDiagnosticsInstalled)return;window.__hcAgentToastDiagnosticsInstalled=true;
+  if(window.console){['warn','error'].forEach(level=>{const original=typeof console[level]==='function'?console[level].bind(console):function(){};console[level]=function(){const args=Array.from(arguments);original.apply(console,args);const message=agentDiagnosticText(args);if(message)showAgentSystemToast(level==='error'?'error':'warning',level==='error'?'Dashboard error':'Dashboard warning',message,'console:'+level+':'+message);};});}
+  window.addEventListener('error',event=>{if(event&&event.target&&event.target!==window)return;const detail=event?.message||event?.error?.message||'An uncaught JavaScript error occurred.';const location=event?.filename?(' · '+String(event.filename).split('/').pop()+':'+(event.lineno||0)):'';showAgentSystemToast('error','Dashboard script error',String(detail)+location,'window-error:'+String(detail)+location);});
+  window.addEventListener('unhandledrejection',event=>{const detail=agentDiagnosticText(event?.reason||'An asynchronous dashboard action failed without a handler.');showAgentSystemToast('error','Dashboard async error',detail,'unhandled-rejection:'+detail);});
+  window.addEventListener('offline',()=>showAgentSystemToast('warning','Connection lost','The dashboard cannot reach the server. Replies, uploads and live updates may fail until the connection returns.','network:offline'));
+  window.addEventListener('online',()=>showAgentSystemToast('success','Connection restored','The dashboard is online again.','network:online'));
+ }
+ installAgentDiagnosticToasts();
  let storedAgentVolume=null;try{storedAgentVolume=localStorage.getItem('hc_agent_alert_volume_'+String(HCAG.currentUserId||'agent'))}catch(e){}
  let agentAlertEventPrefs={newTicket:'bell',reply:'digital',announcement:'chime'};try{let savedEventPrefs=JSON.parse(localStorage.getItem('hc_agent_alert_event_sounds_'+String(HCAG.currentUserId||'agent'))||'{}');if(savedEventPrefs&&typeof savedEventPrefs==='object'){if(['urgent','bell','classic','digital','chime','soft','custom'].includes(savedEventPrefs.newTicket))agentAlertEventPrefs.newTicket=savedEventPrefs.newTicket;if(['urgent','bell','classic','digital','chime','soft','custom'].includes(savedEventPrefs.reply))agentAlertEventPrefs.reply=savedEventPrefs.reply;if(['urgent','bell','classic','digital','chime','soft','custom'].includes(savedEventPrefs.announcement))agentAlertEventPrefs.announcement=savedEventPrefs.announcement;}}catch(e){} let agentAlertPrefs={sound:HCAG.alertSound||'urgent',newTicketSound:agentAlertEventPrefs.newTicket,replySound:agentAlertEventPrefs.reply,volume:storedAgentVolume!==null?Math.max(0,Math.min(1,Number(storedAgentVolume))):Number(HCAG.alertVolume)||0.9},agentAlertsEnabled=HCAG.alertsEnabled!==false,browserAlertsEnabled=HCAG.browserAlertsEnabled!==false;
  let agentAlertContext=null,agentAlertUnlocked=false,agentAlertMuted=false,agentPromptDismissKey='hc_agent_prompt_dismissed';try{agentAlertMuted=localStorage.getItem('hc_agent_alert_muted_'+String(HCAG.currentUserId||'agent'))==='1'}catch(e){}
@@ -2507,7 +2588,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    if(selected)card.setAttribute('aria-current','true');else card.removeAttribute('aria-current');
   });
  }
- function renderList(rows,counts={}){let previous=new Map(tickets.map(x=>[String(x.id),x]));let wasLoaded=listLoaded;tickets=(rows||[]).map(x=>Object.assign({},x,{is_live:false}));ticketSnapshots=new Map(tickets.map(x=>[String(x.id),{count:Number(x.message_count)||0,last:String(x.last_activity||''),preview:String(x.preview||'')} ]));let assignedCount=document.getElementById('assignedCount'),closedCount=document.getElementById('closedCount'),messageCount=document.getElementById('messageCount'),queueCount=document.getElementById('queueCount');if(queueCount&&counts.queue!==undefined)queueCount.textContent=String(counts.queue);if(assignedCount)assignedCount.textContent=tab==='assigned'?tickets.length:'—';if(closedCount)closedCount.textContent=tab==='closed'?tickets.length:'—';if(messageCount)messageCount.textContent=tickets.reduce((n,x)=>n+(Number(x.message_count)||0),0).toLocaleString();
+ function renderList(rows,counts={}){let previous=new Map(tickets.map(x=>[String(x.id),x]));let wasLoaded=listLoaded;tickets=(rows||[]).map(x=>Object.assign({},x,{is_live:false}));ticketSnapshots=new Map(tickets.map(x=>[String(x.id),{count:Number(x.message_count)||0,last:String(x.last_activity||''),preview:String(x.preview||'')} ]));let assignedCount=document.getElementById('assignedCount'),closedCount=document.getElementById('closedCount'),messageCount=document.getElementById('messageCount'),queueCount=document.getElementById('queueCount');if(queueCount&&counts.queue!==undefined)queueCount.textContent=String(counts.queue);if(assignedCount)assignedCount.textContent=tab==='assigned'?String(counts.assigned??tickets.length):'—';if(closedCount)closedCount.textContent=tab==='closed'?String(counts.closed??tickets.length):'—';if(messageCount)messageCount.textContent=tickets.reduce((n,x)=>n+(Number(x.message_count)||0),0).toLocaleString();
  let sharedActive=Number(counts.shared_active),sharedCapacity=Number(counts.shared_capacity),hcActive=Number(counts.helpcenter_active),hckActive=Number(counts.hck_active);
  let sharedNode=document.getElementById('hcAgentSharedCount'),capacityNode=document.getElementById('hcAgentSharedCapacity'),hcNode=document.getElementById('hcAgentHelpcenterWorkload'),hckNode=document.getElementById('hcAgentHckWorkload'),availableNode=document.getElementById('hcAgentAvailableToday'),progressNode=document.getElementById('hcAgentSharedProgress'),trackNode=document.getElementById('hcAgentCapacityTrack');
  if(sharedNode)sharedNode.textContent=Number.isFinite(sharedActive)&&sharedActive>=0?String(sharedActive):'—';
@@ -2558,7 +2639,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
   }
  }
 
- let ticketRealtimeConnection=null,ticketRealtimeConnectPromise=null,ticketRealtimeId=0,ticketRealtimePending=0,ticketRealtimeGeneration=0,ticketRealtimeConnected=false,ticketRealtimeRetryTimer=null,ticketRealtimeRetryAttempt=0,ticketRefreshQueued=false,ticketServerReadyId=0,ticketReadyPublishedId=0,liveAfter=0,liveAiAfter=0;
+ let ticketRealtimeConnection=null,ticketRealtimeConnectPromise=null,ticketRealtimeId=0,ticketRealtimePending=0,ticketRealtimeGeneration=0,ticketRealtimeConnected=false,ticketRealtimeRetryTimer=null,ticketRealtimeRetryAttempt=0,ticketRefreshQueued=false,ticketRefreshForceFull=false,ticketServerReadyId=0,ticketReadyPublishedId=0,liveAfter=0,liveAiAfter=0;
  function configureTicketFallback(){
   if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;
   if(!active||activeHck)return;
@@ -2576,10 +2657,17 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    },ticketRealtimeConnected?1500:1200);
   }
  }
- async function refreshLiveConversation(id){
-  id=Number(id)||0;if(!id||id!==activeLive||activeHck||activeHckOriginConverted||document.hidden)return;
-  if(liveConversationBusy){liveConversationRefreshQueued=true;return;}
+ async function refreshLiveConversation(id,forceFull=false){
+  id=Number(id)||0;if(!id||id!==activeLive||activeHck||activeHckOriginConverted)return;
+  if(document.hidden){if(forceFull||liveConversationForceFullQueued){liveConversationRefreshQueued=true;liveConversationForceFullQueued=true;}return;}
+  if(liveConversationBusy){liveConversationRefreshQueued=true;liveConversationForceFullQueued=liveConversationForceFullQueued||!!forceFull;return;}
+  forceFull=!!(forceFull||liveConversationForceFullQueued);
+  liveConversationForceFullQueued=false;
   liveConversationBusy=true;
+  const messagesNode=$('#messages');
+  const wasNearBottom=messagesNode?messagesNode.scrollHeight-messagesNode.scrollTop-messagesNode.clientHeight<100:true;
+  const previousScrollTop=messagesNode?messagesNode.scrollTop:0;
+  if(forceFull){liveAfter=0;liveAiAfter=0;}
   try{
    const r=await post('hc_agent_live_ticket',{conversation_id:id,after_sequence:liveAfter,ai_after_sequence:liveAiAfter,after_id:0,ai_after_id:0});
    if(!r.success)throw new Error(r.data?.message||'Live conversation refresh failed.');
@@ -2593,20 +2681,34 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    // The previous mapper discarded these fields, forcing the DOM sorter to
    // fall back to client-visible timestamps and AUTO_INCREMENT IDs.
    const rows=incoming.map(m=>({id:m.id,message_key:m.message_key||((m.source_type==='ai'?'ai:':'ticket:')+(m.source_id||m.id||0)),source_type:m.source_type||(m.is_initial_concern?'initial_concern':'ticket'),source_id:Number(m.source_id)||0,ticket_sequence:Number(m.ticket_sequence)||0,conversation_sequence:Number(m.conversation_sequence)||0,client_message_id:m.client_message_id||'',is_initial_concern:!!m.is_initial_concern,sender_type:m.sender_type,sender_name:m.sender_name,content:m.content,created_at:m.created_at,attachment_url:m.attachment_url,attachment_name:m.attachment_name,attachment_mime:m.attachment_mime,attachment_kind:m.attachment_kind}));
-   const fresh=rows.filter(m=>!known.has(msgKey(m)));
-   if(fresh.length){activityTimelineRows=activityTimelineRows.concat(fresh);let activitySeen=new Set();activityTimelineRows=activityTimelineRows.filter(m=>{let k=msgKey(m);if(activitySeen.has(k))return false;activitySeen.add(k);return true;});renderTicketActivity(activityTimelineRows);fresh.forEach(m=>{if(m.attachment_name)m.content=(m.content?m.content+'\n':'')+'Attachment: '+m.attachment_name;});const added=appendUnique(fresh,false);let customerRows=fresh.filter(m=>m.sender_type==='visitor');if(added&&customerRows.length){let last=customerRows[customerRows.length-1];notifyAgent('New customer message','#'+id+' · '+String(last.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'message:'+id+':'+msgKey(last));}}
+   if(forceFull){
+    known.clear();
+    activityTimelineRows=rows.slice();
+    renderTicketActivity(activityTimelineRows);
+    if(messagesNode)messagesNode.innerHTML='';
+    rows.forEach(m=>{if(m.attachment_name)m.content=(m.content?m.content+'\n':'')+'Attachment: '+m.attachment_name;});
+    appendUnique(rows,true);
+    refreshAgentTranscriptGrouping();
+    if(messagesNode){messagesNode.scrollTop=wasNearBottom?messagesNode.scrollHeight:previousScrollTop;}
+    await loadWorkspaceExtras(id,rows,t);
+   }else{
+    const fresh=rows.filter(m=>!known.has(msgKey(m)));
+    if(fresh.length){activityTimelineRows=activityTimelineRows.concat(fresh);let activitySeen=new Set();activityTimelineRows=activityTimelineRows.filter(m=>{let k=msgKey(m);if(activitySeen.has(k))return false;activitySeen.add(k);return true;});renderTicketActivity(activityTimelineRows);fresh.forEach(m=>{if(m.attachment_name)m.content=(m.content?m.content+'\n':'')+'Attachment: '+m.attachment_name;});const added=appendUnique(fresh,false);let customerRows=fresh.filter(m=>m.sender_type==='visitor');if(added&&customerRows.length){let last=customerRows[customerRows.length-1];notifyAgent('New customer message','#'+id+' · '+String(last.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'message:'+id+':'+msgKey(last));}}
+   }
    if(t.issue&&$('#detailIssue'))$('#detailIssue').textContent=t.issue;
    if(d.customer_history)renderCustomerHistory(d.customer_history);
-  }catch(e){console.warn('Live conversation background refresh failed:',e.message||e);}
+  }catch(e){if(forceFull){liveConversationForceFullQueued=true;liveConversationRefreshQueued=true;}console.warn('Live conversation background refresh failed:',e.message||e);}
   finally{
    liveConversationBusy=false;
    // If another realtime/poll tick occurred during an in-flight request, run
    // one catch-up immediately. Coalesce bursts instead of dropping them.
    if(liveConversationRefreshQueued){
+    const forceFullQueued=liveConversationForceFullQueued;
     liveConversationRefreshQueued=false;
+    liveConversationForceFullQueued=false;
     const currentId=Number(activeLive)||0;
     if(currentId&&!active&&!activeHck&&!activeHckOriginConverted&&!document.hidden){
-     window.setTimeout(()=>refreshLiveConversation(currentId),0);
+     window.setTimeout(()=>refreshLiveConversation(currentId,forceFullQueued),0);
     }
    }
   }
@@ -2677,6 +2779,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
     requestTicketRefresh();
     return;
    }
+   if(eventName==='message.updated'||eventName==='message.deleted'){requestTicketRefresh(true);return;}
    if(ev.message){
     let message=ev.message,added=appendUnique([message],false);
     if(added&&message.sender_type==='visitor')notifyAgent('New customer message','#'+id+' · '+String(message.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'ticket:'+id+':'+msgKey(message));
@@ -2694,7 +2797,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
     ticketRealtimeRetryAttempt=0;
     if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}
     publishAgentReady(id);
-    requestTicketRefresh();
+    requestTicketRefresh(true);
     return;
    }
    if(state==='failed'||state==='closed'){
@@ -2773,8 +2876,8 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
   return pending;
  }
 
- function requestTicketRefresh(){if(activeHck)return;const ticketId=activeSupportTicketId();if(!ticketId)return;if(activeLive&&!active){if(liveConversationBusy){liveConversationRefreshQueued=true;return;}refreshLiveConversation(ticketId);return;}if(pollBusy){ticketRefreshQueued=true;return;}openTicket(ticketId,true);}
- function goHome(){closeHckAgentRealtime();$('#hcLiveSupportInfoCard').hidden=true;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;layout.classList.remove('details-open','inbox-open','ticket-mode','open');layout.classList.add('home-mode');active=0;syncSelectedTicketCard(0);activeLive=0;liveConversationRefreshQueued=false;liveConversationBusy=false;activeHck=0;tickets=[];ticketSnapshots.clear();listLoaded=false;crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();ticketRefreshQueued=false;ticketRealtimeGeneration++;if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}ticketRealtimeId=0;ticketRealtimePending=0;ticketRealtimeConnected=false;ticketRealtimeConnectPromise=null;ticketRealtimeRetryAttempt=0;ticketServerReadyId=0;ticketReadyPublishedId=0;if(ticketRealtimeConnection){ticketRealtimeConnection.close();ticketRealtimeConnection=null;}configureTicketFallback();known.clear();$('#workspace').classList.add('hidden');$('#blank').classList.add('hidden');$('#homeOverview').style.display='block';$('#sideTitle').textContent='Workspace';$('#sideSubtitle').textContent='Choose a ticket queue';$('#messages').innerHTML='';$('#detailName').textContent='—';$('#detailEmail').textContent='—';$('#detailId').textContent='—';$('#detailPriority').textContent='—';$('#detailStatus').textContent='—';$('#detailAssignedTo').textContent='—';$('#detailIssue').textContent='Select a conversation to view its details.';$('#customerHistory').innerHTML='<span class="muted">Customer history will appear when you open a conversation.</span>';$('#detailAttachments').innerHTML='<span class="muted">No conversation selected</span>';$('#summarySide').textContent='Open a conversation to view or generate its summary.';$('#convertLiveToHck').hidden=true;$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');let homeRouteTab=homeTab||tab;let u=agentRouteUrl({tab:homeRouteTab});history.replaceState({tab:homeRouteTab},'',u);tab=homeRouteTab;loadList();}
+ function requestTicketRefresh(forceFull=false){if(activeHck)return;const ticketId=activeSupportTicketId();if(!ticketId)return;if(activeLive&&!active){refreshLiveConversation(ticketId,forceFull);return;}if(pollBusy){ticketRefreshQueued=true;ticketRefreshForceFull=ticketRefreshForceFull||!!forceFull;return;}ticketRefreshForceFull=false;openTicket(ticketId,!forceFull);}
+ function goHome(){closeHckAgentRealtime();$('#hcLiveSupportInfoCard').hidden=true;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;layout.classList.remove('details-open','inbox-open','ticket-mode','open');layout.classList.add('home-mode');active=0;syncSelectedTicketCard(0);activeLive=0;liveConversationRefreshQueued=false;liveConversationForceFullQueued=false;liveConversationBusy=false;ticketRefreshQueued=false;ticketRefreshForceFull=false;activeHck=0;tickets=[];ticketSnapshots.clear();listLoaded=false;crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();ticketRealtimeGeneration++;if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}ticketRealtimeId=0;ticketRealtimePending=0;ticketRealtimeConnected=false;ticketRealtimeConnectPromise=null;ticketRealtimeRetryAttempt=0;ticketServerReadyId=0;ticketReadyPublishedId=0;if(ticketRealtimeConnection){ticketRealtimeConnection.close();ticketRealtimeConnection=null;}configureTicketFallback();known.clear();$('#workspace').classList.add('hidden');$('#blank').classList.add('hidden');$('#homeOverview').style.display='block';$('#sideTitle').textContent='Workspace';$('#sideSubtitle').textContent='Choose a ticket queue';$('#messages').innerHTML='';$('#detailName').textContent='—';$('#detailEmail').textContent='—';$('#detailId').textContent='—';$('#detailPriority').textContent='—';$('#detailStatus').textContent='—';$('#detailAssignedTo').textContent='—';$('#detailIssue').textContent='Select a conversation to view its details.';$('#customerHistory').innerHTML='<span class="muted">Customer history will appear when you open a conversation.</span>';$('#detailAttachments').innerHTML='<span class="muted">No conversation selected</span>';$('#summarySide').textContent='Open a conversation to view or generate its summary.';$('#convertLiveToHck').hidden=true;$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');let homeRouteTab=homeTab||tab;let u=agentRouteUrl({tab:homeRouteTab});history.replaceState({tab:homeRouteTab},'',u);tab=homeRouteTab;loadList();}
  let hcRealtimeConnection=null,hcRealtimeConnectPromise=null,hcRealtimeConnected=false,listTimer=null,ticketTimer=null,hcInboxRetryTimer=null,hcInboxRetryAttempt=0,hcInboxGeneration=0;
  function configureRealtimeFallback(connected){
   hcRealtimeConnected=!!connected;
@@ -2907,6 +3010,7 @@ function refreshAgentTranscriptGrouping(){
    const img=event.target;if(!(img instanceof HTMLImageElement)||!img.matches('.hc-image-preview-trigger img'))return;
    const wrap=img.closest('.msg-attachment');if(!wrap||wrap.dataset.previewFailed==='1')return;
    wrap.dataset.previewFailed='1';
+   showAgentSystemToast('warning','Attachment preview failed','An image could not be loaded. Use Retry preview or open the attachment again.','attachment-preview:'+String(img.currentSrc||img.src||'').split('?')[0]);
    wrap.innerHTML='<div class="hc-image-preview-error"><i class="fa-regular fa-image" aria-hidden="true"></i><span>Image preview could not be loaded.</span><button type="button" data-hc-retry-image>Retry preview</button></div>';
   },true);
   $('#messages').addEventListener('click',function(event){
@@ -2917,7 +3021,7 @@ function refreshAgentTranscriptGrouping(){
  let agentReadObserver=null,agentReadPending=new Set(),agentReadSent=new Set(),agentAiReadPending=new Set(),agentAiReadSent=new Set(),agentReadFlushTimer=null;
  function flushAgentReadAcks(){agentReadFlushTimer=null;if(!active||(!agentReadPending.size&&!agentAiReadPending.size)||document.hidden||!document.hasFocus())return;let ids=Array.from(agentReadPending).slice(0,500),aiIds=Array.from(agentAiReadPending).slice(0,500);post('hc_agent_ack_read',{ticket_id:active,message_ids:ids,ai_message_ids:aiIds}).then(r=>{if(!r.success)throw new Error(r.data?.message||'Read acknowledgement failed');(r.data.acknowledged||[]).forEach(id=>{agentReadPending.delete(Number(id));agentReadSent.add(Number(id));});(r.data.acknowledged_ai||[]).forEach(id=>{agentAiReadPending.delete(Number(id));agentAiReadSent.add(Number(id));});let row=tickets.find(x=>Number(x.id)===Number(active));if(row&&Number(r.data.unread_remaining)===0)row.unread=false;if(agentReadPending.size||agentAiReadPending.size)agentReadFlushTimer=setTimeout(flushAgentReadAcks,1000);}).catch(()=>{if(agentReadPending.size||agentAiReadPending.size)agentReadFlushTimer=setTimeout(flushAgentReadAcks,2500);});}
  function observeAgentReadMessages(){let box=$('#messages');if(!box||!('IntersectionObserver'in window))return;if(!agentReadObserver){agentReadObserver=new IntersectionObserver(entries=>{entries.forEach(entry=>{if(!entry.isIntersecting||entry.intersectionRatio<.6||document.hidden||!document.hasFocus())return;let node=entry.target,ai=node.dataset.sourceType==='ai',id=ai?(Number(node.dataset.sourceId)||0):(Number(node.dataset.messageId)||0);if(!id||node.dataset.senderType!=='visitor'||(ai?(agentAiReadSent.has(id)||agentAiReadPending.has(id)):(agentReadSent.has(id)||agentReadPending.has(id))))return;window.setTimeout(()=>{if(!node.isConnected||document.hidden||!document.hasFocus())return;let rect=node.getBoundingClientRect(),container=box.getBoundingClientRect(),visible=rect.bottom>container.top&&rect.top<container.bottom&&Math.min(rect.bottom,container.bottom)-Math.max(rect.top,container.top)>=Math.min(40,rect.height*.6);if(!visible)return;(ai?agentAiReadPending:agentReadPending).add(id);if(agentReadFlushTimer)clearTimeout(agentReadFlushTimer);agentReadFlushTimer=setTimeout(flushAgentReadAcks,350);},500);});},{root:box,threshold:[.6,.8,1]});}box.querySelectorAll('.msg[data-sender-type="visitor"]').forEach(node=>{let ai=node.dataset.sourceType==='ai',id=ai?(Number(node.dataset.sourceId)||0):(Number(node.dataset.messageId)||0);if(id&&!(ai?agentAiReadSent.has(id):agentReadSent.has(id)))agentReadObserver.observe(node);});}
- window.addEventListener('focus',()=>{observeAgentReadMessages();flushAgentReadAcks();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){observeAgentReadMessages();flushAgentReadAcks();}});
+ window.addEventListener('focus',()=>{observeAgentReadMessages();flushAgentReadAcks();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){observeAgentReadMessages();flushAgentReadAcks();if(liveConversationForceFullQueued&&activeLive&&!active&&!activeHck&&!activeHckOriginConverted)refreshLiveConversation(activeLive,true);}});
  function ensureAgentOlderButton(){let box=$('#messages');if(!box||(!hasOlderMessages&&!hasOlderAiMessages)){ $('#hcAgentLoadOlder')?.remove();return;}let button=$('#hcAgentLoadOlder');if(!button){button=document.createElement('button');button.id='hcAgentLoadOlder';button.type='button';button.className='btn';button.style.cssText='display:block;width:100%;margin:8px 0 12px;padding:9px 12px;font-size:12px';button.addEventListener('click',loadOlderAgentMessages);box.parentNode.insertBefore(button,box);}button.disabled=loadingOlderMessages;button.textContent=loadingOlderMessages?'Loading older messages…':'Load older messages';}
  async function loadOlderAgentMessages(){if(loadingOlderMessages||!active||(!hasOlderMessages&&!hasOlderAiMessages))return;loadingOlderMessages=true;ensureAgentOlderButton();let box=$('#messages'),oldHeight=box.scrollHeight,oldTop=box.scrollTop,firstHuman=box.querySelector('.msg[data-source-type="ticket"][data-ticket-sequence]'),firstAi=box.querySelector('.msg[data-source-type="ai"][data-ai-sequence]'),beforeSequence=firstHuman?Number(firstHuman.dataset.ticketSequence)||0:0,aiBeforeSequence=firstAi?Number(firstAi.dataset.aiSequence)||0:0;try{let r=await post('hc_agent_ticket',{ticket_id:active,before_sequence:hasOlderMessages?beforeSequence:0,ai_before_sequence:hasOlderAiMessages?aiBeforeSequence:0});if(!r.success)throw new Error(r.data?.message||'Could not load older messages');let rows=Array.isArray(r.data.messages)?r.data.messages:[];for(let i=rows.length-1;i>=0;i--){let message=rows[i],key=msgKey(message);if(known.has(key))continue;known.add(key);box.insertAdjacentHTML('afterbegin',messageHTML(message,null));}refreshAgentTranscriptGrouping();let timelineMap=new Map();rows.concat(activityTimelineRows||[]).forEach(message=>timelineMap.set(msgKey(message),message));activityTimelineRows=Array.from(timelineMap.values()).sort(compareAgentMessages);renderTicketActivity(activityTimelineRows);box.scrollTop=oldTop+(box.scrollHeight-oldHeight);hasOlderMessages=!!r.data.has_older_messages;hasOlderAiMessages=!!r.data.has_older_ai_messages;olderBefore=Number(r.data.next_before_sequence)||0;olderAiBefore=Number(r.data.next_ai_before_sequence)||0;observeAgentReadMessages();}catch(error){notifyAgent('History could not be loaded',error.message||'Please try again.',active,'history-error:'+active);}finally{loadingOlderMessages=false;ensureAgentOlderButton();}}
  function compareAgentMessages(a,b){function rank(m){let type=String(m&&m.source_type||''),key=String(m&&m.message_key||'');if(m&&(type==='ai'||key.indexOf('ai:')===0))return 0;if(m&&(m.is_initial_concern||type==='initial_concern'||key.indexOf('initial-concern:')===0||key.indexOf('hcissue:')===0))return 1;return 2;}let ar=rank(a),br=rank(b),as=ar===0?Number(a&&a.conversation_sequence||0):Number(a&&a.ticket_sequence||0),bs=br===0?Number(b&&b.conversation_sequence||0):Number(b&&b.ticket_sequence||0);if(ar===br&&as>0&&bs>0&&as!==bs)return as-bs;let at=String(a&&a.created_at||''),bt=String(b&&b.created_at||'');if(at!==bt)return at<bt?-1:1;if(ar!==br)return ar-br;if(as!==bs&&(as>0||bs>0))return as>0&&bs>0?as-bs:(as>0?-1:1);let ai=Number(a&&(a.source_id||a.id)||0)||0,bi=Number(b&&(b.source_id||b.id)||0)||0;return ai===bi?String(a&&a.message_key||'').localeCompare(String(b&&b.message_key||'')):ai-bi;}
@@ -3020,8 +3124,8 @@ if(linkedLive&&!incremental){try{let liveResponse=await post('hc_agent_live_tick
   $('#claim').innerHTML=canReopen?'<i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reopen ticket':'<i class="fa-solid fa-hand" aria-hidden="true"></i> Claim ticket';
   $('#claim').setAttribute('aria-label',canReopen?'Reopen your closed ticket':'Claim ticket');
   $('#claim').title=canReopen?'Reopen this ticket you closed':'Claim unassigned ticket';$('#close').hidden=!canHandle;$('#composer').classList.toggle('hidden',!canHandle);const canAssign=Object.prototype.hasOwnProperty.call(d,'can_assign')?!!d.can_assign:canHandle;setAssignmentControlsEnabled(canAssign);if($('#generateSummary'))$('#generateSummary').disabled=!canHandle;
- }catch(e){if(!incremental){$('#replyText').disabled=false;$('#composer').classList.remove('hc-composer-loading');$('#messages').innerHTML='<div class="empty"><p>'+esc(e.message||'Could not load this conversation. Please retry.')+'</p><button class="btn" type="button" id="retryTicketLoad">Retry loading</button></div>';$('#retryTicketLoad')?.addEventListener('click',()=>openTicket(id,false));}}finally{if(seq===requestSeq){pollBusy=false;if(ticketRefreshQueued&&active){ticketRefreshQueued=false;window.setTimeout(()=>{if(active&&!pollBusy)openTicket(active,true)},0);}}}}
- async function openLiveTicket(id){$('#hcAgentLoadOlder')?.remove();hasOlderMessages=false;hasOlderAiMessages=false;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';$('#handoffBanner').hidden=true;$('#workspace').classList.remove('hc-followup-created');$('#convertLiveToHck').hidden=true;$('#convertLiveToHck').disabled=false;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';activeLive=Number(id)||0;active=0;syncSelectedTicketCard(0);liveConversationRefreshQueued=false;activityTimelineRows=[];known.clear();after=0;aiAfter=0;liveAfter=0;liveAiAfter=0;requestSeq++;if(!activeLive)return;if(window.matchMedia('(min-width: 1121px)').matches){layout.classList.remove('details-collapsed');$('#toggleDetails')?.setAttribute('aria-expanded','true');}else{layout.classList.remove('details-open');$('#toggleDetails')?.setAttribute('aria-expanded','false');}layout.classList.add('open');$('#blank').classList.add('hidden');$('#workspace').classList.remove('hidden');$('#messages').innerHTML=conversationLoadingMarkup('Loading live conversation','Restoring the live chat history and attachments…');$('#ticketTitle').textContent='Live conversation #'+activeLive;$('#editTicketTitle').hidden=true;$('#ticketMeta').textContent='HelpCenter human support · Read and convert';$('#composer').classList.remove('hidden');$('#composer').removeAttribute('aria-hidden');$('#claim').hidden=true;$('#close').hidden=false;$('#closedBanner').classList.add('hidden');if($('#generateSummary'))$('#generateSummary').disabled=false;try{let r=await post('hc_agent_live_ticket',{conversation_id:activeLive});if(!r.success)throw new Error(r.data?.message||'Could not load live conversation');let d=r.data,t=d.ticket;liveAfter=Number(d.last_sequence)||0;liveAiAfter=Number(d.last_ai_sequence)||0;paintAgentSla(d.sla);setComposerMode('reply');crmContextTab('details');crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();
+ }catch(e){if(!incremental){$('#replyText').disabled=false;$('#composer').classList.remove('hc-composer-loading');$('#messages').innerHTML='<div class="empty"><p>'+esc(e.message||'Could not load this conversation. Please retry.')+'</p><button class="btn" type="button" id="retryTicketLoad">Retry loading</button></div>';$('#retryTicketLoad')?.addEventListener('click',()=>openTicket(id,false));}}finally{if(seq===requestSeq){pollBusy=false;if(ticketRefreshQueued&&active){const forceFull=ticketRefreshForceFull;ticketRefreshQueued=false;ticketRefreshForceFull=false;window.setTimeout(()=>{if(active&&!pollBusy)openTicket(active,!forceFull)},0);}}}}
+ async function openLiveTicket(id){$('#hcAgentLoadOlder')?.remove();hasOlderMessages=false;hasOlderAiMessages=false;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';$('#handoffBanner').hidden=true;$('#workspace').classList.remove('hc-followup-created');$('#convertLiveToHck').hidden=true;$('#convertLiveToHck').disabled=false;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';activeLive=Number(id)||0;active=0;syncSelectedTicketCard(0);liveConversationRefreshQueued=false;liveConversationForceFullQueued=false;activityTimelineRows=[];known.clear();after=0;aiAfter=0;liveAfter=0;liveAiAfter=0;requestSeq++;if(!activeLive)return;if(window.matchMedia('(min-width: 1121px)').matches){layout.classList.remove('details-collapsed');$('#toggleDetails')?.setAttribute('aria-expanded','true');}else{layout.classList.remove('details-open');$('#toggleDetails')?.setAttribute('aria-expanded','false');}layout.classList.add('open');$('#blank').classList.add('hidden');$('#workspace').classList.remove('hidden');$('#messages').innerHTML=conversationLoadingMarkup('Loading live conversation','Restoring the live chat history and attachments…');$('#ticketTitle').textContent='Live conversation #'+activeLive;$('#editTicketTitle').hidden=true;$('#ticketMeta').textContent='HelpCenter human support · Read and convert';$('#composer').classList.remove('hidden');$('#composer').removeAttribute('aria-hidden');$('#claim').hidden=true;$('#close').hidden=false;$('#closedBanner').classList.add('hidden');if($('#generateSummary'))$('#generateSummary').disabled=false;try{let r=await post('hc_agent_live_ticket',{conversation_id:activeLive});if(!r.success)throw new Error(r.data?.message||'Could not load live conversation');let d=r.data,t=d.ticket;liveAfter=Number(d.last_sequence)||0;liveAiAfter=Number(d.last_ai_sequence)||0;paintAgentSla(d.sla);setComposerMode('reply');crmContextTab('details');crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();
  // Defensive client reconciliation for legacy live-conversation rows.
  const liveIssue=String(t.issue||'').trim();
  const liveNorm=v=>String(v||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().toLocaleLowerCase();
@@ -3559,7 +3663,7 @@ async function loadWorkspaceExtras(ticketId, messages, ticket){if(!ticketId)retu
 function setComposerMode(mode){crmComposerMode=mode==='note'?'note':'reply';document.querySelectorAll('[data-compose-mode]').forEach(b=>b.classList.toggle('active',b.dataset.composeMode===crmComposerMode));$('#replyText').placeholder=crmComposerMode==='note'?'Write a private internal note for support agents…':'Write a professional reply to the customer…';$('#send').innerHTML=crmComposerMode==='note'?'<i class="fa-solid fa-lock"></i> Save private note':'<i class="fa-solid fa-paper-plane"></i> Send reply';$('#send').classList.toggle('hc-private-send',crmComposerMode==='note');if($('#attach'))$('#attach').disabled=crmComposerMode==='note';}
 document.querySelectorAll('#composer [data-compose-mode]').forEach(button=>button.addEventListener('click',event=>{event.preventDefault();if(!button.disabled)setComposerMode(button.dataset.composeMode);}));
 $('#messages')?.addEventListener('click',async e=>{let edit=e.target.closest('[data-hck-note-edit]'),del=e.target.closest('[data-hck-note-delete]');if(!edit&&!del)return;let id=Number((edit||del).dataset[edit?'hckNoteEdit':'hckNoteDelete']),row=activeHckPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(edit){let value=window.prompt('Edit this private HCK note:',row.message||'');if(value===null)return;try{let r=await postHck('hck_edit_internal_note',{ticket_id:activeHck,message_id:id,message:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private HCK note? Its text will be removed and an audit marker will remain.')){try{let r=await postHck('hck_delete_internal_note',{ticket_id:activeHck,message_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}});
-$('#privateNotesList')?.addEventListener('click',async e=>{let edit=e.target.closest('[data-note-edit]'),del=e.target.closest('[data-note-delete]'),hckEdit=e.target.closest('[data-hck-note-edit]'),hckDel=e.target.closest('[data-hck-note-delete]');if(edit||del){let id=Number((edit||del).dataset[edit?'noteEdit':'noteDelete']),row=crmPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(edit){let value=window.prompt('Edit this private note:',row.note||'');if(value===null)return;try{let r=await post('hc_agent_workspace_note_edit',{ticket_id:activeSupportTicketId(),note_id:id,note:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private note? Its text will be removed and an audit entry will remain.')){try{let r=await post('hc_agent_workspace_note_delete',{ticket_id:activeSupportTicketId(),note_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){window.alert(err.message);}}return;}if(hckEdit||hckDel){let id=Number((hckEdit||hckDel).dataset[hckEdit?'hckNoteEdit':'hckNoteDelete']),row=activeHckPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(hckEdit){let value=window.prompt('Edit this private HCK note:',row.message||'');if(value===null)return;try{let r=await postHck('hck_edit_internal_note',{ticket_id:activeHck,message_id:id,message:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private HCK note? Its text will be removed and an audit marker will remain.')){try{let r=await postHck('hck_delete_internal_note',{ticket_id:activeHck,message_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}}});
+$('#privateNotesList')?.addEventListener('click',async e=>{let edit=e.target.closest('[data-note-edit]'),del=e.target.closest('[data-note-delete]'),hckEdit=e.target.closest('[data-hck-note-edit]'),hckDel=e.target.closest('[data-hck-note-delete]');if(edit||del){let id=Number((edit||del).dataset[edit?'noteEdit':'noteDelete']),row=crmPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(edit){let value=window.prompt('Edit this private note:',row.note||'');if(value===null)return;try{let r=await post('hc_agent_workspace_note_edit',{ticket_id:activeSupportTicketId(),note_id:id,note:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');if(!ticketRealtimeConnected)requestTicketRefresh(true);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private note? Its text will be removed and an audit entry will remain.')){try{let r=await post('hc_agent_workspace_note_delete',{ticket_id:activeSupportTicketId(),note_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');if(!ticketRealtimeConnected)requestTicketRefresh(true);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(err){window.alert(err.message);}}return;}if(hckEdit||hckDel){let id=Number((hckEdit||hckDel).dataset[hckEdit?'hckNoteEdit':'hckNoteDelete']),row=activeHckPrivateNotes.find(n=>Number(n.id)===id);if(!row)return;if(hckEdit){let value=window.prompt('Edit this private HCK note:',row.message||'');if(value===null)return;try{let r=await postHck('hck_edit_internal_note',{ticket_id:activeHck,message_id:id,message:value});if(!r.success)throw new Error(r.data?.message||'Could not edit note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}else if(window.confirm('Delete this private HCK note? Its text will be removed and an audit marker will remain.')){try{let r=await postHck('hck_delete_internal_note',{ticket_id:activeHck,message_id:id});if(!r.success)throw new Error(r.data?.message||'Could not delete note.');await openHckPreviousTicket(activeHck,false);}catch(err){window.alert(err.message);}}}});
 async function submitPrivateNote(text){const ticketId=activeSupportTicketId();if(!ticketId||!text.trim())throw new Error('Open an assigned conversation before saving a private note.');let r=await post('hc_agent_workspace_note',{ticket_id:ticketId,note:text.trim()});if(!r.success)throw new Error(r.data?.message||'Private note could not be saved.');if(r.data?.message_data)appendUnique([r.data.message_data],false);await loadWorkspaceExtras(ticketId,[],crmCurrentTicket);crmContextTab('notes');}
 let privateNoteInFlight=false;$('#send').addEventListener('click',async e=>{if(crmComposerMode!=='note'||activeHck)return;e.preventDefault();e.stopImmediatePropagation();let text=$('#replyText').value.trim(),ticketId=activeSupportTicketId();if(!text||!ticketId||$('#send').disabled||privateNoteInFlight)return;privateNoteInFlight=true;let btn=$('#send');btn.disabled=true;try{await submitPrivateNote(text);$('#replyText').value='';$('#replyText').style.height='auto';}catch(err){alert(err.message||'Private note could not be saved.');}finally{privateNoteInFlight=false;btn.disabled=false;setComposerMode('reply');}},true);
 $('#openInternalNoteModal')?.addEventListener('click',()=>{if(!activeHck&&!activeSupportTicketId())return alert('Open an assigned conversation first.');$('#hcInternalNoteText').value='';crmModal('hcInternalNoteModal',true);});
@@ -3574,10 +3678,10 @@ $('#composeEmail')?.addEventListener('click',()=>{const ticketId=activeSupportTi
 emailSend?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId(),subject=$('#hcEmailSubject').value.trim(),message=emailMessage.value.trim(),b=emailSend;if(!ticketId||!subject||!message)return;if(b.disabled)return;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i><span>Sending email…</span>';try{let r=await post('hc_agent_send_followup_email',{ticket_id:ticketId,subject,message});if(!r.success)throw new Error(r.data?.message||'Email could not be sent.');crmModal('hcEmailModal',false);alert(r.data.message||'Email sent.');}catch(e){alert(e.message||'Email failed.');}finally{b.disabled=false;b.innerHTML='<i class="fa-regular fa-paper-plane"></i><span>Send follow-up email</span>';updateEmailComposer();}});
 function openSideComposer(){const ticketId=activeSupportTicketId();if(!ticketId)return alert('Open an assigned conversation before starting a side conversation.');let select=$('#hcSideRecipient');let agents=(assignmentAgents||[]).filter(a=>Number(a.id)!==Number(HCAG.currentUserId));select.innerHTML=agents.map(a=>`<option value="${Number(a.id)}">${esc(a.name)}${a.online?' · Available':' · Offline'}</option>`).join('');if(!agents.length){alert('No other HelpCenter agents are available in the agent directory.');return;}$('#hcSideSubject').value='Ticket #'+ticketId+' · Internal help';$('#hcSideMessage').value='';crmModal('hcSideConversationModal',true);}
 $('#newSideConversation')?.addEventListener('click',openSideComposer);
-$('#createSideConversation')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId(),b=$('#createSideConversation'),recipient_id=Number($('#hcSideRecipient').value||0),subject=$('#hcSideSubject').value.trim(),message=$('#hcSideMessage').value.trim();if(!ticketId||!recipient_id||!subject||!message)return alert('Choose an agent and enter a subject and message.');b.disabled=true;b.textContent='Creating…';try{let r=await post('hc_agent_workspace_side_create',{ticket_id:ticketId,recipient_id,subject,message});if(!r.success)throw new Error(r.data?.message||'Side conversation could not be created.');crmModal('hcSideConversationModal',false);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);crmContextTab('side');openSideThread(r.data.id);}catch(e){alert(e.message||'Side conversation could not be created.');}finally{b.disabled=false;b.textContent='Start conversation';}});
+$('#createSideConversation')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId(),b=$('#createSideConversation'),recipient_id=Number($('#hcSideRecipient').value||0),subject=$('#hcSideSubject').value.trim(),message=$('#hcSideMessage').value.trim();if(!ticketId||!recipient_id||!subject||!message)return alert('Choose an agent and enter a subject and message.');b.disabled=true;b.textContent='Creating…';try{let r=await post('hc_agent_workspace_side_create',{ticket_id:ticketId,recipient_id,subject,message});if(!r.success)throw new Error(r.data?.message||'Side conversation could not be created.');crmModal('hcSideConversationModal',false);if(!ticketRealtimeConnected)requestTicketRefresh(true);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);crmContextTab('side');openSideThread(r.data.id);}catch(e){alert(e.message||'Side conversation could not be created.');}finally{b.disabled=false;b.textContent='Start conversation';}});
 async function openSideThread(sideId){let r=await post('hc_agent_workspace_side_get',{side_id:sideId});if(!r.success)throw new Error(r.data?.message||'Could not load side conversation.');crmContextTab('side');crmCurrentSide=Number(sideId);$('#hcSideThreadTitle').textContent=r.data.side.subject||'Side conversation';let box=$('#hcSideThreadMessages');box.innerHTML=(r.data.messages||[]).map(m=>`<article class="hc-side-message"><strong>${esc(m.author_name||'Agent')}</strong><time>${esc(m.created_at||'')}</time><p>${esc(m.content||'')}</p></article>`).join('')||'<div class="hc-private-empty">No messages yet.</div>';box.scrollTop=box.scrollHeight;crmModal('hcSideThreadModal',true);}
 $('#sideConversationList')?.addEventListener('click',e=>{let b=e.target.closest('[data-side-id]');if(!b)return;openSideThread(Number(b.dataset.sideId)).catch(err=>alert(err.message));});
-$('#sendSideThreadReply')?.addEventListener('click',async()=>{let message=$('#hcSideThreadReply').value.trim(),b=$('#sendSideThreadReply');if(!crmCurrentSide||!message)return;b.disabled=true;try{let r=await post('hc_agent_workspace_side_reply',{side_id:crmCurrentSide,message});if(!r.success)throw new Error(r.data?.message||'Private reply failed.');$('#hcSideThreadReply').value='';await openSideThread(crmCurrentSide);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(e){alert(e.message||'Could not send private reply.');}finally{b.disabled=false;}});
+$('#sendSideThreadReply')?.addEventListener('click',async()=>{let message=$('#hcSideThreadReply').value.trim(),b=$('#sendSideThreadReply');if(!crmCurrentSide||!message)return;b.disabled=true;try{let r=await post('hc_agent_workspace_side_reply',{side_id:crmCurrentSide,message});if(!r.success)throw new Error(r.data?.message||'Private reply failed.');$('#hcSideThreadReply').value='';await openSideThread(crmCurrentSide);if(!ticketRealtimeConnected)requestTicketRefresh(true);await loadWorkspaceExtras(activeSupportTicketId(),[],crmCurrentTicket);}catch(e){alert(e.message||'Could not send private reply.');}finally{b.disabled=false;}});
 function openCustomerEdit(){if(!activeSupportTicketId())return;$('#hcCustomerName').value=$('#detailName').textContent==='—'?'':$('#detailName').textContent;$('#hcCustomerEmail').value=$('#detailEmail').textContent==='—'?'':$('#detailEmail').textContent;crmModal('hcCustomerModal',true);}
 $('#editCustomer')?.addEventListener('click',openCustomerEdit);$('#editCustomerInline')?.addEventListener('click',openCustomerEdit);
 $('#saveCustomerDetails')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId(),b=$('#saveCustomerDetails'),name=$('#hcCustomerName').value.trim(),email=$('#hcCustomerEmail').value.trim();if(!ticketId||!name||!email)return alert('Enter a customer name and a valid email.');b.disabled=true;try{let r=await post('hc_agent_workspace_update',{ticket_id:ticketId,customer_name:name,customer_email:email});if(!r.success)throw new Error(r.data?.message||'Customer details were not updated.');$('#detailName').textContent=name;$('#detailEmail').textContent=email;$('#contextCustomerName').textContent=name;$('#contextCustomerEmail').textContent=email;$('#contextAvatar').textContent=name.charAt(0).toUpperCase();crmModal('hcCustomerModal',false);await loadList();if(active)await openTicket(active,true);else if(activeLive)await refreshLiveConversation(activeLive);}catch(e){alert(e.message||'Customer details could not be saved.');}finally{b.disabled=false;}});
@@ -3671,7 +3775,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $pass=$mode==='manual'?(string)wp_unslash($_POST['manual_password']??''):(string)wp_unslash($_POST['password']??'');
         if ($mode==='auto' && strlen($pass)<12) { $pass=wp_generate_password(24,true,true); }
         if (!$login||!validate_username($login)||!is_email($email)||strlen($pass)<12||username_exists($login)||email_exists($email)) wp_send_json_error(array('message'=>'Please provide a unique Login ID, valid email and a password of at least 12 characters.'),400);
-        $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
+        $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';if($account_type==='manager'&&!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Only a site administrator can create a support-manager account.'),403);$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
         $id=wp_insert_user(array('user_login'=>$login,'user_email'=>$email,'display_name'=>$name?:$login,'user_pass'=>$pass,'role'=>$account_role));
         if (is_wp_error($id)) wp_send_json_error(array('message'=>$id->get_error_message()),400);
         // New agents start with one shared actionable-work slot unless the
@@ -3694,10 +3798,107 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $mail_sent=wp_mail($email,$subject,$body);
         wp_send_json_success(array('id'=>$id,'login'=>$login,'account_type'=>$account_type,'password_mode'=>$mode,'email_sent'=>(bool)$mail_sent,'message'=>$mail_sent?'Agent account created and login details emailed.':'Agent account created, but the invitation email could not be sent. Please use the password shown below and check SMTP settings.','temporary_password'=>$mode==='auto'?$pass:''));
     }
+    /** Atomically return an agent's actionable work to both product queues before logout or deletion. */
+    private static function release_agent_work_to_queue($agent_id, $actor_id, $reason) {
+        global $wpdb;
+        $agent_id=absint($agent_id); $actor_id=absint($actor_id);
+        if(!$agent_id) return new WP_Error('invalid_agent','Invalid support agent.');
+        if(!class_exists('HC_Live_Support')) return new WP_Error('support_service_unavailable','The HelpCenter assignment service is unavailable.');
+
+        $hc_table=$wpdb->prefix.'hc_ai_escalations';
+        $hc_rows=$wpdb->prefix.'hc_ai_escalation_messages';
+        $hck_table=$wpdb->prefix.'hck_tickets';
+        $has_hck=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)))===$hck_table;
+        $hc_events=array(); $hck_events=array();
+        if($wpdb->query('START TRANSACTION')===false) return new WP_Error('release_transaction_failed','Could not start the cross-product ticket release safely.');
+
+        try {
+            $hc_tickets=$wpdb->get_results($wpdb->prepare(
+                "SELECT id,conversation_id,status,queue_started_at,created_at
+                 FROM {$hc_table}
+                 WHERE assigned_agent_id=%d
+                   AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
+                 ORDER BY id ASC FOR UPDATE",
+                $agent_id
+            ));
+            if($hc_tickets===null && $wpdb->last_error) throw new Exception('Could not read assigned HelpCenter conversations: '.$wpdb->last_error);
+            foreach((array)$hc_tickets as $ticket) {
+                $queue_status=$ticket->status==='pending_email'?'pending_email':'queued';
+                $queue_start=(string)($ticket->queue_started_at?:$ticket->created_at);
+                $updated=$wpdb->update($hc_table,array(
+                    'assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$queue_status,
+                    'queue_started_at'=>$queue_start,'last_activity'=>current_time('mysql')
+                ),array('id'=>(int)$ticket->id,'assigned_agent_id'=>$agent_id,'status'=>(string)$ticket->status));
+                if($updated===false) throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.$wpdb->last_error);
+                if($updated>0) {
+                    // This release helper owns the cross-product transaction.
+                    // Do not let insert_message() start/commit a nested transaction:
+                    // MySQL START TRANSACTION would implicitly commit the outer one.
+                    $message_duplicate=false;
+                    $message_id=HC_Live_Support::insert_message(
+                        (int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System',$reason,
+                        '',$message_duplicate,'not_required',false,false
+                    );
+                    if(!$message_id) throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
+                    $hc_events[]=(int)$ticket->id;
+                }
+            }
+
+            if($has_hck) {
+                $hck_tickets=$wpdb->get_results($wpdb->prepare(
+                    "SELECT id,status,agent_id,assigned_to
+                     FROM {$hck_table}
+                     WHERE ((agent_id=%d) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))
+                       AND (merged_into IS NULL OR merged_into=0)
+                       AND status IN ('open','in_progress','awaiting_reply')
+                     ORDER BY id ASC FOR UPDATE",
+                    $agent_id,$agent_id
+                ));
+                if($hck_tickets===null && $wpdb->last_error) throw new Exception('Could not read assigned HCK tickets: '.$wpdb->last_error);
+                foreach((array)$hck_tickets as $ticket) {
+                    $agent_owner=(int)($ticket->agent_id??0);
+                    $assigned_owner=(int)($ticket->assigned_to??0);
+                    $updated=$wpdb->query($wpdb->prepare(
+                        "UPDATE {$hck_table} SET agent_id=0,assigned_to=0,updated_at=%s
+                         WHERE id=%d AND ((agent_id=%d) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))",
+                        current_time('mysql'),(int)$ticket->id,$agent_id,$agent_id
+                    ));
+                    if($updated===false) throw new Exception('Could not release HCK ticket #'.(int)$ticket->id.': '.$wpdb->last_error);
+                    if($updated>0) {
+                        if(function_exists('hck_add_log')) {
+                            hck_add_log((int)$ticket->id,$actor_id,'agent_transferred','Returned to the unassigned queue because the assigned support account was taken offline or removed. '.$reason);
+                        }
+                        $hck_events[]=(int)$ticket->id;
+                    }
+                }
+            }
+
+            if($wpdb->query('COMMIT')===false) throw new Exception('The cross-product ticket release could not be committed: '.$wpdb->last_error);
+        } catch(Throwable $error) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Admin] Cross-product release failed for agent '.$agent_id.': '.$error->getMessage());
+            return new WP_Error('release_work_failed','The agent was not removed from the directory because some assigned tickets could not be safely returned to the queues. '.$error->getMessage());
+        }
+
+        foreach($hc_events as $ticket_id) {
+            if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'ticket.transferred',0);
+            if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation',$ticket_id);
+        }
+        foreach($hck_events as $ticket_id) {
+            if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
+        }
+        if($hc_events) HC_Live_Support::dispatch_queue();
+        if($hck_events && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20,'agent_account_release');
+        if(function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+        return array('helpcenter_released'=>count($hc_events),'hck_released'=>count($hck_events));
+    }
+
     public static function manage_agent() {
         if (!self::supervisor() || !check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         $id=absint($_POST['agent_id']??0);$user=get_user_by('id',$id);
         if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true) || in_array('hc_support_manager',(array)$user->roles,true))) wp_send_json_error(array('message'=>'Support agent or manager not found.'),404);
+        $is_admin=current_user_can('manage_options');
+        if(!$is_admin && (in_array('hc_support_manager',(array)$user->roles,true) || $id===get_current_user_id())) wp_send_json_error(array('message'=>'Only a site administrator can change another support manager or modify their own support-manager account.'),403);
         $task=sanitize_key($_POST['task']??'');global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
         if ($task==='availability') {
             $on=absint($_POST['available']??0)?1:0;
@@ -3719,8 +3920,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if (self::set_availability_session($id,'offline','admin_force_logout',true) === false) {
                 wp_send_json_error(array('message'=>'The agent could not be marked offline. Forced logout was not completed.'),500);
             }
+            $released=self::release_agent_work_to_queue($id,get_current_user_id(),'This ticket was returned to the support queue by an administrator.');
+            if(is_wp_error($released)) wp_send_json_error(array('message'=>$released->get_error_message()),500);
             if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);
-            if(class_exists('HC_Live_Support')){ $ticket_table=$wpdb->prefix.'hc_ai_escalations'; $message_table=$wpdb->prefix.'hc_ai_escalation_messages'; $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,status,queue_started_at,created_at FROM {$ticket_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$id)); foreach((array)$rows as $row){$wpdb->update($ticket_table,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$row->status==='pending_email'?'pending_email':'queued','queue_started_at'=>(string)($row->queue_started_at ?: $row->created_at),'last_activity'=>current_time('mysql')),array('id'=>(int)$row->id));HC_Live_Support::insert_message((int)$row->id,(int)$row->conversation_id,'system',0,'System','This ticket was returned to the support queue by an administrator.');} HC_Live_Support::dispatch_queue(); }
         } elseif ($task==='reset_password') {
             $reset=retrieve_password($user->user_login); if(is_wp_error($reset))wp_send_json_error(array('message'=>$reset->get_error_message()),400);
         } elseif ($task==='rename') {
@@ -3732,11 +3934,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     public static function agent_directory(){
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         global $wpdb;
-        $configured_ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
-        $role_ids=get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
-        $portal_capability_ids=get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
-        $manage_capability_ids=get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
-        $agent_ids=array_values(array_unique(array_merge($configured_ids,array_map('absint',(array)$role_ids),array_map('absint',(array)$portal_capability_ids),array_map('absint',(array)$manage_capability_ids))));
+        $agent_ids=self::eligible_support_agent_ids();
         $users=$agent_ids?get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $presence=$wpdb->prefix.'hc_ai_support_presence';
 
@@ -3803,6 +4001,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $capacity=function_exists('hck_get_agent_workload_capacity')
                 ? hck_get_agent_workload_capacity((int)$u->ID)
                 : 1;
+            $workload_available=is_numeric($active) && (int)$active>=0 && (int)$active<PHP_INT_MAX;
+            if(!$workload_available) $active=null;
             $out[]=array(
                 'id'=>(int)$u->ID,
                 'role'=>in_array('hc_support_manager',(array)$u->roles,true)?'manager':'agent',
@@ -3813,6 +4013,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'last_seen'=>(string)($pr['last_seen']??''),
                 'online'=>$online,
                 'active'=>$active,
+                'workload_available'=>$workload_available,
                 'capacity'=>$capacity,
                 'tickets'=>$ticket_overviews[(int)$u->ID]??array(
                     'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
@@ -3822,8 +4023,80 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
     }
-    public static function bulk_delete_agents(){if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);$raw=wp_unslash($_POST['agent_ids']??array());$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one agent.'),400);if(count($ids)>100)wp_send_json_error(array('message'=>'Delete up to 100 agents per request.'),400);global $wpdb;$tt=$wpdb->prefix.'hc_ai_escalations';$mt=$wpdb->prefix.'hc_ai_escalation_messages';$deleted=0;$errors=array();foreach($ids as $id){$u=get_userdata($id);if(!$u||!(in_array('hc_support_agent',(array)$u->roles,true)||in_array('hc_support_manager',(array)$u->roles,true))){$errors[]='Agent or manager #'.$id.' was not found';continue;}if(self::set_availability_session($id,'offline','agent_delete',true)===false){$errors[]='Could not close the availability session for '.$u->user_login;continue;}if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);$rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,queue_started_at,created_at FROM {$tt} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer')",$id));foreach((array)$rows as $ticket){$now=current_time('mysql');$wpdb->update($tt,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>'queued','queue_started_at'=>(string)($ticket->queue_started_at ?: $ticket->created_at),'last_activity'=>$now),array('id'=>(int)$ticket->id));HC_Live_Support::insert_message((int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System','The assigned support agent account was removed. This ticket has returned to the queue.');if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$ticket->id,'ticket.transferred',0);} $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));require_once ABSPATH.'wp-admin/includes/user.php';$r=wp_delete_user($id);if($r)$deleted++;else $errors[]='Could not delete '.$u->user_login;} $configured=array_values(array_diff(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids','')))),$ids));HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));if(class_exists('HC_Live_Support'))HC_Live_Support::dispatch_queue();if($errors)wp_send_json_error(array('message'=>'Deleted '.$deleted.' agents. '.implode(' | ',array_slice($errors,0,4)),'deleted'=>$deleted));wp_send_json_success(array('message'=>'Deleted '.$deleted.' agent accounts. Active tickets were returned to the queue.','deleted'=>$deleted));}
-    public static function search_agents() { if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Forbidden'),403);$q=sanitize_text_field(wp_unslash($_POST['q']??''));$args=array('role__in'=>array('hc_support_agent','hc_support_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>100);if($q!==''){$args['search']='*'.esc_attr($q).'*';$args['search_columns']=array('user_login','user_email','display_name');}$users=get_users($args);$out=array();foreach($users as $u)$out[]=array('id'=>$u->ID,'name'=>$u->display_name,'email'=>$u->user_email,'login'=>$u->user_login);wp_send_json_success(array('agents'=>$out)); }
+    public static function bulk_delete_agents() {
+        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        $raw=wp_unslash($_POST['agent_ids']??array());
+        $ids=is_array($raw)?$raw:explode(',',(string)$raw);
+        $ids=array_values(array_unique(array_filter(array_map('absint',$ids))));
+        if(!$ids) wp_send_json_error(array('message'=>'Select at least one agent.'),400);
+        if(count($ids)>100) wp_send_json_error(array('message'=>'Delete up to 100 agents per request.'),400);
+
+        global $wpdb;
+        $deleted=0; $deleted_ids=array(); $errors=array();
+        require_once ABSPATH.'wp-admin/includes/user.php';
+        $actor_id=get_current_user_id(); $actor_is_admin=current_user_can('manage_options');
+        foreach($ids as $id) {
+            $user=get_userdata($id);
+            if(!$user || !(in_array('hc_support_agent',(array)$user->roles,true)||in_array('hc_support_manager',(array)$user->roles,true))) {
+                $errors[]='Agent or manager #'.$id.' was not found.';
+                continue;
+            }
+            if($id===$actor_id) {
+                $errors[]='You cannot delete the account you are currently using.';
+                continue;
+            }
+            if(!$actor_is_admin && in_array('hc_support_manager',(array)$user->roles,true)) {
+                $errors[]='Only a site administrator can delete a support-manager account.';
+                continue;
+            }
+            if(self::set_availability_session($id,'offline','agent_delete',true)===false) {
+                $errors[]='Could not close the availability session for '.$user->user_login.'.';
+                continue;
+            }
+            $released=self::release_agent_work_to_queue($id,get_current_user_id(),'The assigned support agent account was removed. This ticket has returned to the support queue.');
+            if(is_wp_error($released)) {
+                $errors[]=$user->user_login.': '.$released->get_error_message();
+                continue;
+            }
+            if(function_exists('wp_destroy_all_sessions')) wp_destroy_all_sessions($id);
+            $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));
+            $result=wp_delete_user($id);
+            if($result) {
+                $deleted++;
+                $deleted_ids[]=$id;
+            } else {
+                $errors[]='Tickets were returned to the queue, but WordPress could not delete '.$user->user_login.'.';
+            }
+        }
+
+        // Keep the configured allow-list accurate: failed deletions remain enabled
+        // so an administrator can resolve the error and retry safely.
+        if($deleted_ids) {
+            $configured=array_values(array_diff(
+                array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids','')))),
+                $deleted_ids
+            ));
+            HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));
+        }
+
+        if($errors) wp_send_json_error(array(
+            'message'=>'Deleted '.$deleted.' agent accounts. '.implode(' | ',array_slice($errors,0,5)),
+            'deleted'=>$deleted
+        ));
+        wp_send_json_success(array('message'=>'Deleted '.$deleted.' agent accounts. HelpCenter and HCK assignments were returned to their queues.','deleted'=>$deleted));
+    }
+
+    public static function search_agents() {
+        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Forbidden'),403);
+        $q=sanitize_text_field(wp_unslash($_POST['q']??''));
+        $ids=self::eligible_support_agent_ids();
+        $args=array('include'=>$ids,'orderby'=>'display_name','order'=>'ASC','number'=>100);
+        if($q!=='') { $args['search']='*'.esc_attr($q).'*'; $args['search_columns']=array('user_login','user_email','display_name'); }
+        $users=$ids?get_users($args):array();
+        $out=array();
+        foreach($users as $u) $out[]=array('id'=>$u->ID,'name'=>$u->display_name,'email'=>$u->user_email,'login'=>$u->user_login);
+        wp_send_json_success(array('agents'=>$out));
+    }
     private static function agent_guard() { self::guard(); if(!self::agent())wp_send_json_error(array('message'=>'Only agent accounts may use this endpoint.'),403); }
     public static function list_live_conversations() {
         self::agent_guard(); global $wpdb; $uid=get_current_user_id();
@@ -4159,7 +4432,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $like = '%' . $wpdb->esc_like($query) . '%';
         $phone_digits = preg_replace('/\D+/', '', $query);
         $uid = get_current_user_id();
-        $supervisor = self::supervisor();
+        $supervisor = self::workspace_note_supervisor();
         list($hc_tickets, $hc_messages) = self::tables();
         $results = array();
         $seen = array();
@@ -4351,18 +4624,30 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $body='<p>Hello '.esc_html($name).',</p>'.wpautop(esc_html($message)).'<p>Regards,<br>'.esc_html($agent->display_name?:'Support Team').'</p>';
         $html='<!doctype html><html><body style="font-family:Arial,sans-serif;color:#263044;line-height:1.6">'.$body.'<hr><p style="font-size:12px;color:#8992a3">'.esc_html(get_bloginfo('name')).' Support</p></body></html>';
         $headers=array('Content-Type: text/html; charset=UTF-8');
+        // Use exactly one mail transport attempt. hck_send_mail() itself wraps
+        // wp_mail(); retrying wp_mail after a false result can deliver a duplicate
+        // when the transport accepted the message but reported an ambiguous error.
         if(function_exists('hck_send_mail')) $sent=hck_send_mail($email,$subject,$html);
         else $sent=wp_mail($email,$subject,$html,$headers);
         if(!$sent) {
-            $sent=wp_mail($email,$subject,$html,$headers);
-        }
-        if(!$sent) {
             error_log('[HelpCenter Agent] Follow-up email failed for HC conversation '.$id.' to '.$email.'; check SMTP/wp_mail provider logs.');
-            wp_send_json_error(array('message'=>'The mail server did not accept this email. Check the SMTP connection and try again.'),502);
+            wp_send_json_error(array('message'=>'The mail server did not confirm this email. Check the SMTP connection and provider logs before retrying to avoid sending a duplicate.'),502);
         }
         $log='Follow-up email sent to '.$email.'. Subject: '.$subject."\n\n".$message;
-        HC_Live_Support::insert_message($id,(int)$ticket->conversation_id,'internal_note',get_current_user_id(),$agent->display_name?:'Support',$log,'',$note_duplicate,'not_required',true,true);
-        wp_send_json_success(array('message'=>'Follow-up email accepted by the mail server and sent to '.$email.'.'));
+        $note_duplicate=false;
+        $audit_message_id=HC_Live_Support::insert_message(
+            $id,(int)$ticket->conversation_id,'internal_note',get_current_user_id(),
+            $agent->display_name?:'Support',$log,'',$note_duplicate,'not_required',true,true
+        );
+        if(!$audit_message_id) {
+            error_log('[HelpCenter Agent] Follow-up email was accepted for HC conversation '.$id.' but the internal audit note could not be saved: '.$wpdb->last_error);
+        }
+        wp_send_json_success(array(
+            'message'=>$audit_message_id
+                ? 'Follow-up email accepted by the mail server and sent to '.$email.'.'
+                : 'The email was accepted by the mail server, but its internal audit note could not be saved. Notify an administrator.',
+            'audit_saved'=>(bool)$audit_message_id
+        ));
     }
 
     public static function acknowledge_visible_messages() {
@@ -4396,7 +4681,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $is_assigned=(int)$ticket->assigned_agent_id===$uid;
         $is_own_closed=$ticket->status==='closed' && (int)$ticket->closed_by_agent_id===$uid;
         $can_handle=$is_assigned && !in_array($ticket->status,array('closed','archived','converted'),true);
-        $can_assign=($is_assigned || self::supervisor()) && !in_array($ticket->status,array('closed','archived','converted'),true);
+        $can_assign=($is_assigned || $is_supervisor) && !in_array($ticket->status,array('closed','archived','converted'),true);
         $after=absint($_POST['after_id']??0);$ai_after=absint($_POST['ai_after_id']??0);$after_sequence=absint($_POST['after_sequence']??0);$ai_after_sequence=absint($_POST['ai_after_sequence']??0);
         $before_id=absint($_POST['before_id']??0);$ai_before_id=absint($_POST['ai_before_id']??0);$before_sequence=absint($_POST['before_sequence']??0);$ai_before_sequence=absint($_POST['ai_before_sequence']??0);
         $older_page=($before_id>0||$ai_before_id>0||$before_sequence>0||$ai_before_sequence>0);
@@ -4499,9 +4784,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         $closed_by=''; if(!empty($ticket->closed_by_agent_id)){$u=get_userdata((int)$ticket->closed_by_agent_id);$closed_by=$u?($u->display_name.' ('.$u->user_email.')'):'';}
         $customer_phone=''; if(!empty($ticket->user_id)){foreach(array('billing_phone','phone','billing_phone_number') as $phone_key){$candidate=trim((string)get_user_meta((int)$ticket->user_id,$phone_key,true));if($candidate!==''){$customer_phone=$candidate;break;}}}
-        $agent_ids=array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))));
-        $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
-        $agent_ids=array_values(array_unique(array_merge($agent_ids,array_map('absint',(array)$role_agent_ids))));
+        $agent_ids=self::eligible_support_agent_ids();
         $agents=array();
         if($agent_ids){
             $presence=$wpdb->prefix.'hc_ai_support_presence';
@@ -4854,7 +5137,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $hck_total = 0; $hck_completed = 0; $hck_replies = 0; $hck_notes = 0;
         if ($table_exists($hck_table)) {
-            $hck_scope = "(agent_id=%d OR assigned_to=%d) AND (merged_into IS NULL OR merged_into=0)";
+            // Match the canonical owner rule: assigned_to is only a fallback when agent_id is empty.
+            $hck_scope = "(agent_id=%d OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d)) AND (merged_into IS NULL OR merged_into=0)";
             $hck_total = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_table} WHERE {$hck_scope}",$uid,$uid));
             $hck_completed = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_table} WHERE {$hck_scope} AND status IN ('closed','resolved')",$uid,$uid));
         }
@@ -4909,11 +5193,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $uid=get_current_user_id();
         $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
         if(!$ticket || in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is closed, converted or unavailable.'),404);
-        if((int)$ticket->assigned_agent_id!==$uid && !self::supervisor()) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
+        $is_supervisor=self::workspace_note_supervisor();
+        if((int)$ticket->assigned_agent_id!==$uid && !$is_supervisor) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
 
-        $ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
-        $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
-        $ids=array_values(array_unique(array_merge($ids,array_map('absint',(array)$role_agent_ids))));
+        $ids=self::eligible_support_agent_ids();
         $target=$target_id?get_userdata($target_id):false;
         if($target_id && (!$target || !in_array($target_id,$ids,true))) wp_send_json_error(array('message'=>'Choose an enabled support agent.'),400);
         if($target_id) {
@@ -4937,7 +5220,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(!$locked_ticket
             || (int)$locked_ticket->assigned_agent_id!==(int)$ticket->assigned_agent_id
             || (string)$locked_ticket->status!==(string)$ticket->status
-            || ((int)$locked_ticket->assigned_agent_id!==$uid && !self::supervisor())
+            || ((int)$locked_ticket->assigned_agent_id!==$uid && !$is_supervisor)
             || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
             $wpdb->query('ROLLBACK');
             if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
@@ -5112,10 +5395,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         list($t,$m)=self::tables();
         $id=absint($_POST['ticket_id']??0);
         if (!$id) wp_send_json_error(array('message'=>'Invalid ticket.'),400);
-        // Summaries are shared internal case records: every authenticated agent
-        // and administrator may view or regenerate them, independent of assignment.
-        $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
-        if (!$ticket) wp_send_json_error(array('message'=>'Ticket not found.'),404);
+        // A summary contains customer data and transcript-derived details. Keep
+        // the same assignment/own-closed/supervisor boundary as the ticket view.
+        $ticket=self::access_ticket_for_note($id);
         // AI summaries are available to authorized support staff whenever the AI provider is configured.
         if(!class_exists('HC_AI') || !method_exists('HC_AI','chat_model')) wp_send_json_error(array('message'=>'The configured AI provider is unavailable.'),503);
         $events=array();
@@ -5269,7 +5551,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function ensure_workspace_tables() {
-        if (get_option('hc_agent_workspace_schema_v2') === '1') return;
+        if (get_option('hc_agent_workspace_schema_v3') === '1') return;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         global $wpdb;
         $t = self::workspace_table_names();
@@ -5289,6 +5571,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             ticket_id bigint(20) unsigned NOT NULL,
             author_id bigint(20) unsigned NOT NULL DEFAULT 0,
             author_name varchar(190) NOT NULL DEFAULT '',
+            message_id bigint(20) unsigned NOT NULL DEFAULT 0,
             note longtext NOT NULL,
             created_at datetime NOT NULL,
             updated_at datetime NULL,
@@ -5298,7 +5581,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             deleted_by bigint(20) unsigned NOT NULL DEFAULT 0,
             PRIMARY KEY  (id),
             KEY ticket_id (ticket_id),
-            KEY author_id (author_id)
+            KEY author_id (author_id),
+            KEY message_id (message_id)
         ) {$charset};";
         $sql[] = "CREATE TABLE {$t['sides']} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -5333,7 +5617,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table_name)));
             if ($found !== $table_name) { $tables_ok = false; break; }
         }
-        if ($tables_ok) { update_option('hc_agent_workspace_schema_v1', '1', false); update_option('hc_agent_workspace_schema_v2', '1', false); }
+        if ($tables_ok) { update_option('hc_agent_workspace_schema_v1', '1', false); update_option('hc_agent_workspace_schema_v2', '1', false); update_option('hc_agent_workspace_schema_v3', '1', false); }
         else error_log('[HelpCenter Agent] CRM workspace table creation did not complete. init will retry on the next request. DB error: ' . $wpdb->last_error);
     }
 
@@ -5369,18 +5653,18 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb;
         list($ticket_table, $message_table) = self::tables();
         $ticket_id=absint($_POST['ticket_id']??0);
-        $ticket=self::access_ticket($ticket_id);
-        if(in_array($ticket->status,array('closed','archived'),true)) wp_send_json_error(array('message'=>'Claim the ticket before adding an internal note.'),409);
+        $ticket=self::access_ticket_for_note($ticket_id);
+        if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is closed or converted and cannot accept a new internal note.'),409);
         if(!class_exists('HC_Live_Support')) wp_send_json_error(array('message'=>'The HelpCenter message service is unavailable.'),503);
         $note=trim(sanitize_textarea_field(wp_unslash($_POST['note']??'')));
         if($note===''||mb_strlen($note)>5000) wp_send_json_error(array('message'=>'Enter an internal note up to 5,000 characters.'),400);
-        $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID;
+        $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID; $supervisor=self::workspace_note_supervisor();
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
             "SELECT id,conversation_id,assigned_agent_id,status FROM {$ticket_table} WHERE id=%d FOR UPDATE",
             $ticket_id
         ));
-        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived'),true)) {
+        if(!$locked_ticket || ((int)$locked_ticket->assigned_agent_id!==$uid && !$supervisor) || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or is no longer editable. Refresh the workspace.'),409);
         }
@@ -5413,6 +5697,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be verified in the conversation. Nothing was saved; please retry.'),500);
         }
+        $linked_note=$wpdb->update($t['notes'],array('message_id'=>(int)$message_row->id),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%d'),array('%d','%d'));
+        if($linked_note===false || $linked_note===0) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private note could not be linked to its conversation entry. Nothing was saved; please retry.'),500);
+        }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'Private note could not be committed. Please retry.'),500);
@@ -5429,6 +5718,22 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'content'=>$note,'created_at'=>$now,'is_internal_note'=>true
             )
         ));
+    }
+
+    /** Resolve the transcript copy for notes created before the message_id link was added. */
+    private static function workspace_note_message_id($row, $ticket_id) {
+        $message_id=absint($row->message_id??0);
+        if($message_id) return $message_id;
+        global $wpdb;
+        $table=$wpdb->prefix.'hc_ai_escalation_messages';
+        return absint($wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$table}
+             WHERE ticket_id=%d AND sender_type='internal_note' AND sender_user_id=%d AND content=%s
+               AND created_at BETWEEN DATE_SUB(%s, INTERVAL 2 SECOND) AND DATE_ADD(%s, INTERVAL 2 SECOND)
+             ORDER BY (created_at=%s) DESC,ABS(TIMESTAMPDIFF(SECOND,created_at,%s)) ASC,id DESC LIMIT 1",
+            (int)$ticket_id,(int)$row->author_id,(string)$row->note,
+            (string)$row->created_at,(string)$row->created_at,(string)$row->created_at,(string)$row->created_at
+        )));
     }
 
     public static function workspace_note_edit() {
@@ -5459,7 +5764,27 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'Only the note author or a supervisor can edit this note.'),403);
         }
         $now=current_time('mysql');
-        $ok=$wpdb->update($t['notes'],array('note'=>$note,'updated_at'=>$now,'updated_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%s','%d'),array('%d','%d'));
+        $message_id=self::workspace_note_message_id($row,$ticket_id);
+        if($message_id) {
+            $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
+            $message_exists=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note'",
+                $message_id,$ticket_id
+            ));
+            if(!$message_exists) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The private note transcript entry is unavailable. No changes were saved; refresh and retry.'),409);
+            }
+            $message_updated=$wpdb->update($message_table,array('content'=>$note),array('id'=>$message_id,'ticket_id'=>$ticket_id,'sender_type'=>'internal_note'),array('%s'),array('%d','%d','%s'));
+            if($message_updated===false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The conversation copy of this private note could not be updated.'),500);
+            }
+        }
+        $note_changes=array('note'=>$note,'updated_at'=>$now,'updated_by'=>$uid);
+        $note_formats=array('%s','%s','%d');
+        if($message_id && empty($row->message_id)) { $note_changes['message_id']=$message_id; $note_formats[]='%d'; }
+        $ok=$wpdb->update($t['notes'],$note_changes,array('id'=>$note_id,'ticket_id'=>$ticket_id),$note_formats,array('%d','%d'));
         if($ok===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be updated.'),500);
@@ -5468,9 +5793,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note update could not be committed. Please retry.'),500);
         }
+        if($message_id && class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'message.updated',$message_id);
         $user=wp_get_current_user();
         wp_send_json_success(array('message'=>'Private note updated.','note'=>array(
-            'id'=>$note_id,'note'=>$note,'updated_at'=>$now,'updated_by_name'=>$user->display_name?:$user->user_login
+            'id'=>$note_id,'note'=>$note,'message_id'=>$message_id,'updated_at'=>$now,'updated_by_name'=>$user->display_name?:$user->user_login
         )));
     }
 
@@ -5501,7 +5827,27 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'Only the note author or a supervisor can delete this note.'),403);
         }
         $now=current_time('mysql');
-        $ok=$wpdb->update($t['notes'],array('note'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%d','%s','%d'),array('%d','%d'));
+        $message_id=self::workspace_note_message_id($row,$ticket_id);
+        if($message_id) {
+            $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
+            $message_exists=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note'",
+                $message_id,$ticket_id
+            ));
+            if(!$message_exists) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The private note transcript entry is unavailable. No changes were saved; refresh and retry.'),409);
+            }
+            $message_updated=$wpdb->update($message_table,array('content'=>'This private note was deleted.'),array('id'=>$message_id,'ticket_id'=>$ticket_id,'sender_type'=>'internal_note'),array('%s'),array('%d','%d','%s'));
+            if($message_updated===false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The conversation copy of this private note could not be deleted.'),500);
+            }
+        }
+        $delete_changes=array('note'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid);
+        $delete_formats=array('%s','%d','%s','%d');
+        if($message_id && empty($row->message_id)) { $delete_changes['message_id']=$message_id; $delete_formats[]='%d'; }
+        $ok=$wpdb->update($t['notes'],$delete_changes,array('id'=>$note_id,'ticket_id'=>$ticket_id),$delete_formats,array('%d','%d'));
         if($ok===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be deleted.'),500);
@@ -5510,38 +5856,66 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note deletion could not be committed. Please retry.'),500);
         }
+        if($message_id && class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'message.updated',$message_id);
         $user=wp_get_current_user();
-        wp_send_json_success(array('message'=>'Private note deleted.','deleted_by_name'=>$user->display_name?:$user->user_login,'deleted_at'=>$now));
+        wp_send_json_success(array('message'=>'Private note deleted.','message_id'=>$message_id,'deleted_by_name'=>$user->display_name?:$user->user_login,'deleted_at'=>$now));
     }
 
     public static function workspace_side_create() {
         self::agent_guard(); global $wpdb;
-        $ticket_id = absint($_POST['ticket_id'] ?? 0);
-        $ticket = self::access_ticket($ticket_id);
-        if (in_array($ticket->status, array('closed','archived'), true)) wp_send_json_error(array('message'=>'Claim the ticket before starting a side conversation.'), 409);
-        $recipient_id = absint($_POST['recipient_id'] ?? 0);
-        $recipient = get_userdata($recipient_id);
-        if (!$recipient || $recipient_id === get_current_user_id() || !(in_array('hc_support_agent', (array)$recipient->roles, true) || user_can($recipient, 'hc_agent_portal_access'))) wp_send_json_error(array('message'=>'Choose another active HelpCenter support agent.'), 400);
-        $subject = sanitize_text_field(wp_unslash($_POST['subject'] ?? ''));
-        $message = trim(sanitize_textarea_field(wp_unslash($_POST['message'] ?? '')));
-        if ($subject === '' || $message === '' || mb_strlen($subject) > 180 || mb_strlen($message) > 5000) wp_send_json_error(array('message'=>'Enter a subject and a message (up to 5,000 characters).'), 400);
-        $u = wp_get_current_user(); $t = self::workspace_table_names(); $now = current_time('mysql');
-        $ok = $wpdb->insert($t['sides'], array('ticket_id'=>$ticket_id,'created_by'=>$u->ID,'created_by_name'=>$u->display_name ?: $u->user_login,'recipient_id'=>$recipient_id,'recipient_name'=>$recipient->display_name ?: $recipient->user_login,'subject'=>$subject,'status'=>'open','created_at'=>$now,'updated_at'=>$now), array('%d','%d','%s','%d','%s','%s','%s','%s','%s'));
-        if (!$ok) wp_send_json_error(array('message'=>'Side conversation could not be created.'), 500);
-        $side_id = (int)$wpdb->insert_id;
-        $first_message_ok = $wpdb->insert($t['side_messages'], array('side_id'=>$side_id,'author_id'=>$u->ID,'author_name'=>$u->display_name ?: $u->user_login,'content'=>$message,'created_at'=>$now), array('%d','%d','%s','%s','%s'));
-        if (!$first_message_ok) {
-            $wpdb->delete($t['sides'], array('id'=>$side_id), array('%d'));
-            wp_send_json_error(array('message'=>'The side conversation was not created because its first message could not be saved.'), 500);
+        $ticket_id=absint($_POST['ticket_id']??0);
+        $ticket=self::access_ticket($ticket_id);
+        if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'Claim the ticket before starting a side conversation.'),409);
+        $recipient_id=absint($_POST['recipient_id']??0);
+        $recipient=get_userdata($recipient_id);
+        if(!$recipient || $recipient_id===get_current_user_id() || !(in_array('hc_support_agent',(array)$recipient->roles,true) || user_can($recipient,'hc_agent_portal_access'))) {
+            wp_send_json_error(array('message'=>'Choose another active HelpCenter support agent.'),400);
         }
-        $url = add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'));
-        $agent_name = (string) ($u->display_name ?: $u->user_login);
-        $side_subject_template = (string) get_option('hc_escalation_side_start_subject', 'HelpCenter side conversation · Ticket #{ticket_id}');
-        $side_body_template = (string) get_option('hc_escalation_side_start_body', "A private side conversation \"{side_subject}\" was started by {agent_name}.\n\nOpen the agent workspace: {side_url}");
-        $side_subject = str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'), array((string)$ticket_id,$subject,$agent_name,$url), $side_subject_template);
-        $side_body = str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'), array((string)$ticket_id,$subject,$agent_name,$url), $side_body_template);
-        if (is_email($recipient->user_email)) wp_mail($recipient->user_email, $side_subject, $side_body);
-        wp_send_json_success(array('id'=>$side_id,'subject'=>$subject,'recipient_name'=>$recipient->display_name ?: $recipient->user_login,'message'=>'Private side conversation created.','url'=>$url));
+        $subject=sanitize_text_field(wp_unslash($_POST['subject']??''));
+        $message=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
+        if($subject==='' || $message==='' || mb_strlen($subject)>180 || mb_strlen($message)>5000) {
+            wp_send_json_error(array('message'=>'Enter a subject and a message (up to 5,000 characters).'),400);
+        }
+        $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID;
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Side conversation could not be started safely. Please retry.'),500);
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,assigned_agent_id,status FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket changed ownership or was closed. Refresh the workspace before starting a side conversation.'),409);
+        }
+        $ok=$wpdb->insert($t['sides'],array(
+            'ticket_id'=>$ticket_id,'created_by'=>$uid,'created_by_name'=>$u->display_name?:$u->user_login,
+            'recipient_id'=>$recipient_id,'recipient_name'=>$recipient->display_name?:$recipient->user_login,
+            'subject'=>$subject,'status'=>'open','created_at'=>$now,'updated_at'=>$now
+        ),array('%d','%d','%s','%d','%s','%s','%s','%s','%s'));
+        if(!$ok) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation could not be created.'),500);
+        }
+        $side_id=(int)$wpdb->insert_id;
+        $first_message_ok=$wpdb->insert($t['side_messages'],array(
+            'side_id'=>$side_id,'author_id'=>$uid,'author_name'=>$u->display_name?:$u->user_login,
+            'content'=>$message,'created_at'=>$now
+        ),array('%d','%d','%s','%s','%s'));
+        if(!$first_message_ok) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The side conversation was not created because its first message could not be saved.'),500);
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The side conversation could not be committed. Please retry.'),500);
+        }
+        $url=add_query_arg(array('side_conversation'=>$side_id),home_url('/support-agent/'));
+        $agent_name=(string)($u->display_name?:$u->user_login);
+        $side_subject_template=(string)get_option('hc_escalation_side_start_subject','HelpCenter side conversation · Ticket #{ticket_id}');
+        $side_body_template=(string)get_option('hc_escalation_side_start_body',"A private side conversation \"{side_subject}\" was started by {agent_name}.\n\nOpen the agent workspace: {side_url}");
+        $side_subject=str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'),array((string)$ticket_id,$subject,$agent_name,$url),$side_subject_template);
+        $side_body=str_replace(array('{ticket_id}','{side_subject}','{agent_name}','{side_url}'),array((string)$ticket_id,$subject,$agent_name,$url),$side_body_template);
+        if(is_email($recipient->user_email)) wp_mail($recipient->user_email,$side_subject,$side_body);
+        wp_send_json_success(array('id'=>$side_id,'subject'=>$subject,'recipient_name'=>$recipient->display_name?:$recipient->user_login,'message'=>'Private side conversation created.','url'=>$url));
     }
 
     public static function workspace_side_get() {
@@ -5555,25 +5929,49 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     public static function workspace_side_reply() {
         self::agent_guard(); global $wpdb;
-        $side_id = absint($_POST['side_id'] ?? 0); $t = self::workspace_table_names();
-        $side = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['sides']} WHERE id=%d", $side_id));
-        if (!self::workspace_can_access_side($side)) wp_send_json_error(array('message'=>'You are not a participant in this side conversation.'), 403);
-        $message = trim(sanitize_textarea_field(wp_unslash($_POST['message'] ?? '')));
-        if ($message === '' || mb_strlen($message) > 5000) wp_send_json_error(array('message'=>'Enter a message up to 5,000 characters.'), 400);
-        $u = wp_get_current_user(); $now = current_time('mysql');
-        $ok = $wpdb->insert($t['side_messages'], array('side_id'=>$side_id,'author_id'=>$u->ID,'author_name'=>$u->display_name ?: $u->user_login,'content'=>$message,'created_at'=>$now), array('%d','%d','%s','%s','%s'));
-        if (!$ok) wp_send_json_error(array('message'=>'Side conversation reply could not be saved.'), 500);
-        $wpdb->update($t['sides'], array('updated_at'=>$now), array('id'=>$side_id), array('%s'), array('%d'));
-        $other_id = (int)$side->created_by === (int)$u->ID ? (int)$side->recipient_id : (int)$side->created_by;
-        $other = get_userdata($other_id);
-        if ($other && is_email($other->user_email)) {
-            $side_url = add_query_arg(array('side_conversation'=>$side_id), home_url('/support-agent/'));
-            $agent_name = (string) ($u->display_name ?: $u->user_login);
-            $subject_template = (string) get_option('hc_escalation_side_reply_subject', 'New reply · {side_subject}');
-            $body_template = (string) get_option('hc_escalation_side_reply_body', "{agent_name} replied to side conversation \"{side_subject}\" for ticket #{ticket_id}.\n\nOpen the agent workspace: {side_url}");
-            $tags = array('{ticket_id}'=>(string)(int)$side->ticket_id,'{side_subject}'=>(string)$side->subject,'{agent_name}'=>$agent_name,'{side_url}'=>$side_url);
-            $mail_subject = str_replace(array_keys($tags),array_values($tags),$subject_template);
-            $mail_body = str_replace(array_keys($tags),array_values($tags),$body_template);
+        $side_id=absint($_POST['side_id']??0);
+        if(!$side_id) wp_send_json_error(array('message'=>'Invalid side conversation.'),400);
+        $message=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
+        if($message==='' || mb_strlen($message)>5000) wp_send_json_error(array('message'=>'Enter a message up to 5,000 characters.'),400);
+        $t=self::workspace_table_names();
+        if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Side conversation reply could not be started safely. Please retry.'),500);
+        $side=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['sides']} WHERE id=%d FOR UPDATE",$side_id));
+        if(!self::workspace_can_access_side($side)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'You are not a participant in this side conversation.'),403);
+        }
+        if((string)$side->status!=='open') {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This side conversation is closed.'),409);
+        }
+        $u=wp_get_current_user(); $now=current_time('mysql');
+        $ok=$wpdb->insert($t['side_messages'],array(
+            'side_id'=>$side_id,'author_id'=>$u->ID,'author_name'=>$u->display_name?:$u->user_login,
+            'content'=>$message,'created_at'=>$now
+        ),array('%d','%d','%s','%s','%s'));
+        if(!$ok) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation reply could not be saved.'),500);
+        }
+        $updated=$wpdb->update($t['sides'],array('updated_at'=>$now),array('id'=>$side_id),array('%s'),array('%d'));
+        if($updated===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation activity could not be updated. Please retry.'),500);
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Side conversation reply could not be committed. Please retry.'),500);
+        }
+        $other_id=(int)$side->created_by===(int)$u->ID?(int)$side->recipient_id:(int)$side->created_by;
+        $other=get_userdata($other_id);
+        if($other && is_email($other->user_email)) {
+            $side_url=add_query_arg(array('side_conversation'=>$side_id),home_url('/support-agent/'));
+            $agent_name=(string)($u->display_name?:$u->user_login);
+            $subject_template=(string)get_option('hc_escalation_side_reply_subject','New reply · {side_subject}');
+            $body_template=(string)get_option('hc_escalation_side_reply_body',"{agent_name} replied to side conversation \"{side_subject}\" for ticket #{ticket_id}.\n\nOpen the agent workspace: {side_url}");
+            $tags=array('{ticket_id}'=>(string)(int)$side->ticket_id,'{side_subject}'=>(string)$side->subject,'{agent_name}'=>$agent_name,'{side_url}'=>$side_url);
+            $mail_subject=str_replace(array_keys($tags),array_values($tags),$subject_template);
+            $mail_body=str_replace(array_keys($tags),array_values($tags),$body_template);
             wp_mail($other->user_email,$mail_subject,$mail_body);
         }
         wp_send_json_success(array('message'=>'Reply added to private side conversation.'));
@@ -5583,7 +5981,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         self::agent_guard(); global $wpdb;
         $ticket_id=absint($_POST['ticket_id']??0);
         $ticket=self::access_ticket($ticket_id);
-        if(in_array($ticket->status,array('closed','archived'),true)) wp_send_json_error(array('message'=>'Claim the ticket before editing its details.'),409);
+        if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation has been converted. Edit its linked HCK ticket instead.':'Claim the ticket before editing its details.'),409);
         $table=$wpdb->prefix.'hc_ai_escalations';
         $t=self::workspace_table_names();
         $u=wp_get_current_user(); $now=current_time('mysql');
@@ -5619,7 +6017,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             "SELECT id,assigned_agent_id,status,priority FROM {$table} WHERE id=%d FOR UPDATE",
             $ticket_id
         ));
-        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived'),true)) {
+        if(!$locked_ticket || (int)$locked_ticket->assigned_agent_id!==$uid || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or is no longer editable. Refresh the workspace.'),409);
         }

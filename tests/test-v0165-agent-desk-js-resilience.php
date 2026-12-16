@@ -46,8 +46,8 @@ hc_v0165_check(
     'HCK Take ticket requires server-confirmed unassigned state and no current-agent ownership'
 );
 hc_v0165_check(
-    strpos($plugin, '* Version: 0.1.72') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.72')") !== false,
+    strpos($plugin, '* Version: 0.1.74') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.74')") !== false,
     'plugin header and runtime updater version match v0.1.68'
 );
 

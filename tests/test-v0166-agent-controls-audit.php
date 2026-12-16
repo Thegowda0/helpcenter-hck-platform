@@ -15,7 +15,7 @@ function hc_v0166_check($condition, $message) {
 }
 
 hc_v0166_check(
-    strpos($portal, '$can_assign=($is_assigned || self::supervisor()) && !in_array($ticket->status,array(\'closed\',\'archived\',\'converted\'),true);') !== false
+    strpos($portal, '$can_assign=($is_assigned || $is_supervisor) && !in_array($ticket->status,array(\'closed\',\'archived\',\'converted\'),true);') !== false
     && substr_count($portal, "'can_assign'=>\$can_assign") === 2,
     'ticket detail returns server-derived assignment permission on initial and incremental loads'
 );
@@ -68,8 +68,8 @@ hc_v0166_check(
 );
 
 hc_v0166_check(
-    strpos($plugin, '* Version: 0.1.72') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.72')") !== false,
+    strpos($plugin, '* Version: 0.1.74') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.74')") !== false,
     'plugin header and runtime updater version match v0.1.68'
 );
 

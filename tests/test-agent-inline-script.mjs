@@ -133,7 +133,7 @@ console.log('PASS: CRM composer state initializes before any composer reference'
 assert.ok(inlineScript.includes("function setAssignmentControlsEnabled(enabled)"), 'assignment state helper must exist');
 assert.ok(inlineScript.includes("setAssignmentControlsEnabled(false)"), 'assignment controls must be locked during ticket loading');
 assert.ok(inlineScript.includes("setAssignmentControlsEnabled(canAssign)"), 'assignment controls must follow server permission after ticket load');
-assert.ok(phpSource.includes("$can_assign=($is_assigned || self::supervisor())"), 'server must derive assignment permission from current ownership/supervisor state');
+assert.ok(phpSource.includes("$can_assign=($is_assigned || $is_supervisor)"), 'server must derive assignment permission from current ownership/supervisor state');
 assert.ok(phpSource.includes("'can_assign'=>$can_assign"), 'ticket responses must include can_assign');
 
 const assignmentHelper = inlineScript.match(/function setAssignmentControlsEnabled\(enabled\)\{[\s\S]*?\n \}/);

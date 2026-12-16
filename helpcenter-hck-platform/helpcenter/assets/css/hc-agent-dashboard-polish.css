@@ -404,3 +404,21 @@ body .hc-crm-modal button.hc-title-save:hover{filter:brightness(.97)!important;t
 @media(prefers-reduced-motion:reduce){
  body .layout.ticket-mode #composer #hcAgentVisibleSend{transition:none!important}
 }
+
+/* Agent Desk diagnostic toasts: distinguish successes, warnings and failures. */
+.hc-agent-toast-host{z-index:1000000!important}
+.hc-agent-toast.hc-agent-system-toast{border-left:4px solid #6b7ce0!important;gap:10px!important;align-items:flex-start!important;min-width:0!important}
+.hc-agent-system-toast .toast-icon{flex:0 0 31px!important}
+.hc-agent-system-toast .hc-agent-toast-copy{min-width:0!important;flex:1 1 auto!important}
+.hc-agent-system-toast .hc-agent-toast-copy strong{font-size:11px!important;font-weight:850!important}
+.hc-agent-system-toast .hc-agent-toast-copy small{display:block!important;overflow-wrap:anywhere!important;white-space:normal!important;font-size:10px!important;line-height:1.5!important}
+.hc-agent-system-toast.is-success{border-color:#1f9d69!important;background:#f1fbf6!important;color:#145c3e!important}
+.hc-agent-system-toast.is-success .toast-icon{background:#d9f5e7!important;color:#168457!important}
+.hc-agent-system-toast.is-info{border-color:#3985d6!important;background:#f2f8ff!important;color:#214c79!important}
+.hc-agent-system-toast.is-info .toast-icon{background:#deedff!important;color:#2871bf!important}
+.hc-agent-system-toast.is-warning{border-color:#e4a11b!important;background:#fff9eb!important;color:#714b08!important}
+.hc-agent-system-toast.is-warning .toast-icon{background:#ffedc5!important;color:#b6790a!important}
+.hc-agent-system-toast.is-error{border-color:#d94b4b!important;background:#fff3f2!important;color:#802d2d!important}
+.hc-agent-system-toast.is-error .toast-icon{background:#ffe0dd!important;color:#c13b35!important}
+@media(max-width:760px){.hc-agent-toast-host{top:max(66px,env(safe-area-inset-top))!important;right:9px!important;width:min(370px,calc(100vw - 18px))!important}.hc-agent-toast.hc-agent-system-toast{padding:10px 11px!important}}
+

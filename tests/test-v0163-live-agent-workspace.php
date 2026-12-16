@@ -15,7 +15,7 @@ function hc_v0163_check($ok, $message) {
 }
 
 hc_v0163_check(strpos($portal, 'function activeSupportTicketId(){return Number(active||activeLive||0)||0;}') !== false, 'live and normal HelpCenter tickets resolve to one safe ticket id');
-hc_v0163_check(strpos($portal, "if(activeLive&&!active){if(liveConversationBusy){liveConversationRefreshQueued=true;return;}refreshLiveConversation(ticketId);return;}") !== false, 'realtime refresh routes standalone live conversations to the live refresh endpoint');
+hc_v0163_check(strpos($portal, "if(activeLive&&!active){refreshLiveConversation(ticketId,forceFull);return;}") !== false && strpos($portal, 'async function refreshLiveConversation(id,forceFull=false)') !== false, 'realtime refresh routes standalone live conversations to the full/incremental live refresh endpoint and preserves forced reconciliation requests');
 hc_v0163_check(strpos($portal, "$('#composer').classList.remove('hidden');$('#composer').removeAttribute('aria-hidden')") !== false, 'standalone live conversation shows the production reply composer');
 hc_v0163_check(strpos($portal, "await loadWorkspaceExtras(activeLive,d.messages||[],t)") !== false, 'standalone live conversation loads private notes, side threads and metadata');
 hc_v0163_check(strpos($portal, "post('hc_agent_workspace_note',{ticket_id:ticketId,note:text.trim()})") !== false, 'private note save uses the live-aware assigned ticket id');
@@ -38,6 +38,6 @@ hc_v0163_check(strpos($polishCss, '#workspace:not(.hidden){') !== false && strpo
 hc_v0163_check(strpos($polishCss, '.msg.initial-concern .hck-admin-msg-body.hc-agent-bubble{') !== false && strpos($polishCss, 'background:linear-gradient(135deg,#f5f1ff 0%,#eef2ff 58%,#edf6ff 100%)') !== false, 'original customer concern has its own premium colour');
 hc_v0163_check(strpos($polishCss, '.msg.ai{') !== false && strpos($polishCss, 'align-self:flex-end!important;flex-direction:row-reverse!important;') !== false, 'AI and bot replies are right-aligned');
 hc_v0163_check(strpos($portal, 'max-height:26dvh!important') !== false && strpos($portal, 'min-height:24px!important') !== false && strpos($portal, 'min-height:44px!important') !== false, 'reply and private-note composer stays compact without an oversized send footer');
-hc_v0163_check(strpos($plugin, '* Version: 0.1.72') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.72')") !== false, 'plugin header and runtime updater constant match v0.1.68');
+hc_v0163_check(strpos($plugin, '* Version: 0.1.74') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.74')") !== false, 'plugin header and runtime updater constant match v0.1.68');
 
 echo "All v0.1.68 live Agent Desk and responsive transcript checks passed.\n";
