@@ -193,4 +193,4 @@ hc_agent_ready_check(($modern_initialize['body']['error']['code'] ?? 0) === -326
 $unknown_method = HC_Agent_Discovery::mcp_dispatch_payload(array('jsonrpc' => '2.0', 'id' => 6, 'method' => 'nonexistent', 'params' => array('_meta' => $modern_meta)), HC_Agent_Discovery::MCP_VERSION);
 hc_agent_ready_check(($unknown_method['http_status'] ?? 0) === 404 && ($unknown_method['body']['error']['code'] ?? 0) === -32601, 'unknown MCP methods return method-not-found');
 
-echo "All v0.1.76 agent discovery regression checks passed.\n";
+echo "All agent discovery regression checks passed (original v0.1.76 coverage).\n";
