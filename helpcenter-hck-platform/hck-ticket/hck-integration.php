@@ -97,7 +97,7 @@ function hck_get_helpcenter_capacity_settings() {
         'hc_ai_support_agent_capacity_json',
         'hc_ai_support_default_workload_capacity'
     ));
-    if ($rows === false && !empty($wpdb->last_error)) {
+    if (($rows === false || $rows === null) && !empty($wpdb->last_error)) {
         error_log('[HCK workload] HelpCenter capacity settings could not be verified: ' . $wpdb->last_error);
         return $GLOBALS['hck_helpcenter_capacity_settings_cache'] = array('verified'=>false,'map'=>array(),'default'=>'');
     }
