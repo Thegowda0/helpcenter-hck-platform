@@ -35,7 +35,7 @@ foreach ($required_sources as $label => $source) {
 }
 
 // Every registered Agent Desk AJAX action must resolve to an actual class method.
-preg_match_all("/add_action\\(['\\"]wp_ajax_(hc_agent_[^'\\"]+)['\\"]\\s*,\\s*array\\(__CLASS__,\\s*['\\"]([^'\\"]+)['\\"]\\)\\)/", $portal, $registered, PREG_SET_ORDER);
+preg_match_all('/add_action\(\s*[\'"]wp_ajax_(hc_agent_[^\'"]+)[\'"]\s*,\s*array\(\s*__CLASS__\s*,\s*[\'"]([^\'"]+)[\'"]\s*\)\s*\)/', $portal, $registered, PREG_SET_ORDER);
 $registered_actions = array();
 $missing_methods = array();
 foreach ($registered as $hook) {
@@ -43,7 +43,7 @@ foreach ($registered as $hook) {
     if (!preg_match('/(?:public|private|protected)\\s+static\\s+function\\s+' . preg_quote($hook[2], '/') . '\\s*\\(/', $portal)) $missing_methods[] = $hook[1] . ' => ' . $hook[2];
 }
 hc_v0173_check(count($registered_actions) >= 30 && !$missing_methods, 'all registered Agent Desk AJAX actions resolve to real server methods');
-preg_match_all("/(?:post|request)\\(['\\"](hc_agent_[^'\\"]+)['\\"]/", $portal, $called);
+preg_match_all('/(?:post|request)\(\s*[\'"](hc_agent_[^\'"]+)[\'"]/', $portal, $called);
 $unregistered = array_values(array_diff(array_unique($called[1]), array_unique($registered_actions)));
 hc_v0173_check(!$unregistered, 'every hc_agent_* request used by the dashboard has a registered AJAX handler');
 
@@ -97,7 +97,7 @@ hc_v0173_check(
 hc_v0173_check(
     strpos($portal, "array('content'=>\$note)") !== false
     && strpos($portal, "array('content'=>'This private note was deleted.')") !== false
-    && substr_count($portal, "publish_ticket_event($ticket_id,'message.updated',$message_id)") >= 2,
+    && substr_count($portal, "publish_ticket_event(\$ticket_id,'message.updated',\$message_id)") >= 2,
     'editing/deleting a private note updates both stores and publishes a message-updated event'
 );
 hc_v0173_check(
