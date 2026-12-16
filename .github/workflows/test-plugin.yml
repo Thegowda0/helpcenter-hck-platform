@@ -114,6 +114,7 @@ jobs:
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
+          node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-webmcp-registration.cjs
 
       - name: Run Cloudflare live-data and tombstone regression tests
@@ -133,7 +134,7 @@ jobs:
           set -euo pipefail
           test -f helpcenter-hck-platform/helpcenter-hck-platform.php
           version="$(grep -m1 -F '* Version:' helpcenter-hck-platform/helpcenter-hck-platform.php | sed 's/.*Version: //')"
-          test "$version" = "0.1.77"
+          test "$version" = "0.1.78"
           mkdir -p dist
           zip -qr "dist/helpcenter-hck-platform-v${version}.zip" helpcenter-hck-platform \
             -x 'helpcenter-hck-platform/.git/*' '*/.DS_Store' '*/.cache/*'
@@ -143,7 +144,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: helpcenter-hck-platform-v0.1.77
+          name: helpcenter-hck-platform-v0.1.78
           path: dist/helpcenter-hck-platform-v0.1.77.zip
           if-no-files-found: error
           retention-days: 30
