@@ -39,12 +39,12 @@ hc_agent_redesign_check(
     'the dashboard has dedicated UI slots for the combined workload split and available time'
 );
 hc_agent_redesign_check(
-    strpos($portal, 'hck_get_agent_workload_count($uid)') !== false
-    && strpos($portal, 'hck_get_agent_workload_capacity($uid)') !== false
-    && strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
+    strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
     && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
+    && strpos($portal, 'hck_get_agent_helpcenter_capacity($uid)') !== false
+    && strpos($portal, 'hck_get_agent_ticket_capacity($uid)') !== false
     && strpos($portal, 'self::availability_totals($uid)') !== false,
-    'dashboard metrics use canonical shared workload helpers and recorded availability sessions'
+    'dashboard metrics use independent product workload and capacity helpers plus recorded availability sessions'
 );
 hc_agent_redesign_check(
     strpos($portal, '\'shared_active\'=>$shared_active_count') !== false
