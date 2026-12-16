@@ -128,7 +128,7 @@ final class HC_Operations_Console {
     /**
      * Explain whether a named product's own dispatcher can accept another ticket.
      * Product eligibility and automatic-assignment policy remain independent;
-     * active-work capacity is the one shared HelpCenter + HCK limit.
+      * Each product's active-work capacity is independent; presence and cooldown remain shared.
      */
     private static function product_readiness($product, $auto_enabled, $eligible, $online, $force_logged_out, $is_available, $heartbeat_status, $cooldown, $workload_verified, $load, $capacity) {
         if (!$eligible) {
@@ -154,20 +154,20 @@ final class HC_Operations_Console {
             $reason = 'The agent is not currently online and available.';
         } elseif (!$workload_verified) {
             $state = 'workload_unavailable';
-            $reason = 'The shared HelpCenter + HCK workload could not be verified; assignments are held safely.';
+            $reason = 'The ' . ($product === 'hck' ? 'HCK ticket' : 'HelpCenter conversation') . ' workload could not be verified; assignments are held safely.';
         } elseif ($cooldown) {
             $state = 'cooldown';
             $reason = 'The shared post-conversation cooldown is still active.';
         } elseif ($load >= $capacity) {
             $state = 'at_capacity';
-            $reason = 'All shared active-work slots are occupied.';
+            $reason = 'The ' . ($product === 'hck' ? 'HCK ticket' : 'HelpCenter conversation') . ' capacity is full.';
         } elseif (($load / max(1, $capacity)) >= 0.8) {
             $state = 'near_capacity';
-            $reason = 'The agent is near the shared workload limit but can still receive work.';
+            $reason = 'The ' . ($product === 'hck' ? 'HCK ticket' : 'HelpCenter conversation') . ' workload is near its limit but can still receive work.';
         } else {
             $state = 'ready';
             $remaining = max(0, (int) $capacity - (int) $load);
-            $reason = $remaining . ' spare shared slot' . ($remaining === 1 ? '' : 's') . ' available.';
+            $reason = $remaining . ' spare ' . ($product === 'hck' ? 'HCK ticket' : 'HelpCenter conversation') . ' slot' . ($remaining === 1 ? '' : 's') . ' available.';
         }
 
         $labels = array(
@@ -264,62 +264,53 @@ final class HC_Operations_Console {
                 : null;
             $cooldown = !empty($p['cooldown_until']) && strcmp((string) $p['cooldown_until'], $now_mysql) > 0;
 
-            // Never convert a missing workload helper or DB error sentinel into zero.
-            $workload_verified = function_exists('hck_get_agent_workload_count') && function_exists('hck_get_agent_workload_capacity');
-            $load = PHP_INT_MAX;
-            $capacity = 1;
-            if (function_exists('hck_get_agent_workload_capacity')) {
+            // Workload limits are independent. Only availability, heartbeat and cooldown remain shared.
+            $hc_workload_verified = function_exists('hck_get_agent_helpcenter_workload_count') && function_exists('hck_get_agent_helpcenter_capacity');
+            $hc_load = PHP_INT_MAX; $hc_capacity = 1;
+            if ($hc_workload_verified) {
                 try {
-                    $capacity_value = hck_get_agent_workload_capacity($id);
-                    if (is_numeric($capacity_value) && (int) $capacity_value >= 1) {
-                        $capacity = max(1, min(500, (int) $capacity_value));
-                    } else {
-                        $workload_verified = false;
-                    }
-                } catch (Throwable $error) {
-                    $workload_verified = false;
-                }
-            } else {
-                $fallback_capacity = $capacity_map[(string) $id] ?? get_user_meta($id, 'hck_agent_capacity', true);
-                $capacity = max(1, min(500, absint($fallback_capacity) ?: 1));
+                    $hc_load_value = hck_get_agent_helpcenter_workload_count($id);
+                    $hc_capacity_value = hck_get_agent_helpcenter_capacity($id);
+                    if (is_numeric($hc_load_value) && (float)$hc_load_value >= 0 && (float)$hc_load_value < PHP_INT_MAX && is_numeric($hc_capacity_value) && (int)$hc_capacity_value >= 1) {
+                        $hc_load = (int)$hc_load_value;
+                        $hc_capacity = max(1,min(500,(int)$hc_capacity_value));
+                    } else { $hc_workload_verified = false; }
+                } catch (Throwable $error) { $hc_workload_verified = false; }
             }
-            if (function_exists('hck_get_agent_workload_count')) {
+            $hck_workload_verified = function_exists('hck_get_agent_ticket_workload_count') && function_exists('hck_get_agent_ticket_capacity');
+            $hck_load = PHP_INT_MAX; $hck_capacity = 15;
+            if ($hck_workload_verified) {
                 try {
-                    $load_value = hck_get_agent_workload_count($id);
-                    if (is_numeric($load_value) && (float) $load_value >= 0 && (float) $load_value < PHP_INT_MAX) {
-                        $load = (int) $load_value;
-                    } else {
-                        $workload_verified = false;
-                    }
-                } catch (Throwable $error) {
-                    $workload_verified = false;
-                }
+                    $hck_load_value = hck_get_agent_ticket_workload_count($id);
+                    $hck_capacity_value = hck_get_agent_ticket_capacity($id);
+                    if (is_numeric($hck_load_value) && (float)$hck_load_value >= 0 && (float)$hck_load_value < PHP_INT_MAX && is_numeric($hck_capacity_value) && (int)$hck_capacity_value >= 1) {
+                        $hck_load = (int)$hck_load_value;
+                        $hck_capacity = max(1,min(500,(int)$hck_capacity_value));
+                    } else { $hck_workload_verified = false; }
+                } catch (Throwable $error) { $hck_workload_verified = false; }
             }
-            if (!$workload_verified) $load = PHP_INT_MAX;
-
-            $map_has_capacity = array_key_exists((string) $id, $capacity_map);
-            $legacy_value = get_user_meta($id, 'hck_agent_capacity', true);
-            $legacy_capacity = ($legacy_value !== '' && $legacy_value !== null && is_numeric($legacy_value))
-                ? max(1, min(500, (int) $legacy_value))
-                : null;
-            if ($map_has_capacity && $legacy_capacity !== null) {
-                $shared_map_capacity = max(1, min(500, absint($capacity_map[(string) $id])));
-                $capacity_mirror_status = $shared_map_capacity === $legacy_capacity ? 'synchronised' : 'mismatch';
-            } elseif ($map_has_capacity) {
-                $capacity_mirror_status = 'shared_map_only';
-            } elseif ($legacy_capacity !== null) {
-                $capacity_mirror_status = 'legacy_meta_only';
-            } else {
-                $capacity_mirror_status = 'default';
-            }
-
+            // Combined values below are for aggregate reporting only; they never gate either dispatcher.
+            $workload_verified = $hc_workload_verified && $hck_workload_verified;
+            $load = $workload_verified ? ($hc_load + $hck_load) : PHP_INT_MAX;
+            $capacity = $hc_capacity + $hck_capacity;
+            $hc_capacity_remaining = $hc_workload_verified ? max(0,$hc_capacity-$hc_load) : 0;
+            $hck_capacity_remaining = $hck_workload_verified ? max(0,$hck_capacity-$hck_load) : 0;
+            $capacity_remaining = $hc_capacity_remaining + $hck_capacity_remaining;
             $hc_eligible = in_array($id, $hc_ids, true);
             $hck_eligible = in_array($id, $hck_ids, true);
             $eligible_for_any_product = $hc_eligible || $hck_eligible;
-            $hc_readiness = self::product_readiness('helpcenter', !empty($auto_settings['helpcenter']), $hc_eligible, $online, $force_logged_out, $is_available, $heartbeat_status, $cooldown, $workload_verified, $load, $capacity);
-            $hck_readiness = self::product_readiness('hck', !empty($auto_settings['hck']), $hck_eligible, $online, $force_logged_out, $is_available, $heartbeat_status, $cooldown, $workload_verified, $load, $capacity);
+            $hc_readiness = self::product_readiness('helpcenter', !empty($auto_settings['helpcenter']), $hc_eligible, $online, $force_logged_out, $is_available, $heartbeat_status, $cooldown, $hc_workload_verified, $hc_load, $hc_capacity);
+            $hck_readiness = self::product_readiness('hck', !empty($auto_settings['hck']), $hck_eligible, $online, $force_logged_out, $is_available, $heartbeat_status, $cooldown, $hck_workload_verified, $hck_load, $hck_capacity);
             $can_receive = !empty($hc_readiness['can_receive']) || !empty($hck_readiness['can_receive']);
-            $capacity_remaining = ($can_receive && $workload_verified) ? max(0, (int) $capacity - (int) $load) : 0;
+            $enabled_product_states = array();
+            if ($hc_eligible && !empty($auto_settings['helpcenter'])) $enabled_product_states[] = $hc_readiness;
+            if ($hck_eligible && !empty($auto_settings['hck'])) $enabled_product_states[] = $hck_readiness;
+            $hc_utilisation = $hc_workload_verified ? min(100,(int)round(($hc_load/max(1,$hc_capacity))*100)) : null;
+            $hck_utilisation = $hck_workload_verified ? min(100,(int)round(($hck_load/max(1,$hck_capacity))*100)) : null;
+            $legacy_value = get_user_meta($id, 'hck_agent_capacity', true);
+            $legacy_capacity = ($legacy_value !== '' && $legacy_value !== null && is_numeric($legacy_value)) ? max(1,min(500,(int)$legacy_value)) : null;
+            // A different HC map and HCK user-meta limit is intentional, not a mismatch.
+            $capacity_mirror_status = 'independent_limits';
 
             if (!$eligible_for_any_product) {
                 $routing_state = 'not_eligible';
@@ -336,31 +327,32 @@ final class HC_Operations_Console {
             } elseif ($heartbeat_status === 'stale') {
                 $routing_state = 'heartbeat_stale';
                 $routing_reason = 'The agent heartbeat is stale; the workspace should refresh within 35 seconds.';
-            } elseif (!$workload_verified) {
-                $routing_state = 'workload_unavailable';
-                $routing_reason = 'The shared HelpCenter + HCK workload could not be verified; assignments are held safely.';
             } elseif ($cooldown) {
                 $routing_state = 'cooldown';
                 $routing_reason = 'The shared post-conversation cooldown is still active.';
-            } elseif ($load >= $capacity) {
-                $routing_state = 'at_capacity';
-                $routing_reason = 'All shared active-work slots are occupied.';
-            } elseif (!$can_receive) {
-                if (!$auto_settings['helpcenter'] && !$auto_settings['hck']) {
-                    $routing_state = 'auto_assignment_disabled';
-                    $routing_reason = 'Automatic assignment is disabled for both queues.';
-                } else {
-                    $routing_state = 'no_enabled_queue';
-                    $routing_reason = 'This agent is not eligible for any queue that currently has automatic assignment enabled.';
+            } elseif (!$enabled_product_states) {
+                $routing_state = (!$auto_settings['helpcenter'] && !$auto_settings['hck']) ? 'auto_assignment_disabled' : 'no_enabled_queue';
+                $routing_reason = 'No enabled product queue can currently receive work for this agent.';
+            } elseif ($can_receive) {
+                $has_ready_product = false; $ready_reasons = array();
+                foreach (array($hc_readiness,$hck_readiness) as $product_state) {
+                    if (!empty($product_state['can_receive'])) {
+                        if (($product_state['state'] ?? '') === 'ready') $has_ready_product = true;
+                        $ready_reasons[] = (string)($product_state['reason'] ?? 'A product queue can receive work.');
+                    }
                 }
-            } elseif (($load / max(1, $capacity)) >= 0.8) {
-                $routing_state = 'near_capacity';
-                $routing_reason = 'The agent is near the shared workload limit.';
+                $routing_state = $has_ready_product ? 'ready' : 'near_capacity';
+                $routing_reason = implode(' ',array_unique($ready_reasons));
+            } elseif (array_filter($enabled_product_states,static function($state){return ($state['state']??'')==='workload_unavailable';})) {
+                $routing_state = 'workload_unavailable';
+                $routing_reason = 'At least one enabled product workload could not be verified. Review each queue separately.';
+            } elseif (array_filter($enabled_product_states,static function($state){return ($state['state']??'')==='at_capacity';})) {
+                $routing_state = 'at_capacity';
+                $routing_reason = 'All enabled product queues for this agent are at their own capacity limits.';
             } else {
-                $routing_state = 'ready';
-                $routing_reason = $capacity_remaining . ' spare shared slot' . ($capacity_remaining === 1 ? '' : 's') . ' available.';
+                $routing_state = 'no_enabled_queue';
+                $routing_reason = 'This agent is not eligible for an enabled queue that can currently receive work.';
             }
-
             $session = $availability_sessions[$id] ?? array('available_seconds_today' => 0, 'current_available_seconds' => 0, 'available_since' => null);
             $trend = $resolution_trends[$id] ?? array('resolved_7d' => 0, 'resolved_previous_7d' => 0);
             $resolved = 0;
@@ -480,12 +472,22 @@ final class HC_Operations_Console {
                 'heartbeat_status' => $heartbeat_status,
                 'heartbeat_age_seconds' => $heartbeat_age_seconds,
                 'cooldown' => (bool) $cooldown,
-                'active' => $workload_verified ? (int) $load : null,
+                'active' => $workload_verified ? (int) $load : null, // aggregate reporting only
                 'workload_verified' => (bool) $workload_verified,
-                'capacity' => (int) $capacity,
+                'capacity' => (int) $capacity, // aggregate reporting only
+                'capacity_remaining' => $capacity_remaining,
+                'hc_active' => $hc_workload_verified ? (int)$hc_load : null,
+                'hc_workload_verified' => (bool)$hc_workload_verified,
+                'hc_capacity' => (int)$hc_capacity,
+                'hc_capacity_remaining' => (int)$hc_capacity_remaining,
+                'hc_utilisation' => $hc_utilisation,
+                'hck_active' => $hck_workload_verified ? (int)$hck_load : null,
+                'hck_workload_verified' => (bool)$hck_workload_verified,
+                'hck_capacity' => (int)$hck_capacity,
+                'hck_capacity_remaining' => (int)$hck_capacity_remaining,
+                'hck_utilisation' => $hck_utilisation,
                 'legacy_capacity' => $legacy_capacity,
                 'capacity_mirror_status' => $capacity_mirror_status,
-                'capacity_remaining' => $capacity_remaining,
                 'can_receive' => (bool) $can_receive,
                 'routing_state' => $routing_state,
                 'routing_label' => ucwords(str_replace('_', ' ', $routing_state)),
