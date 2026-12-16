@@ -9,11 +9,17 @@ async function main() {
   );
   const registered = [];
   const calls = [];
+  const pageEvents = {};
+  const registrationSignal = { aborted: false };
+  class TestAbortController {
+    constructor() { this.signal = registrationSignal; }
+    abort() { this.signal.aborted = true; }
+  }
   const signal = { name: 'abort-signal' };
   const document = {
     modelContext: {
-      registerTool(tool) {
-        registered.push(tool);
+      registerTool(tool, options) {
+        registered.push({ tool, options });
         return Promise.resolve();
       }
     }
@@ -21,7 +27,8 @@ async function main() {
   const window = {
     HCPublicAgentTools: { apiBase: 'https://example.test/wp-json/hc/v1/' },
     navigator: {},
-    console: { warn() {} }
+    console: { warn() {} },
+    addEventListener(name, callback, options) { pageEvents[name] = { callback, options }; }
   };
   const fetch = async (url, options) => {
     calls.push({ url, options });
@@ -33,12 +40,16 @@ async function main() {
 
   vm.runInNewContext(source, {
     document, window, fetch, Promise, Error, String, Math, Number,
-    encodeURIComponent
+    AbortController: TestAbortController, encodeURIComponent
   });
 
   assert.equal(registered.length, 2, 'exactly two public read-only tools are registered');
-  const search = registered.find((tool) => tool.name === 'search_help_articles');
-  const read = registered.find((tool) => tool.name === 'get_help_article');
+  assert.equal(pageEvents.pagehide.options.once, true, 'pagehide handler runs once');
+  pageEvents.pagehide.callback();
+  assert.equal(registrationSignal.aborted, true, 'leaving the page aborts and unregisters its tools');
+  assert.ok(registered.every((item) => item.options && item.options.signal === registrationSignal), 'each registration receives an AbortSignal');
+  const search = registered.map((item) => item.tool).find((tool) => tool.name === 'search_help_articles');
+  const read = registered.map((item) => item.tool).find((tool) => tool.name === 'get_help_article');
   assert.ok(search, 'article search tool is registered');
   assert.ok(read, 'article read tool is registered');
   assert.deepEqual(Array.from(search.inputSchema.required), ['query']);
