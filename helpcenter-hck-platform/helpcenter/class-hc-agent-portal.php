@@ -5511,7 +5511,27 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'Only the note author or a supervisor can edit this note.'),403);
         }
         $now=current_time('mysql');
-        $ok=$wpdb->update($t['notes'],array('note'=>$note,'updated_at'=>$now,'updated_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%s','%d'),array('%d','%d'));
+        $message_id=self::workspace_note_message_id($row,$ticket_id);
+        if($message_id) {
+            $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
+            $message_exists=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note'",
+                $message_id,$ticket_id
+            ));
+            if(!$message_exists) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The private note transcript entry is unavailable. No changes were saved; refresh and retry.'),409);
+            }
+            $message_updated=$wpdb->update($message_table,array('content'=>$note),array('id'=>$message_id,'ticket_id'=>$ticket_id,'sender_type'=>'internal_note'),array('%s'),array('%d','%d','%s'));
+            if($message_updated===false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The conversation copy of this private note could not be updated.'),500);
+            }
+        }
+        $note_changes=array('note'=>$note,'updated_at'=>$now,'updated_by'=>$uid);
+        $note_formats=array('%s','%s','%d');
+        if($message_id && empty($row->message_id)) { $note_changes['message_id']=$message_id; $note_formats[]='%d'; }
+        $ok=$wpdb->update($t['notes'],$note_changes,array('id'=>$note_id,'ticket_id'=>$ticket_id),$note_formats,array('%d','%d'));
         if($ok===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be updated.'),500);
@@ -5520,9 +5540,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note update could not be committed. Please retry.'),500);
         }
+        if($message_id && class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'message.updated',$message_id);
         $user=wp_get_current_user();
         wp_send_json_success(array('message'=>'Private note updated.','note'=>array(
-            'id'=>$note_id,'note'=>$note,'updated_at'=>$now,'updated_by_name'=>$user->display_name?:$user->user_login
+            'id'=>$note_id,'note'=>$note,'message_id'=>$message_id,'updated_at'=>$now,'updated_by_name'=>$user->display_name?:$user->user_login
         )));
     }
 
@@ -5553,7 +5574,27 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'Only the note author or a supervisor can delete this note.'),403);
         }
         $now=current_time('mysql');
-        $ok=$wpdb->update($t['notes'],array('note'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid),array('id'=>$note_id,'ticket_id'=>$ticket_id),array('%s','%d','%s','%d'),array('%d','%d'));
+        $message_id=self::workspace_note_message_id($row,$ticket_id);
+        if($message_id) {
+            $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
+            $message_exists=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note'",
+                $message_id,$ticket_id
+            ));
+            if(!$message_exists) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The private note transcript entry is unavailable. No changes were saved; refresh and retry.'),409);
+            }
+            $message_updated=$wpdb->update($message_table,array('content'=>'This private note was deleted.'),array('id'=>$message_id,'ticket_id'=>$ticket_id,'sender_type'=>'internal_note'),array('%s'),array('%d','%d','%s'));
+            if($message_updated===false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The conversation copy of this private note could not be deleted.'),500);
+            }
+        }
+        $delete_changes=array('note'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid);
+        $delete_formats=array('%s','%d','%s','%d');
+        if($message_id && empty($row->message_id)) { $delete_changes['message_id']=$message_id; $delete_formats[]='%d'; }
+        $ok=$wpdb->update($t['notes'],$delete_changes,array('id'=>$note_id,'ticket_id'=>$ticket_id),$delete_formats,array('%d','%d'));
         if($ok===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be deleted.'),500);
@@ -5562,8 +5603,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note deletion could not be committed. Please retry.'),500);
         }
+        if($message_id && class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'message.updated',$message_id);
         $user=wp_get_current_user();
-        wp_send_json_success(array('message'=>'Private note deleted.','deleted_by_name'=>$user->display_name?:$user->user_login,'deleted_at'=>$now));
+        wp_send_json_success(array('message'=>'Private note deleted.','message_id'=>$message_id,'deleted_by_name'=>$user->display_name?:$user->user_login,'deleted_at'=>$now));
     }
 
     public static function workspace_side_create() {
