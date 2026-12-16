@@ -304,7 +304,7 @@ check_result(
     && strpos($dispatcher, 'hck_get_agent_ticket_workload_count(') === false,
     'HCK automatic assignment uses combined workload under the cross-product lock'
 );
-check_result(strpos($hck_integration_source, 'hck_get_agent_workload_count($default_agent_id)') !== false, 'HelpCenter-to-HCK conversion checks shared workload');
+check_result(strpos($hck_integration_source, 'hck_get_agent_workload_count($default_agent_id, (int) $hc_id)') !== false, 'HelpCenter-to-HCK conversion excludes its source conversation so a transfer does not double-count the agent workload');
 check_result(strpos($hck_ajax_source, 'hck_get_agent_workload_count($agent_id, 0, $ticket_id)') !== false, 'HCK reassignment excludes the moving ticket from the combined count');
 check_result(strpos($hck_ajax_source, 'hck_sync_agent_workload_capacity($agent_id, $capacity)') !== false, 'HCK team capacity editor saves the one shared number');
 check_result(strpos($hck_cron_source, 'hck_auto_assign_unassigned_tickets') !== false && strpos($hck_cron_source, "'hck_every_minute'") !== false, 'a minute-based recovery event still retries unassigned HCK tickets');
