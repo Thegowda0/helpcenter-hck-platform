@@ -10,8 +10,8 @@ const helpcenter = read('helpcenter-hck-platform/helpcenter/helpcenter.php');
 const testWorkflow = read('.github/workflows/test-plugin.yml');
 const releaseWorkflow = read('.github/workflows/release-plugin.yml');
 
-assert.match(plugin, /\* Version: 0\.1\.82/);
-assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.82'\)/);
+assert.match(plugin, /\* Version: 0\.1\.83/);
+assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.83'\)/);
 
 const shutdownAt = plugin.indexOf("register_shutdown_function('hc_platform_support_operations_fatal_diagnostic')");
 const routeHookAt = plugin.indexOf("add_action('template_redirect', 'hc_platform_support_operations_request_fallback', -1000)");
