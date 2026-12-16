@@ -50,6 +50,7 @@ $hc_files = array(
     'class-hc-rewrite.php',
     'class-hc-schema.php',
     'class-hc-seo.php',
+    'class-hc-agent-discovery.php',
     'class-hc-ajax.php',
     'class-hc-assets.php',
     'class-hc-admin-assets.php',
@@ -96,6 +97,9 @@ function hc_boot() {
     if (class_exists('HC_Operations_Console')) { HC_Operations_Console::register(); }
     if (class_exists('HC_SEO')) {
         HC_SEO::register();
+    }
+    if (class_exists('HC_Agent_Discovery')) {
+        HC_Agent_Discovery::register();
     }
 }
 
