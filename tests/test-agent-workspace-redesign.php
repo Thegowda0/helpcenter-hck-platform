@@ -55,6 +55,11 @@ hc_agent_redesign_check(
     'the AJAX response returns independent HelpCenter and HCK capacity and availability metrics'
 );
 hc_agent_redesign_check(
+    strpos($portal, 'counts.helpcenter_active==null?NaN:Number(counts.helpcenter_active)') !== false
+    && strpos($portal, 'counts.hck_active==null?NaN:Number(counts.hck_active)') !== false,
+    'null workload and capacity values remain unavailable instead of being coerced to zero in the agent home'
+);
+hc_agent_redesign_check(
     strpos($portal, "add_action('wp_ajax_hc_agent_list', array(__CLASS__,'list_tickets'))") !== false
     && strpos($portal, "add_action('wp_ajax_hc_agent_live_list', array(__CLASS__,'list_live_conversations'))") !== false
     && strpos($portal, "add_action('wp_ajax_hc_agent_reply', array(__CLASS__,'reply'))") !== false
