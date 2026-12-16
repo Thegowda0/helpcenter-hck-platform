@@ -47,10 +47,12 @@ hc_agent_redesign_check(
     'dashboard metrics use independent product workload and capacity helpers plus recorded availability sessions'
 );
 hc_agent_redesign_check(
-    strpos($portal, '\'shared_active\'=>$shared_active_count') !== false
-    && strpos($portal, '\'shared_capacity\'=>$shared_capacity') !== false
-    && strpos($portal, '\'available_seconds_today\'=>') !== false,
-    'the AJAX response returns real shared capacity and availability metrics'
+    strpos($portal, "'helpcenter_active'=>\$hc_active") !== false
+    && strpos($portal, "'helpcenter_capacity'=>\$hc_capacity") !== false
+    && strpos($portal, "'hck_active'=>\$hck_active") !== false
+    && strpos($portal, "'hck_capacity'=>\$hck_capacity") !== false
+    && strpos($portal, "'available_seconds_today'=>") !== false,
+    'the AJAX response returns independent HelpCenter and HCK capacity and availability metrics'
 );
 hc_agent_redesign_check(
     strpos($portal, "add_action('wp_ajax_hc_agent_list', array(__CLASS__,'list_tickets'))") !== false
