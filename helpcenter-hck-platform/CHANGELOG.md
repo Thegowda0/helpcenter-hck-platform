@@ -1,3 +1,12 @@
+## 0.1.77 — Customer chatbot frontend redesign and UI audit
+
+- Added a consolidated premium design-system override for the customer-facing widget: launcher, header, AI conversation canvas, welcome state, prompt cards, bubbles, composer, history, feedback actions, upload progress, handoff notices and error/retry states.
+- Separated the AI conversation surface from the human-support transcript. AI chat now uses its configured message-canvas colour instead of inheriting the WhatsApp-style human transcript background.
+- Connected saved Bot Customization colour tokens to the live widget for header, identity/avatar, launcher, AI/customer bubbles, human customer and agent bubbles, composer, send action, prompts, handoff, system notices, timestamps and unread divider.
+- Preserved the existing human transcript row structure, sender avatars, message grouping, timestamps, attachment workflow, AI/human conversation switching and message/send handlers. Ably/realtime and transport code were not changed in this UI-only release.
+- Improved mobile sizing with Visual Viewport and safe-area support, responsive composer sizing, reduced-motion handling, keyboard focus visibility and consistent hidden-state behavior.
+- Added inline-widget syntax/regression coverage to development and release workflows. Live WordPress/browser interaction, visual rendering on the customer site and connectivity remain deployment checks; connectivity is explicitly deferred to a separate audit.
+
 ## 0.1.76 — Public agent discovery and read-only knowledge tools
 
 - Added RFC 9727 API Catalog Linkset, OpenAPI 3.1 description, homepage Link response headers and public API health route.
