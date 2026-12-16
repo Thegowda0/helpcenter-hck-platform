@@ -50,99 +50,99 @@ html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-alert-settings-toggle:not([
 html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-alert-settings-toggle i {
   color: var(--hc-ai-send-text-color, #ffffff) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages,
-html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-messages {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages,
+html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages {
   background: var(--hc-ai-messages-bg-color, var(--hc-ai-panel-color, #f7f9fc)) !important;
   color: var(--hc-ai-bot-bubble-text-color, #26384e) !important;
 }
 /* AI assistant bubbles */
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message),
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-ai .msg-bubble,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message),
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-ai .msg-bubble,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble {
   background: var(--hc-ai-bot-bubble-bg-color, #ffffff) !important;
   color: var(--hc-ai-bot-bubble-text-color, #26384e) !important;
   border-color: var(--hc-ai-bot-bubble-border-color, #dce5ee) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message) *,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-ai .msg-bubble *,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble * {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message) *,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-ai .msg-bubble *,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble * {
   color: var(--hc-ai-bot-bubble-text-color, #26384e) !important;
   -webkit-text-fill-color: var(--hc-ai-bot-bubble-text-color, #26384e) !important;
 }
 /* AI user bubble and human customer bubble are independently configurable. */
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) {
   background: var(--hc-ai-customer-bubble-bg-color, var(--hc-ai-primary, #294b70)) !important;
   color: var(--hc-ai-customer-bubble-text-color, #ffffff) !important;
   border-color: var(--hc-ai-customer-bubble-bg-color, var(--hc-ai-primary, #294b70)) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) * {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) * {
   color: var(--hc-ai-customer-bubble-text-color, #ffffff) !important;
   -webkit-text-fill-color: var(--hc-ai-customer-bubble-text-color, #ffffff) !important;
 }
-html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-message.user .msg-bubble,
-html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble {
+html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-message.user .msg-bubble,
+html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble {
   background: var(--hc-ai-human-customer-bubble-bg-color, #e8eef5) !important;
   color: var(--hc-ai-human-customer-bubble-text-color, #263e57) !important;
   border-color: var(--hc-ai-human-customer-bubble-bg-color, #e8eef5) !important;
   -webkit-text-fill-color: var(--hc-ai-human-customer-bubble-text-color, #263e57) !important;
 }
-html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-message.user .msg-bubble *,
-html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble * {
+html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-message.user .msg-bubble *,
+html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble * {
   background: transparent !important;
   color: var(--hc-ai-human-customer-bubble-text-color, #263e57) !important;
   -webkit-text-fill-color: var(--hc-ai-human-customer-bubble-text-color, #263e57) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-agent-reply .msg-bubble {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-message.hc-ai-agent-reply .msg-bubble {
   background: var(--hc-ai-agent-bubble-bg-color, #edf5ff) !important;
   color: var(--hc-ai-agent-bubble-text-color, #263d59) !important;
   border-color: var(--hc-ai-agent-bubble-border-color, #d5e5fb) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble *,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-agent-reply .msg-bubble * {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble *,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-message.hc-ai-agent-reply .msg-bubble * {
   background: transparent !important;
   color: var(--hc-ai-agent-bubble-text-color, #263d59) !important;
   -webkit-text-fill-color: var(--hc-ai-agent-bubble-text-color, #263d59) !important;
 }
 /* All message row content is kept inside its own themed bubble. */
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-bubble mark,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-bubble mark * {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .msg-row .msg-bubble mark,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .msg-row .msg-bubble mark * {
   background: transparent !important;
   color: inherit !important;
   -webkit-text-fill-color: currentColor !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-meta:after,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-time,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-message-actions {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .msg-row .msg-meta:after,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-time,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-message-actions {
   color: var(--hc-ai-message-meta-color, #858b98) !important;
 }
 /* Handoff, read-only notices and the divider use the administrator's notice palette. */
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-system,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-system-notice,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-human-history-closed,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-agent-connected-banner {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-handoff,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-system,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-system-notice,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-human-history-closed,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-agent-connected-banner {
   background: var(--hc-ai-system-notice-bg-color, var(--hc-ai-handoff-bg-color, #edf5ff)) !important;
   color: var(--hc-ai-system-notice-text-color, var(--hc-ai-handoff-text-color, #29445f)) !important;
   border-color: var(--hc-ai-agent-bubble-border-color, #d5e5fb) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff *,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-system *,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-system-notice *,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-human-history-closed *,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-agent-connected-banner * {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-handoff *,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-system *,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-system-notice *,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-human-history-closed *,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-agent-connected-banner * {
   color: var(--hc-ai-system-notice-text-color, var(--hc-ai-handoff-text-color, #29445f)) !important;
   -webkit-text-fill-color: var(--hc-ai-system-notice-text-color, var(--hc-ai-handoff-text-color, #29445f)) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-handoff-divider {
   color: var(--hc-ai-handoff-divider-text-color, #3b5d83) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider:before,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider:after {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-handoff-divider:before,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-handoff-divider:after {
   background: var(--hc-ai-handoff-divider-line-color, #c8d4e2) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-support-unread-divider,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-unread-divider {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-support-unread-divider,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-unread-divider {
   background: var(--hc-ai-unread-divider-bg-color, #f0efff) !important;
   color: var(--hc-ai-unread-divider-text-color, #5547b8) !important;
 }
@@ -186,20 +186,20 @@ html body #hc-ai-root#hc-ai-root #hc-ai-panel > footer {
   border-color: var(--hc-ai-bot-bubble-border-color, #dce5ee) !important;
 }
 /* Buttons and prompt cards inherit the same saved accent palette. */
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-prompts button {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-prompts button {
   background: var(--hc-ai-prompt-bg-color, #ffffff) !important;
   color: var(--hc-ai-prompt-text-color, #343153) !important;
   border-color: var(--hc-ai-prompt-border-color, #e1e5ed) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-prompts button span {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-prompts button span {
   background: var(--hc-ai-prompt-bg-color, #ffffff) !important;
   color: var(--hc-ai-prompt-text-color, #343153) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages a {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages a {
   color: var(--hc-ai-message-link-color, var(--hc-ai-primary, #294b70)) !important;
 }
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-dot,
-html body #hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-presence-dots i {
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-dot,
+html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-presence-dots i {
   background: var(--hc-ai-typing-dot-color, var(--hc-ai-accent, #3b5d83)) !important;
 }
 html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-close {
@@ -223,8 +223,8 @@ html body #hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-avatar {
   html body #hc-ai-root#hc-ai-root #hc-ai-panel > header {
     background: var(--hc-ai-header-bg-color, var(--hc-ai-primary, #294b70)) !important;
   }
-  html body #hc-ai-root#hc-ai-root #hc-ai-messages,
-  html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-messages {
+  html body #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages,
+  html body #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages {
     background: var(--hc-ai-messages-bg-color, var(--hc-ai-panel-color, #f7f9fc)) !important;
   }
 }
