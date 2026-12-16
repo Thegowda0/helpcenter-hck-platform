@@ -100,6 +100,12 @@ class HCK_Test_WPDB {
     }
     public function get_results($query, $output = null) {
         $this->queries[] = (string) $query;
+        if (strpos($query, 'FROM wp_hc_settings') !== false) {
+            return array(
+                (object) array('setting_key'=>'hc_ai_support_agent_capacity_json','setting_value'=>HC_Core::$settings['hc_ai_support_agent_capacity_json'] ?? ''),
+                (object) array('setting_key'=>'hc_ai_support_default_workload_capacity','setting_value'=>HC_Core::$settings['hc_ai_support_default_workload_capacity'] ?? ''),
+            );
+        }
         if (strpos($query, 'FROM wp_hck_tickets') !== false) {
             return array(array('agent_id'=>42,'sample_count'=>4,'avg_seconds'=>120));
         }
@@ -248,6 +254,7 @@ HC_Core::$settings['hc_ai_support_agent_ids'] = '46';
 check_result(hck_get_agent_helpcenter_capacity(46) === 1, 'explicitly enabled HelpCenter agents retain their one-conversation default');
 check_result(hck_get_agent_helpcenter_capacity(47) === 1, 'capability-only HelpCenter agents retain their one-conversation default');
 HC_Core::$settings['hc_ai_support_default_workload_capacity'] = '4';
+unset($GLOBALS['hck_helpcenter_capacity_settings_cache']);
 check_result(hck_get_agent_helpcenter_capacity(45) === 4, 'configured default applies to HelpCenter agents without an individual limit');
 check_result(hck_get_agent_ticket_capacity(45) === 15, 'HelpCenter default never changes the HCK ticket limit');
 check_result(hck_get_agent_ticket_capacity(43) === 7, 'HelpCenter default never overrides a saved HCK capacity');
