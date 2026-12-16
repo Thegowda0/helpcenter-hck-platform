@@ -26,7 +26,7 @@ console.log('PASS: active inline customer widget JavaScript parses');
 assert.match(inlineJs, /var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0/, 'AI realtime reconnect state is initialized');
 assert.match(inlineJs, /function scheduleAiRealtimeRestart\(delay,reason\)/, 'AI reconnect scheduler exists');
 assert.match(inlineJs, /Math\.min\(30000,1000\*Math\.pow\(2,Math\.min\(aiRealtimeRetryAttempt,5\)\)\)/, 'AI reconnect uses bounded exponential backoff');
-assert.match(inlineJs, /retryDelay=Math\.max\(250,Math\.min\(30000,retryDelay\))/, 'AI reconnect delay is clamped');
+assert.match(inlineJs, /retryDelay=Math\.max\(250,Math\.min\(30000,retryDelay\)\)/, 'AI reconnect delay is clamped');
 assert.match(inlineJs, /if\(!window\.HCRealtimeClient\|\|!window\.Ably\)\s*\{\s*scheduleAiRealtimeRestart/, 'missing SDK/client is retried instead of silently disabling realtime');
 console.log('PASS: AI bot retries when its initial realtime dependencies are not ready');
 
