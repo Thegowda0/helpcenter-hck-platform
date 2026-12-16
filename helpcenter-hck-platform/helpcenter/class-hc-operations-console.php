@@ -879,7 +879,6 @@ final class HC_Operations_Console {
         $capacity_total=$hc_capacity_total+$hck_capacity_total;
         $spare_capacity=$hc_spare_capacity+$hck_spare_capacity;
         $capacity_mismatch_agents=0; // independent product limits are not a mirror mismatch.
-        }
         $now=current_time('mysql');
         $hc_oldest_wait=null;
         if(self::table_exists($ht)) {
