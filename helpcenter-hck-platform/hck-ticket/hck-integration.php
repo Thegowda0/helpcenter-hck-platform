@@ -360,7 +360,7 @@ function hck_compare_support_routing_candidates($a, $b) {
 
 /**
  * Assign the oldest unassigned actionable HCK tickets to online agents using
- * the shared HelpCenter + HCK workload/capacity. A per-agent database lock and
+ * HCK ticket workload/capacity only. A per-agent database lock and
  * fresh eligibility/workload checks protect simultaneous assignment requests.
  * Queue candidates remain unassigned when no eligible agent is ready and are retried on recovery.
  */
