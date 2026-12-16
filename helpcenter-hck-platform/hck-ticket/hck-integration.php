@@ -758,44 +758,12 @@ function hck_get_agent_shared_capacity($agent_id) {
     return $is_helpcenter_agent ? 1 : 15;
 }
 
-/** @deprecated Compatibility bridge for old integrations; do not use in either product's settings UI. */
+/**
+ * @deprecated Legacy name retained for compatibility. It now writes HCK-only
+ * capacity; HelpCenter capacity must be changed with hck_sync_agent_helpcenter_capacity().
+ */
 function hck_sync_agent_shared_capacity($agent_id, $capacity) {
-    $agent_id = absint($agent_id);
-    $capacity = max(1, min(500, absint($capacity)));
-    if (!$agent_id || !get_userdata($agent_id)) return false;
-
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'update_setting')) {
-        // Read the database directly: HC_Core::get_setting() uses a request-local
-        // static cache that is not invalidated by update_setting().
-        global $wpdb;
-        $settings_table = $wpdb->prefix . 'hc_settings';
-        $stored_map = $wpdb->get_var($wpdb->prepare(
-            "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s LIMIT 1",
-            'hc_ai_support_agent_capacity_json'
-        ));
-        $map = json_decode((string) $stored_map, true);
-        if (!is_array($map)) $map = array();
-        if ((int) ($map[(string) $agent_id] ?? 0) !== $capacity) {
-            $map[(string) $agent_id] = $capacity;
-            HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
-            $verified_map = $wpdb->get_var($wpdb->prepare(
-                "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s LIMIT 1",
-                'hc_ai_support_agent_capacity_json'
-            ));
-            $verified_map = json_decode((string) $verified_map, true);
-            if (!is_array($verified_map) || (int) ($verified_map[(string) $agent_id] ?? 0) !== $capacity) {
-                error_log('[HCK workload] Could not verify the shared HelpCenter capacity setting for agent ' . $agent_id . '.');
-                return false;
-            }
-        }
-    }
-
-    $current_meta = get_user_meta($agent_id, 'hck_agent_capacity', true);
-    if ((int) $current_meta !== $capacity) {
-        update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
-    }
-
-    return true;
+    return hck_sync_agent_ticket_capacity($agent_id, $capacity);
 }
 
 /**
