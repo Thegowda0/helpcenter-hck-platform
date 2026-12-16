@@ -275,7 +275,7 @@ class HC_AI {
   $hash=class_exists('HC_AI_Platform')?HC_AI_Platform::session_hash($raw):'';
   $visitor_raw=sanitize_text_field(wp_unslash($_POST['visitor_id']??''));$visitor_hash=class_exists('HC_AI_Platform')?HC_AI_Platform::session_hash($visitor_raw):'';
   if(!$hash&&!$visitor_hash) wp_send_json_error(array('message'=>'Conversation session is invalid.'),400);
-  $history=HC_AI_Platform::client_history($hash,20,'');
+  $history=HC_AI_Platform::client_history($hash,20,$visitor_hash);
   wp_send_json_success($history);
  }
  public static function conversation_sync(){
