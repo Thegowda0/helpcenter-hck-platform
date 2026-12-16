@@ -3933,7 +3933,60 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
     }
-    public static function bulk_delete_agents(){if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);$raw=wp_unslash($_POST['agent_ids']??array());$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one agent.'),400);if(count($ids)>100)wp_send_json_error(array('message'=>'Delete up to 100 agents per request.'),400);global $wpdb;$tt=$wpdb->prefix.'hc_ai_escalations';$mt=$wpdb->prefix.'hc_ai_escalation_messages';$deleted=0;$errors=array();foreach($ids as $id){$u=get_userdata($id);if(!$u||!(in_array('hc_support_agent',(array)$u->roles,true)||in_array('hc_support_manager',(array)$u->roles,true))){$errors[]='Agent or manager #'.$id.' was not found';continue;}if(self::set_availability_session($id,'offline','agent_delete',true)===false){$errors[]='Could not close the availability session for '.$u->user_login;continue;}if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);$rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,queue_started_at,created_at FROM {$tt} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer')",$id));foreach((array)$rows as $ticket){$now=current_time('mysql');$wpdb->update($tt,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>'queued','queue_started_at'=>(string)($ticket->queue_started_at ?: $ticket->created_at),'last_activity'=>$now),array('id'=>(int)$ticket->id));HC_Live_Support::insert_message((int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System','The assigned support agent account was removed. This ticket has returned to the queue.');if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$ticket->id,'ticket.transferred',0);} $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));require_once ABSPATH.'wp-admin/includes/user.php';$r=wp_delete_user($id);if($r)$deleted++;else $errors[]='Could not delete '.$u->user_login;} $configured=array_values(array_diff(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids','')))),$ids));HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));if(class_exists('HC_Live_Support'))HC_Live_Support::dispatch_queue();if($errors)wp_send_json_error(array('message'=>'Deleted '.$deleted.' agents. '.implode(' | ',array_slice($errors,0,4)),'deleted'=>$deleted));wp_send_json_success(array('message'=>'Deleted '.$deleted.' agent accounts. Active tickets were returned to the queue.','deleted'=>$deleted));}
+    public static function bulk_delete_agents() {
+        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        $raw=wp_unslash($_POST['agent_ids']??array());
+        $ids=is_array($raw)?$raw:explode(',',(string)$raw);
+        $ids=array_values(array_unique(array_filter(array_map('absint',$ids))));
+        if(!$ids) wp_send_json_error(array('message'=>'Select at least one agent.'),400);
+        if(count($ids)>100) wp_send_json_error(array('message'=>'Delete up to 100 agents per request.'),400);
+
+        global $wpdb;
+        $deleted=0; $deleted_ids=array(); $errors=array();
+        require_once ABSPATH.'wp-admin/includes/user.php';
+        foreach($ids as $id) {
+            $user=get_userdata($id);
+            if(!$user || !(in_array('hc_support_agent',(array)$user->roles,true)||in_array('hc_support_manager',(array)$user->roles,true))) {
+                $errors[]='Agent or manager #'.$id.' was not found.';
+                continue;
+            }
+            if(self::set_availability_session($id,'offline','agent_delete',true)===false) {
+                $errors[]='Could not close the availability session for '.$user->user_login.'.';
+                continue;
+            }
+            $released=self::release_agent_work_to_queue($id,get_current_user_id(),'The assigned support agent account was removed. This ticket has returned to the support queue.');
+            if(is_wp_error($released)) {
+                $errors[]=$user->user_login.': '.$released->get_error_message();
+                continue;
+            }
+            if(function_exists('wp_destroy_all_sessions')) wp_destroy_all_sessions($id);
+            $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));
+            $result=wp_delete_user($id);
+            if($result) {
+                $deleted++;
+                $deleted_ids[]=$id;
+            } else {
+                $errors[]='Tickets were returned to the queue, but WordPress could not delete '.$user->user_login.'.';
+            }
+        }
+
+        // Keep the configured allow-list accurate: failed deletions remain enabled
+        // so an administrator can resolve the error and retry safely.
+        if($deleted_ids) {
+            $configured=array_values(array_diff(
+                array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids','')))),
+                $deleted_ids
+            ));
+            HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));
+        }
+
+        if($errors) wp_send_json_error(array(
+            'message'=>'Deleted '.$deleted.' agent accounts. '.implode(' | ',array_slice($errors,0,5)),
+            'deleted'=>$deleted
+        ));
+        wp_send_json_success(array('message'=>'Deleted '.$deleted.' agent accounts. HelpCenter and HCK assignments were returned to their queues.','deleted'=>$deleted));
+    }
+
     public static function search_agents() {
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Forbidden'),403);
         $q=sanitize_text_field(wp_unslash($_POST['q']??''));
