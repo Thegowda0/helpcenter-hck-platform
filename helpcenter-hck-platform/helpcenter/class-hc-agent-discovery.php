@@ -13,6 +13,7 @@ if (!defined('ABSPATH')) {
 class HC_Agent_Discovery {
     const MCP_VERSION = '2026-07-28';
     const MCP_LEGACY_VERSION = '2025-11-25';
+    const MCP_LEGACY_COMPAT_VERSION = '2025-06-18';
     const SKILL_FILE = 'agent-skills/public-knowledge/SKILL.md';
 
     public static function register() {
@@ -344,7 +345,7 @@ class HC_Agent_Discovery {
                 array(
                     'type' => 'streamable-http',
                     'url' => home_url('/mcp'),
-                    'supportedProtocolVersions' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
+                    'supportedProtocolVersions' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION, self::MCP_LEGACY_COMPAT_VERSION),
                 ),
             ),
         );
@@ -531,7 +532,7 @@ class HC_Agent_Discovery {
         $method = $payload['method'];
         if (!array_key_exists('id', $payload)) {
             if ($method === 'notifications/initialized'
-                && in_array($header_version, array(self::MCP_LEGACY_VERSION, '2025-06-18'), true)) {
+                && in_array($header_version, array(self::MCP_LEGACY_VERSION, self::MCP_LEGACY_COMPAT_VERSION), true)) {
                 return array('http_status' => 202, 'body' => null);
             }
             return self::mcp_error(null, -32600, 'Notifications are not supported for this request.', 400);
@@ -612,7 +613,7 @@ class HC_Agent_Discovery {
             if (!self::mcp_has_modern_meta($meta, $header_version)) {
                 return self::mcp_error($id, -32602, 'Invalid params: modern requests require clientCapabilities and a well-formed optional clientInfo in params._meta.', 400);
             }
-        } elseif ($header_version !== self::MCP_LEGACY_VERSION && $header_version !== '2025-06-18') {
+        } elseif ($header_version !== self::MCP_LEGACY_VERSION && $header_version !== self::MCP_LEGACY_COMPAT_VERSION) {
             return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
                 'supported' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
                 'requested' => (string)$header_version,
