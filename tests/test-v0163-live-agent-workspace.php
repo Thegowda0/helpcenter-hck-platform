@@ -1,6 +1,6 @@
 <?php
 /**
- * current release v0.1.77 regression checks for responsive chat layout, live ticket controls and transcript roles.
+ * current release v0.1.78 regression checks for responsive chat layout, live ticket controls and transcript roles.
  * Run: php tests/test-v0163-live-agent-workspace.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -38,6 +38,6 @@ hc_v0163_check(strpos($polishCss, '#workspace:not(.hidden){') !== false && strpo
 hc_v0163_check(strpos($polishCss, '.msg.initial-concern .hck-admin-msg-body.hc-agent-bubble{') !== false && strpos($polishCss, 'background:linear-gradient(135deg,#f5f1ff 0%,#eef2ff 58%,#edf6ff 100%)') !== false, 'original customer concern has its own premium colour');
 hc_v0163_check(strpos($polishCss, '.msg.ai{') !== false && strpos($polishCss, 'align-self:flex-end!important;flex-direction:row-reverse!important;') !== false, 'AI and bot replies are right-aligned');
 hc_v0163_check(strpos($portal, 'max-height:26dvh!important') !== false && strpos($portal, 'min-height:24px!important') !== false && strpos($portal, 'min-height:44px!important') !== false, 'reply and private-note composer stays compact without an oversized send footer');
-hc_v0163_check(strpos($plugin, '* Version: 0.1.77') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.77')") !== false, 'plugin header and runtime updater constant match current release v0.1.77');
+hc_v0163_check(strpos($plugin, '* Version: 0.1.78') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.78')") !== false, 'plugin header and runtime updater constant match current release v0.1.78');
 
-echo "All current release v0.1.77 live Agent Desk and responsive transcript checks passed.\n";
+echo "All current release v0.1.78 live Agent Desk and responsive transcript checks passed.\n";
