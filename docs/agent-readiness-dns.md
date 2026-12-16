@@ -1,48 +1,73 @@
 # Agent readiness: DNS and edge configuration
 
-This document records the zone-level steps that cannot be performed by the WordPress plugin itself.
+This document records provider-level steps that the WordPress plugin cannot perform itself.
 
-Target origin used by this plugin: `hckimg.site`. Confirm the canonical hostname in the WordPress Site Address setting before publishing DNS.
+The current WordPress site URL has been configured in the repository examples as `https://hckimg.site`. Confirm **Settings → General → WordPress Address / Site Address** before publishing any DNS record. A staging or alternate canonical hostname must not publish these production names.
 
-## DNS-AID (draft)
+## DNS-AID (November 2026 Internet-Draft)
 
-The current DNS-AID work has moved from `draft-mozleywilliams-dnsop-dnsaid` to the November 2026 `draft-mozleywilliams-dawn-dnsaid-00`. It is still an Internet-Draft, not an RFC. The current draft uses SVCB records with common discovery parameters such as `alpn`, `proto`, `path`, and `well-known`; earlier examples that use experimental `keyNNNNN` SvcParamKeys may be outdated.
+The current DNS-AID document is `draft-mozleywilliams-dawn-dnsaid-00` (November 2026), an Internet-Draft—not an RFC or a finalized IANA registration. It specifies SVCB-based discovery, recommends DNSSEC signing, and describes TXT as an interoperability fallback where providers cannot publish the SVCB service parameters.
 
-After confirming the domain, DNS provider support for the current SvcParamKeys, and the published endpoint, prepare an organizational index record such as:
+The draft identifies the following discovery parameters:
+
+- `alpn`: transport protocol such as `h2` or `h3`.
+- `proto`: agent protocol such as `mcp` or `a2a`.
+- `proto-ver`: protocol revision hint, for MCP the current revision is `2026-07-28`.
+- `path`: service endpoint path.
+- `well-known`: a well-known URI suffix, defined by a companion draft.
+- `desc-ref` and `desc-ref-digest`: a capability descriptor URL and digest.
+
+The protocol and descriptor parameters are defined by companion DAWN drafts and may not yet be available in every DNS control panel or resolver. Do not type a guessed numeric SvcParamKey into a DNS UI: private-use numeric assignments can differ. Confirm that the authoritative DNS provider accepts the named parameters (and has implemented the corresponding drafts) before publishing.
+
+### Proposed organizational index record
+
+The organization-level entrypoint expected by DNS-AID is `_index._agents.{domain}`. The draft deliberately leaves the index document format out of scope; this site publishes an ARD catalog at `/.well-known/ai-catalog.json`. The following is a proposed record shape to discuss with the DNS provider, not a claim that it is live or universally supported:
 
 ```dns
-_index._agents.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 well-known=.well-known/ai-catalog.json
+_index._agents.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 path=/.well-known/ai-catalog.json
 ```
 
-For the MCP service itself, the current draft's example shape is:
+### Proposed MCP service record
+
+The public, read-only MCP endpoint added by the plugin is `https://hckimg.site/mcp`. A corresponding proposed SVCB record is:
 
 ```dns
-helpcenter-agent.hckimg.site. 3600 IN SVCB 1 . alpn=h2 proto=mcp path=/mcp
+helpcenter-agent.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 proto=mcp proto-ver=2026-07-28 path=/mcp desc-ref=https://hckimg.site/mcp/server-card
 ```
 
-These are proposed records, not proof that they are published. Check whether the authoritative provider accepts the current `well-known` and `proto` SvcParamKeys. Where it does not, use only the fallback form described by the current draft or wait for provider support rather than substituting unregistered numeric parameters blindly.
+These are not yet published DNS records. If the DNS provider cannot accept the draft's `proto`, `proto-ver`, `path` or `desc-ref` parameters, use the draft's TXT fallback at the same owner name for the key/value parameters that the provider cannot publish; keep the SVCB target and priority semantics in mind because TXT cannot replace those. Do not claim DNS-AID is complete until the authoritative records are visible through public DNS.
 
-DNSSEC is recommended by the current draft. In Cloudflare, enable DNSSEC for the zone, then follow the dashboard's DS-record instructions at the registrar. Do not add a DS record manually until Cloudflare supplies the exact values.
+### DNSSEC
+
+The DNS-AID draft says SVCB records SHOULD be DNSSEC-signed for data-origin authentication and integrity. In Cloudflare:
+
+1. Open the zone for the verified canonical hostname.
+2. Enable DNSSEC on the zone.
+3. Copy the DS record values displayed by Cloudflare into the registrar's DNSSEC/DS section.
+4. Verify the DS record at the registrar and confirm DNSSEC validation with a validating resolver.
+
+Do not invent or manually assemble DS values. Use the exact values the authoritative DNS provider gives you.
 
 ## Cloudflare Markdown for Agents
 
-The plugin emits `Vary: Accept` on public HTML pages and keeps HTML as the origin default. It does not falsely label HTML as Markdown. Cloudflare's edge converter must be enabled separately:
+The plugin emits `Vary: Accept` on public HTML responses and keeps HTML as the origin default. It does not label origin HTML as Markdown. Cloudflare's edge conversion must be enabled separately:
 
-1. Open the Cloudflare zone for the confirmed canonical hostname.
+1. Open the Cloudflare zone for the verified canonical hostname.
 2. Go to **Agent Readiness → Markdown for Agents**.
-3. Enable **Serve Markdown to AI agents** (subject to plan eligibility), or use a hostname/path Configuration Rule.
-4. Test a public HelpCenter article using `Accept: text/markdown`; expect `Content-Type: text/markdown`, `Vary: Accept`, and `x-markdown-tokens` where emitted by the converter.
+3. Enable **Serve Markdown to AI agents** (subject to account and plan eligibility), or apply the documented hostname/path configuration rule.
+4. Request a public HelpCenter article using `Accept: text/markdown`. Confirm the response body is Markdown and the edge response contains `Content-Type: text/markdown`, `Vary: Accept`, and `x-markdown-tokens` where emitted by the converter.
 
-The current Cloudflare documentation lists Pro, Business, Enterprise and SSL for SaaS as supported plans.
+Cloudflare's current documentation lists Pro, Business, Enterprise and SSL for SaaS as supported plans. The plugin cannot toggle this Cloudflare zone setting.
 
-## Payment discovery
+## Payment discovery (MPP)
 
-No paid or billable API operation is exposed by this plugin. It therefore does not publish `x-payment-info` or a fictitious MPP payment endpoint. Add MPP discovery only when a real payment operation, amount, currency, payment method and payment authorization flow are implemented.
+The public API and MCP tools added by this plugin are read-only knowledge retrieval. No billable operation, checkout flow, payment method, amount or currency is implemented. Therefore the OpenAPI document intentionally does **not** advertise `x-payment-info` or MPP. Do not add payment discovery metadata until a real payable operation and its payment authorization flow exist.
 
 ## Post-deployment checks
 
-- Fetch `/.well-known/api-catalog`, `/openapi.json`, `/.well-known/ai-catalog.json`, `/.well-known/mcp/server-card.json` and `/.well-known/agent-skills/index.json` without a WordPress login.
-- Send `Accept: text/markdown` to a public HelpCenter article and verify the actual response headers and body.
-- Query `_index._agents.hckimg.site` for SVCB and verify DNSSEC validation with a DNSSEC-validating resolver.
-- Check the homepage Link response header.
-- Run the Agent Ready scanner again after the DNS and edge settings are deployed.
+- Fetch `/.well-known/api-catalog`, `/openapi.json`, `/.well-known/ai-catalog.json`, `/mcp/server-card`, the scanner compatibility path `/.well-known/mcp/server-card.json`, and `/.well-known/agent-skills/index.json` without a WordPress login.
+- Request a public article with `Accept: text/markdown` and verify the actual response headers and body.
+- Query `_index._agents.hckimg.site` for SVCB and TXT records; verify DNSSEC validation with a DNSSEC-validating resolver.
+- Check the homepage `Link` response header for the API catalog, OpenAPI document, service documentation and ARD manifest.
+- POST to `/mcp` with the current `MCP-Protocol-Version: 2026-07-28`, matching `Mcp-Method`, JSON body `_meta`, and `Accept: application/json, text/event-stream`; verify `server/discover`, `tools/list`, and the two public tools.
+- Run the Agent Ready scanner again after the DNS and edge settings have actually been published and enabled.
