@@ -257,8 +257,8 @@ class HC_Live_Support {
             if ($is_online && $in_cooldown) {
                 $reason = 'cooldown';
                 $cooldown++;
-            } elseif ($is_online && $load >= $capacity) {
-                $reason = $load >= PHP_INT_MAX ? 'workload_unavailable' : 'at_capacity';
+            } elseif ($is_online && ($capacity < 1 || $load >= PHP_INT_MAX || $load >= $capacity)) {
+                $reason = ($capacity < 1 || $load >= PHP_INT_MAX) ? 'workload_unavailable' : 'at_capacity';
                 $at_capacity++;
             } elseif ($is_online) {
                 $reason = 'ready';
