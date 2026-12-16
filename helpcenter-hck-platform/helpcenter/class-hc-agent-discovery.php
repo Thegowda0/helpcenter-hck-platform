@@ -158,7 +158,7 @@ class HC_Agent_Discovery {
                 self::send_skill();
                 break;
             case 'mcp-card':
-                self::send_json(self::mcp_server_card(), 200, 'application/json');
+                self::send_server_card();
                 break;
             case 'mcp':
                 self::handle_mcp_http();
@@ -269,7 +269,7 @@ class HC_Agent_Discovery {
                     'identifier' => 'urn:air:' . $host . ':server:public-knowledge-mcp',
                     'displayName' => $name . ' Public Knowledge MCP Server',
                     'type' => 'application/mcp-server-card+json',
-                    'url' => home_url('/.well-known/mcp/server-card.json'),
+                    'url' => home_url('/mcp/server-card'),
                     'representativeQueries' => array(
                         'search the public help center for a topic',
                         'retrieve a published help article by its slug',
@@ -335,27 +335,42 @@ class HC_Agent_Discovery {
     }
 
     public static function mcp_server_card() {
+        // SEP-2127 final Server Card shape: identity plus remote transports.
+        // Tools and runtime capabilities remain discoverable via live MCP RPCs.
         return array(
-            '$schema' => 'https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json',
-            'version' => '1.0',
-            'protocolVersion' => self::MCP_VERSION,
-            'serverInfo' => array(
-                'name' => 'helpcenter-public-knowledge',
-                'title' => self::site_name() . ' Public Knowledge',
-                'version' => defined('HC_PLATFORM_VERSION') ? HC_PLATFORM_VERSION : '1.0.0',
+            'name' => 'site.hckimg/public-knowledge',
+            'title' => self::site_name() . ' Public Knowledge',
+            'description' => 'Read-only access to published HelpCenter articles and categories. No customer tickets, private conversations or agent accounts are exposed.',
+            'version' => defined('HC_PLATFORM_VERSION') ? HC_PLATFORM_VERSION : '1.0.0',
+            'supportedProtocolVersions' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
+            'remotes' => array(
+                array(
+                    'type' => 'streamable-http',
+                    'url' => home_url('/mcp'),
+                ),
             ),
-            'description' => 'Read-only MCP access to published HelpCenter articles and categories. It cannot read or modify customer tickets, private conversations, user accounts or agent workspaces.',
-            'endpoint' => home_url('/mcp'),
-            'transport' => array(
-                'type' => 'streamable-http',
-                'endpoint' => home_url('/mcp'),
-            ),
-            'capabilities' => array(
-                'tools' => array('listChanged' => false),
-            ),
-            'authentication' => array('required' => false),
-            'tools' => array('search_help_articles', 'get_help_article'),
         );
+    }
+
+    private static function send_server_card() {
+        $body = wp_json_encode(self::mcp_server_card(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $etag = '"' . hash('sha256', (string)$body) . '"';
+        header('Access-Control-Allow-Origin: *', true);
+        header('Access-Control-Allow-Methods: GET', true);
+        header('Access-Control-Allow-Headers: Content-Type, If-None-Match', true);
+        header('Access-Control-Expose-Headers: ETag', true);
+        header('Content-Type: application/mcp-server-card+json; charset=UTF-8', true);
+        header('Cache-Control: public, max-age=3600', true);
+        header('ETag: ' . $etag, true);
+        header('X-Content-Type-Options: nosniff', true);
+        $if_none_match = trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+        if ($if_none_match === $etag || $if_none_match === '*') {
+            status_header(304);
+            exit;
+        }
+        status_header(200);
+        echo $body;
+        exit;
     }
 
     public static function rest_status($request) {
