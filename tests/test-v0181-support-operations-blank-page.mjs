@@ -9,8 +9,10 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const helpcenter = read('helpcenter-hck-platform/helpcenter/helpcenter.php');
 const operationsView = read('helpcenter-hck-platform/helpcenter/admin/operations-console.php');
 
-assert.match(plugin, /\* Version: 0\.1\.83/);
-assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.83'\)/);
+const pluginVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1];
+assert.ok(pluginVersion, 'Plugin header must declare a version');
+const platformVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1];
+assert.equal(platformVersion, pluginVersion, 'Plugin header and runtime version must stay aligned');
 assert.match(plugin, /if\s*\(defined\('HC_VERSION'\)\)\s*\{/,
   'only a duplicate HelpCenter loader blocks the combined plugin');
 assert.doesNotMatch(plugin, /defined\('HC_VERSION'\)\s*\|\|\s*defined\('HCK_VERSION'\)/,
