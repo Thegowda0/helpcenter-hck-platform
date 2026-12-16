@@ -4001,11 +4001,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $capacity=function_exists('hck_get_agent_helpcenter_capacity')
                 ? hck_get_agent_helpcenter_capacity((int)$u->ID)
                 : max(1,min(500,absint($capacity_map[(string)$u->ID]??1)));
-            $workload_available=is_numeric($active) && (int)$active>=0 && (int)$active<PHP_INT_MAX;
+            $hc_capacity_available=is_numeric($capacity) && (int)$capacity>=1 && (int)$capacity<=500;
+            if(!$hc_capacity_available) $capacity=null;
+            $workload_available=is_numeric($active) && (int)$active>=0 && (int)$active<PHP_INT_MAX && $hc_capacity_available;
             if(!$workload_available) $active=null;
             $hck_active=function_exists('hck_get_agent_ticket_workload_count') ? hck_get_agent_ticket_workload_count((int)$u->ID) : null;
             $hck_capacity=function_exists('hck_get_agent_ticket_capacity') ? hck_get_agent_ticket_capacity((int)$u->ID) : 15;
-            $hck_workload_available=is_numeric($hck_active) && (int)$hck_active>=0 && (int)$hck_active<PHP_INT_MAX;
+            $hck_capacity_available=is_numeric($hck_capacity) && (int)$hck_capacity>=1 && (int)$hck_capacity<=500;
+            if(!$hck_capacity_available) $hck_capacity=null;
+            $hck_workload_available=is_numeric($hck_active) && (int)$hck_active>=0 && (int)$hck_active<PHP_INT_MAX && $hck_capacity_available;
             if(!$hck_workload_available) $hck_active=null;
             $out[]=array(
                 'id'=>(int)$u->ID,
@@ -4022,9 +4026,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'helpcenter_active'=>$active,
                 'helpcenter_capacity'=>$capacity,
                 'helpcenter_workload_available'=>$workload_available,
+                'helpcenter_capacity_available'=>$hc_capacity_available,
                 'hck_active'=>$hck_active,
                 'hck_capacity'=>$hck_capacity,
                 'hck_workload_available'=>$hck_workload_available,
+                'hck_capacity_available'=>$hck_capacity_available,
                 'tickets'=>$ticket_overviews[(int)$u->ID]??array(
                     'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
                     'hck'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
