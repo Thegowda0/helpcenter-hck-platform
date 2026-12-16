@@ -33,14 +33,14 @@ hc_agent_profile_upload_check(
 );
 hc_agent_profile_upload_check(
     strpos($portal, 'if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;') !== false,
-    'shared workload sentinel values are converted to an unavailable state before display'
+    'each product's workload sentinel is converted to an unavailable state before display'
 );
 hc_agent_profile_upload_check(
     strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
     && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
-    && strpos($portal, 'hck_get_agent_workload_count($uid)') !== false
-    && strpos($portal, 'hck_get_agent_workload_capacity($uid)') !== false,
-    'the personal dashboard uses the canonical HelpCenter, HCK and combined workload helpers'
+    && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
+    && strpos($portal, 'hck_get_agent_ticket_capacity($uid)') !== false,
+    'the personal dashboard reads independent HelpCenter and HCK workload and capacity helpers'
 );
 hc_agent_profile_upload_check(
     strpos($portal, 'sender_user_id=%d AND sender_type=') !== false
@@ -239,7 +239,7 @@ $transfer_capacity_lock = strpos($transfer_method, 'hck_acquire_agent_capacity_l
 $transfer_tx = strpos($transfer_method, "query('START TRANSACTION')");
 $transfer_lock = strpos($transfer_method, 'SELECT * FROM {$t} WHERE id=%d FOR UPDATE');
 $transfer_snapshot = strpos($transfer_method, '(int)$locked_ticket->assigned_agent_id!==(int)$ticket->assigned_agent_id');
-$transfer_recount = strpos($transfer_method, 'hck_get_agent_workload_count($target_id,$id,0)');
+$transfer_recount = strpos($transfer_method, 'hck_get_agent_helpcenter_workload_count($target_id,$id)');
 $transfer_update = strpos($transfer_method, 'WHERE id=%d AND assigned_agent_id=%d AND status=%s');
 $transfer_commit = strpos($transfer_method, "query('COMMIT')");
 hc_agent_profile_upload_check(
@@ -248,7 +248,7 @@ hc_agent_profile_upload_check(
     && $transfer_capacity_lock < $transfer_tx && $transfer_tx < $transfer_lock && $transfer_lock < $transfer_snapshot
     && $transfer_snapshot < $transfer_recount && $transfer_recount < $transfer_update && $transfer_update < $transfer_commit
     && strpos($transfer_method, 'ticket changed ownership or status.') !== false,
-    'ticket transfer locks the row, rejects stale ownership/status, rechecks shared capacity and uses a compare-and-swap update'
+    'ticket transfer locks the row, rejects stale ownership/status, rechecks HelpCenter conversation capacity and uses a compare-and-swap update'
 );
 $workspace_update_start = strpos($portal, 'public static function workspace_update() {');
 $workspace_update_end = $workspace_update_start === false ? false : strpos($portal, "\n\n}", $workspace_update_start);
