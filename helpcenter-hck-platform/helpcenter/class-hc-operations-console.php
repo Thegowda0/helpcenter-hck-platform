@@ -3,7 +3,11 @@
 if (!defined('ABSPATH')) exit;
 
 final class HC_Operations_Console {
+    private static $registered = false;
+
     public static function register() {
+        if (self::$registered) return;
+        self::$registered = true;
         add_action('wp_ajax_hc_ops_snapshot', array(__CLASS__,'snapshot_ajax'));
         add_action('wp_ajax_hc_ops_save_capacity', array(__CLASS__,'save_capacity_ajax'));
         add_action('wp_ajax_hc_ops_save_assignment', array(__CLASS__,'save_assignment_ajax'));
