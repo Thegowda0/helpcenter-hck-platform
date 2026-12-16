@@ -34,7 +34,7 @@ assert.doesNotMatch(helpcenter, /hc_platform_support_operations_(?:request_fallb
   'late duplicate diagnostics were removed from HelpCenter bootstrap');
 assert.match(helpcenter, /function hc_platform_helpcenter_path_conflicts/,
   'pre-existing HelpCenter filesystem constants are checked against this plugin');
-assert.match(helpcenter, /HC_PATH[\\s\\S]*HC_ADMIN_PATH[\\s\\S]*HC_TEMPLATES/,
+assert.match(helpcenter, /HC_PATH[\s\S]*HC_ADMIN_PATH[\s\S]*HC_TEMPLATES/,
   'path guard covers the three filesystem roots that drive template includes');
 assert.match(helpcenter, /HelpCenter path conflict/,
   'legacy directory collisions produce a visible failure instead of an include warning and empty response');
