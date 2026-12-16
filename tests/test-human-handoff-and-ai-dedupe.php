@@ -56,6 +56,8 @@ hc_handoff_check(strpos($portal, '$waiting_id=$wpdb->get_var') !== false && strp
 hc_handoff_check(strpos($portal, "isset(\$_POST['manual_toggle']) && function_exists('hck_dispatch_unassigned_tickets')") !== false, 'HCK automatic assignment runs on explicit availability changes, not every heartbeat');
 $hck_integration = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.php');
 $hck_cron = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cron.php');
+hc_handoff_check($hck_integration !== false, 'HCK integration source is available for follow-up conversion checks');
+hc_handoff_check(strpos($hck_integration, "user_can(\$actor_id, 'hc_agent_portal_access')") !== false && strpos($hck_integration, 'Only the assigned agent can convert this live conversation.') === false, 'live follow-up conversion accepts the same Agent Desk access capability and retains the assignment guard');
 hc_handoff_check(strpos($hck_integration, 'function hck_dispatch_unassigned_tickets') !== false, 'HCK uses its own automatic ticket assignment dispatcher');
 hc_handoff_check(strpos($hck_cron, "'hck_every_minute'") !== false && strpos($hck_cron, 'hck_auto_assign_unassigned_tickets') !== false, 'HCK has a scheduled recovery pass for unassigned tickets');
 hc_handoff_check(strpos($live, "'hc_ai_support_queue_recovery'") !== false && strpos($live, "'hc_support_queue_every_minute'") !== false, 'HelpCenter retries unassigned work once per minute after missed events or expired cooldowns');
