@@ -262,7 +262,7 @@ class HC_Agent_Discovery {
             'specVersion' => '1.0',
             'host' => array(
                 'displayName' => $name,
-                'identifier' => 'https://' . $host . '/',
+                // This catalog does not claim a DID or cryptographic host identity.
             ),
             'entries' => array(
                 array(
