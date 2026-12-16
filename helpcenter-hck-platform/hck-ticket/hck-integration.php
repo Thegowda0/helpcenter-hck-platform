@@ -91,6 +91,10 @@ function hck_get_agent_helpcenter_capacity($agent_id) {
         if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
             return max(1, min(500, absint($map[(string) $agent_id])));
         }
+        // The Operations default is HelpCenter-only. HCK retains its own
+        // per-agent meta and independent default of 15.
+        $default = HC_Core::get_setting('hc_ai_support_default_workload_capacity', '');
+        if ($default !== '') return max(1, min(500, absint($default)));
     }
     return 1;
 }
