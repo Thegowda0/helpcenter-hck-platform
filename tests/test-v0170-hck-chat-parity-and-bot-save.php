@@ -142,8 +142,9 @@ hc_v0170_check(
 );
 
 hc_v0170_check(
-    strpos($plugin, '* Version: 0.1.83') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.83')") !== false,
+    preg_match('/^\\s*\\* Version:\\s*([^\\s]+)/m', $plugin, $header_version)
+    && preg_match("/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/", $plugin, $runtime_version)
+    && $header_version[1] === $runtime_version[1],
     'plugin header and updater version match v0.1.75'
 );
 
