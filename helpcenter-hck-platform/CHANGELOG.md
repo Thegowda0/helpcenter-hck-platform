@@ -1,3 +1,13 @@
+## 0.1.76 — Public agent discovery and read-only knowledge tools
+
+- Added RFC 9727 API Catalog Linkset, OpenAPI 3.1 description, homepage Link response headers and public API health route.
+- Added an ARD AI Catalog v0.9 release-candidate manifest and Agent Skills Discovery v0.2.0 index with a SHA-256 digest of the exact public skill file.
+- Added a final SEP-2127 MCP Server Card at `/mcp/server-card` and the scanner-compatible `/.well-known/mcp/server-card.json` alias, with CORS, ETag and cache handling.
+- Added a stateless MCP Streamable HTTP endpoint supporting modern 2026-07-28 discovery and the legacy 2025 initialize handshake, with origin checks, protocol-header validation and only two read-only public article tools.
+- Added progressive WebMCP registration for browser-supported public HelpCenter pages only. The tools can search published articles and read one published article; they cannot access HCK tickets, private conversations, agent accounts or administration.
+- Added `Vary: Accept` to public HTML responses so Cloudflare Markdown for Agents can convert at the edge without the origin mislabelling HTML as Markdown.
+- DNS-AID publication, DNSSEC/registrar DS records and Cloudflare Markdown for Agents remain zone-level configuration steps; documented proposed records and post-deployment verification. MPP is not advertised because the plugin exposes no billable operations or payment flow.
+
 ## 0.1.75 — Independent HelpCenter and HCK agent capacity
 
 - Separated HelpCenter human-support conversation workload/capacity from HCK ticket workload/capacity across automatic assignment, manual claim, reassignment, reopening, supervisor operations, agent directory and agent self-profile views.
