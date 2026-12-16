@@ -84,19 +84,34 @@ function hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id =
 }
 
 function hck_get_agent_helpcenter_capacity($agent_id) {
+    global $wpdb;
     $agent_id = absint($agent_id);
     if (!$agent_id) return 1;
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
-        if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
-            return max(1, min(500, absint($map[(string) $agent_id])));
-        }
-        // The Operations default is HelpCenter-only. HCK retains its own
-        // per-agent meta and independent default of 15.
-        $default = HC_Core::get_setting('hc_ai_support_default_workload_capacity', '');
-        if ($default !== '') return max(1, min(500, absint($default)));
+    if (empty($wpdb) || empty($wpdb->prefix)) return 0;
+    $table = $wpdb->prefix . 'hc_settings';
+    // Read the settings table directly. HC_Core::get_setting() keeps a static
+    // request cache which update_setting() does not invalidate after an edit.
+    $stored_map = $wpdb->get_var($wpdb->prepare(
+        "SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1",
+        'hc_ai_support_agent_capacity_json'
+    ));
+    if ($stored_map === null && !empty($wpdb->last_error)) {
+        error_log('[HCK workload] HelpCenter capacity map could not be verified: ' . $wpdb->last_error);
+        return 0;
     }
-    return 1;
+    $map = json_decode((string) $stored_map, true);
+    if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
+        return max(1, min(500, absint($map[(string) $agent_id])));
+    }
+    $default = $wpdb->get_var($wpdb->prepare(
+        "SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1",
+        'hc_ai_support_default_workload_capacity'
+    ));
+    if ($default === null && !empty($wpdb->last_error)) {
+        error_log('[HCK workload] HelpCenter default capacity could not be verified: ' . $wpdb->last_error);
+        return 0;
+    }
+    return ($default !== null && $default !== '') ? max(1, min(500, absint($default))) : 1;
 }
 
 function hck_get_agent_ticket_capacity($agent_id) {
