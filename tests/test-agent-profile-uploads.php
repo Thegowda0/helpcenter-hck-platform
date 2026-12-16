@@ -33,12 +33,12 @@ hc_agent_profile_upload_check(
 );
 hc_agent_profile_upload_check(
     strpos($portal, 'if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;') !== false,
-    'each product's workload sentinel is converted to an unavailable state before display'
+    'product workload sentinel values are converted to unavailable states before display'
 );
 hc_agent_profile_upload_check(
     strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
     && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
-    && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
+    && strpos($portal, 'hck_get_agent_helpcenter_capacity($uid)') !== false
     && strpos($portal, 'hck_get_agent_ticket_capacity($uid)') !== false,
     'the personal dashboard reads independent HelpCenter and HCK workload and capacity helpers'
 );
