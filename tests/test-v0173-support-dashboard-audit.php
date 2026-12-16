@@ -142,6 +142,13 @@ hc_v0173_check(
     'support managers cannot delete themselves or manage other manager accounts; only admins create/delete managers'
 );
 
+hc_v0173_check(
+    strpos($portal, '$message_duplicate=false;') !== false
+    && strpos($portal, "'not_required',false,false") !== false
+    && strpos($portal, 'Do not let insert_message() start/commit a nested transaction') !== false,
+    'cross-product agent release owns one transaction; transcript inserts cannot implicitly commit its parent ticket updates'
+);
+
 // Email action must not use an undefined by-reference variable or retry an ambiguous send.
 hc_v0173_check(
     strpos($portal, '$note_duplicate=false;') !== false
