@@ -2700,6 +2700,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
     requestTicketRefresh();
     return;
    }
+   if(eventName==='message.updated'||eventName==='message.deleted'){requestTicketRefresh(true);return;}
    if(ev.message){
     let message=ev.message,added=appendUnique([message],false);
     if(added&&message.sender_type==='visitor')notifyAgent('New customer message','#'+id+' · '+String(message.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'ticket:'+id+':'+msgKey(message));
@@ -2717,7 +2718,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
     ticketRealtimeRetryAttempt=0;
     if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}
     publishAgentReady(id);
-    requestTicketRefresh();
+    requestTicketRefresh(true);
     return;
    }
    if(state==='failed'||state==='closed'){
@@ -2796,7 +2797,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
   return pending;
  }
 
- function requestTicketRefresh(){if(activeHck)return;const ticketId=activeSupportTicketId();if(!ticketId)return;if(activeLive&&!active){if(liveConversationBusy){liveConversationRefreshQueued=true;return;}refreshLiveConversation(ticketId);return;}if(pollBusy){ticketRefreshQueued=true;return;}openTicket(ticketId,true);}
+ function requestTicketRefresh(forceFull=false){if(activeHck)return;const ticketId=activeSupportTicketId();if(!ticketId)return;if(activeLive&&!active){if(liveConversationBusy){liveConversationRefreshQueued=true;return;}refreshLiveConversation(ticketId);return;}if(pollBusy){ticketRefreshQueued=true;return;}openTicket(ticketId,!forceFull);}
  function goHome(){closeHckAgentRealtime();$('#hcLiveSupportInfoCard').hidden=true;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;layout.classList.remove('details-open','inbox-open','ticket-mode','open');layout.classList.add('home-mode');active=0;syncSelectedTicketCard(0);activeLive=0;liveConversationRefreshQueued=false;liveConversationBusy=false;activeHck=0;tickets=[];ticketSnapshots.clear();listLoaded=false;crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();ticketRefreshQueued=false;ticketRealtimeGeneration++;if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}ticketRealtimeId=0;ticketRealtimePending=0;ticketRealtimeConnected=false;ticketRealtimeConnectPromise=null;ticketRealtimeRetryAttempt=0;ticketServerReadyId=0;ticketReadyPublishedId=0;if(ticketRealtimeConnection){ticketRealtimeConnection.close();ticketRealtimeConnection=null;}configureTicketFallback();known.clear();$('#workspace').classList.add('hidden');$('#blank').classList.add('hidden');$('#homeOverview').style.display='block';$('#sideTitle').textContent='Workspace';$('#sideSubtitle').textContent='Choose a ticket queue';$('#messages').innerHTML='';$('#detailName').textContent='—';$('#detailEmail').textContent='—';$('#detailId').textContent='—';$('#detailPriority').textContent='—';$('#detailStatus').textContent='—';$('#detailAssignedTo').textContent='—';$('#detailIssue').textContent='Select a conversation to view its details.';$('#customerHistory').innerHTML='<span class="muted">Customer history will appear when you open a conversation.</span>';$('#detailAttachments').innerHTML='<span class="muted">No conversation selected</span>';$('#summarySide').textContent='Open a conversation to view or generate its summary.';$('#convertLiveToHck').hidden=true;$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');let homeRouteTab=homeTab||tab;let u=agentRouteUrl({tab:homeRouteTab});history.replaceState({tab:homeRouteTab},'',u);tab=homeRouteTab;loadList();}
  let hcRealtimeConnection=null,hcRealtimeConnectPromise=null,hcRealtimeConnected=false,listTimer=null,ticketTimer=null,hcInboxRetryTimer=null,hcInboxRetryAttempt=0,hcInboxGeneration=0;
  function configureRealtimeFallback(connected){
