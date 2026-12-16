@@ -21,6 +21,22 @@ if (!defined('HCK_ASSETS')) define('HCK_ASSETS',    HCK_URL  . 'assets/');
 if (!defined('HCK_CUST_URL')) define('HCK_CUST_URL',  HCK_URL  . 'customer/');
 if (!defined('HCK_ADMIN_URL')) define('HCK_ADMIN_URL', HCK_URL  . 'admin/');
 
+if (!function_exists('hck_include_template_or_die')) {
+    function hck_include_template_or_die($path, $label, $response_code = 500) {
+        $path = (string) $path;
+        if ($path === '' || !is_file($path)) {
+            error_log('[HCK Ticket System] Missing template file: ' . $label . ' (' . $path . ')');
+            wp_die(
+                '<h1>Support workspace template missing</h1><p>The installed plugin package is missing the ' . esc_html($label) . ' template. Reinstall the complete HelpCenter + HCK plugin ZIP.</p>',
+                'Support workspace template missing',
+                array('response' => (int) $response_code)
+            );
+        }
+
+        include $path;
+    }
+}
+
 // =============================================
 // LOAD CORE FILES
 // =============================================
@@ -145,9 +161,9 @@ function hck_template_router() {
     
     // Route to correct wrapper
     if (in_array($page, $admin_pages)) {
-        include HCK_ADMIN . 'wrapper.php';
+        hck_include_template_or_die(HCK_ADMIN . 'wrapper.php', 'admin wrapper');
     } else {
-        include HCK_CUSTOMER . 'wrapper.php';
+        hck_include_template_or_die(HCK_CUSTOMER . 'wrapper.php', 'customer wrapper');
     }
     exit;
 }
