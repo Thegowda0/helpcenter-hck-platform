@@ -77,11 +77,11 @@ function hck_ajax_cleanup_orphan_attachments() {
     $cutoff = wp_date('Y-m-d H:i:s', time() - DAY_IN_SECONDS);
     $mode = sanitize_key(wp_unslash($_POST['mode'] ?? 'scan'));
     $count = (int)$wpdb->get_var($wpdb->prepare(
-        "SELECT COUNT(*) FROM {$table} WHERE ticket_id=0 AND message_id=0 AND created_at < %s", $cutoff
+        "SELECT COUNT(*) FROM {$table} WHERE message_id=0 AND created_at < %s", $cutoff
     ));
     if ($mode !== 'cleanup') wp_send_json_success(array('count'=>$count,'message'=>$count.' abandoned upload(s) older than 24 hours can be safely removed.'));
     $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT * FROM {$table} WHERE ticket_id=0 AND message_id=0 AND created_at < %s ORDER BY id ASC LIMIT 500", $cutoff
+        "SELECT * FROM {$table} WHERE message_id=0 AND created_at < %s ORDER BY id ASC LIMIT 500", $cutoff
     ));
     $deleted = 0; $files = 0; $failed = 0;
     foreach ((array)$rows as $row) {
@@ -90,9 +90,26 @@ function hck_ajax_cleanup_orphan_attachments() {
         $references = (int)$wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM {$table} WHERE file_path=%s AND id<>%d", (string)$row->file_path, (int)$row->id
         ));
-        if ($references === 0 && $path !== '' && is_file($path)) {
-            if (@unlink($path)) $files++;
-            else { $failed++; continue; }
+        if ($references === 0) {
+            // Local and R2 attachments must both be removed before their database
+            // row is deleted. Removing only an R2 row would orphan the object.
+            if (strpos((string)$row->file_path, 'r2://') === 0) {
+                if (!function_exists('hck_r2_delete_object')) {
+                    $failed++;
+                    error_log('[HCK Attachments] R2 delete helper is unavailable for orphan attachment ' . (int)$row->id);
+                    continue;
+                }
+                $r2_deleted = hck_r2_delete_object(substr((string)$row->file_path, 5));
+                if (is_wp_error($r2_deleted)) {
+                    $failed++;
+                    error_log('[HCK Attachments] Could not delete R2 orphan attachment ' . (int)$row->id . ': ' . $r2_deleted->get_error_message());
+                    continue;
+                }
+                $files++;
+            } elseif ($path !== '' && is_file($path)) {
+                if (@unlink($path)) $files++;
+                else { $failed++; continue; }
+            }
         }
         if ($wpdb->delete($table, array('id'=>(int)$row->id), array('%d'))) $deleted++;
         else $failed++;
@@ -1540,6 +1557,13 @@ function hck_ajax_upload_temp() {
         if (!$ticket) {
             wp_send_json_error(array('message' => 'Ticket not found.'), 404);
         }
+        if (!empty($ticket->merged_into)) {
+            wp_send_json_error(array('message' => 'This ticket was merged and is read-only. Please use the consolidated ticket.'), 409);
+        }
+        $is_staff_upload = $user_id > 0 && hck_is_agent();
+        if (!$is_staff_upload && in_array((string)$ticket->status, array('closed', 'resolved'), true)) {
+            wp_send_json_error(array('message' => 'This ticket is closed or resolved. Please request reopening before uploading a reply attachment.'), 409);
+        }
 
         if ($user_id > 0) {
             if (hck_is_agent()) {
@@ -1589,9 +1613,12 @@ function hck_ajax_upload_temp() {
     ));
 
     if (!$inserted) {
-        $stored_name = basename((string) wp_parse_url($up['file_path'], PHP_URL_PATH));
-        if ($stored_name !== '') {
-            @unlink(trailingslashit(hck_upload_dir()) . $stored_name);
+        if (strpos((string)$up['file_path'], 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
+            $r2_deleted = hck_r2_delete_object(substr((string)$up['file_path'], 5));
+            if (is_wp_error($r2_deleted)) error_log('[HCK Attachments] Failed to roll back unregistered R2 upload: ' . $r2_deleted->get_error_message());
+        } else {
+            $stored_name = basename((string) wp_parse_url($up['file_path'], PHP_URL_PATH));
+            if ($stored_name !== '') @unlink(trailingslashit(hck_upload_dir()) . $stored_name);
         }
         wp_send_json_error(array('message' => 'The file was uploaded but could not be registered. Please retry.'));
     }
