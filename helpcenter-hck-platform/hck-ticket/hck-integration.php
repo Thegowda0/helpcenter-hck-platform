@@ -791,20 +791,24 @@ function hck_sync_agent_shared_capacity($agent_id, $capacity) {
 }
 
 /**
- * Canonical shared actionable-work helpers used by both product routers.
- * Capacity is one per agent across HelpCenter and HCK; waiting-customer states
- * are deliberately excluded by the combined counter above.
+ * Backwards-compatible HCK-only workload aliases.
+ *
+ * Older HCK modules use the generic function names. They now resolve to the
+ * HCK product's own actionable workload and capacity. HelpCenter admission
+ * must call the explicit hck_get_agent_helpcenter_* helpers instead.
  */
 function hck_get_agent_workload_count($agent_id, $exclude_hc_ticket_id = 0, $exclude_hck_ticket_id = 0) {
-    return hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id, $exclude_hck_ticket_id);
+    // The second argument is retained for signature compatibility with older
+    // cross-product callers; HCK tickets are excluded only by the third argument.
+    return hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id);
 }
 
 function hck_get_agent_workload_capacity($agent_id) {
-    return hck_get_agent_shared_capacity($agent_id);
+    return hck_get_agent_ticket_capacity($agent_id);
 }
 
 function hck_sync_agent_workload_capacity($agent_id, $capacity) {
-    $saved = hck_sync_agent_shared_capacity($agent_id, $capacity);
+    $saved = hck_sync_agent_ticket_capacity($agent_id, $capacity);
     if ($saved && function_exists('hck_request_support_assignment_recovery')) {
         hck_request_support_assignment_recovery(2);
     }
@@ -1193,8 +1197,9 @@ class HCK_HelpCenter_Integration {
         $idempotency = 'hc-'.$hc_id;
 
         // A manual conversion may assign the new HCK ticket to the current
-        // agent. Acquire the shared capacity lock before locking the source HC
-        // row so all assignment paths use the same lock order.
+        // agent. The HCK ticket's own capacity applies; the source HelpCenter
+        // conversation stops consuming its product slot once converted. Keep
+        // the shared per-agent lock only to serialize assignment writes.
         $actor_user = $actor_id > 0 ? get_userdata($actor_id) : false;
         $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (($actor_user && in_array('hc_support_agent',(array)$actor_user->roles,true)) || user_can($actor_id,'hc_agent_portal_access') || user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
         $has_capacity_lock = $default_agent_id && function_exists('hck_acquire_agent_capacity_lock');
@@ -1208,13 +1213,12 @@ class HCK_HelpCenter_Integration {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
             return self::response_for_link($existing_after_lock);
         }
-        if ($default_agent_id && function_exists('hck_get_agent_workload_count')) {
-            // Conversion replaces the assigned HC conversation with one HCK ticket; exclude the source HC row so the same work is not counted twice.
-            $ticket_load = hck_get_agent_workload_count($default_agent_id, (int) $hc_id);
-            $ticket_capacity = hck_get_agent_workload_capacity($default_agent_id);
+        if ($default_agent_id && function_exists('hck_get_agent_ticket_workload_count')) {
+            $ticket_load = hck_get_agent_ticket_workload_count($default_agent_id);
+            $ticket_capacity = hck_get_agent_ticket_capacity($default_agent_id);
             if ($ticket_load >= $ticket_capacity) {
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
-                return new WP_Error('agent_capacity_reached','The assigned agent has reached their shared workload capacity (' . $ticket_capacity . '). Choose another agent or return the conversation to the queue.');
+                return new WP_Error('agent_capacity_reached','The assigned agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Choose another agent or return the conversation to the queue.');
             }
         }
 
