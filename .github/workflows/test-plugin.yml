@@ -110,6 +110,7 @@ jobs:
             while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-support-agent-directory-inline-js.mjs
+          node tests/test-operations-console-inline-js.mjs
 
       - name: Run Cloudflare live-data and tombstone regression tests
         run: node tests/test-cloudflare-live-worker.mjs
