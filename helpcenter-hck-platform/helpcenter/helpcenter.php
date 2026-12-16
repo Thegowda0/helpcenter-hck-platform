@@ -53,11 +53,11 @@ if (!function_exists('hc_platform_helpcenter_path_conflicts')) {
                 $actual_real = realpath($actual_value);
                 $expected_real = realpath($expected_value);
                 $actual_normalized = $actual_real !== false
-                    ? str_replace('\\\\', '/', $actual_real)
-                    : rtrim(str_replace('\\\\', '/', $actual_value), '/');
+                    ? str_replace('\\', '/', $actual_real)
+                    : rtrim(str_replace('\\', '/', $actual_value), '/');
                 $expected_normalized = $expected_real !== false
-                    ? str_replace('\\\\', '/', $expected_real)
-                    : rtrim(str_replace('\\\\', '/', $expected_value), '/');
+                    ? str_replace('\\', '/', $expected_real)
+                    : rtrim(str_replace('\\', '/', $expected_value), '/');
             } else {
                 $actual_normalized = rtrim($actual_value, '/');
                 $expected_normalized = rtrim($expected_value, '/');
