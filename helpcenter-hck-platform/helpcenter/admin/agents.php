@@ -516,7 +516,7 @@ body.hc-agent-overview-open{overflow:hidden!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td:first-child{position:static!important;top:auto!important;right:auto!important;width:auto!important;padding:0!important;grid-area:select!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Agent"]{grid-area:agent!important;padding-right:0!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Availability"]{grid-area:availability!important}
- #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Shared workload"]{grid-area:workload!important}
+ #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Product workload"]{grid-area:workload!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Ticket overview"]{grid-area:tickets!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Actions"]{grid-area:actions!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label]:before{display:block!important;margin-bottom:5px!important;color:#9aa3b2!important;font-size:8px!important;font-weight:800!important;letter-spacing:.08em!important;text-transform:uppercase!important}
