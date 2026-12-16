@@ -44,7 +44,9 @@ function hck_enqueue_ticket_assets() {
 
     // The HCK templates print their own full HTML shell and assets.
     remove_all_actions('wp_footer');
-    add_action('wp_footer', 'wp_admin_bar_render');
+    if (function_exists('wp_admin_bar_render')) {
+        add_action('wp_footer', 'wp_admin_bar_render');
+    }
 
     wp_enqueue_style(
         'hck-fontawesome',
