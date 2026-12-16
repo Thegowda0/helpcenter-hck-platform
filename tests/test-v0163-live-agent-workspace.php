@@ -15,7 +15,7 @@ function hc_v0163_check($ok, $message) {
 }
 
 hc_v0163_check(strpos($portal, 'function activeSupportTicketId(){return Number(active||activeLive||0)||0;}') !== false, 'live and normal HelpCenter tickets resolve to one safe ticket id');
-hc_v0163_check(strpos($portal, "if(activeLive&&!active){if(liveConversationBusy){liveConversationRefreshQueued=true;return;}refreshLiveConversation(ticketId);return;}") !== false, 'realtime refresh routes standalone live conversations to the live refresh endpoint');
+hc_v0163_check(strpos($portal, "if(activeLive&&!active){refreshLiveConversation(ticketId,forceFull);return;}") !== false && strpos($portal, 'async function refreshLiveConversation(id,forceFull=false)') !== false, 'realtime refresh routes standalone live conversations to the full/incremental live refresh endpoint and preserves forced reconciliation requests');
 hc_v0163_check(strpos($portal, "$('#composer').classList.remove('hidden');$('#composer').removeAttribute('aria-hidden')") !== false, 'standalone live conversation shows the production reply composer');
 hc_v0163_check(strpos($portal, "await loadWorkspaceExtras(activeLive,d.messages||[],t)") !== false, 'standalone live conversation loads private notes, side threads and metadata');
 hc_v0163_check(strpos($portal, "post('hc_agent_workspace_note',{ticket_id:ticketId,note:text.trim()})") !== false, 'private note save uses the live-aware assigned ticket id');
