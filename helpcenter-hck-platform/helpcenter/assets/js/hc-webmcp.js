@@ -3,8 +3,7 @@
 
   // WebMCP is an experimental browser API. Feature-detect it and leave the
   // page unchanged in browsers that do not expose a model context.
-  var modelContext = document.modelContext
-    || (window.navigator && window.navigator.modelContext);
+  var modelContext = document.modelContext;
   if (!modelContext || typeof modelContext.registerTool !== 'function') return;
 
   var config = window.HCPublicAgentTools || {};
@@ -30,6 +29,13 @@
       throw new Error(String(message));
     }
     return data;
+  }
+
+  var registrationController = typeof AbortController === 'function' ? new AbortController() : null;
+  if (registrationController && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', function () {
+      registrationController.abort();
+    }, { once: true });
   }
 
   var tools = [
@@ -95,12 +101,12 @@
     }
   ];
 
-  // registerTool() is asynchronous in current Chromium implementations.
-  // WebMCP unregisterTool() was removed from the current API, so this script
-  // registers stable, route-independent, read-only tools once per document.
+  // registerTool() is asynchronous. A registration signal removes the tools
+  // when this page is leaving; execute() receives a separate signal per call.
   tools.forEach(function (tool) {
     try {
-      Promise.resolve(modelContext.registerTool(tool)).catch(function (error) {
+      var options = registrationController ? { signal: registrationController.signal } : undefined;
+      Promise.resolve(modelContext.registerTool(tool, options)).catch(function (error) {
         if (window.console && typeof window.console.warn === 'function') {
           window.console.warn('[HelpCenter WebMCP] Tool registration failed:', error);
         }
