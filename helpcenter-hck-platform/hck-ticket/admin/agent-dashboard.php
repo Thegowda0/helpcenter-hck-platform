@@ -29,7 +29,7 @@ $active_sql = "status IN ('open','in_progress','awaiting_reply')";
 
 // Summary counts are calculated from the agent's current assignment, never from all staff tickets.
 $active_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND {$active_sql}");
-// Keep HCK queue counts product-specific; use the combined total only for workload/capacity.
+// HCK ticket workload is product-specific; awaiting-customer tickets do not consume an HCK slot.
 $hck_active_workload = function_exists('hck_get_agent_ticket_workload_count')
     ? hck_get_agent_ticket_workload_count($user_id)
     : null;
