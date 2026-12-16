@@ -11,15 +11,15 @@ if (!defined('ABSPATH')) exit;
 // =============================================
 // CONSTANTS
 // =============================================
-define('HCK_VERSION',   '3.0.8');
-define('HCK_REWRITE_VERSION', '3.0.9-proxy-login-route');
+if (!defined('HCK_VERSION')) define('HCK_VERSION',   '3.0.8');
+if (!defined('HCK_REWRITE_VERSION')) define('HCK_REWRITE_VERSION', '3.0.9-proxy-login-route');
 if (!defined('HCK_PATH')) define('HCK_PATH', trailingslashit(__DIR__));
 if (!defined('HCK_URL')) define('HCK_URL', trailingslashit(plugin_dir_url(__FILE__)));
-define('HCK_CUSTOMER',  HCK_PATH . 'customer/');
-define('HCK_ADMIN',     HCK_PATH . 'admin/');
-define('HCK_ASSETS',    HCK_URL  . 'assets/');
-define('HCK_CUST_URL',  HCK_URL  . 'customer/');
-define('HCK_ADMIN_URL', HCK_URL  . 'admin/');
+if (!defined('HCK_CUSTOMER')) define('HCK_CUSTOMER',  HCK_PATH . 'customer/');
+if (!defined('HCK_ADMIN')) define('HCK_ADMIN',     HCK_PATH . 'admin/');
+if (!defined('HCK_ASSETS')) define('HCK_ASSETS',    HCK_URL  . 'assets/');
+if (!defined('HCK_CUST_URL')) define('HCK_CUST_URL',  HCK_URL  . 'customer/');
+if (!defined('HCK_ADMIN_URL')) define('HCK_ADMIN_URL', HCK_URL  . 'admin/');
 
 // =============================================
 // LOAD CORE FILES
