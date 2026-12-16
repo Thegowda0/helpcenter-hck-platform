@@ -56,7 +56,7 @@ assert.ok(settings.includes('id="hcOpsAiSettingsForm"'), 'Bot Customization sett
 assert.ok(settings.includes('id="hcOpsAiSettingsSaveBtn"'), 'Save AI Settings control remains present');
 assert.ok(settings.includes('hc_ai_human_customer_bubble_bg_color'), 'human customer palette remains configurable');
 assert.ok(settings.includes('hc_ai_agent_bubble_bg_color'), 'agent palette remains configurable');
-assert.ok(plugin.includes('* Version: 0.1.82'), 'plugin header version is 0.1.82');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.82')"), 'updater version is 0.1.82');
+assert.ok(plugin.includes('* Version: 0.1.83'), 'plugin header version is 0.1.83');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.83')"), 'updater version is 0.1.83');
 console.log('PASS: Bot Customization controls/save wiring and matching plugin version are retained');
 console.log('All v0.1.77 customer bot frontend audit checks passed.');
