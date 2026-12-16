@@ -82,6 +82,9 @@ class HCK_Test_WPDB {
             return null;
         }
         if (strpos($query, 'SELECT setting_value FROM wp_hc_settings') === 0) {
+            if (strpos($query, 'hc_ai_support_default_workload_capacity') !== false) {
+                return HC_Core::$settings['hc_ai_support_default_workload_capacity'] ?? null;
+            }
             return HC_Core::$settings['hc_ai_support_agent_capacity_json'] ?? null;
         }
         if (strpos($query, 'SELECT GET_LOCK(') === 0 || strpos($query, 'SELECT RELEASE_LOCK(') === 0) return '1';
