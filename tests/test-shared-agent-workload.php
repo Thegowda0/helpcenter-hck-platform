@@ -1,6 +1,6 @@
 <?php
 /**
- * Regression tests for the shared actionable HelpCenter + HCK agent workload.
+ * Regression tests for independent HelpCenter and HCK agent workload capacity.
  * Run from the repository root with: php tests/test-shared-agent-workload.php
  */
 
@@ -228,58 +228,64 @@ check_result(
     && strpos($combined_queries[1], 'merged_into') !== false,
     'combined count reads both independent tables and only actionable statuses'
 );
-check_result(hck_get_agent_workload_count(42) === 5, 'canonical shared workload helper uses the combined counter');
-check_result(hck_get_agent_workload_count(42, 123, 0) === 4, 'HelpCenter reassignment excludes only the source conversation');
-check_result(hck_get_agent_workload_count(42, 0, 456) === 4, 'HCK reassignment excludes only the source ticket');
+check_result(hck_get_agent_helpcenter_workload_count(42) === 2, 'HelpCenter workload counts only actionable HelpCenter conversations');
+check_result(hck_get_agent_ticket_workload_count(42) === 3, 'HCK workload counts only actionable HCK tickets');
+check_result(hck_get_agent_workload_count(42) === 3, 'legacy generic workload alias is HCK-only');
+check_result(hck_get_agent_workload_count(42, 123, 0) === 3, 'legacy generic alias never subtracts a HelpCenter conversation from HCK capacity');
+check_result(hck_get_agent_workload_count(42, 0, 456) === 2, 'legacy generic alias excludes the moving HCK ticket');
 
-check_result(hck_get_agent_shared_capacity(42) === 5, 'explicit HelpCenter capacity remains authoritative for a shared agent');
-check_result(hck_get_agent_workload_capacity(42) === 5, 'canonical capacity helper returns the shared workload limit');
-check_result(hck_get_agent_shared_capacity(43) === 7, 'existing HCK-only user-meta capacity is retained');
-check_result(hck_get_agent_shared_capacity(44) === 15, 'unconfigured HCK-only agents retain their former default');
-check_result(hck_get_agent_shared_capacity(45) === 1, 'unconfigured HelpCenter agents retain their former default');
+check_result(hck_get_agent_helpcenter_capacity(42) === 5, 'HelpCenter reads its own saved capacity map');
+check_result(hck_get_agent_ticket_capacity(42) === 9, 'HCK reads its own saved user-meta capacity');
+check_result(hck_get_agent_ticket_capacity(43) === 7, 'HCK preserves an existing individual ticket limit');
+check_result(hck_get_agent_ticket_capacity(44) === 15, 'unconfigured HCK agents retain the 15-ticket default');
+check_result(hck_get_agent_helpcenter_capacity(45) === 1, 'unconfigured HelpCenter agents retain the one-conversation default');
 HC_Core::$settings['hc_ai_support_agent_ids'] = '46';
-check_result(hck_get_agent_shared_capacity(46) === 1, 'explicitly enabled HelpCenter agents retain their one-slot default');
-check_result(hck_get_agent_shared_capacity(47) === 1, 'capability-only HelpCenter agents retain their one-slot default');
+check_result(hck_get_agent_helpcenter_capacity(46) === 1, 'explicitly enabled HelpCenter agents retain their one-conversation default');
+check_result(hck_get_agent_helpcenter_capacity(47) === 1, 'capability-only HelpCenter agents retain their one-conversation default');
 HC_Core::$settings['hc_ai_support_default_workload_capacity'] = '4';
-check_result(hck_get_agent_shared_capacity(44) === 4, 'configured platform default applies to unconfigured HCK-only agents');
-check_result(hck_get_agent_shared_capacity(45) === 4, 'configured platform default applies to unconfigured HelpCenter agents');
-check_result(hck_get_agent_shared_capacity(43) === 7, 'configured platform default never overrides a saved HCK capacity');
-check_result(hck_get_agent_shared_capacity(42) === 5, 'configured platform default never overrides a saved HelpCenter capacity');
+check_result(hck_get_agent_helpcenter_capacity(45) === 4, 'configured default applies to HelpCenter agents without an individual limit');
+check_result(hck_get_agent_ticket_capacity(45) === 15, 'HelpCenter default never changes the HCK ticket limit');
+check_result(hck_get_agent_ticket_capacity(43) === 7, 'HelpCenter default never overrides a saved HCK capacity');
+check_result(hck_get_agent_helpcenter_capacity(42) === 5, 'HelpCenter default never overrides a saved HelpCenter capacity');
 
-check_result(hck_sync_agent_workload_capacity(42, 8) === true, 'shared workload capacity can be saved through the canonical helper');
-check_result(hck_get_agent_workload_capacity(42) === 8, 'shared capacity returns the newly saved value');
-check_result((int) get_user_meta(42, 'hck_agent_capacity', true) === 8, 'saving shared capacity updates the HCK legacy value as well');
+check_result(hck_sync_agent_ticket_capacity(42, 8) === true, 'HCK ticket capacity can be saved independently');
+check_result(hck_get_agent_ticket_capacity(42) === 8, 'HCK capacity reader returns the newly saved ticket limit');
+check_result((int) get_user_meta(42, 'hck_agent_capacity', true) === 8, 'HCK capacity save updates only HCK user meta');
+check_result(hck_get_agent_helpcenter_capacity(42) === 5, 'HCK capacity save leaves HelpCenter capacity unchanged');
+check_result(hck_sync_agent_helpcenter_capacity(42, 6) === true, 'HelpCenter conversation capacity can be saved independently');
+check_result(hck_get_agent_helpcenter_capacity(42) === 6, 'HelpCenter capacity reader returns the newly saved conversation limit');
+check_result(hck_get_agent_ticket_capacity(42) === 8, 'HelpCenter capacity save leaves HCK capacity unchanged');
 $map = json_decode(HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
-check_result((int) ($map['42'] ?? 0) === 8, 'saving shared capacity updates the HelpCenter capacity map as well');
+check_result((int) ($map['42'] ?? 0) === 6, 'HelpCenter save updates only the HelpCenter capacity map');
 
 check_result(
-    strpos($hc_live_source, 'hck_get_agent_workload_count') !== false
-    && strpos($hc_live_source, 'hck_get_agent_helpcenter_workload_count') === false,
-    'HelpCenter live routing admits work using the combined workload'
+    strpos($hc_live_source, 'hck_get_agent_helpcenter_workload_count') !== false
+    && strpos($hc_live_source, 'hck_get_agent_ticket_workload_count') === false,
+    'HelpCenter live routing admits work using HelpCenter workload only'
 );
-check_result(strpos($hc_live_source, 'hck_get_agent_workload_capacity') !== false, 'HelpCenter live routing enforces the shared capacity');
+check_result(strpos($hc_live_source, 'hck_get_agent_helpcenter_capacity') !== false, 'HelpCenter live routing enforces HelpCenter capacity only');
 check_result(
-    strpos($hck_ajax_source, 'hck_get_agent_workload_count') !== false
-    && strpos($hck_ajax_source, 'hck_get_agent_ticket_workload_count(') === false,
-    'HCK ticket actions admit work using the combined workload'
-);
-check_result(
-    strpos($hck_team_source, 'hck_get_agent_workload_count') !== false
-    && strpos($hck_team_source, 'hck_get_agent_workload_capacity') !== false,
-    'HCK team dashboard displays the shared workload and capacity'
+    strpos($hck_ajax_source, 'hck_get_agent_ticket_workload_count(') !== false
+    && strpos($hck_ajax_source, 'hck_get_agent_helpcenter_workload_count') === false,
+    'HCK ticket actions admit work using HCK workload only'
 );
 check_result(
-    strpos($hc_portal_source, 'hck_get_agent_workload_count($uid,0,$hck_id)') !== false
-    && strpos($hc_portal_source, 'hck_get_agent_workload_capacity($uid)') !== false,
-    'HCK ticket claims from the agent portal use the shared workload'
+    strpos($hck_team_source, 'hck_get_agent_ticket_workload_count') !== false
+    && strpos($hck_team_source, 'hck_get_agent_ticket_capacity') !== false,
+    'HCK team dashboard displays HCK ticket workload and capacity only'
 );
 check_result(
-    strpos($hc_portal_source, 'hck_sync_agent_workload_capacity($id,$live_capacity)') !== false
-    && strpos($hc_portal_source, 'hck_get_agent_workload_count((int)$u->ID)') !== false,
-    'new agent creation and the admin directory use the shared setting'
+    strpos($hc_portal_source, 'hck_get_agent_ticket_workload_count($uid,$hck_id)') !== false
+    && strpos($hc_portal_source, 'hck_get_agent_ticket_capacity($uid)') !== false,
+    'HCK ticket claims from the agent portal use HCK workload only'
 );
 check_result(
-    strpos($hc_agents_admin_source, 'Shared active-work capacity') !== false
+    strpos($hc_portal_source, 'hck_sync_agent_helpcenter_capacity($id,$live_capacity)') !== false
+    && strpos($hc_portal_source, 'hck_get_agent_helpcenter_workload_count((int)$u->ID)') !== false,
+    'new HelpCenter agents and the admin directory use HelpCenter-only capacity'
+);
+check_result(
+    strpos($hc_agents_admin_source, 'HelpCenter conversation capacity') !== false
     && strpos($hc_agents_admin_source, 'name="live_capacity"') !== false
     && strpos($hc_agents_admin_source, 'hc_ai_support_default_workload_capacity') !== false
     && strpos($hc_agents_admin_source, 'value="<?php echo esc_attr($default_live_capacity); ?>"') !== false
@@ -290,8 +296,8 @@ check_result(
 
 check_result(
     strpos($hc_portal_source, "HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')") !== false
-    && strpos($hck_integration_source, 'hc_ai_support_default_workload_capacity') !== false,
-    'agent creation and workload admission use the same shared default-capacity setting'
+    && strpos($hck_integration_source, "HC_Core::get_setting('hc_ai_support_default_workload_capacity', '')") !== false,
+    'HelpCenter agent creation and HelpCenter workload admission use the HelpCenter-only default'
 );
 
 $dispatcher_start = strpos($hck_integration_source, 'function hck_dispatch_unassigned_tickets(');
@@ -299,19 +305,19 @@ $dispatcher_end = $dispatcher_start === false ? false : strpos($hck_integration_
 $dispatcher = ($dispatcher_start === false) ? '' : substr($hck_integration_source, $dispatcher_start, $dispatcher_end === false ? null : $dispatcher_end - $dispatcher_start);
 check_result(
     $dispatcher !== ''
-    && strpos($dispatcher, 'hck_get_agent_workload_count') !== false
-    && strpos($dispatcher, 'hck_get_agent_workload_capacity') !== false
-    && strpos($dispatcher, 'hck_get_agent_ticket_workload_count(') === false,
-    'HCK automatic assignment uses combined workload under the cross-product lock'
+    && strpos($dispatcher, 'hck_get_agent_ticket_workload_count(') !== false
+    && strpos($dispatcher, 'hck_get_agent_ticket_capacity(') !== false
+    && strpos($dispatcher, 'hck_get_agent_helpcenter_workload_count') === false,
+    'HCK automatic assignment uses HCK-only workload under the per-agent lock'
 );
-check_result(strpos($hck_integration_source, 'hck_get_agent_workload_count($default_agent_id, (int) $hc_id)') !== false, 'HelpCenter-to-HCK conversion excludes its source conversation so a transfer does not double-count the agent workload');
-check_result(strpos($hck_ajax_source, 'hck_get_agent_workload_count($agent_id, 0, $ticket_id)') !== false, 'HCK reassignment excludes the moving ticket from the combined count');
-check_result(strpos($hck_ajax_source, 'hck_sync_agent_workload_capacity($agent_id, $capacity)') !== false, 'HCK team capacity editor saves the one shared number');
+check_result(strpos($hck_integration_source, 'hck_get_agent_ticket_workload_count($default_agent_id)') !== false, 'HelpCenter-to-HCK conversion checks only HCK ticket capacity');
+check_result(strpos($hck_ajax_source, 'hck_get_agent_ticket_workload_count($agent_id, $ticket_id)') !== false, 'HCK reassignment excludes the moving ticket from HCK-only workload');
+check_result(strpos($hck_ajax_source, 'hck_sync_agent_ticket_capacity($agent_id, $capacity)') !== false, 'HCK team capacity editor saves only the HCK ticket limit');
 check_result(strpos($hck_cron_source, 'hck_auto_assign_unassigned_tickets') !== false && strpos($hck_cron_source, "'hck_every_minute'") !== false, 'a minute-based recovery event still retries unassigned HCK tickets');
 
 check_result(hck_acquire_agent_capacity_lock(42, 1) === true, 'agent workload lock can be acquired');
 check_result(hck_release_agent_capacity_lock(42) === true, 'agent workload lock can be released');
 $GLOBALS['wpdb']->fail_hck_count = true;
-check_result(hck_get_agent_workload_count(42) === PHP_INT_MAX, 'combined workload query errors fail closed instead of permitting over-assignment');
+check_result(hck_get_agent_ticket_workload_count(42) === PHP_INT_MAX, 'HCK workload query errors fail closed instead of permitting over-assignment');
 
-echo "All shared HelpCenter + HCK workload regression tests passed.\n";
+echo "All independent HelpCenter + HCK workload regression tests passed.\n";
