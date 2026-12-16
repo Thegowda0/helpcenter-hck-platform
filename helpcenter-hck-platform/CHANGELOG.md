@@ -1,3 +1,12 @@
+## 0.1.75 — Independent HelpCenter and HCK agent capacity
+
+- Separated HelpCenter human-support conversation workload/capacity from HCK ticket workload/capacity across automatic assignment, manual claim, reassignment, reopening, supervisor operations, agent directory and agent self-profile views.
+- Preserved shared agent identity, online availability, heartbeat, cooldown and a per-agent concurrency lock; neither product's active work consumes the other product's capacity.
+- Made workload verification fail closed per product, so a failed HelpCenter count does not block HCK assignment and a failed HCK count does not block HelpCenter assignment.
+- Applied the Operations default capacity only to HelpCenter. HCK retains its independent per-agent limit and 15-ticket fallback default.
+- Triggered queue recovery after either product's capacity is saved and added regression coverage for independent counts, limits, failure handling and UI reporting.
+- Left the customer-facing chatbot frontend and Bot Customization renderer unchanged.
+
 ## 0.1.74 — Visible support dashboard diagnostics and recovery
 
 - Added severity-coloured, dismissible Agent Desk toasts for server rejections, failed HelpCenter/HCK requests, upload failures, console warnings/errors, uncaught JavaScript exceptions, unhandled promise rejections, attachment-preview failures and network loss/recovery.
