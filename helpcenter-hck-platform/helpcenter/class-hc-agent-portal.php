@@ -5129,7 +5129,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $hc_capacity = function_exists('hck_get_agent_helpcenter_capacity') ? (int)hck_get_agent_helpcenter_capacity($uid) : null;
         $hck_capacity = function_exists('hck_get_agent_ticket_capacity') ? (int)hck_get_agent_ticket_capacity($uid) : null;
         foreach (array('hc_active','hck_active') as $metric) {
-            if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;
+            if ($metric !== null && (!is_numeric($metric) || (float)$metric < 0 || (float)$metric >= PHP_INT_MAX)) $metric = null;
+        }
+        foreach (array('hc_capacity','hck_capacity') as $metric) {
+            if ($metric !== null && (!is_numeric($metric) || (int)$metric < 1 || (int)$metric > 500)) $metric = null;
         }
 
         $hc_total = 0; $hc_completed = 0; $hc_replies = 0; $hc_notes = 0;
