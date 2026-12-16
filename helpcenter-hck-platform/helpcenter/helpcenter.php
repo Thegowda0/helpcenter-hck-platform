@@ -109,71 +109,7 @@ function hc_boot() {
     }
 }
 
-/**
- * v0.1.81: make /support-operations/ robust against stale or missing rewrite
- * entries and replace silent PHP fatal blank pages with an administrator-visible error.
- */
-if (!function_exists('hc_platform_support_operations_request_fallback')) {
-    function hc_platform_support_operations_request_fallback() {
-        $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '';
-        $request_path = (string) wp_parse_url($request_uri, PHP_URL_PATH);
-        $target_path = (string) wp_parse_url(home_url('/support-operations/'), PHP_URL_PATH);
-        if (untrailingslashit($request_path) !== untrailingslashit($target_path)) return;
 
-        // This is deliberately earlier than both product routers. It repairs the
-        // query variable directly when a proxy/host still has stale rewrite rules.
-        if (function_exists('set_query_var')) set_query_var('hc_page', 'support-operations-console');
-        if (isset($GLOBALS['wp_query']) && is_object($GLOBALS['wp_query']) && method_exists($GLOBALS['wp_query'], 'set')) {
-            $GLOBALS['wp_query']->set('hc_page', 'support-operations-console');
-            $GLOBALS['wp_query']->is_404 = false;
-        }
-
-        $GLOBALS['hc_platform_support_ops_buffer_level'] = ob_get_level();
-        ob_start();
-        register_shutdown_function('hc_platform_support_operations_fatal_diagnostic');
-    }
-}
-
-if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
-    function hc_platform_support_operations_fatal_diagnostic() {
-        $buffer_level = isset($GLOBALS['hc_platform_support_ops_buffer_level'])
-            ? (int) $GLOBALS['hc_platform_support_ops_buffer_level']
-            : ob_get_level();
-        $error = error_get_last();
-        $fatal_types = array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR);
-        $is_fatal = is_array($error) && in_array((int) ($error['type'] ?? 0), $fatal_types, true);
-
-        if (!$is_fatal) {
-            while (ob_get_level() > $buffer_level) ob_end_flush();
-            return;
-        }
-
-        error_log(sprintf(
-            '[HelpCenter Support Operations] Fatal PHP error: %s in %s:%d',
-            (string) ($error['message'] ?? 'Unknown fatal error'),
-            (string) ($error['file'] ?? 'unknown file'),
-            (int) ($error['line'] ?? 0)
-        ));
-        while (ob_get_level() > $buffer_level) ob_end_clean();
-
-        if (!headers_sent()) {
-            status_header(500);
-            header('Content-Type: text/html; charset=' . get_option('blog_charset', 'UTF-8'));
-        }
-        $detail = '';
-        if (current_user_can('manage_options')) {
-            $detail = '<pre style="white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0 0;padding:14px;border:1px solid #fecaca;border-radius:10px;background:#fff;color:#7f1d1d;font:12px/1.5 ui-monospace,monospace">'
-                . htmlspecialchars((string) ($error['message'] ?? 'Unknown fatal error'), ENT_QUOTES, 'UTF-8')
-                . "\n" . htmlspecialchars(basename((string) ($error['file'] ?? 'unknown file')), ENT_QUOTES, 'UTF-8')
-                . ':' . (int) ($error['line'] ?? 0) . '</pre>';
-        }
-        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Operations could not load</title><style>body{margin:0;padding:32px;background:#f4f6fa;color:#1e293b;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.panel{max-width:760px;margin:7vh auto;padding:26px;border:1px solid #e5e7eb;border-radius:16px;background:#fff;box-shadow:0 12px 34px #0f172a12}h1{margin:0 0 10px;font-size:22px;color:#991b1b}p{color:#475569}small{color:#64748b}</style></head><body><main class="panel"><h1>Support Operations could not load</h1><p>A PHP fatal error stopped the workspace from rendering. The error has been written to the server PHP error log.</p>'
-            . $detail
-            . '<p><small>Reload this page after applying the correction. The error details above are visible only to site administrators.</small></p></main></body></html>';
-    }
-}
-
-add_action('template_redirect', 'hc_platform_support_operations_request_fallback', 0);
 
 add_action('template_redirect', 'hc_router', 1);
 function hc_router() {
