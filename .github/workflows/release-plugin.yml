@@ -239,7 +239,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.82 — Early bootstrap diagnostics for Support Operations and complete release regression parity, direct routing fallback, duplicate-loader handling and PHP fatal diagnostics.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.83 — Early bootstrap diagnostics for Support Operations and complete release regression parity, direct routing fallback, duplicate-loader handling and PHP fatal diagnostics.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
