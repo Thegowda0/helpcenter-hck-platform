@@ -3,7 +3,7 @@
  * HCK Ticket System - Main Loader
  * Entry point. Loads all system files, registers hooks.
  * 
- * @version 3.0.7
+ * @version 3.0.8
  */
 
 if (!defined('ABSPATH')) exit;
