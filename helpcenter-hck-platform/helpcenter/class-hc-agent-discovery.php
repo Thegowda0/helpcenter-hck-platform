@@ -338,10 +338,11 @@ class HC_Agent_Discovery {
         // SEP-2127 final Server Card shape: identity plus remote transports.
         // Tools and runtime capabilities remain discoverable via live MCP RPCs.
         return array(
+            '$schema' => 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
             'name' => 'site.hckimg/public-knowledge',
             'websiteUrl' => home_url('/helpcenter/'),
             'title' => self::site_name() . ' Public Knowledge',
-            'description' => 'Read-only access to published HelpCenter articles and categories. No customer tickets, private conversations or agent accounts are exposed.',
+            'description' => 'Read-only tools for published HelpCenter articles and categories.',
             'version' => defined('HC_PLATFORM_VERSION') ? HC_PLATFORM_VERSION : '1.0.0',
             'remotes' => array(
                 array(
