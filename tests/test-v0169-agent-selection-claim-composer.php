@@ -1,6 +1,6 @@
 <?php
 /**
- * v0.1.74 Agent Desk ticket selection, Claim and compact composer regression audit.
+ * v0.1.75 Agent Desk ticket selection, Claim and compact composer regression audit.
  * Run: php tests/test-v0169-agent-selection-claim-composer.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -71,9 +71,9 @@ hc_v0169_check(
 );
 
 hc_v0169_check(
-    strpos($plugin, '* Version: 0.1.74') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.74')") !== false,
-    'plugin header and updater version match v0.1.74'
+    strpos($plugin, '* Version: 0.1.75') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.75')") !== false,
+    'plugin header and updater version match v0.1.75'
 );
 
-echo "All v0.1.74 Agent Desk regression checks passed.\n";
+echo "All v0.1.75 Agent Desk regression checks passed.\n";
