@@ -140,7 +140,7 @@ assert.match(collisionRun.stdout, /STATUS=503 TITLE=HelpCenter path conflict/,
   'legacy theme path constants must stop the router with HTTP 503');
 assert.match(collisionRun.stdout, /HC_PATH/,
   'the diagnostic must identify the conflicting constant');
-assert.match(collisionRun.stdout, /legacy-theme\\/helpcenter/,
+assert.ok(collisionRun.stdout.includes('/legacy-theme/helpcenter/'),
   'the administrator diagnostic must show the current conflicting path');
 assert.match(collisionRun.stdout, /Expected:/,
   'the administrator diagnostic must show the canonical plugin path');
