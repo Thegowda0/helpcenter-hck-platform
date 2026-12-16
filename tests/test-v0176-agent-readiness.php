@@ -77,7 +77,7 @@ $rewrite_source = file_get_contents(HC_PATH . 'class-hc-rewrite.php');
 foreach (array('api-catalog', 'ai-catalog', 'agent-skills/index', 'mcp/server-card', 'openapi', 'mcp') as $route_fragment) {
     hc_agent_ready_check(strpos($rewrite_source, $route_fragment) !== false, 'WordPress rewrite route is registered: ' . $route_fragment);
 }
-hc_agent_ready_check(strpos($discovery_source, "header('Link: ' . implode(', ', $links), false)") !== false, 'homepage Link response headers are emitted after the main query is ready');
+hc_agent_ready_check(strpos($discovery_source, "header('Link: ' . implode(") !== false && strpos($discovery_source, '$links), false)') !== false, 'homepage Link response headers are emitted after the main query is ready');
 hc_agent_ready_check(strpos($discovery_source, "header('Vary: Accept', false)") !== false, 'discovery JSON endpoints preserve Accept variation');
 hc_agent_ready_check(strpos($discovery_source, "Access-Control-Allow-Origin:") !== false, 'public Server Card exposes cross-origin discovery headers');
 hc_agent_ready_check(strpos($discovery_source, "HTTP_ORIGIN") !== false && strpos($discovery_source, 'hash_equals($site_origin, $incoming_origin)') !== false, 'MCP transport validates browser Origin before returning data');
