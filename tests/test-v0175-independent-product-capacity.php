@@ -35,6 +35,12 @@ hc_v0175_check(
     'legacy generic workload aliases are HCK-only and cannot combine HelpCenter work'
 );
 hc_v0175_check(
+    strpos($integration, 'function hck_get_agent_shared_capacity($agent_id)') !== false
+    && strpos($integration, 'return hck_get_agent_ticket_capacity($agent_id);') !== false
+    && strpos($integration, 'return hck_sync_agent_ticket_capacity($agent_id, $capacity);') !== false,
+    'legacy shared-capacity aliases cannot couple HelpCenter and HCK limits'
+);
+hc_v0175_check(
     strpos($integration, "'hc_ai_support_default_workload_capacity'") !== false
     && strpos($integration, 'HelpCenter default capacity could not be verified') !== false
     && strpos($integration, "get_user_meta(\$agent_id, 'hck_agent_capacity', true)") !== false,
