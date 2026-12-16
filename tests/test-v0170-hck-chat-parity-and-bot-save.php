@@ -137,7 +137,7 @@ hc_v0170_check(
     && strpos($ai_settings, 'name="settings[hc_ai_bot_name]"') !== false
     && strpos($bot_frontend, "HC_Core::get_setting('hc_ai_bot_name'") !== false
     && strpos($bot_frontend, "HC_Core::get_setting('hc_ai_primary_color'") !== false
-    && strpos($bot_frontend, 'v0.1.78 — customer bot premium UI system') !== false,
+    && strpos($bot_frontend, 'v0.1.77 — customer bot premium UI system') !== false,
     'Bot Customization retains its original Save flow and its saved colours are consumed by the live customer widget'
 );
 
