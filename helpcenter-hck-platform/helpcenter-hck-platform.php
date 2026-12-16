@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.81
+ * Version: 0.1.82
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -18,6 +18,98 @@
 
 if (!defined('ABSPATH')) {
     exit;
+}
+
+
+// v0.1.82: register Support Operations recovery before loading any product module.
+// This catches failures inside the HCK loader and HelpCenter class imports, not
+// only failures that happen after the page renderer has started.
+if (!function_exists('hc_platform_support_operations_is_request')) {
+    function hc_platform_support_operations_is_request() {
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+        $request_path = (string) parse_url($request_uri, PHP_URL_PATH);
+        $target_url = function_exists('home_url') ? home_url('/support-operations/') : '/support-operations/';
+        $target_path = (string) parse_url($target_url, PHP_URL_PATH);
+        return rtrim('/' . ltrim($request_path, '/'), '/') === rtrim('/' . ltrim($target_path, '/'), '/');
+    }
+}
+
+if (!function_exists('hc_platform_support_operations_request_fallback')) {
+    function hc_platform_support_operations_request_fallback() {
+        if (!hc_platform_support_operations_is_request()) return;
+        if (function_exists('set_query_var')) {
+            set_query_var('hc_page', 'support-operations-console');
+        }
+        $query = $GLOBALS['wp_query'] ?? null;
+        if (is_object($query) && method_exists($query, 'set')) {
+            $query->set('hc_page', 'support-operations-console');
+            $query->is_404 = false;
+        }
+    }
+}
+
+if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
+    function hc_platform_support_operations_fatal_diagnostic() {
+        if (!hc_platform_support_operations_is_request()) return;
+
+        $error = error_get_last();
+        $fatal_types = array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR);
+        $is_fatal = is_array($error) && in_array((int) ($error['type'] ?? 0), $fatal_types, true);
+        $base_level = isset($GLOBALS['hc_platform_support_ops_buffer_level'])
+            ? (int) $GLOBALS['hc_platform_support_ops_buffer_level']
+            : 0;
+
+        if (!$is_fatal) {
+            while (ob_get_level() > $base_level) {
+                @ob_end_flush();
+            }
+            return;
+        }
+
+        $message = (string) ($error['message'] ?? 'Unknown fatal error');
+        $file = (string) ($error['file'] ?? 'unknown file');
+        $line = (int) ($error['line'] ?? 0);
+        $stage = (string) ($GLOBALS['hc_platform_support_ops_boot_stage'] ?? 'plugin bootstrap');
+        error_log(sprintf(
+            '[HelpCenter Support Operations] Fatal PHP error during %s: %s in %s:%d',
+            $stage,
+            $message,
+            $file,
+            $line
+        ));
+
+        while (ob_get_level() > $base_level) {
+            @ob_end_clean();
+        }
+        if (!headers_sent()) {
+            if (function_exists('status_header')) status_header(500);
+            header('Content-Type: text/html; charset=UTF-8');
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        }
+
+        $details = '';
+        if (function_exists('current_user_can') && current_user_can('manage_options')) {
+            $details = '<pre style="white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0 0;padding:14px;border:1px solid #fecaca;border-radius:10px;background:#fff;color:#7f1d1d;font:12px/1.5 ui-monospace,monospace">'
+                . htmlspecialchars($message, ENT_QUOTES, 'UTF-8')
+                . "\n" . htmlspecialchars(basename($file), ENT_QUOTES, 'UTF-8')
+                . ':' . $line
+                . "\nBootstrap stage: " . htmlspecialchars($stage, ENT_QUOTES, 'UTF-8')
+                . '</pre>';
+        }
+
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Operations could not load</title><style>body{margin:0;padding:32px;background:#f4f6fa;color:#1e293b;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.panel{max-width:760px;margin:7vh auto;padding:26px;border:1px solid #e5e7eb;border-radius:16px;background:#fff;box-shadow:0 12px 34px #0f172a12}h1{margin:0 0 10px;font-size:22px;color:#991b1b}p{color:#475569}small{color:#64748b}</style></head><body><main class="panel"><h1>Support Operations could not load</h1><p>A PHP fatal error stopped the workspace during plugin initialization or page rendering. The error has been written to the server PHP error log.</p>'
+            . $details
+            . '<p><small>Reload this page after applying the correction. Technical details are visible only to site administrators.</small></p></main></body></html>';
+    }
+}
+
+if (function_exists('add_action') && hc_platform_support_operations_is_request()) {
+    $GLOBALS['hc_platform_support_ops_boot_stage'] = 'combined plugin entry';
+    $GLOBALS['hc_platform_support_ops_buffer_level'] = ob_get_level();
+    ob_start();
+    register_shutdown_function('hc_platform_support_operations_fatal_diagnostic');
+    // Run before the HCK and HelpCenter routers, even if the rewrite table is stale.
+    add_action('template_redirect', 'hc_platform_support_operations_request_fallback', -1000);
 }
 
 if (defined('HC_VERSION')) {
@@ -51,7 +143,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.81');
+    define('HC_PLATFORM_VERSION', '0.1.82');
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // v0.1.37 migrates both product queues to manual assignment once.
@@ -96,7 +188,9 @@ add_action('plugins_loaded', 'hc_platform_v037_manual_assignment_migration', 999
  * its own classes. Both products keep their existing, separate routers,
  * templates, permissions, database tables and transcript formats.
  */
+if (hc_platform_support_operations_is_request()) $GLOBALS['hc_platform_support_ops_boot_stage'] = 'loading HelpCenter and HCK modules';
 require_once HC_PLATFORM_DIR . 'helpcenter/helpcenter.php';
+if (hc_platform_support_operations_is_request()) $GLOBALS['hc_platform_support_ops_boot_stage'] = 'HelpCenter and HCK modules loaded';
 require_once HC_PLATFORM_DIR . 'includes/theme-integration.php';
 require_once HC_PLATFORM_DIR . 'includes/class-hc-platform-github-updater.php';
 
