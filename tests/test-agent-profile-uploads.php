@@ -32,7 +32,8 @@ hc_agent_profile_upload_check(
     'agents have a dedicated profile dashboard with identity, account and performance panels'
 );
 hc_agent_profile_upload_check(
-    strpos($portal, 'if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;') !== false,
+    strpos($portal, "foreach (array('hc_active','hck_active') as \$metric)") !== false
+    && strpos($portal, "(float)\$\$metric >= PHP_INT_MAX") !== false,
     'product workload sentinel values are converted to unavailable states before display'
 );
 hc_agent_profile_upload_check(
