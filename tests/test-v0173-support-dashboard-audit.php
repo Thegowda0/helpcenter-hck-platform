@@ -180,7 +180,7 @@ hc_v0173_check(
 );
 hc_v0173_check(
     strpos($portal, "'workload_available'=>\$workload_available") !== false
-    && strpos($agents_admin, 'a.workload_available===false?null') !== false
+    && strpos($agents_admin, 'a.helpcenter_workload_available===false||a.workload_available===false?null') !== false
     && strpos($agents_admin, 'active===null?0:') !== false,
     'Support Agents directory shows unknown HelpCenter workload as unavailable rather than zero or full capacity'
 );
