@@ -21,13 +21,13 @@ const css = php.slice(styleStart + '<style>'.length, styleEnd);
 assert.ok(css.includes('v0.1.77 — customer bot premium UI system'), 'premium UI system is the final active customer widget style block');
 console.log('PASS: live customer widget contains the final premium UI design system');
 
-const scriptMarker = '<script data-cfasync="false">(function(){';
+const scriptMarker = '<script data-cfasync="false">';
 const scriptStart = php.indexOf(scriptMarker, styleEnd);
 const scriptEnd = php.indexOf('</script>', scriptStart);
 assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, 'active inline customer widget bootstrap is present');
 const inlineJs = php.slice(scriptStart + scriptMarker.length, scriptEnd);
 new vm.Script(inlineJs, { filename: 'HC_AI widget inline customer bot.js' });
-console.log('PASS: actual inline customer widget JavaScript parses successfully');
+console.log('PASS: complete active inline customer widget JavaScript parses successfully');
 
 for (const id of [
   'hc-ai-root', 'hc-ai-launch', 'hc-ai-panel', 'hc-ai-close',
