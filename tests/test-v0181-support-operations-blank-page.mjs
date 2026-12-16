@@ -53,9 +53,9 @@ assert.match(helpcenter, /function hc_platform_helpcenter_path_conflicts/ ,
   'legacy global HelpCenter path constants are validated against the plugin location');
 assert.match(helpcenter, /Support Operations path conflict/,
   'a legacy path collision produces a visible HTTP 503 diagnostic');
-assert.match(helpcenter, /Canonical operations-console\\.php is missing/,
+assert.ok(helpcenter.includes('Canonical operations-console.php is missing'),
   'a missing packaged Operations template produces an explicit diagnostic');
-assert.match(helpcenter, /include \\$operations_file/,
+assert.ok(helpcenter.includes('include $operations_file'),
   'the Operations renderer is loaded from the canonical plugin path after validation');
 assert.doesNotMatch(helpcenter, /hc_platform_support_operations_(?:request_fallback|fatal_diagnostic)/,
   'late duplicate diagnostics were removed from HelpCenter bootstrap');
