@@ -879,7 +879,6 @@ final class HC_Operations_Console {
             if(($a['routing_state']??'')==='cooldown') $cooldown_agents++;
             if(empty($a['online'])) $offline_agents++;
             if(($a['hc_workload_verified']??false)!==true||($a['hck_workload_verified']??false)!==true) $workload_unavailable++;
-        }
         $workload=$hc_workload_total+$hck_workload_total;
         $capacity_total=$hc_capacity_total+$hck_capacity_total;
         $spare_capacity=$hc_spare_capacity+$hck_spare_capacity;
