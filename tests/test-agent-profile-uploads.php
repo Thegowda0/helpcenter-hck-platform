@@ -36,6 +36,11 @@ hc_agent_profile_upload_check(
     'product workload sentinel values are converted to unavailable states before display'
 );
 hc_agent_profile_upload_check(
+    strpos($portal, "foreach (array('hc_capacity','hck_capacity') as \$metric)") !== false
+    && strpos($portal, "(int)\$\$metric < 1") !== false,
+    'unverified or invalid product capacity limits are rendered as unavailable rather than zero'
+);
+hc_agent_profile_upload_check(
     strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
     && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
     && strpos($portal, 'hck_get_agent_helpcenter_capacity($uid)') !== false
