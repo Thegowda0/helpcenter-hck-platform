@@ -61,7 +61,7 @@ for (const [host, label] of [
   ['hcops-ai-analytics-content', 'AI analytics and feedback']
 ]) {
   assert.ok(operationsView.includes('id="' + host + '"'), 'workspace host remains present: ' + host);
-  assert.ok(operationsView.includes(label + ' requires a site administrator account'),
+  assert.ok(operationsView.includes((label === 'AI analytics and feedback' ? 'AI analytics and feedback require a site administrator account' : label + ' requires a site administrator account')),
     'workspace explains its administrator-only access: ' + label);
 }
 assert.ok(aiSettings.includes('id="hcOpsAiSettingsForm"'),
