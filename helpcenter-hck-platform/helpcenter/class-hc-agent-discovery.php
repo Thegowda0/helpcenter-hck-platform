@@ -18,6 +18,7 @@ class HC_Agent_Discovery {
     public static function register() {
         add_action('rest_api_init', array(__CLASS__, 'register_rest_routes'));
         add_action('template_redirect', array(__CLASS__, 'dispatch'), -10);
+        add_action('template_redirect', array(__CLASS__, 'homepage_link_headers'), -9);
         add_filter('wp_headers', array(__CLASS__, 'response_headers'), 20, 1);
         add_filter('robots_txt', array(__CLASS__, 'robots_txt'), 25, 2);
         add_action('wp_enqueue_scripts', array(__CLASS__, 'enqueue_webmcp'), 1100);
@@ -80,18 +81,20 @@ class HC_Agent_Discovery {
             $headers['Vary'] = $vary === '' ? 'Accept' : $vary . ', Accept';
         }
 
-        if (function_exists('is_front_page') && is_front_page()) {
-            $links = array(
-                '<' . home_url('/.well-known/api-catalog') . '>; rel="api-catalog"',
-                '<' . home_url('/openapi.json') . '>; rel="service-desc"',
-                '<' . home_url('/helpcenter/') . '>; rel="service-doc"',
-                '<' . home_url('/.well-known/ai-catalog.json') . '>; rel="describedby"',
-            );
-            $existing = isset($headers['Link']) ? trim((string)$headers['Link']) : '';
-            $headers['Link'] = $existing !== '' ? $existing . ', ' . implode(', ', $links) : implode(', ', $links);
-        }
-
         return $headers;
+    }
+
+    public static function homepage_link_headers() {
+        if (is_admin() || !function_exists('is_front_page') || !is_front_page()) return;
+        $links = array(
+            '<' . home_url('/.well-known/api-catalog') . '>; rel="api-catalog"',
+            '<' . home_url('/openapi.json') . '>; rel="service-desc"',
+            '<' . home_url('/helpcenter/') . '>; rel="service-doc"',
+            '<' . home_url('/.well-known/ai-catalog.json') . '>; rel="describedby"',
+        );
+        // Emit after the main query is available; wp_headers runs before
+        // is_front_page() can be reliably evaluated.
+        header('Link: ' . implode(', ', $links), false);
     }
 
     public static function robots_txt($output, $public) {
@@ -149,10 +152,10 @@ class HC_Agent_Discovery {
                 self::send_json(self::openapi_document(), 200, 'application/json');
                 break;
             case 'ai-catalog':
-                self::send_json(self::ard_manifest(), 200, 'application/json', array('Access-Control-Allow-Origin' => '*'));
+                self::send_json(self::ard_manifest(), 200, 'application/ai-catalog+json', array('Access-Control-Allow-Origin' => '*'));
                 break;
             case 'agent-skills':
-                self::send_json(self::agent_skills_index(), 200, 'application/json');
+                self::send_json(self::agent_skills_index(), 200, 'application/agent-skills+json');
                 break;
             case 'agent-skill':
                 self::send_skill();
@@ -259,7 +262,7 @@ class HC_Agent_Discovery {
         $host = preg_replace('/[^a-z0-9.-]/', '', $host);
         $name = self::site_name();
         return array(
-            'specVersion' => '1.0',
+            'specVersion' => '0.9',
             'host' => array(
                 'displayName' => $name,
                 // This catalog does not claim a DID or cryptographic host identity.
@@ -290,7 +293,7 @@ class HC_Agent_Discovery {
                 array(
                     'identifier' => 'urn:air:' . $host . ':skills:public-knowledge',
                     'displayName' => 'Public HelpCenter Knowledge Skill',
-                    'type' => 'application/json',
+                    'type' => 'application/agent-skills+json',
                     'url' => home_url('/.well-known/agent-skills/index.json'),
                     'representativeQueries' => array(
                         'learn how to search published help articles',
