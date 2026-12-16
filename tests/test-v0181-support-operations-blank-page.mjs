@@ -9,8 +9,8 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const helpcenter = read('helpcenter-hck-platform/helpcenter/helpcenter.php');
 const operationsView = read('helpcenter-hck-platform/helpcenter/admin/operations-console.php');
 
-assert.match(plugin, /\* Version: 0\.1\.82/);
-assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.82'\)/);
+assert.match(plugin, /\* Version: 0\.1\.83/);
+assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.83'\)/);
 assert.match(plugin, /if\s*\(defined\('HC_VERSION'\)\)\s*\{/,
   'only a duplicate HelpCenter loader blocks the combined plugin');
 assert.doesNotMatch(plugin, /defined\('HC_VERSION'\)\s*\|\|\s*defined\('HCK_VERSION'\)/,
@@ -49,6 +49,14 @@ assert.match(helpcenter, /array\('response' => 403\)/,
   'insufficient permissions produce an explicit HTTP 403 response');
 assert.match(helpcenter, /Support Operations access required/,
   'insufficient permissions no longer look like a blank screen');
+assert.match(helpcenter, /function hc_platform_helpcenter_path_conflicts/ ,
+  'legacy global HelpCenter path constants are validated against the plugin location');
+assert.match(helpcenter, /HelpCenter path conflict/,
+  'a legacy path collision produces a visible HTTP 503 diagnostic');
+assert.ok(helpcenter.includes('Canonical operations-console.php is missing'),
+  'a missing packaged Operations template produces an explicit diagnostic');
+assert.ok(helpcenter.includes('include $operations_file'),
+  'the Operations renderer is loaded from the canonical plugin path after validation');
 assert.doesNotMatch(helpcenter, /hc_platform_support_operations_(?:request_fallback|fatal_diagnostic)/,
   'late duplicate diagnostics were removed from HelpCenter bootstrap');
 console.log('PASS: early fatal errors and access-denied cases are visible rather than blank');

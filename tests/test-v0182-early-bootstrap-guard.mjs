@@ -10,8 +10,8 @@ const helpcenter = read('helpcenter-hck-platform/helpcenter/helpcenter.php');
 const testWorkflow = read('.github/workflows/test-plugin.yml');
 const releaseWorkflow = read('.github/workflows/release-plugin.yml');
 
-assert.match(plugin, /\* Version: 0\.1\.82/);
-assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.82'\)/);
+assert.match(plugin, /\* Version: 0\.1\.83/);
+assert.match(plugin, /define\('HC_PLATFORM_VERSION', '0\.1\.83'\)/);
 
 const shutdownAt = plugin.indexOf("register_shutdown_function('hc_platform_support_operations_fatal_diagnostic')");
 const routeHookAt = plugin.indexOf("add_action('template_redirect', 'hc_platform_support_operations_request_fallback', -1000)");
@@ -32,6 +32,16 @@ assert.match(plugin, /current_user_can\('manage_options'\)/,
   'technical fatal details are administrator-only');
 assert.doesNotMatch(helpcenter, /hc_platform_support_operations_(?:request_fallback|fatal_diagnostic)/,
   'late duplicate diagnostics were removed from HelpCenter bootstrap');
+assert.match(helpcenter, /function hc_platform_helpcenter_path_conflicts/,
+  'pre-existing HelpCenter filesystem constants are checked against this plugin');
+assert.match(helpcenter, /HC_PATH[\s\S]*HC_ADMIN_PATH[\s\S]*HC_TEMPLATES/,
+  'path guard covers the three filesystem roots that drive template includes');
+assert.match(helpcenter, /HelpCenter path conflict/,
+  'legacy directory collisions produce a visible failure instead of an include warning and empty response');
+assert.ok(helpcenter.includes("include $operations_file"),
+  'the workspace is included from the canonical plugin directory after path validation');
+assert.ok(helpcenter.includes("Canonical operations-console.php is missing"),
+  'a missing package template gets its own explicit error response');
 
 for (const workflow of [testWorkflow, releaseWorkflow]) {
   assert.match(workflow, /node tests\/test-v0182-early-bootstrap-guard\.mjs/,
@@ -99,5 +109,42 @@ assert.equal(normalRun.status, 0, 'a normal non-Operations request should exit s
 assert.match(normalRun.stdout, /buffer-level=0/,
   'ordinary customer and agent requests must not be wrapped in the Support Operations output buffer');
 console.log('PASS: output buffering remains scoped to the Support Operations route.');
+
+const pathCollisionBootstrap = `
+define('ABSPATH', getcwd() . '/');
+define('HC_PLATFORM_DIR', getcwd() . '/helpcenter-hck-platform/');
+define('HC_PLATFORM_URL', 'https://example.test/wp-content/plugins/helpcenter-hck-platform/');
+define('HC_PATH', '/legacy-theme/helpcenter/');
+define('HC_ADMIN_PATH', '/legacy-theme/helpcenter/admin/');
+define('HC_TEMPLATES', '/legacy-theme/helpcenter/templates/');
+define('HCK_VERSION', 'legacy-hck-loaded');
+function trailingslashit($value) { return rtrim($value, '/') . '/'; }
+function plugin_dir_url($file) { return 'https://example.test/wp-content/plugins/helpcenter-hck-platform/helpcenter/'; }
+function add_action($hook, $callback, $priority = 10) {}
+function get_query_var($key) { return $key === 'hc_page' ? 'support-operations-console' : ''; }
+function status_header($status) {}
+function current_user_can($capability) { return $capability === 'manage_options'; }
+function esc_html($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
+function wp_die($message, $title = '', $args = array()) {
+    echo 'STATUS=' . (int) ($args['response'] ?? 0) . ' TITLE=' . $title . ' ' . strip_tags($message);
+    exit(0);
+}
+$GLOBALS['wp_query'] = (object) array('is_404' => true);
+require getcwd() . '/helpcenter-hck-platform/helpcenter/helpcenter.php';
+hc_router();
+`;
+const collisionRun = spawnSync('php', ['-r', pathCollisionBootstrap], { cwd: root, encoding: 'utf8' });
+assert.equal(collisionRun.error, undefined, 'legacy-path runtime test must start successfully');
+assert.equal(collisionRun.status, 0, 'the simulated wp_die path diagnostic should terminate cleanly');
+assert.match(collisionRun.stdout, /STATUS=503 TITLE=HelpCenter path conflict/,
+  'legacy theme path constants must stop the router with HTTP 503');
+assert.match(collisionRun.stdout, /HC_PATH/,
+  'the diagnostic must identify the conflicting constant');
+assert.ok(collisionRun.stdout.includes('/legacy-theme/helpcenter/'),
+  'the administrator diagnostic must show the current conflicting path');
+assert.match(collisionRun.stdout, /Expected:/,
+  'the administrator diagnostic must show the canonical plugin path');
+console.log('PASS: a real HelpCenter router request with legacy path constants returns an explicit HTTP 503 diagnostic.');
+
 
 console.log('PASS: release workflow covers the PHP regressions previously run only by validation.');

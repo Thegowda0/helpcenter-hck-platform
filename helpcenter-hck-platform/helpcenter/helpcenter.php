@@ -25,6 +25,53 @@ if (!defined('HC_ASSETS')) define('HC_ASSETS', HC_URL . 'assets/');
 if (!defined('HC_ADMIN_URL')) define('HC_ADMIN_URL', HC_URL . 'admin/');
 
 /**
+ * Validate that pre-existing global HelpCenter path constants point to this
+ * combined plugin. A legacy theme bootstrap can define these constants before
+ * the plugin; silently reusing its old paths can make include() warn and the
+ * router exit with an empty response.
+ */
+if (!function_exists('hc_platform_helpcenter_path_conflicts')) {
+    function hc_platform_helpcenter_path_conflicts() {
+        if (!defined('HC_PLATFORM_DIR')) return array();
+
+        // Only filesystem roots are fatal conflicts here. Asset URLs may be
+        // intentionally rewritten to a CDN by the site's URL configuration.
+        $expected = array(
+            'HC_PATH'       => HC_PLATFORM_DIR . 'helpcenter/',
+            'HC_ADMIN_PATH' => HC_PLATFORM_DIR . 'helpcenter/admin/',
+            'HC_TEMPLATES'  => HC_PLATFORM_DIR . 'helpcenter/templates/',
+        );
+        $filesystem_constants = array('HC_PATH', 'HC_ADMIN_PATH', 'HC_TEMPLATES');
+        $conflicts = array();
+
+        foreach ($expected as $constant => $expected_value) {
+            if (!defined($constant)) continue;
+            $actual_value = (string) constant($constant);
+
+            if (in_array($constant, $filesystem_constants, true)) {
+                $actual_real = realpath($actual_value);
+                $expected_real = realpath($expected_value);
+                $actual_normalized = $actual_real !== false
+                    ? str_replace('\\', '/', $actual_real)
+                    : rtrim(str_replace('\\', '/', $actual_value), '/');
+                $expected_normalized = $expected_real !== false
+                    ? str_replace('\\', '/', $expected_real)
+                    : rtrim(str_replace('\\', '/', $expected_value), '/');
+            }
+
+            if ($actual_normalized !== $expected_normalized) {
+                $conflicts[$constant] = array(
+                    'actual' => $actual_value,
+                    'expected' => $expected_value,
+                );
+            }
+        }
+
+        return $conflicts;
+    }
+}
+
+/**
  * v0.1.60: use the supplied chat-standard Inter family across HelpCenter,
  * HCK and WordPress admin pages. Isolated shells also link the assets directly.
  */
@@ -116,6 +163,31 @@ function hc_router() {
     $page = get_query_var('hc_page');
     if (!$page) return;
 
+    // Fail visibly before any HelpCenter route includes a template through a
+    // path constant inherited from an older theme/plugin copy.
+    $path_conflicts = function_exists('hc_platform_helpcenter_path_conflicts')
+        ? hc_platform_helpcenter_path_conflicts()
+        : array();
+    if (!empty($path_conflicts)) {
+        $names = implode(', ', array_keys($path_conflicts));
+        error_log('[HelpCenter] Legacy filesystem path constant conflict: ' . $names);
+        $details = '';
+        if (current_user_can('manage_options')) {
+            $items = '';
+            foreach ($path_conflicts as $constant => $paths) {
+                $items .= '<li><code>' . esc_html($constant) . '</code><br>Current: ' . esc_html($paths['actual'])
+                    . '<br>Expected: ' . esc_html($paths['expected']) . '</li>';
+            }
+            $details = '<ul style="line-height:1.7">' . $items . '</ul>';
+        }
+        wp_die(
+            '<h1>HelpCenter path conflict</h1><p>A legacy HelpCenter bootstrap has already defined filesystem path constants that point outside this plugin. The request stopped safely rather than including an old or missing template. Remove the legacy HelpCenter loader from the theme or other plugin, then reload.</p>'
+                . $details,
+            'HelpCenter path conflict',
+            array('response' => 503)
+        );
+    }
+
     global $wp_query;
     $wp_query->is_404 = false;
     status_header(200);
@@ -132,7 +204,19 @@ function hc_router() {
                 array('response' => 403)
             );
         }
-        include HC_ADMIN_PATH . 'operations-console.php';
+        $operations_file = defined('HC_PLATFORM_DIR')
+            ? HC_PLATFORM_DIR . 'helpcenter/admin/operations-console.php'
+            : '';
+        if ($operations_file === '' || !is_file($operations_file)) {
+            error_log('[HelpCenter Support Operations] Canonical operations-console.php is missing from the plugin package.');
+            wp_die(
+                '<h1>Support Operations template missing</h1><p>The installed plugin package does not contain the Support Operations workspace template. Reinstall the complete HelpCenter + HCK plugin ZIP.</p>',
+                'Support Operations template missing',
+                array('response' => 500)
+            );
+        }
+
+        include $operations_file;
         exit;
     }
 

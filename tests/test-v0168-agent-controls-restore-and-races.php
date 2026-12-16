@@ -1,6 +1,6 @@
 <?php
 /**
- * current release v0.1.82 Agent Desk functional-control regression audit.
+ * current release v0.1.83 Agent Desk functional-control regression audit.
  * Run: php tests/test-v0168-agent-controls-restore-and-races.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -52,9 +52,9 @@ hc_v0168_check(
 );
 
 hc_v0168_check(
-    strpos($plugin, '* Version: 0.1.82') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.82')") !== false,
-    'plugin header and updater version match current release v0.1.82'
+    strpos($plugin, '* Version: 0.1.83') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.83')") !== false,
+    'plugin header and updater version match current release v0.1.83'
 );
 
-echo "All current release v0.1.82 Agent Desk control regression checks passed.\n";
+echo "All current release v0.1.83 Agent Desk control regression checks passed.\n";
