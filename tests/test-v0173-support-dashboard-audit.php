@@ -55,7 +55,7 @@ hc_v0173_check(
 );
 hc_v0173_check(
     strpos($portal, "current_user_can('manage_options') || current_user_can('hc_manage_support_team')") !== false
-    && strpos($portal, "in_array('hc_support_manager', (array) $user->roles, true)") !== false,
+    && strpos($portal, "in_array('hc_support_manager', (array) \$user->roles, true)") !== false,
     'explicit support-manager role/capability is recognized without treating every live-chat agent as a supervisor'
 );
 hc_v0173_check(
@@ -69,8 +69,15 @@ hc_v0173_check(
     && strpos($portal, "counts.closed??tickets.length") !== false,
     'Assigned and Closed badges use full server totals rather than the 250-row display page'
 );
+$workspace_update_start = strpos($portal, 'public static function workspace_update()');
+$workspace_update = $workspace_update_start !== false ? substr($portal, $workspace_update_start, 9000) : '';
 hc_v0173_check(
-    strpos($portal, "in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)") !== false
+    $workspace_update !== ''
+    && substr_count($workspace_update, "array('closed','archived','converted')") >= 2,
+    'workspace edit rejects converted conversations both before and after its row lock'
+);
+hc_v0173_check(
+    strpos($portal, "in_array((string)\$locked_ticket->status,array('closed','archived','converted'),true)") !== false
     && strpos($portal, "This conversation has been converted. Edit its linked HCK ticket instead.") !== false,
     'converted HelpCenter conversations cannot be reopened through the metadata/customer-edit endpoint'
 );
@@ -84,11 +91,11 @@ hc_v0173_check(
 hc_v0173_check(
     strpos($portal, 'hc_agent_workspace_schema_v3') !== false
     && strpos($portal, 'message_id bigint(20) unsigned NOT NULL DEFAULT 0') !== false
-    && strpos($portal, "'message_id'=>(int)$message_row->id") !== false,
+    && strpos($portal, "'message_id'=>(int)\$message_row->id") !== false,
     'private-note schema links each Notes-panel record to its transcript message'
 );
 hc_v0173_check(
-    strpos($portal, "array('content'=>$note)") !== false
+    strpos($portal, "array('content'=>\$note)") !== false
     && strpos($portal, "array('content'=>'This private note was deleted.')") !== false
     && substr_count($portal, "publish_ticket_event($ticket_id,'message.updated',$message_id)") >= 2,
     'editing/deleting a private note updates both stores and publishes a message-updated event'
@@ -125,11 +132,11 @@ hc_v0173_check(
     strpos($portal, 'private static function release_agent_work_to_queue(') !== false
     && strpos($portal, "status IN ('queued','active','waiting_agent','waiting_customer','pending_email')") !== false
     && strpos($portal, "SET agent_id=0,assigned_to=0") !== false
-    && strpos($portal, "self::release_agent_work_to_queue($id,get_current_user_id()") !== false,
+    && strpos($portal, "self::release_agent_work_to_queue(\$id,get_current_user_id()") !== false,
     'forced logout and account deletion release actionable HelpCenter and HCK assignments before removing access'
 );
 hc_v0173_check(
-    strpos($portal, "if($id===$actor_id)") !== false
+    strpos($portal, "if(\$id===\$actor_id)") !== false
     && strpos($portal, 'Only a site administrator can delete a support-manager account.') !== false
     && strpos($portal, 'Only a site administrator can create a support-manager account.') !== false,
     'support managers cannot delete themselves or manage other manager accounts; only admins create/delete managers'
@@ -138,15 +145,15 @@ hc_v0173_check(
 // Email action must not use an undefined by-reference variable or retry an ambiguous send.
 hc_v0173_check(
     strpos($portal, '$note_duplicate=false;') !== false
-    && strpos($portal, '$audit_message_id=HC_Live_Support::insert_message(') !== false
+    && strpos($portal, '\$audit_message_id=HC_Live_Support::insert_message(') !== false
     && strpos($portal, 'retrying wp_mail after a false result can deliver a duplicate') !== false
-    && strpos($portal, "'audit_saved'=>(bool)$audit_message_id") !== false,
+    && strpos($portal, "'audit_saved'=>(bool)\$audit_message_id") !== false,
     'follow-up email uses one transport attempt, initializes duplicate tracking and reports missing audit records'
 );
 
 // Cross-product supervisor visibility is read-only unless the normal ticket owner/handler rule also permits handling.
 hc_v0173_check(
-    strpos($hck_core, "in_array('hc_support_manager', (array) $user->roles, true)") !== false
+    strpos($hck_core, "in_array('hc_support_manager', (array) \$user->roles, true)") !== false
     && strpos($hck_core, "|| hck_is_supervisor_user($user_id)") !== false
     && strpos($hck_core, 'function hck_user_can_handle_ticket') !== false,
     'HCK recognizes support managers for ticket read access while keeping handling permission separate'
@@ -165,7 +172,7 @@ hc_v0173_check(
     'Support Agents directory rows provide the search attribute consumed by the filter'
 );
 hc_v0173_check(
-    strpos($portal, "'workload_available'=>$workload_available") !== false
+    strpos($portal, "'workload_available'=>\$workload_available") !== false
     && strpos($agents_admin, 'a.workload_available===false?null') !== false
     && strpos($agents_admin, 'active===null?0:') !== false,
     'Support Agents directory shows unknown shared workload as unavailable rather than zero or full capacity'
