@@ -138,9 +138,6 @@ jobs:
           php -l tests/test-hck-dispatch-history.php
           php -l tests/test-web-push-outbox-health.php
           php -l tests/test-native-operations-configuration.php
-          php -l tests/test-hck-dispatch-history.php
-          php -l tests/test-web-push-outbox-health.php
-          php -l tests/test-native-operations-configuration.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -171,9 +168,6 @@ jobs:
           php tests/test-v0174-support-dashboard-toasts.php
           php tests/test-v0175-independent-product-capacity.php
           php tests/test-v0176-agent-readiness.php
-          php tests/test-hck-dispatch-history.php
-          php tests/test-web-push-outbox-health.php
-          php tests/test-native-operations-configuration.php
           php tests/test-hck-dispatch-history.php
           php tests/test-web-push-outbox-health.php
           php tests/test-native-operations-configuration.php
