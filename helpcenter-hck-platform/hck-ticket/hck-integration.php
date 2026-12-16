@@ -1145,7 +1145,7 @@ class HCK_HelpCenter_Integration {
         global $wpdb;
         $hc = $wpdb->get_row($wpdb->prepare('SELECT * FROM '.$wpdb->prefix.'hc_ai_escalations WHERE id=%d',$hc_id));
         if (!$hc) return new WP_Error('missing_conversation','The live conversation no longer exists.');
-        if ((int)$hc->assigned_agent_id !== $actor_id && !user_can($actor_id,'manage_options')) return new WP_Error('not_assigned','Only the assigned agent can convert this live conversation.');
+        if ((int)$hc->assigned_agent_id !== $actor_id && !user_can($actor_id,'manage_options') && !user_can($actor_id,'hc_manage_ai_escalations')) return new WP_Error('not_assigned','Only the assigned agent or a support supervisor can convert this live conversation.');
         return self::convert_conversation($hc_id,$actor_id,'agent');
     }
 
@@ -1238,7 +1238,7 @@ class HCK_HelpCenter_Integration {
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
                 return new WP_Error('agent_assigned','A support agent was assigned before automatic conversion completed.');
             }
-            if ($mode==='agent' && (int)$hc->assigned_agent_id !== (int)$actor_id && !user_can($actor_id,'manage_options')) throw new Exception('Only the assigned agent or a supervisor can convert this conversation.');
+            if ($mode==='agent' && (int)$hc->assigned_agent_id !== (int)$actor_id && !user_can($actor_id,'manage_options') && !user_can($actor_id,'hc_manage_ai_escalations')) throw new Exception('Only the assigned agent or a support supervisor can convert this conversation.');
             $email=sanitize_email($hc->visitor_email);
             if (!is_email($email)) throw new Exception('A valid customer email is required before this conversation can become a ticket.');
             $name=sanitize_text_field($hc->visitor_name ?: 'Customer');
