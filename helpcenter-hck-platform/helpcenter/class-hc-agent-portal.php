@@ -5126,10 +5126,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $hc_active = function_exists('hck_get_agent_helpcenter_workload_count') ? (int)hck_get_agent_helpcenter_workload_count($uid) : null;
         $hck_active = function_exists('hck_get_agent_ticket_workload_count') ? (int)hck_get_agent_ticket_workload_count($uid) : null;
-        $shared_active = function_exists('hck_get_agent_workload_count') ? (int)hck_get_agent_workload_count($uid) : null;
-        $shared_capacity = function_exists('hck_get_agent_workload_capacity') ? (int)hck_get_agent_workload_capacity($uid) : null;
-        foreach (array('hc_active','hck_active','shared_active') as $metric) {
-            if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;
+        $hc_capacity = function_exists('hck_get_agent_helpcenter_capacity') ? (int)hck_get_agent_helpcenter_capacity($uid) : null;
+        $hck_capacity = function_exists('hck_get_agent_ticket_capacity') ? (int)hck_get_agent_ticket_capacity($uid) : null;
+        foreach (array('hc_active','hck_active') as $metric) {
+            if ($metric !== null && $metric >= PHP_INT_MAX) $metric = null;
         }
 
         $hc_total = 0; $hc_completed = 0; $hc_replies = 0; $hc_notes = 0;
@@ -5180,9 +5180,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             ),
             'stats'=>array(
                 'helpcenter_active'=>$hc_active,
+                'helpcenter_capacity'=>$hc_capacity,
                 'hck_active'=>$hck_active,
-                'shared_active'=>$shared_active,
-                'shared_capacity'=>$shared_capacity,
+                'hck_capacity'=>$hck_capacity,
                 'completed_helpcenter'=>$hc_completed,
                 'completed_hck'=>$hck_completed,
                 'total_assigned'=>$hc_total+$hck_total,
