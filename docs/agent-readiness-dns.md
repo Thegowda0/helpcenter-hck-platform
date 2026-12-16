@@ -24,7 +24,7 @@ The protocol and descriptor parameters are defined by companion DAWN drafts and 
 The organization-level entrypoint expected by DNS-AID is `_index._agents.{domain}`. The draft deliberately leaves the index document format out of scope; this site publishes an ARD catalog at `/.well-known/ai-catalog.json`. The following is a proposed record shape to discuss with the DNS provider, not a claim that it is live or universally supported:
 
 ```dns
-_index._agents.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 path=/.well-known/ai-catalog.json
+_index._agents.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 well-known=ai-catalog.json
 ```
 
 ### Proposed MCP service record
@@ -32,7 +32,7 @@ _index._agents.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 path=/.well-know
 The public, read-only MCP endpoint added by the plugin is `https://hckimg.site/mcp`. A corresponding proposed SVCB record is:
 
 ```dns
-helpcenter-agent.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 proto=mcp proto-ver=2026-07-28 path=/mcp desc-ref=https://hckimg.site/mcp/server-card
+public-knowledge-agent.hckimg.site. 3600 IN SVCB 1 hckimg.site. alpn=h2 proto=mcp proto-ver=2026-07-28 path=/mcp desc-ref=https://hckimg.site/mcp/server-card
 ```
 
 These are not yet published DNS records. If the DNS provider cannot accept the draft's `proto`, `proto-ver`, `path` or `desc-ref` parameters, use the draft's TXT fallback at the same owner name for the key/value parameters that the provider cannot publish; keep the SVCB target and priority semantics in mind because TXT cannot replace those. Do not claim DNS-AID is complete until the authoritative records are visible through public DNS.
