@@ -122,6 +122,27 @@ function hck_output_dynamic_css() {
     echo '</style>';
 }
 
+
+/**
+ * Load the customer bot palette bridge after the historical inline widget CSS.
+ * High-specificity, root-scoped rules make Bot Customization authoritative
+ * without changing HCK ticket pages or the agent dashboard.
+ */
+function hc_platform_enqueue_customer_bot_theme_parity() {
+    $css_file = HC_PLATFORM_DIR . 'helpcenter/assets/css/hc-ai-theme-parity.css';
+    if (!file_exists($css_file)) {
+        return;
+    }
+
+    wp_enqueue_style(
+        'hc-customer-bot-theme-parity',
+        HC_PLATFORM_URL . 'helpcenter/assets/css/hc-ai-theme-parity.css',
+        array(),
+        filemtime($css_file)
+    );
+}
+add_action('wp_enqueue_scripts', 'hc_platform_enqueue_customer_bot_theme_parity', 1001);
+
 /**
  * Keep the Support Tickets entry in WooCommerce My Account.
  */
