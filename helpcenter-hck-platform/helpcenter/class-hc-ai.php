@@ -2097,7 +2097,6 @@ function hcParseBubbleTime(value){
   });
  }
  // Explicit human-ticket query links are resolved before the first history restore.
- function stopAiRealtime(){if(realtimeAI){try{realtimeAI.close()}catch(e){}realtimeAI=null}realtimeAIConnected=false;realtimeAIConnecting=false;realtimeAISession='';}
  function updateAiSyncInterval(){if(aiSyncTimer)clearInterval(aiSyncTimer);aiSyncTimer=setInterval(pollAiConversation,realtimeAIConnected?2000:2500);}
  function placeAiMessageBySequence(node){if(!node||!node.parentNode)return;var sequence=Number(node.dataset.hcConversationSequence)||0;if(!sequence)return;var ordered=msgs.querySelectorAll('.hc-ai-msg[data-hc-conversation-sequence]');for(var i=0;i<ordered.length;i++){var other=ordered[i];if(other===node)continue;var otherSequence=Number(other.dataset.hcConversationSequence)||0;if(otherSequence>sequence){msgs.insertBefore(node,other);return}}msgs.appendChild(node)}
  function applyAiRealtimeMessage(m,trackCursor){
