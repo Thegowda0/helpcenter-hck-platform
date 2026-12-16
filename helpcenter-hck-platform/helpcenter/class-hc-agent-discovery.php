@@ -266,7 +266,7 @@ class HC_Agent_Discovery {
             ),
             'entries' => array(
                 array(
-                    'identifier' => 'urn:air:' . $host . ':server:public-knowledge-mcp',
+                    'identifier' => 'urn:air:' . $host . ':mcp:public-knowledge',
                     'displayName' => $name . ' Public Knowledge MCP Server',
                     'type' => 'application/mcp-server-card+json',
                     'url' => home_url('/mcp/server-card'),
@@ -307,7 +307,7 @@ class HC_Agent_Discovery {
         $skills = array();
         if (is_string($contents)) {
             $skills[] = array(
-                'name' => 'helpcenter-public-knowledge',
+                'name' => 'site.hckimg/public-knowledge',
                 'type' => 'skill-md',
                 'description' => 'Search, retrieve and cite public published HelpCenter articles without accessing tickets or private agent data.',
                 'url' => home_url('/.well-known/agent-skills/helpcenter-public-knowledge/SKILL.md'),
@@ -339,14 +339,15 @@ class HC_Agent_Discovery {
         // Tools and runtime capabilities remain discoverable via live MCP RPCs.
         return array(
             'name' => 'site.hckimg/public-knowledge',
+            'websiteUrl' => home_url('/helpcenter/'),
             'title' => self::site_name() . ' Public Knowledge',
             'description' => 'Read-only access to published HelpCenter articles and categories. No customer tickets, private conversations or agent accounts are exposed.',
             'version' => defined('HC_PLATFORM_VERSION') ? HC_PLATFORM_VERSION : '1.0.0',
-            'supportedProtocolVersions' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
             'remotes' => array(
                 array(
                     'type' => 'streamable-http',
                     'url' => home_url('/mcp'),
+                    'supportedProtocolVersions' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
                 ),
             ),
         );
@@ -538,13 +539,18 @@ class HC_Agent_Discovery {
         $is_modern = $modern_version === self::MCP_VERSION || $header_version === self::MCP_VERSION;
 
         if ($method === 'server/discover') {
-            if ($header_version !== self::MCP_VERSION) {
-                return self::mcp_error($id, -32020, 'MCP-Protocol-Version does not match the requested modern protocol.', 400);
+            if ($modern_version !== $header_version) {
+                return self::mcp_error($id, -32020, 'MCP-Protocol-Version header must match params._meta protocolVersion.', 400);
             }
-            if ($modern_version !== self::MCP_VERSION
-                || !isset($meta['io.modelcontextprotocol/clientCapabilities'])
+            if ($modern_version !== self::MCP_VERSION) {
+                return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
+                    'supported' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
+                    'requested' => (string)$modern_version,
+                ));
+            }
+            if (!isset($meta['io.modelcontextprotocol/clientCapabilities'])
                 || !is_array($meta['io.modelcontextprotocol/clientCapabilities'])) {
-                return self::mcp_error($id, -32602, 'Invalid params: modern MCP requests must include protocolVersion and clientCapabilities in params._meta.', 400);
+                return self::mcp_error($id, -32602, 'Invalid params: clientCapabilities is required in params._meta.', 400);
             }
             return self::mcp_result($id, array(
                 'resultType' => 'complete',
@@ -557,6 +563,9 @@ class HC_Agent_Discovery {
         }
 
         if ($method === 'initialize') {
+            if ($header_version === self::MCP_VERSION) {
+                return self::mcp_error($id, -32601, 'The modern MCP protocol has no initialize handshake. Use server/discover.', 400);
+            }
             $requested = (string)($params['protocolVersion'] ?? '');
             $version = in_array($requested, array(self::MCP_LEGACY_VERSION, '2025-06-18'), true)
                 ? $requested
@@ -577,24 +586,37 @@ class HC_Agent_Discovery {
             if ($is_modern && !self::mcp_has_modern_meta($meta, $header_version)) {
                 return self::mcp_error($id, -32602, 'Invalid params: modern MCP requests must include protocolVersion and clientCapabilities in params._meta.', 400);
             }
-            return self::mcp_result($id, array('resultType' => 'complete'), $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
+            return self::mcp_result($id, $is_modern ? array('resultType' => 'complete') : array(), $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
         }
 
         if ($is_modern) {
-            if (!self::mcp_has_modern_meta($meta, $header_version)) {
-                return self::mcp_error($id, -32020, 'Missing or invalid MCP protocol metadata.', 400);
+            if ($modern_version !== $header_version) {
+                return self::mcp_error($id, -32020, 'MCP-Protocol-Version header must match params._meta protocolVersion.', 400);
+            }
+            if ($modern_version !== self::MCP_VERSION) {
+                return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
+                    'supported' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
+                    'requested' => (string)$modern_version,
+                ));
+            }
+            if (!isset($meta['io.modelcontextprotocol/clientCapabilities'])
+                || !is_array($meta['io.modelcontextprotocol/clientCapabilities'])) {
+                return self::mcp_error($id, -32602, 'Invalid params: clientCapabilities is required in params._meta.', 400);
             }
         } elseif ($header_version !== self::MCP_LEGACY_VERSION && $header_version !== '2025-06-18') {
-            return self::mcp_error($id, -32022, 'Unsupported or missing MCP-Protocol-Version header.', 400);
+            return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
+                'supported' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
+                'requested' => (string)$header_version,
+            ));
         }
 
         if ($method === 'tools/list') {
             $result = array(
-                'resultType' => 'complete',
                 'tools' => self::mcp_tools(),
                 'ttlMs' => 300000,
                 'cacheScope' => 'public',
             );
+            if ($is_modern) $result['resultType'] = 'complete';
             return self::mcp_result($id, $result, $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
         }
 
@@ -603,18 +625,20 @@ class HC_Agent_Discovery {
             $arguments = isset($params['arguments']) && is_array($params['arguments']) ? $params['arguments'] : array();
             $result = self::mcp_call_tool($name, $arguments);
             if (is_wp_error($result)) {
-                return self::mcp_result($id, array(
-                    'resultType' => 'complete',
+                $tool_result = array(
                     'content' => array(array('type' => 'text', 'text' => $result->get_error_message())),
                     'isError' => true,
-                ));
+                );
+                if ($is_modern) $tool_result['resultType'] = 'complete';
+                return self::mcp_result($id, $tool_result, $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
             }
-            return self::mcp_result($id, array(
-                'resultType' => 'complete',
+            $tool_result = array(
                 'content' => array(array('type' => 'text', 'text' => wp_json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))),
                 'isError' => false,
                 'structuredContent' => $result,
-            ), $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
+            );
+            if ($is_modern) $tool_result['resultType'] = 'complete';
+            return self::mcp_result($id, $tool_result, $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
         }
 
         return self::mcp_error($id, -32601, 'Method not found.', 404);
@@ -641,11 +665,13 @@ class HC_Agent_Discovery {
         return array('http_status' => 200, 'body' => $body);
     }
 
-    private static function mcp_error($id, $code, $message, $status = 200) {
+    private static function mcp_error($id, $code, $message, $status = 200, $data = null) {
+        $error = array('code' => (int)$code, 'message' => (string)$message);
+        if (is_array($data)) $error['data'] = $data;
         return array('http_status' => (int)$status, 'body' => array(
             'jsonrpc' => '2.0',
             'id' => $id,
-            'error' => array('code' => (int)$code, 'message' => (string)$message),
+            'error' => $error,
         ));
     }
 
