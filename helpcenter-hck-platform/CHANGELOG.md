@@ -1,3 +1,15 @@
+## 0.1.73 — Comprehensive support dashboard audit and state/permission fixes
+
+- Unified Agent Desk supervisor, support-manager and ticket-assignment permissions across ticket details, search, reassignment, private notes and HCK read access. Ordinary agents remain restricted to their own assigned work.
+- Prevented converted HelpCenter conversations from being reopened through the customer/priority/status metadata editor; transcript summaries now follow assigned-ticket/own-closed/supervisor access rules.
+- Kept private-note records and their conversation transcript copies synchronized on create, edit and delete, with realtime invalidation and full transcript refresh recovery for hidden tabs and busy polling.
+- Made side-conversation creation/replies transactional and race-safe, including the initial message and participant checks.
+- Ensured forced logout and account deletion return assigned HelpCenter and HCK tickets to their respective queues before access is removed. Prevented self-deletion and manager-account deletion by non-admins.
+- Fixed follow-up email audit tracking and removed ambiguous second-send retries. The endpoint now reports when an email was accepted but its internal audit note was not saved.
+- Fixed Support Agents directory search, exposed unavailable shared-workload status correctly, and prevented the HCK Agent Dashboard from showing database-failure sentinels as real workload.
+- Added an end-to-end dashboard audit suite for AJAX handler wiring, permissions, assignment/release flows, note synchronization, summary access, mobile breakpoints and inline Support Agents JavaScript syntax.
+- Left the public chatbot frontend and its Bot Customization presentation unchanged.
+
 ## 0.1.72 — Allow support managers to convert assigned follow-up conversations
 
 - Matched the supervisor conversion endpoint's existing `hc_manage_ai_escalations` permission with the ownership check in the shared HelpCenter-to-HCK transaction.
