@@ -1272,8 +1272,8 @@ function hck_ajax_save_agent_capacity() {
     $saved = function_exists('hck_sync_agent_ticket_capacity')
         ? hck_sync_agent_ticket_capacity($agent_id, $capacity)
         : update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
-    if (!$saved && (int)get_user_meta($agent_id, 'hck_agent_capacity', true) !== $capacity) wp_send_json_error(array('message' => 'Shared workload capacity could not be saved.'), 500);
-    wp_send_json_success(array('message' => 'Shared workload capacity updated.', 'capacity' => $capacity));
+    if (!$saved && (int)get_user_meta($agent_id, 'hck_agent_capacity', true) !== $capacity) wp_send_json_error(array('message' => 'HCK ticket capacity could not be saved.'), 500);
+    wp_send_json_success(array('message' => 'HCK ticket capacity updated.', 'capacity' => $capacity));
 }
 
 // =============================================
