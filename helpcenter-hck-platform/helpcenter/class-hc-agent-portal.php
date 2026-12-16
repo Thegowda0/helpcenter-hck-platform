@@ -154,7 +154,30 @@ class HC_Agent_Portal {
     }
     private static function agent() { $u=wp_get_current_user(); return $u && $u->exists() && (in_array('hc_support_agent',(array)$u->roles,true) || user_can($u,'hc_agent_portal_access') || user_can($u,'hc_manage_ai_escalations')); }
     private static function supervisor() { return current_user_can('manage_options'); }
-    private static function workspace_note_supervisor() { return self::supervisor() || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()); }
+    private static function workspace_note_supervisor() {
+        $user = wp_get_current_user();
+        // Support managers are supervisors in the Agent Desk. Do not infer
+        // supervisor access from hc_manage_ai_escalations alone: regular agents
+        // also hold that capability for live-chat conversion.
+        return self::supervisor()
+            || ($user && $user->exists() && in_array('hc_support_manager', (array) $user->roles, true))
+            || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user());
+    }
+
+    /** The directory, ticket picker and transfer endpoint share one eligible-staff set. */
+    private static function eligible_support_agent_ids() {
+        $configured_ids = array_values(array_unique(array_filter(array_map(
+            'absint',
+            preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''))
+        ))));
+        $role_ids = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
+        $portal_ids = get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
+        $manage_ids = get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
+        return array_values(array_unique(array_filter(array_map('absint', array_merge(
+            $configured_ids, (array)$role_ids, (array)$portal_ids, (array)$manage_ids
+        )))));
+    }
+
     /** Issue fresh agent/HCK nonces when a cached page outlives its AJAX security token. */
     public static function refresh_nonce() {
         if (!is_user_logged_in() || (!self::agent() && !self::supervisor())) {
@@ -2507,7 +2530,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    if(selected)card.setAttribute('aria-current','true');else card.removeAttribute('aria-current');
   });
  }
- function renderList(rows,counts={}){let previous=new Map(tickets.map(x=>[String(x.id),x]));let wasLoaded=listLoaded;tickets=(rows||[]).map(x=>Object.assign({},x,{is_live:false}));ticketSnapshots=new Map(tickets.map(x=>[String(x.id),{count:Number(x.message_count)||0,last:String(x.last_activity||''),preview:String(x.preview||'')} ]));let assignedCount=document.getElementById('assignedCount'),closedCount=document.getElementById('closedCount'),messageCount=document.getElementById('messageCount'),queueCount=document.getElementById('queueCount');if(queueCount&&counts.queue!==undefined)queueCount.textContent=String(counts.queue);if(assignedCount)assignedCount.textContent=tab==='assigned'?tickets.length:'—';if(closedCount)closedCount.textContent=tab==='closed'?tickets.length:'—';if(messageCount)messageCount.textContent=tickets.reduce((n,x)=>n+(Number(x.message_count)||0),0).toLocaleString();
+ function renderList(rows,counts={}){let previous=new Map(tickets.map(x=>[String(x.id),x]));let wasLoaded=listLoaded;tickets=(rows||[]).map(x=>Object.assign({},x,{is_live:false}));ticketSnapshots=new Map(tickets.map(x=>[String(x.id),{count:Number(x.message_count)||0,last:String(x.last_activity||''),preview:String(x.preview||'')} ]));let assignedCount=document.getElementById('assignedCount'),closedCount=document.getElementById('closedCount'),messageCount=document.getElementById('messageCount'),queueCount=document.getElementById('queueCount');if(queueCount&&counts.queue!==undefined)queueCount.textContent=String(counts.queue);if(assignedCount)assignedCount.textContent=tab==='assigned'?String(counts.assigned??tickets.length):'—';if(closedCount)closedCount.textContent=tab==='closed'?String(counts.closed??tickets.length):'—';if(messageCount)messageCount.textContent=tickets.reduce((n,x)=>n+(Number(x.message_count)||0),0).toLocaleString();
  let sharedActive=Number(counts.shared_active),sharedCapacity=Number(counts.shared_capacity),hcActive=Number(counts.helpcenter_active),hckActive=Number(counts.hck_active);
  let sharedNode=document.getElementById('hcAgentSharedCount'),capacityNode=document.getElementById('hcAgentSharedCapacity'),hcNode=document.getElementById('hcAgentHelpcenterWorkload'),hckNode=document.getElementById('hcAgentHckWorkload'),availableNode=document.getElementById('hcAgentAvailableToday'),progressNode=document.getElementById('hcAgentSharedProgress'),trackNode=document.getElementById('hcAgentCapacityTrack');
  if(sharedNode)sharedNode.textContent=Number.isFinite(sharedActive)&&sharedActive>=0?String(sharedActive):'—';
@@ -3732,11 +3755,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     public static function agent_directory(){
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         global $wpdb;
-        $configured_ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
-        $role_ids=get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
-        $portal_capability_ids=get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
-        $manage_capability_ids=get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
-        $agent_ids=array_values(array_unique(array_merge($configured_ids,array_map('absint',(array)$role_ids),array_map('absint',(array)$portal_capability_ids),array_map('absint',(array)$manage_capability_ids))));
+        $agent_ids=self::eligible_support_agent_ids();
         $users=$agent_ids?get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $presence=$wpdb->prefix.'hc_ai_support_presence';
 
@@ -3823,7 +3842,17 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
     }
     public static function bulk_delete_agents(){if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);$raw=wp_unslash($_POST['agent_ids']??array());$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one agent.'),400);if(count($ids)>100)wp_send_json_error(array('message'=>'Delete up to 100 agents per request.'),400);global $wpdb;$tt=$wpdb->prefix.'hc_ai_escalations';$mt=$wpdb->prefix.'hc_ai_escalation_messages';$deleted=0;$errors=array();foreach($ids as $id){$u=get_userdata($id);if(!$u||!(in_array('hc_support_agent',(array)$u->roles,true)||in_array('hc_support_manager',(array)$u->roles,true))){$errors[]='Agent or manager #'.$id.' was not found';continue;}if(self::set_availability_session($id,'offline','agent_delete',true)===false){$errors[]='Could not close the availability session for '.$u->user_login;continue;}if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);$rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,queue_started_at,created_at FROM {$tt} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer')",$id));foreach((array)$rows as $ticket){$now=current_time('mysql');$wpdb->update($tt,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>'queued','queue_started_at'=>(string)($ticket->queue_started_at ?: $ticket->created_at),'last_activity'=>$now),array('id'=>(int)$ticket->id));HC_Live_Support::insert_message((int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System','The assigned support agent account was removed. This ticket has returned to the queue.');if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$ticket->id,'ticket.transferred',0);} $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));require_once ABSPATH.'wp-admin/includes/user.php';$r=wp_delete_user($id);if($r)$deleted++;else $errors[]='Could not delete '.$u->user_login;} $configured=array_values(array_diff(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids','')))),$ids));HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',$configured));if(class_exists('HC_Live_Support'))HC_Live_Support::dispatch_queue();if($errors)wp_send_json_error(array('message'=>'Deleted '.$deleted.' agents. '.implode(' | ',array_slice($errors,0,4)),'deleted'=>$deleted));wp_send_json_success(array('message'=>'Deleted '.$deleted.' agent accounts. Active tickets were returned to the queue.','deleted'=>$deleted));}
-    public static function search_agents() { if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Forbidden'),403);$q=sanitize_text_field(wp_unslash($_POST['q']??''));$args=array('role__in'=>array('hc_support_agent','hc_support_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>100);if($q!==''){$args['search']='*'.esc_attr($q).'*';$args['search_columns']=array('user_login','user_email','display_name');}$users=get_users($args);$out=array();foreach($users as $u)$out[]=array('id'=>$u->ID,'name'=>$u->display_name,'email'=>$u->user_email,'login'=>$u->user_login);wp_send_json_success(array('agents'=>$out)); }
+    public static function search_agents() {
+        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Forbidden'),403);
+        $q=sanitize_text_field(wp_unslash($_POST['q']??''));
+        $ids=self::eligible_support_agent_ids();
+        $args=array('include'=>$ids,'orderby'=>'display_name','order'=>'ASC','number'=>100);
+        if($q!=='') { $args['search']='*'.esc_attr($q).'*'; $args['search_columns']=array('user_login','user_email','display_name'); }
+        $users=$ids?get_users($args):array();
+        $out=array();
+        foreach($users as $u) $out[]=array('id'=>$u->ID,'name'=>$u->display_name,'email'=>$u->user_email,'login'=>$u->user_login);
+        wp_send_json_success(array('agents'=>$out));
+    }
     private static function agent_guard() { self::guard(); if(!self::agent())wp_send_json_error(array('message'=>'Only agent accounts may use this endpoint.'),403); }
     public static function list_live_conversations() {
         self::agent_guard(); global $wpdb; $uid=get_current_user_id();
@@ -4396,7 +4425,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $is_assigned=(int)$ticket->assigned_agent_id===$uid;
         $is_own_closed=$ticket->status==='closed' && (int)$ticket->closed_by_agent_id===$uid;
         $can_handle=$is_assigned && !in_array($ticket->status,array('closed','archived','converted'),true);
-        $can_assign=($is_assigned || self::supervisor()) && !in_array($ticket->status,array('closed','archived','converted'),true);
+        $can_assign=($is_assigned || $is_supervisor) && !in_array($ticket->status,array('closed','archived','converted'),true);
         $after=absint($_POST['after_id']??0);$ai_after=absint($_POST['ai_after_id']??0);$after_sequence=absint($_POST['after_sequence']??0);$ai_after_sequence=absint($_POST['ai_after_sequence']??0);
         $before_id=absint($_POST['before_id']??0);$ai_before_id=absint($_POST['ai_before_id']??0);$before_sequence=absint($_POST['before_sequence']??0);$ai_before_sequence=absint($_POST['ai_before_sequence']??0);
         $older_page=($before_id>0||$ai_before_id>0||$before_sequence>0||$ai_before_sequence>0);
@@ -4499,9 +4528,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         $closed_by=''; if(!empty($ticket->closed_by_agent_id)){$u=get_userdata((int)$ticket->closed_by_agent_id);$closed_by=$u?($u->display_name.' ('.$u->user_email.')'):'';}
         $customer_phone=''; if(!empty($ticket->user_id)){foreach(array('billing_phone','phone','billing_phone_number') as $phone_key){$candidate=trim((string)get_user_meta((int)$ticket->user_id,$phone_key,true));if($candidate!==''){$customer_phone=$candidate;break;}}}
-        $agent_ids=array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))));
-        $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
-        $agent_ids=array_values(array_unique(array_merge($agent_ids,array_map('absint',(array)$role_agent_ids))));
+        $agent_ids=self::eligible_support_agent_ids();
         $agents=array();
         if($agent_ids){
             $presence=$wpdb->prefix.'hc_ai_support_presence';
@@ -4854,7 +4881,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $hck_total = 0; $hck_completed = 0; $hck_replies = 0; $hck_notes = 0;
         if ($table_exists($hck_table)) {
-            $hck_scope = "(agent_id=%d OR assigned_to=%d) AND (merged_into IS NULL OR merged_into=0)";
+            // Match the canonical owner rule: assigned_to is only a fallback when agent_id is empty.
+            $hck_scope = "(agent_id=%d OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d)) AND (merged_into IS NULL OR merged_into=0)";
             $hck_total = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_table} WHERE {$hck_scope}",$uid,$uid));
             $hck_completed = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hck_table} WHERE {$hck_scope} AND status IN ('closed','resolved')",$uid,$uid));
         }
@@ -4911,9 +4939,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(!$ticket || in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is closed, converted or unavailable.'),404);
         if((int)$ticket->assigned_agent_id!==$uid && !self::supervisor()) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
 
-        $ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))))));
-        $role_agent_ids=get_users(array('role'=>'hc_support_agent','fields'=>'ID','number'=>500));
-        $ids=array_values(array_unique(array_merge($ids,array_map('absint',(array)$role_agent_ids))));
+        $is_supervisor=self::workspace_note_supervisor();
+        if((int)$ticket->assigned_agent_id!==$uid && !$is_supervisor) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
+
+        $ids=self::eligible_support_agent_ids();
         $target=$target_id?get_userdata($target_id):false;
         if($target_id && (!$target || !in_array($target_id,$ids,true))) wp_send_json_error(array('message'=>'Choose an enabled support agent.'),400);
         if($target_id) {
@@ -4937,7 +4966,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if(!$locked_ticket
             || (int)$locked_ticket->assigned_agent_id!==(int)$ticket->assigned_agent_id
             || (string)$locked_ticket->status!==(string)$ticket->status
-            || ((int)$locked_ticket->assigned_agent_id!==$uid && !self::supervisor())
+            || ((int)$locked_ticket->assigned_agent_id!==$uid && !$is_supervisor)
             || in_array((string)$locked_ticket->status,array('closed','archived','converted'),true)) {
             $wpdb->query('ROLLBACK');
             if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
