@@ -32,6 +32,16 @@ assert.match(plugin, /current_user_can\('manage_options'\)/,
   'technical fatal details are administrator-only');
 assert.doesNotMatch(helpcenter, /hc_platform_support_operations_(?:request_fallback|fatal_diagnostic)/,
   'late duplicate diagnostics were removed from HelpCenter bootstrap');
+assert.match(helpcenter, /function hc_platform_helpcenter_path_conflicts/,
+  'pre-existing HelpCenter filesystem constants are checked against this plugin');
+assert.match(helpcenter, /HC_PATH[\\s\\S]*HC_ADMIN_PATH[\\s\\S]*HC_TEMPLATES/,
+  'path guard covers the three filesystem roots that drive template includes');
+assert.match(helpcenter, /Support Operations path conflict/,
+  'legacy directory collisions produce a visible failure instead of an include warning and empty response');
+assert.ok(helpcenter.includes("include $operations_file"),
+  'the workspace is included from the canonical plugin directory after path validation');
+assert.ok(helpcenter.includes("Canonical operations-console.php is missing"),
+  'a missing package template gets its own explicit error response');
 
 for (const workflow of [testWorkflow, releaseWorkflow]) {
   assert.match(workflow, /node tests\/test-v0182-early-bootstrap-guard\.mjs/,
