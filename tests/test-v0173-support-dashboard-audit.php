@@ -204,8 +204,8 @@ hc_v0173_check(
 );
 
 hc_v0173_check(
-    strpos($plugin, '* Version: 0.1.75') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.75')") !== false,
+    strpos($plugin, '* Version: 0.1.76') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.76')") !== false,
     'plugin header and updater version remain aligned before the audit release bump'
 );
 

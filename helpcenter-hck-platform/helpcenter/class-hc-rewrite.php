@@ -13,6 +13,14 @@ class HC_Rewrite {
         // FRONTEND
         // ============================================
         // Generated public discovery endpoints.
+        add_rewrite_rule('^\.well-known/api-catalog/?$', 'index.php?hc_discovery=api-catalog', 'top');
+        add_rewrite_rule('^\.well-known/ai-catalog\.json$', 'index.php?hc_discovery=ai-catalog', 'top');
+        add_rewrite_rule('^\.well-known/agent-skills/index\.json$', 'index.php?hc_discovery=agent-skills', 'top');
+        add_rewrite_rule('^\.well-known/agent-skills/helpcenter-public-knowledge/SKILL\.md$', 'index.php?hc_discovery=agent-skill', 'top');
+        add_rewrite_rule('^\.well-known/mcp/server-card\.json$', 'index.php?hc_discovery=mcp-card', 'top');
+        add_rewrite_rule('^openapi\.json$', 'index.php?hc_discovery=openapi', 'top');
+        add_rewrite_rule('^mcp/server-card/?$', 'index.php?hc_discovery=mcp-card', 'top');
+        add_rewrite_rule('^mcp/?$', 'index.php?hc_discovery=mcp', 'top');
         add_rewrite_rule('^helpcenter-sitemap\.xml$', 'index.php?hc_page=sitemap', 'top');
         add_rewrite_rule('^llms\.txt$', 'index.php?hc_page=llms', 'top');
 
@@ -63,9 +71,9 @@ class HC_Rewrite {
         add_rewrite_rule('^helpcenter/admin/web-push/?$', 'index.php?hc_page=admin-web-push', 'top');
 
         // Flush rewrite rules once after the corrective release adds or changes routes.
-        if (get_option('hc_support_command_rewrite_version') !== '0.1.19') {
+        if (get_option('hc_support_command_rewrite_version') !== '0.1.20') {
             flush_rewrite_rules(false);
-            update_option('hc_support_command_rewrite_version', '0.1.19', false);
+            update_option('hc_support_command_rewrite_version', '0.1.20', false);
         }
 
         // Fallback
@@ -74,6 +82,7 @@ class HC_Rewrite {
 
     public static function add_query_vars($vars) {
         $vars[] = 'hc_page';
+        $vars[] = 'hc_discovery';
         // Preserve public escalation deep links through WordPress canonical routing.
         $vars[] = 'hc_support_ticket';
         $vars[] = 'hc_category';

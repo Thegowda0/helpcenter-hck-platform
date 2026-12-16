@@ -34,6 +34,8 @@ on:
       - "tests/test-v0173-support-dashboard-audit.php"
       - "tests/test-v0174-support-dashboard-toasts.php"
       - "tests/test-v0175-independent-product-capacity.php"
+      - "tests/test-v0176-agent-readiness.php"
+      - "tests/test-webmcp-registration.cjs"
       - "tests/test-operations-console-inline-js.mjs"
       - "tests/test-shared-agent-workload.php"
       - "tests/test-operations-console.php"
@@ -128,6 +130,7 @@ jobs:
           php -l tests/test-v0173-support-dashboard-audit.php
           php -l tests/test-v0174-support-dashboard-toasts.php
           php -l tests/test-v0175-independent-product-capacity.php
+          php -l tests/test-v0176-agent-readiness.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -157,7 +160,9 @@ jobs:
           php tests/test-v0173-support-dashboard-audit.php
           php tests/test-v0174-support-dashboard-toasts.php
           php tests/test-v0175-independent-product-capacity.php
+          php tests/test-v0176-agent-readiness.php
           node tests/test-operations-console-inline-js.mjs
+          node tests/test-webmcp-registration.cjs
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
           node tests/test-support-agent-directory-inline-js.mjs
@@ -219,7 +224,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.75 — Independent HelpCenter conversation and HCK ticket capacity, product-specific readiness diagnostics, separate agent workload views and queue recovery after capacity changes.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.76 — Public agent discovery: RFC 9727 API catalog, OpenAPI, ARD v0.9 catalog, Agent Skills v0.2 index, SEP-2127 Server Card, modern/legacy MCP read-only article tools, WebMCP, Accept variation and DNS-AID/Cloudflare deployment guidance.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
