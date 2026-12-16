@@ -33,6 +33,6 @@ hc_v0161_check(strpos($portal, "$('#toggleDetails')?.addEventListener('click'") 
 hc_v0161_check(strpos($portal, "$('#convertLiveToHck')?.addEventListener('click'") !== false, 'follow-up action retains its confirmation and handler');
 hc_v0161_check(strpos($portal, "$('#close').onclick=async()=>") !== false && strpos($portal, "$('#claim').onclick=async()=>") !== false, 'resolve and claim actions retain their handlers');
 hc_v0161_check(strpos($portal, "$('#availability').onclick=async()=>") !== false, 'agent availability control retains its save handler');
-hc_v0161_check(strpos($plugin, '* Version: 0.1.76') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.76')") !== false, 'plugin header and updater constant match v0.1.68');
+hc_v0161_check(strpos($plugin, '* Version: 0.1.77') !== false && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.77')") !== false, 'plugin header and updater constant match current release v0.1.77');
 
 echo "All Agent Desk polish and sender grouping checks passed.\n";
