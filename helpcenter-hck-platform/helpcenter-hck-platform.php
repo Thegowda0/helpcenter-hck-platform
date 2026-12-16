@@ -258,3 +258,39 @@ function hc_platform_activate() {
         $wpdb->prefix . 'hc_ai_escalations',
         $wpdb->prefix . 'hck_ticket_settings',
         $wpdb->prefix . 'hck_tickets',
+    );
+    $has_legacy_support = false;
+    foreach ($legacy_tables as $legacy_table) {
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($legacy_table)));
+        if ($found === $legacy_table) {
+            $has_legacy_support = true;
+            break;
+        }
+    }
+    if (!$has_legacy_support && get_option('hc_platform_manual_assignment_defaults', null) === null) {
+        add_option('hc_platform_manual_assignment_defaults', '1', '', false);
+    }
+
+    if (function_exists('hck_register_rewrites')) {
+        hck_register_rewrites();
+    }
+    if (class_exists('HC_Rewrite')) {
+        HC_Rewrite::register();
+    }
+    if (function_exists('add_rewrite_endpoint') && defined('EP_ROOT') && defined('EP_PAGES')) {
+        add_rewrite_endpoint('support-tickets', EP_ROOT | EP_PAGES);
+    }
+    flush_rewrite_rules(false);
+}
+register_activation_hook(__FILE__, 'hc_platform_activate');
+
+/**
+ * Flush plugin rewrite rules on deactivation. Data, transcripts, settings,
+ * attachment files and scheduled one-time work are deliberately retained.
+ */
+function hc_platform_deactivate() {
+    wp_clear_scheduled_hook('hck_daily_maintenance');
+    wp_clear_scheduled_hook('hck_sla_five_minute_scan');
+    flush_rewrite_rules(false);
+}
+register_deactivation_hook(__FILE__, 'hc_platform_deactivate');
