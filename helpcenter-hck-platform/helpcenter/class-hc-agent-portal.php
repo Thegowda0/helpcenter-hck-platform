@@ -3718,6 +3718,96 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $mail_sent=wp_mail($email,$subject,$body);
         wp_send_json_success(array('id'=>$id,'login'=>$login,'account_type'=>$account_type,'password_mode'=>$mode,'email_sent'=>(bool)$mail_sent,'message'=>$mail_sent?'Agent account created and login details emailed.':'Agent account created, but the invitation email could not be sent. Please use the password shown below and check SMTP settings.','temporary_password'=>$mode==='auto'?$pass:''));
     }
+    /** Atomically return an agent's actionable work to both product queues before logout or deletion. */
+    private static function release_agent_work_to_queue($agent_id, $actor_id, $reason) {
+        global $wpdb;
+        $agent_id=absint($agent_id); $actor_id=absint($actor_id);
+        if(!$agent_id) return new WP_Error('invalid_agent','Invalid support agent.');
+        if(!class_exists('HC_Live_Support')) return new WP_Error('support_service_unavailable','The HelpCenter assignment service is unavailable.');
+
+        $hc_table=$wpdb->prefix.'hc_ai_escalations';
+        $hc_rows=$wpdb->prefix.'hc_ai_escalation_messages';
+        $hck_table=$wpdb->prefix.'hck_tickets';
+        $has_hck=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)))===$hck_table;
+        $hc_events=array(); $hck_events=array();
+        if($wpdb->query('START TRANSACTION')===false) return new WP_Error('release_transaction_failed','Could not start the cross-product ticket release safely.');
+
+        try {
+            $hc_tickets=$wpdb->get_results($wpdb->prepare(
+                "SELECT id,conversation_id,status,queue_started_at,created_at
+                 FROM {$hc_table}
+                 WHERE assigned_agent_id=%d
+                   AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
+                 ORDER BY id ASC FOR UPDATE",
+                $agent_id
+            ));
+            if($hc_tickets===null && $wpdb->last_error) throw new Exception('Could not read assigned HelpCenter conversations: '.$wpdb->last_error);
+            foreach((array)$hc_tickets as $ticket) {
+                $queue_status=$ticket->status==='pending_email'?'pending_email':'queued';
+                $queue_start=(string)($ticket->queue_started_at?:$ticket->created_at);
+                $updated=$wpdb->update($hc_table,array(
+                    'assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$queue_status,
+                    'queue_started_at'=>$queue_start,'last_activity'=>current_time('mysql')
+                ),array('id'=>(int)$ticket->id,'assigned_agent_id'=>$agent_id,'status'=>(string)$ticket->status));
+                if($updated===false) throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.$wpdb->last_error);
+                if($updated>0) {
+                    $message_id=HC_Live_Support::insert_message(
+                        (int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System',$reason
+                    );
+                    if(!$message_id) throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
+                    $hc_events[]=(int)$ticket->id;
+                }
+            }
+
+            if($has_hck) {
+                $hck_tickets=$wpdb->get_results($wpdb->prepare(
+                    "SELECT id,status,agent_id,assigned_to
+                     FROM {$hck_table}
+                     WHERE ((agent_id=%d) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))
+                       AND (merged_into IS NULL OR merged_into=0)
+                       AND status IN ('open','in_progress','awaiting_reply')
+                     ORDER BY id ASC FOR UPDATE",
+                    $agent_id,$agent_id
+                ));
+                if($hck_tickets===null && $wpdb->last_error) throw new Exception('Could not read assigned HCK tickets: '.$wpdb->last_error);
+                foreach((array)$hck_tickets as $ticket) {
+                    $agent_owner=(int)($ticket->agent_id??0);
+                    $assigned_owner=(int)($ticket->assigned_to??0);
+                    $updated=$wpdb->query($wpdb->prepare(
+                        "UPDATE {$hck_table} SET agent_id=0,assigned_to=0,updated_at=%s
+                         WHERE id=%d AND ((agent_id=%d) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))",
+                        current_time('mysql'),(int)$ticket->id,$agent_id,$agent_id
+                    ));
+                    if($updated===false) throw new Exception('Could not release HCK ticket #'.(int)$ticket->id.': '.$wpdb->last_error);
+                    if($updated>0) {
+                        if(function_exists('hck_add_log')) {
+                            hck_add_log((int)$ticket->id,$actor_id,'agent_transferred','Returned to the unassigned queue because the assigned support account was taken offline or removed. '.$reason);
+                        }
+                        $hck_events[]=(int)$ticket->id;
+                    }
+                }
+            }
+
+            if($wpdb->query('COMMIT')===false) throw new Exception('The cross-product ticket release could not be committed: '.$wpdb->last_error);
+        } catch(Throwable $error) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Admin] Cross-product release failed for agent '.$agent_id.': '.$error->getMessage());
+            return new WP_Error('release_work_failed','The agent was not removed from the directory because some assigned tickets could not be safely returned to the queues. '.$error->getMessage());
+        }
+
+        foreach($hc_events as $ticket_id) {
+            if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'ticket.transferred',0);
+            if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation',$ticket_id);
+        }
+        foreach($hck_events as $ticket_id) {
+            if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
+        }
+        if($hc_events) HC_Live_Support::dispatch_queue();
+        if($hck_events && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20,'agent_account_release');
+        if(function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+        return array('helpcenter_released'=>count($hc_events),'hck_released'=>count($hck_events));
+    }
+
     public static function manage_agent() {
         if (!self::supervisor() || !check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         $id=absint($_POST['agent_id']??0);$user=get_user_by('id',$id);
@@ -3743,8 +3833,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if (self::set_availability_session($id,'offline','admin_force_logout',true) === false) {
                 wp_send_json_error(array('message'=>'The agent could not be marked offline. Forced logout was not completed.'),500);
             }
+            $released=self::release_agent_work_to_queue($id,get_current_user_id(),'This ticket was returned to the support queue by an administrator.');
+            if(is_wp_error($released)) wp_send_json_error(array('message'=>$released->get_error_message()),500);
             if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);
-            if(class_exists('HC_Live_Support')){ $ticket_table=$wpdb->prefix.'hc_ai_escalations'; $message_table=$wpdb->prefix.'hc_ai_escalation_messages'; $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,status,queue_started_at,created_at FROM {$ticket_table} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')",$id)); foreach((array)$rows as $row){$wpdb->update($ticket_table,array('assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$row->status==='pending_email'?'pending_email':'queued','queue_started_at'=>(string)($row->queue_started_at ?: $row->created_at),'last_activity'=>current_time('mysql')),array('id'=>(int)$row->id));HC_Live_Support::insert_message((int)$row->id,(int)$row->conversation_id,'system',0,'System','This ticket was returned to the support queue by an administrator.');} HC_Live_Support::dispatch_queue(); }
         } elseif ($task==='reset_password') {
             $reset=retrieve_password($user->user_login); if(is_wp_error($reset))wp_send_json_error(array('message'=>$reset->get_error_message()),400);
         } elseif ($task==='rename') {
