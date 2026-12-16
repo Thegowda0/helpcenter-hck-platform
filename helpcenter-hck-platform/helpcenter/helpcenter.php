@@ -163,6 +163,31 @@ function hc_router() {
     $page = get_query_var('hc_page');
     if (!$page) return;
 
+    // Fail visibly before any HelpCenter route includes a template through a
+    // path constant inherited from an older theme/plugin copy.
+    $path_conflicts = function_exists('hc_platform_helpcenter_path_conflicts')
+        ? hc_platform_helpcenter_path_conflicts()
+        : array();
+    if (!empty($path_conflicts)) {
+        $names = implode(', ', array_keys($path_conflicts));
+        error_log('[HelpCenter] Legacy filesystem path constant conflict: ' . $names);
+        $details = '';
+        if (current_user_can('manage_options')) {
+            $items = '';
+            foreach ($path_conflicts as $constant => $paths) {
+                $items .= '<li><code>' . esc_html($constant) . '</code><br>Current: ' . esc_html($paths['actual'])
+                    . '<br>Expected: ' . esc_html($paths['expected']) . '</li>';
+            }
+            $details = '<ul style="line-height:1.7">' . $items . '</ul>';
+        }
+        wp_die(
+            '<h1>HelpCenter path conflict</h1><p>A legacy HelpCenter bootstrap has already defined filesystem path constants that point outside this plugin. The request stopped safely rather than including an old or missing template. Remove the legacy HelpCenter loader from the theme or other plugin, then reload.</p>'
+                . $details,
+            'HelpCenter path conflict',
+            array('response' => 503)
+        );
+    }
+
     global $wp_query;
     $wp_query->is_404 = false;
     status_header(200);
@@ -179,30 +204,6 @@ function hc_router() {
                 array('response' => 403)
             );
         }
-        $path_conflicts = function_exists('hc_platform_helpcenter_path_conflicts')
-            ? hc_platform_helpcenter_path_conflicts()
-            : array();
-
-        if (!empty($path_conflicts)) {
-            $names = implode(', ', array_keys($path_conflicts));
-            error_log('[HelpCenter Support Operations] Legacy path constant conflict: ' . $names);
-            $details = '';
-            if (current_user_can('manage_options')) {
-                $items = '';
-                foreach ($path_conflicts as $constant => $paths) {
-                    $items .= '<li><code>' . esc_html($constant) . '</code><br>Current: ' . esc_html($paths['actual'])
-                        . '<br>Expected: ' . esc_html($paths['expected']) . '</li>';
-                }
-                $details = '<ul style="line-height:1.7">' . $items . '</ul>';
-            }
-            wp_die(
-                '<h1>Support Operations path conflict</h1><p>A legacy HelpCenter bootstrap has already defined path constants that point outside this plugin. The workspace stopped safely rather than including an old or missing template. Remove the legacy HelpCenter loader from the theme or other plugin, then reload.</p>'
-                    . $details,
-                'Support Operations path conflict',
-                array('response' => 503)
-            );
-        }
-
         $operations_file = defined('HC_PLATFORM_DIR')
             ? HC_PLATFORM_DIR . 'helpcenter/admin/operations-console.php'
             : '';
