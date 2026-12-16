@@ -901,51 +901,33 @@ final class HC_Operations_Console {
                    AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress')",$now
             ));
         }
-        return array('queue_total'=>$hc_queue_total+$hck_queue_total,'hc_queue_total'=>$hc_queue_total,'hck_queue_total'=>$hck_queue_total,
-            'unassigned'=>$hu+$tu,'active'=>$ha+$ta,'waiting_customer'=>$hw+$tw,'overdue'=>$overdue,'online_agents'=>$online,'assignable_agents'=>$ready,
-            'agent_count'=>count($agents),'hc_unassigned'=>$hu,'hck_unassigned'=>$tu,'hc_active'=>$ha,'hck_active'=>$ta,'hc_waiting'=>$hw,'hck_waiting'=>$tw,
-            'combined_workload'=>$workload,'completed'=>$tickets['completed']['total'],
-            'unassigned_actionable'=>$hu_actionable+$tu,
-            'active_ai_chats'=>(int)$active_ai_chats,'waiting_escalations'=>$hc_waiting_escalations,
-            'capacity_total'=>$capacity_total,'spare_capacity_slots'=>$spare_capacity,
+        return array(
+            'queue_total'=>$hc_queue_total+$hck_queue_total, 'hc_queue_total'=>$hc_queue_total, 'hck_queue_total'=>$hck_queue_total,
+            'unassigned'=>$hu+$tu, 'active'=>$ha+$ta, 'waiting_customer'=>$hw+$tw, 'overdue'=>$overdue,
+            'online_agents'=>$online, 'assignable_agents'=>$ready, 'agent_count'=>count($agents),
+            'hc_unassigned'=>$hu, 'hck_unassigned'=>$tu, 'hc_active'=>$ha, 'hck_active'=>$ta, 'hc_waiting'=>$hw, 'hck_waiting'=>$tw,
+            'hc_active_workload'=>$hc_workload_total, 'hck_active_workload'=>$hck_workload_total,
+            'hc_capacity_total'=>$hc_capacity_total, 'hck_capacity_total'=>$hck_capacity_total,
+            'hc_spare_capacity_slots'=>$hc_spare_capacity, 'hck_spare_capacity_slots'=>$hck_spare_capacity,
+            'hc_capacity_utilisation'=>$hc_capacity_total>0?min(100,(int)round(($hc_workload_total/$hc_capacity_total)*100)):null,
+            'hck_capacity_utilisation'=>$hck_capacity_total>0?min(100,(int)round(($hck_workload_total/$hck_capacity_total)*100)):null,
+            // Retained aggregate-only fields for older admin integrations; these are not admission limits.
+            'combined_workload'=>$workload, 'capacity_total'=>$capacity_total, 'spare_capacity_slots'=>$spare_capacity,
             'capacity_utilisation'=>$capacity_total>0?min(100,(int)round(($workload/$capacity_total)*100)):null,
-            'near_capacity_agents'=>$near_capacity,'at_capacity_agents'=>$at_capacity,
-            'cooldown_agents'=>$cooldown_agents,'offline_agents'=>$offline_agents,
+            'completed'=>$tickets['completed']['total'], 'unassigned_actionable'=>$hu_actionable+$tu,
+            'active_ai_chats'=>(int)$active_ai_chats, 'waiting_escalations'=>$hc_waiting_escalations,
+            'near_capacity_agents'=>$near_capacity, 'at_capacity_agents'=>$at_capacity,
+            'cooldown_agents'=>$cooldown_agents, 'offline_agents'=>$offline_agents,
             'workload_unavailable_agents'=>$workload_unavailable,
-            'forced_logout_agents'=>$forced_logout_agents,
-            'heartbeat_stale_agents'=>$heartbeat_stale_agents,
-            'heartbeat_missing_agents'=>$heartbeat_missing_agents,
-            'capacity_mismatch_agents'=>$capacity_mismatch_agents,
-            'hc_assignable_agents'=>$hc_ready,'hck_assignable_agents'=>$hck_ready,
-            'hc_eligible_agents'=>$hc_eligible,'hck_eligible_agents'=>$hck_eligible,
-            'hc_auto_assign_enabled'=>!empty($auto_settings['helpcenter']),
-            'hck_auto_assign_enabled'=>!empty($auto_settings['hck']),
-            'hc_unassigned_actionable'=>$hu_actionable,'hc_oldest_wait_seconds'=>$hc_oldest_wait,
-            'hck_unassigned_actionable'=>$tu,'hck_oldest_wait_seconds'=>$hck_oldest_wait);
-    }
-    /**
-     * Evaluate current queue blockers without dispatching, acquiring assignment
-     * locks, updating ticket rows, or changing availability.
-     */
-    private static function queue_readiness_assessment($product, $agents, $auto_enabled) {
-        $prefix = $product === 'hck' ? 'hck' : 'hc';
-        $label = $product === 'hck' ? 'HCK' : 'HelpCenter';
-        $eligible_key = $prefix . '_eligible';
-        $ready_key = $prefix . '_can_receive';
-        $state_key = $prefix . '_routing_state';
-        $eligible = array_values(array_filter((array) $agents, function($agent) use ($eligible_key) {
-            return !empty($agent[$eligible_key]);
-        }));
-
-        if (!$auto_enabled) {
-            return array(
-                'code' => 'manual_assignment',
-                'label' => 'Automatic assignment is off',
-                'reason' => 'Automatic assignment is disabled for ' . $label . '. New actionable records stay in its manual queue.',
-                'eligible_agents' => count($eligible),
-                'ready_agents' => 0,
-                'blockers' => array(),
-            );
+            'hc_workload_unavailable_agents'=>$hc_workload_unavailable, 'hck_workload_unavailable_agents'=>$hck_workload_unavailable,
+            'forced_logout_agents'=>$forced_logout_agents, 'heartbeat_stale_agents'=>$heartbeat_stale_agents,
+            'heartbeat_missing_agents'=>$heartbeat_missing_agents, 'capacity_mismatch_agents'=>$capacity_mismatch_agents,
+            'hc_assignable_agents'=>$hc_ready, 'hck_assignable_agents'=>$hck_ready,
+            'hc_eligible_agents'=>$hc_eligible, 'hck_eligible_agents'=>$hck_eligible,
+            'hc_auto_assign_enabled'=>!empty($auto_settings['helpcenter']), 'hck_auto_assign_enabled'=>!empty($auto_settings['hck']),
+            'hc_unassigned_actionable'=>$hu_actionable, 'hc_oldest_wait_seconds'=>$hc_oldest_wait,
+            'hck_unassigned_actionable'=>$tu, 'hck_oldest_wait_seconds'=>$hck_oldest_wait
+        );
         }
         if (!$eligible) {
             return array(
