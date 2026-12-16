@@ -55,6 +55,7 @@ class HC_Core {
 class HCK_Test_WPDB {
     public $prefix = 'wp_';
     public $last_error = '';
+    public $fail_hc_count = false;
     public $fail_hck_count = false;
     public $queries = array();
     public function esc_like($value) { return addcslashes($value, '_%\\'); }
@@ -85,6 +86,7 @@ class HCK_Test_WPDB {
         }
         if (strpos($query, 'SELECT GET_LOCK(') === 0 || strpos($query, 'SELECT RELEASE_LOCK(') === 0) return '1';
         if (strpos($query, 'SELECT COUNT(*) FROM wp_hc_ai_escalations') === 0) {
+            if ($this->fail_hc_count) { $this->last_error = 'Simulated HelpCenter count query failure'; return null; }
             return preg_match('/\\bid\\s*<>\\s*\\d+/', $query) ? '1' : '2';
         }
         if (strpos($query, 'SELECT COUNT(*) FROM wp_hck_tickets') === 0) {
@@ -315,9 +317,14 @@ check_result(strpos($hck_ajax_source, 'hck_get_agent_ticket_workload_count($agen
 check_result(strpos($hck_ajax_source, 'hck_sync_agent_ticket_capacity($agent_id, $capacity)') !== false, 'HCK team capacity editor saves only the HCK ticket limit');
 check_result(strpos($hck_cron_source, 'hck_auto_assign_unassigned_tickets') !== false && strpos($hck_cron_source, "'hck_every_minute'") !== false, 'a minute-based recovery event still retries unassigned HCK tickets');
 
-check_result(hck_acquire_agent_capacity_lock(42, 1) === true, 'agent workload lock can be acquired');
-check_result(hck_release_agent_capacity_lock(42) === true, 'agent workload lock can be released');
+check_result(hck_acquire_agent_capacity_lock(42, 1) === true, 'per-agent assignment lock can be acquired');
+check_result(hck_release_agent_capacity_lock(42) === true, 'per-agent assignment lock can be released');
+$GLOBALS['wpdb']->fail_hc_count = true;
+check_result(hck_get_agent_helpcenter_workload_count(42) === PHP_INT_MAX, 'HelpCenter workload query errors fail closed instead of permitting over-assignment');
+check_result(hck_get_agent_ticket_workload_count(42) === 3, 'a HelpCenter workload query failure does not block verified HCK workload');
+$GLOBALS['wpdb']->fail_hc_count = false;
 $GLOBALS['wpdb']->fail_hck_count = true;
 check_result(hck_get_agent_ticket_workload_count(42) === PHP_INT_MAX, 'HCK workload query errors fail closed instead of permitting over-assignment');
+check_result(hck_get_agent_helpcenter_workload_count(42) === 2, 'an HCK workload query failure does not block verified HelpCenter workload');
 
 echo "All independent HelpCenter + HCK workload regression tests passed.\n";
