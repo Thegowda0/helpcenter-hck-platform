@@ -6,11 +6,11 @@
 if (!defined('ABSPATH')) exit;
 
 /**
- * Shared workload and capacity primitives.
+ * Shared agent identity/presence and product-specific workload primitives.
  *
- * The HelpCenter and HCK ticket records remain in their own tables. These
- * helpers only provide a common view of how much active work belongs to an
- * agent so neither product can independently over-assign the same person.
+ * HelpCenter live conversations and HCK tickets remain in separate stores and
+ * consume independent capacity limits. A shared per-agent lock serializes
+ * concurrent assignment changes without combining the two workload counts.
  */
 function hck_support_table_exists($table) {
     static $cache = array();
@@ -83,16 +83,48 @@ function hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id =
     return max(0, (int) $value);
 }
 
+function hck_get_helpcenter_capacity_settings() {
+    global $wpdb;
+    if (isset($GLOBALS['hck_helpcenter_capacity_settings_cache'])) {
+        return $GLOBALS['hck_helpcenter_capacity_settings_cache'];
+    }
+    if (empty($wpdb) || empty($wpdb->prefix)) {
+        return $GLOBALS['hck_helpcenter_capacity_settings_cache'] = array('verified'=>false,'map'=>array(),'default'=>'');
+    }
+    $table = $wpdb->prefix . 'hc_settings';
+    $rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT setting_key,setting_value FROM {$table} WHERE setting_key IN (%s,%s)",
+        'hc_ai_support_agent_capacity_json',
+        'hc_ai_support_default_workload_capacity'
+    ));
+    if (($rows === false || $rows === null) && !empty($wpdb->last_error)) {
+        error_log('[HCK workload] HelpCenter capacity settings could not be verified: ' . $wpdb->last_error);
+        return $GLOBALS['hck_helpcenter_capacity_settings_cache'] = array('verified'=>false,'map'=>array(),'default'=>'');
+    }
+    $settings = array();
+    foreach ((array) $rows as $row) {
+        if (is_object($row)) $settings[(string)($row->setting_key ?? '')] = (string)($row->setting_value ?? '');
+        elseif (is_array($row)) $settings[(string)($row['setting_key'] ?? '')] = (string)($row['setting_value'] ?? '');
+    }
+    $map = json_decode((string)($settings['hc_ai_support_agent_capacity_json'] ?? ''), true);
+    return $GLOBALS['hck_helpcenter_capacity_settings_cache'] = array(
+        'verified'=>true,
+        'map'=>is_array($map)?$map:array(),
+        'default'=>(string)($settings['hc_ai_support_default_workload_capacity'] ?? ''),
+    );
+}
+
 function hck_get_agent_helpcenter_capacity($agent_id) {
     $agent_id = absint($agent_id);
     if (!$agent_id) return 1;
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
-        if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
-            return max(1, min(500, absint($map[(string) $agent_id])));
-        }
+    $settings = hck_get_helpcenter_capacity_settings();
+    if (empty($settings['verified'])) return 0;
+    $map = (array)($settings['map'] ?? array());
+    if (array_key_exists((string) $agent_id, $map)) {
+        return max(1, min(500, absint($map[(string) $agent_id])));
     }
-    return 1;
+    $default = (string)($settings['default'] ?? '');
+    return $default !== '' ? max(1, min(500, absint($default))) : 1;
 }
 
 function hck_get_agent_ticket_capacity($agent_id) {
@@ -115,7 +147,12 @@ function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
     HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
     $verify = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1", 'hc_ai_support_agent_capacity_json'));
     $verify = json_decode((string) $verify, true);
-    return is_array($verify) && (int) ($verify[(string) $agent_id] ?? 0) === $capacity;
+    $saved = is_array($verify) && (int) ($verify[(string) $agent_id] ?? 0) === $capacity;
+    if ($saved && isset($GLOBALS['hck_helpcenter_capacity_settings_cache']) && is_array($GLOBALS['hck_helpcenter_capacity_settings_cache'])) {
+        $GLOBALS['hck_helpcenter_capacity_settings_cache']['map'] = $verify;
+    }
+    if ($saved && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    return $saved;
 }
 
 function hck_sync_agent_ticket_capacity($agent_id, $capacity) {
@@ -123,7 +160,9 @@ function hck_sync_agent_ticket_capacity($agent_id, $capacity) {
     $capacity = max(1, min(500, absint($capacity)));
     if (!$agent_id || !get_userdata($agent_id)) return false;
     update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
-    return (int) get_user_meta($agent_id, 'hck_agent_capacity', true) === $capacity;
+    $saved = (int) get_user_meta($agent_id, 'hck_agent_capacity', true) === $capacity;
+    if ($saved && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    return $saved;
 }
 
 /** Return enabled, online, available agents; availability remains one shared status. */
@@ -352,7 +391,7 @@ function hck_compare_support_routing_candidates($a, $b) {
 
 /**
  * Assign the oldest unassigned actionable HCK tickets to online agents using
- * the shared HelpCenter + HCK workload/capacity. A per-agent database lock and
+ * HCK ticket workload/capacity only. A per-agent database lock and
  * fresh eligibility/workload checks protect simultaneous assignment requests.
  * Queue candidates remain unassigned when no eligible agent is ready and are retried on recovery.
  */
@@ -472,8 +511,8 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                 ? hck_get_support_agent_response_performance(array_keys($initial_online))
                 : array();
         foreach ($initial_online as $agent_id => $last_seen) {
-            $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
-            $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
+            $loads[$agent_id] = hck_get_agent_ticket_workload_count($agent_id);
+            $capacities[$agent_id] = hck_get_agent_ticket_capacity($agent_id);
         }
 
         foreach ($ticket_ids as $ticket_id) {
@@ -490,8 +529,8 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                 if (!$agent_id) continue;
                 $stats['candidate_checks']++;
                 if (!array_key_exists($agent_id, $loads)) {
-                    $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
-                    $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
+                    $loads[$agent_id] = hck_get_agent_ticket_workload_count($agent_id);
+                    $capacities[$agent_id] = hck_get_agent_ticket_capacity($agent_id);
                 }
                 $load = (int) $loads[$agent_id];
                 $capacity = max(1, (int) $capacities[$agent_id]);
@@ -529,7 +568,7 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                 $load = PHP_INT_MAX;
                 $capacity = max(1, (int) ($candidate['capacity'] ?? 1));
                 try {
-                    // Recheck presence and cross-product workload under the same
+                    // Recheck presence and HCK-only workload under the same
                     // lock used by HelpCenter assignment admission.
                     $fresh_online = (array) hck_get_online_support_agents();
                     if (!isset($fresh_online[$agent_id])) {
@@ -537,8 +576,8 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                         continue;
                     }
 
-                    $load = (int) hck_get_agent_workload_count($agent_id);
-                    $capacity = max(1, (int) hck_get_agent_workload_capacity($agent_id));
+                    $load = (int) hck_get_agent_ticket_workload_count($agent_id);
+                    $capacity = max(1, (int) hck_get_agent_ticket_capacity($agent_id));
                     if ($load >= PHP_INT_MAX) {
                         $stats['workload_unavailable']++;
                         $loads[$agent_id] = $load;
@@ -629,10 +668,10 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
 }
 
 /**
- * Product-specific counts remain available for reporting, but assignment and
- * admission decisions must use the combined shared-workload helper below.
+ * Product-specific counts and capacities are the authoritative admission
+ * helpers. Combined reporting functions remain for historical analytics only.
  *
- * @deprecated Reporting helper only; admission uses hck_get_agent_workload_count().
+ * @deprecated Historical reporting helper only; each product must use its own workload helper.
  * Count work that currently requires agent action across both products.
  *
  * A case waiting for the customer does not consume an active-work slot:
@@ -700,111 +739,42 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
 }
 
 /**
- * One per-agent capacity shared by the HelpCenter and HCK assignment paths.
- *
- * @deprecated Compatibility name; use hck_get_agent_workload_capacity().
- * Return the one capacity shared by HelpCenter and HCK.
- *
- * Existing explicit HelpCenter capacity remains authoritative because it
- * already controlled automatic HelpCenter assignment. HCK's saved per-user
- * capacity is used when no HelpCenter value exists. Unconfigured HelpCenter
- * agents retain their former one-conversation default; HCK-only staff retain
- * the HCK workspace's former default planning capacity of 15.
+ * @deprecated Legacy name retained for compatibility. It now reads HCK-only
+ * capacity; HelpCenter must use hck_get_agent_helpcenter_capacity().
  */
 function hck_get_agent_shared_capacity($agent_id) {
-    $agent_id = absint($agent_id);
-    if (!$agent_id) return 1;
-
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
-        if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
-            return max(1, min(500, absint($map[(string) $agent_id])));
-        }
-    }
-
-    $legacy_capacity = get_user_meta($agent_id, 'hck_agent_capacity', true);
-    if ($legacy_capacity !== '' && $legacy_capacity !== null) {
-        return max(1, min(500, absint($legacy_capacity)));
-    }
-
-    // The optional platform default applies only when no per-agent capacity exists.
-    // Existing HelpCenter maps and HCK user-meta limits always remain authoritative.
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $configured_default = HC_Core::get_setting('hc_ai_support_default_workload_capacity', '');
-        if ($configured_default !== '') {
-            return max(1, min(500, absint($configured_default)));
-        }
-    }
-
-    $user = get_userdata($agent_id);
-    $is_helpcenter_agent = $user && (
-        in_array('hc_support_agent', (array) ($user->roles ?? array()), true)
-        || user_can($agent_id, 'hc_agent_portal_access')
-        || user_can($agent_id, 'hc_manage_ai_escalations')
-    );
-    if (!$is_helpcenter_agent && class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $configured_ids = preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''));
-        $is_helpcenter_agent = in_array($agent_id, array_map('absint', (array) $configured_ids), true);
-    }
-
-    return $is_helpcenter_agent ? 1 : 15;
-}
-
-/** @deprecated Compatibility bridge for old integrations; do not use in either product's settings UI. */
-function hck_sync_agent_shared_capacity($agent_id, $capacity) {
-    $agent_id = absint($agent_id);
-    $capacity = max(1, min(500, absint($capacity)));
-    if (!$agent_id || !get_userdata($agent_id)) return false;
-
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'update_setting')) {
-        // Read the database directly: HC_Core::get_setting() uses a request-local
-        // static cache that is not invalidated by update_setting().
-        global $wpdb;
-        $settings_table = $wpdb->prefix . 'hc_settings';
-        $stored_map = $wpdb->get_var($wpdb->prepare(
-            "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s LIMIT 1",
-            'hc_ai_support_agent_capacity_json'
-        ));
-        $map = json_decode((string) $stored_map, true);
-        if (!is_array($map)) $map = array();
-        if ((int) ($map[(string) $agent_id] ?? 0) !== $capacity) {
-            $map[(string) $agent_id] = $capacity;
-            HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
-            $verified_map = $wpdb->get_var($wpdb->prepare(
-                "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s LIMIT 1",
-                'hc_ai_support_agent_capacity_json'
-            ));
-            $verified_map = json_decode((string) $verified_map, true);
-            if (!is_array($verified_map) || (int) ($verified_map[(string) $agent_id] ?? 0) !== $capacity) {
-                error_log('[HCK workload] Could not verify the shared HelpCenter capacity setting for agent ' . $agent_id . '.');
-                return false;
-            }
-        }
-    }
-
-    $current_meta = get_user_meta($agent_id, 'hck_agent_capacity', true);
-    if ((int) $current_meta !== $capacity) {
-        update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
-    }
-
-    return true;
+    return hck_get_agent_ticket_capacity($agent_id);
 }
 
 /**
- * Canonical shared actionable-work helpers used by both product routers.
- * Capacity is one per agent across HelpCenter and HCK; waiting-customer states
- * are deliberately excluded by the combined counter above.
+ * @deprecated Legacy name retained for compatibility. It now writes HCK-only
+ * capacity; HelpCenter capacity must be changed with hck_sync_agent_helpcenter_capacity().
+ */
+function hck_sync_agent_shared_capacity($agent_id, $capacity) {
+    return hck_sync_agent_ticket_capacity($agent_id, $capacity);
+}
+
+/**
+ * Backwards-compatible HCK-only workload aliases.
+ *
+ * Older HCK modules use the generic function names. They now resolve to the
+ * HCK product's own actionable workload and capacity. HelpCenter admission
+ * must call the explicit hck_get_agent_helpcenter_* helpers instead.
  */
 function hck_get_agent_workload_count($agent_id, $exclude_hc_ticket_id = 0, $exclude_hck_ticket_id = 0) {
-    return hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id, $exclude_hck_ticket_id);
+    // The second argument is retained for signature compatibility with older
+    // cross-product callers; HCK tickets are excluded only by the third argument.
+    return hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id);
 }
 
 function hck_get_agent_workload_capacity($agent_id) {
-    return hck_get_agent_shared_capacity($agent_id);
+    // Legacy generic alias is now HCK-only. HelpCenter code uses its
+    // explicit hck_get_agent_helpcenter_capacity() helper.
+    return hck_get_agent_ticket_capacity($agent_id);
 }
 
 function hck_sync_agent_workload_capacity($agent_id, $capacity) {
-    $saved = hck_sync_agent_shared_capacity($agent_id, $capacity);
+    $saved = hck_sync_agent_ticket_capacity($agent_id, $capacity);
     if ($saved && function_exists('hck_request_support_assignment_recovery')) {
         hck_request_support_assignment_recovery(2);
     }
@@ -1193,8 +1163,9 @@ class HCK_HelpCenter_Integration {
         $idempotency = 'hc-'.$hc_id;
 
         // A manual conversion may assign the new HCK ticket to the current
-        // agent. Acquire the shared capacity lock before locking the source HC
-        // row so all assignment paths use the same lock order.
+        // agent. The HCK ticket's own capacity applies; the source HelpCenter
+        // conversation stops consuming its product slot once converted. Keep
+        // the shared per-agent lock only to serialize assignment writes.
         $actor_user = $actor_id > 0 ? get_userdata($actor_id) : false;
         $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (($actor_user && in_array('hc_support_agent',(array)$actor_user->roles,true)) || user_can($actor_id,'hc_agent_portal_access') || user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
         $has_capacity_lock = $default_agent_id && function_exists('hck_acquire_agent_capacity_lock');
@@ -1208,13 +1179,12 @@ class HCK_HelpCenter_Integration {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
             return self::response_for_link($existing_after_lock);
         }
-        if ($default_agent_id && function_exists('hck_get_agent_workload_count')) {
-            // Conversion replaces the assigned HC conversation with one HCK ticket; exclude the source HC row so the same work is not counted twice.
-            $ticket_load = hck_get_agent_workload_count($default_agent_id, (int) $hc_id);
-            $ticket_capacity = hck_get_agent_workload_capacity($default_agent_id);
+        if ($default_agent_id && function_exists('hck_get_agent_ticket_workload_count')) {
+            $ticket_load = hck_get_agent_ticket_workload_count($default_agent_id);
+            $ticket_capacity = hck_get_agent_ticket_capacity($default_agent_id);
             if ($ticket_load >= $ticket_capacity) {
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
-                return new WP_Error('agent_capacity_reached','The assigned agent has reached their shared workload capacity (' . $ticket_capacity . '). Choose another agent or return the conversation to the queue.');
+                return new WP_Error('agent_capacity_reached','The assigned agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Choose another agent or return the conversation to the queue.');
             }
         }
 

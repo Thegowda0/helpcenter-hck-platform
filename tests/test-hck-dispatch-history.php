@@ -90,7 +90,7 @@ hck_history_check(
 );
 
 $dispatcher_start = strpos($integration, 'function hck_dispatch_unassigned_tickets(');
-$dispatcher_end = strpos($integration, 'Product-specific counts remain available', $dispatcher_start);
+$dispatcher_end = strpos($integration, 'Product-specific counts and capacities are the authoritative admission', $dispatcher_start);
 $dispatcher = $dispatcher_start !== false && $dispatcher_end !== false
     ? substr($integration, $dispatcher_start, $dispatcher_end - $dispatcher_start)
     : '';

@@ -375,19 +375,22 @@ hc_ops_check(
 );
 hc_ops_check(
     strpos($ops, "'no_enabled_queue'") !== false
-    && strpos($ops, "} elseif (!\$can_receive) {") !== false,
+    && strpos($ops, "} elseif (\$can_receive) {") !== false,
     'global agent readiness cannot say Ready when no enabled product queue can receive the agent'
 );
 hc_ops_check(
-    strpos($ops, "if (!\$workload_verified) \$load = PHP_INT_MAX;") !== false
-    && strpos($ops, "'workload_verified' => (bool) \$workload_verified") !== false,
-    'missing or failed shared workload helpers fail closed rather than reporting zero active work'
+    strpos($ops, "hck_get_agent_helpcenter_workload_count(\$id)") !== false
+    && strpos($ops, "hck_get_agent_ticket_workload_count(\$id)") !== false
+    && strpos($ops, "'hc_workload_verified' => (bool)\$hc_workload_verified") !== false
+    && strpos($ops, "'hck_workload_verified' => (bool)\$hck_workload_verified") !== false,
+    'each product fails closed independently when its own workload query cannot be verified'
 );
 hc_ops_check(
-    strpos($ops, "'capacity_mirror_status' => \$capacity_mirror_status") !== false
-    && strpos($ops, "'legacy_capacity' => \$legacy_capacity") !== false
-    && strpos($ops, "'capacity_mismatch_agents'=>\$capacity_mismatch_agents") !== false,
-    'capacity diagnostics identify legacy HCK metadata drift without overriding authoritative shared capacity'
+    strpos($ops, "'hc_capacity' => (int)\$hc_capacity") !== false
+    && strpos($ops, "'hck_capacity' => (int)\$hck_capacity") !== false
+    && strpos($ops, "'capacity_mismatch_agents'=>\$capacity_mismatch_agents") !== false
+    && strpos($ops, "\$capacity_mirror_status = 'independent_limits';") !== false,
+    'HelpCenter and HCK capacity are returned independently and differing saved limits are not treated as drift'
 );
 hc_ops_check(
     strpos($ops, "'hc_assignable_agents'=>\$hc_ready") !== false
@@ -398,9 +401,10 @@ hc_ops_check(
 hc_ops_check(
     strpos($ui, 'hcops-agent-product-route') !== false
     && strpos($ui, 'Last heartbeat · 35s freshness window') !== false
-    && strpos($ui, 'capacity_mirror_status') !== false
+    && strpos($ui, 'HelpCenter conversations') !== false
+    && strpos($ui, 'HCK tickets') !== false
     && strpos($ui, 'function productQueue(prefix,label,count,oldest,enabled)') !== false,
-    'supervisor interface surfaces per-product blockers, heartbeat age and capacity metadata differences'
+    'supervisor interface surfaces per-product blockers, independent workload values and heartbeat age'
 );
 
 

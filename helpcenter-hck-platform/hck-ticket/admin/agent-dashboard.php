@@ -29,14 +29,14 @@ $active_sql = "status IN ('open','in_progress','awaiting_reply')";
 
 // Summary counts are calculated from the agent's current assignment, never from all staff tickets.
 $active_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND {$active_sql}");
-// Keep HCK queue counts product-specific; use the combined total only for workload/capacity.
-$combined_active_count = function_exists('hck_get_agent_combined_workload_count')
-    ? hck_get_agent_combined_workload_count($user_id)
+// HCK ticket workload is product-specific; awaiting-customer tickets do not consume an HCK slot.
+$hck_active_workload = function_exists('hck_get_agent_ticket_workload_count')
+    ? hck_get_agent_ticket_workload_count($user_id)
     : null;
-// The shared counter fails closed with PHP_INT_MAX on database errors. Never
+// The HCK workload counter fails closed with PHP_INT_MAX on database errors. Never
 // render that sentinel as a real ticket count or a full-capacity percentage.
-if ($combined_active_count !== null && (!is_numeric($combined_active_count) || (int)$combined_active_count >= PHP_INT_MAX || (int)$combined_active_count < 0)) {
-    $combined_active_count = null;
+if ($hck_active_workload !== null && (!is_numeric($hck_active_workload) || (int)$hck_active_workload >= PHP_INT_MAX || (int)$hck_active_workload < 0)) {
+    $hck_active_workload = null;
 }
 $action_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND status IN ('open','in_progress')");
 $waiting_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE {$owner} AND {$not_merged} AND status='awaiting_reply'");
@@ -116,10 +116,10 @@ $views = array(
     'completed' => array('Completed', $completed_count),
     'all' => array('All assigned', $active_count + $completed_count),
 );
-$capacity = function_exists('hck_get_agent_shared_capacity')
-    ? hck_get_agent_shared_capacity($user_id)
+$capacity = function_exists('hck_get_agent_ticket_capacity')
+    ? hck_get_agent_ticket_capacity($user_id)
     : max(1, (int) get_user_meta($user_id, 'hck_agent_capacity', true) ?: 15);
-$load_pct = $combined_active_count !== null ? min(100, (int) round(((int)$combined_active_count / max(1,(int)$capacity)) * 100)) : null;
+$load_pct = $hck_active_workload !== null ? min(100, (int) round(((int)$hck_active_workload / max(1,(int)$capacity)) * 100)) : null;
 $categories = function_exists('hck_get_ticket_categories') ? hck_get_ticket_categories() : array();
 ?>
 <style>
@@ -206,10 +206,10 @@ $categories = function_exists('hck_get_ticket_categories') ? hck_get_ticket_cate
       </div>
       <aside class="hck-aw-rail" aria-label="Agent overview">
         <section class="hck-aw-side-card">
-          <div class="hck-aw-side-title"><h2>Workload balance</h2><span>Current load</span></div>
+          <div class="hck-aw-side-title"><h2>HCK workload balance</h2><span>Current load</span></div>
           <div class="hck-aw-load-ring">
             <div class="hck-aw-ring" style="--load:<?php echo $load_pct === null ? 0 : (int)$load_pct; ?>%"><strong><?php echo $load_pct === null ? '—' : (int)$load_pct.'%'; ?></strong></div>
-            <div class="hck-aw-ring-copy"><strong><?php echo $combined_active_count === null ? 'Workload unavailable' : number_format_i18n((int)$combined_active_count).' active assignments'; ?></strong><span>Shared HelpCenter + HCK capacity: <?php echo number_format_i18n($capacity); ?><br><?php echo $combined_active_count === null ? 'The shared workload could not be verified. Refresh to retry.' : esc_html((int)$combined_active_count >= $capacity ? 'You are at or above your shared workload limit.' : number_format_i18n(max(0,$capacity-(int)$combined_active_count)).' shared capacity remaining.'); ?></span></div>
+            <div class="hck-aw-ring-copy"><strong><?php echo $hck_active_workload === null ? 'Workload unavailable' : number_format_i18n((int)$hck_active_workload).' active assignments'; ?></strong><span>HCK ticket capacity: <?php echo number_format_i18n($capacity); ?><br><?php echo $hck_active_workload === null ? 'The HCK workload could not be verified. Refresh to retry.' : esc_html((int)$hck_active_workload >= $capacity ? 'You are at or above your HCK ticket capacity.' : number_format_i18n(max(0,$capacity-(int)$hck_active_workload)).' HCK ticket slots remaining.'); ?></span></div>
           </div>
           <div class="hck-aw-side-divider"></div>
           <div class="hck-aw-side-title"><h2>Priority focus</h2><span>Live counts</span></div>

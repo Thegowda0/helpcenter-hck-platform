@@ -167,9 +167,9 @@ hc_v0173_check(
 );
 hc_v0173_check(
     strpos($hck_dashboard, "'Workload unavailable'") !== false
-    && strpos($hck_dashboard, "'The shared workload could not be verified. Refresh to retry.'") !== false
-    && strpos($hck_dashboard, '$combined_active_count = null') !== false,
-    'HCK Agent Dashboard renders failed shared-workload reads as unavailable rather than huge counts or 100% load'
+    && strpos($hck_dashboard, "'The HCK workload could not be verified. Refresh to retry.'") !== false
+    && strpos($hck_dashboard, '$hck_active_workload = null') !== false,
+    'HCK Agent Dashboard renders failed HCK-workload reads as unavailable rather than huge counts or 100% load'
 );
 
 // The directory search and load meters must not crash or invent workload data.
@@ -180,9 +180,12 @@ hc_v0173_check(
 );
 hc_v0173_check(
     strpos($portal, "'workload_available'=>\$workload_available") !== false
-    && strpos($agents_admin, 'a.workload_available===false?null') !== false
-    && strpos($agents_admin, 'active===null?0:') !== false,
-    'Support Agents directory shows unknown shared workload as unavailable rather than zero or full capacity'
+    && strpos($portal, "'helpcenter_capacity_available'=>\$hc_capacity_available") !== false
+    && strpos($portal, "'hck_capacity_available'=>\$hck_capacity_available") !== false
+    && strpos($agents_admin, 'a.helpcenter_workload_available===false||a.workload_available===false?null') !== false
+    && strpos($agents_admin, 'a.helpcenter_capacity_available===false?null:') !== false
+    && strpos($agents_admin, 'active===null||capacity===null?0:') !== false,
+    'Support Agents directory shows unknown product workload and capacity as unavailable rather than zero or full capacity'
 );
 
 // Responsive layout guardrails for desktop, tablet and mobile.
@@ -201,9 +204,9 @@ hc_v0173_check(
 );
 
 hc_v0173_check(
-    strpos($plugin, '* Version: 0.1.74') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.74')") !== false,
+    strpos($plugin, '* Version: 0.1.75') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.75')") !== false,
     'plugin header and updater version remain aligned before the audit release bump'
 );
 
-echo "All v0.1.74 support-dashboard audit checks passed.\n";
+echo "All v0.1.75 support-dashboard audit checks passed.\n";

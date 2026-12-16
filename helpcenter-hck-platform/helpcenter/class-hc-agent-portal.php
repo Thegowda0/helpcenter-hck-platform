@@ -1326,14 +1326,15 @@ button,input,textarea,select{font-family:inherit}
    <div class="hc-agent-profile-stats" aria-label="Agent performance summary">
     <article><span><i class="fa-solid fa-comments"></i> HelpCenter active</span><strong id="hcProfileHelpcenterActive">—</strong><small>Assigned conversations</small></article>
     <article><span><i class="fa-solid fa-ticket"></i> HCK active</span><strong id="hcProfileHckActive">—</strong><small>Assigned tickets</small></article>
-    <article><span><i class="fa-solid fa-layer-group"></i> Shared capacity</span><strong id="hcProfileCapacity">—</strong><small id="hcProfileCapacityCaption">Active work across both desks</small></article>
+     <article><span><i class="fa-solid fa-comments"></i> HelpCenter limit</span><strong id="hcProfileCapacity">—</strong><small id="hcProfileCapacityCaption">Active conversations / limit</small></article>
+     <article><span><i class="fa-solid fa-ticket"></i> HCK limit</span><strong id="hcProfileHckCapacity">—</strong><small>Active tickets / limit</small></article>
     <article><span><i class="fa-solid fa-circle-check"></i> Completed</span><strong id="hcProfileCompleted">—</strong><small>Recorded completed work</small></article>
     <article><span><i class="fa-regular fa-paper-plane"></i> Public replies</span><strong id="hcProfileReplies">—</strong><small>Messages sent by you</small></article>
     <article><span><i class="fa-solid fa-lock"></i> Private notes</span><strong id="hcProfileNotes">—</strong><small>Internal team notes</small></article>
     <article><span><i class="fa-solid fa-folder-open"></i> Assigned work</span><strong id="hcProfileAssignedTotal">—</strong><small>HelpCenter + HCK records</small></article>
    </div>
    <section class="hc-agent-profile-lower">
-    <div class="hc-agent-profile-card hc-agent-profile-capacity-card"><header><div><span class="eyebrow">WORKLOAD BALANCE</span><h4>Combined active workload</h4></div><strong id="hcProfileActiveFraction">—</strong></header><div class="hc-agent-profile-meter" id="hcProfileMeter" role="progressbar" aria-label="Agent active workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcProfileMeterFill"></span></div><div class="hc-agent-profile-breakdown"><span><i class="hc-profile-dot hc-profile-dot-hc"></i> HelpCenter <b id="hcProfileHcBreakdown">—</b></span><span><i class="hc-profile-dot hc-profile-dot-hck"></i> HCK <b id="hcProfileHckBreakdown">—</b></span></div><p>Both products use one shared workload capacity. Ticket transcripts and ownership remain separate.</p></div>
+     <div class="hc-agent-profile-card hc-agent-profile-capacity-card"><header><div><span class="eyebrow">PRODUCT WORKLOAD</span><h4>Independent capacity use</h4></div></header><div class="hc-agent-profile-product-capacity"><div><strong>HelpCenter conversations</strong><b id="hcProfileActiveFraction">—</b></div><div class="hc-agent-profile-meter" id="hcProfileMeter" role="progressbar" aria-label="HelpCenter conversation workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcProfileMeterFill"></span></div></div><div class="hc-agent-profile-product-capacity"><div><strong>HCK tickets</strong><b id="hcProfileHckFraction">—</b></div><div class="hc-agent-profile-meter" id="hcProfileHckMeter" role="progressbar" aria-label="HCK ticket workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcProfileHckMeterFill"></span></div></div><p>Agent identity and availability are shared, while HelpCenter and HCK have separate active-work limits.</p></div>
     <div class="hc-agent-profile-card hc-agent-profile-account-card"><header><div><span class="eyebrow">ACCOUNT DETAILS</span><h4>Your account</h4></div><i class="fa-solid fa-id-card"></i></header><dl><div><dt>Login ID</dt><dd><?php echo esc_html($u->user_login); ?></dd></div><div><dt>Email address</dt><dd><?php echo esc_html($u->user_email); ?></dd></div><div><dt>Role</dt><dd><?php echo in_array('hc_support_manager',(array)$u->roles,true) ? 'HelpCenter Support Manager' : 'HelpCenter Support Agent'; ?></dd></div><div><dt>Available today</dt><dd id="hcProfileAvailableToday">—</dd></div><div><dt>Last active</dt><dd id="hcProfileLastSeen">—</dd></div></dl></div>
    </section>
    <div class="hc-agent-profile-footnote"><i class="fa-solid fa-shield-halved"></i><span>This profile is private to your signed-in agent account. Statistics are read from your own HelpCenter and HCK records.</span><button type="button" data-agent-profile-close>Done</button></div>
@@ -1343,7 +1344,7 @@ button,input,textarea,select{font-family:inherit}
  <div class="home-welcome-copy">
   <span class="eyebrow">HELP CENTER · AGENT DESK</span>
   <h1>Welcome back, <?php echo esc_html($u->display_name?:$u->user_login); ?></h1>
-  <p>Your HelpCenter conversations, customer follow-ups and shared workload at a glance.</p>
+   <p>Your HelpCenter conversations, customer follow-ups and product-specific workload at a glance.</p>
   <div class="hc-agent-hero-actions">
    <a class="hc-agent-hero-primary" href="#homeTickets"><i class="fa-solid fa-inbox" aria-hidden="true"></i> View my queue</a>
    <a class="hc-agent-hero-secondary" href="<?php echo esc_url(home_url('/ticket/agent/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-ticket" aria-hidden="true"></i> Open HCK Ticket Desk <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
@@ -1357,16 +1358,16 @@ button,input,textarea,select{font-family:inherit}
 </div><div class="home-metrics"><article><span><i class="fa-solid fa-inbox"></i> Active HelpCenter</span><strong id="homeAssignedCount">—</strong><small>Active conversations</small></article><article><span><i class="fa-solid fa-circle-check"></i> Closed by me</span><strong id="homeClosedCount">—</strong><small>Completed conversations</small></article><article><span><i class="fa-solid fa-envelope"></i> Unread replies</span><strong id="homeUnreadCount">—</strong><small>Customer messages waiting</small></article><article><span><i class="fa-solid fa-stopwatch"></i> SLA at risk</span><strong id="homeSlaCount">—</strong><small>Linked HCK tickets only</small></article></div>
 <section class="hc-agent-capacity-panel" aria-labelledby="hcAgentCapacityTitle">
  <div class="hc-agent-capacity-head">
-  <div><span class="eyebrow">SHARED AGENT CAPACITY</span><h2 id="hcAgentCapacityTitle">Your workload overview</h2><p>Active HelpCenter conversations and HCK tickets count toward the same capacity limit.</p></div>
-  <div class="hc-agent-capacity-total"><strong id="hcAgentSharedCount">—</strong><span>of <b id="hcAgentSharedCapacity">—</b> active slots</span></div>
+  <div><span class="eyebrow">PRODUCT-SPECIFIC LIMITS</span><h2 id="hcAgentCapacityTitle">Your workload overview</h2><p>HelpCenter conversations and HCK tickets use separate active-work limits. Your agent availability is shared.</p></div>
+  <div class="hc-agent-capacity-total"><strong id="hcAgentSharedCount">—</strong><span>of <b id="hcAgentSharedCapacity">—</b> HelpCenter slots</span></div>
  </div>
- <div class="hc-agent-capacity-track" id="hcAgentCapacityTrack" role="progressbar" aria-label="Combined active workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcAgentSharedProgress"></span></div>
+ <div class="hc-agent-capacity-track" id="hcAgentCapacityTrack" role="progressbar" aria-label="HelpCenter conversation workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcAgentSharedProgress"></span></div>
  <div class="hc-agent-capacity-breakdown">
-  <div><span class="hc-agent-breakdown-icon hc-agent-breakdown-helpcenter"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><span><small>HelpCenter</small><strong id="hcAgentHelpcenterWorkload">—</strong></span><em>Active conversations</em></div>
-  <div><span class="hc-agent-breakdown-icon hc-agent-breakdown-hck"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span><span><small>HCK Tickets</small><strong id="hcAgentHckWorkload">—</strong></span><em>Active tickets</em></div>
+  <div><span class="hc-agent-breakdown-icon hc-agent-breakdown-helpcenter"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><span><small>HelpCenter</small><strong id="hcAgentHelpcenterWorkload">—</strong></span><em>Active / capacity</em></div>
+  <div><span class="hc-agent-breakdown-icon hc-agent-breakdown-hck"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span><span><small>HCK Tickets</small><strong id="hcAgentHckWorkload">—</strong></span><em>Active / capacity</em></div>
   <div><span class="hc-agent-breakdown-icon hc-agent-breakdown-time"><i class="fa-regular fa-clock" aria-hidden="true"></i></span><span><small>Available today</small><strong id="hcAgentAvailableToday">—</strong></span><em>Time marked Available</em></div>
  </div>
- <p class="hc-agent-capacity-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Capacity is shared across both products. Open HCK tickets in the separate HCK Ticket Desk.</p>
+ <p class="hc-agent-capacity-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> A HelpCenter conversation does not use an HCK ticket slot, and an HCK ticket does not use a HelpCenter slot.</p>
 </section>
 <div class="home-list-head"><div><h2 id="homeQueueTitle">Assigned to Me</h2><p>Choose a ticket to open its conversation.</p></div><span id="homeTicketCount">0 tickets</span></div><div class="home-ticket-list" id="homeTickets"><div class="home-empty">Loading your tickets…</div></div></section><div class="empty hidden" id="blank"><h2>Select a ticket</h2><p>Choose a ticket from your list or search by ticket ID.</p></div><div id="workspace" class="hidden" style="display:flex;flex-direction:column;min-height:0;height:100%"><div class="chathead"><div><button class="btn back" id="back" type="button" aria-label="Home" title="Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Home</button> <button class="btn" type="button" id="toggleInbox" aria-label="Assigned conversations" title="Assigned conversations"><i class="fa-solid fa-inbox" aria-hidden="true"></i> Assigned</button> <strong id="ticketTitle">Ticket</strong> <button class="hc-title-edit" id="editTicketTitle" type="button" hidden title="Edit case title" aria-label="Edit case title"><i class="fa-solid fa-pen"></i></button><div class="muted" id="ticketMeta"></div></div><div><button class="btn hc-followup-top" type="button" id="convertLiveToHck" hidden title="Create follow-up ticket"><i class="fa-solid fa-ticket"></i><span>Create follow-up ticket</span></button> <button class="btn detail-toggle" id="toggleDetails" type="button" aria-expanded="false"><i class="fa-solid fa-circle-info"></i> Details</button> <button class="btn" id="claim" hidden><i class="fa-solid fa-hand"></i> Claim ticket</button> <button class="btn" id="close" hidden><i class="fa-solid fa-check"></i> Resolve</button></div></div><section class="hc-handoff-banner hc-followup-receipt" id="handoffBanner" hidden aria-live="polite" aria-labelledby="handoffTitle">
  <div class="hc-followup-receipt-top"><span class="hc-handoff-mark" aria-hidden="true"><i class="fa-solid fa-check"></i></span><div class="hc-handoff-copy"><span class="eyebrow">SUCCESS · FOLLOW-UP CREATED</span><h2 id="handoffTitle">HCK ticket created</h2><p id="handoffDescription">Your HelpCenter conversation has been transferred successfully.</p></div><span class="hc-followup-success-pill"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Created</span></div>
@@ -2481,7 +2482,7 @@ function setAssignmentControlsEnabled(enabled){
  const agentProfileModal=$('#hcAgentProfileModal');let agentProfileLoaded=false,agentProfileBusy=false,agentProfileFocus=null;
  function profileSet(id,value){let node=document.getElementById(id);if(node)node.textContent=value===null||value===undefined?'—':String(value);}
  function closeAgentProfile(){if(!agentProfileModal||agentProfileModal.hidden)return;agentProfileModal.hidden=true;document.body.classList.remove('hc-agent-profile-open');let backUrl=agentRouteUrl({ticket:Number(active||0)||0,tab:homeTab||tab});history.replaceState({ticket:Number(active||0)||0,tab:homeTab||tab},'',backUrl);if(agentProfileFocus&&agentProfileFocus.isConnected)agentProfileFocus.focus();}
- async function openAgentProfile(){if(!agentProfileModal)return;agentProfileFocus=document.activeElement;agentProfileModal.hidden=false;document.body.classList.add('hc-agent-profile-open');if(agentProfileBusy)return;agentProfileModal.querySelector('.hc-agent-profile-close')?.focus();agentProfileBusy=true;profileSet('hcAgentProfileStatus','Loading profile…');try{let r=await post('hc_agent_profile_data');if(!r.success)throw new Error(r.data?.message||'Your profile could not be loaded.');let d=r.data||{},u=d.user||{},s=d.stats||{};profileSet('hcAgentProfileStatus',u.available?'Available':'Offline');$('#hcAgentProfileStatus')?.classList.toggle('is-available',!!u.available);$('#hcAgentProfileStatus')?.classList.toggle('is-offline',!u.available);profileSet('hcProfileHelpcenterActive',s.helpcenter_active);profileSet('hcProfileHckActive',s.hck_active);profileSet('hcProfileCapacity',(s.shared_active===null?'—':s.shared_active)+' / '+(s.shared_capacity??'—'));profileSet('hcProfileCapacityCaption',s.shared_active===null?'Workload data temporarily unavailable':'Combined active work across both desks');profileSet('hcProfileCompleted',Number(s.completed_helpcenter||0)+Number(s.completed_hck||0));profileSet('hcProfileReplies',s.public_replies);profileSet('hcProfileNotes',s.private_notes);profileSet('hcProfileAssignedTotal',s.total_assigned);profileSet('hcProfileAvailableToday',s.available_today||'0m');profileSet('hcProfileLastSeen',u.last_seen||'Not recorded');profileSet('hcProfileActiveFraction',(s.shared_active===null?'—':s.shared_active)+' / '+(s.shared_capacity??'—'));profileSet('hcProfileHcBreakdown',s.helpcenter_active??'—');profileSet('hcProfileHckBreakdown',s.hck_active??'—');let pct=s.shared_active!==null&&Number(s.shared_capacity)>0?Math.min(100,Math.round(Number(s.shared_active)/Number(s.shared_capacity)*100)):0;$('#hcProfileMeterFill').style.width=pct+'%';$('#hcProfileMeter')?.setAttribute('aria-valuenow',String(pct));agentProfileLoaded=true;}catch(e){profileSet('hcAgentProfileStatus','Unable to load');profileSet('hcProfileLastSeen',e.message||'Please try again.');}finally{agentProfileBusy=false;}}
+  async function openAgentProfile(){if(!agentProfileModal)return;agentProfileFocus=document.activeElement;agentProfileModal.hidden=false;document.body.classList.add('hc-agent-profile-open');if(agentProfileBusy)return;agentProfileModal.querySelector('.hc-agent-profile-close')?.focus();agentProfileBusy=true;profileSet('hcAgentProfileStatus','Loading profile…');try{let r=await post('hc_agent_profile_data');if(!r.success)throw new Error(r.data?.message||'Your profile could not be loaded.');let d=r.data||{},u=d.user||{},s=d.stats||{};profileSet('hcAgentProfileStatus',u.available?'Available':'Offline');$('#hcAgentProfileStatus')?.classList.toggle('is-available',!!u.available);$('#hcAgentProfileStatus')?.classList.toggle('is-offline',!u.available);let hcActive=s.helpcenter_active,hckActive=s.hck_active,hcCap=s.helpcenter_capacity,hckCap=s.hck_capacity;profileSet('hcProfileHelpcenterActive',hcActive);profileSet('hcProfileHckActive',hckActive);profileSet('hcProfileCapacity',(hcActive===null?'—':hcActive)+' / '+(hcCap??'—'));profileSet('hcProfileCapacityCaption',hcActive===null?'HelpCenter workload unavailable':'HelpCenter conversations only');profileSet('hcProfileHckCapacity',(hckActive===null?'—':hckActive)+' / '+(hckCap??'—'));profileSet('hcProfileCompleted',Number(s.completed_helpcenter||0)+Number(s.completed_hck||0));profileSet('hcProfileReplies',s.public_replies);profileSet('hcProfileNotes',s.private_notes);profileSet('hcProfileAssignedTotal',s.total_assigned);profileSet('hcProfileAvailableToday',s.available_today||'0m');profileSet('hcProfileLastSeen',u.last_seen||'Not recorded');profileSet('hcProfileActiveFraction',(hcActive===null?'—':hcActive)+' / '+(hcCap??'—'));profileSet('hcProfileHckFraction',(hckActive===null?'—':hckActive)+' / '+(hckCap??'—'));profileSet('hcProfileHcBreakdown',(hcActive===null?'—':hcActive)+' / '+(hcCap??'—'));profileSet('hcProfileHckBreakdown',(hckActive===null?'—':hckActive)+' / '+(hckCap??'—'));let hcPct=hcActive!==null&&Number(hcCap)>0?Math.min(100,Math.round(Number(hcActive)/Number(hcCap)*100)):0,hckPct=hckActive!==null&&Number(hckCap)>0?Math.min(100,Math.round(Number(hckActive)/Number(hckCap)*100)):0;$('#hcProfileMeterFill').style.width=hcPct+'%';$('#hcProfileMeter')?.setAttribute('aria-valuenow',String(hcPct));$('#hcProfileHckMeterFill').style.width=hckPct+'%';$('#hcProfileHckMeter')?.setAttribute('aria-valuenow',String(hckPct));agentProfileLoaded=true;}catch(e){profileSet('hcAgentProfileStatus','Unable to load');profileSet('hcProfileLastSeen',e.message||'Please try again.');}finally{agentProfileBusy=false;}}
  $('#hcAgentProfileOpen')?.addEventListener('click',function(){const route=agentRouteUrl({view:'profile'});history.replaceState({view:'profile'},'',route);openAgentProfile();});
  agentProfileModal?.querySelectorAll('[data-agent-profile-close]').forEach(b=>b.addEventListener('click',closeAgentProfile));
  document.addEventListener('keydown',e=>{if(!agentProfileModal||agentProfileModal.hidden)return;if(e.key==='Escape'){e.preventDefault();closeAgentProfile();return;}if(e.key==='Tab'){let items=agentProfileModal.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])'),first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}});
@@ -2589,16 +2590,16 @@ function setAssignmentControlsEnabled(enabled){
   });
  }
  function renderList(rows,counts={}){let previous=new Map(tickets.map(x=>[String(x.id),x]));let wasLoaded=listLoaded;tickets=(rows||[]).map(x=>Object.assign({},x,{is_live:false}));ticketSnapshots=new Map(tickets.map(x=>[String(x.id),{count:Number(x.message_count)||0,last:String(x.last_activity||''),preview:String(x.preview||'')} ]));let assignedCount=document.getElementById('assignedCount'),closedCount=document.getElementById('closedCount'),messageCount=document.getElementById('messageCount'),queueCount=document.getElementById('queueCount');if(queueCount&&counts.queue!==undefined)queueCount.textContent=String(counts.queue);if(assignedCount)assignedCount.textContent=tab==='assigned'?String(counts.assigned??tickets.length):'—';if(closedCount)closedCount.textContent=tab==='closed'?String(counts.closed??tickets.length):'—';if(messageCount)messageCount.textContent=tickets.reduce((n,x)=>n+(Number(x.message_count)||0),0).toLocaleString();
- let sharedActive=Number(counts.shared_active),sharedCapacity=Number(counts.shared_capacity),hcActive=Number(counts.helpcenter_active),hckActive=Number(counts.hck_active);
- let sharedNode=document.getElementById('hcAgentSharedCount'),capacityNode=document.getElementById('hcAgentSharedCapacity'),hcNode=document.getElementById('hcAgentHelpcenterWorkload'),hckNode=document.getElementById('hcAgentHckWorkload'),availableNode=document.getElementById('hcAgentAvailableToday'),progressNode=document.getElementById('hcAgentSharedProgress'),trackNode=document.getElementById('hcAgentCapacityTrack');
- if(sharedNode)sharedNode.textContent=Number.isFinite(sharedActive)&&sharedActive>=0?String(sharedActive):'—';
- if(capacityNode)capacityNode.textContent=Number.isFinite(sharedCapacity)&&sharedCapacity>0?String(sharedCapacity):'—';
- if(hcNode)hcNode.textContent=Number.isFinite(hcActive)&&hcActive>=0?String(hcActive):'—';
- if(hckNode)hckNode.textContent=Number.isFinite(hckActive)&&hckActive>=0?String(hckActive):'—';
- if(availableNode)availableNode.textContent=formatAgentAvailability(counts.available_seconds_today);
- let capacityPercent=Number.isFinite(sharedActive)&&sharedActive>=0&&Number.isFinite(sharedCapacity)&&sharedCapacity>0?Math.min(100,Math.round(sharedActive/sharedCapacity*100)):0;
- if(progressNode)progressNode.style.width=capacityPercent+'%';
- if(trackNode)trackNode.setAttribute('aria-valuenow',String(capacityPercent));
+  let hcActive=counts.helpcenter_active==null?NaN:Number(counts.helpcenter_active),hcCapacity=counts.helpcenter_capacity==null?NaN:Number(counts.helpcenter_capacity),hckActive=counts.hck_active==null?NaN:Number(counts.hck_active),hckCapacity=counts.hck_capacity==null?NaN:Number(counts.hck_capacity);
+  let hcNode=document.getElementById('hcAgentHelpcenterWorkload'),hckNode=document.getElementById('hcAgentHckWorkload'),hcTotalNode=document.getElementById('hcAgentSharedCount'),hcCapacityNode=document.getElementById('hcAgentSharedCapacity'),availableNode=document.getElementById('hcAgentAvailableToday'),progressNode=document.getElementById('hcAgentSharedProgress'),trackNode=document.getElementById('hcAgentCapacityTrack');
+  if(hcTotalNode)hcTotalNode.textContent=Number.isFinite(hcActive)&&hcActive>=0?String(hcActive):'—';
+  if(hcCapacityNode)hcCapacityNode.textContent=Number.isFinite(hcCapacity)&&hcCapacity>0?String(hcCapacity):'—';
+  if(hcNode)hcNode.textContent=Number.isFinite(hcActive)&&hcActive>=0?hcActive+' / '+(Number.isFinite(hcCapacity)&&hcCapacity>0?hcCapacity:'—'):'—';
+  if(hckNode)hckNode.textContent=Number.isFinite(hckActive)&&hckActive>=0?hckActive+' / '+(Number.isFinite(hckCapacity)&&hckCapacity>0?hckCapacity:'—'):'—';
+  if(availableNode)availableNode.textContent=formatAgentAvailability(counts.available_seconds_today);
+  let capacityPercent=Number.isFinite(hcActive)&&hcActive>=0&&Number.isFinite(hcCapacity)&&hcCapacity>0?Math.min(100,Math.round(hcActive/hcCapacity*100)):0;
+  if(progressNode)progressNode.style.width=capacityPercent+'%';
+  if(trackNode)trackNode.setAttribute('aria-valuenow',String(capacityPercent));
  let incoming=[];if(tab==='assigned'&&wasLoaded){tickets.forEach(x=>{let prev=previous.get(String(x.id));if(!prev){incoming.push({ticket:x,type:'new'});return;}let changed=(Number(x.message_count)||0)>(Number(prev.message_count)||0)||String(x.last_activity||'')!==String(prev.last_activity||'')||String(x.preview||'')!==String(prev.preview||'');if(changed&&Number(x.id)!==Number(active))incoming.push({ticket:x,type:'reply'});});}if(incoming.length){incoming.forEach(item=>{let x=item.ticket;notifyAgent(item.type==='new'?'New conversation assigned':'New customer reply',(x.title||('#'+x.id))+' · '+(x.visitor_name||'Customer')+' — '+String(x.preview||'Open the conversation to review the latest message.').slice(0,100),Number(x.id),(x.type||'ticket')+':'+Number(x.id)+':'+(x.last_message_id||x.updated_at||''));});}listLoaded=true;let cards=tickets.map(t=>{let sla=t.sla||{},remain=Math.max(0,Number(sla.remaining_seconds)||0),slaClock=String(Math.floor(remain/3600)).padStart(2,'0')+':'+String(Math.floor(remain%3600/60)).padStart(2,'0')+':'+String(remain%60).padStart(2,'0'),slaText=sla.completed?'SLA completed':(sla.due_at?(sla.overdue?'SLA overdue':'SLA due in '+slaClock):'SLA not scheduled');return `<button type="button" class="home-ticket-card" data-id="${t.id}" data-is-hck="${t.is_hck?'1':'0'}" data-open-url="${esc(t.open_url||'')}"><header><span class="hc-ticket-card-heading"><strong title="${esc(t.title||'AI is preparing a conversation title')}">${t.title?esc(t.title):'<span class="hc-title-pending"><i class="fa-solid fa-wand-magic-sparkles"></i> Preparing title…</span>'}</strong><small>#${t.id} · ${esc(t.visitor_name)}</small></span><span class="badge hc-status-badge hc-status-${esc(String(t.status||'').toLowerCase())}"><i class="fa-solid fa-circle"></i> ${esc(t.status)}</span></header><p title="${esc(t.preview||t.issue||'No message preview')}"><i class="fa-regular fa-message hc-card-meta-icon"></i> ${esc(t.preview||t.issue||'No message preview')}</p><footer><span><span class="priority-dot priority-${esc((t.priority||'normal').toLowerCase())}"></span>${esc((t.priority||'normal').toUpperCase())} priority${t.unread? ' · <span class="unread-pill">Unread</span>':''}</span><time data-relative-time="${esc(t.last_activity||t.created_at||'')}" title="${esc(t.last_activity||t.created_at||'')}">${esc(relativeAge(t.last_activity||t.created_at||''))}</time></footer><footer><span><i class="fa-solid fa-user-check hc-card-meta-icon"></i> ${esc(t.assigned_agent_name||HCAG.agentName||'Assigned agent')} · <i class="fa-regular fa-comments hc-card-meta-icon"></i> ${Number(t.message_count)||0}</span><span>${esc(slaText)}</span></footer></button>`}).join('');let empty='<div class="home-empty">No tickets in this queue.</div>';let home=document.getElementById('homeTickets');if(home)home.innerHTML=cards||empty;let title=document.getElementById('homeQueueTitle');if(title)title.textContent=tab==='closed'?'Closed by Me':(tab==='created'?'Created by Me':'Assigned to Me');let count=document.getElementById('homeTicketCount');if(count)count.textContent=tickets.length+' ticket'+(tickets.length===1?'':'s');let hA=document.getElementById('homeAssignedCount'),hC=document.getElementById('homeClosedCount'),hU=document.getElementById('homeUnreadCount'),hS=document.getElementById('homeSlaCount');if(hA)hA.textContent=counts.assigned??(tab==='assigned'?tickets.length:'—');if(hC)hC.textContent=counts.closed??(tab==='closed'?tickets.length:'—');if(hU)hU.textContent=counts.unread??tickets.filter(x=>x.unread).length;let unreadTotal=Number(counts.unread??tickets.filter(x=>x.unread).length)||0;document.title=(unreadTotal?'('+unreadTotal+') ':'')+(document.title.replace(/^\(\d+\)\s*/,''));if(hS)hS.textContent=counts.sla_risk??tickets.filter(x=>x.sla&&x.sla.due_at&&(x.sla.overdue||x.sla.due_soon)).length;let left=document.getElementById('tickets');if(left)left.innerHTML=tickets.map(t=>`<div class="ticket ${active==t.id?'sel':''}" data-id="${t.id}" data-is-hck="${t.is_hck?'1':'0'}" data-open-url="${esc(t.open_url||'')}"><div class="hc-ticket-list-heading"><strong title="${esc(t.title||'AI is preparing a conversation title')}">${t.title?esc(t.title):'<span class="hc-title-pending"><i class="fa-solid fa-wand-magic-sparkles"></i> Preparing title…</span>'}</strong><span class="badge hc-status-badge hc-status-${esc(String(t.status||'').toLowerCase())}"><i class="fa-solid fa-circle"></i> ${esc(t.status)}</span></div><small class="hc-ticket-list-customer"><i class="fa-solid fa-hashtag"></i> ${t.id} · <i class="fa-regular fa-user"></i> ${esc(t.visitor_name)} · <i class="fa-solid fa-user-check"></i> ${esc(t.assigned_agent_name||HCAG.agentName||'Assigned agent')}</small><small class="hc-ticket-preview" title="${esc(t.preview||t.issue||'No message preview')}"><i class="fa-regular fa-message"></i> ${esc(t.preview||t.issue||'No message preview')}</small><small class="inbox-card-meta"><span class="priority-dot priority-${esc((t.priority||'normal').toLowerCase())}"></span>${esc((t.priority||'normal').toUpperCase())} priority${t.unread?' · <span class="unread-pill">Unread</span>':''}</small><small><i class="fa-regular fa-clock"></i> <time data-relative-time="${esc(t.last_activity||t.created_at||'')}">${esc(relativeAge(t.last_activity||t.created_at||''))}</time></small></div>`).join('')||'<div class="empty" style="padding:25px">No conversations in this queue.</div>';updateRelativeTimes();syncSelectedTicketCard(active);}
  async function loadList(q,options={}){
   const silent=!!options.silent;if(silent&&listInteractiveBusy)return tickets;const seq=++listRequestSeq,requestTab=tab;if(!silent)listInteractiveBusy=true;
@@ -3199,7 +3200,7 @@ if(linkedLive&&!incremental){try{let liveResponse=await post('hc_agent_live_tick
   }
  });
  let searchMode=false;
- function renderAssignmentAgents(selected){let sel=$('#assignAgent');if(!sel)return;let term=($('#assignAgentSearch')?.value||'').trim().toLowerCase();let filtered=assignmentAgents.filter(a=>!term||String(a.name||'').toLowerCase().includes(term)||String(a.email||'').toLowerCase().includes(term)||String(a.login||'').toLowerCase().includes(term));let selectedAgent=assignmentAgents.find(a=>Number(a.id)===Number(selected));if(selectedAgent&&!filtered.some(a=>Number(a.id)===Number(selected)))filtered.unshift(selectedAgent);let options=[{id:0,label:'Unassigned queue',eligible:true}];filtered.forEach(a=>{let active=Number(a.active)||0,capacity=Math.max(1,Number(a.capacity)||1),isCurrent=Number(a.id)===Number(selected),eligible=isCurrent||(!!a.online&&active<capacity);options.push({id:Number(a.id),label:esc(a.name)+(a.online?' · Available':' · Offline')+' · '+active+'/'+capacity+' tickets'+(isCurrent?' · Current owner':''),eligible:eligible});});sel.innerHTML=options.map(o=>'<option value="'+o.id+'" '+(o.eligible?'':'disabled')+'>'+o.label+'</option>').join('');let wanted=String(selected||0);if(Array.from(sel.options).some(o=>o.value===wanted&&!o.disabled))sel.value=wanted;else if(!Array.from(sel.options).some(o=>o.value===sel.value&&!o.disabled))sel.value='0';let value=$('#hcAssignmentPickerValue'),list=$('#hcAssignmentAgentOptions');if(value){let chosen=Array.from(sel.options).find(o=>o.value===sel.value);value.textContent=chosen?chosen.textContent:'Choose an agent or queue…';}if(list){list.innerHTML=options.map(o=>'<button type="button" class="hc-assignment-agent-option" role="option" data-agent-id="'+o.id+'" aria-selected="'+(String(o.id)===sel.value?'true':'false')+'" '+(o.eligible?'':'disabled')+'><span>'+o.label+'</span><i class="fa-solid fa-check"></i></button>').join('')||'<div class="hc-assignment-empty">No matching agents</div>';}}
+ function renderAssignmentAgents(selected){let sel=$('#assignAgent');if(!sel)return;let term=($('#assignAgentSearch')?.value||'').trim().toLowerCase();let filtered=assignmentAgents.filter(a=>!term||String(a.name||'').toLowerCase().includes(term)||String(a.email||'').toLowerCase().includes(term)||String(a.login||'').toLowerCase().includes(term));let selectedAgent=assignmentAgents.find(a=>Number(a.id)===Number(selected));if(selectedAgent&&!filtered.some(a=>Number(a.id)===Number(selected)))filtered.unshift(selectedAgent);let options=[{id:0,label:'Unassigned queue',eligible:true}];filtered.forEach(a=>{let active=Number(a.active)||0,capacity=Math.max(1,Number(a.capacity)||1),isCurrent=Number(a.id)===Number(selected),eligible=isCurrent||(!!a.online&&active<capacity);options.push({id:Number(a.id),label:esc(a.name)+(a.online?' · Available':' · Offline')+' · '+active+'/'+capacity+' HelpCenter conversations'+(isCurrent?' · Current owner':''),eligible:eligible});});sel.innerHTML=options.map(o=>'<option value="'+o.id+'" '+(o.eligible?'':'disabled')+'>'+o.label+'</option>').join('');let wanted=String(selected||0);if(Array.from(sel.options).some(o=>o.value===wanted&&!o.disabled))sel.value=wanted;else if(!Array.from(sel.options).some(o=>o.value===sel.value&&!o.disabled))sel.value='0';let value=$('#hcAssignmentPickerValue'),list=$('#hcAssignmentAgentOptions');if(value){let chosen=Array.from(sel.options).find(o=>o.value===sel.value);value.textContent=chosen?chosen.textContent:'Choose an agent or queue…';}if(list){list.innerHTML=options.map(o=>'<button type="button" class="hc-assignment-agent-option" role="option" data-agent-id="'+o.id+'" aria-selected="'+(String(o.id)===sel.value?'true':'false')+'" '+(o.eligible?'':'disabled')+'><span>'+o.label+'</span><i class="fa-solid fa-check"></i></button>').join('')||'<div class="hc-assignment-empty">No matching agents</div>';}}
  $('#assignAgentSearch')?.addEventListener('input',()=>renderAssignmentAgents($('#assignAgent')?.value||0));
  $('#hcAssignmentPickerToggle')?.addEventListener('click',()=>{let panel=$('#hcAssignmentPickerPanel'),button=$('#hcAssignmentPickerToggle');if(!panel)return;panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',panel.hidden?'false':'true');if(!panel.hidden){$('#assignAgentSearch').value='';renderAssignmentAgents($('#assignAgent')?.value||0);$('#assignAgentSearch').focus();}});
  $('#hcAssignmentAgentOptions')?.addEventListener('click',e=>{let option=e.target.closest('[data-agent-id]');if(!option||option.disabled)return;let select=$('#assignAgent');select.value=String(option.dataset.agentId);renderAssignmentAgents(Number(select.value));$('#hcAssignmentPickerPanel').hidden=true;$('#hcAssignmentPickerToggle').setAttribute('aria-expanded','false');});
@@ -3778,13 +3779,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';if($account_type==='manager'&&!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Only a site administrator can create a support-manager account.'),403);$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
         $id=wp_insert_user(array('user_login'=>$login,'user_email'=>$email,'display_name'=>$name?:$login,'user_pass'=>$pass,'role'=>$account_role));
         if (is_wp_error($id)) wp_send_json_error(array('message'=>$id->get_error_message()),400);
-        // New agents start with one shared actionable-work slot unless the
-        // administrator explicitly selects another limit. The same number
-        // applies to HelpCenter conversations and HCK tickets.
+        // New agents receive an independent HelpCenter conversation limit. HCK
+        // tickets retain their own per-user capacity and default.
         $default_live_capacity=max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1'))?:1));
         $live_capacity=max(1,min(500,absint($_POST['live_capacity']??$default_live_capacity)?:$default_live_capacity));
         $capacity_saved=false;
-        if(function_exists('hck_sync_agent_workload_capacity')) $capacity_saved=hck_sync_agent_workload_capacity($id,$live_capacity);
+        if(function_exists('hck_sync_agent_helpcenter_capacity')) $capacity_saved=hck_sync_agent_helpcenter_capacity($id,$live_capacity);
         if(!$capacity_saved){
             $capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
             if(!is_array($capacity_map))$capacity_map=array();
@@ -3908,8 +3908,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if($on && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
         } elseif ($task==='capacity') {
             $cap=max(1,min(500,absint($_POST['capacity']??1)));
-            if (function_exists('hck_sync_agent_workload_capacity')) {
-                if (!hck_sync_agent_workload_capacity($id,$cap)) wp_send_json_error(array('message'=>'Shared workload capacity could not be saved.'),500);
+            if (function_exists('hck_sync_agent_helpcenter_capacity')) {
+                if (!hck_sync_agent_helpcenter_capacity($id,$cap)) wp_send_json_error(array('message'=>'HelpCenter conversation capacity could not be saved.'),500);
             } else {
                 $map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
                 if(!is_array($map))$map=array();
@@ -3995,14 +3995,22 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         foreach($users as $u){
             $pr=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$u->ID),ARRAY_A);
             $online=!empty($pr['is_available'])&&self::is_presence_fresh($pr['last_seen']??'');
-            $active=function_exists('hck_get_agent_workload_count')
-                ? hck_get_agent_workload_count((int)$u->ID)
+            $active=function_exists('hck_get_agent_helpcenter_workload_count')
+                ? hck_get_agent_helpcenter_workload_count((int)$u->ID)
                 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_ai_escalations WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$u->ID));
-            $capacity=function_exists('hck_get_agent_workload_capacity')
-                ? hck_get_agent_workload_capacity((int)$u->ID)
-                : 1;
-            $workload_available=is_numeric($active) && (int)$active>=0 && (int)$active<PHP_INT_MAX;
+            $capacity=function_exists('hck_get_agent_helpcenter_capacity')
+                ? hck_get_agent_helpcenter_capacity((int)$u->ID)
+                : max(1,min(500,absint($capacity_map[(string)$u->ID]??1)));
+            $hc_capacity_available=is_numeric($capacity) && (int)$capacity>=1 && (int)$capacity<=500;
+            if(!$hc_capacity_available) $capacity=null;
+            $workload_available=is_numeric($active) && (int)$active>=0 && (int)$active<PHP_INT_MAX && $hc_capacity_available;
             if(!$workload_available) $active=null;
+            $hck_active=function_exists('hck_get_agent_ticket_workload_count') ? hck_get_agent_ticket_workload_count((int)$u->ID) : null;
+            $hck_capacity=function_exists('hck_get_agent_ticket_capacity') ? hck_get_agent_ticket_capacity((int)$u->ID) : 15;
+            $hck_capacity_available=is_numeric($hck_capacity) && (int)$hck_capacity>=1 && (int)$hck_capacity<=500;
+            if(!$hck_capacity_available) $hck_capacity=null;
+            $hck_workload_available=is_numeric($hck_active) && (int)$hck_active>=0 && (int)$hck_active<PHP_INT_MAX && $hck_capacity_available;
+            if(!$hck_workload_available) $hck_active=null;
             $out[]=array(
                 'id'=>(int)$u->ID,
                 'role'=>in_array('hc_support_manager',(array)$u->roles,true)?'manager':'agent',
@@ -4015,6 +4023,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'active'=>$active,
                 'workload_available'=>$workload_available,
                 'capacity'=>$capacity,
+                'helpcenter_active'=>$active,
+                'helpcenter_capacity'=>$capacity,
+                'helpcenter_workload_available'=>$workload_available,
+                'helpcenter_capacity_available'=>$hc_capacity_available,
+                'hck_active'=>$hck_active,
+                'hck_capacity'=>$hck_capacity,
+                'hck_workload_available'=>$hck_workload_available,
+                'hck_capacity_available'=>$hck_capacity_available,
                 'tickets'=>$ticket_overviews[(int)$u->ID]??array(
                     'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
                     'hck'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0)
@@ -4362,24 +4378,23 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 current_datetime()->modify('+1 hour')->format('Y-m-d H:i:s')
             ));
         }
-        // The dashboard shows a product split, but admission continues to use the canonical
-        // shared counter/capacity helpers. These are summary values only; HCK records
-        // and transcripts remain in their independent ticket workspace.
+        // Each product exposes its own actionable count and admission limit.
+        // Shared agent identity/presence does not mean a ticket consumes a
+        // HelpCenter conversation slot or vice versa.
         $helpcenter_active_count = function_exists('hck_get_agent_helpcenter_workload_count')
             ? (int) hck_get_agent_helpcenter_workload_count($uid)
             : max(0, $assigned_count);
         $hck_active_count = function_exists('hck_get_agent_ticket_workload_count')
             ? (int) hck_get_agent_ticket_workload_count($uid)
-            : 0;
+            : null;
         if ($helpcenter_active_count >= PHP_INT_MAX) $helpcenter_active_count = -1;
-        if ($hck_active_count >= PHP_INT_MAX) $hck_active_count = -1;
-        $shared_active_count = function_exists('hck_get_agent_workload_count')
-            ? (int) hck_get_agent_workload_count($uid)
-            : ($helpcenter_active_count >= 0 && $hck_active_count >= 0 ? $helpcenter_active_count + $hck_active_count : -1);
-        if ($shared_active_count >= PHP_INT_MAX) $shared_active_count = -1; // fail-closed query error is shown as unavailable.
-        $shared_capacity = function_exists('hck_get_agent_workload_capacity')
-            ? max(1, (int) hck_get_agent_workload_capacity($uid))
-            : max(1, $helpcenter_active_count + $hck_active_count);
+        if ($hck_active_count !== null && $hck_active_count >= PHP_INT_MAX) $hck_active_count = -1;
+        $helpcenter_capacity = function_exists('hck_get_agent_helpcenter_capacity')
+            ? max(1, (int) hck_get_agent_helpcenter_capacity($uid))
+            : max(1, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')) ?: 1);
+        $hck_capacity = function_exists('hck_get_agent_ticket_capacity')
+            ? max(1, (int) hck_get_agent_ticket_capacity($uid))
+            : 15;
         $availability_totals = self::availability_totals($uid);
         wp_send_json_success(array('tickets'=>$out,'count'=>count($out),'counts'=>array(
             'assigned'=>$assigned_count,
@@ -4388,9 +4403,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             'unread'=>$unread_count,
             'sla_risk'=>$sla_risk_count,
             'helpcenter_active'=>$helpcenter_active_count,
+            'helpcenter_capacity'=>$helpcenter_capacity,
             'hck_active'=>$hck_active_count,
-            'shared_active'=>$shared_active_count,
-            'shared_capacity'=>$shared_capacity,
+            'hck_capacity'=>$hck_capacity,
             'available_seconds_today'=>max(0, (int) ($availability_totals['available_seconds_today'] ?? 0))
         )));
     }
@@ -4794,13 +4809,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $agent_id=(int)$agent_user->ID;
                 $presence_row=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$agent_id),ARRAY_A);
                 $online=!empty($presence_row['is_available'])&&self::is_presence_fresh($presence_row['last_seen']??'');
-                $active_count=function_exists('hck_get_agent_workload_count')
-                    ? hck_get_agent_workload_count($agent_id)
+                $active_count=function_exists('hck_get_agent_helpcenter_workload_count')
+                    ? hck_get_agent_helpcenter_workload_count($agent_id)
                     : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent')",$agent_id));
-                $capacity=function_exists('hck_get_agent_workload_capacity')
-                    ? hck_get_agent_workload_capacity($agent_id)
+                $capacity=function_exists('hck_get_agent_helpcenter_capacity')
+                    ? hck_get_agent_helpcenter_capacity($agent_id)
                     : max(1,min(500,absint($fallback_capacity_map[(string)$agent_id]??1)));
-                $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity);
+                $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity,'helpcenter_workload_available'=>is_numeric($active_count)&&(int)$active_count<PHP_INT_MAX);
             }
         }
         $sla=array('due_at'=>'','overdue'=>false,'due_soon'=>false,'label'=>'SLA not scheduled','detail'=>'A linked HCK ticket is required for an SLA countdown.');
@@ -4829,14 +4844,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $has_capacity_lock=function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) {
-            wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
+            wp_send_json_error(array('message'=>'Your HelpCenter workload is being updated. Please retry shortly.'),409);
         }
-        if(function_exists('hck_get_agent_workload_count')) {
-            $load=hck_get_agent_workload_count($uid);
-            $capacity=hck_get_agent_workload_capacity($uid);
+        if(function_exists('hck_get_agent_helpcenter_workload_count')) {
+            $load=hck_get_agent_helpcenter_workload_count($uid);
+            $capacity=hck_get_agent_helpcenter_capacity($uid);
             if($load >= $capacity) {
                 if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-                wp_send_json_error(array('message'=>'You have reached your shared actionable-work capacity (' . $capacity . '). Finish or transfer a conversation before claiming another.'),409);
+                wp_send_json_error(array('message'=>'You have reached your HelpCenter conversation capacity (' . $capacity . '). Finish or transfer a conversation before claiming another.'),409);
             }
         }
 
@@ -5117,10 +5132,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $hc_active = function_exists('hck_get_agent_helpcenter_workload_count') ? (int)hck_get_agent_helpcenter_workload_count($uid) : null;
         $hck_active = function_exists('hck_get_agent_ticket_workload_count') ? (int)hck_get_agent_ticket_workload_count($uid) : null;
-        $shared_active = function_exists('hck_get_agent_workload_count') ? (int)hck_get_agent_workload_count($uid) : null;
-        $shared_capacity = function_exists('hck_get_agent_workload_capacity') ? (int)hck_get_agent_workload_capacity($uid) : null;
-        foreach (array('hc_active','hck_active','shared_active') as $metric) {
-            if ($$metric !== null && $$metric >= PHP_INT_MAX) $$metric = null;
+        $hc_capacity = function_exists('hck_get_agent_helpcenter_capacity') ? (int)hck_get_agent_helpcenter_capacity($uid) : null;
+        $hck_capacity = function_exists('hck_get_agent_ticket_capacity') ? (int)hck_get_agent_ticket_capacity($uid) : null;
+        foreach (array('hc_active','hck_active') as $metric) {
+            if ($$metric !== null && (!is_numeric($$metric) || (float)$$metric < 0 || (float)$$metric >= PHP_INT_MAX)) $$metric = null;
+        }
+        foreach (array('hc_capacity','hck_capacity') as $metric) {
+            if ($$metric !== null && (!is_numeric($$metric) || (int)$$metric < 1 || (int)$$metric > 500)) $$metric = null;
         }
 
         $hc_total = 0; $hc_completed = 0; $hc_replies = 0; $hc_notes = 0;
@@ -5171,9 +5189,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             ),
             'stats'=>array(
                 'helpcenter_active'=>$hc_active,
+                'helpcenter_capacity'=>$hc_capacity,
                 'hck_active'=>$hck_active,
-                'shared_active'=>$shared_active,
-                'shared_capacity'=>$shared_capacity,
+                'hck_capacity'=>$hck_capacity,
                 'completed_helpcenter'=>$hc_completed,
                 'completed_hck'=>$hck_completed,
                 'total_assigned'=>$hc_total+$hck_total,
@@ -5232,16 +5250,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $target_requires_capacity=$target_id && $target_id!==(int)$locked_ticket->assigned_agent_id
             && in_array((string)$locked_ticket->status,array('queued','active','waiting_agent'),true);
         if($target_requires_capacity) {
-            $active=function_exists('hck_get_agent_workload_count')
-                ? hck_get_agent_workload_count($target_id,$id,0)
+            $active=function_exists('hck_get_agent_helpcenter_workload_count')
+                ? hck_get_agent_helpcenter_workload_count($target_id,$id)
                 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent') AND id<>%d",$target_id,$id));
-            $capacity=function_exists('hck_get_agent_workload_capacity')
-                ? hck_get_agent_workload_capacity($target_id)
+            $capacity=function_exists('hck_get_agent_helpcenter_capacity')
+                ? hck_get_agent_helpcenter_capacity($target_id)
                 : 1;
             if($active >= $capacity) {
                 $wpdb->query('ROLLBACK');
                 if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
-                wp_send_json_error(array('message'=>'That agent has reached their shared actionable-work capacity (' . $capacity . ').'),409);
+                wp_send_json_error(array('message'=>'That agent has reached their HelpCenter conversation capacity (' . $capacity . ').'),409);
             }
         }
 
@@ -5524,12 +5542,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $requires_capacity=in_array((string)$ticket->status,array('open','in_progress'),true);
         $has_capacity_lock=$requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
         if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
-        if($requires_capacity && function_exists('hck_get_agent_workload_count')) {
-            $load=hck_get_agent_workload_count($uid,0,$hck_id);
-            $capacity=hck_get_agent_workload_capacity($uid);
+        if($requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
+            $load=hck_get_agent_ticket_workload_count($uid,$hck_id);
+            $capacity=hck_get_agent_ticket_capacity($uid);
             if($load >= $capacity) {
                 if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-                wp_send_json_error(array('message'=>'You have reached your shared actionable-work capacity (' . $capacity . '). Finish or transfer an actionable ticket before taking this one.'),409);
+                wp_send_json_error(array('message'=>'You have reached your HCK ticket capacity (' . $capacity . '). Finish or transfer an actionable ticket before taking this one.'),409);
             }
         }
         $changed=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}hck_tickets SET agent_id=%d,assigned_to=%d,updated_at=%s WHERE id=%d AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0) AND status IN ('open','in_progress','awaiting_reply')",$uid,$uid,$now,$hck_id));

@@ -52,8 +52,8 @@ hc_v0168_check(
 );
 
 hc_v0168_check(
-    strpos($plugin, '* Version: 0.1.74') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.74')") !== false,
+    strpos($plugin, '* Version: 0.1.75') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.75')") !== false,
     'plugin header and updater version match v0.1.68'
 );
 

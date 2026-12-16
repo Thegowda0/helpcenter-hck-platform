@@ -39,18 +39,25 @@ hc_agent_redesign_check(
     'the dashboard has dedicated UI slots for the combined workload split and available time'
 );
 hc_agent_redesign_check(
-    strpos($portal, 'hck_get_agent_workload_count($uid)') !== false
-    && strpos($portal, 'hck_get_agent_workload_capacity($uid)') !== false
-    && strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
+    strpos($portal, 'hck_get_agent_helpcenter_workload_count($uid)') !== false
     && strpos($portal, 'hck_get_agent_ticket_workload_count($uid)') !== false
+    && strpos($portal, 'hck_get_agent_helpcenter_capacity($uid)') !== false
+    && strpos($portal, 'hck_get_agent_ticket_capacity($uid)') !== false
     && strpos($portal, 'self::availability_totals($uid)') !== false,
-    'dashboard metrics use canonical shared workload helpers and recorded availability sessions'
+    'dashboard metrics use independent product workload and capacity helpers plus recorded availability sessions'
 );
 hc_agent_redesign_check(
-    strpos($portal, '\'shared_active\'=>$shared_active_count') !== false
-    && strpos($portal, '\'shared_capacity\'=>$shared_capacity') !== false
-    && strpos($portal, '\'available_seconds_today\'=>') !== false,
-    'the AJAX response returns real shared capacity and availability metrics'
+    strpos($portal, "'helpcenter_active'=>\$hc_active") !== false
+    && strpos($portal, "'helpcenter_capacity'=>\$hc_capacity") !== false
+    && strpos($portal, "'hck_active'=>\$hck_active") !== false
+    && strpos($portal, "'hck_capacity'=>\$hck_capacity") !== false
+    && strpos($portal, "'available_seconds_today'=>") !== false,
+    'the AJAX response returns independent HelpCenter and HCK capacity and availability metrics'
+);
+hc_agent_redesign_check(
+    strpos($portal, 'counts.helpcenter_active==null?NaN:Number(counts.helpcenter_active)') !== false
+    && strpos($portal, 'counts.hck_active==null?NaN:Number(counts.hck_active)') !== false,
+    'null workload and capacity values remain unavailable instead of being coerced to zero in the agent home'
 );
 hc_agent_redesign_check(
     strpos($portal, "add_action('wp_ajax_hc_agent_list', array(__CLASS__,'list_tickets'))") !== false
