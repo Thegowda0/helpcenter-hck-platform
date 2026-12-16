@@ -4549,18 +4549,30 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $body='<p>Hello '.esc_html($name).',</p>'.wpautop(esc_html($message)).'<p>Regards,<br>'.esc_html($agent->display_name?:'Support Team').'</p>';
         $html='<!doctype html><html><body style="font-family:Arial,sans-serif;color:#263044;line-height:1.6">'.$body.'<hr><p style="font-size:12px;color:#8992a3">'.esc_html(get_bloginfo('name')).' Support</p></body></html>';
         $headers=array('Content-Type: text/html; charset=UTF-8');
+        // Use exactly one mail transport attempt. hck_send_mail() itself wraps
+        // wp_mail(); retrying wp_mail after a false result can deliver a duplicate
+        // when the transport accepted the message but reported an ambiguous error.
         if(function_exists('hck_send_mail')) $sent=hck_send_mail($email,$subject,$html);
         else $sent=wp_mail($email,$subject,$html,$headers);
         if(!$sent) {
-            $sent=wp_mail($email,$subject,$html,$headers);
-        }
-        if(!$sent) {
             error_log('[HelpCenter Agent] Follow-up email failed for HC conversation '.$id.' to '.$email.'; check SMTP/wp_mail provider logs.');
-            wp_send_json_error(array('message'=>'The mail server did not accept this email. Check the SMTP connection and try again.'),502);
+            wp_send_json_error(array('message'=>'The mail server did not confirm this email. Check the SMTP connection and provider logs before retrying to avoid sending a duplicate.'),502);
         }
         $log='Follow-up email sent to '.$email.'. Subject: '.$subject."\n\n".$message;
-        HC_Live_Support::insert_message($id,(int)$ticket->conversation_id,'internal_note',get_current_user_id(),$agent->display_name?:'Support',$log,'',$note_duplicate,'not_required',true,true);
-        wp_send_json_success(array('message'=>'Follow-up email accepted by the mail server and sent to '.$email.'.'));
+        $note_duplicate=false;
+        $audit_message_id=HC_Live_Support::insert_message(
+            $id,(int)$ticket->conversation_id,'internal_note',get_current_user_id(),
+            $agent->display_name?:'Support',$log,'',$note_duplicate,'not_required',true,true
+        );
+        if(!$audit_message_id) {
+            error_log('[HelpCenter Agent] Follow-up email was accepted for HC conversation '.$id.' but the internal audit note could not be saved: '.$wpdb->last_error);
+        }
+        wp_send_json_success(array(
+            'message'=>$audit_message_id
+                ? 'Follow-up email accepted by the mail server and sent to '.$email.'.'
+                : 'The email was accepted by the mail server, but its internal audit note could not be saved. Notify an administrator.',
+            'audit_saved'=>(bool)$audit_message_id
+        ));
     }
 
     public static function acknowledge_visible_messages() {
