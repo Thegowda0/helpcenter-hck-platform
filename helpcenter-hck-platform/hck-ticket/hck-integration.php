@@ -119,7 +119,9 @@ function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
     HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
     $verify = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1", 'hc_ai_support_agent_capacity_json'));
     $verify = json_decode((string) $verify, true);
-    return is_array($verify) && (int) ($verify[(string) $agent_id] ?? 0) === $capacity;
+    $saved = is_array($verify) && (int) ($verify[(string) $agent_id] ?? 0) === $capacity;
+    if ($saved && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    return $saved;
 }
 
 function hck_sync_agent_ticket_capacity($agent_id, $capacity) {
@@ -127,7 +129,9 @@ function hck_sync_agent_ticket_capacity($agent_id, $capacity) {
     $capacity = max(1, min(500, absint($capacity)));
     if (!$agent_id || !get_userdata($agent_id)) return false;
     update_user_meta($agent_id, 'hck_agent_capacity', $capacity);
-    return (int) get_user_meta($agent_id, 'hck_agent_capacity', true) === $capacity;
+    $saved = (int) get_user_meta($agent_id, 'hck_agent_capacity', true) === $capacity;
+    if ($saved && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    return $saved;
 }
 
 /** Return enabled, online, available agents; availability remains one shared status. */
