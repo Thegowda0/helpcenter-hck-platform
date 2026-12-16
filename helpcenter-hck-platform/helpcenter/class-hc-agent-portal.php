@@ -3935,6 +3935,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $capacity=function_exists('hck_get_agent_workload_capacity')
                 ? hck_get_agent_workload_capacity((int)$u->ID)
                 : 1;
+            $workload_available=is_numeric($active) && (int)$active>=0 && (int)$active<PHP_INT_MAX;
+            if(!$workload_available) $active=null;
             $out[]=array(
                 'id'=>(int)$u->ID,
                 'role'=>in_array('hc_support_manager',(array)$u->roles,true)?'manager':'agent',
@@ -3945,6 +3947,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'last_seen'=>(string)($pr['last_seen']??''),
                 'online'=>$online,
                 'active'=>$active,
+                'workload_available'=>$workload_available,
                 'capacity'=>$capacity,
                 'tickets'=>$ticket_overviews[(int)$u->ID]??array(
                     'helpcenter'=>array('total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0),
