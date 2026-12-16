@@ -84,7 +84,7 @@ assert.ok(operationsView.includes("showOpsToast('Support Operation data could no
   'snapshot failures are surfaced in the visible toast');
 console.log('PASS: Support Operation AJAX and workspace load errors are visible');
 
-assert.ok(plugin.includes('* Version: 0.1.80'), 'plugin header version is 0.1.80');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.80')"), 'updater version is 0.1.80');
-console.log('PASS: plugin header and updater versions match v0.1.80');
-console.log('All v0.1.80 Admin and Support Operation availability checks passed.');
+assert.ok(plugin.includes('* Version: 0.1.81'), 'plugin header version is 0.1.81');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.81')"), 'updater version is 0.1.81');
+console.log('PASS: plugin header and updater versions match v0.1.81');
+console.log('All v0.1.81 Admin and Support Operation availability checks passed.');
