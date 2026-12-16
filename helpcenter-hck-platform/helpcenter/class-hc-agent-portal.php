@@ -2390,21 +2390,26 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
    const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:action==='hc_agent_reply',signal:ctl?ctl.signal:undefined});
    const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
    if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return post(action,data,false);}
-   if(!response.ok)throw new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
-   if(!json)throw new Error('Support server returned an invalid response.');
+   if(!response.ok){const requestError=new Error((json&&json.data&&json.data.message)||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));reportAgentRequestFailure(action,requestError);throw requestError;}
+   if(!json){const requestError=new Error('Support server returned an invalid response.');reportAgentRequestFailure(action,requestError);throw requestError;}
+   if(json.success===false)reportAgentApiFailure(action,json);
    return json;
   }catch(error){
-   if(error&&error.name==='AbortError'&&timedOut){const timeoutError=new Error('The support server took too long to respond. Check the conversation before retrying so the same reply is not sent twice.');timeoutError.code='HC_REQUEST_TIMEOUT';throw timeoutError;}
+   if(error&&error.name==='AbortError'&&timedOut){const timeoutError=new Error('The support server took too long to respond. Check the conversation before retrying so the same reply is not sent twice.');timeoutError.code='HC_REQUEST_TIMEOUT';reportAgentRequestFailure(action,timeoutError);throw timeoutError;}
+   if(!(error&&error.code==='HC_REQUEST_TIMEOUT'))reportAgentRequestFailure(action,error);
    throw error;
   }finally{if(timer)clearTimeout(timer);}
  };
  const postHck=async(action,data={},allowNonceRefresh=true)=>{
-  const form=new FormData();form.append('action',action);form.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>form.append(k,v));
-  const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store'});
-  const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
-  if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postHck(action,data,false);}
-  if(!response.ok||!json||json===-1)throw new Error(json?.data?.message||'HCK request failed.');
-  return json;
+  try{
+   const form=new FormData();form.append('action',action);form.append('nonce',HCAG.hckNonce||'');Object.entries(data).forEach(([k,v])=>form.append(k,v));
+   const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store'});
+   const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
+   if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postHck(action,data,false);}
+   if(!response.ok||!json||json===-1){const requestError=new Error(json?.data?.message||'HCK request failed.');reportAgentRequestFailure(action,requestError);throw requestError;}
+   if(json.success===false)reportAgentApiFailure(action,json);
+   return json;
+  }catch(error){reportAgentRequestFailure(action,error);throw error;}
  };
  const postFormData=async(form,nonceKind='agent',allowNonceRefresh=true,options={})=>{
   const action=String(form.get('action')||'support request');
@@ -2412,8 +2417,9 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
   const response=await fetch(HCAG.ajax,{method:'POST',body:form,credentials:'same-origin',cache:'no-store',keepalive:!!options.keepalive});
   const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(e){}
   if(allowNonceRefresh&&isNonceFailure(json,raw)){await refreshPortalNonces();return postFormData(form,nonceKind,false,options);}
-  if(!response.ok)throw new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));
-  if(!json)throw new Error('Support server returned an invalid response for '+action+'.');
+  if(!response.ok){const requestError=new Error(json?.data?.message||('Support server returned HTTP '+response.status+(raw?' · '+raw.slice(0,160).replace(/\s+/g,' '):'')));reportAgentRequestFailure(action,requestError);throw requestError;}
+  if(!json){const requestError=new Error('Support server returned an invalid response for '+action+'.');reportAgentRequestFailure(action,requestError);throw requestError;}
+  if(json.success===false)reportAgentApiFailure(action,json);
   return json;
  };
  function setAssignmentControlsEnabled(enabled){
@@ -2508,6 +2514,56 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
  let ticketSnapshots=new Map(),activityTimelineRows=[];
  function claimCrossTabAlert(key){try{let storageKey='hc_agent_alert_'+String(key||'').replace(/[^a-z0-9:_-]/gi,'_'),now=Date.now(),prior=Number(localStorage.getItem(storageKey)||0);if(prior&&now-prior<12000)return false;localStorage.setItem(storageKey,String(now));return true;}catch(e){return true;}}
  function ensureToastHost(){let host=document.getElementById('hcAgentToastHost');if(!host){host=document.createElement('div');host.id='hcAgentToastHost';host.className='hc-agent-toast-host';host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');document.body.appendChild(host);}return host;}
+ const hcAgentToastDedupe=new Map();
+ function agentDiagnosticText(values){
+  return (Array.isArray(values)?values:[values]).map(value=>{
+   if(value instanceof Error)return value.message||value.name||'Unexpected error';
+   if(value&&typeof value==='object'){
+    const candidate=value.message||value.error?.message||value.data?.message||value.reason?.message||value.code||value.name;
+    if(candidate)return String(candidate);
+    try{return JSON.stringify(value);}catch(e){return '[Diagnostic details unavailable]';}
+   }
+   return String(value??'');
+  }).filter(Boolean).join(' · ').replace(/\s+/g,' ').slice(0,420);
+ }
+ function showAgentSystemToast(level,title,detail,dedupeKey){
+  level=['success','info','warning','error'].includes(String(level))?String(level):'info';
+  const message=String(detail||'').trim(),key=String(dedupeKey||level+':'+title+':'+message).slice(0,500),now=Date.now();
+  const prior=hcAgentToastDedupe.get(key);if(prior&&now-prior<10000)return;
+  hcAgentToastDedupe.set(key,now);
+  if(hcAgentToastDedupe.size>100){for(const [k,v] of hcAgentToastDedupe){if(now-v>30000)hcAgentToastDedupe.delete(k);}if(hcAgentToastDedupe.size>100)hcAgentToastDedupe.delete(hcAgentToastDedupe.keys().next().value);}
+  const host=ensureToastHost();while(host.children.length>=5)host.firstElementChild?.remove();
+  const node=document.createElement('div');node.className='hc-agent-toast hc-agent-system-toast is-'+level;node.setAttribute('role',level==='error'?'alert':'status');
+  const icon=document.createElement('span');icon.className='toast-icon';
+  const iconName={success:'fa-circle-check',info:'fa-circle-info',warning:'fa-triangle-exclamation',error:'fa-circle-exclamation'}[level];
+  icon.innerHTML='<i class="fa-solid '+iconName+'" aria-hidden="true"></i>';
+  const copy=document.createElement('div');copy.className='hc-agent-toast-copy';
+  const heading=document.createElement('strong');heading.textContent=String(title||({success:'Completed',info:'Information',warning:'Warning',error:'Action failed'}[level]));
+  const body=document.createElement('small');body.textContent=message||'Please review this notification.';
+  copy.append(heading,body);
+  const close=document.createElement('button');close.type='button';close.setAttribute('aria-label','Dismiss notification');close.textContent='×';
+  node.append(icon,copy,close);host.appendChild(node);
+  const timer=window.setTimeout(()=>{if(node.isConnected)node.remove();},level==='error'?15000:(level==='warning'?12000:(level==='success'?5500:8000)));
+  close.addEventListener('click',()=>{window.clearTimeout(timer);node.remove();});
+ }
+ function reportAgentRequestFailure(action,error){
+  const name=String(action||'Support request').replace(/^hc_agent_/,'HelpCenter ').replace(/^hck_/,'HCK ').replace(/_/g,' ').replace(/\s+/g,' ').trim();
+  const detail=agentDiagnosticText(error||'The server did not complete the request.');
+  showAgentSystemToast('error',name+' failed',detail,'request:'+String(action)+':'+detail);
+ }
+ function reportAgentApiFailure(action,payload){
+  const detail=agentDiagnosticText(payload?.data?.message||payload?.message||'The request was rejected by the support server.');
+  showAgentSystemToast('error',String(action||'Support action').replace(/^hc_agent_/,'HelpCenter ').replace(/^hck_/,'HCK ').replace(/_/g,' ')+' failed',detail,'api:'+String(action)+':'+detail);
+ }
+ function installAgentDiagnosticToasts(){
+  if(window.__hcAgentToastDiagnosticsInstalled)return;window.__hcAgentToastDiagnosticsInstalled=true;
+  if(window.console){['warn','error'].forEach(level=>{const original=typeof console[level]==='function'?console[level].bind(console):function(){};console[level]=function(){const args=Array.from(arguments);original.apply(console,args);const message=agentDiagnosticText(args);if(message)showAgentSystemToast(level==='error'?'error':'warning',level==='error'?'Dashboard error':'Dashboard warning',message,'console:'+level+':'+message);};});}
+  window.addEventListener('error',event=>{if(event&&event.target&&event.target!==window)return;const detail=event?.message||event?.error?.message||'An uncaught JavaScript error occurred.';const location=event?.filename?(' · '+String(event.filename).split('/').pop()+':'+(event.lineno||0)):'';showAgentSystemToast('error','Dashboard script error',String(detail)+location,'window-error:'+String(detail)+location);});
+  window.addEventListener('unhandledrejection',event=>{const detail=agentDiagnosticText(event?.reason||'An asynchronous dashboard action failed without a handler.');showAgentSystemToast('error','Dashboard async error',detail,'unhandled-rejection:'+detail);});
+  window.addEventListener('offline',()=>showAgentSystemToast('warning','Connection lost','The dashboard cannot reach the server. Replies, uploads and live updates may fail until the connection returns.','network:offline'));
+  window.addEventListener('online',()=>showAgentSystemToast('success','Connection restored','The dashboard is online again.','network:online'));
+ }
+ installAgentDiagnosticToasts();
  let storedAgentVolume=null;try{storedAgentVolume=localStorage.getItem('hc_agent_alert_volume_'+String(HCAG.currentUserId||'agent'))}catch(e){}
  let agentAlertEventPrefs={newTicket:'bell',reply:'digital',announcement:'chime'};try{let savedEventPrefs=JSON.parse(localStorage.getItem('hc_agent_alert_event_sounds_'+String(HCAG.currentUserId||'agent'))||'{}');if(savedEventPrefs&&typeof savedEventPrefs==='object'){if(['urgent','bell','classic','digital','chime','soft','custom'].includes(savedEventPrefs.newTicket))agentAlertEventPrefs.newTicket=savedEventPrefs.newTicket;if(['urgent','bell','classic','digital','chime','soft','custom'].includes(savedEventPrefs.reply))agentAlertEventPrefs.reply=savedEventPrefs.reply;if(['urgent','bell','classic','digital','chime','soft','custom'].includes(savedEventPrefs.announcement))agentAlertEventPrefs.announcement=savedEventPrefs.announcement;}}catch(e){} let agentAlertPrefs={sound:HCAG.alertSound||'urgent',newTicketSound:agentAlertEventPrefs.newTicket,replySound:agentAlertEventPrefs.reply,volume:storedAgentVolume!==null?Math.max(0,Math.min(1,Number(storedAgentVolume))):Number(HCAG.alertVolume)||0.9},agentAlertsEnabled=HCAG.alertsEnabled!==false,browserAlertsEnabled=HCAG.browserAlertsEnabled!==false;
  let agentAlertContext=null,agentAlertUnlocked=false,agentAlertMuted=false,agentPromptDismissKey='hc_agent_prompt_dismissed';try{agentAlertMuted=localStorage.getItem('hc_agent_alert_muted_'+String(HCAG.currentUserId||'agent'))==='1'}catch(e){}
@@ -2952,6 +3008,7 @@ function refreshAgentTranscriptGrouping(){
    const img=event.target;if(!(img instanceof HTMLImageElement)||!img.matches('.hc-image-preview-trigger img'))return;
    const wrap=img.closest('.msg-attachment');if(!wrap||wrap.dataset.previewFailed==='1')return;
    wrap.dataset.previewFailed='1';
+   showAgentSystemToast('warning','Attachment preview failed','An image could not be loaded. Use Retry preview or open the attachment again.','attachment-preview:'+String(img.currentSrc||img.src||'').split('?')[0]);
    wrap.innerHTML='<div class="hc-image-preview-error"><i class="fa-regular fa-image" aria-hidden="true"></i><span>Image preview could not be loaded.</span><button type="button" data-hc-retry-image>Retry preview</button></div>';
   },true);
   $('#messages').addEventListener('click',function(event){
