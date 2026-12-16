@@ -739,54 +739,11 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
 }
 
 /**
- * Historical combined capacity reader retained for backward-compatible reporting.
- *
- * @deprecated Historical combined capacity reader; HCK admission uses hck_get_agent_ticket_capacity().
- * Return a historical combined capacity value; neither product uses this for admission.
- *
- * Existing explicit HelpCenter capacity remains authoritative because it
- * already controlled automatic HelpCenter assignment. HCK's saved per-user
- * capacity is used when no HelpCenter value exists. Unconfigured HelpCenter
- * agents retain their former one-conversation default; HCK-only staff retain
- * the HCK workspace's former default planning capacity of 15.
+ * @deprecated Legacy name retained for compatibility. It now reads HCK-only
+ * capacity; HelpCenter must use hck_get_agent_helpcenter_capacity().
  */
 function hck_get_agent_shared_capacity($agent_id) {
-    $agent_id = absint($agent_id);
-    if (!$agent_id) return 1;
-
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
-        if (is_array($map) && array_key_exists((string) $agent_id, $map)) {
-            return max(1, min(500, absint($map[(string) $agent_id])));
-        }
-    }
-
-    $legacy_capacity = get_user_meta($agent_id, 'hck_agent_capacity', true);
-    if ($legacy_capacity !== '' && $legacy_capacity !== null) {
-        return max(1, min(500, absint($legacy_capacity)));
-    }
-
-    // The optional platform default applies only when no per-agent capacity exists.
-    // Existing HelpCenter maps and HCK user-meta limits always remain authoritative.
-    if (class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $configured_default = HC_Core::get_setting('hc_ai_support_default_workload_capacity', '');
-        if ($configured_default !== '') {
-            return max(1, min(500, absint($configured_default)));
-        }
-    }
-
-    $user = get_userdata($agent_id);
-    $is_helpcenter_agent = $user && (
-        in_array('hc_support_agent', (array) ($user->roles ?? array()), true)
-        || user_can($agent_id, 'hc_agent_portal_access')
-        || user_can($agent_id, 'hc_manage_ai_escalations')
-    );
-    if (!$is_helpcenter_agent && class_exists('HC_Core') && method_exists('HC_Core', 'get_setting')) {
-        $configured_ids = preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''));
-        $is_helpcenter_agent = in_array($agent_id, array_map('absint', (array) $configured_ids), true);
-    }
-
-    return $is_helpcenter_agent ? 1 : 15;
+    return hck_get_agent_ticket_capacity($agent_id);
 }
 
 /**
