@@ -312,7 +312,7 @@ class HC_Agent_Discovery {
             $skills[] = array(
                 'name' => 'site.hckimg/public-knowledge',
                 'type' => 'skill-md',
-                'description' => 'Search, retrieve and cite public published HelpCenter articles without accessing tickets or private agent data.',
+                'description' => 'Search and retrieve published public HelpCenter documentation.',
                 'url' => home_url('/.well-known/agent-skills/helpcenter-public-knowledge/SKILL.md'),
                 'digest' => 'sha256:' . hash('sha256', $contents),
             );
@@ -562,8 +562,7 @@ class HC_Agent_Discovery {
                     'requested' => (string)$modern_version,
                 ));
             }
-            if (!isset($meta['io.modelcontextprotocol/clientCapabilities'])
-                || !is_array($meta['io.modelcontextprotocol/clientCapabilities'])) {
+            if (!self::mcp_has_modern_meta($meta, $header_version)) {
                 return self::mcp_error($id, -32602, 'Invalid params: clientCapabilities is required in params._meta.', 400);
             }
             return self::mcp_result($id, array(
@@ -581,9 +580,16 @@ class HC_Agent_Discovery {
                 return self::mcp_error($id, -32601, 'The modern MCP protocol has no initialize handshake. Use server/discover.', 400);
             }
             $requested = (string)($params['protocolVersion'] ?? '');
-            $version = in_array($requested, array(self::MCP_LEGACY_VERSION, '2025-06-18'), true)
-                ? $requested
-                : self::MCP_LEGACY_VERSION;
+            if ($requested !== $header_version) {
+                return self::mcp_error($id, -32020, 'MCP-Protocol-Version header must match params.protocolVersion on initialize.', 400);
+            }
+            if (!in_array($requested, array(self::MCP_LEGACY_VERSION, '2025-06-18'), true)) {
+                return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
+                    'supported' => array(self::MCP_LEGACY_VERSION, '2025-06-18'),
+                    'requested' => $requested,
+                ));
+            }
+            $version = $requested;
             return self::mcp_result($id, array(
                 'protocolVersion' => $version,
                 'capabilities' => array('tools' => array('listChanged' => false)),
@@ -664,10 +670,18 @@ class HC_Agent_Discovery {
     }
 
     private static function mcp_has_modern_meta($meta, $header_version) {
+        $client_info = $meta['io.modelcontextprotocol/clientInfo'] ?? null;
+        $client_info_valid = $client_info === null || (
+            is_array($client_info)
+            && isset($client_info['name'], $client_info['version'])
+            && is_string($client_info['name'])
+            && is_string($client_info['version'])
+        );
         return ($meta['io.modelcontextprotocol/protocolVersion'] ?? '') === self::MCP_VERSION
             && $header_version === self::MCP_VERSION
             && isset($meta['io.modelcontextprotocol/clientCapabilities'])
-            && is_array($meta['io.modelcontextprotocol/clientCapabilities']);
+            && is_array($meta['io.modelcontextprotocol/clientCapabilities'])
+            && $client_info_valid;
     }
 
     private static function mcp_result($id, $result, $meta = array()) {
@@ -723,7 +737,7 @@ class HC_Agent_Discovery {
             $incoming_origin = is_array($parsed_origin)
                 ? strtolower((string)($parsed_origin['scheme'] ?? '')) . '://' . strtolower((string)($parsed_origin['host'] ?? ''))
                 : '';
-            if (!empty($parsed_origin['port'])) $incoming_origin .= ':' . (int)$parsed_origin['port'];
+            if (is_array($parsed_origin) && !empty($parsed_origin['port'])) $incoming_origin .= ':' . (int)$parsed_origin['port'];
             if ($incoming_origin === '' || !hash_equals($site_origin, $incoming_origin)) {
                 status_header(403);
                 exit;
