@@ -131,7 +131,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: helpcenter-hck-platform-v0.1.70
-          path: dist/helpcenter-hck-platform-v0.1.70.zip
+          name: helpcenter-hck-platform-v0.1.71
+          path: dist/helpcenter-hck-platform-v0.1.71.zip
           if-no-files-found: error
           retention-days: 30
