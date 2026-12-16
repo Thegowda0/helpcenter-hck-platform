@@ -1,3 +1,11 @@
+## 0.1.83 — Guard Support Operations against legacy path collisions
+
+- Validate pre-existing HelpCenter path and asset constants against the combined plugin directory before rendering Support Operations.
+- Stop safely with HTTP 503 and administrator-only path details when an old theme/plugin bootstrap points HelpCenter templates or assets at another directory.
+- Load the Operations workspace from the canonical plugin path after validation instead of relying on an unverified global include path.
+- Return an explicit HTTP 500 diagnostic and write a server-log entry if the packaged Operations template is missing, avoiding a non-fatal include warning followed by an empty response.
+- Preserve existing ticket, transcript, customer chat, assignment and saved Bot Customization data.
+
 ## 0.1.82 — Early Support Operations bootstrap diagnostics
 
 - Register direct Support Operations route recovery and the fatal-error shutdown handler from the plugin entry point, before HelpCenter or HCK modules are imported.
