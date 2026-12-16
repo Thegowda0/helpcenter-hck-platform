@@ -5298,7 +5298,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function ensure_workspace_tables() {
-        if (get_option('hc_agent_workspace_schema_v2') === '1') return;
+        if (get_option('hc_agent_workspace_schema_v3') === '1') return;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         global $wpdb;
         $t = self::workspace_table_names();
@@ -5318,6 +5318,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             ticket_id bigint(20) unsigned NOT NULL,
             author_id bigint(20) unsigned NOT NULL DEFAULT 0,
             author_name varchar(190) NOT NULL DEFAULT '',
+            message_id bigint(20) unsigned NOT NULL DEFAULT 0,
             note longtext NOT NULL,
             created_at datetime NOT NULL,
             updated_at datetime NULL,
@@ -5327,7 +5328,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             deleted_by bigint(20) unsigned NOT NULL DEFAULT 0,
             PRIMARY KEY  (id),
             KEY ticket_id (ticket_id),
-            KEY author_id (author_id)
+            KEY author_id (author_id),
+            KEY message_id (message_id)
         ) {$charset};";
         $sql[] = "CREATE TABLE {$t['sides']} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -5362,7 +5364,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table_name)));
             if ($found !== $table_name) { $tables_ok = false; break; }
         }
-        if ($tables_ok) { update_option('hc_agent_workspace_schema_v1', '1', false); update_option('hc_agent_workspace_schema_v2', '1', false); }
+        if ($tables_ok) { update_option('hc_agent_workspace_schema_v1', '1', false); update_option('hc_agent_workspace_schema_v2', '1', false); update_option('hc_agent_workspace_schema_v3', '1', false); }
         else error_log('[HelpCenter Agent] CRM workspace table creation did not complete. init will retry on the next request. DB error: ' . $wpdb->last_error);
     }
 
