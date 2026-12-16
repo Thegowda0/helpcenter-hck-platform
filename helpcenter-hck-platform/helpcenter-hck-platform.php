@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.83
+ * Version: 0.1.84
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.83: Detect legacy HelpCenter path collisions and fail visibly instead of exiting after a failed include.
+// v0.1.84: Detect legacy HelpCenter path collisions and fail visibly instead of exiting after a failed include.
 // v0.1.82: Register Support Operations recovery before product module imports and show early PHP fatal diagnostics.
 // v0.1.80: Restore Admin and Support Operation route/AJAX boot reliability and expose backend load errors.
 // v0.1.79: Restore the pre-v0.1.77 customer bot frontend; retain saved Bot Customization settings and v0.1.78 realtime recovery.
@@ -144,13 +144,13 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.83');
+    define('HC_PLATFORM_VERSION', '0.1.84');
+}
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
 // v0.1.37 migrates both product queues to manual assignment once.
 // Agent-created HelpCenter follow-ups remain pinned to their creating agent; timeout follow-ups use HCK policy.
 // WordPress/MySQL remains the live write store, Ably realtime and Cloudflare the mirror/limited-read pilot.
-}
 
 /**
  * Unconfigured assignment defaults to manual for both products. The v0.1.37
@@ -258,39 +258,3 @@ function hc_platform_activate() {
         $wpdb->prefix . 'hc_ai_escalations',
         $wpdb->prefix . 'hck_ticket_settings',
         $wpdb->prefix . 'hck_tickets',
-    );
-    $has_legacy_support = false;
-    foreach ($legacy_tables as $legacy_table) {
-        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($legacy_table)));
-        if ($found === $legacy_table) {
-            $has_legacy_support = true;
-            break;
-        }
-    }
-    if (!$has_legacy_support && get_option('hc_platform_manual_assignment_defaults', null) === null) {
-        add_option('hc_platform_manual_assignment_defaults', '1', '', false);
-    }
-
-    if (function_exists('hck_register_rewrites')) {
-        hck_register_rewrites();
-    }
-    if (class_exists('HC_Rewrite')) {
-        HC_Rewrite::register();
-    }
-    if (function_exists('add_rewrite_endpoint') && defined('EP_ROOT') && defined('EP_PAGES')) {
-        add_rewrite_endpoint('support-tickets', EP_ROOT | EP_PAGES);
-    }
-    flush_rewrite_rules(false);
-}
-register_activation_hook(__FILE__, 'hc_platform_activate');
-
-/**
- * Flush plugin rewrite rules on deactivation. Data, transcripts, settings,
- * attachment files and scheduled one-time work are deliberately retained.
- */
-function hc_platform_deactivate() {
-    wp_clear_scheduled_hook('hck_daily_maintenance');
-    wp_clear_scheduled_hook('hck_sla_five_minute_scan');
-    flush_rewrite_rules(false);
-}
-register_deactivation_hook(__FILE__, 'hc_platform_deactivate');
