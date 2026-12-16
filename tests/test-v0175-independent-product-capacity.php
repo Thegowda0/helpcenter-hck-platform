@@ -16,6 +16,7 @@ $portal = $read('helpcenter/class-hc-agent-portal.php');
 $operations = $read('helpcenter/class-hc-operations-console.php');
 $operations_ui = $read('helpcenter/admin/operations-console.php');
 $agent_directory = $read('helpcenter/admin/agents.php');
+$agent_manager = $read('helpcenter/admin/operations/agents-manager.php');
 $team = $read('hck-ticket/admin/team.php');
 function hc_v0175_check($ok, $label) {
     if (!$ok) { fwrite(STDERR, "FAIL: {$label}\n"); exit(1); }
@@ -86,6 +87,12 @@ hc_v0175_check(
     && strpos($agent_directory, 'helpcenter_capacity') !== false
     && strpos($agent_directory, 'hck_capacity') !== false,
     'Support Agents directory displays separate product workloads and limits'
+);
+hc_v0175_check(
+    strpos($agent_manager, 'Default HelpCenter conversation capacity') !== false
+    && strpos($agent_manager, 'HCK tickets use their own separate limit') !== false
+    && strpos($agent_manager, 'data-label="Product workload"') !== false,
+    'Support Operations agent manager labels the editable default as HelpCenter-only'
 );
 hc_v0175_check(
     strpos($team, 'Active HCK workload / limit') !== false
