@@ -1,6 +1,6 @@
 <?php
 /**
- * current release v0.1.81 Support Agent control and request lifecycle audit.
+ * current release v0.1.82 Support Agent control and request lifecycle audit.
  * Run: php tests/test-v0166-agent-controls-audit.php
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
@@ -68,9 +68,9 @@ hc_v0166_check(
 );
 
 hc_v0166_check(
-    strpos($plugin, '* Version: 0.1.81') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.81')") !== false,
-    'plugin header and runtime updater version match current release v0.1.81'
+    strpos($plugin, '* Version: 0.1.82') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.82')") !== false,
+    'plugin header and runtime updater version match current release v0.1.82'
 );
 
-echo "All current release v0.1.81 Support Agent audit checks passed.\n";
+echo "All current release v0.1.82 Support Agent audit checks passed.\n";
