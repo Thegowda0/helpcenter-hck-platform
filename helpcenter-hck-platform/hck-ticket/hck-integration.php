@@ -6,11 +6,11 @@
 if (!defined('ABSPATH')) exit;
 
 /**
- * Shared workload and capacity primitives.
+ * Shared agent identity/presence and product-specific workload primitives.
  *
- * The HelpCenter and HCK ticket records remain in their own tables. These
- * helpers only provide a common view of how much active work belongs to an
- * agent so neither product can independently over-assign the same person.
+ * HelpCenter live conversations and HCK tickets remain in separate stores and
+ * consume independent capacity limits. A shared per-agent lock serializes
+ * concurrent assignment changes without combining the two workload counts.
  */
 function hck_support_table_exists($table) {
     static $cache = array();
@@ -472,8 +472,8 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                 ? hck_get_support_agent_response_performance(array_keys($initial_online))
                 : array();
         foreach ($initial_online as $agent_id => $last_seen) {
-            $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
-            $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
+            $loads[$agent_id] = hck_get_agent_ticket_workload_count($agent_id);
+            $capacities[$agent_id] = hck_get_agent_ticket_capacity($agent_id);
         }
 
         foreach ($ticket_ids as $ticket_id) {
@@ -490,8 +490,8 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                 if (!$agent_id) continue;
                 $stats['candidate_checks']++;
                 if (!array_key_exists($agent_id, $loads)) {
-                    $loads[$agent_id] = hck_get_agent_workload_count($agent_id);
-                    $capacities[$agent_id] = hck_get_agent_workload_capacity($agent_id);
+                    $loads[$agent_id] = hck_get_agent_ticket_workload_count($agent_id);
+                    $capacities[$agent_id] = hck_get_agent_ticket_capacity($agent_id);
                 }
                 $load = (int) $loads[$agent_id];
                 $capacity = max(1, (int) $capacities[$agent_id]);
@@ -529,7 +529,7 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                 $load = PHP_INT_MAX;
                 $capacity = max(1, (int) ($candidate['capacity'] ?? 1));
                 try {
-                    // Recheck presence and cross-product workload under the same
+                    // Recheck presence and HCK-only workload under the same
                     // lock used by HelpCenter assignment admission.
                     $fresh_online = (array) hck_get_online_support_agents();
                     if (!isset($fresh_online[$agent_id])) {
@@ -537,8 +537,8 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                         continue;
                     }
 
-                    $load = (int) hck_get_agent_workload_count($agent_id);
-                    $capacity = max(1, (int) hck_get_agent_workload_capacity($agent_id));
+                    $load = (int) hck_get_agent_ticket_workload_count($agent_id);
+                    $capacity = max(1, (int) hck_get_agent_ticket_capacity($agent_id));
                     if ($load >= PHP_INT_MAX) {
                         $stats['workload_unavailable']++;
                         $loads[$agent_id] = $load;
@@ -632,7 +632,7 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
  * Product-specific counts remain available for reporting, but assignment and
  * admission decisions must use the combined shared-workload helper below.
  *
- * @deprecated Reporting helper only; admission uses hck_get_agent_workload_count().
+ * @deprecated Historical reporting helper only; HCK admission uses hck_get_agent_ticket_workload_count().
  * Count work that currently requires agent action across both products.
  *
  * A case waiting for the customer does not consume an active-work slot:
@@ -702,7 +702,7 @@ function hck_get_agent_combined_workload_count($agent_id, $exclude_hc_ticket_id 
 /**
  * One per-agent capacity shared by the HelpCenter and HCK assignment paths.
  *
- * @deprecated Compatibility name; use hck_get_agent_workload_capacity().
+ * @deprecated Historical combined capacity reader; HCK admission uses hck_get_agent_ticket_capacity().
  * Return the one capacity shared by HelpCenter and HCK.
  *
  * Existing explicit HelpCenter capacity remains authoritative because it
@@ -803,7 +803,7 @@ function hck_get_agent_workload_count($agent_id, $exclude_hc_ticket_id = 0, $exc
     return hck_get_agent_ticket_workload_count($agent_id, $exclude_hck_ticket_id);
 }
 
-function hck_get_agent_workload_capacity($agent_id) {
+function hck_get_agent_ticket_capacity($agent_id) {
     return hck_get_agent_ticket_capacity($agent_id);
 }
 
