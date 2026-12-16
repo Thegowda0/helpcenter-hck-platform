@@ -616,9 +616,8 @@ class HC_Agent_Discovery {
                     'requested' => (string)$modern_version,
                 ));
             }
-            if (!isset($meta['io.modelcontextprotocol/clientCapabilities'])
-                || !is_array($meta['io.modelcontextprotocol/clientCapabilities'])) {
-                return self::mcp_error($id, -32602, 'Invalid params: clientCapabilities is required in params._meta.', 400);
+            if (!self::mcp_has_modern_meta($meta, $header_version)) {
+                return self::mcp_error($id, -32602, 'Invalid params: modern requests require clientCapabilities and a well-formed optional clientInfo in params._meta.', 400);
             }
         } elseif ($header_version !== self::MCP_LEGACY_VERSION && $header_version !== '2025-06-18') {
             return self::mcp_error($id, -32022, 'Unsupported protocol version.', 400, array(
