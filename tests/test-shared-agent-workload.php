@@ -257,6 +257,9 @@ check_result(hck_get_agent_helpcenter_capacity(42) === 5, 'HCK capacity save lea
 check_result(hck_sync_agent_helpcenter_capacity(42, 6) === true, 'HelpCenter conversation capacity can be saved independently');
 check_result(hck_get_agent_helpcenter_capacity(42) === 6, 'HelpCenter capacity reader returns the newly saved conversation limit');
 check_result(hck_get_agent_ticket_capacity(42) === 8, 'HelpCenter capacity save leaves HCK capacity unchanged');
+check_result(hck_sync_agent_shared_capacity(42, 10) === true, 'legacy shared capacity writer remains callable');
+check_result(hck_get_agent_ticket_capacity(42) === 10, 'legacy shared capacity writer now updates HCK only');
+check_result(hck_get_agent_helpcenter_capacity(42) === 6, 'legacy shared capacity writer cannot change HelpCenter capacity');
 $map = json_decode(HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
 check_result((int) ($map['42'] ?? 0) === 6, 'HelpCenter save updates only the HelpCenter capacity map');
 
