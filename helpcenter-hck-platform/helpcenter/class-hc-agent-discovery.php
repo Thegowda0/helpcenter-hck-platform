@@ -114,7 +114,7 @@ class HC_Agent_Discovery {
             'admin-category-edit', 'admin-settings', 'admin-human-support',
             'admin-agents', 'admin-web-push',
         );
-        if ($hck_page !== '' || in_array($hc_page, $private_pages, true)) return;
+        if ($hck_page !== '' || in_array($hc_page, $private_pages, true) || strpos($hc_page, 'admin-') === 0) return;
 
         $relative = 'assets/js/hc-webmcp.js';
         $file = HC_PATH . $relative;
@@ -715,7 +715,7 @@ class HC_Agent_Discovery {
             exit;
         }
         $accept = (string)($_SERVER['HTTP_ACCEPT'] ?? '');
-        if ($accept !== '' && stripos($accept, 'application/json') === false && stripos($accept, 'text/event-stream') === false) {
+        if (stripos($accept, 'application/json') === false || stripos($accept, 'text/event-stream') === false) {
             status_header(406);
             exit;
         }
