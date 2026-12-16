@@ -154,14 +154,14 @@ hc_v0173_check(
     strpos($portal, '$note_duplicate=false;') !== false
     && strpos($portal, '$audit_message_id=HC_Live_Support::insert_message(') !== false
     && strpos($portal, 'retrying wp_mail after a false result can deliver a duplicate') !== false
-    && strpos($portal, "'audit_saved'=>(bool)$audit_message_id") !== false,
+    && strpos($portal, "'audit_saved'=>(bool)\$audit_message_id") !== false,
     'follow-up email uses one transport attempt, initializes duplicate tracking and reports missing audit records'
 );
 
 // Cross-product supervisor visibility is read-only unless the normal ticket owner/handler rule also permits handling.
 hc_v0173_check(
     strpos($hck_core, "in_array('hc_support_manager', (array) \$user->roles, true)") !== false
-    && strpos($hck_core, "|| hck_is_supervisor_user($user_id)") !== false
+    && strpos($hck_core, "|| hck_is_supervisor_user(\$user_id)") !== false
     && strpos($hck_core, 'function hck_user_can_handle_ticket') !== false,
     'HCK recognizes support managers for ticket read access while keeping handling permission separate'
 );
