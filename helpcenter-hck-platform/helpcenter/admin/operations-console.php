@@ -1,7 +1,11 @@
 <?php
 if (!defined('ABSPATH')) exit;
 if (!current_user_can('manage_options') && !(function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())) {
-    wp_safe_redirect(home_url('/helpcenter/')); exit;
+    wp_die(
+        '<h1>Support Operations access required</h1><p>Sign in with a WordPress administrator account or an authorized HCK support supervisor account to open this workspace.</p>',
+        'Support Operations access required',
+        array('response' => 403)
+    );
 }
 $ajax_url = admin_url('admin-ajax.php');
 $ops_nonce = wp_create_nonce('hc_ops_console');
