@@ -2157,8 +2157,81 @@ function hcParseBubbleTime(value){
    if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,id);
   }
  }
-function startAiRealtime(){if(supportMode||panel.hidden||!sessionId||!window.HCRealtimeClient||!window.Ably)return;if(realtimeAISession===sessionId&&(realtimeAI||realtimeAIConnecting))return;if(realtimeAI||realtimeAIConnecting)stopAiRealtime();var requestedSession=sessionId,requestedGeneration=hcConversationGeneration;realtimeAISession=requestedSession;realtimeAIConnecting=true;window.HCRealtimeClient.connect({ajaxUrl:root.dataset.realtimeAjax||root.dataset.ajax,nonce:root.dataset.nonce,sessionId:requestedSession,channelType:'ai',recoveryScope:'ai-session:'+requestedSession},function(ev){if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||panel.hidden||supportMode||!ev.conversation_id||(activeConversationId&&Number(ev.conversation_id)!==Number(activeConversationId)))return;if(ev.message){var messageId=Number(ev.message.id)||0;applyAiRealtimeMessage(ev.message,false);pollAiConversation()}else pollAiConversation()},function(state){if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode)return;realtimeAIConnected=state==='connected';updateAiSyncInterval()}).then(function(connection){if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode||panel.hidden){connection.close();return}realtimeAI=connection;realtimeAIConnecting=false;updateAiSyncInterval();pollAiConversation()}).catch(function(){if(requestedGeneration===hcConversationGeneration&&requestedSession===sessionId&&!supportMode){realtimeAIConnecting=false;realtimeAIConnected=false;updateAiSyncInterval()}});}
- function pollAiConversation(){if(aiSyncBusy||busy){aiSyncAgain=true;return Promise.resolve()}if(document.hidden||panel.hidden||supportMode||!sessionId)return;aiSyncBusy=true;var requestedSession=sessionId,requestedGeneration=hcConversationGeneration,requestedCursor=aiSyncCursor,requestedSequence=aiSyncSequence;post('hc_ai_conversation_sync',{session_id:requestedSession,visitor_id:visitorId,isolated_chat:isolatedAiChat?1:0,after_sequence:requestedSequence,after_id:requestedCursor}).then(function(r){if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode||!r.success||!r.data)return;if(r.data.conversation_id)activeConversationId=parseInt(r.data.conversation_id,10)||activeConversationId;aiSyncSequence=Math.max(aiSyncSequence,Number(r.data.last_sequence)||0);(r.data.messages||[]).forEach(function(m){if(requestedGeneration===hcConversationGeneration&&requestedSession===sessionId&&!supportMode)applyAiRealtimeMessage(m)});}).catch(function(){}).finally(function(){aiSyncBusy=false;if(aiSyncAgain){aiSyncAgain=false;window.setTimeout(pollAiConversation,0)}})}
+var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
+  function stopAiRealtime(){
+   if(aiRealtimeRestartTimer){clearTimeout(aiRealtimeRestartTimer);aiRealtimeRestartTimer=null;}
+   aiRealtimeRetryAttempt=0;
+   if(realtimeAI){try{realtimeAI.close()}catch(e){}realtimeAI=null;}
+   realtimeAIConnected=false;realtimeAIConnecting=false;realtimeAISession='';
+  }
+  function scheduleAiRealtimeRestart(delay,reason){
+   if(supportMode||panel.hidden||!sessionId)return;
+   if(aiRealtimeRestartTimer)return;
+   var fallbackDelay=Math.min(30000,1000*Math.pow(2,Math.min(aiRealtimeRetryAttempt,5)));
+   aiRealtimeRetryAttempt=Math.min(6,aiRealtimeRetryAttempt+1);
+   var retryDelay=Number(delay);
+   if(!isFinite(retryDelay)||retryDelay<=0)retryDelay=fallbackDelay;
+   retryDelay=Math.max(250,Math.min(30000,retryDelay));
+   if(reason&&window.console&&console.warn)console.warn('[HelpCenter AI Realtime] Realtime is unavailable; HTTP conversation sync remains active and a fresh Ably connection will be attempted.',reason);
+   aiRealtimeRestartTimer=window.setTimeout(function(){
+    aiRealtimeRestartTimer=null;
+    if(supportMode||panel.hidden||!sessionId)return;
+    if(realtimeAI){var staleConnection=realtimeAI;realtimeAI=null;try{staleConnection.close()}catch(closeError){}}
+    realtimeAIConnecting=false;realtimeAIConnected=false;realtimeAISession='';
+    updateAiSyncInterval();
+    startAiRealtime();
+   },retryDelay);
+  }
+  function startAiRealtime(){
+   if(supportMode||panel.hidden||!sessionId)return;
+   if(!window.HCRealtimeClient||!window.Ably){
+    scheduleAiRealtimeRestart(null,new Error('Ably SDK or HelpCenter realtime client is not available yet.'));
+    return;
+   }
+   if(realtimeAISession===sessionId&&(realtimeAI||realtimeAIConnecting))return;
+   if(realtimeAI||realtimeAIConnecting)stopAiRealtime();
+   if(aiRealtimeRestartTimer){clearTimeout(aiRealtimeRestartTimer);aiRealtimeRestartTimer=null;}
+   var requestedSession=sessionId,requestedGeneration=hcConversationGeneration;
+   realtimeAISession=requestedSession;realtimeAIConnecting=true;realtimeAIConnected=false;
+   window.HCRealtimeClient.connect({
+    ajaxUrl:root.dataset.realtimeAjax||root.dataset.ajax,
+    nonce:root.dataset.nonce,
+    sessionId:requestedSession,
+    channelType:'ai',
+    recoveryScope:'ai-session:'+requestedSession
+   },function(ev){
+    if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||panel.hidden||supportMode||!ev.conversation_id||(activeConversationId&&Number(ev.conversation_id)!==Number(activeConversationId)))return;
+    if(ev.message){applyAiRealtimeMessage(ev.message,false);pollAiConversation();}
+    else pollAiConversation();
+   },function(state,reason){
+    if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode)return;
+    realtimeAIConnected=state==='connected';
+    if(state==='connected'){
+     aiRealtimeRetryAttempt=0;
+     if(aiRealtimeRestartTimer){clearTimeout(aiRealtimeRestartTimer);aiRealtimeRestartTimer=null;}
+     pollAiConversation();
+    }else if(state==='failed'||state==='closed'){
+     var staleConnection=realtimeAI;
+     realtimeAI=null;realtimeAIConnecting=false;realtimeAIConnected=false;realtimeAISession='';
+     if(staleConnection){try{staleConnection.close()}catch(closeError){}}
+     scheduleAiRealtimeRestart(null,reason||new Error('Ably entered '+state+' state.'));
+    }
+    updateAiSyncInterval();
+   }).then(function(connection){
+    if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||realtimeAISession!==requestedSession||supportMode||panel.hidden){
+     connection.close();return;
+    }
+    realtimeAI=connection;realtimeAIConnecting=false;aiRealtimeRetryAttempt=0;
+    if(aiRealtimeRestartTimer){clearTimeout(aiRealtimeRestartTimer);aiRealtimeRestartTimer=null;}
+    updateAiSyncInterval();pollAiConversation();
+   }).catch(function(error){
+    if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode)return;
+    realtimeAI=null;realtimeAIConnecting=false;realtimeAIConnected=false;realtimeAISession='';
+    updateAiSyncInterval();
+    scheduleAiRealtimeRestart(null,error||new Error('Ably customer connection failed.'));
+   });
+  }
+  function pollAiConversation(){if(aiSyncBusy||busy){aiSyncAgain=true;return Promise.resolve()}if(document.hidden||panel.hidden||supportMode||!sessionId)return;aiSyncBusy=true;var requestedSession=sessionId,requestedGeneration=hcConversationGeneration,requestedCursor=aiSyncCursor,requestedSequence=aiSyncSequence;post('hc_ai_conversation_sync',{session_id:requestedSession,visitor_id:visitorId,isolated_chat:isolatedAiChat?1:0,after_sequence:requestedSequence,after_id:requestedCursor}).then(function(r){if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode||!r.success||!r.data)return;if(r.data.conversation_id)activeConversationId=parseInt(r.data.conversation_id,10)||activeConversationId;aiSyncSequence=Math.max(aiSyncSequence,Number(r.data.last_sequence)||0);(r.data.messages||[]).forEach(function(m){if(requestedGeneration===hcConversationGeneration&&requestedSession===sessionId&&!supportMode)applyAiRealtimeMessage(m)});}).catch(function(){}).finally(function(){aiSyncBusy=false;if(aiSyncAgain){aiSyncAgain=false;window.setTimeout(pollAiConversation,0)}})}
  function startAiConversationSync(){if(supportMode||panel.hidden)return;startAiRealtime();updateAiSyncInterval();pollAiConversation()}
  function showHistoryLoading(){msgs.innerHTML='<div class="hc-ai-history-loading" role="status"><span class="hc-ai-history-progress"><i></i></span><strong>Loading your latest messages</strong><small>Restoring your recent conversation…</small></div>';hasMessages=false;}
  function showHistoryLoadFailure(id,skipSupportRestore,error,retryAction){clearMessages();var box=document.createElement('div');box.className='hc-ai-history-loading hc-ai-history-error';box.setAttribute('role','alert');var title=document.createElement('strong');title.textContent='Your conversation could not be loaded';var detail=document.createElement('small');detail.textContent='The server could not complete this request. Your saved messages have not been deleted. Please try again.';var retry=document.createElement('button');retry.type='button';retry.className='hc-ai-history-retry';retry.textContent='Try again';retry.addEventListener('click',function(){retry.disabled=true;retry.textContent='Retrying…';if(typeof retryAction==='function'){retryAction();}else{loadHistory(id,true,!!skipSupportRestore)}});box.append(title,detail,retry);msgs.appendChild(box);hasMessages=false;if(error)console.warn('[HelpCenter] Conversation restore failed; retry is available.',error);}
