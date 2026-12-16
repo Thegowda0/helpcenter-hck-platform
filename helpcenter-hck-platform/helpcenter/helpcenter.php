@@ -74,7 +74,13 @@ foreach ($hc_files as $file) {
     }
 }
 
-add_action('init', 'hc_boot', 5);
+// Register Support Operation AJAX endpoints immediately after loading their class.
+ // Keep the later boot callback idempotent for normal runtime initialization.
+ if (class_exists('HC_Operations_Console')) {
+     HC_Operations_Console::register();
+ }
+
+ add_action('init', 'hc_boot', 5);
 function hc_boot() {
     if (class_exists('HC_Database')) {
         HC_Database::init();

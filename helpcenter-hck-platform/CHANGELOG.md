@@ -1,3 +1,12 @@
+## 0.1.80 — Restore Admin and Support Operation availability
+
+- Advance the HelpCenter rewrite migration to 0.1.21 so existing installations refresh HelpCenter Admin and `/support-operations/` routes once after upgrade.
+- Register Support Operation AJAX handlers immediately after the operations class loads, with an idempotent guard, instead of relying only on the later `init` bootstrap callback.
+- Keep HelpCenter AI provider, Ably and push configuration available independently of the optional HCK settings bridge; HCK-only storage panels show a clear warning when their module is unavailable.
+- Replace endless Bot Customization and AI workspace loading placeholders with explicit access or initialization errors.
+- Surface Support Operation AJAX and snapshot failures in visible toast notifications with HTTP/response context.
+- No customer transcript, ticket, assignment, Bot Customization saved-option, or realtime message data is deleted or migrated.
+
 ## 0.1.79 — Restore previous customer bot frontend
 
 - Reverted the v0.1.77 customer-facing premium UI redesign that changed the established bot layout and styling.

@@ -33,6 +33,7 @@ on:
       - "tests/test-v0170-hck-chat-parity-and-bot-save.php"
       - "tests/test-v0177-customer-bot-ui.mjs"
       - "tests/test-v0178-customer-realtime-recovery.mjs"
+      - "tests/test-v0180-admin-operations-availability.mjs"
       - "tests/test-v0173-support-dashboard-audit.php"
       - "tests/test-v0174-support-dashboard-toasts.php"
       - "tests/test-v0175-independent-product-capacity.php"
@@ -166,6 +167,7 @@ jobs:
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
+          node tests/test-v0180-admin-operations-availability.mjs
           node tests/test-webmcp-registration.cjs
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
@@ -228,7 +230,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.79 — Customer AI Ably reconnect recovery, bounded retry/backoff, active HTTP fallback and transport regression audit.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.80 — Admin and Support Operation routing, AJAX initialization and visible backend load diagnostics; retain Bot Customization settings and realtime recovery.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
