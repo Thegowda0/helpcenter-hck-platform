@@ -523,14 +523,22 @@ class HC_Agent_Discovery {
         $is_modern = $modern_version === self::MCP_VERSION || $header_version === self::MCP_VERSION;
 
         if ($method === 'server/discover') {
-            if ($modern_version !== self::MCP_VERSION || $header_version !== self::MCP_VERSION) {
-                return self::mcp_error($id, -32020, 'The modern MCP discovery request must declare protocol version 2026-07-28 in _meta and MCP-Protocol-Version.', 400);
+            if ($header_version !== self::MCP_VERSION) {
+                return self::mcp_error($id, -32020, 'MCP-Protocol-Version does not match the requested modern protocol.', 400);
+            }
+            if ($modern_version !== self::MCP_VERSION
+                || !isset($meta['io.modelcontextprotocol/clientCapabilities'])
+                || !is_array($meta['io.modelcontextprotocol/clientCapabilities'])) {
+                return self::mcp_error($id, -32602, 'Invalid params: modern MCP requests must include protocolVersion and clientCapabilities in params._meta.', 400);
             }
             return self::mcp_result($id, array(
-                'supportedProtocolVersions' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
+                'resultType' => 'complete',
+                'supportedVersions' => array(self::MCP_VERSION, self::MCP_LEGACY_VERSION),
                 'capabilities' => array('tools' => array('listChanged' => false)),
                 'instructions' => 'This server exposes read-only tools for published HelpCenter knowledge articles only. Never assume access to HCK tickets, customer conversations or agent accounts.',
-            ), array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info(), 'ttlMs' => 300000, 'cacheScope' => 'public'));
+                'ttlMs' => 300000,
+                'cacheScope' => 'public',
+            ), array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()));
         }
 
         if ($method === 'initialize') {
@@ -552,9 +560,9 @@ class HC_Agent_Discovery {
 
         if ($method === 'ping') {
             if ($is_modern && !self::mcp_has_modern_meta($meta, $header_version)) {
-                return self::mcp_error($id, -32020, 'Missing or invalid MCP protocol metadata.', 400);
+                return self::mcp_error($id, -32602, 'Invalid params: modern MCP requests must include protocolVersion and clientCapabilities in params._meta.', 400);
             }
-            return self::mcp_result($id, array());
+            return self::mcp_result($id, array('resultType' => 'complete'), $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
         }
 
         if ($is_modern) {
@@ -562,7 +570,7 @@ class HC_Agent_Discovery {
                 return self::mcp_error($id, -32020, 'Missing or invalid MCP protocol metadata.', 400);
             }
         } elseif ($header_version !== self::MCP_LEGACY_VERSION && $header_version !== '2025-06-18') {
-            return self::mcp_error($id, -32020, 'Unsupported or missing MCP-Protocol-Version header.', 400);
+            return self::mcp_error($id, -32022, 'Unsupported or missing MCP-Protocol-Version header.', 400);
         }
 
         if ($method === 'tools/list') {
@@ -594,7 +602,7 @@ class HC_Agent_Discovery {
             ), $is_modern ? array('io.modelcontextprotocol/serverInfo' => self::mcp_server_info()) : array());
         }
 
-        return self::mcp_error($id, -32601, 'Method not found.', 200);
+        return self::mcp_error($id, -32601, 'Method not found.', 404);
     }
 
     private static function mcp_server_info() {
@@ -613,8 +621,8 @@ class HC_Agent_Discovery {
     }
 
     private static function mcp_result($id, $result, $meta = array()) {
+        if (!empty($meta)) $result['_meta'] = $meta;
         $body = array('jsonrpc' => '2.0', 'id' => $id, 'result' => $result);
-        if (!empty($meta)) $body['_meta'] = $meta;
         return array('http_status' => 200, 'body' => $body);
     }
 
@@ -629,7 +637,8 @@ class HC_Agent_Discovery {
     private static function mcp_call_tool($name, $arguments) {
         if ($name === 'search_help_articles') {
             $query = sanitize_text_field((string)($arguments['query'] ?? ''));
-            if (mb_strlen($query) < 2 || mb_strlen($query) > 150) {
+            $query_length = function_exists('mb_strlen') ? mb_strlen($query) : strlen($query);
+            if ($query_length < 2 || $query_length > 150) {
                 return new WP_Error('hc_mcp_invalid_query', 'Provide a search phrase between 2 and 150 characters.');
             }
             $limit = max(1, min(10, absint($arguments['limit'] ?? 5) ?: 5));
