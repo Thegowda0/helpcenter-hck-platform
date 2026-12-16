@@ -320,8 +320,9 @@ check_result(
 
 check_result(
     strpos($hc_portal_source, "HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')") !== false
-    && strpos($hck_integration_source, "HC_Core::get_setting('hc_ai_support_default_workload_capacity', '')") !== false,
-    'HelpCenter agent creation and HelpCenter workload admission use the HelpCenter-only default'
+    && strpos($hck_integration_source, 'hck_get_helpcenter_capacity_settings()') !== false
+    && strpos($hck_integration_source, "'hc_ai_support_default_workload_capacity'") !== false,
+    'HelpCenter agent creation and cached HelpCenter capacity lookup use the HelpCenter-only default'
 );
 
 $dispatcher_start = strpos($hck_integration_source, 'function hck_dispatch_unassigned_tickets(');
