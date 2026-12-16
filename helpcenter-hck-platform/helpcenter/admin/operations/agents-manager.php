@@ -124,8 +124,8 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
      <label><span>Support account type</span><select name="account_type"><option value="agent">Support agent</option><option value="manager">Support manager · team lead</option></select><small>Managers use the same restricted support portal; this does not grant WordPress administrator access.</small></label>
     </div>
     <div class="hc-agent-capacity-row">
-     <div><strong>Shared active-work capacity</strong><small>Maximum simultaneous work across HelpCenter conversations and actionable HCK tickets. Customer-waiting and resolved records do not use a slot.</small></div>
-     <label><span class="screen-reader-text">Shared active-work capacity</span><input type="number" name="live_capacity" min="1" max="500" step="1" value="<?php echo esc_attr($default_live_capacity); ?>" required aria-label="Shared active-work capacity"></label>
+     <div><strong>Default HelpCenter conversation capacity</strong><small>Maximum active HelpCenter human-support conversations per agent. HCK tickets use their own separate limit in the HCK Team workspace.</small></div>
+     <label><span class="screen-reader-text">Default HelpCenter conversation capacity</span><input type="number" name="live_capacity" min="1" max="500" step="1" value="<?php echo esc_attr($default_live_capacity); ?>" required aria-label="Default HelpCenter conversation capacity"></label>
      <small class="hc-agent-capacity-default">Default: <?php echo esc_html($default_live_capacity); ?></small>
     </div>
     <details class="hc-agent-advanced" id="hc-agent-account-options">
@@ -784,7 +784,7 @@ body.hc-agent-overview-open{overflow:hidden!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td:first-child{position:static!important;top:auto!important;right:auto!important;width:auto!important;padding:0!important;grid-area:select!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Agent"]{grid-area:agent!important;padding-right:0!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Availability"]{grid-area:availability!important}
- #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Shared workload"]{grid-area:workload!important}
+ #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Product workload"]{grid-area:workload!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Ticket overview"]{grid-area:tickets!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label="Actions"]{grid-area:actions!important}
  #hc-agents-admin .hc-agent-table-wrap tbody tr[data-agent-row]>td[data-label]:before{display:block!important;margin-bottom:5px!important;color:#9aa3b2!important;font-size:8px!important;font-weight:800!important;letter-spacing:.08em!important;text-transform:uppercase!important}
