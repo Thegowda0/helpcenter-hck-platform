@@ -56,7 +56,12 @@ hc_handoff_check(strpos($claim_service, "array('queued', 'active', 'waiting_agen
 hc_handoff_check(strpos($portal, 'user_can($u,\'hc_agent_portal_access\')') !== false && strpos($portal, 'user_can($u,\'hc_manage_ai_escalations\')') !== false, 'assignment eligibility mirrors the agent portal account-access rules');
 hc_handoff_check(strpos($live, 'Attempt assignment immediately after the ticket transaction commits.') !== false && strpos($live, 'self::dispatch_queue();') !== false, 'new handoffs attempt assignment immediately without depending on WP-Cron');
 hc_handoff_check(strpos($portal, '$waiting_id=$wpdb->get_var') !== false && strpos($portal, 'if($waiting_id) HC_Live_Support::dispatch_queue();') !== false, 'available-agent heartbeats retry missed queue dispatches without scanning an empty queue');
-hc_handoff_check(strpos($portal, "isset(\$_POST['manual_toggle']) && function_exists('hck_dispatch_unassigned_tickets')") !== false, 'HCK automatic assignment runs on explicit availability changes, not every heartbeat');
+hc_handoff_check(
+    strpos($portal, "if($state && isset(\$_POST['manual_toggle']))") !== false
+    && strpos($portal, "hck_dispatch_unassigned_tickets(20, 'agent_manual_availability')") !== false
+    && strpos($portal, "function_exists('hck_dispatch_unassigned_tickets')") !== false,
+    'HCK automatic assignment runs on an explicitly requested Available transition, not on routine heartbeats'
+);
 $hck_integration = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.php');
 $hck_cron = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cron.php');
 hc_handoff_check($hck_integration !== false, 'HCK integration source is available for follow-up conversion checks');
