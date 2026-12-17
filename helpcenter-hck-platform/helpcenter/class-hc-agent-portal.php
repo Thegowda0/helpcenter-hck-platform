@@ -5184,6 +5184,17 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 hck_dispatch_unassigned_tickets(20, 'agent_manual_availability');
             }
             if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+        } elseif($state && class_exists('HC_Live_Support')) {
+            // Keep the heartbeat recovery probe cheap: only invoke the HelpCenter
+            // dispatcher when an unassigned waiting ticket actually exists.
+            $queue_table=$wpdb->prefix.'hc_ai_escalations';
+            $waiting_id=$wpdb->get_var(
+                "SELECT id FROM {$queue_table}
+                 WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
+                   AND assigned_agent_id=0
+                 ORDER BY created_at ASC LIMIT 1"
+            );
+            if($waiting_id) HC_Live_Support::dispatch_queue();
         }
         $totals=self::availability_totals($uid);
         wp_send_json_success(array_merge(array('online'=>(bool)$state,'available'=>(bool)$state,'server_time'=>$now,'forced_logout'=>!empty($row->force_logged_out)), $totals));

@@ -76,8 +76,8 @@ assert.match(presence, /hck_dispatch_unassigned_tickets\\(20, 'agent_manual_avai
   'manual Available transition immediately wakes HCK');
 assert.match(presence, /HC_Live_Support::dispatch_queue\\(\\)/,
   'manual Available transition immediately wakes HelpCenter');
-assert.doesNotMatch(presence, /waiting_id/,
-  'ordinary heartbeats no longer run a queue query every ten seconds');
+assert.match(presence, /\} elseif\(\$state && class_exists\('HC_Live_Support'\)\) \{[\s\S]{0,450}\$waiting_id=\$wpdb->get_var\([\s\S]{0,350}if\(\$waiting_id\) HC_Live_Support::dispatch_queue\(\);/,
+  'ordinary heartbeats only invoke the HelpCenter dispatcher when a non-empty unassigned queue probe finds work');
 
 const manage = method(portal, 'public static function manage_agent()', 'public static function agent_directory(');
 assert.match(manage, /if \\(\\$on\\) \\{[\\s\\S]{0,300}HC_Live_Support::dispatch_queue\\(\\)[\\s\\S]{0,250}hck_dispatch_unassigned_tickets\\(20, 'admin_availability_enable'\\)/,

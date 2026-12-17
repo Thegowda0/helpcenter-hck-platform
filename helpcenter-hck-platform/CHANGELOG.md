@@ -3,7 +3,7 @@
 - Require HelpCenter online-agent checks to exclude force-logged-out presence rows, matching HCK's authoritative availability filter.
 - Fail closed when a HelpCenter cooldown cannot be read or its timestamp is malformed; distinguish unverified cooldown state in the supervisor dispatch snapshot.
 - Make the agent portal report Available only when the latest heartbeat is within the 35-second freshness window and the heartbeat write succeeds.
-- Stop 10-second heartbeat requests from repeatedly scanning both ticket queues; manual Available transitions still trigger immediate HelpCenter and HCK dispatch, with scheduled recovery handling missed events and cooldown expiry.
+- Keep heartbeat recovery lightweight: HelpCenter probes for an unassigned waiting ticket and dispatches only when one exists; HCK dispatch runs immediately on explicit Available changes, with scheduled recovery for missed events and cooldown expiry.
 - When a supervisor enables an agent in the directory, trigger both product dispatchers and publish the updated shared presence event.
 - Require the shared per-agent capacity lock for HelpCenter manual claims; route the legacy Accept endpoint through the same transactional claim writer and recheck availability/cooldown under lock.
 - Add regression tests for forced logout, freshness, heartbeat write errors, cooldown read failures, lock-required claims and both-queue availability triggers.
