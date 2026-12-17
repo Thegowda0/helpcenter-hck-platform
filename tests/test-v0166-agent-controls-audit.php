@@ -119,13 +119,13 @@ hc_v0166_check(
     && $queue_update !== false
     && $queue_insert !== false
     && strpos($queue_claim, "'not_required',") !== false
-    && strpos($queue_claim, 'false,\n            false') !== false
+    && strpos($queue_claim, "false,\n            false") !== false
     && strpos($queue_claim, "\$wpdb->query('ROLLBACK')") !== false
     && $queue_commit !== false
     && $queue_update < $queue_insert
     && $queue_insert < $queue_commit
     && strpos($queue_claim, 'last_message_id=GREATEST(last_message_id,%d)') !== false
-    && strpos($queue_claim, 'hck_release_agent_capacity_lock($agent_id)') > $queue_commit,
+    && strrpos($queue_claim, 'hck_release_agent_capacity_lock($agent_id)') > $queue_commit,
     'unassigned queue claim, audit message and ticket cursor commit together while the shared capacity lock is held'
 );
 echo "All current release Support Agent audit checks passed.\n";

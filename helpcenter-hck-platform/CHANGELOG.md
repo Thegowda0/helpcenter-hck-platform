@@ -1,3 +1,8 @@
+## 0.1.123 — Correct live queue claim regression matching
+
+- Match the actual newline between `insert_message()` flags and use the last capacity-lock release occurrence when checking that the lock remains held through commit.
+- Test-only follow-up; v0.1.122 queue-claim implementation is unchanged.
+
 ## 0.1.122 — Make live queue claim and audit event atomic
 
 - Hold the shared capacity lock through the assignment transaction and re-check online/cooldown state before committing.

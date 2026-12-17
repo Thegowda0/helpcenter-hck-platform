@@ -1,3 +1,9 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.123)
+
+- Corrected two brittle assertions in the live queue claim regression: PHP single-quoted `\n` was a literal backslash-n rather than a newline, and the first capacity-lock release belonged to an expected error branch.
+- The regression now matches a real line break and checks the final lock release is after the commit statement.
+- No runtime source changed; both workflows must validate v0.1.123 before release.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.122)
 
 - `HC_Live_Support::claim_queued_ticket()` previously updated the unassigned ticket and released the shared capacity lock before calling `insert_message()` in a separate transaction. It did not check the message ID, so a failed audit-message insert could still return a successful claim and publish `ticket.assigned` with message ID 0.
