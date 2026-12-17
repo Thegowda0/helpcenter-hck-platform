@@ -14,7 +14,7 @@ if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-s
     exit;
 }
 if ($hck_page === 'admin-settings') {
-    $settings_target = in_array($legacy_hck_settings, array('email','automation'), true) ? 'email' : 'general';
+    $settings_target = in_array($legacy_hck_settings, array('email','automation'), true) ? 'email-hck' : 'general';
     wp_safe_redirect(home_url('/support-operations/#' . $settings_target));
     exit;
 }

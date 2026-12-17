@@ -236,7 +236,8 @@ hc_native_ops_check(
     && strpos($src['hck_emails'], "\$hcops_hck_settings_section = 'email'") !== false
     && substr_count($src['hck_emails'], "include HCK_ADMIN . 'settings.php';") === 2
     && strpos($src['hck_settings'], "array('automation','email')") !== false
-    && strpos($src['hck_wrapper'], "array('email','automation')") !== false,
+    && strpos($src['hck_wrapper'], "array('email','automation')") !== false
+    && strpos($src['hck_wrapper'], "? 'email-hck' : 'general'") !== false,
     'HCK general settings and separate automation/email forms both render in Operations; legacy automation links reach the lifecycle tab'
 );
 hc_native_ops_check(

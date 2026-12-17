@@ -1,3 +1,9 @@
+## 0.1.114 — Deep-link HCK settings to the HCK lifecycle workspace
+
+- Route legacy HCK Email and Automation settings URLs to the HCK inner tab (`#email-hck`), not the outer Email workspace's default HelpCenter tab.
+- Extend the native Operations regression to enforce the correct inner-tab destination.
+- Preserve the two separate HCK forms and all existing settings and email handlers.
+
 ## 0.1.113 — Restore HCK lifecycle controls in Support Operations
 
 - Render the HCK Automation & Lifecycle editor as its own settings form inside the HCK email/lifecycle workspace, followed by the separate HCK email-template form.

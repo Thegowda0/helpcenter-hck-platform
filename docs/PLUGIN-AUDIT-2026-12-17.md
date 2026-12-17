@@ -1,3 +1,9 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.114)
+
+- Follow-up review of the v0.1.113 routing change found that `#email` opens the outer Email workspace but defaults its inner selector to HelpCenter emails. Legacy HCK email/automation links therefore needed to land on `#email-hck` to reveal the HCK controls.
+- Updated the legacy redirect to use the nested HCK tab and extended the existing regression assertion.
+- No settings values or production data were changed.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.113)
 
 - Found that the Support Operations lifecycle panel included only the HCK email view (`section=email`). The auto-close/reminder controls live in the separate HCK `section=automation` view, which was never included in the consolidated panel. The old HCK automation URL also redirected to General, so the lifecycle controls were effectively unreachable from the admin workspace.
