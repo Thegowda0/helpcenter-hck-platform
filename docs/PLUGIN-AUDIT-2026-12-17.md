@@ -1,3 +1,15 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.101)
+
+- Reviewed HCK `/ticket/file/{id}/` and HelpCenter signed `admin-ajax.php` attachment delivery. The existing authorization checks remain intact: HCK verifies guest-session/ticket ownership or current staff ticket access, requires attachment-message/ticket identity, and blocks customer access to internal-note attachments. HelpCenter verifies the HMAC before reading the row, checks the visitor session hash or logged-in viewer, and rechecks current assignment/closed-owner/supervisor access.
+- Found an R2 recovery gap in HCK: the R2 migration uploads and verifies the private local file, then updates the DB path but intentionally leaves the local original in place. The download handler previously returned 404 on any R2 read error without checking that retained copy. Added a fallback only for the exact `hck-tickets/<filename>` key shape, with sanitized flat filename, symlink rejection, canonical root containment, regular/readable-file checks and recorded-size validation.
+- HCK and HelpCenter now reject zero-length files and, where the DB row has a positive expected size, reject local or R2 byte lengths that do not match that size. This avoids returning truncated or mismatched objects as successful downloads.
+- Added `Referrer-Policy: no-referrer` to both protected download responses. Existing no-cache and MIME-sniffing protections remain.
+- Added `tests/test-attachment-download-integrity.mjs` and wired it into validation and release workflows.
+
+**Scope:** source changes and automated regression coverage only. No production WordPress site, live database, customer attachment, R2 bucket, Cloudflare Worker, Nginx setting, permission rule, attachment schema or chatbot UI was modified or live-tested.
+
+---
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.100)
 
 - Found that staged-file capacity was enforced by reading and rewriting a WordPress transient array. Simultaneous uploads from multiple tabs/workers could both pass the maximum check and lose each other's index update. Added a durable HelpCenter staging registry with a unique per-scope slot and unique per-scope client upload key.

@@ -1,3 +1,11 @@
+## 0.1.101 — Attachment download integrity and safe R2 fallback
+
+- HCK download now falls back to the local copy retained by R2 migration when an R2 read fails. The fallback accepts only the exact `hck-tickets/<filename>` key shape, validates the filename, rejects symlinks, and verifies the canonical private upload-directory boundary.
+- The HCK fallback also compares the retained local file size to the attachment row before serving. R2 responses, local responses, and HelpCenter attachment downloads are checked against the recorded byte size when available; empty or mismatched objects fail closed.
+- Both HCK and HelpCenter attachment responses explicitly send `Referrer-Policy: no-referrer`, while retaining their existing authorization, no-cache and `X-Content-Type-Options: nosniff` checks.
+- Add `tests/test-attachment-download-integrity.mjs` to both validation and release workflows.
+- No public upload directories, direct attachment links, ticket permissions, internal-note access rules, attachment schemas, retention settings or chatbot UI were changed.
+
 ## 0.1.100 — Atomic staged uploads, stable retries and exclusive send/cancel
 
 - Replace the staged-file transient index as the limit authority with a durable `hc_ai_staged_uploads` registry. Unique `(scope_hash,scope_slot)` and `(scope_hash,client_upload_hash)` constraints bound staged files across tabs and PHP workers.

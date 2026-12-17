@@ -113,8 +113,10 @@ hc_v151_check(
 hc_v151_check(
     strpos($live, 'if (strpos($mime, \'image/\') !== 0) header(\'Content-Security-Policy:') !== false
     && strpos($live, 'r2_bytes ===') !== false
-    && strpos($live, 'header(\'Content-Length: \' . $content_length)') !== false,
-    'image preview responses avoid document sandbox CSP and reject empty local/R2 payloads'
+    && strpos($live, 'is_numeric($content_length)') !== false
+    && strpos($live, 'header(\'Content-Length: \' . (int)$content_length)') !== false
+    && strpos($live, '$expected_size > 0') !== false,
+    'image preview responses avoid document sandbox CSP and reject empty or size-mismatched local/R2 payloads'
 );
 
 hc_v151_check(
