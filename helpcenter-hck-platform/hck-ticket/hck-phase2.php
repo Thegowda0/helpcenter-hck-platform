@@ -199,12 +199,18 @@ function hck_ajax_phase2_review_reopen() {
     if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($reopen_agent_id, 3)) {
         wp_send_json_error(array('message'=>'The assigned agent workload is being updated. Please retry the reopen review shortly.'),409);
     }
-    if ($reopen_agent_id && function_exists('hck_get_agent_combined_workload_count')) {
-        $combined_load = hck_get_agent_combined_workload_count($reopen_agent_id, 0, (int)$ticket->id);
-        $combined_capacity = hck_get_agent_shared_capacity($reopen_agent_id);
-        if ($combined_load >= $combined_capacity) {
+    if ($reopen_agent_id) {
+        // HCK reopen approvals consume HCK ticket capacity only. HelpCenter
+        // conversations have their own independent capacity policy.
+        if (!function_exists('hck_get_agent_ticket_workload_count') || !function_exists('hck_get_agent_ticket_capacity')) {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
-            wp_send_json_error(array('message'=>'This ticket cannot be reopened because its assigned agent has reached their shared HelpCenter + HCK workload limit (' . $combined_capacity . '). Transfer it to another agent or unassign it first.'),409);
+            wp_send_json_error(array('message'=>'HCK ticket capacity could not be verified. Please retry or contact a supervisor.'),503);
+        }
+        $hck_load = hck_get_agent_ticket_workload_count($reopen_agent_id, (int)$ticket->id);
+        $hck_capacity = hck_get_agent_ticket_capacity($reopen_agent_id);
+        if ($hck_load >= $hck_capacity) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'This ticket cannot be reopened because its assigned agent has reached their HCK ticket capacity (' . $hck_capacity . '). Transfer it to another agent or unassign it first.'),409);
         }
     }
 
