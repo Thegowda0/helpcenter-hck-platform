@@ -1,3 +1,11 @@
+## 0.1.138 — HelpCenter lifecycle transition and queue-state hardening
+
+- Close, archive, restore and transfer now share an InnoDB-checked, ticket-row-locked transaction that commits state, system transcript and message cursor together. Lost COMMIT acknowledgements are verified against both durable rows.
+- Restore and transfer fail closed when shared-lock or HelpCenter-only workload/capacity checks are unavailable. The shared per-agent lock remains common; HelpCenter and HCK workload counters remain independent.
+- Queue returns clear stale accepted/agent-connected timestamps, and archived tickets must use restore rather than transfer.
+- Visitor sends re-lock their session-bound ticket inside the write transaction and reject replies after close/convert. Ambiguous COMMIT results are checked before releasing pre-agent quota.
+- Add focused lifecycle/concurrency regression coverage while preserving the existing bot frontend, transcript design, HCK workflows and R2/Cloudflare integration.
+
 ## 0.1.137 — Attachment draft privacy and customer ticket close hardening
 
 - Restrict HCK not-yet-linked staged attachments to their original uploader for agents, browse-only staff, supervisors and customers. Recheck uploader ownership after storage I/O immediately before streaming, while preserving normal ticket/message attachment access.

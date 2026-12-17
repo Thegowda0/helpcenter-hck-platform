@@ -559,3 +559,12 @@ The code and regression fixes are committed to the `development` branch under pl
 - The customer ticket page previously hid or rendered close controls based only on status, and the POST close route did not reject merged source tickets or lock/recheck state. The close flow now locks the current ticket row, revalidates owner and merged/terminal state, uses a conditional status update, and inserts system/audit rows in the same transaction. The customer transcript continues to query only non-internal messages.
 - HelpCenter staged and legacy upload entry points now reject a durable forced-logout marker before accepting an old Agent Desk nonce; public-widget visitor uploads retain their existing public nonce and session-hash flow.
 - Existing source-contract and integrity tests cover these changes. No live MySQL concurrency/fault-injection run and no production deployment were performed.
+
+
+## 2026-12-17 — HelpCenter lifecycle transition and queue-state hardening (0.1.138)
+
+- HelpCenter close/archive/restore/transfer previously updated the conversation row and wrote the system transcript entry separately. They now use an InnoDB-checked, ticket-row-locked transaction that checks expected status/assignment and commits state, transcript and message cursor together. Ambiguous commit acknowledgements are verified against both durable rows.
+- Restore and transfer fail closed when the shared per-agent lock or HelpCenter-specific workload/capacity checks are unavailable. The shared lock remains common to both products, but admission counts only HelpCenter conversations; HCK ticket capacity remains independent.
+- Returning a transferred/restored conversation to the queue clears stale accepted and agent-connected timestamps. Archived conversations must use the explicit restore endpoint rather than transfer.
+- Visitor replies re-lock the exact session-bound ticket inside the message transaction and reject sends after close/convert. Transaction start is checked and ambiguous commits are verified before releasing pre-agent message quota.
+- Regression coverage added. No live MySQL lock-contention/fault-injection run and no production deployment were performed.
