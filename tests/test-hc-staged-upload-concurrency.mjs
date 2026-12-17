@@ -33,7 +33,7 @@ assert.ok(widgetStart >= 0, 'customer support upload function exists');
 const widgetEnd = widget.indexOf('\n  function ', widgetStart + 20);
 const widgetUpload = widget.slice(widgetStart, widgetEnd > widgetStart ? widgetEnd : undefined);
 
-const agentStart = agent.indexOf('const uploadIds=files.map', agent.indexOf('const uploadOne=(file,nonceRetried'));
+const agentStart = agent.indexOf('const uploadIds=files.map', agent.indexOf('var stagedAgentFiles'));
 assert.ok(agentStart >= 0, 'Agent Desk upload flow generates stable per-file request IDs');
 const agentEnd = agent.indexOf('\n   next();', agentStart);
 const agentUpload = agent.slice(agentStart, agentEnd > agentStart ? agentEnd : undefined);
