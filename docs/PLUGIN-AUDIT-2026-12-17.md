@@ -1,3 +1,15 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.94)
+
+- Hardened the HCK ticket merge and reopen-request workflows against failed transaction starts, failed SELECTs that could otherwise look like empty results, and ambiguous COMMIT responses.
+- Merge now locks and revalidates both ticket rows, checks the message/attachment/audit reads, and verifies the source merged marker plus destination system message before treating an uncertain commit as successful.
+- Customer reopen requests now lock/revalidate ticket ownership and status, check pending-request queries for SQL errors, and verify the persisted request row after an uncertain commit. Reopen reason size is capped at 3,000 characters.
+- Agent reopen review now locks both the ticket and pending request, revalidates reviewer access and agent assignment under lock, checks HCK-only capacity while holding the capacity reservation, writes the audit row transactionally, and queues mirror records only after commit confirmation.
+- Added `tests/test-hck-phase2-transactions.mjs` to both validation and release pipelines.
+
+**Scope:** source changes and automated CI only. No production WordPress site, live ticket database, Nginx configuration, SMTP, Ably app, Pinecone index, R2 bucket or Cloudflare Worker was modified or live-tested by this pass.
+
+---
+
 # HelpCenter + HCK Plugin Audit — 17 December 2026
 
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.93)

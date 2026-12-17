@@ -1,3 +1,11 @@
+## 0.1.94 — Safe HCK merge and reopen transaction boundaries
+
+- Fail closed when HCK merge/reopen transactions cannot start or required database reads fail; never treat a failed query as an empty ticket history or an absent reopen request.
+- Recheck ticket identity, ownership, merge state, reopen eligibility and pending-request state under row locks before writing.
+- Verify durable ticket/request/message markers after an ambiguous COMMIT response before reporting success or sending notifications.
+- Move HCK reopen audit and Cloudflare mirror writes until after the underlying transaction is confirmed committed.
+- Add dedicated regression coverage for merge, customer reopen requests and agent reopen reviews in both validation and release workflows.
+
 ## 0.1.93 — HCK permission boundaries and independent reopen capacity
 
 - Keep merged HCK tickets immutable across status changes, customer-level notes, and internal-note edits/deletes.

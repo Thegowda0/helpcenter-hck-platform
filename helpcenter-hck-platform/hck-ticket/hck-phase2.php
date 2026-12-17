@@ -44,7 +44,10 @@ function hck_phase2_customer_matches($a, $b) {
 
 function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     global $wpdb;
-    $source = hck_get_ticket($source_id); $target = hck_get_ticket($target_id);
+    $wpdb->last_error = ''; $source = hck_get_ticket($source_id);
+    if (!empty($wpdb->last_error)) return new WP_Error('database_read_failed', 'Ticket details could not be read. Please retry.');
+    $wpdb->last_error = ''; $target = hck_get_ticket($target_id);
+    if (!empty($wpdb->last_error)) return new WP_Error('database_read_failed', 'Ticket details could not be read. Please retry.');
     if (!$source || !$target) return new WP_Error('not_found', 'One or both tickets could not be found.');
     if ($source_id === $target_id) return new WP_Error('same_ticket', 'Choose two different tickets.');
     if (!empty($source->merged_into) || !empty($target->merged_into)) return new WP_Error('already_merged', 'A merged ticket cannot be used in another merge.');
@@ -52,27 +55,39 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     if ((int)$source->user_id === 0 && empty($source->customer_email)) return new WP_Error('unverified_guest', 'Guest tickets need a matching customer email before they can be merged.');
     $t = $wpdb->prefix;
     $hc_links=$t.'hck_hc_links';
-    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_links))===$hc_links) {
+    $wpdb->last_error = '';
+    $hc_links_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_links));
+    if (!empty($wpdb->last_error)) return new WP_Error('database_read_failed', 'HelpCenter ticket links could not be checked. Please retry.');
+    if ($hc_links_exists===$hc_links) {
         $linked=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_links} WHERE hck_ticket_id IN (%d,%d)",$source_id,$target_id));
         if ($linked) return new WP_Error('helpcenter_linked', 'At least one ticket is directly linked to a HelpCenter conversation. Merge is blocked to protect the existing HelpCenter-to-ticket mapping.');
     }
     $pending_reopen=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t}hck_ticket_reopen_requests WHERE ticket_id IN (%d,%d) AND status='pending'",$source_id,$target_id));
     if ($pending_reopen) return new WP_Error('pending_reopen','A ticket with a pending reopen request cannot be merged. Review the reopen request first.');
-    $wpdb->query('START TRANSACTION');
+    $wpdb->last_error = '';
+    if ($wpdb->query('START TRANSACTION') === false) return new WP_Error('transaction_start_failed', 'The database could not start a safe merge transaction. No ticket changes were made. Please retry.');
     $locked = $wpdb->get_results($wpdb->prepare("SELECT id,merged_into,user_id,customer_id,customer_email FROM {$t}hck_tickets WHERE id IN (%d,%d) ORDER BY id FOR UPDATE", $source_id, $target_id));
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); return new WP_Error('ticket_lock_failed', 'The tickets could not be locked for a safe merge. No changes were committed.'); }
     if (count((array)$locked) !== 2) { $wpdb->query('ROLLBACK'); return new WP_Error('lock_failed', 'Could not lock both tickets for a safe merge.'); }
     $locked_map=array(); foreach($locked as $locked_ticket) $locked_map[(int)$locked_ticket->id]=$locked_ticket;
     if (!empty($locked_map[$source_id]->merged_into) || !empty($locked_map[$target_id]->merged_into)) { $wpdb->query('ROLLBACK'); return new WP_Error('already_merged', 'One of these tickets was merged by another user. Refresh and try again.'); }
+    if ((int)$locked_map[$source_id]->user_id !== (int)$source->user_id || (int)$locked_map[$target_id]->user_id !== (int)$target->user_id || (int)$locked_map[$source_id]->customer_id !== (int)$source->customer_id || (int)$locked_map[$target_id]->customer_id !== (int)$target->customer_id || strtolower(trim((string)$locked_map[$source_id]->customer_email)) !== strtolower(trim((string)$source->customer_email)) || strtolower(trim((string)$locked_map[$target_id]->customer_email)) !== strtolower(trim((string)$target->customer_email))) { $wpdb->query('ROLLBACK'); return new WP_Error('ticket_changed', 'Ticket ownership changed while the merge was being prepared. Refresh both tickets and try again.'); }
+    $wpdb->last_error = '';
     $locked_pending=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t}hck_ticket_reopen_requests WHERE ticket_id IN (%d,%d) AND status='pending'",$source_id,$target_id));
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); return new WP_Error('database_read_failed', 'Pending reopen requests could not be rechecked. No changes were committed.'); }
     if ($locked_pending) { $wpdb->query('ROLLBACK'); return new WP_Error('pending_reopen','A ticket with a pending reopen request cannot be merged. Review the reopen request first.'); }
+    $wpdb->last_error = '';
     $messages = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$t}hck_ticket_messages WHERE ticket_id=%d ORDER BY created_at ASC,id ASC", $source_id), ARRAY_A);
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); return new WP_Error('message_read_failed', 'Source ticket messages could not be read. No changes were committed.'); }
     $map = array();
     foreach ((array)$messages as $message) {
         $old_id = (int)$message['id']; unset($message['id']); $message['ticket_id'] = $target_id;
         if ($wpdb->insert($t.'hck_ticket_messages', $message) === false) { $wpdb->query('ROLLBACK'); return new WP_Error('copy_message', 'Could not safely copy every message. No merge was applied.'); }
         $map[$old_id] = (int)$wpdb->insert_id;
     }
+    $wpdb->last_error = '';
     $attachments = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$t}hck_ticket_attachments WHERE ticket_id=%d ORDER BY id ASC", $source_id), ARRAY_A);
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); return new WP_Error('attachment_read_failed', 'Source ticket attachments could not be read. No changes were committed.'); }
     foreach ((array)$attachments as $attachment) {
         unset($attachment['id']); $old_message = (int)$attachment['message_id'];
         $attachment['ticket_id'] = $target_id;
@@ -80,7 +95,9 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
         $attachment['message_id'] = $map[$old_message];
         if ($wpdb->insert($t.'hck_ticket_attachments', $attachment) === false) { $wpdb->query('ROLLBACK'); return new WP_Error('copy_attachment', 'Could not safely copy every attachment. No merge was applied.'); }
     }
+    $wpdb->last_error = '';
     $logs = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$t}hck_ticket_logs WHERE ticket_id=%d ORDER BY id ASC", $source_id), ARRAY_A);
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); return new WP_Error('log_read_failed', 'Source ticket audit history could not be read. No changes were committed.'); }
     foreach ((array)$logs as $log) {
         unset($log['id']); $log['ticket_id'] = $target_id;
         if ($wpdb->insert($t.'hck_ticket_logs', $log) === false) { $wpdb->query('ROLLBACK'); return new WP_Error('copy_log', 'Could not preserve ticket history. No merge was applied.'); }
@@ -95,7 +112,21 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     $source_log=$wpdb->insert($t.'hck_ticket_logs', array('ticket_id'=>$source_id,'user_id'=>$actor_id,'action'=>'merged_into','details'=>'Merged into '.hck_get_ticket_number($target).'. Messages, attachments and audit history copied to destination.','created_at'=>$now));
     $target_log=$wpdb->insert($t.'hck_ticket_logs', array('ticket_id'=>$target_id,'user_id'=>$actor_id,'action'=>'ticket_merge_received','details'=>'Received history from '.hck_get_ticket_number($source).'.','created_at'=>$now));
     if (!$source_log || !$target_log) { $wpdb->query('ROLLBACK'); return new WP_Error('merge_failed', 'Merge audit history could not be saved. No merge was committed.'); }
-    $wpdb->query('COMMIT');
+    $wpdb->last_error = '';
+    $commit_result = $wpdb->query('COMMIT');
+    if ($commit_result === false) {
+        // Resolve a lost COMMIT response before claiming the merge succeeded.
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error = '';
+        $persisted_target = (int)$wpdb->get_var($wpdb->prepare("SELECT merged_into FROM {$t}hck_tickets WHERE id=%d", $source_id));
+        $verify_target_error = (string)$wpdb->last_error;
+        $wpdb->last_error = '';
+        $persisted_message = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$t}hck_ticket_messages WHERE id=%d AND ticket_id=%d", $merge_system_message_id, $target_id));
+        $verify_message_error = (string)$wpdb->last_error;
+        if ($verify_target_error !== '' || $verify_message_error !== '' || $persisted_target !== $target_id || $persisted_message !== $merge_system_message_id) {
+            return new WP_Error('merge_commit_unconfirmed', 'The database could not confirm whether the merge completed. Refresh both tickets before retrying; do not repeat the merge until their status is checked.');
+        }
+    }
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_ticket', (int)$source_id);
         hck_cf_live_enqueue_record('hck_ticket', (int)$target_id);
@@ -144,7 +175,8 @@ add_action('wp_ajax_hck_phase2_merge_ticket','hck_ajax_phase2_merge_ticket');
 
 function hck_ajax_phase2_request_reopen() {
     check_ajax_referer('hck_nonce','nonce');
-    global $wpdb; $ticket_id=absint($_POST['ticket_id'] ?? 0); $reason=sanitize_textarea_field(wp_unslash($_POST['reason'] ?? ''));
+    global $wpdb; $ticket_id=absint($_POST['ticket_id'] ?? 0); $reason=trim(sanitize_textarea_field(wp_unslash($_POST['reason'] ?? '')));
+    if (mb_strlen($reason)>3000) wp_send_json_error(array('message'=>'The reopen reason cannot exceed 3,000 characters.'),400);
     $ticket=hck_get_ticket($ticket_id);
     $guest_ok=!is_user_logged_in() && hck_guest_session_ticket_id($ticket_id)===$ticket_id;
     if (!$ticket || (is_user_logged_in() ? hck_get_ticket_user_id($ticket)!==get_current_user_id() : !$guest_ok)) wp_send_json_error(array('message'=>'Ticket access denied.'),403);
@@ -153,18 +185,37 @@ function hck_ajax_phase2_request_reopen() {
     $closed_ts=!empty($ticket->closed_at)?strtotime($ticket->closed_at):(!empty($ticket->resolved_at)?strtotime($ticket->resolved_at):strtotime($ticket->updated_at));
     if (!$closed_ts || $closed_ts < current_time('timestamp')-$days*DAY_IN_SECONDS) wp_send_json_error(array('message'=>'The reopen request period has expired. Please create a new ticket.'));
     $table=$wpdb->prefix.'hck_ticket_reopen_requests';
-    $wpdb->query('START TRANSACTION');
+    $wpdb->last_error = '';
+    if ($wpdb->query('START TRANSACTION') === false) wp_send_json_error(array('message'=>'The database could not start a safe reopen request. No changes were made. Please retry.'),503);
+    $wpdb->last_error = '';
     $locked_ticket=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}hck_tickets WHERE id=%d FOR UPDATE",$ticket_id));
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Ticket could not be locked for reopen request. Please retry.'),503); }
     if (!$locked_ticket) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Ticket no longer exists.')); }
+    $wpdb->last_error = '';
     $ticket=hck_get_ticket($ticket_id);
-    if (!$ticket || !in_array($ticket->status,array('closed','resolved'),true) || !empty($ticket->merged_into)) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'This ticket is no longer eligible for reopening.')); }
+    $guest_ok=!is_user_logged_in() && hck_guest_session_ticket_id($ticket_id)===$ticket_id;
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Ticket eligibility could not be rechecked. Please retry.'),503); }
+    if (!$ticket || (is_user_logged_in() ? hck_get_ticket_user_id($ticket)!==$requester_id : !$guest_ok)) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Ticket access denied.'),403); }
+    if (!in_array($ticket->status,array('closed','resolved'),true) || !empty($ticket->merged_into)) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'This ticket is no longer eligible for reopening.')); }
     $closed_ts=!empty($ticket->closed_at)?strtotime($ticket->closed_at):(!empty($ticket->resolved_at)?strtotime($ticket->resolved_at):strtotime($ticket->updated_at));
     if (!$closed_ts || $closed_ts < current_time('timestamp')-$days*DAY_IN_SECONDS) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'The reopen request period has expired. Please create a new ticket.')); }
-    $pending=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE ticket_id=%d AND status='pending' LIMIT 1",$ticket_id));
+    $wpdb->last_error = '';
+    $pending=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE ticket_id=%d AND status='pending' LIMIT 1 FOR UPDATE",$ticket_id));
+    if (!empty($wpdb->last_error)) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Pending reopen requests could not be checked. Please retry.'),503); }
     if ($pending) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'A reopen request is already waiting for review.')); }
     $ok=$wpdb->insert($table,array('ticket_id'=>$ticket_id,'user_id'=>get_current_user_id(),'customer_email'=>$ticket->customer_email ?? '', 'reason'=>$reason,'status'=>'pending','created_at'=>current_time('mysql')));
-    if (!$ok) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Could not submit your request. Please try again.')); }
-    $wpdb->query('COMMIT');
+    if (!$ok || (int)$wpdb->insert_id <= 0) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'Could not submit your request. Please try again.'),500); }
+    $request_id = (int)$wpdb->insert_id;
+    $wpdb->last_error = '';
+    $commit_result = $wpdb->query('COMMIT');
+    if ($commit_result === false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error = '';
+        $persisted = $wpdb->get_row($wpdb->prepare("SELECT id,ticket_id,status FROM {$table} WHERE id=%d",$request_id));
+        if (!empty($wpdb->last_error) || !$persisted || (int)$persisted->ticket_id !== $ticket_id || (string)$persisted->status !== 'pending') {
+            wp_send_json_error(array('message'=>'The database could not confirm whether your reopen request was saved. Refresh the ticket before submitting again.'),503);
+        }
+    }
     hck_add_log($ticket_id,get_current_user_id(),'reopen_requested','Customer requested ticket reopening.');
     hck_phase2_notify_reopen_request($ticket);
     wp_send_json_success(array('message'=>'Your reopen request has been sent to our support team.'));
@@ -215,7 +266,56 @@ function hck_ajax_phase2_review_reopen() {
     }
 
     $now=current_time('mysql');
-    $wpdb->query('START TRANSACTION');
+    $wpdb->last_error = '';
+    if ($wpdb->query('START TRANSACTION') === false) {
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'The database could not start a safe reopen review. No changes were made. Please retry.'),503);
+    }
+    $locked_ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}hck_tickets WHERE id=%d FOR UPDATE",(int)$ticket->id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'The ticket could not be locked for reopen review. Please retry.'),503);
+    }
+    if (!$locked_ticket || !empty($locked_ticket->merged_into) || !in_array((string)$locked_ticket->status,array('closed','resolved'),true)) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'Ticket is no longer eligible for reopening.'),409);
+    }
+    $wpdb->last_error = '';
+    $locked_request = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d AND ticket_id=%d AND status='pending' FOR UPDATE",$id,(int)$locked_ticket->id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'The reopen request could not be locked. Please retry.'),503);
+    }
+    if (!$locked_request) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'This request is no longer pending. Refresh and try again.'),409);
+    }
+    $ticket = $locked_ticket;
+    $current_assigned_agent = hck_get_ticket_agent_id($ticket);
+    $is_assigned_agent = $current_assigned_agent === $reviewer_id || (int)($ticket->assigned_to ?? 0) === $reviewer_id;
+    if (!hck_phase2_is_supervisor() && !$is_assigned_agent) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can review this request.'),403);
+    }
+    if ($decision === 'approve' && $current_assigned_agent !== $reopen_agent_id) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'The ticket assignment changed while this reopen request was being reviewed. Refresh and try again.'),409);
+    }
+    if ($decision === 'approve' && $reopen_agent_id) {
+        $locked_load = hck_get_agent_ticket_workload_count($reopen_agent_id,(int)$ticket->id);
+        $locked_capacity = hck_get_agent_ticket_capacity($reopen_agent_id);
+        if ($locked_load === false || $locked_capacity === false || $locked_load === null || $locked_capacity === null || $locked_load >= $locked_capacity) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'HCK ticket capacity is full or could not be verified. Refresh and retry after checking agent workload.'),409);
+        }
+    }
     $updated=$wpdb->update($table,array('status'=>$decision==='approve'?'approved':'rejected','reviewed_by'=>get_current_user_id(),'review_note'=>$note,'reviewed_at'=>$now),array('id'=>$id,'status'=>'pending'));
     if ($updated!==1) {
         $wpdb->query('ROLLBACK');
@@ -230,19 +330,53 @@ function hck_ajax_phase2_review_reopen() {
             wp_send_json_error(array('message'=>'Ticket could not be reopened. The request remains pending.'));
         }
         $system_message=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array('ticket_id'=>$ticket->id,'user_id'=>get_current_user_id(),'message'=>'Support approved the customer’s request to reopen this ticket.','is_admin'=>1,'is_system'=>1,'created_at'=>$now));
-        if (!$system_message) {
+        $system_message_id = (int)$wpdb->insert_id;
+        if (!$system_message || $system_message_id <= 0) {
             $wpdb->query('ROLLBACK');
             if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
             wp_send_json_error(array('message'=>'The reopen event could not be recorded. No changes were committed.'));
         }
-        if (function_exists('hck_cf_live_enqueue_record')) {
-            hck_cf_live_enqueue_record('hck_ticket', (int)$ticket->id);
-            hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
+    }
+    $log_table = $wpdb->prefix . 'hck_ticket_logs';
+    $log_insert = $wpdb->insert($log_table,array('ticket_id'=>(int)$ticket->id,'user_id'=>$reviewer_id,'action'=>$decision==='approve'?'reopen_approved':'reopen_rejected','details'=>$note ?: ('Reopen request '.$decision.'.'),'created_at'=>$now));
+    $reopen_log_id = (int)$wpdb->insert_id;
+    if (!$log_insert || $reopen_log_id <= 0) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+        wp_send_json_error(array('message'=>'The reopen decision audit record could not be saved. No changes were committed.'),500);
+    }
+    $new_request_status = $decision==='approve' ? 'approved' : 'rejected';
+    $wpdb->last_error = '';
+    $commit_result = $wpdb->query('COMMIT');
+    if ($commit_result === false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error = '';
+        $persisted_request = $wpdb->get_row($wpdb->prepare("SELECT status,reviewed_by FROM {$table} WHERE id=%d AND ticket_id=%d",$id,(int)$ticket->id));
+        $request_error = (string)$wpdb->last_error;
+        $request_confirmed = $request_error === '' && $persisted_request && (string)$persisted_request->status === $new_request_status && (int)$persisted_request->reviewed_by === $reviewer_id;
+        $ticket_confirmed = true;
+        if ($decision === 'approve') {
+            $wpdb->last_error = '';
+            $persisted_ticket = $wpdb->get_row($wpdb->prepare("SELECT status FROM {$wpdb->prefix}hck_tickets WHERE id=%d",(int)$ticket->id));
+            $ticket_error = (string)$wpdb->last_error;
+            $wpdb->last_error = '';
+            $persisted_message = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE id=%d AND ticket_id=%d",$system_message_id,(int)$ticket->id));
+            $message_error = (string)$wpdb->last_error;
+            $ticket_confirmed = $ticket_error === '' && $message_error === '' && $persisted_ticket && (string)$persisted_ticket->status === 'in_progress' && (int)$persisted_message === $system_message_id;
+        }
+        if (!$request_confirmed || !$ticket_confirmed) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'The database could not confirm whether the reopen decision completed. Refresh the ticket and request before retrying.'),503);
         }
     }
-    hck_add_log((int)$ticket->id,get_current_user_id(),$decision==='approve'?'reopen_approved':'reopen_rejected',$note ?: ('Reopen request '.$decision.'.'));
-    $wpdb->query('COMMIT');
     if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        if ($decision === 'approve') {
+            hck_cf_live_enqueue_record('hck_ticket',(int)$ticket->id);
+            hck_cf_live_enqueue_record('hck_message',$system_message_id);
+        }
+        hck_cf_live_enqueue_record('hck_log',$reopen_log_id);
+    }
     if ($decision==='approve') {
         // Approved reopen starts a new resolution cycle; never leave the old summary visible.
         delete_option('hck_ticket_ai_summary_'.(int)$ticket->id);
