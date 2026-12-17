@@ -199,71 +199,10 @@ jobs:
       - name: Reject runtime customer uploads in the source tree
         run: |
           set -euo pipefail
-          leaked="$(git ls-files 'helpcenter-hck-platform/helpcenter/storage/attachments/*' | grep -vE '/(\\.htaccess|index\\.php|web\\.config)        if: steps.validate.outputs.release_needed == 'true'
-        env:
-          RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          PACKAGE="dist/helpcenter-hck-platform-$RELEASE_VERSION.zip"
-          (cd helpcenter-hck-platform/.. && zip -qr -X "$GITHUB_WORKSPACE/$PACKAGE" helpcenter-hck-platform -x 'helpcenter-hck-platform/helpcenter/storage/attachments/sent-*')
-          unzip -t "$PACKAGE"
-          TOP_LEVEL="$(unzip -Z1 "$PACKAGE" | cut -d/ -f1 | sort -u)"
-          if [ "$TOP_LEVEL" != "helpcenter-hck-platform" ]; then
-            echo "ZIP must contain one top-level helpcenter-hck-platform directory."
-            exit 1
-          fi
-          sha256sum "$PACKAGE" | awk '{print $1}' > "$PACKAGE.sha256"
-          cat "$PACKAGE.sha256"
-
-      - name: Remove superseded package artifacts
-        if: steps.validate.outputs.release_needed == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-        run: |
-          set -euo pipefail
-          mapfile -t ARTIFACT_IDS < <(
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
-              --jq ".artifacts[] | select(.name == \"helpcenter-hck-platform-$RELEASE_VERSION\") | .id"
-          )
-          for artifact_id in "${ARTIFACT_IDS[@]}"; do
-            [ -n "$artifact_id" ] || continue
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id"
-          done
-
-      - name: Upload install package artifact
-        if: steps.validate.outputs.release_needed == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}
-          path: |
-            dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip
-            dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip.sha256
-          if-no-files-found: error
-          retention-days: 15
-
-      - name: Publish GitHub Release
-        if: steps.validate.outputs.release_needed == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.85 — Security and reliability audit fixes for AI history/idempotency, HCK attachment authorization/storage, public form abuse controls and release validation.' }}"
-        run: |
-          set -euo pipefail
-          TAG="v$RELEASE_VERSION"
-          PACKAGE="dist/helpcenter-hck-platform-$RELEASE_VERSION.zip"
-          NOTES_FILE="dist/release-notes.md"
-          printf '%s\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$PACKAGE" "$PACKAGE.sha256" --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" --notes-file "$NOTES_FILE" --latest
-          else
-            gh release create "$TAG" "$PACKAGE" "$PACKAGE.sha256" --repo "$GITHUB_REPOSITORY" --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" --notes-file "$NOTES_FILE" --target development --latest
-          fi || true)"
+          leaked="$(git ls-files 'helpcenter-hck-platform/helpcenter/storage/attachments/*' | grep -vE '/(\.htaccess|index\.php|web\.config)$' || true)"
           if [ -n "$leaked" ]; then
             echo "Runtime HelpCenter uploads must not be committed:"
-            printf '%s\\n' "$leaked"
+            printf '%s\n' "$leaked"
             exit 1
           fi
 
