@@ -6,6 +6,7 @@
 - Treat the database registry as the source of truth and transient records/indexes as rebuildable cache. Send and cancel can recover missing transient metadata from SQL.
 - Use compare-and-set states (`uploading`, `ready`, `sending`, `deleting`) so only one request may send or cancel a staged token. Shutdown cleanup returns abandoned send claims to ready; expired upload/delete leases are reclaimable.
 - Adopt active pre-v0.1.100 transient uploads into the new registry under the same reservation lock, while skipping expired/committed tokens and respecting the currently configured limit.
+- Restore attachment chips after an unconfirmed attachment-only send or failed cancel, with an idempotent server cancel response after lost replies.
 - Add regression coverage for atomic limits, duplicate reservation/retry, transient recovery, upgrade adoption, interrupted uploads, send/cancel exclusivity and both browser clients.
 - Preserve existing customer bot markup/theme, Bot Customization settings, chat message rendering, attachment formats/limits and product ticket schemas.
 
