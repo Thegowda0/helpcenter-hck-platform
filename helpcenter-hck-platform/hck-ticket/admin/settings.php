@@ -262,7 +262,12 @@ $email_outbox = function_exists('hck_email_outbox_diagnostics') ? hck_email_outb
                     <div><small><?php echo esc_html($label); ?></small><strong><?php echo (int)($email_outbox[$metric] ?? 0); ?></strong></div>
                 <?php endforeach; ?>
             </div>
-            <p class="hck-muted" style="font-size:12px;margin:10px 0">Next retry: <?php echo !empty($email_outbox['next_retry_at']) ? esc_html($email_outbox['next_retry_at']) : 'No pending retry'; ?>. <?php echo (defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) ? 'WordPress Cron is disabled; configure a real system cron to call wp-cron.php.' : 'WordPress Cron recovery is scheduled once per minute.'; ?></p>
+            <p class="hck-muted" style="font-size:12px;margin:10px 0">Next retry: <?php echo !empty($email_outbox['next_retry_at']) ? esc_html($email_outbox['next_retry_at']) : 'No pending retry'; ?>. <?php
+                if (defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) echo 'WordPress Cron is disabled; configure a real system cron to call wp-cron.php.';
+                elseif (!empty($email_outbox['cron_scheduled'])) echo 'WordPress Cron recovery is scheduled once per minute.';
+                else echo 'The recurring recovery event is not scheduled; inspect the WordPress Cron configuration.';
+                if (function_exists('hck_emails_enabled') && !hck_emails_enabled()) echo ' Email notifications are disabled; queued email rows are paused.';
+                ?></p>
             <?php if (!empty($email_outbox['failed_items'])): ?>
                 <div style="overflow-x:auto">
                     <table class="widefat striped hck-email-outbox-table">
