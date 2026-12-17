@@ -169,3 +169,10 @@ The code and regression fixes are committed to the `development` branch under pl
 - Contact form uploads are validated before being moved to a site-specific directory under the system temporary root, which is rejected when it resolves inside the web root. Directory/file permissions are restricted on POSIX systems. The file is attached to the admin notification and deleted after mail attempts, with shutdown cleanup as a fallback.
 - Customer and admin email content no longer receives a public attachment URL. Custom `{attachment_link}` placeholders now render a receipt/attachment notice rather than a direct link.
 - These changes are source-level fixes. They still require the development-branch CI and production mail/browser checks; no live WordPress server or mail transport was modified.
+
+
+## Follow-up 0.1.87 — Email-template compatibility guidance
+
+- Updated the HelpCenter email-template editor's customer/admin guidance so `{attachment_link}` is described as a standalone secure receipt notice, not a clickable public file URL.
+- Updated the preview data so the administrator preview no longer inserts a sample public attachment URL.
+- Added a regression check for the editor copy and preview sample.
