@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.109)
+
+- The assignment-policy save uses one transaction across `hc_settings` and `hck_ticket_settings`, but neither table schema explicitly forces a transactional engine. MySQL can accept `START TRANSACTION` while writes to a MyISAM table remain non-transactional, so a later rollback would not undo those partial writes.
+- Added a runtime `SHOW TABLE STATUS` check. The save now proceeds only when both settings tables report InnoDB; otherwise it logs the detected engines and returns a visible error before changing either setting store.
+- Extended assignment-policy regression coverage to verify the engine guard runs before transaction start.
+- Source-level change only; the live production table engines were not queried or changed.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.108)
 
 - The Support Operations workload-policy save wrote `hc_ai_support_assignment_interval_minutes` (agent cooldown) but did not read it back before reporting success. It now verifies that value alongside routing strategy, queue aging, auto-assignment, handoff wait and default capacity.

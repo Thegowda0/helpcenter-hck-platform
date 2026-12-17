@@ -1,3 +1,10 @@
+## 0.1.109 — Require transactional settings tables for assignment-policy saves
+
+- Verify both HelpCenter and HCK settings-table storage engines before starting the shared assignment-policy transaction.
+- Fail closed with a visible, logged diagnostic unless both settings tables use InnoDB; non-transactional engines can ignore rollback even when START TRANSACTION succeeds.
+- Extend assignment-policy regression coverage to require the engine check before any setting writes.
+- Preserve separate HelpCenter/HCK setting keys and existing ticket/customer workflows.
+
 ## 0.1.108 — Verify complete Support Operations workload-policy saves
 
 - Add the missing read-back check for the HelpCenter agent cooldown value. A save can no longer report success when the cooldown setting failed to persist.

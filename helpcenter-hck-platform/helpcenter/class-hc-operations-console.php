@@ -25,6 +25,15 @@ final class HC_Operations_Console {
         return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table))) === $table;
     }
     /**
+     * Confirm a settings table can participate in an all-or-nothing MySQL transaction.
+     * START TRANSACTION succeeds even when a table uses a non-transactional engine.
+     */
+    private static function table_engine($table) {
+        global $wpdb;
+        $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $table), ARRAY_A);
+        return is_array($status) ? strtolower((string) ($status['Engine'] ?? '')) : '';
+    }
+    /**
      * Return availability-session evidence from the existing agent session ledger.
      * The current presence heartbeat decides whether the agent is online; this
      * table supplies elapsed available time and is never used to infer online state.
@@ -1272,6 +1281,11 @@ final class HC_Operations_Console {
         $hck_table = $wpdb->prefix . 'hck_ticket_settings';
         if (!self::table_exists($hc_table) || !self::table_exists($hck_table)) {
             wp_send_json_error(array('message'=>'The HelpCenter and HCK settings stores must both be available before saving assignment policies.'),503);
+        }        $hc_engine = self::table_engine($hc_table);
+        $hck_engine = self::table_engine($hck_table);
+        if ($hc_engine !== 'innodb' || $hck_engine !== 'innodb') {
+            error_log('[Support Operations] Assignment policy save requires InnoDB settings tables. HelpCenter engine=' . ($hc_engine !== '' ? $hc_engine : 'unknown') . '; HCK engine=' . ($hck_engine !== '' ? $hck_engine : 'unknown'));
+            wp_send_json_error(array('message'=>'Both HelpCenter and HCK settings tables must use InnoDB for a safe all-or-nothing save. No settings were changed. Check the database table engines before retrying.'),503);
         }
 
         if ($wpdb->query('START TRANSACTION') === false) {

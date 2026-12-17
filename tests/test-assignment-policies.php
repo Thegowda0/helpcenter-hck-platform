@@ -134,6 +134,14 @@ assignment_policy_check(
     'assignment policy saves fail visibly when the database cannot start or confirm its transaction'
 );
 assignment_policy_check(
+    strpos($ops, 'private static function table_engine($table)') !== false
+    && strpos($ops, 'SHOW TABLE STATUS WHERE Name = %s') !== false
+    && strpos($ops, "if (\$hc_engine !== 'innodb' || \$hck_engine !== 'innodb')") !== false
+    && strpos($ops, 'Both HelpCenter and HCK settings tables must use InnoDB') !== false
+    && strpos($ops, 'self::table_engine($hc_table)') < strpos($ops, "if (\$wpdb->query('START TRANSACTION') === false)"),
+    'assignment policy save verifies both settings tables are transactional before starting writes'
+);
+assignment_policy_check(
     strpos($hck_core, 'function hck_update_setting($key, $value)') !== false
     && strpos($hck_core, "wp_cache_delete('hck_setting_' . \$key, 'hck')") !== false,
     'HCK setting writes invalidate their existing object-cache entry'
