@@ -838,12 +838,15 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
     $agent = get_userdata(absint($agent_id));
     if (!$ticket || !$agent) return false;
 
+    // The assignment stamp identifies this persisted owner change for both
+    // browser-push and durable email idempotency.
+    $assignment_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->updated_at ?? ''));
+    if ($assignment_stamp === '') $assignment_stamp = (string)current_time('timestamp');
+
     // Browser push is a separate channel from email preferences. The HelpCenter
     // service worker is shared by the agent portal, but HCK ticket records remain
     // in HCK and are linked only by the notification URL/context ID.
     if (class_exists('HC_Web_Push')) {
-        $assignment_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->updated_at ?? ''));
-        if ($assignment_stamp === '') $assignment_stamp = (string)current_time('timestamp');
         HC_Web_Push::send(
             'agent',
             (int)$agent_id,
