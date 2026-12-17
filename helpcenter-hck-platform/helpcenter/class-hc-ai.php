@@ -2707,6 +2707,13 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   }).catch(function(error){
    entry.error=error;
    setSupportMessageState(entry.clientId,entry.realtimeDelivered?'Delivered · save failed':'Not confirmed · save failed',true);
+   if(!entry.message&&entry.stagedFiles&&entry.stagedFiles.length){
+    var known={};stagedSupportFiles.forEach(function(file){known[file.token]=true;});
+    entry.stagedFiles.forEach(function(file){if(!known[file.token]){stagedSupportFiles.push(file);known[file.token]=true;}});
+    stagedSupportRender();
+    delete supportPendingSends[entry.clientId];
+    showBotToast('Attachment send was not confirmed. Your files are back in the composer; press Send to retry safely.');
+   }
    if(entry.realtimeDelivered)console.error('[HelpCenter] Ably delivered a customer message but WordPress persistence failed.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});
    else console.warn('[HelpCenter] Message persistence failed; retry is available.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});
    return null;
@@ -2777,7 +2784,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   // Do not publish an uncommitted optimistic message to Ably. The save
   // endpoint commits the message first and then emits its durable event.
   var directPromise=Promise.resolve(false);
-  var entry={ticketId:ticketId,clientId:clientId,message:message,tokens:tokens,action:action,fields:fields,directPromise:directPromise,realtimeDelivered:false,saving:false,savingPromise:null,error:null};
+  var entry={ticketId:ticketId,clientId:clientId,message:message,tokens:tokens,stagedFiles:stagedSupportFiles.slice(),action:action,fields:fields,directPromise:directPromise,realtimeDelivered:false,saving:false,savingPromise:null,error:null};
   supportPendingSends[clientId]=entry;
   // Clear the spinner/lock immediately. The pending counter is only used to
   // protect ticket navigation while saves are unresolved, never to block sends.
