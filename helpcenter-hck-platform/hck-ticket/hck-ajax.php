@@ -219,9 +219,13 @@ function hck_ajax_create_ticket() {
     }
     set_transient($create_rate_key, $create_rate_count + 1, 10 * MINUTE_IN_SECONDS);
 
-    // Ticket, first message, attachment links and mirror outbox entries
-    // must commit together. Do not leave a blank ticket if message or upload
-    // registration fails part-way through the request.
+    // Ticket, first message, attachment links, mirrors and notification intents
+    // must commit together. The notification table check also prevents dbDelta
+    // from running inside the ticket transaction.
+    $ticket_notification_tables = hck_notification_transaction_tables(array($tickets_table, $wpdb->prefix . 'hck_ticket_messages'));
+    if ($ticket_notification_tables === false) {
+        wp_send_json_error(array('message' => 'Ticket creation is temporarily unavailable because notification storage is not transaction-ready.'), 503);
+    }
     if ($wpdb->query('START TRANSACTION') === false) {
         wp_send_json_error(array('message' => 'The ticket could not be started. Please retry.'), 503);
     }
@@ -281,6 +285,11 @@ function hck_ajax_create_ticket() {
         hck_cf_live_enqueue_record('hck_message', $message_id);
     }
 
+    // The notification rows are part of this transaction. The deferred
+    // shutdown worker cannot see them until the commit has completed.
+    if (function_exists('hck_notify_new_ticket_customer')) hck_notify_new_ticket_customer($ticket_id, true);
+    if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($ticket_id, true);
+
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
         foreach ($new_upload_paths as $new_upload_path) {
@@ -289,10 +298,7 @@ function hck_ajax_create_ticket() {
         wp_send_json_error(array('message' => 'The ticket could not be committed. Please retry.'), 500);
     }
 
-    if (function_exists('hck_notify_new_ticket_customer')) hck_notify_new_ticket_customer($ticket_id);
-    if (function_exists('hck_notify_new_ticket_admin'))    hck_notify_new_ticket_admin($ticket_id);
-
-    hck_add_log($ticket_id, $user_id, 'created', 'Ticket created');
+remove create postcommit mail    hck_add_log($ticket_id, $user_id, 'created', 'Ticket created');
     if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'new_customer_ticket');
 
     wp_send_json_success(array(
@@ -1431,8 +1437,12 @@ function hck_ajax_admin_change_status() {
     $ticket_table = $wpdb->prefix . 'hck_tickets';
     $logs_table   = $wpdb->prefix . 'hck_ticket_logs';
 
-    // The ticket row and its audit rows must share a transactional storage engine.
-    foreach (array($ticket_table, $logs_table) as $transaction_table) {
+    // Ticket changes, audit history and durable notification intents commit together.
+    $status_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table));
+    if ($status_transaction_tables === false) {
+        wp_send_json_error(array('message' => 'Status changes are temporarily unavailable because notification storage is not transaction-ready.'), 503);
+    }
+    foreach ($status_transaction_tables as $transaction_table) {
         $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $transaction_table));
         if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
             wp_send_json_error(array('message' => 'Status changes are temporarily unavailable because ticket audit storage is not transaction-ready. Please contact an administrator.'), 503);
@@ -1570,6 +1580,11 @@ function hck_ajax_admin_change_status() {
         }
     }
 
+    // Persist status email/push intents before COMMIT. Deferred workers run at
+    // shutdown after commit; the recurring outbox workers recover abrupt exits.
+    if ($status === 'resolved' && function_exists('hck_notify_ticket_resolved')) hck_notify_ticket_resolved($ticket_id, $status_log_id, true);
+    if ($status === 'closed' && function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($ticket_id, $status_log_id, true);
+
     $commit_result = $wpdb->query('COMMIT');
     if ($commit_result === false) {
         // A failed COMMIT response can be ambiguous; verify the ticket and audit markers.
@@ -1641,10 +1656,7 @@ function hck_ajax_admin_change_status() {
         }
     }
 
-    if ($status === 'resolved' && function_exists('hck_notify_ticket_resolved')) hck_notify_ticket_resolved($ticket_id);
-    if ($status === 'closed' && function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($ticket_id);
-
-    wp_send_json_success(array('message' => 'Status updated'));
+remove notification after commit    wp_send_json_success(array('message' => 'Status updated'));
 }
 
 // =============================================
@@ -1717,16 +1729,19 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
         return array('status' => $result_status, 'message' => $message, 'http_status' => (int) $status_code);
     };
 
-    // A ticket ownership write and its audit row must be rollback-compatible.
-    // Cache the schema check for this request so a 200-ticket bulk operation
-    // does not issue 400 identical SHOW TABLE STATUS queries.
+    // Ticket, audit and notification outboxes must all be transactional. Cache
+    // the verified list for bulk assignment batches on this request.
+    $notification_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table));
+    if ($notification_transaction_tables === false) {
+        return $abort_assignment('Ticket reassignment is temporarily unavailable because notification storage is not transaction-ready. Please contact an administrator.', 503);
+    }
     static $transaction_tables_verified = null;
     if ($transaction_tables_verified === false) {
         return $abort_assignment('Ticket reassignment is temporarily unavailable because ticket/audit storage is not transaction-ready. Please contact an administrator.', 503);
     }
     if ($transaction_tables_verified !== true) {
         $transaction_tables_verified = true;
-        foreach (array($ticket_table, $logs_table) as $transaction_table) {
+        foreach ($notification_transaction_tables as $transaction_table) {
             $table_status = $wpdb->get_row($wpdb->prepare(
                 'SHOW TABLE STATUS WHERE Name = %s',
                 $transaction_table
@@ -1843,6 +1858,11 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
         return $abort_assignment('The transfer audit entry could not be saved. No reassignment was committed.', 500);
     }
 
+    // Store this assignment event's push/email intent beside the durable audit ID.
+    if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) {
+        hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true);
+    }
+
     $commit_result = $wpdb->query('COMMIT');
     if ($commit_result === false) {
         // COMMIT can be ambiguous after a dropped connection; verify both durable markers.
@@ -1873,10 +1893,7 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_log', $log_id);
     }
-    if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) {
-        hck_notify_agent_ticket_assigned($ticket_id, $agent_id);
-    }
-    delete_option('hck_ticket_ai_summary_' . $ticket_id);
+remove postcommit assignment notification    delete_option('hck_ticket_ai_summary_' . $ticket_id);
 
     $links_table = $wpdb->prefix . 'hck_hc_links';
     if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $links_table)) === $links_table) {
