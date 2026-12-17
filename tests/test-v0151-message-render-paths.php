@@ -104,11 +104,17 @@ hc_v151_check(
     && strpos($agent_chat_style, 'mix-blend-mode:normal!important') !== false,
     'HelpCenter image attachments load directly, avoid forced blending, and show a retry state when preview fails'
 );
+$signed_agent_access_start = strpos($live, 'private static function can_view_signed_agent_attachment(');
+$signed_agent_access_end = $signed_agent_access_start === false ? false : strpos($live, 'private static function verify_preview_signature(', $signed_agent_access_start);
+$signed_agent_access = ($signed_agent_access_start !== false && $signed_agent_access_end !== false)
+    ? substr($live, $signed_agent_access_start, $signed_agent_access_end - $signed_agent_access_start) : '';
 hc_v151_check(
-    strpos($live, 't.closed_by_agent_id FROM') !== false
-    && strpos($live, 'closed_by_agent_id === $viewer_id') !== false
-    && strpos($live, 'hck_is_supervisor_user') !== false,
-    'HelpCenter attachment previews follow the same assigned, own-closed and supervisor read permissions as ticket_detail'
+    strpos($live, 'm.sender_type,t.status,t.assigned_agent_id,t.closed_by_agent_id') !== false
+    && strpos($signed_agent_access, 'assigned_agent_id??0') !== false
+    && strpos($signed_agent_access, 'closed_by_agent_id??0') !== false
+    && strpos($signed_agent_access, 'hck_is_supervisor_user($viewer_id)') !== false
+    && strpos($signed_agent_access, 'user_has_helpcenter_access($viewer_id,false)') !== false,
+    'HelpCenter attachment previews recheck assigned, own-closed, supervisor and current staff permissions before serving files'
 );
 hc_v151_check(
     strpos($live, 'if (strpos($mime, \'image/\') !== 0) header(\'Content-Security-Policy:') !== false
