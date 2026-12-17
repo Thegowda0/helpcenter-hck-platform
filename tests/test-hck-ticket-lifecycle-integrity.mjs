@@ -36,7 +36,7 @@ assert.ok(conversion.includes('$preserve_copied_files') && conversion.includes('
 assert.ok(conversion.includes("hck_cf_live_enqueue_record('hck_log', $conversion_log_id)"), 'conversion mirrors its checked HCK audit row after commit');
 
 const replyStart = hckAjax.indexOf('function hck_ajax_send_reply(');
-const replyEnd = hckAjax.indexOf('\\nfunction ', replyStart + 20);
+const replyEnd = hckAjax.indexOf('\nfunction ', replyStart + 20);
 const reply = hckAjax.slice(replyStart, replyEnd < 0 ? hckAjax.length : replyEnd);
 const replyTxn = reply.indexOf("if ($wpdb->query('START TRANSACTION') === false)");
 const replyLock = reply.indexOf('FOR UPDATE', replyTxn);

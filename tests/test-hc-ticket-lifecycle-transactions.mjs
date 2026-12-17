@@ -36,7 +36,7 @@ assert.match(transfer, /array\('closed','converted','archived'\)/, 'archived tic
 
 const capacity = method(live, 'acquire_helpcenter_admission_lock');
 assert.match(capacity, /hck_acquire_agent_capacity_lock[\s\S]*?hck_get_agent_helpcenter_workload_count[\s\S]*?hck_get_agent_helpcenter_capacity/);
-assert.match(capacity, /\$load >= PHP_INT_MAX[\s\S]*?\$capacity < 1/, 'unknown HelpCenter capacity fails closed');
+assert.ok(capacity.includes('$load>=PHP_INT_MAX') && capacity.includes('$capacity<1') && capacity.includes('$capacity>500'), 'unknown or invalid HelpCenter capacity fails closed');
 assert.doesNotMatch(capacity, /hck_get_agent_ticket_workload_count|hck_get_agent_ticket_capacity/, 'HCK capacity is not used for HelpCenter admission');
 
 for (const [name, body] of [['restore', restore], ['transfer', transfer]]) {
