@@ -2784,10 +2784,11 @@ class HC_Live_Support {
         $matches = array();
         foreach ($roots as $root) {
             $candidate = realpath(trailingslashit($root) . $filename);
-            if (!$candidate || !is_file($candidate) || !is_readable($candidate)) continue;
-            $normalized_candidate = wp_normalize_path($candidate);
-            $prefix = trailingslashit(wp_normalize_path($root));
-            if (strpos($normalized_candidate, $prefix) === 0) $matches[$normalized_candidate] = $candidate;
+            if ($candidate && is_file($candidate) && is_readable($candidate)) {
+                $normalized_candidate = wp_normalize_path($candidate);
+                $prefix = trailingslashit(wp_normalize_path($root));
+                if (strpos($normalized_candidate, $prefix) === 0) $matches[$normalized_candidate] = $candidate;
+            }
         }
         if (count($matches) !== 1) return false;
         return reset($matches);
