@@ -26,7 +26,12 @@ const hcVerify = section(hcLive, 'private static function verify_preview_signatu
 
 // HCK attachment IDs are not public file paths: every fetch rechecks the ticket,
 // uploader ownership, message/ticket relationship and internal-note visibility.
+assert.match(hckDownload, /hck_acquire_attachment_operation_lock\(\$att_id\)/, 'downloads take the same per-attachment named lock as cleanup');
+assert.match(hckDownload, /register_shutdown_function/, 'HCK download locks are released on fatal/wp_die shutdown paths');
+assert.match(hckDownload, /hck_release_attachment_operation_lock\(\$att_id\)/, 'HCK download releases its lock after the response stream');
 assert.match(hckDownload, /cleanup_status[^\n]*!== 'ready'/, 'attachments under cleanup cannot be downloaded');
+assert.match(hckDownload, /\$latest_att = \$wpdb->get_row/, 'HCK rechecks the attachment row immediately before responding');
+assert.match(hckDownload, /hck_user_can_access_ticket\(\$latest_ticket, \$user_id\)/, 'HCK revalidates current ticket assignment after storage I/O');
 assert.match(hckDownload, /hck_user_can_access_ticket\(\$ticket, \$user_id\)/, 'agents must satisfy current ticket access policy');
 assert.match(hckDownload, /hck_guest_session_ticket_id\(\$ticket_id\)/, 'guest downloads require a valid ticket-scoped guest session');
 assert.match(hckDownload, /uploaded_by\s*===\s*\$user_id/, 'unattached files are restricted to uploader or supervisor');
@@ -39,6 +44,8 @@ assert.match(hckDownload, /strlen\(\$file_bytes\) !== \$expected_size/, 'R2 down
 assert.match(hckDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0/, 'zero or invalid file lengths are rejected');
 assert.match(hckDownload, /header\('Referrer-Policy: no-referrer'\)/, 'HCK file URLs are not exposed as referrers');
 assert.match(hckDownload, /header\('X-Content-Type-Options: nosniff'\)/, 'HCK downloads prevent MIME sniffing');
+assert.match(section(hckFiles, 'function hck_cleanup_orphan_attachment_batch(', '/** Continue large daily cleanups'), /hck_acquire_attachment_operation_lock\(\$id\)/, 'HCK orphan cleanup cannot delete an object while a download owns its lock');
+assert.match(section(hckFiles, 'function hck_cleanup_orphan_attachment_batch(', '/** Continue large daily cleanups'), /finally[\s\S]*?hck_release_attachment_operation_lock\(\$id\)/, 'HCK cleanup releases its named lock on all branches');
 assert.match(hckDownload, /nocache_headers\(\)/, 'HCK downloads are not cached by browsers or intermediaries');
 
 // The fallback can only map a simple object under hck-tickets/ to a private
@@ -61,6 +68,10 @@ assert.doesNotMatch(hckMigration, /unlink\(\$local\)|@unlink\(\$local\)/, 'migra
 assert.match(hcVerify, /\$expires < time\(\)/, 'HelpCenter signed URLs expire');
 assert.match(hcVerify, /hash_hmac\('sha256',[\s\S]*?wp_salt\('auth'\)/, 'HelpCenter signatures use the site auth salt');
 assert.match(hcDownload, /verify_preview_signature\(\$ticket_id, \$message_id\)/, 'HelpCenter verifies signature before looking up the attachment');
+assert.match(hcDownload, /self::acquire_attachment_operation_lock\(\$message_id\)/, 'HelpCenter downloads share a per-message named lock with retention');
+assert.match(hcDownload, /register_shutdown_function/, 'HelpCenter locks are released on shutdown/error paths');
+assert.match(hcDownload, /SELECT m\.attachment_path,m\.session_hash,t\.status,t\.assigned_agent_id,t\.closed_by_agent_id/, 'HelpCenter re-reads current ticket authority immediately before response');
+assert.match(hcDownload, /self::release_attachment_operation_lock\(\$message_id\)/, 'HelpCenter holds the lock until response output completes');
 assert.match(hcDownload, /hash_equals\(\(string\)\$row->session_hash, substr\(\$viewer, 2\)\)/, 'visitor URL is bound to the stored ticket session');
 assert.match(hcDownload, /\(int\)\$row->assigned_agent_id === \$viewer_id/, 'agent download requires current assignment');
 assert.match(hcDownload, /\(string\)\$row->status === 'closed'[\s\S]*closed_by_agent_id/, 'closed-ticket access is restricted to the closing agent or supervisor');
@@ -69,5 +80,7 @@ assert.match(hcDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content
 assert.match(hcDownload, /Cache-Control: private, no-store, no-cache/, 'HelpCenter attachment responses are private and not cached');
 assert.match(hcDownload, /header\('Referrer-Policy: no-referrer'\)/, 'HelpCenter signed URLs are not exposed as referrers');
 assert.match(hcDownload, /header\('X-Content-Type-Options: nosniff'\)/, 'HelpCenter downloads prevent MIME sniffing');
+assert.match(section(hcLive, 'public static function cleanup_attachments()', 'public static function manual_cleanup_attachments()'), /self::acquire_attachment_operation_lock\(\$message_id\)/, 'HelpCenter retention skips messages with active downloads');
+assert.match(section(hcLive, 'public static function cleanup_attachments()', 'public static function manual_cleanup_attachments()'), /t\.status IN \('closed','archived'\)[\s\S]*?finally[\s\S]*?self::release_attachment_operation_lock/, 'HelpCenter retention rechecks eligibility under the shared lock and always releases it');
 
 console.log('PASS: HCK/HelpCenter attachment authorization, R2 local recovery, byte integrity and download headers');

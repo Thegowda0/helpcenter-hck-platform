@@ -1,3 +1,12 @@
+## 0.1.102 — Serialize attachment downloads against cleanup and revalidate access
+
+- Add a shared per-attachment MySQL named lock to HCK downloads and orphan cleanup. Cleanup skips an attachment while an authorized download is reading or streaming it; every cleanup branch releases its lock.
+- Add the same per-message lock to HelpCenter signed downloads and retention cleanup. Retention re-reads the current attachment reference and closed/archived eligibility under the lock before removing bytes.
+- Recheck current ticket ownership/assignment, guest-session validity, message linkage and internal-note visibility after storage I/O and immediately before sending the response. Transfers or access changes during a slow storage read no longer rely only on the initial authorization snapshot.
+- Register shutdown releases for downloads and hold locks through local streaming or completed R2 output. A busy lock fails safely with a retryable service response.
+- Extend the attachment integrity regression suite to cover download/cleanup lock coordination, shutdown release and final authorization rechecks.
+- No ticket schema, transcript format, customer bot frontend, selected bot theme, Bot Customization setting, or production storage configuration is changed. No production site or storage service was modified or live-tested.
+
 ## 0.1.101 — Attachment download integrity and safe R2 fallback
 
 - HCK download now falls back to the local copy retained by R2 migration when an R2 read fails. The fallback accepts only the exact `hck-tickets/<filename>` key shape, validates the filename, rejects symlinks, and verifies the canonical private upload-directory boundary.
