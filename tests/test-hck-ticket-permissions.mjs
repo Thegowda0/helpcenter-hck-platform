@@ -24,7 +24,7 @@ assert.ok(
   'status mutations reject merged tickets before authorization or writes'
 );
 assert.match(status, /hck_user_can_handle_ticket\(\$ticket\)/, 'generic status changes remain limited to the assigned handler');
-assert.match(core, /in_array\(\(string\)\(\$ticket->status\?\?'\'\),\s*array\('resolved','closed'\),\s*true\)/,
+assert.ok(core.includes("if (!$user_id || in_array((string)($ticket->status??''),array('resolved','closed'),true)) return false;"),
   'generic ticket handling still rejects terminal tickets so reopen approval cannot be bypassed');
 
 const internalNoteAuth = body(ajax, 'hck_internal_note_authorized');
@@ -48,7 +48,7 @@ assert.match(reopen, /hck_get_agent_ticket_workload_count\(\$reopen_agent_id,\s*
 assert.match(reopen, /hck_get_agent_ticket_capacity\(\$reopen_agent_id\)/, 'approved HCK reopen uses the HCK ticket capacity');
 assert.doesNotMatch(reopen, /hck_get_agent_combined_workload_count|shared HelpCenter \+ HCK workload/,
   'approved HCK reopen does not consume HelpCenter capacity');
-assert.match(reopen, /hck_is_supervisor\(\)\s*\|\|\s*\$is_assigned_agent/,
+assert.match(reopen, /!hck_phase2_is_supervisor\(\)\s*&&\s*!\$is_assigned_agent/,
   'reopen decisions remain restricted to supervisors or the assigned agent');
 assert.match(reopen, /array\('id'=>\$id,'status'=>'pending'\)/,
   'reopen decisions retain the pending-state compare-and-set guard');
