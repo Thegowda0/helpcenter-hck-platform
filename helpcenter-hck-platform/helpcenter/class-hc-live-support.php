@@ -3069,6 +3069,7 @@ class HC_Live_Support {
         if (!empty($wpdb->last_error) || (string)$locked !== '1') return false;
 
         try {
+            if (!self::staged_registry_cleanup_expired()) return false;
             foreach (array_values(array_unique($tokens)) as $token) {
                 if (!preg_match('/^[a-f0-9]{36}$/', (string)$token)) continue;
                 $record = get_transient('hc_ai_stage_' . $token);
@@ -3159,14 +3160,14 @@ class HC_Live_Support {
 
     private static function staged_registry_get($token, $ticket_id, $owner) {
         global $wpdb;
-        if (!self::staged_registry_install()) return null;
+        if (!self::staged_registry_install()) return new WP_Error('hc_stage_registry', 'The staged upload registry is unavailable.');
         $table = self::staged_registry_table();
         $wpdb->last_error = '';
         $row = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s LIMIT 1",
             (string)$token, (int)$ticket_id, self::staged_registry_owner_hash($owner)
         ));
-        if (!empty($wpdb->last_error)) return null;
+        if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The staged upload could not be verified safely.');
         return $row;
     }
 
