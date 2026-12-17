@@ -112,9 +112,11 @@ hc_access_check(
     'HCK customer ownership remains independent of staff role revocation'
 );
 hc_access_check(
-    strpos($hckHandle,'hck_is_supervisor_user($user_id)')!==false
-    && strpos($hckHandle,'hck_user_is_agent($user_id)')!==false,
-    'HCK actions respect support-manager supervisor overrides and require current staff access for agents'
+    strpos($hckAccess,'hck_is_supervisor_user($user_id)')!==false
+    && strpos($hckHandle,'hck_is_supervisor_user')===false
+    && strpos($hckHandle,'hck_user_is_agent($user_id)')!==false
+    && strpos($hckHandle,'hck_get_ticket_agent_id($ticket)===$user_id')!==false,
+    'HCK supervisor visibility stays read-only while handlers require admin/manager override or current assignment'
 );
 
 $header=(preg_match('/^\s*\* Version:\s*([^\s]+)/m',$plugin,$m)?$m[1]:'');

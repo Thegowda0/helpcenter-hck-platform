@@ -68,8 +68,16 @@ assert.match(assignmentWriter, /!empty\(\$locked_ticket->merged_into\)/, 'single
 assert.match(core, /function hck_user_is_agent\(\$user_id = 0\)/, 'HCK authorization can evaluate a specific account ID');
 assert.match(core, /return hck_user_is_agent\(\$user_id\) && hck_get_ticket_agent_id\(\$ticket\)===$user_id;/,
   'a former assignee cannot access a ticket using a stale assignment ID after HCK support access is revoked');
-assert.match(core, /if \(hck_is_supervisor_user\(\$user_id\)\) return true;/,
-  'support managers and custom HCK supervisors retain the canonical supervisor handling override');
+const ticketAccess = body(core, 'hck_user_can_access_ticket');
+const ticketHandler = body(core, 'hck_user_can_handle_ticket');
+assert.match(ticketAccess, /if \(hck_is_supervisor_user\(\$user_id\)\) return true;/,
+  'support managers and custom supervisors retain team-wide HCK read access');
+assert.doesNotMatch(ticketHandler, /hck_is_supervisor_user/,
+  'supervisor visibility alone does not grant arbitrary HCK handling permission');
+assert.match(ticketHandler, /hck_user_is_agent\(\$user_id\)/,
+  'non-admin HCK handling still requires a current support capability');
+assert.match(ticketHandler, /hck_get_ticket_agent_id\(\$ticket\)===$user_id/,
+  'non-admin HCK handling still requires current ticket assignment');
 assert.match(core, /if \(hck_get_ticket_user_id\(\$ticket\)===$user_id\) return true;/,
   'a user who is the customer owner retains customer access independently of staff permissions');
 

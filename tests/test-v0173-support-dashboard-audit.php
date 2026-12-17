@@ -163,7 +163,7 @@ hc_v0173_check(
 // Cross-product supervisor visibility is read-only unless the normal ticket owner/handler rule also permits handling.
 hc_v0173_check(
     strpos($hck_core, "in_array('hc_support_manager', (array) \$user->roles, true)") !== false
-    && strpos($hck_core, "|| hck_is_supervisor_user(\$user_id)") !== false
+    && strpos($hck_core, "if (hck_is_supervisor_user(\$user_id)) return true;") !== false
     && strpos($hck_core, 'function hck_user_can_handle_ticket') !== false,
     'HCK recognizes support managers for ticket read access while keeping handling permission separate'
 );

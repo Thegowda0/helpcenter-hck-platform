@@ -412,9 +412,10 @@ function hck_user_can_handle_ticket($ticket, $user_id = 0) {
     $user_id=$user_id?absint($user_id):absint(get_current_user_id());
     if (!$user_id || in_array((string)($ticket->status??''),array('resolved','closed'),true)) return false;
 
-    // Apply the same supervisor policy as ticket visibility. In particular,
-    // hc_support_manager is a supervisor even though it also has Agent Desk access.
-    if (hck_is_supervisor_user($user_id)) return true;
+    // Team-wide supervisor visibility is intentionally read-only. Only
+    // WordPress administrators/WooCommerce managers receive the normal global
+    // handling override; other staff must retain current HCK access and own the ticket.
+    if (user_can($user_id,'manage_options') || user_can($user_id,'manage_woocommerce')) return true;
 
     if (!hck_user_is_agent($user_id)) return false;
     return hck_get_ticket_agent_id($ticket)===$user_id;
