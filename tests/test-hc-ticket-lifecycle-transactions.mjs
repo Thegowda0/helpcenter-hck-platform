@@ -28,7 +28,7 @@ const close = method(live, 'close_ticket');
 const archive = method(live, 'archive_ticket');
 const restore = method(live, 'restore_ticket');
 const transfer = method(live, 'transfer_ticket');
-for (const [name, body] of [['close', close], ['archive', archive], ['restore', restore], ['transfer', transfer]) {
+for (const [name, body] of [['close', close], ['archive', archive], ['restore', restore], ['transfer', transfer]]) {
   assert.match(body, /persist_ticket_lifecycle_transition/, name + ' uses atomic lifecycle writer');
 }
 assert.match(archive, /'closed'/, 'only closed tickets can be archived');
