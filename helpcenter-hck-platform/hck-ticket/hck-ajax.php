@@ -161,34 +161,84 @@ function hck_ajax_create_ticket() {
         $row['customer_id'] = $user_id;
     }
 
-    // Insert, retrying if two customers grab the same ticket number at once
+    // Keep repeated ticket creation from turning a customer account into
+    // an automated ticket-spam source. This is per account, not per IP.
+    $create_rate_key = 'hck_ticket_create_rate_' . substr(
+        hash_hmac('sha256', (string)$user_id, wp_salt('auth')),
+        0,
+        40
+    );
+    $create_rate_count = (int) get_transient($create_rate_key);
+    if ($create_rate_count >= 10) {
+        wp_send_json_error(array('message' => 'You have created several tickets recently. Please wait a few minutes before creating another.'), 429);
+    }
+    set_transient($create_rate_key, $create_rate_count + 1, 10 * MINUTE_IN_SECONDS);
+
+    // Ticket, first message, attachment links and mirror outbox entries
+    // must commit together. Do not leave a blank ticket if message or upload
+    // registration fails part-way through the request.
+    if ($wpdb->query('START TRANSACTION') === false) {
+        wp_send_json_error(array('message' => 'The ticket could not be started. Please retry.'), 503);
+    }
+
+    // Insert, retrying if two customers grab the same ticket number at once.
     $result = false;
     for ($try = 0; $try < 5 && !$result; $try++) {
-        $seq = 0; $year = 0; $row['ticket_number'] = hck_generate_ticket_number('tc', $seq, $year);
-        $row['ticket_type'] = 'tc'; $row['ticket_sequence'] = $seq;
+        $seq = 0;
+        $year = 0;
+        $row['ticket_number'] = hck_generate_ticket_number('tc', $seq, $year);
+        $row['ticket_type'] = 'tc';
+        $row['ticket_sequence'] = $seq;
         $result = $wpdb->insert($tickets_table, $row);
         if (!$result && stripos((string) $wpdb->last_error, 'duplicate') === false) break;
     }
-    if (!$result) wp_send_json_error(array('message' => 'Could not create the ticket. Please try again.'));
+    if (!$result) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message' => 'Could not create the ticket. Please try again.'), 500);
+    }
 
     $ticket_id = (int) $wpdb->insert_id;
-    if (function_exists('hck_sla_initialize_ticket')) hck_sla_initialize_ticket($ticket_id);
+    if ($ticket_id <= 0) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message' => 'The ticket number could not be confirmed. Please retry.'), 500);
+    }
+    if (function_exists('hck_sla_initialize_ticket')) {
+        hck_sla_initialize_ticket($ticket_id);
+    }
 
-    // First message
-    $wpdb->insert($wpdb->prefix . 'hck_ticket_messages', array(
+    // First message must exist before any file or outbox row is linked.
+    $message_inserted = $wpdb->insert($wpdb->prefix . 'hck_ticket_messages', array(
         'ticket_id'  => $ticket_id,
         'user_id'    => $user_id,
         'message'    => $message,
         'is_admin'   => 0,
         'created_at' => current_time('mysql'),
     ));
-    $message_id = (int) $wpdb->insert_id;
-    if (function_exists('hck_cf_live_enqueue_record')) {
-        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-        if ($message_id) hck_cf_live_enqueue_record('hck_message', $message_id);
+    $message_id = $message_inserted ? (int) $wpdb->insert_id : 0;
+    if (!$message_inserted || $message_id <= 0) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message' => 'The first ticket message could not be saved. Please retry.'), 500);
     }
 
-    hck_attach_uploads($ticket_id, $message_id, $user_id, true);
+    // Strict mode prevents invalid, foreign or missing staged/direct files
+    // from being silently ignored while the ticket is reported as created.
+    $attachments_saved = hck_attach_uploads($ticket_id, $message_id, $user_id, true, true);
+    if (is_wp_error($attachments_saved)) {
+        $wpdb->query('ROLLBACK');
+        $error_data = $attachments_saved->get_error_data();
+        $http_status = is_array($error_data) && !empty($error_data['status']) ? absint($error_data['status']) : 400;
+        wp_send_json_error(array('message' => $attachments_saved->get_error_message()), $http_status);
+    }
+
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+        hck_cf_live_enqueue_record('hck_message', $message_id);
+    }
+
+    if ($wpdb->query('COMMIT') === false) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message' => 'The ticket could not be committed. Please retry.'), 500);
+    }
 
     if (function_exists('hck_notify_new_ticket_customer')) hck_notify_new_ticket_customer($ticket_id);
     if (function_exists('hck_notify_new_ticket_admin'))    hck_notify_new_ticket_admin($ticket_id);
@@ -241,10 +291,10 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
     global $wpdb;
     $created_paths = array();
     $created_ids = array();
-    $upload_failure = function($message) use (&$created_paths, &$created_ids, $wpdb, $strict) {
+    $upload_failure = function($message, $status = 400) use (&$created_paths, &$created_ids, $wpdb, $strict) {
         foreach ($created_ids as $created_id) $wpdb->delete($wpdb->prefix.'hck_ticket_attachments',array('id'=>(int)$created_id),array('%d'));
         foreach ($created_paths as $created_path) hck_cleanup_failed_agent_upload_file($created_path);
-        return $strict ? new WP_Error('hck_agent_attachment_upload_failed',(string)$message) : false;
+        return $strict ? new WP_Error('hck_agent_attachment_upload_failed',(string)$message,array('status'=>(int)$status)) : false;
     };
 
     $ticket_id = (int) $ticket_id;
@@ -253,15 +303,31 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
     $att_table = $wpdb->prefix . 'hck_ticket_attachments';
 
     // Link only uploads belonging to this uploader and the correct
-    // upload context. New-ticket uploads have ticket_id=0; reply
-    // uploads are already bound to their existing ticket.
-    if (!empty($_POST['uploaded_file_ids'])) {
-        $ids = json_decode(wp_unslash($_POST['uploaded_file_ids']), true);
-
-        if (is_array($ids)) {
-            foreach (array_unique(array_map('absint', $ids)) as $att_id) {
-                if ($att_id <= 0) continue;
-
+    // upload context. In strict mode every submitted attachment ID must be
+    // claimed successfully; silently skipping an invalid ID would create a
+    // message that appears to have sent without its selected file.
+    $uploaded_ids_value = isset($_POST['uploaded_file_ids']) ? wp_unslash($_POST['uploaded_file_ids']) : '';
+    if (!is_string($uploaded_ids_value)) {
+        if ($strict) return $upload_failure('The selected attachments could not be verified. Please select the files again.');
+        $uploaded_ids_raw = '';
+    } else {
+        $uploaded_ids_raw = trim($uploaded_ids_value);
+    }
+    if ($uploaded_ids_raw !== '') {
+        $ids = json_decode($uploaded_ids_raw, true);
+        if (!is_array($ids) || !array_is_list($ids)) {
+            if ($strict) return $upload_failure('The selected attachments could not be verified. Please select the files again.');
+        } else {
+            $normalized_ids = array();
+            foreach ($ids as $raw_id) {
+                if (!is_scalar($raw_id) || absint($raw_id) <= 0) {
+                    if ($strict) return $upload_failure('One or more selected attachments are invalid. Please select the files again.');
+                    continue;
+                }
+                $normalized_ids[] = absint($raw_id);
+            }
+            foreach (array_values(array_unique($normalized_ids)) as $att_id) {
+                $attached = false;
                 if ($is_new_ticket && $user_id > 0) {
                     // New ticket: claim only this user's unattached upload.
                     $attached = $wpdb->query($wpdb->prepare(
@@ -273,7 +339,6 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                            AND message_id = 0",
                         $ticket_id, $message_id, $att_id, $user_id
                     ));
-                    if ($attached && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', $att_id);
                 } elseif (!$is_new_ticket && $ticket_id > 0) {
                     // Existing ticket: upload was already bound to this ticket.
                     $attached = $wpdb->query($wpdb->prepare(
@@ -285,7 +350,14 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                            AND message_id = 0",
                         $message_id, $att_id, $user_id, $ticket_id
                     ));
-                    if ($attached && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment', $att_id);
+                }
+
+                if ($attached === 1) {
+                    if (function_exists('hck_cf_live_enqueue_record')) {
+                        hck_cf_live_enqueue_record('hck_attachment', $att_id);
+                    }
+                } elseif ($strict) {
+                    return $upload_failure('One or more selected attachments could not be linked to this ticket. Please select the files again.');
                 }
             }
         }
@@ -323,7 +395,8 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
 
             if (is_wp_error($up) || !is_array($up) || isset($up['error'])) {
                 $failure = is_wp_error($up) ? $up->get_error_message() : (string)($up['error'] ?? 'The file type or size is not permitted.');
-                if ($strict) return $upload_failure($failure);
+                $failure_status = is_array($up) && !empty($up['status']) ? absint($up['status']) : 400;
+                if ($strict) return $upload_failure($failure, $failure_status);
                 continue;
             }
             if (!empty($up['file_path'])) $created_paths[] = (string)$up['file_path'];
@@ -826,7 +899,9 @@ function hck_ajax_send_reply() {
     $attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true);
     if (is_wp_error($attachments_saved)) {
         $wpdb->query('ROLLBACK');
-        wp_send_json_error(array('message'=>$attachments_saved->get_error_message()),400);
+        $error_data = $attachments_saved->get_error_data();
+        $http_status = is_array($error_data) && !empty($error_data['status']) ? absint($error_data['status']) : 400;
+        wp_send_json_error(array('message'=>$attachments_saved->get_error_message()),$http_status);
     }
 
     // 3. Ticket status
@@ -1617,7 +1692,8 @@ function hck_ajax_upload_temp() {
 
     $up = hck_handle_upload($_FILES['file']);
     if (isset($up['error'])) {
-        wp_send_json_error(array('message' => $up['error']));
+        $http_status = !empty($up['status']) ? absint($up['status']) : 400;
+        wp_send_json_error(array('message' => $up['error']), $http_status);
     }
 
     global $wpdb;
