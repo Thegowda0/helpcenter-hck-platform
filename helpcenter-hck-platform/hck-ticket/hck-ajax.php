@@ -1731,7 +1731,7 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
 
     // Ticket, audit and notification outboxes must all be transactional. Cache
     // the verified list for bulk assignment batches on this request.
-    $notification_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table), hck_get_ticket_user_id($initial_ticket) <= 0);
+    $notification_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table));
     if ($notification_transaction_tables === false) {
         return $abort_assignment('Ticket reassignment is temporarily unavailable because notification storage is not transaction-ready. Please contact an administrator.', 503);
     }

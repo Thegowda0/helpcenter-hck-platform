@@ -241,7 +241,7 @@ function hck_ajax_phase2_request_reopen() {
     $table=$wpdb->prefix.'hck_ticket_reopen_requests';
     $ticket_table=$wpdb->prefix.'hck_tickets';
     $logs_table=$wpdb->prefix.'hck_ticket_logs';
-    $reopen_transaction_tables = hck_notification_transaction_tables(array($ticket_table,$table,$logs_table), $guest_ok);
+    $reopen_transaction_tables = hck_notification_transaction_tables(array($ticket_table,$table,$logs_table));
     if ($reopen_transaction_tables === false || !hck_phase2_tables_are_transactional($reopen_transaction_tables)) {
         wp_send_json_error(array('message'=>'Reopen requests are temporarily unavailable because ticket audit storage is not transaction-ready. Please contact support.'),503);
     }
