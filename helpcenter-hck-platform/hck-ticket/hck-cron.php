@@ -104,15 +104,13 @@ function hck_run_maintenance() {
     }
 
     // ---- 3. Orphan uploads (never attached to a message) ----
-    $cut = date('Y-m-d H:i:s', $now_ts - DAY_IN_SECONDS);
-    $orphans = $wpdb->get_results($wpdb->prepare(
-        "SELECT * FROM {$wpdb->prefix}hck_ticket_attachments WHERE ticket_id = 0 AND created_at <= %s", $cut
-    ));
-    foreach ((array) $orphans as $att) {
-        $path = hck_attachment_path($att);
-        if (strpos((string)$path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($path,5));
-        elseif ($path !== '' && file_exists($path)) @unlink($path);
-        $wpdb->delete($wpdb->prefix . 'hck_ticket_attachments', array('id' => (int) $att->id), array('%d'));
-        if (function_exists('hck_cf_live_enqueue_tombstone')) hck_cf_live_enqueue_tombstone('hck_attachment', (int)$att->id);
+    // Use the same lease-protected cleanup path as the administrator action.
+    // This covers ticket-bound staged uploads too and never drops a row after
+    // an R2/local deletion error.
+    $cleanup = hck_cleanup_orphan_attachment_batch(500);
+    if (is_wp_error($cleanup)) {
+        error_log('[HCK Attachments] Daily cleanup failed: ' . $cleanup->get_error_message());
+    } elseif (!empty($cleanup['remaining']) && !wp_next_scheduled('hck_attachment_cleanup_batch')) {
+        wp_schedule_single_event(time() + 60, 'hck_attachment_cleanup_batch');
     }
 }

@@ -1,3 +1,13 @@
+## 0.1.96 — Consolidated HCK attachment cleanup and R2 integrity
+
+- Route the daily HCK orphan cleanup and administrator-triggered cleanup through the same lease-protected batch helper. This closes a race where scheduled maintenance could delete a staged upload while it was being linked to a message.
+- Keep attachment rows when an R2/local deletion fails or a local path cannot be safely resolved; verify same-path references before deleting shared storage objects.
+- Process cleanup in bounded batches and schedule continuation when older unlinked records remain.
+- Validate R2 object keys before signing requests, rejecting absolute paths, traversal segments, control characters and keys beyond the S3-compatible 1,024-byte limit.
+- Make R2 migration use the canonical private-path resolver and skip/recheck attachment rows whose cleanup lease is active.
+- Preserve existing ticket-level customer, guest-session and staff attachment authorization; no chatbot frontend, Bot Customization, ticket/transcript format or production setting is changed.
+- Add regression assertions for the shared cleanup path, scheduled maintenance, staged upload claims and R2 migration/path validation.
+
 ## 0.1.95 — Race-safe attachment cleanup and durable mirror recovery
 
 - Add a per-attachment cleanup state/token/lease so old unlinked uploads are atomically claimed before physical deletion; new-ticket and existing-ticket upload linking cannot claim a row during cleanup.
