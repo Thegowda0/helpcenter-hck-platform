@@ -37,7 +37,10 @@ assert.match(cleanup, /array\('id'=>\(int\)\$row->id, 'attachment_path'=>\$store
 assert.match(cleanup, /\$attachment_updated === 1[\s\S]*?hck_cf_live_enqueue_record\('hc_message'/, 'retention mirrors a successful compare-and-set path update');
 assert.match(cleanup, /if \(!empty\(\$wpdb->last_error\) \|\| !is_array\(\$referenced_rows\)\)/, 'orphan sweep checks the reference query result');
 assert.match(cleanup, /Skipped the local orphan sweep because the attachment reference query failed/, 'database errors skip filesystem orphan deletion');
-assert.match(cleanup, /else \{[\s\S]*?foreach \(glob\(trailingslashit\(\$base\)/, 'local orphan deletion runs only after a successful reference query');
+assert.match(cleanup, /else \{[\s\S]*?\$base_real = \$base \? realpath\(\$base\) : false;[\s\S]*?foreach \(glob\(trailingslashit\(\$base_real\)/, 'local orphan deletion runs only after a successful reference query and canonicalizes the private storage root');
+assert.match(cleanup, /self::acquire_attachment_storage_operation_lock\(\$real_file\)/, 'orphan deletion shares the storage-object lock with downloads');
+assert.match(cleanup, /finally[\s\S]*?self::release_attachment_storage_operation_lock\(\$real_file\)/, 'orphan deletion releases the shared lock even when a candidate is skipped');
+assert.match(cleanup, /is_link\(\$file\)/, 'orphan deletion skips symlink candidates');
 
 assert.match(migration, /\$key='helpcenter\/messages\/'\.\(int\)\$row->id\.'\/attachment'/, 'HelpCenter migration uses a unique per-message R2 object key');
 assert.match(migration, /array\('id'=>\(int\)\$row->id,'attachment_path'=>\$source_path\)/, 'HelpCenter migration compares the exact source path before updating');
