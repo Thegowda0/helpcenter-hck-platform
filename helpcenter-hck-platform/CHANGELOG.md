@@ -1,3 +1,10 @@
+## 0.1.113 — Restore HCK lifecycle controls in Support Operations
+
+- Render the HCK Automation & Lifecycle editor as its own settings form inside the HCK email/lifecycle workspace, followed by the separate HCK email-template form.
+- Route legacy HCK automation settings URLs to the Email templates & lifecycle tab instead of the General settings tab.
+- Extend native Operations configuration regression checks to verify both forms are included and the legacy redirect is correct.
+- Keep HCK lifecycle values in the HCK settings store; HelpCenter configuration and customer-facing bot customization remain unchanged.
+
 ## 0.1.112 — Validate HCK lifecycle settings before persistence
 
 - Move the reminder-before-auto-close cross-field validation to the start of the HCK settings save handler, before any settings are written.

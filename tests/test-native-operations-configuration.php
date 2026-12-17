@@ -232,9 +232,12 @@ hc_native_ops_check(
 );
 hc_native_ops_check(
     strpos($src['hck_general'], "'all'") !== false
-    && strpos($src['hck_emails'], "'email'") !== false
-    && strpos($src['hck_settings'], "array('automation','email')") !== false,
-    'HCK general and email/lifecycle editors remain split into product-appropriate native panels'
+    && strpos($src['hck_emails'], "\$hcops_hck_settings_section = 'automation'") !== false
+    && strpos($src['hck_emails'], "\$hcops_hck_settings_section = 'email'") !== false
+    && substr_count($src['hck_emails'], "include HCK_ADMIN . 'settings.php';") === 2
+    && strpos($src['hck_settings'], "array('automation','email')") !== false
+    && strpos($src['hck_wrapper'], "array('email','automation')") !== false,
+    'HCK general settings and separate automation/email forms both render in Operations; legacy automation links reach the lifecycle tab'
 );
 hc_native_ops_check(
     strpos($src['helpcenter_emails'], 'pending_reply_subject') !== false

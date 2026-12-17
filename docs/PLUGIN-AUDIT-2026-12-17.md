@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.113)
+
+- Found that the Support Operations lifecycle panel included only the HCK email view (`section=email`). The auto-close/reminder controls live in the separate HCK `section=automation` view, which was never included in the consolidated panel. The old HCK automation URL also redirected to General, so the lifecycle controls were effectively unreachable from the admin workspace.
+- Updated the HCK email/lifecycle partial to render two distinct forms: Automation & Lifecycle first, HCK Email Notifications/Templates second. Updated the legacy automation redirect to open the lifecycle tab.
+- Extended `test-native-operations-configuration.php` to assert both partials and the redirect.
+- No HCK configuration values or production data were changed by the source update.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.112)
 
 - Confirmed a data-integrity bug in `hck_ajax_save_settings()`: the reminder-before-auto-close rule ran after the setting loop. The handler could return an error while leaving the invalid automation values saved.

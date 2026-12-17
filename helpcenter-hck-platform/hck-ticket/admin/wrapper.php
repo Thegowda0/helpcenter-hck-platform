@@ -14,7 +14,8 @@ if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-s
     exit;
 }
 if ($hck_page === 'admin-settings') {
-    wp_safe_redirect(home_url('/support-operations/#' . ($legacy_hck_settings === 'email' ? 'email' : 'general')));
+    $settings_target = in_array($legacy_hck_settings, array('email','automation'), true) ? 'email' : 'general';
+    wp_safe_redirect(home_url('/support-operations/#' . $settings_target));
     exit;
 }
 if ($hck_page === 'admin-sla' || ($hck_page === 'admin-hub' && sanitize_key(get_query_var('hck_hub')) === 'sla')) {
