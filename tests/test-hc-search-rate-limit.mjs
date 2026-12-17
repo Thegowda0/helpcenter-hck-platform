@@ -38,4 +38,10 @@ assert.doesNotMatch(contact, /\$attachment_url/, 'no public attachment URL is ge
 assert.match(contact, /Your attachment was received securely/, 'customer receives a non-public attachment confirmation');
 assert.match(contact, /Included as an email attachment/, 'admin sees that the attachment is attached to the email');
 
+const templateUi = fs.readFileSync(path.join(root, 'helpcenter-hck-platform/helpcenter/admin/operations/email-templates-helpcenter.php'), 'utf8');
+assert.match(templateUi, /standalone item in the email body/, 'email-template UI explains the safe attachment placeholder placement');
+assert.match(templateUi, /not a public download URL/, 'email-template UI explains that no public attachment URL is generated');
+assert.match(templateUi, /Attachment received securely\. No public download link is generated\./, 'template preview no longer displays a public sample file URL');
+assert.doesNotMatch(templateUi, /attachment_link:'https:\/\//, 'preview does not encourage public attachment links');
+
 console.log('PASS: HelpCenter public search throttling and private contact attachment handling');
