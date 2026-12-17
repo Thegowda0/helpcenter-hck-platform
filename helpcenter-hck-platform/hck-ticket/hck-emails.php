@@ -100,6 +100,13 @@ function hck_email_outbox_install() {
 }
 add_action('init','hck_email_outbox_install',8);
 
+function hck_email_outbox_has_key($notification_key) {
+    global $wpdb;
+    if (!hck_email_outbox_table_ready()) return false;
+    $key_hash = hash('sha256',(string)$notification_key);
+    return (bool)$wpdb->get_var($wpdb->prepare("SELECT id FROM ".hck_email_outbox_table()." WHERE notification_key=%s LIMIT 1",$key_hash));
+}
+
 function hck_email_outbox_table_ready() {
     global $wpdb;
     $table = hck_email_outbox_table();
@@ -780,6 +787,7 @@ function hck_notify_new_ticket_customer($ticket_id) {
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
     if (!$email) return false;
+    if (hck_email_outbox_has_key('hck:new-ticket:'.$ticket_id.':customer')) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
@@ -790,7 +798,7 @@ function hck_notify_new_ticket_customer($ticket_id) {
     $body = hck_replace_email_tags(hck_get_email_template('email_new_ticket_customer'), $tags);
     if (!$user) { if (strpos($body, esc_url($guest_url)) === false) $body .= hck_email_button('Open your support ticket',$guest_url); $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">For guest access, open this unique link and enter the one-time code sent to this email address. You can choose to create a website account or continue without one. Please send all replies through the ticket portal; email replies are not added to the ticket.</p>'; }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_new_ticket_customer'), $tags);
-    return hck_send_mail($email, $subject, $body);
+    return hck_queue_mail($email,$subject,$body,'hck:new-ticket:'.$ticket_id.':customer','new_ticket_customer');
 }
 
 // =============================================
@@ -806,7 +814,7 @@ function hck_notify_new_ticket_admin($ticket_id) {
     $tags = hck_email_build_tags($ticket, $user);
     $body = hck_replace_email_tags(hck_get_email_template('email_new_ticket_admin'), $tags);
     $subject = hck_replace_email_tags(hck_get_email_subject('email_new_ticket_admin'), $tags);
-    return hck_send_mail($admin_email, $subject, $body);
+    return hck_queue_mail($admin_email,$subject,$body,'hck:new-ticket:'.$ticket_id.':admin','new_ticket_admin');
 }
 
 // =============================================
@@ -841,7 +849,7 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
     $tags['{agent_name}']=$agent->display_name?:$agent->user_login;
     $body=hck_replace_email_tags(hck_get_email_template('email_agent_ticket_assigned'),$tags);
     $subject=hck_replace_email_tags(hck_get_email_subject('email_agent_ticket_assigned'),$tags);
-    return hck_send_mail($agent->user_email,$subject,$body);
+    return hck_queue_mail($agent->user_email,$subject,$body,'hck:assignment:'.$ticket_id.':'.$agent_id.':'.$assignment_stamp,'agent_assigned');
 }
 
 // =============================================
@@ -933,6 +941,7 @@ function hck_notify_ticket_resolved($ticket_id) {
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
     if (!$email) return false;
+    if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':resolved:'.$event_stamp)) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
@@ -945,7 +954,7 @@ function hck_notify_ticket_resolved($ticket_id) {
         $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
     }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_resolved'), $tags);
-    return hck_send_mail($email, $subject, $body);
+    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':resolved:'.$event_stamp,'ticket_resolved');
 }
 
 // =============================================
@@ -967,6 +976,7 @@ function hck_notify_ticket_closed($ticket_id) {
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
     if (!$email) return false;
+    if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':closed:'.$event_stamp)) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
@@ -979,7 +989,7 @@ function hck_notify_ticket_closed($ticket_id) {
         $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
     }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_closed'), $tags);
-    return hck_send_mail($email, $subject, $body);
+    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':closed:'.$event_stamp,'ticket_closed');
 }
 
 // =============================================
@@ -1001,5 +1011,5 @@ function hck_notify_reminder($ticket_id, $days_inactive, $days_remaining) {
     $body    = hck_replace_email_tags(hck_get_email_template('email_reminder'), $tags);
     $subject = hck_replace_email_tags(hck_get_email_subject('email_reminder'), $tags);
 
-    return hck_send_mail($email, $subject, $body);
+    return hck_queue_mail($email,$subject,$body,'hck:reminder:'.$ticket_id.':'.substr(hash('sha256',(string)($ticket->updated_at ?? '').'|'.(int)$days_inactive.'|'.(int)$days_remaining),0,16),'ticket_reminder');
 }
