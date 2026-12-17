@@ -1,3 +1,10 @@
+## 0.1.115 — Verify HCK configuration persistence
+
+- Check that the HCK settings table exists before processing a settings save.
+- Check insert/update return values and read back each saved setting before reporting success; database failures are written to the PHP error log and surfaced as settings warnings.
+- Verify the separate HCK reopen-window WordPress option after saving.
+- Extend HCK settings regression coverage for table checks, database write results and post-save read-back verification.
+
 ## 0.1.114 — Deep-link HCK settings to the HCK lifecycle workspace
 
 - Route legacy HCK Email and Automation settings URLs to the HCK inner tab (`#email-hck`), not the outer Email workspace's default HelpCenter tab.

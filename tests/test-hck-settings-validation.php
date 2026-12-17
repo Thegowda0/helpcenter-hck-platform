@@ -45,4 +45,17 @@ $check(
     && strpos($handler, 'The reminder should be sent before the auto-close day') === strpos($handler, 'The reminder should be sent before the auto-close day', $validation),
     'the old post-write warning path has been removed'
 );
+
+$writeLoop = strpos($handler, 'foreach ($allowed as $key)');
+$tableCheck = strpos($handler, "SHOW TABLES LIKE %s");
+$writeCheck = strpos($handler, '$write_result === false');
+$readBack = strpos($handler, '$saved_value = $wpdb->get_var');
+$reopenCheck = strpos($handler, '$saved_reopen_days = get_option');
+$check($tableCheck !== false && $writeLoop !== false && $tableCheck < $writeLoop,
+    'the HCK settings table is verified before accepting a settings save');
+$check($writeCheck !== false && $readBack !== false && $writeCheck < $readBack,
+    'every HCK setting write checks the database result and verifies the value read back from storage');
+$check($reopenCheck !== false && strpos($handler, 'The reopen window could not be verified after saving.') !== false,
+    'the separate reopen-window WordPress option is also verified after saving');
+
 echo "All HCK settings validation regression checks passed.\n";

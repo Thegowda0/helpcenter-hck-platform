@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.115)
+
+- The HCK settings handler previously ignored `$wpdb->update()` and `$wpdb->insert()` results and did not read settings back. A database error could therefore be reported as `Settings saved`.
+- Added a settings-table existence check before writes, explicit insert/update error handling, and persisted-value verification for every submitted HCK setting. Failures now enter the handler's existing `Saved with warnings` response and are logged server-side.
+- The separate `hck_reopen_window_days` WordPress option is also read back and checked.
+- Extended `test-hck-settings-validation.php`; no production settings or data were touched.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.114)
 
 - Follow-up review of the v0.1.113 routing change found that `#email` opens the outer Email workspace but defaults its inner selector to HelpCenter emails. Legacy HCK email/automation links therefore needed to land on `#email-hck` to reveal the HCK controls.

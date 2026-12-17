@@ -1491,6 +1491,11 @@ function hck_ajax_save_settings() {
 
     global $wpdb;
     $table = $wpdb->prefix . 'hck_ticket_settings';
+    $found_table = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+    if ($found_table !== $table) {
+        error_log('[HCK Settings] Settings table is unavailable: ' . $table . '. ' . $wpdb->last_error);
+        wp_send_json_error(array('message' => 'HCK settings could not be saved because the settings table is unavailable. No settings were changed.'), 503);
+    }
 
     $allowed = array(
         'hck_site_title', 'hck_support_email', 'hck_email_notifications',
@@ -1567,7 +1572,13 @@ function hck_ajax_save_settings() {
         } elseif ($key === 'hck_reminder_days') {
             $value = (string) max(1, min(30, absint($raw)));
         } elseif ($key === 'hck_reopen_window_days') {
-            update_option('hck_reopen_window_days', max(1,min(90,absint($raw))));
+            $reopen_days = max(1, min(90, absint($raw)));
+            update_option('hck_reopen_window_days', $reopen_days);
+            $saved_reopen_days = get_option('hck_reopen_window_days', null);
+            if ($saved_reopen_days === null || (int) $saved_reopen_days !== $reopen_days) {
+                error_log('[HCK Settings] Could not verify hck_reopen_window_days after saving: ' . $wpdb->last_error);
+                $errors[] = 'The reopen window could not be verified after saving.';
+            }
             continue;
         } elseif ($key === 'hck_max_attachment_size') {
             $value = (string) max(1, min(100, absint($raw)));
@@ -1595,12 +1606,28 @@ function hck_ajax_save_settings() {
         }
 
         $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE setting_key = %s", $key));
+        if ($wpdb->last_error !== '') {
+            error_log('[HCK Settings] Could not check whether setting ' . sanitize_key($key) . ' exists: ' . $wpdb->last_error);
+            $errors[] = 'Could not verify the existing value for ' . sanitize_key($key) . '.';
+            continue;
+        }
         if ($exists) {
-            $wpdb->update($table, array('setting_value' => $value), array('setting_key' => $key));
+            $write_result = $wpdb->update($table, array('setting_value' => $value), array('setting_key' => $key));
         } else {
-            $wpdb->insert($table, array('setting_key' => $key, 'setting_value' => $value));
+            $write_result = $wpdb->insert($table, array('setting_key' => $key, 'setting_value' => $value));
         }
         wp_cache_delete('hck_setting_' . sanitize_key($key), 'hck');
+        if ($write_result === false) {
+            error_log('[HCK Settings] Could not write setting ' . sanitize_key($key) . ': ' . $wpdb->last_error);
+            $errors[] = 'Could not save ' . sanitize_key($key) . '.';
+            continue;
+        }
+        $saved_value = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM $table WHERE setting_key = %s LIMIT 1", $key));
+        if ($wpdb->last_error !== '' || $saved_value === null || (string) $saved_value !== (string) $value) {
+            error_log('[HCK Settings] Could not verify setting ' . sanitize_key($key) . ' after saving: ' . $wpdb->last_error);
+            $errors[] = 'The saved value for ' . sanitize_key($key) . ' could not be verified.';
+            continue;
+        }
     }
 
     // Apply configured HelpCenter category and regenerate all historical numbers when format changes.
