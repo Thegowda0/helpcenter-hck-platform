@@ -388,6 +388,31 @@ function hck_ajax_poll_new_messages() {
         $guest_ticket_id = (!$uid && function_exists('hck_guest_session_ticket_id')) ? (int)hck_guest_session_ticket_id($ticket_id) : 0;
         if (!(($uid > 0 && $owner_id === $uid) || (!$uid && $guest_ticket_id === $ticket_id))) wp_send_json_error(array('message'=>'Please verify your ticket access.'),403);
     }
+    // Bound transcript polling by the verified viewer and ticket. The public
+    // customer UI polls every 1.8s only while realtime is disconnected; 120/min
+    // leaves room for several tabs while limiting a single session's DB load.
+    if ($uid > 0) {
+        $poll_identity = 'user:' . $uid;
+    } else {
+        $guest_cookie_name = 'hck_guest_ticket_' . $ticket_id;
+        $guest_token = !empty($_COOKIE[$guest_cookie_name])
+            ? sanitize_text_field(wp_unslash($_COOKIE[$guest_cookie_name]))
+            : (!empty($_COOKIE['hck_guest_ticket']) ? sanitize_text_field(wp_unslash($_COOKIE['hck_guest_ticket'])) : '');
+        // The guest-session validator above has already verified this token
+        // against the requested ticket. Hash it again before making a rate key.
+        $poll_identity = 'guest:' . hash('sha256', $guest_token);
+    }
+    $poll_rate_key = 'hck_poll_rate_' . substr(
+        hash_hmac('sha256', $ticket_id . '|' . $poll_identity, wp_salt('auth')),
+        0,
+        40
+    );
+    $poll_rate_count = (int) get_transient($poll_rate_key);
+    if ($poll_rate_count >= 120) {
+        wp_send_json_error(array('message'=>'Ticket refresh is temporarily rate-limited. Please wait a moment.'),429);
+    }
+    set_transient($poll_rate_key, $poll_rate_count + 1, MINUTE_IN_SECONDS);
+
     $table = $wpdb->prefix . 'hck_ticket_messages';
     $rows = null;
     if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1') {
