@@ -1,3 +1,10 @@
+## 0.1.140 — HCK lifecycle notification recipients and deduplication
+
+- HCK resolved/closed notifications now reach guest customers using their stored email and a secure guest ticket link; customer browser push is sent independently of email preferences.
+- HCK reopen requests send a deduplicated browser push to the assigned agent; approved/rejected decisions send deduplicated customer push alerts.
+- HCK merge now sends a deduplicated customer push to the consolidated ticket and supplies secure guest access in the merge email where available.
+- Lifecycle push notifications remain post-commit and use event-specific keys (status timestamp, reopen request ID, or source/target merge IDs) to suppress duplicate alerts.
+
 ## 0.1.139 — Reliable notification outboxes and HCK reply retry
 
 - Ably events now enter the durable retry outbox even when API credentials are missing; stable message event keys prevent duplicate retry rows.
