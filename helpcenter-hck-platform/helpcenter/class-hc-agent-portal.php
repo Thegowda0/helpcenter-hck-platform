@@ -4160,7 +4160,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                         throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
                     }
 
-                    // Keep the HelpCenter transcript event in this transaction; integrations publish after COMMIT.
+                    // Do not let insert_message() start/commit a nested transaction:
+                    // pass 'not_required',false,false so the outer transaction owns commit.
                     $message_duplicate=false;
                     $message_id=HC_Live_Support::insert_message(
                         (int)$ticket->id,
@@ -4171,9 +4172,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                         $reason,
                         '',
                         $message_duplicate,
-                        'not_required',
-                        false,
-                        false
+                        'not_required',false,false
                     );
                     if (!$message_id) {
                         throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
