@@ -80,36 +80,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $notice_type = 'error';
             } else {
                 $normalized_email = strtolower($email);
-                $rate_key = 'hck_customer_otp_rate_' . hash('sha256', $normalized_email . '|' . (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+                $remote_identity = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
+                $rate_key = 'hck_customer_otp_rate_' . substr(
+                    hash_hmac('sha256', $normalized_email . '|' . $remote_identity, wp_salt('auth')),
+                    0,
+                    40
+                );
                 if (get_transient($rate_key)) {
                     $notice = 'Please wait a minute before requesting another code.';
                     $notice_type = 'error';
                 } else {
-                    set_transient($rate_key, 1, 60);
-                    $account = get_user_by('email', $email);
-                    if ($account) {
-                        try {
-                            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                        } catch (Throwable $error) {
-                            $code = (string) wp_rand(100000, 999999);
+                    $email_rate_key = 'hck_customer_otp_email_rate_' . substr(
+                        hash_hmac('sha256', $normalized_email, wp_salt('auth')),
+                        0,
+                        40
+                    );
+                    $email_rate_count = (int) get_transient($email_rate_key);
+                    if ($email_rate_count >= 6) {
+                        $notice = 'Too many sign-in codes have been requested for this email. Please try again later.';
+                        $notice_type = 'error';
+                    } else {
+                        set_transient($rate_key, 1, 60);
+                        set_transient($email_rate_key, $email_rate_count + 1, 10 * MINUTE_IN_SECONDS);
+                        $account = get_user_by('email', $email);
+                        if ($account) {
+                            try {
+                                $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+                            } catch (Throwable $error) {
+                                $code = (string) wp_rand(100000, 999999);
+                            }
+                            $record = array(
+                                'user_id' => (int) $account->ID,
+                                'email' => $normalized_email,
+                                'code_hash' => wp_hash_password($code),
+                                'attempts' => 0,
+                                'expires_at' => time() + 600,
+                            );
+                            set_transient('hck_customer_login_otp_' . hash('sha256', $normalized_email), $record, 600);
+                            $subject = sprintf('[%s] Your sign-in code', wp_specialchars_decode($site_name, ENT_QUOTES));
+                            $body = "Your sign-in code is: {$code}\\n\\nThis code expires in 10 minutes and can be used once. If you did not request it, you can ignore this email.";
+                            wp_mail($account->user_email, $subject, $body);
                         }
-                        $record = array(
-                            'user_id' => (int) $account->ID,
-                            'email' => $normalized_email,
-                            'code_hash' => wp_hash_password($code),
-                            'attempts' => 0,
-                            'expires_at' => time() + 600,
-                        );
-                        set_transient('hck_customer_login_otp_' . hash('sha256', $normalized_email), $record, 600);
-                        $subject = sprintf('[%s] Your sign-in code', wp_specialchars_decode($site_name, ENT_QUOTES));
-                        $body = "Your sign-in code is: {$code}\n\nThis code expires in 10 minutes and can be used once. If you did not request it, you can ignore this email.";
-                        wp_mail($account->user_email, $subject, $body);
+                        // Keep the response neutral so the form cannot be used to
+                        // discover whether an email address has an account.
+                        $otp_sent = true;
+                        $notice = 'If an account uses that email address, a one-time sign-in code has been sent. Check your inbox and spam folder.';
+                        $notice_type = 'success';
                     }
-                    // Keep the response neutral so the form cannot be used to
-                    // discover whether an email address has an account.
-                    $otp_sent = true;
-                    $notice = 'If an account uses that email address, a one-time sign-in code has been sent. Check your inbox and spam folder.';
-                    $notice_type = 'success';
                 }
             }
         } elseif ($mode === 'verify_otp') {
