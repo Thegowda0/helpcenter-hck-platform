@@ -2981,6 +2981,12 @@ class HC_Live_Support {
             if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The existing upload could not be checked safely. Please retry.');
             if ($existing) {
                 if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) {
+                    if ((int)$existing->file_size !== (int)$size
+                        || (string)$existing->original_name !== (string)$name
+                        || (string)$existing->mime_type !== (string)$mime
+                        || (string)$existing->file_kind !== (string)$kind) {
+                        return new WP_Error('hc_stage_idempotency_conflict', 'This upload request ID is already linked to a different file. Please select the file again.');
+                    }
                     return array('kind'=>'existing','row'=>$existing);
                 }
                 return new WP_Error('hc_stage_busy', 'This file upload is already being processed. Please retry in a moment.');
@@ -3025,6 +3031,12 @@ class HC_Live_Support {
                 if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The upload reservation could not be verified. Please retry.');
                 if ($existing) {
                     if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) {
+                        if ((int)$existing->file_size !== (int)$size
+                            || (string)$existing->original_name !== (string)$name
+                            || (string)$existing->mime_type !== (string)$mime
+                            || (string)$existing->file_kind !== (string)$kind) {
+                            return new WP_Error('hc_stage_idempotency_conflict', 'This upload request ID is already linked to a different file. Please select the file again.');
+                        }
                         return array('kind'=>'existing','row'=>$existing);
                     }
                     return new WP_Error('hc_stage_busy', 'This file upload is already being processed. Please retry in a moment.');
@@ -3332,7 +3344,7 @@ class HC_Live_Support {
         $reservation = self::staged_registry_reserve((int)$ticket->id,$sender,$owner,$client_upload_id,$maximum,$original,$mime,(int)$file['size'],$kind);
         if (is_wp_error($reservation)) {
             $code = $reservation->get_error_code();
-            $http = $code === 'hc_stage_busy' ? 409 : ($code === 'hc_stage_limit' ? 429 : 503);
+            $http = in_array($code,array('hc_stage_busy','hc_stage_idempotency_conflict'),true) ? 409 : ($code === 'hc_stage_limit' ? 429 : 503);
             wp_send_json_error(array('message'=>$reservation->get_error_message()),$http);
         }
         if (($reservation['kind'] ?? '') === 'existing') {
