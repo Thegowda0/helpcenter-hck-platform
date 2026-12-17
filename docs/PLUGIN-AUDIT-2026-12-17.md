@@ -1,3 +1,11 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.130)
+
+- The generic HCK status handler only reserved HCK capacity when the original status was resolved or closed. Since awaiting_reply is intentionally excluded from workload, an agent could return a waiting ticket to open/in_progress without a capacity admission check. Admission now applies to every transition from a non-consuming state into an actionable state.
+- The status handler and approved reopen path previously treated capacity-lock helpers as optional in assigned-agent cases. Agent-created tickets and HelpCenter-to-HCK conversion also skipped admission when those helpers were unavailable. Assigned admission now fails closed, distinguishes an unreadable workload from a full capacity, and retains the lock until the relevant transaction finishes.
+- The customer reopen-request handler referenced $requester_id after its row lock without defining it. It now captures the authenticated requester before the transaction and uses the same identity for the locked ownership recheck and request row.
+- Customer reopen request + audit now commit together; ambiguous commit verification checks both records. Agent reopen review verifies InnoDB for all mutated tables, requires the capacity lock for assigned approvals, treats update/read failures as errors, and verifies the audit log as part of ambiguous-commit confirmation.
+- Added test-hck-reopen-capacity-guards.mjs to both workflows and updated the phase-2 transaction regression. No live tickets or production data were changed; this is source/CI validation, not a live-site concurrency test.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.129)
 
 - The single-ticket HCK transfer path released the target agent's named capacity lock immediately after the ticket update, before confirming the transfer audit row. Ticket ownership and the HCK transfer log were separate autocommit writes, so an audit failure could leave a successful-looking transfer without history.

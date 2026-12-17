@@ -1,3 +1,13 @@
+## 0.1.130 — HCK status re-entry and reopen capacity guards
+
+- Reserve HCK-only capacity for every transition from a non-actionable state into open or in-progress, including awaiting_reply returning to active work.
+- Fail closed when the HCK capacity lock/readers are unavailable or a workload query cannot be verified; keep the capacity lock through the status/reopen transaction.
+- Require InnoDB for customer reopen-request and agent reopen-review transaction tables; fix the undefined authenticated requester ID used by the locked customer ownership recheck.
+- Commit the customer reopen request and its audit row together, and verify the audit marker after an ambiguous commit.
+- Make approved reopen fail closed without the HCK capacity lock, require a confirmed ticket update, and verify the reopen-decision audit row after an ambiguous commit.
+- Harden assigned agent-created tickets and HelpCenter-to-HCK conversions against missing capacity helpers and workload-query failures; check conversion transaction start before creating the open ticket.
+- Add regression coverage for status re-entry, customer ownership, approved reopen, conversions and automatic assignment admission.
+
 ## 0.1.129 — Atomic HCK agent reassignment and bulk assignment
 
 - Route single-ticket and supervisor bulk reassignment through one shared per-ticket transaction.

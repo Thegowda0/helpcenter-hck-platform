@@ -52,9 +52,16 @@ assert.ok(
   'customer request verifies persistence after an ambiguous commit'
 );
 assert.ok(
-  request.indexOf("$wpdb->query('COMMIT')") < request.indexOf('hck_add_log(') &&
+  request.indexOf("$wpdb->insert($logs_table") < request.indexOf("$wpdb->query('COMMIT')"),
+  'customer request audit is committed in the same transaction as the pending request'
+);
+assert.ok(
   request.indexOf("$wpdb->query('COMMIT')") < request.indexOf('hck_phase2_notify_reopen_request('),
-  'customer request audit and notification are after commit confirmation'
+  'customer request notification runs after commit confirmation'
+);
+assert.ok(
+  request.indexOf("$wpdb->query('COMMIT')") < request.indexOf("hck_cf_live_enqueue_record('hck_log'"),
+  'customer request audit mirror is queued after commit confirmation'
 );
 assert.ok(request.includes('mb_strlen($reason)>3000'), 'customer request reason has a size limit');
 
