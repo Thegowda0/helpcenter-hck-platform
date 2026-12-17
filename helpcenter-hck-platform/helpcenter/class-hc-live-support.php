@@ -3416,6 +3416,7 @@ class HC_Live_Support {
 
     public static function cancel_staged_attachment() {
         list($ticket,$sender,$owner) = self::staged_upload_context();
+        global $wpdb;
         $token=sanitize_text_field(wp_unslash($_POST['staged_id']??''));
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
         $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
@@ -3423,10 +3424,27 @@ class HC_Live_Support {
         $key='hc_ai_stage_'.$token;
         $record=get_transient($key);
         $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
-        if($registry)$record=self::staged_registry_record($registry,$owner);
-        elseif(is_array($record)&&!empty($record['registry_version']))wp_send_json_error(array('message'=>'The staged upload could not be verified. Please refresh and retry.'),503);
-        if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner) {
-            wp_send_json_error(array('message'=>'This staged file has expired or belongs to another conversation.'),404);
+        if(is_wp_error($registry))wp_send_json_error(array('message'=>$registry->get_error_message()),503);
+        if($registry) {
+            $record=self::staged_registry_record($registry,$owner);
+        } elseif(is_array($record)&&!empty($record['registry_version'])) {
+            $wpdb->last_error='';
+            $committed=$wpdb->get_var($wpdb->prepare(
+                'SELECT id FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',
+                (int)$ticket->id,'hcfile-'.substr($token,0,24)
+            ));
+            if(!empty($wpdb->last_error))wp_send_json_error(array('message'=>'The staged upload could not be verified safely. Please retry.'),503);
+            delete_transient($key);
+            self::staged_index_remove((int)$ticket->id,$owner,$token);
+            wp_send_json_success(array('message'=>$committed?'This attachment was already sent.':'This staged upload was already removed or expired.'));
+        }
+        if(!is_array($record)) {
+            // Cancel is idempotent: a retry after a lost response must not turn a
+            // completed deletion into an error or make the composer restore a dead token.
+            wp_send_json_success(array('message'=>'This staged upload was already removed or expired.'));
+        }
+        if((int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner) {
+            wp_send_json_error(array('message'=>'This staged file belongs to another conversation.'),404);
         }
         if($registry) {
             if($registry->status!=='ready'||!self::staged_registry_claim_delete($registry)) {
@@ -3473,6 +3491,7 @@ class HC_Live_Support {
             if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'One of the staged file tokens is invalid.'),400);
             $record=get_transient('hc_ai_stage_'.$token);
             $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
+            if(is_wp_error($registry))wp_send_json_error(array('message'=>$registry->get_error_message()),503);
             // The database registry is authoritative; use it even when a stale
             // transient still exists, and rebuild missing transient metadata.
             if($registry)$record=self::staged_registry_record($registry,$owner);
