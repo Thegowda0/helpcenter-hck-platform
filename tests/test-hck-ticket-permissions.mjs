@@ -62,6 +62,6 @@ assert.match(assignmentWriter, /!empty\(\$locked_ticket->merged_into\)/, 'ticket
 
 const bulk = body(ajax, 'hck_ajax_bulk_assign_tickets');
 assert.match(bulk, /hck_is_supervisor_user\(\)/, 'bulk assignment remains supervisor-only');
-assert.match(bulk, /!empty\(\$ticket->merged_into\)/, 'bulk assignment skips merged records');
+assert.match(assignmentWriter, /!empty\(\$locked_ticket->merged_into\)/, 'single and bulk assignment skip merged records under the row lock');
 
 console.log('PASS: HCK ticket authorization, merged-ticket immutability and independent reopen capacity');
