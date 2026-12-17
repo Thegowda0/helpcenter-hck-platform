@@ -76,80 +76,110 @@ function hck_r2_migrate_batch($limit = 25) {
     if (hck_r2_storage_mode() !== 'r2') return array('migrated'=>0,'remaining'=>0,'message'=>'Select R2 storage after testing the connection.');
     if (get_transient('hck_r2_migration_lock')) return array('migrated'=>0,'remaining'=>-1,'message'=>'A migration batch is already running.');
     set_transient('hck_r2_migration_lock',1,5*MINUTE_IN_SECONDS);
-    $limit=max(1,min(50,(int)$limit)); $migrated=0; $errors=array();
+    $limit=max(1,min(50,(int)$limit));
+    $migrated=0;
+    $errors=array();
+    // A failed table/read/count query must not be mistaken for an empty backlog.
+    $abort = function($context) use ($wpdb, &$errors, &$migrated) {
+        $detail=trim((string)$wpdb->last_error);
+        $errors[]=$context.' query failed'.($detail!==''?': '.$detail:'; migration was paused.');
+        update_option('hck_r2_migration_last',array('at'=>current_time('mysql'),'migrated'=>$migrated,'remaining'=>-1,'errors'=>array_slice($errors,0,20)),false);
+        delete_transient('hck_r2_migration_lock');
+        if(!wp_next_scheduled('hck_r2_migrate_event')) wp_schedule_single_event(time()+60,'hck_r2_migrate_event');
+        return array('migrated'=>$migrated,'remaining'=>-1,'errors'=>$errors,'message'=>'Migration paused because a database query failed. The completion marker was not changed.');
+    };
+
     $hck_table=$wpdb->prefix.'hck_ticket_attachments';
-    $hck_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hck_table))===$hck_table;
-    $hck_rows=$hck_exists ? $wpdb->get_results($wpdb->prepare("SELECT id,file_path,filename FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%%' AND cleanup_status='ready' ORDER BY id ASC LIMIT %d",$limit)) : array();
-    foreach((array)$hck_rows as $row){
+    $wpdb->last_error='';
+    $hck_table_result=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hck_table));
+    if(!empty($wpdb->last_error)) return $abort('HCK attachment table check');
+    $hck_exists=$hck_table_result===$hck_table;
+    $hck_rows=array();
+    if($hck_exists) {
+        $wpdb->last_error='';
+        $hck_rows=$wpdb->get_results($wpdb->prepare("SELECT id,file_path,filename FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%%' AND cleanup_status='ready' ORDER BY id ASC LIMIT %d",$limit));
+        if(!empty($wpdb->last_error)||!is_array($hck_rows)) return $abort('HCK attachment batch read');
+    }
+
+    foreach($hck_rows as $row) {
         // Reuse the protected local path resolver; never migrate a symlink or
         // a file outside the private HCK upload directory into R2.
         $local=function_exists('hck_attachment_path') ? hck_attachment_path($row) : '';
-        if(!$local||!is_readable($local)||!is_file($local)){$errors[]='HCK attachment '.$row->id.': local source missing or unsafe';continue;}
-        $key='hck-tickets/'.basename($local); $put=hck_r2_put_file($key,$local,'application/octet-stream');
-        if(is_wp_error($put)){$errors[]='HCK attachment '.$row->id.': '.$put->get_error_message();continue;}
-        $bytes=hck_r2_get_object($key); if(is_wp_error($bytes)||strlen($bytes)!=(int)filesize($local)||!hash_equals(hash_file('sha256',$local),hash('sha256',(string)$bytes))){$errors[]='HCK attachment '.$row->id.': R2 verification failed';continue;}
+        if(!$local||!is_readable($local)||!is_file($local)) { $errors[]='HCK attachment '.$row->id.': local source missing or unsafe'; continue; }
+        $key='hck-tickets/'.basename($local);
+        $put=hck_r2_put_file($key,$local,'application/octet-stream');
+        if(is_wp_error($put)) { $errors[]='HCK attachment '.$row->id.': '.$put->get_error_message(); continue; }
+        $bytes=hck_r2_get_object($key);
+        $local_size=@filesize($local);
+        $local_hash=@hash_file('sha256',$local);
+        if(is_wp_error($bytes)||$local_size===false||!is_string($local_hash)||strlen($bytes)!==(int)$local_size||!hash_equals($local_hash,hash('sha256',(string)$bytes))) { $errors[]='HCK attachment '.$row->id.': R2 verification failed'; continue; }
         $changed=$wpdb->update($hck_table,array('file_path'=>'r2://'.$key),array('id'=>(int)$row->id,'file_path'=>$row->file_path,'cleanup_status'=>'ready'),array('%s'),array('%d','%s','%s'));
-        if($changed===1){
+        if($changed===1) {
             $migrated++;
-            // Keep D1's attachment snapshot aligned with the committed MySQL path.
             if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment',(int)$row->id);
+        } elseif($changed===false) {
+            $errors[]='HCK attachment '.$row->id.': database path update failed: '.$wpdb->last_error;
         }
     }
-    $remaining_hck=$hck_exists?(int)$wpdb->get_var("SELECT COUNT(*) FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%' AND cleanup_status='ready'"):0;
-    $hc_table=$wpdb->prefix.'hc_ai_escalation_messages';
-    if($remaining_hck < $limit && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table))===$hc_table){
-        $room=$limit-$migrated; $hc_rows=$wpdb->get_results($wpdb->prepare("SELECT id,attachment_path FROM {$hc_table} WHERE attachment_path IS NOT NULL AND attachment_path<>'' AND attachment_path NOT LIKE 'r2://%%' ORDER BY id ASC LIMIT %d",max(1,$room)));
-        $uploads=wp_upload_dir(); $legacy_theme_hc=trailingslashit(get_stylesheet_directory()).'helpcenter/storage/attachments'; $plugin_hc=defined('HC_PATH')?HC_PATH.'storage/attachments':''; $bases=array($legacy_theme_hc,$plugin_hc,trailingslashit($uploads['basedir']).'helpcenter-private');
-        foreach((array)$hc_rows as $row){
-            $source_path=(string)$row->attachment_path;
-            $source_url_path=wp_parse_url($source_path,PHP_URL_PATH);
-            $base=sanitize_file_name(basename((string)($source_url_path ?: $source_path)));
-            $local=false;
-            if($base!==''){
-                foreach($bases as $dir){
-                    $candidate=realpath(trailingslashit($dir).$base);
-                    $real=realpath($dir);
-                    if($candidate&&$real&&strpos($candidate,$real.DIRECTORY_SEPARATOR)===0&&is_file($candidate)&&is_readable($candidate)){
-                        $local=$candidate;
-                        break;
-                    }
-                }
-            }
-            if(!$local){$errors[]='HelpCenter attachment '.$row->id.': local source missing or unsafe';continue;}
 
-            // Use a per-message key instead of a basename-only key. Historical
-            // uploads from different legacy directories can share a filename;
-            // those rows must never overwrite one another during migration.
+    $remaining_hck=0;
+    if($hck_exists) {
+        $wpdb->last_error='';
+        $remaining_hck_value=$wpdb->get_var("SELECT COUNT(*) FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%' AND cleanup_status='ready'");
+        if(!empty($wpdb->last_error)||!is_numeric($remaining_hck_value)) return $abort('HCK remaining attachment count');
+        $remaining_hck=(int)$remaining_hck_value;
+    }
+
+    $hc_table=$wpdb->prefix.'hc_ai_escalation_messages';
+    $wpdb->last_error='';
+    $hc_table_result=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table));
+    if(!empty($wpdb->last_error)) return $abort('HelpCenter attachment table check');
+    $hc_exists=$hc_table_result===$hc_table;
+    if($remaining_hck < $limit && $hc_exists) {
+        $room=max(1,$limit-$migrated);
+        $wpdb->last_error='';
+        $hc_rows=$wpdb->get_results($wpdb->prepare("SELECT id,attachment_path FROM {$hc_table} WHERE attachment_path IS NOT NULL AND attachment_path<>'' AND attachment_path NOT LIKE 'r2://%%' ORDER BY id ASC LIMIT %d",$room));
+        if(!empty($wpdb->last_error)||!is_array($hc_rows)) return $abort('HelpCenter attachment batch read');
+
+        foreach($hc_rows as $row) {
+            $source_path=(string)$row->attachment_path;
+            // Migration, download, retention and email must identify the same
+            // legacy source. Ambiguous duplicate basenames remain untouched.
+            $candidate=class_exists('HC_Live_Support') && is_callable(array('HC_Live_Support','resolve_attachment_storage_reference'))
+                ? HC_Live_Support::resolve_attachment_storage_reference($source_path)
+                : false;
+            // Retain an explicit regular-file/readability guard at the migration boundary.
+            $local = is_string($candidate) && strpos($candidate, 'r2://') !== 0
+                && is_file($candidate) && is_readable($candidate)
+                ? $candidate
+                : false;
+            if(!$local) {
+                $errors[]='HelpCenter attachment '.$row->id.': local source missing, ambiguous or unsafe';
+                continue;
+            }
             $key='helpcenter/messages/'.(int)$row->id.'/attachment';
             $put=hck_r2_put_file($key,$local,'application/octet-stream');
-            if(is_wp_error($put)){$errors[]='HelpCenter attachment '.$row->id.': '.$put->get_error_message();continue;}
+            if(is_wp_error($put)) { $errors[]='HelpCenter attachment '.$row->id.': '.$put->get_error_message(); continue; }
             $bytes=hck_r2_get_object($key);
-            if(is_wp_error($bytes)||strlen($bytes)!=(int)filesize($local)||!hash_equals(hash_file('sha256',$local),hash('sha256',(string)$bytes))){
+            $local_size=@filesize($local);
+            $local_hash=@hash_file('sha256',$local);
+            if(is_wp_error($bytes)||$local_size===false||!is_string($local_hash)||strlen($bytes)!==(int)$local_size||!hash_equals($local_hash,hash('sha256',(string)$bytes))) {
                 $errors[]='HelpCenter attachment '.$row->id.': R2 verification failed';
                 continue;
             }
 
-            // Compare-and-set the source path. Retention may have expired the
-            // local attachment while this copy was being uploaded; do not
-            // resurrect it or count a no-op update as a completed migration.
-            $changed=$wpdb->update(
-                $hc_table,
-                array('attachment_path'=>'r2://'.$key),
-                array('id'=>(int)$row->id,'attachment_path'=>$source_path),
-                array('%s'),
-                array('%d','%s')
-            );
-            if($changed===1){
+            // Compare-and-set the source path so retention cannot be undone.
+            $changed=$wpdb->update($hc_table,array('attachment_path'=>'r2://'.$key),array('id'=>(int)$row->id,'attachment_path'=>$source_path),array('%s'),array('%d','%s'));
+            if($changed===1) {
                 $migrated++;
-                // Human-support messages are mirrored under the hc_message entity.
                 if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_message',(int)$row->id);
             } else {
                 $wpdb->last_error='';
-                $references=(int)$wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(*) FROM {$hc_table} WHERE attachment_path=%s",
-                    'r2://'.$key
-                ));
-                if(empty($wpdb->last_error)&&$references===0){
+                $references_value=$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_table} WHERE attachment_path=%s",'r2://'.$key));
+                $references=(int)$references_value;
+                if(!empty($wpdb->last_error)||!is_numeric($references_value)) {
+                    $errors[]='HelpCenter attachment '.$row->id.': could not confirm the new R2 object reference after a concurrent update';
+                } elseif($references===0) {
                     $cleanup=hck_r2_delete_object($key);
                     if(is_wp_error($cleanup)) $errors[]='HelpCenter attachment '.$row->id.': unreferenced R2 cleanup failed: '.$cleanup->get_error_message();
                 }
@@ -157,10 +187,20 @@ function hck_r2_migrate_batch($limit = 25) {
             }
         }
     }
-    $remaining_hc=0;if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table))===$hc_table)$remaining_hc=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$hc_table} WHERE attachment_path IS NOT NULL AND attachment_path<>'' AND attachment_path NOT LIKE 'r2://%' ");
-    $remaining=$remaining_hck+$remaining_hc; update_option('hck_r2_migration_complete', $remaining===0 ? 1 : 0, false); update_option('hck_r2_migration_last',array('at'=>current_time('mysql'),'migrated'=>$migrated,'remaining'=>$remaining,'errors'=>array_slice($errors,0,20)),false);
+
+    $remaining_hc=0;
+    if($hc_exists) {
+        $wpdb->last_error='';
+        $remaining_hc_value=$wpdb->get_var("SELECT COUNT(*) FROM {$hc_table} WHERE attachment_path IS NOT NULL AND attachment_path<>'' AND attachment_path NOT LIKE 'r2://%'");
+        if(!empty($wpdb->last_error)||!is_numeric($remaining_hc_value)) return $abort('HelpCenter remaining attachment count');
+        $remaining_hc=(int)$remaining_hc_value;
+    }
+
+    $remaining=$remaining_hck+$remaining_hc;
+    update_option('hck_r2_migration_complete',$remaining===0?1:0,false);
+    update_option('hck_r2_migration_last',array('at'=>current_time('mysql'),'migrated'=>$migrated,'remaining'=>$remaining,'errors'=>array_slice($errors,0,20)),false);
     delete_transient('hck_r2_migration_lock');
-    if($remaining>0&&!wp_next_scheduled('hck_r2_migrate_event'))wp_schedule_single_event(time()+60,'hck_r2_migrate_event');
+    if($remaining>0&&!wp_next_scheduled('hck_r2_migrate_event')) wp_schedule_single_event(time()+60,'hck_r2_migrate_event');
     return array('migrated'=>$migrated,'remaining'=>$remaining,'errors'=>$errors,'message'=>$remaining===0?'Migration complete. Local originals have been retained.':'Batch complete; remaining attachments will be processed automatically.');
 }
 add_action('hck_r2_migrate_event',function(){

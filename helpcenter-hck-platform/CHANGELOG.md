@@ -1,3 +1,14 @@
+## 0.1.98 — HelpCenter legacy attachment reconciliation and migration safety
+
+- Make HelpCenter downloads, retention and R2 migration use one canonical private-storage resolver for current uploads, plugin-era storage and theme-era storage.
+- Resolve exact stored filesystem paths only inside a known private root. Filename-only legacy rows are accepted only when exactly one allowed storage root contains that filename; ambiguous duplicate basenames fail closed instead of serving, deleting or migrating the wrong customer's file.
+- Reject unsafe R2 object references during HelpCenter attachment resolution when the R2 key validator is available.
+- Stop R2 migration when a required table check, attachment batch read or remaining-row count query fails. Keep the migration completion marker unchanged, record the error, release the lock and schedule a retry rather than treating a database failure as an empty backlog.
+- Reuse the canonical HelpCenter path resolver from R2 migration and verify local file size/hash reads before accepting a copy.
+- Always remove temporary R2 attachment copies created for email delivery, including partial temp files and exceptions thrown by mail hooks.
+- Add regression coverage for legacy-root containment, duplicate-basename ambiguity, canonical migration resolution, migration SQL failure handling and email temp-file cleanup.
+- No chatbot markup, customer bot theme, saved Bot Customization, ticket schema, transcript format or production setting is changed.
+
 ## 0.1.97 — HelpCenter attachment retention and R2 migration integrity
 
 - Make retention clear an attachment row only when its stored path still matches the exact local/R2 object that the cleanup pass removed. A concurrent migration can no longer replace the path and then have retention erase the newer R2 reference.
