@@ -3023,6 +3023,16 @@ class HC_Live_Support {
             $record = get_transient('hc_ai_stage_' . $token);
             if (!is_array($record) || !empty($record['registry_version']) || (int)($record['ticket_id']??0)!==(int)$ticket_id || ($record['owner']??'')!==$owner || empty($record['path'])) continue;
             $wpdb->last_error = '';
+            $committed = $wpdb->get_var($wpdb->prepare(
+                'SELECT id FROM ' . self::messages_table() . ' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',
+                (int)$ticket_id, 'hcfile-' . substr((string)$token,0,24)
+            ));
+            if (!empty($wpdb->last_error)) return false;
+            if ($committed) {
+                delete_transient('hc_ai_stage_' . $token);
+                continue;
+            }
+            $wpdb->last_error = '';
             $existing = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s", (string)$token, (int)$ticket_id, $owner_hash));
             if (!empty($wpdb->last_error)) return false;
             if ($existing) {
@@ -3329,6 +3339,8 @@ class HC_Live_Support {
         list($ticket,$sender,$owner) = self::staged_upload_context();
         $token=sanitize_text_field(wp_unslash($_POST['staged_id']??''));
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
+        $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
+        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner,$maximum))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
         $key='hc_ai_stage_'.$token;
         $record=get_transient($key);
         $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
@@ -3371,6 +3383,8 @@ class HC_Live_Support {
         if($text===''&&!$tokens)wp_send_json_error(array('message'=>'Write a message or attach at least one file.'),400);
         if(!$sender||(!$ticket->assigned_agent_id&&$ticket->status!=='queued'))wp_send_json_error(array('message'=>'File and message delivery is not available for this conversation state.'),403);
         if($sender==='visitor'&&in_array($ticket->status,array('pending_email','converted'),true))wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation is read-only. Please continue in the ticket portal.':'This conversation has moved to email follow-up.'),403);
+        $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
+        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner,$maximum))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
         $staged=array();$has_prior_finalized_attachment=false;
         $claimed_registry_tokens=array();$stage_send_finished=false;
         register_shutdown_function(static function() use (&$claimed_registry_tokens,&$stage_send_finished) {
