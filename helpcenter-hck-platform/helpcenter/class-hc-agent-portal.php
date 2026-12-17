@@ -4029,8 +4029,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                     throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
                 }
 
-                // insert_message(update_ticket=false) uses the current outer
-                // transaction; it must produce a durable system audit message.
+                // Do not let insert_message() start/commit a nested transaction:
+                // pass 'not_required',false,false so the outer transaction owns commit.
                 $message_duplicate=false;
                 $message_id=HC_Live_Support::insert_message(
                     (int)$ticket->id,
