@@ -30,7 +30,7 @@ const send = method(support, 'send_staged_message');
 
 const widgetStart = widget.indexOf('function uploadSupportFiles(files)');
 assert.ok(widgetStart >= 0, 'customer support upload function exists');
-const widgetEnd = widget.indexOf('\n  function ', widgetStart + 20);
+const widgetEnd = widget.indexOf('\n if(attachBtn&&fileInput)', widgetStart + 20);
 const widgetUpload = widget.slice(widgetStart, widgetEnd > widgetStart ? widgetEnd : undefined);
 
 const agentStart = agent.indexOf('const uploadIds=files.map', agent.indexOf('var stagedAgentFiles'));
@@ -50,6 +50,7 @@ assert.match(reserve, /\(int\)\$active_count >= \$maximum/, 'configured maximum 
 assert.match(reserve, /finally[\s\S]*RELEASE_LOCK\(%s\)/, 'database lock is always released, including early returns');
 assert.match(reserve, /SELECT \* FROM \{\$table\} WHERE scope_hash=%s AND client_upload_hash=%s/, 'same client upload ID returns the existing reservation');
 assert.match(reserve, /\$existing->status === 'ready'[\s\S]*'kind'=>'existing'/, 'only completed ready reservations are returned as reusable upload results');
+assert.match(reserve, /hc_stage_idempotency_conflict[\s\S]*file_size[\s\S]*original_name[\s\S]*mime_type[\s\S]*file_kind/, 'same client request ID cannot silently map to a different file');
 
 // Upgrade-time transient adoption must use the same lock and count guard.
 assert.match(adopt, /GET_LOCK\(%s, 5\)/, 'legacy transient adoption shares the reservation lock');
@@ -93,5 +94,7 @@ assert.match(agentUpload, /append\('client_upload_id',uploadId\)/, 'Agent Desk s
 assert.match(agentUpload, /retrySameUpload/, 'Agent Desk retries the same ID after a transport/409 error');
 assert.match(agentUpload, /uploadOne\(file,true,uploadId,attempt\)/, 'Agent Desk nonce refresh keeps the same request ID');
 assert.match(agentUpload, /uploadOne\(file,nonceRetried,uploadId,attempt\+1\)/, 'Agent Desk transport retry keeps the same request ID');
+assert.match(widgetUpload, /attempt<8/, 'customer upload retries through a longer bounded completion window');
+assert.match(agentUpload, /attempt<8/, 'Agent Desk upload retries through a longer bounded completion window');
 
 console.log('PASS: HelpCenter staged upload atomic limits, upgrade adoption, retry idempotency, send/cancel exclusivity and lost-transient recovery');
