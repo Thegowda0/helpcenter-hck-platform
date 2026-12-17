@@ -248,7 +248,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.84 — Release sync and bootstrap hardening, with versioning aligned across the plugin header, changelog, HCK loader, and release workflow.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.85 — Security and reliability audit fixes for AI history/idempotency, HCK attachment authorization/storage, public form abuse controls and release validation.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
@@ -317,7 +317,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.84 — Release sync and bootstrap hardening, with versioning aligned across the plugin header, changelog, HCK loader, and release workflow.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.85 — Security and reliability audit fixes for AI history/idempotency, HCK attachment authorization/storage, public form abuse controls and release validation.' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
