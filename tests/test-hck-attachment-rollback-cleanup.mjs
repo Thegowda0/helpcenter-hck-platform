@@ -13,6 +13,8 @@ assert.match(helper,/\$rollback_paths\[\]\s*=\s*\(string\)\$up\['file_path'\]/,'
 assert.match(helper,/\$upload_failure\s*=\s*function\(\$message,\s*\$status\s*=\s*400\)/,'helper handles failures before transaction commit itself');
 
 const cleanup=ajax.slice(ajax.indexOf('function hck_cleanup_failed_agent_upload_file('),helperStart);
+assert.match(cleanup,/SELECT COUNT\(\*\) FROM \{\$attachments_table\} WHERE file_path=%s/,'cleanup checks that no attachment database row still references the file before deleting it');
+assert.match(cleanup,/if \(\$references > 0\) return/,'ambiguous commit outcomes preserve physical files that still have a database reference');
 assert.match(cleanup,/hck_r2_delete_object/,'R2 rollback objects are deleted');
 assert.match(cleanup,/Could not remove rolled-back R2 upload/,'failed R2 cleanup is written to the server log');
 assert.match(cleanup,/Could not remove rolled-back local upload/,'failed local cleanup is written to the server log');
