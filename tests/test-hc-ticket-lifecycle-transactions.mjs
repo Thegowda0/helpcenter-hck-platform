@@ -17,7 +17,7 @@ function method(source, name) {
 }
 
 const transition = method(live, 'persist_ticket_lifecycle_transition');
-assert.match(transition, /SHOW TABLE STATUS WHERE Name = %s[\s\S]*?!== 'innodb'/, 'ticket and transcript tables must support transactions');
+assert.match(transition, /SHOW TABLE STATUS WHERE Name = %s[\\s\\S]*?->Engine[\\s\\S]*?innodb/, 'ticket and transcript tables must support transactions');
 assert.match(transition, /START TRANSACTION/);
 assert.match(transition, /SELECT \* FROM \{\$ticket_table\} WHERE id=%d FOR UPDATE/);
 const order = ['START TRANSACTION', 'FOR UPDATE', '$wpdb->update(', 'self::insert_message(', "$wpdb->query('COMMIT')"].map(token => transition.indexOf(token));
