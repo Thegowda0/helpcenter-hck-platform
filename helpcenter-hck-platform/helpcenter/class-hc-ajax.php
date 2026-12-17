@@ -237,6 +237,9 @@ class HC_Ajax {
         if (!is_email($email)) {
             wp_send_json_error(array('message' => 'Please enter a valid email address'));
         }
+        if (mb_strlen($name) > 120 || mb_strlen($subject) > 200 || mb_strlen($message) > 10000) {
+            wp_send_json_error(array('message' => 'Name, subject or message exceeds the allowed length.'), 400);
+        }
 
         // Double-submit guard: same email + subject within 30s → skip
         $dedup_key = 'hc_contact_dedup_' . md5(strtolower($email) . '|' . $subject . '|' . md5($message));
@@ -245,8 +248,6 @@ class HC_Ajax {
                 'message' => 'Your message has already been received. We\'ll reply within 24 hours.'
             ));
         }
-        set_transient($dedup_key, 1, 30);
-
         // Prevent public mail flooding even when a sender changes the subject
         // or message on every request. Store only a keyed digest of REMOTE_ADDR.
         $contact_ip = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
@@ -543,6 +544,9 @@ class HC_Ajax {
         $sent_customer = wp_mail($email,     $cust_subject,  $cust_body,  $cust_headers);
 
         if ($sent_admin || $sent_customer) {
+            // Only mark the exact message as a duplicate after at least one
+            // delivery succeeded; validation and mail failures stay retryable.
+            set_transient($dedup_key, 1, 30);
             wp_send_json_success(array(
                 'message' => 'Your message has been sent. Check your inbox for a confirmation — we\'ll reply within 24 hours.'
             ));
