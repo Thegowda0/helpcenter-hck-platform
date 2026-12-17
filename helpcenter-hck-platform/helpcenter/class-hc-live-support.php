@@ -2880,6 +2880,21 @@ class HC_Live_Support {
         else delete_transient($key);
     }
 
+    /**
+     * Check whether a staged/final R2 object is referenced by a committed
+     * HelpCenter message. Null means the query failed and cleanup must stop.
+     */
+    private static function staged_attachment_reference_state($stored_path) {
+        global $wpdb;
+        $wpdb->last_error = '';
+        $found = $wpdb->get_var($wpdb->prepare(
+            'SELECT id FROM ' . self::messages_table() . ' WHERE attachment_path=%s LIMIT 1',
+            (string) $stored_path
+        ));
+        if (!empty($wpdb->last_error)) return null;
+        return !empty($found);
+    }
+
     public static function stage_attachment() {
         list($ticket,$sender,$owner,$session) = self::staged_upload_context();
         $upload_error = isset($_FILES['file']['error']) ? (int)$_FILES['file']['error'] : UPLOAD_ERR_NO_FILE;
@@ -2921,7 +2936,17 @@ class HC_Live_Support {
             foreach(array('index.php'=>"<?php // no direct access\n",'.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n") as $name=>$body){if(!file_exists($dir.'/'.$name))@file_put_contents($dir.'/'.$name,$body);}
         }
         $token=function_exists('random_bytes')?bin2hex(random_bytes(18)):wp_generate_password(36,false,false);$token=strtolower(preg_replace('/[^a-f0-9]/i','',$token));$stored=time().'-'.$token.'.'.$ext;$path=$use_r2?'':trailingslashit($dir).$stored;
-        if ($use_r2) { $stage_key='helpcenter/staged/'.$stored; $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime); if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503); if(function_exists('hck_r2_track_staged'))hck_r2_track_staged($stage_key); $path='r2://'.$stage_key; }
+        if ($use_r2) {
+            $stage_key='helpcenter/staged/'.$stored;
+            // Persist the cleanup record before PUT. A process crash after the
+            // remote write can therefore never create an untracked R2 object.
+            if (!function_exists('hck_r2_track_staged') || !hck_r2_track_staged($stage_key)) {
+                wp_send_json_error(array('message'=>'The staged upload could not be registered safely. Please retry.'),503);
+            }
+            $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime);
+            if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503);
+            $path='r2://'.$stage_key;
+        }
         elseif(!$path || !move_uploaded_file($file['tmp_name'],$path))wp_send_json_error(array('message'=>'The file could not be staged on the server. Check WordPress uploads permissions and free disk space.'),500);
         $record=array('ticket_id'=>(int)$ticket->id,'owner'=>$owner,'sender'=>$sender,'path'=>$path,'stored'=>$stored,'name'=>$original,'mime'=>$mime,'size'=>(int)$file['size'],'kind'=>$kind,'created'=>time());
         set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
@@ -2936,7 +2961,16 @@ class HC_Live_Support {
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
         $key='hc_ai_stage_'.$token;$record=get_transient($key);
         if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner)wp_send_json_error(array('message'=>'This staged file has expired or belongs to another conversation.'),404);
-        if(!empty($record['path'])&&strpos((string)$record['path'],'r2://')===0){hck_r2_delete_object(substr($record['path'],5));if(function_exists('hck_r2_untrack_staged'))hck_r2_untrack_staged(substr($record['path'],5));}elseif(!empty($record['path'])&&is_file($record['path']))@unlink($record['path']);delete_transient($key);self::staged_index_remove((int)$ticket->id,$owner,$token);
+        if(!empty($record['path'])&&strpos((string)$record['path'],'r2://')===0){
+            $removed=function_exists('hck_r2_delete_staged_object')
+                ? hck_r2_delete_staged_object(substr($record['path'],5))
+                : hck_r2_delete_object(substr($record['path'],5));
+            if(is_wp_error($removed))wp_send_json_error(array('message'=>'R2 could not remove this staged file. It remains queued for safe cleanup; please retry.'),503);
+        } elseif(!empty($record['path'])&&is_file($record['path'])&&!@unlink($record['path'])) {
+            wp_send_json_error(array('message'=>'The staged file could not be removed. Please retry.'),503);
+        }
+        delete_transient($key);
+        self::staged_index_remove((int)$ticket->id,$owner,$token);
         wp_send_json_success(array('message'=>'Staged file removed.'));
     }
 
