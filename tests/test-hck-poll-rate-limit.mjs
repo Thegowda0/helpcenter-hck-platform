@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const source=fs.readFileSync(path.join(root,'helpcenter-hck-platform/hck-ticket/hck-ajax.php'),'utf8');
 const start=source.indexOf('function hck_ajax_poll_new_messages()');
-const end=source.indexOf('\n}\n',start);
+const end=source.indexOf('function hck_ajax_publish_realtime_message()',start);
 assert.ok(start>=0&&end>start,'public HCK transcript poll handler exists');
 const handler=source.slice(start,end);
 assert.match(handler,/check_ajax_referer\('hck_nonce',\s*'nonce'\)/,'HCK polling still validates its AJAX nonce');
