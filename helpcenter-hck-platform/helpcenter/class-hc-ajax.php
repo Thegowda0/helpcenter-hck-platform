@@ -153,13 +153,24 @@ class HC_Ajax {
         $visitor = $raw_ip ? substr(hash_hmac('sha256', $raw_ip, wp_salt('auth')), 0, 40) : '';
         $dedupe = 'hc_click_' . md5($visitor . '|' . $article_id . '|' . strtolower($query));
         if (!get_transient($dedupe)) {
-            $wpdb->insert($wpdb->prefix . 'hc_search_clicks', array(
+            // Keep public analytics useful without allowing unlimited unique
+            // search-click payloads to grow the database from one IP.
+            $rate_identity = $raw_ip !== '' ? $raw_ip : 'unknown';
+            $rate_key = 'hc_click_rate_' . substr(hash_hmac('sha256', $rate_identity, wp_salt('auth')), 0, 40);
+            $rate_count = (int) get_transient($rate_key);
+            if ($rate_count >= 60) {
+                wp_send_json_error(array('message' => 'Too many search-click events. Please try again in a minute.'), 429);
+            }
+            $inserted = $wpdb->insert($wpdb->prefix . 'hc_search_clicks', array(
                 'article_id' => $article_id,
                 'search_query' => $query,
                 'visitor_hash' => $visitor,
                 'created_at' => current_time('mysql'),
             ));
-            set_transient($dedupe, 1, 30);
+            if ($inserted) {
+                set_transient($dedupe, 1, 30);
+                set_transient($rate_key, $rate_count + 1, MINUTE_IN_SECONDS);
+            }
         }
         wp_send_json_success(array('recorded' => true));
     }
