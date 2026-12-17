@@ -3742,16 +3742,72 @@ class HC_Live_Support {
         self::send_json_success_fast(array('messages'=>$created,'message'=>'Message delivered.'), $send_started_at);
     }
 
+    /**
+     * Remove local staged files only after checking the durable registry.
+     * Age is not ownership: live reservations and in-flight leases must win.
+     * Database or path-integrity failures fail closed and preserve the files.
+     */
+    private static function cleanup_local_staged_attachments() {
+        global $wpdb;
+        $dir = self::attachment_storage_dir('staged');
+        if (!$dir || !is_dir($dir)) return 0;
+        if (!self::staged_registry_cleanup_expired()) {
+            error_log('[HelpCenter staged uploads] Skipped local staged-file cleanup because expired reservations could not be reconciled.');
+            return false;
+        }
+
+        $table = self::staged_registry_table();
+        $now = current_time('mysql');
+        $wpdb->last_error = '';
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT stored_name,stored_path FROM {$table}
+             WHERE (status='ready' AND expires_at >= %s)
+                OR (status IN ('uploading','sending','deleting') AND lease_until IS NOT NULL AND lease_until >= %s)",
+            $now,
+            $now
+        ), ARRAY_A);
+        if (!empty($wpdb->last_error) || !is_array($rows)) {
+            error_log('[HelpCenter staged uploads] Skipped local staged-file cleanup because the active reservation query failed: ' . $wpdb->last_error);
+            return false;
+        }
+
+        $protected = array();
+        foreach ($rows as $row) {
+            foreach (array('stored_name','stored_path') as $field) {
+                $value = (string)($row[$field] ?? '');
+                if ($value === '') continue;
+                $filename = basename(str_replace('\\', '/', $value));
+                if ($filename !== '' && $filename !== '.' && $filename !== '..') $protected[$filename] = true;
+            }
+        }
+
+        $base_real = realpath($dir);
+        if (!$base_real || !is_dir($base_real)) {
+            error_log('[HelpCenter staged uploads] Skipped local staged-file cleanup because the private staging directory could not be canonicalized.');
+            return false;
+        }
+        $base_prefix = trailingslashit(wp_normalize_path($base_real));
+        $cutoff = time() - (2 * HOUR_IN_SECONDS);
+        $deleted = 0;
+        foreach (glob(trailingslashit($base_real) . '*') ?: array() as $file) {
+            $name = basename($file);
+            if (in_array($name, array('index.php','.htaccess','web.config'), true) || isset($protected[$name])) continue;
+            clearstatcache(true, $file);
+            if (is_link($file) || !is_file($file)) continue;
+            $real_file = realpath($file);
+            if (!$real_file || strpos(wp_normalize_path($real_file), $base_prefix) !== 0) continue;
+            clearstatcache(true, $real_file);
+            $modified = @filemtime($real_file);
+            if (!is_numeric($modified) || $modified >= $cutoff) continue;
+            if (@unlink($real_file)) $deleted++;
+        }
+        return $deleted;
+    }
+
     public static function cleanup_staged_attachments() {
         update_option('hc_ai_support_stage_cleanup_last_run', current_time('mysql'), false);
-        self::staged_registry_cleanup_expired();
-        if(function_exists('hck_r2_cleanup_staged'))hck_r2_cleanup_staged();
-        $dir=self::attachment_storage_dir('staged');if(!is_dir($dir))return;$cutoff=time()-2*HOUR_IN_SECONDS;
-        foreach(glob($dir.'/*')?:array() as $file){
-            if(!is_file($file)||in_array(basename($file),array('index.php','.htaccess'),true))continue;
-            $modified=@filemtime($file);
-            if($modified!==false&&$modified<$cutoff)@unlink($file);
-        }
+        if (function_exists('hck_r2_cleanup_staged')) hck_r2_cleanup_staged();
+        self::cleanup_local_staged_attachments();
     }
 
     public static function upload_attachment() {
@@ -4177,11 +4233,9 @@ class HC_Live_Support {
                 }
             }
         }
-        // Expired staged uploads have no message row; remove them independently.
-        $staged = self::attachment_storage_dir('staged');
-        if ($staged) foreach (glob(trailingslashit($staged) . '*') ?: array() as $file) {
-            if (is_file($file) && !in_array(basename($file), array('index.php','.htaccess','web.config'), true) && filemtime($file) < time() - 2 * HOUR_IN_SECONDS) @unlink($file);
-        }
+        // Share the registry-aware sweeper with the scheduled staged-upload worker.
+        $staged_deleted = self::cleanup_local_staged_attachments();
+        if (is_numeric($staged_deleted)) $deleted += (int)$staged_deleted;
         update_option('hc_ai_attachment_cleanup_last_run', current_time('mysql'), false);
         update_option('hc_ai_attachment_cleanup_last_count', (int)$deleted, false);
         return (int)$deleted;

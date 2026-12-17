@@ -1,3 +1,11 @@
+## 0.1.105 — Protect active local staged uploads during cleanup
+
+- Replace both age-only local staged-file sweeps with one durable-registry-aware cleanup routine.
+- Preserve unexpired ready reservations and active uploading/sending/deleting leases; protect both registered stored names and stored paths.
+- Fail closed when reservation cleanup or the active-reservation query fails, and restrict removal to old regular files canonically inside the private staging directory.
+- Extend staged-upload concurrency regressions for registry ownership, lease protection and both cleanup entry points.
+- Preserve upload limits, retry IDs, composer behaviour, ticket transcripts and customer bot UI.
+
 ## 0.1.104 — Initialize attachment cleanup lock state before early exits
 
 - Initialize storage-lock state before the per-message retention recheck so a concurrent row deletion can safely take the existing finally cleanup path without an undefined-variable notice.

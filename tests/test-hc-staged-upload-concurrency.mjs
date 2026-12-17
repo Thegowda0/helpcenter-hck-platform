@@ -26,6 +26,9 @@ function method(source, name) {
 const reserve = method(support, 'staged_registry_reserve');
 const adopt = method(support, 'staged_registry_adopt_legacy');
 const cleanup = method(support, 'staged_registry_cleanup_expired');
+const cleanupLocal = method(support, 'cleanup_local_staged_attachments');
+const cleanupStaged = method(support, 'cleanup_staged_attachments');
+const attachmentCleanup = method(support, 'cleanup_attachments');
 const stage = method(support, 'stage_attachment');
 const cancel = method(support, 'cancel_staged_attachment');
 const send = method(support, 'send_staged_message');
@@ -86,6 +89,19 @@ assert.match(cancel, /staged_registry_delete\(\$token,\(int\)\$ticket->id,\$owne
 assert.match(cancel, /Cancel is idempotent[\s\S]*already removed or expired/, 'a lost cancel response can be safely retried without resurrecting the chip');
 assert.match(cleanup, /status='ready' AND expires_at < %s/, 'ready reservations expire and release their DB slot');
 assert.match(cleanup, /status IN \('uploading','sending','deleting'\)[\s\S]*lease_until < %s/, 'abandoned in-flight reservations are reclaimed only after their lease');
+
+// Local staged-file cleanup must use durable registry ownership, not file age alone.
+assert.match(cleanupLocal, /!self::staged_registry_cleanup_expired\(\)/, 'local cleanup stops when stale reservation reconciliation fails');
+assert.match(cleanupLocal, /SELECT stored_name,stored_path FROM \{\$table\}/, 'local cleanup loads stored filenames and paths from durable reservations');
+assert.match(cleanupLocal, /status='ready' AND expires_at >= %s/, 'unexpired ready uploads remain protected');
+assert.match(cleanupLocal, /status IN \('uploading','sending','deleting'\)[\s\S]*lease_until IS NOT NULL AND lease_until >= %s/, 'active upload, send and delete leases remain protected');
+assert.match(cleanupLocal, /!empty\(\$wpdb->last_error\) \|\| !is_array\(\$rows\)[\s\S]*return false;/, 'reservation-query errors fail closed without unlinking');
+assert.match(cleanupLocal, /isset\(\$protected\[\$name\]\)/, 'registered local files are excluded from deletion');
+assert.match(cleanupLocal, /realpath\(\$dir\)[\s\S]*is_link\(\$file\)[\s\S]*realpath\(\$file\)/, 'cleanup is confined to canonical private files and skips symlinks');
+assert.match(cleanupLocal, /@filemtime\(\$real_file\)[\s\S]*@unlink\(\$real_file\)/, 'only unregistered files older than the retention threshold are removed');
+assert.match(cleanupStaged, /self::cleanup_local_staged_attachments\(\)/, 'scheduled cleanup uses the registry-aware local sweeper');
+assert.match(attachmentCleanup, /self::cleanup_local_staged_attachments\(\)/, 'retention cleanup uses the same registry-aware local sweeper');
+assert.doesNotMatch(cleanupStaged, /foreach\(glob\(\$dir.*@unlink/s, 'scheduled cleanup no longer deletes local staged files by age alone');
 
 // Both browser composers reuse one ID across transport retries; they do not
 // create a second staged file when the first response was lost.
