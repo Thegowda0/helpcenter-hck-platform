@@ -109,15 +109,30 @@ function hck_r2_track_staged($key, $lease_seconds = 0, $created_timestamp = 0) {
     $created = $created_timestamp > 0 ? wp_date('Y-m-d H:i:s', (int) $created_timestamp) : current_time('mysql');
     $lease = $lease_seconds > 0 ? wp_date('Y-m-d H:i:s', time() + min(6 * HOUR_IN_SECONDS, (int) $lease_seconds)) : null;
     $wpdb->last_error = '';
-    $saved = $wpdb->query($wpdb->prepare(
-        "INSERT INTO {$table} (object_hash,object_key,status,created_at,lease_until,claim_started_at,last_error)
-         VALUES (%s,%s,'staged',%s,%s,NULL,NULL)
-         ON DUPLICATE KEY UPDATE
-           object_key=VALUES(object_key),
-           lease_until=IF(status='staged',VALUES(lease_until),lease_until),
-           last_error=IF(status='staged',NULL,last_error)",
-        $hash, $key, $created, $lease
-    ));
+    if ($lease === null) {
+        // Use literal SQL NULL; wpdb::prepare('%s', null) can become an empty
+        // string, which strict SQL modes reject for DATETIME columns.
+        $sql = $wpdb->prepare(
+            "INSERT INTO {$table} (object_hash,object_key,status,created_at,lease_until,claim_started_at,last_error)
+             VALUES (%s,%s,'staged',%s,NULL,NULL,NULL)
+             ON DUPLICATE KEY UPDATE
+               object_key=VALUES(object_key),
+               lease_until=IF(status='staged',NULL,lease_until),
+               last_error=IF(status='staged',NULL,last_error)",
+            $hash, $key, $created
+        );
+    } else {
+        $sql = $wpdb->prepare(
+            "INSERT INTO {$table} (object_hash,object_key,status,created_at,lease_until,claim_started_at,last_error)
+             VALUES (%s,%s,'staged',%s,%s,NULL,NULL)
+             ON DUPLICATE KEY UPDATE
+               object_key=VALUES(object_key),
+               lease_until=IF(status='staged',VALUES(lease_until),lease_until),
+               last_error=IF(status='staged',NULL,last_error)",
+            $hash, $key, $created, $lease
+        );
+    }
+    $saved = $wpdb->query($sql);
     if ($saved === false || !empty($wpdb->last_error)) {
         error_log('[HCK R2] Could not register staged object ' . $hash . ': ' . $wpdb->last_error);
         return false;
