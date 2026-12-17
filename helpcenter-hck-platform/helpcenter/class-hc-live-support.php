@@ -3008,7 +3008,7 @@ class HC_Live_Support {
             $token = bin2hex(random_bytes(18));
             $stored = time() . '-' . $token . '.' . strtolower(pathinfo((string)$name, PATHINFO_EXTENSION));
             $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
-            $lease = wp_date('Y-m-d H:i:s', time() + 5 * MINUTE_IN_SECONDS);
+            $lease = wp_date('Y-m-d H:i:s', time() + MINUTE_IN_SECONDS * 5);
             // Three physical slots remain available even when the setting is
             // lowered after older rows were allocated to higher slot numbers.
             for ($slot = 0; $slot < 3; $slot++) {
@@ -3226,7 +3226,7 @@ class HC_Live_Support {
     private static function staged_registry_claim_delete($row) {
         global $wpdb;
         if (!$row || empty($row->id)) return false;
-        $lease = wp_date('Y-m-d H:i:s', time() + 5 * MINUTE_IN_SECONDS);
+        $lease = wp_date('Y-m-d H:i:s', time() + MINUTE_IN_SECONDS * 5);
         $wpdb->last_error = '';
         $claimed = $wpdb->query($wpdb->prepare(
             "UPDATE " . self::staged_registry_table() . " SET status='deleting',lease_until=%s WHERE id=%d AND status='ready' AND expires_at >= %s",
