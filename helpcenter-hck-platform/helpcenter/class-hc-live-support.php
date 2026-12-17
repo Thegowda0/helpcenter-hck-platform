@@ -4051,7 +4051,7 @@ class HC_Live_Support {
             }
             try {
                 $current = $wpdb->get_row($wpdb->prepare(
-                    "SELECT m.id,m.attachment_path,m.created_at,t.id AS ticket_exists,t.status
+                    "SELECT m.id,m.attachment_path,m.created_at,t.status
                      FROM {$table} m
                      LEFT JOIN {$ticket_table} t ON t.id=m.ticket_id
                      WHERE m.id=%d AND m.attachment_path IS NOT NULL AND m.attachment_path<>''
@@ -4066,31 +4066,31 @@ class HC_Live_Support {
                 }
                 $stored_reference = (string) $current->attachment_path;
                 $path = self::attachment_absolute_path($stored_reference);
-            $removed = false;
-            if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
-                $removed = !is_wp_error(hck_r2_delete_object(substr($path, 5)));
-            } elseif ($path && is_file($path)) {
-                $removed = @unlink($path);
-            }
-            if (!$removed) continue;
+                $removed = false;
+                if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
+                    $removed = !is_wp_error(hck_r2_delete_object(substr($path, 5)));
+                } elseif ($path && is_file($path)) {
+                    $removed = @unlink($path);
+                }
+                if (!$removed) continue;
 
-            // R2 migration can replace attachment_path while this retention
-            // batch is deleting the local original. Clear only the exact
-            // reference that was physically removed; never erase a newer R2
-            // reference written by a concurrent migration.
-            $deleted++;
-            $attachment_updated = $wpdb->update(
-                $table,
-                array('attachment_path'=>null, 'attachment_deleted_at'=>current_time('mysql')),
-                array('id'=>(int)$row->id, 'attachment_path'=>$stored_reference),
-                array('%s','%s'),
-                array('%d','%s')
-            );
-            if ($attachment_updated === 1 && function_exists('hck_cf_live_enqueue_record')) {
-                hck_cf_live_enqueue_record('hc_message', (int)$row->id);
-            } elseif ($attachment_updated === false) {
-                error_log('[HelpCenter Attachments] Storage was removed but the retention marker could not be saved for message '.$message_id.': '.$wpdb->last_error);
-            }
+                // R2 migration can replace attachment_path while this retention
+                // batch is deleting the local original. Clear only the exact
+                // reference that was physically removed; never erase a newer R2
+                // reference written by a concurrent migration.
+                $deleted++;
+                $attachment_updated = $wpdb->update(
+                    $table,
+                    array('attachment_path'=>null, 'attachment_deleted_at'=>current_time('mysql')),
+                    array('id'=>(int)$row->id, 'attachment_path'=>$stored_reference),
+                    array('%s','%s'),
+                    array('%d','%s')
+                );
+                if ($attachment_updated === 1 && function_exists('hck_cf_live_enqueue_record')) {
+                    hck_cf_live_enqueue_record('hc_message', (int)$row->id);
+                } elseif ($attachment_updated === false) {
+                    error_log('[HelpCenter Attachments] Storage was removed but the retention marker could not be saved for message '.$message_id.': '.$wpdb->last_error);
+                }
             } finally {
                 self::release_attachment_operation_lock($message_id);
             }
