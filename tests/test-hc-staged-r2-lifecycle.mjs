@@ -34,6 +34,7 @@ const sendReference = method(support, 'staged_attachment_reference_state');
 assert.match(r2, /CREATE TABLE \{\$table\}[\s\S]*UNIQUE KEY object_hash \(object_hash\)/, 'staged-object tracker has one durable row per object key');
 assert.match(r2, /KEY status_created \(status,created_at\)/, 'cleanup queue has a bounded status/date index');
 assert.match(track, /INSERT INTO \{\$table\}[\s\S]*ON DUPLICATE KEY UPDATE/, 'per-object registration is atomic under concurrent uploads');
+assert.match(track, /VALUES \(%s,%s,'staged',%s,NULL,NULL,NULL\)/, 'unleased tracker rows use a literal SQL NULL rather than an empty datetime');
 assert.match(track, /SELECT status FROM \{\$table\}/, 'tracking confirms the row was not already claimed for deletion');
 assert.match(refresh, /lease_until/ , 'active staged sends extend an explicit cleanup lease');
 assert.match(untrack, /\$wpdb->delete\(hck_r2_staged_table\(\)/, 'untracking removes one object row without a shared-array read/modify/write');
@@ -48,6 +49,7 @@ assert.match(cleanup, /\$reference_state === null[\s\S]*hck_r2_release_staged_cl
 assert.match(cleanup, /\$reference_state === true[\s\S]*\$wpdb->delete\(\$table/, 'committed objects are untracked but never deleted');
 assert.match(cleanup, /hck_r2_delete_object\(\(string\)\$row->object_key\)/, 'only confirmed-unreferenced objects are physically deleted');
 assert.match(cleanup, /is_wp_error\(\$result\)[\s\S]*hck_r2_release_staged_claim/, 'failed R2 deletes remain retryable');
+assert.match(cleanup, /hck_r2_cleanup_staged_event/, 'large staged-object backlogs schedule bounded continuation batches');
 
 assert.ok(stage.indexOf('hck_r2_track_staged($stage_key)') >= 0 &&
           stage.indexOf('hck_r2_track_staged($stage_key)') < stage.indexOf('hck_r2_put_file($stage_key'),
@@ -61,7 +63,7 @@ assert.match(send, /hck_r2_track_staged\(\$r2key,2\*HOUR_IN_SECONDS\)/, 'final R
 assert.match(send, /hck_r2_get_object\(\$r2key\)[\s\S]*hash_equals\(hash\('sha256'/, 'final R2 upload receives a read-back hash verification');
 assert.match(send, /staged_attachment_reference_state\(\$stored_path\)/, 'rollback/reference decisions use a tri-state safe lookup');
 assert.match(send, /\$referenced===null[\s\S]*storage object retained/, 'uncertain reference checks never trigger deletion');
-const commitPosition = send.indexOf("$wpdb->query('COMMIT')");
+const commitPosition = send.lastIndexOf("$wpdb->query('COMMIT')");
 const finalUntrackPosition = send.indexOf("hck_r2_untrack_staged(substr($stored_path,5))");
 assert.ok(commitPosition >= 0 && finalUntrackPosition > commitPosition, 'final R2 object is untracked only after the message transaction commits');
 assert.match(send, /hck_r2_delete_staged_object\(substr\(\$record\['path'\],5\)\)/, 'failed stage-source deletes stay tracked for retry');
