@@ -65,11 +65,12 @@ hc_agent_profile_upload_check(
     'HelpCenter R2 staging and finalization no longer require a local uploads directory'
 );
 hc_agent_profile_upload_check(
-    strpos($hck, 'function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false)') !== false
+    strpos($hck, 'function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false, &$rollback_paths = null)') !== false
     && strpos($hck, 'hck_agent_attachment_upload_failed') !== false
     && strpos($hck, 'hck_cleanup_failed_agent_upload_file') !== false
+    && strpos($hck, 'SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s') !== false
     && strpos($hck, 'hck_r2_delete_object(substr($stored_path, 5))') !== false
-    && strpos($hck, '$attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true);') !== false,
+    && strpos($hck, '$attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true, $new_upload_paths);') !== false,
     'HCK agent attachment errors abort the reply transaction instead of being silently discarded'
 );
 hc_agent_profile_upload_check(
