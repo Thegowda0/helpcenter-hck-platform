@@ -197,14 +197,15 @@ $manage_method = ($manage_start !== false && $manage_end !== false) ? substr($po
 hc_agent_profile_upload_check(
     $manage_method !== ''
     && strpos($manage_method, "set_availability_session(\$id,\$on?'available':'offline','admin')") !== false
-    && strpos($manage_method, "set_availability_session(\$id,'offline','admin_force_logout',true)") !== false,
-    'admin availability toggles and forced logout update the shared availability session ledger'
+    && strpos($manage_method, 'self::force_logout_agent_account(') !== false
+    && strpos($portal, "set_availability_session(\$agent_id,'offline','admin_force_logout',true)") !== false,
+    'admin availability toggles and shared force logout update the availability ledger before session invalidation'
 );
 hc_agent_profile_upload_check(
-    strpos($portal, "set_availability_session(\$id,'offline','agent_delete',true)") !== false
+    strpos($portal, 'self::force_logout_agent_account(') !== false
     && strpos($portal, "set_availability_session(\$uid,'offline','logout',true)") !== false
     && strpos($portal, "set_availability_session(\$uid,\$available?'available':'offline','helpcenter')") !== false,
-    'agent deletion, regular logout and self-service status changes all close or open the same availability ledger'
+    'agent deletion uses the shared forced-offline ledger and regular logout/self-service update their own availability sessions'
 );
 $reply_start = strpos($portal, 'public static function reply() {');
 $reply_end = $reply_start === false ? false : strpos($portal, 'public static function close()', $reply_start);
