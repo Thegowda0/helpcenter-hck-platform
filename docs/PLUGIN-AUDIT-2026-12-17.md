@@ -1,5 +1,20 @@
 # HelpCenter + HCK Plugin Audit — 17 December 2026
 
+## Follow-up audit update — 17 December 2026 (plugin 0.1.93)
+
+A further focused review of HCK permissions and assignment boundaries was completed after v0.1.92. This pass did not change the customer bot frontend, Bot Customization, transcript formats, or the underlying customer/agent roles.
+
+- Merged HCK tickets are now consistently read-only for status updates, customer-level note creation, and internal-note editing/deletion. The existing read, reply, attachment, assignment and merge restrictions remain in place.
+- Customer-level internal notes now use the canonical supervisor-role helper, so HelpCenter support managers are treated consistently with other supervisor-only HCK actions.
+- HCK reopen approvals now check the assigned agent's HCK-only active-ticket count and HCK ticket capacity. The prior check combined HelpCenter conversations with HCK tickets and could reject a valid HCK reopen even though the products have separate capacity limits.
+- The generic status endpoint remains assigned-agent-only and still refuses terminal tickets. Reopening continues to require the dedicated customer reopen-request review workflow; no direct reopen bypass was introduced.
+- Priority updates now report database write failures accurately and do not create audit/mirror events for unchanged values.
+- Added `tests/test-hck-ticket-permissions.mjs` and included it in both the validation and release workflows.
+
+**Scope:** this remains a source-level review with CI coverage. No production WordPress site, database, Nginx configuration, email transport, Ably app, Pinecone index, R2 bucket or Cloudflare Worker was modified or live-tested by this pass.
+
+---
+
 ## Executive summary
 
 A source-level reliability and security audit was performed against the `development` branch of this repository. The review concentrated on the combined-plugin bootstrap, Support Operations and Agent Desk routing, AI chat/history, human-support handoff, HCK ticket and attachment paths, access control, realtime/Web Push, R2/Cloudflare storage integration, database bootstrap/versioning and release automation.
