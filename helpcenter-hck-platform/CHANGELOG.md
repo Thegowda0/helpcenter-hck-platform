@@ -1,3 +1,14 @@
+## 0.1.142 — Atomic HCK lifecycle notification intents and post-commit dispatch
+
+- Persist lifecycle email and browser-push intents in the same InnoDB transaction as HCK ticket creation, assignment, status changes, merge, reopen requests/decisions and automatic close.
+- Add the agent-created-on-behalf ticket path to a single transaction covering the ticket, opening transcript message, guest access token and notification intents.
+- Add transactional preflight checks for the relevant email, Web Push and guest-token outbox tables; fail closed when required tables are unavailable or not InnoDB.
+- Use committed audit IDs as event identities for status, assignment and merge notifications so two distinct transitions in the same second cannot collide.
+- Defer notification worker dispatch until after commit. PHP shutdown now starts non-blocking Cron dispatch rather than sending SMTP or Web Push inline; recurring workers recover abrupt process exits.
+- Make concurrent duplicate Web Push inserts idempotent when two requests race on the same unique notification key.
+- Require a secure guest URL for guest merge/reopen-decision mail; never fall back to an unverified direct ticket link.
+- Preserve independent HelpCenter/HCK workload rules and the existing reply notification retry path.
+
 ## 0.1.141 — Durable HCK lifecycle email outbox and recovery
 
 - Persist HCK ticket-created, assignment, resolved, closed, reopen, merge and reminder emails to a dedicated InnoDB outbox before delivery; stable event keys prevent duplicate queue rows.
