@@ -1,3 +1,11 @@
+## 0.1.91 — Rollback cleanup for ticket attachments
+
+- Track newly created local/R2 uploads across HCK ticket/reply transactions and remove them if the subsequent ticket status update or database commit fails.
+- Keep pre-staged uploads intact when a later create/reply request fails; only files newly moved during the failed transaction are removed.
+- Log failed local or R2 physical cleanup so residual objects are diagnosable.
+- Fix the Cloudflare outbox regression test's function-boundary anchors.
+- Add a dedicated regression for local/R2 rollback cleanup.
+
 ## 0.1.89 — HCK customer OTP abuse protection
 
 - Add a per-email ceiling of six sign-in code requests per ten minutes, in addition to the existing one-per-minute email/IP cooldown.
