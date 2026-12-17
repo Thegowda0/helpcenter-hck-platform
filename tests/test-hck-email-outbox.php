@@ -10,7 +10,9 @@ $ajax = file_get_contents($root . 'hck-ticket/hck-ajax.php');
 $cron = file_get_contents($root . 'hck-ticket/hck-cron.php');
 $settings = file_get_contents($root . 'hck-ticket/admin/settings.php');
 $plugin = file_get_contents($root . 'helpcenter-hck-platform.php');
-foreach (array($emails,$phase,$ajax,$cron,$settings,$plugin) as $source) {
+$push = file_get_contents($root . 'helpcenter/class-hc-web-push.php');
+$integration = file_get_contents($root . 'hck-ticket/hck-integration.php');
+foreach (array($emails,$phase,$ajax,$cron,$settings,$plugin,$push,$integration) as $source) {
     if ($source === false) { fwrite(STDERR, "FAIL: Could not read an HCK email outbox source file.\n"); exit(1); }
 }
 function hck_email_outbox_assert($condition, $label) {
@@ -163,24 +165,76 @@ hck_email_outbox_assert(
 
 $status = hck_email_outbox_method($ajax, 'hck_ajax_admin_change_status');
 $assign = hck_email_outbox_method($ajax, 'hck_commit_agent_assignment');
+$create = hck_email_outbox_method($ajax, 'hck_ajax_create_ticket');
+$create_on_behalf = hck_email_outbox_method($ajax, 'hck_ajax_create_ticket_on_behalf');
 $request_handler = hck_email_outbox_method($phase, 'hck_ajax_phase2_request_reopen');
 $review_handler = hck_email_outbox_method($phase, 'hck_ajax_phase2_review_reopen');
-$merge_handler = hck_email_outbox_method($phase, 'hck_ajax_phase2_merge_ticket');
+$merge_transaction = hck_email_outbox_method($phase, 'hck_phase2_merge_tickets');
+$auto_close = hck_email_outbox_method($cron, 'hck_run_maintenance');
+
 hck_email_outbox_assert(
-    strpos($status, '$wpdb->query(\'COMMIT\')') < strpos($status, 'hck_notify_ticket_resolved($ticket_id)')
-    && strpos($status, '$wpdb->query(\'COMMIT\')') < strpos($status, 'hck_notify_ticket_closed($ticket_id)')
-    && strpos($assign, '$wpdb->query(\'COMMIT\')') < strpos($assign, 'hck_notify_agent_ticket_assigned($ticket_id, $agent_id)')
-    && strpos($request_handler, '$wpdb->query(\'COMMIT\')') < strpos($request_handler, 'hck_phase2_notify_reopen_request($ticket,$request_id)')
-    && strpos($review_handler, '$wpdb->query(\'COMMIT\')') < strpos($review_handler, 'hck_phase2_notify_reopen_decision(')
-    && strpos($merge_handler, 'hck_phase2_merge_tickets($source,$target') < strpos($merge_handler, 'hck_phase2_notify_merge('),
-    'status, assignment, reopen and merge emails are enqueued only after their data changes are committed'
+    strpos($status, 'hck_notify_ticket_resolved($ticket_id, $status_log_id, true)') < strpos($status, "$wpdb->query('COMMIT')")
+    && strpos($status, 'hck_notify_ticket_closed($ticket_id, $status_log_id, true)') < strpos($status, "$wpdb->query('COMMIT')")
+    && strpos($assign, 'hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true)') < strpos($assign, "$wpdb->query('COMMIT')")
+    && strpos($create, 'hck_notify_new_ticket_customer($ticket_id, true)') < strpos($create, "$wpdb->query('COMMIT')")
+    && strpos($create, 'hck_notify_new_ticket_admin($ticket_id, true)') < strpos($create, "$wpdb->query('COMMIT')"),
+    'status, assignment and customer ticket notification rows are inserted before the business COMMIT'
 );
+hck_email_outbox_assert(
+    strpos($create_on_behalf, "START TRANSACTION") !== false
+    && strpos($create_on_behalf, 'hck_notification_transaction_tables(') !== false
+    && strpos($create_on_behalf, 'hck_notify_new_ticket_customer($ticket_id,true)') < strpos($create_on_behalf, "$wpdb->query('COMMIT')")
+    && strpos($create_on_behalf, 'hck_notify_new_ticket_admin($ticket_id,true)') < strpos($create_on_behalf, "$wpdb->query('COMMIT')")
+    && strpos($create_on_behalf, 'hck_notify_agent_ticket_assigned($ticket_id,$agent_id,0,true)') < strpos($create_on_behalf, "$wpdb->query('COMMIT')"),
+    'agent-created-on-behalf tickets persist the opening message and notification intents in one transaction'
+);
+hck_email_outbox_assert(
+    strpos($merge_transaction, "hck_phase2_notify_merge($source,$target,$target_log_id,true)") < strpos($merge_transaction, "$wpdb->query('COMMIT')")
+    && strpos($request_handler, 'hck_phase2_notify_reopen_request($ticket,$request_id,true)') < strpos($request_handler, "$wpdb->query('COMMIT')")
+    && strpos($review_handler, "hck_phase2_notify_reopen_decision($ticket,$decision==='approve',$note,$id,true)") < strpos($review_handler, "$wpdb->query('COMMIT')")
+    && strpos($auto_close, 'hck_notify_ticket_closed($tid, $log_id, true)') < strpos($auto_close, "$wpdb->query('COMMIT')"),
+    'merge, reopen request/decision and automatic closure persist notifications before their transactions commit'
+);
+hck_email_outbox_assert(
+    strpos($emails, 'hck_email_outbox_dispatch_after_commit') !== false
+    && strpos($emails, "register_shutdown_function('hck_email_outbox_dispatch_after_commit')") !== false
+    && strpos($emails, "wp_schedule_single_event(time(),'hck_email_outbox_flush_now')") !== false
+    && strpos($emails, "register_shutdown_function('hck_email_outbox_flush')") === false,
+    'deferred email writes schedule a non-blocking worker only after commit instead of sending SMTP in shutdown'
+);
+hck_email_outbox_assert(
+    strpos($push, 'private static $deferred_shutdown_registered = false') !== false
+    && strpos($push, "register_shutdown_function(array(__CLASS__,'dispatch_outbox_after_commit'))") !== false
+    && strpos($push, 'public static function dispatch_outbox_after_commit()') !== false
+    && strpos($push, "if ($defer_dispatch)") !== false
+    && strpos($push, "if (!$defer_dispatch)") !== false,
+    'deferred browser push uses a post-commit dispatch callback; ordinary non-transactional push keeps its existing fast path'
+);
+hck_email_outbox_assert(
+    strpos($push, "SELECT id FROM {$table} WHERE notification_key=%s") !== false
+    && strpos($push, '$duplicate = (int)$wpdb->get_var') !== false,
+    'concurrent browser-push inserts tolerate the same unique event key without losing the already queued row'
+);
+hck_email_outbox_assert(
+    strpos($emails, "if ($require_guest_access)") !== false
+    && strpos($emails, "$wpdb->prefix.'hck_guest_access_tokens'") !== false
+    && strpos($emails, "strtolower((string)($status->Engine ?? ''))!=='innodb'") !== false
+    && strpos($integration, 'CREATE TABLE {$p}hck_guest_access_tokens') !== false,
+    'guest-token generation is included in the same InnoDB transaction as guest lifecycle email intents'
+);
+hck_email_outbox_assert(
+    strpos($emails, "'log-' . absint($event_id)") !== false
+    && strpos($emails, '$assignment_event') !== false
+    && strpos($emails, '$event_identity') !== false,
+    'status and assignment idempotency keys use committed audit event IDs instead of second-resolution timestamps'
+);
+
 hck_email_outbox_assert(
     strpos($settings, 'hck-email-outbox-health') !== false
     && strpos($settings, 'pending_count') !== false
     && strpos($settings, 'failed_count') !== false
     && strpos($settings, 'hck_email_outbox_retry_failed') !== false
-    && strpos($settings, 'failed[\'recipient\']') !== false,
+    && strpos($settings, 'failed[\\'recipient\\']') !== false,
     'HCK email settings screen displays outbox health, masked failures and an administrator retry action'
 );
 hck_email_outbox_assert(
@@ -201,4 +255,4 @@ hck_email_outbox_assert(
     && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.141')") !== false,
     'plugin header and runtime updater versions remain aligned'
 );
-echo "All HCK lifecycle email outbox regression checks passed.\n";
+echo "All HCK lifecycle email outbox regression checks passed.\\n";

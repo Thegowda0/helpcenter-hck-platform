@@ -58,8 +58,8 @@ assert.ok(
   'customer request audit is committed in the same transaction as the pending request'
 );
 assert.ok(
-  request.indexOf("$wpdb->query('COMMIT')") < request.indexOf('hck_phase2_notify_reopen_request('),
-  'customer request notification runs after commit confirmation'
+  request.indexOf('hck_phase2_notify_reopen_request($ticket,$request_id,true)') < request.indexOf("$wpdb->query('COMMIT')"),
+  'customer request notification intent commits atomically with the request and audit row'
 );
 assert.ok(
   request.indexOf("$wpdb->query('COMMIT')") < request.indexOf("hck_cf_live_enqueue_record('hck_log'"),

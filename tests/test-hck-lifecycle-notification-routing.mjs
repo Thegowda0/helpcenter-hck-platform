@@ -33,27 +33,28 @@ for (const name of ['hck_notify_ticket_resolved', 'hck_notify_ticket_closed']) {
 const mergeNotify = fn(phase, 'hck_phase2_notify_merge');
 assert.ok(mergeNotify.includes("HC_Web_Push::send('customer'") && mergeNotify.includes("'hck-customer-merge-'"), 'merge alerts the consolidated-ticket customer with a source/target-specific key');
 assert.ok(mergeNotify.includes('create_guest_access_link'), 'merge email supports guest ticket access');
-const mergeHandler = fn(phase, 'hck_ajax_phase2_merge_ticket');
-assert.ok(mergeHandler.indexOf('hck_phase2_merge_tickets($source,$target') < mergeHandler.indexOf('hck_phase2_notify_merge('), 'merge notification runs only after merge transaction verification');
+const mergeTransaction = fn(phase, 'hck_phase2_merge_tickets');
+assert.ok(mergeTransaction.indexOf('hck_phase2_notify_merge($source,$target,$target_log_id,true)') < mergeTransaction.indexOf("$wpdb->query('COMMIT')"), 'merge email and push intents are inserted in the same transaction using the durable merge audit ID');
+assert.ok(!fn(phase, 'hck_ajax_phase2_merge_ticket').includes('hck_phase2_notify_merge('), 'merge notification is not repeated after commit');
 
 const requestNotify = fn(phase, 'hck_phase2_notify_reopen_request');
 assert.ok(requestNotify.includes("HC_Web_Push::send('agent'") && requestNotify.includes("'hck-agent-reopen-request-'"), 'assigned agent receives an event-keyed reopen-request push');
 const requestHandler = fn(phase, 'hck_ajax_phase2_request_reopen');
-assert.ok(requestHandler.indexOf("$wpdb->query('COMMIT')") < requestHandler.indexOf('hck_phase2_notify_reopen_request($ticket,$request_id)'), 'reopen-request push/email runs after commit confirmation and uses durable request ID');
+assert.ok(requestHandler.indexOf('hck_phase2_notify_reopen_request($ticket,$request_id,true)') < requestHandler.indexOf("$wpdb->query('COMMIT')"), 'reopen-request email and push intents share the transaction and durable request ID');
 
 const decisionNotify = fn(phase, 'hck_phase2_notify_reopen_decision');
 assert.ok(decisionNotify.includes("HC_Web_Push::send('customer'") && decisionNotify.includes("'hck-customer-reopen-'"), 'customer receives approved/rejected reopen push with request-specific dedupe key');
 assert.ok(decisionNotify.includes('create_guest_access_link'), 'reopen-decision email supports guest access');
 const reviewHandler = fn(phase, 'hck_ajax_phase2_review_reopen');
-assert.ok(reviewHandler.indexOf("$wpdb->query('COMMIT')") < reviewHandler.indexOf("hck_phase2_notify_reopen_decision($ticket,$decision==='approve',$note,$id)"), 'decision notification runs only after verified commit');
+assert.ok(reviewHandler.indexOf("hck_phase2_notify_reopen_decision($ticket,$decision==='approve',$note,$id,true)") < reviewHandler.indexOf("$wpdb->query('COMMIT')"), 'reopen decision intents share the ticket/request transaction');
 
 const statusHandler = fn(ajax, 'hck_ajax_admin_change_status');
 const statusCommit = statusHandler.indexOf("$wpdb->query('COMMIT')");
-assert.ok(statusCommit >= 0 && statusCommit < statusHandler.indexOf('hck_notify_ticket_resolved($ticket_id)'), 'resolved notification is post-commit');
-assert.ok(statusCommit < statusHandler.indexOf('hck_notify_ticket_closed($ticket_id)'), 'closed notification is post-commit');
+assert.ok(statusHandler.indexOf('hck_notify_ticket_resolved($ticket_id, $status_log_id, true)') < statusCommit, 'resolved notification intent is part of the status transaction');
+assert.ok(statusHandler.indexOf('hck_notify_ticket_closed($ticket_id, $status_log_id, true)') < statusCommit, 'closed notification intent is part of the status transaction');
 
 const assignment = fn(ajax, 'hck_commit_agent_assignment');
-assert.ok(assignment.indexOf("$wpdb->query('COMMIT')") < assignment.indexOf('hck_notify_agent_ticket_assigned($ticket_id, $agent_id)'), 'HCK assignment push/email is post-commit');
+assert.ok(assignment.indexOf('hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true)') < assignment.indexOf("$wpdb->query('COMMIT')"), 'HCK assignment push/email intent is part of the assignment transaction');
 const claim = fn(live, 'claim_queued_ticket', 'static');
 assert.ok(claim.indexOf("$wpdb->query('COMMIT')") < claim.indexOf("HC_Web_Push::send('agent'"), 'HelpCenter claim push is post-commit');
 const transfer = fn(live, 'transfer_ticket', 'static');
