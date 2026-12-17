@@ -1,3 +1,10 @@
+## 0.1.92 — Safe cleanup after ambiguous database commits
+
+- Check the attachment table before deleting a newly-created local/R2 upload on rollback; if a durable row still references the file, preserve the object rather than risk breaking a committed attachment.
+- Keep the existing explicit rollback cleanup for new ticket/reply uploads and log physical cleanup failures.
+- Update the agent profile upload regression to recognize the stricter rollback-path helper signature and reply call.
+- Extend the rollback regression to cover ambiguous COMMIT responses.
+
 ## 0.1.91 — Rollback cleanup for ticket attachments
 
 - Track newly created local/R2 uploads across HCK ticket/reply transactions and remove them if the subsequent ticket status update or database commit fails.
