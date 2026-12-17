@@ -144,6 +144,7 @@ jobs:
           php -l tests/test-hc-settings-persistence.php
           php -l tests/test-hck-dispatch-history.php
           php -l tests/test-web-push-outbox-health.php
+          php -l tests/test-hck-email-outbox.php
           php -l tests/test-native-operations-configuration.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
@@ -182,6 +183,7 @@ jobs:
           php tests/test-hc-settings-persistence.php
           php tests/test-hck-dispatch-history.php
           php tests/test-web-push-outbox-health.php
+          php tests/test-hck-email-outbox.php
           php tests/test-native-operations-configuration.php
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs

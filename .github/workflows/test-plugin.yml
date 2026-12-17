@@ -48,6 +48,7 @@ jobs:
           php -l tests/test-assignment-policies.php
           php -l tests/test-hck-dispatch-history.php
           php -l tests/test-web-push-outbox-health.php
+          php -l tests/test-hck-email-outbox.php
           php -l tests/test-native-operations-configuration.php
           php -l tests/test-agent-workspace-suite.php
           php -l tests/test-v0148-agent-quick-replies-customer-portal.php
@@ -90,6 +91,7 @@ jobs:
           php tests/test-assignment-policies.php
           php tests/test-hck-dispatch-history.php
           php tests/test-web-push-outbox-health.php
+          php tests/test-hck-email-outbox.php
           php tests/test-native-operations-configuration.php
           php tests/test-agent-workspace-suite.php
           php tests/test-v0148-agent-quick-replies-customer-portal.php
