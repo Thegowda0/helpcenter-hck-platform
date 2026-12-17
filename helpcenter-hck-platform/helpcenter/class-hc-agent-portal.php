@@ -3446,33 +3446,36 @@ window.addEventListener('popstate',()=>{
    if(stagedAgentFiles.length+files.length>Number(HCAG.maxFiles||3)){alert('You can attach up to '+HCAG.maxFiles+' files to one message.');$('#file').value='';return;}
    const run=++agentUploadSequence;agentUploading=true;$('#attach').disabled=true;cancelAgentUpload.hidden=false;
    let index=0;
+   const uploadIds=files.map(()=>((window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2)));
    const finishError=(message)=>{if(run!==agentUploadSequence)return;agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;renderAgentStaged();alert(message);};
-   const uploadOne=(file,nonceRetried)=>{
+   const uploadOne=(file,nonceRetried,uploadId,attempt)=>{
     if(run!==agentUploadSequence||!agentUploading)return;
-    const fd=new FormData();fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',HCAG.nonce);fd.append('ticket_id',ticketId);fd.append('file',file);
+    const fd=new FormData();fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',HCAG.nonce);fd.append('ticket_id',ticketId);fd.append('client_upload_id',uploadId);fd.append('file',file);
     const xhr=new XMLHttpRequest();agentUploadXhr=xhr;xhr.open('POST',HCAG.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;
     $('#uploadProgress').hidden=false;$('#uploadProgressBar').style.width='0%';$('#uploadProgressText').textContent='Uploading '+file.name+'…';
     xhr.upload.onprogress=e=>{if(e.lengthComputable&&run===agentUploadSequence){let pct=Math.round(e.loaded/e.total*100);$('#uploadProgressBar').style.width=pct+'%';$('#uploadProgressText').textContent='Uploading '+file.name+' · '+pct+'%';}};
+    const retrySameUpload=(label)=>{if(attempt<2&&run===agentUploadSequence&&agentUploading){$('#uploadProgressText').textContent=label||'Checking the previous upload…';window.setTimeout(()=>{if(run===agentUploadSequence&&agentUploading)uploadOne(file,nonceRetried,uploadId,attempt+1);},900*(attempt+1));return true;}return false;};
     xhr.onload=async()=>{
      if(run!==agentUploadSequence)return;
      let r;try{r=JSON.parse(xhr.responseText)}catch(e){r=null;}
-     if(xhr.status>=200&&xhr.status<300&&r&&r.success){stagedAgentFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});renderAgentStaged();next();return;}
+     if(xhr.status>=200&&xhr.status<300&&r&&r.success){if(!stagedAgentFiles.some(x=>x.token===r.data.token))stagedAgentFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});renderAgentStaged();next();return;}
      if(!nonceRetried&&isNonceFailure(r,xhr.responseText)){
-      try{await refreshPortalNonces();if(run!==agentUploadSequence||!agentUploading)return;uploadOne(file,true);}
+      try{await refreshPortalNonces();if(run!==agentUploadSequence||!agentUploading)return;uploadOne(file,true,uploadId,attempt);}
       catch(error){finishError(error.message||'Your agent session expired. Sign in again and retry the attachment.');}
       return;
      }
+     if((xhr.status===409||xhr.status===0)&&retrySameUpload('Checking whether '+file.name+' was already uploaded…'))return;
      finishError(r&&r.data&&r.data.message||('Upload failed (HTTP '+xhr.status+'). If this is a large file, check Nginx client_max_body_size and PHP upload_max_filesize/post_max_size.'));
     };
-    xhr.onerror=()=>finishError('Network error during upload.');
-    xhr.ontimeout=()=>finishError('Upload timed out. Try a smaller file or check the server upload limits.');
+    xhr.onerror=()=>{if(!retrySameUpload('Network interrupted. Checking the previous upload…'))finishError('Network error during upload.');};
+    xhr.ontimeout=()=>{if(!retrySameUpload('Upload response timed out. Checking the previous upload…'))finishError('Upload timed out. Try a smaller file or check the server upload limits.');};
     xhr.onabort=()=>{if(run===agentUploadSequence)finishError('Upload cancelled.');};
     xhr.send(fd);
    };
    function next(){
     if(run!==agentUploadSequence||!agentUploading)return;
     if(index>=files.length){agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;renderAgentStaged();return;}
-    uploadOne(files[index++],false);
+    const file=files[index],uploadId=uploadIds[index];index++;uploadOne(file,false,uploadId,0);
    }
    next();
   };
