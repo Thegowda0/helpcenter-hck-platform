@@ -12,8 +12,9 @@ const block = cron.slice(start, end);
 
 assert.ok(block.includes("status IN ('awaiting_reply', 'resolved') AND updated_at <= %s"),
   'initial auto-close query remains limited to eligible inactive ticket states');
-assert.ok(block.includes('SHOW TABLE STATUS WHERE Name = %s') && block.includes("!== 'innodb'"),
-  'auto-close fails closed unless ticket, message and audit tables use InnoDB');
+assert.ok(block.includes('hck_notification_transaction_tables(array($t, $message_table, $logs_table), true)')
+  && block.includes('SHOW TABLE STATUS WHERE Name = %s') && block.includes("!== 'innodb'"),
+  'auto-close fails closed unless ticket, message, audit, email/push outbox and guest-token tables use InnoDB');
 assert.ok(block.includes("$wpdb->query('START TRANSACTION') === false"),
   'auto-close checks transaction start failures');
 assert.ok(block.includes('LIMIT 1 FOR UPDATE'),
@@ -38,11 +39,14 @@ assert.ok(block.includes("$wpdb->query('ROLLBACK')"), 'failed auto-close work ro
 assert.ok(block.includes('$verify_message') && block.includes('$verify_log'),
   'ambiguous commit response verifies durable message and audit markers');
 
+const notificationIntent = block.indexOf('hck_notify_ticket_closed($tid, $log_id, true)');
+assert.ok(logInsert < notificationIntent && notificationIntent < commit,
+  'customer email and browser-push intents are inserted with the closure audit row before commit');
+
 for (const sideEffect of [
   "hck_cf_live_enqueue_record('hck_ticket'",
   "hck_cf_live_enqueue_record('hck_message'",
   "hck_cf_live_enqueue_record('hck_log'",
-  'hck_notify_ticket_closed($tid)',
   "HCK_HelpCenter_Integration::sync_helpcenter_status($tid, 'closed')",
   'hck_request_support_assignment_recovery(2)',
 ]) {
