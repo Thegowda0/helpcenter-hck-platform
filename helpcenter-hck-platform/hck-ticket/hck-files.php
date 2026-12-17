@@ -92,7 +92,28 @@ function hck_serve_attachment($att_id) {
     $r2_object = strpos((string)$path, 'r2://') === 0;
     if ($path === '' || (!$r2_object && !is_readable($path))) hck_file_error(404, 'File not found');
     $file_bytes = null;
-    if ($r2_object) { $file_bytes = hck_r2_get_object(substr($path, 5)); if (is_wp_error($file_bytes)) hck_file_error(404, 'File not found'); }
+    if ($r2_object) {
+        $r2_key = substr($path, 5);
+        $file_bytes = function_exists('hck_r2_get_object')
+            ? hck_r2_get_object($r2_key)
+            : new WP_Error('hck_r2_unavailable', 'R2 storage is unavailable.');
+        if (is_wp_error($file_bytes)) {
+            // R2 migration keeps the original protected local file in place.
+            // Fall back only to the exact mirrored key under hck-tickets/.
+            $local_mirror = function_exists('hck_attachment_local_mirror_path')
+                ? hck_attachment_local_mirror_path($r2_key)
+                : '';
+            if ($local_mirror !== '') {
+                $path = $local_mirror;
+                $r2_object = false;
+                $file_bytes = null;
+            } else {
+                hck_file_error(404, 'File not found');
+            }
+        } elseif (!is_string($file_bytes) || $file_bytes === '') {
+            hck_file_error(404, 'File not found');
+        }
+    }
 
     $ext = strtolower(pathinfo($att->filename ? $att->filename : $path, PATHINFO_EXTENSION));
 
@@ -114,10 +135,14 @@ function hck_serve_attachment($att_id) {
 
     while (ob_get_level()) ob_end_clean();
 
+    $content_length = $r2_object ? strlen((string)$file_bytes) : @filesize($path);
+    if (!is_numeric($content_length) || (int)$content_length <= 0) hck_file_error(404, 'File not found');
+
     nocache_headers();
+    header('Referrer-Policy: no-referrer');
     header('X-Content-Type-Options: nosniff');
     header('Content-Type: ' . $type);
-    header('Content-Length: ' . ($r2_object ? strlen($file_bytes) : filesize($path)));
+    header('Content-Length: ' . (int)$content_length);
     header(
         'Content-Disposition: ' .
         ($is_inline ? 'inline' : 'attachment') .
