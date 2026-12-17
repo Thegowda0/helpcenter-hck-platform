@@ -57,7 +57,7 @@ hc_handoff_check(strpos($portal, 'user_can($u,\'hc_agent_portal_access\')') !== 
 hc_handoff_check(strpos($live, 'Attempt assignment immediately after the ticket transaction commits.') !== false && strpos($live, 'self::dispatch_queue();') !== false, 'new handoffs attempt assignment immediately without depending on WP-Cron');
 hc_handoff_check(strpos($portal, '$waiting_id=$wpdb->get_var') !== false && strpos($portal, 'if($waiting_id) HC_Live_Support::dispatch_queue();') !== false, 'available-agent heartbeats retry missed queue dispatches without scanning an empty queue');
 hc_handoff_check(
-    strpos($portal, "if($state && isset(\$_POST['manual_toggle']))") !== false
+    strpos($portal, "if(\$state && isset(\$_POST['manual_toggle']))") !== false
     && strpos($portal, "hck_dispatch_unassigned_tickets(20, 'agent_manual_availability')") !== false
     && strpos($portal, "function_exists('hck_dispatch_unassigned_tickets')") !== false,
     'HCK automatic assignment runs on an explicitly requested Available transition, not on routine heartbeats'
