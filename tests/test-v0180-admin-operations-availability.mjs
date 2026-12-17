@@ -47,7 +47,8 @@ for (const hckPath of [
   'operations/config-cloudflare.php',
   'operations/team-workload.php',
   'operations/email-templates-hck.php',
-  'operations/config-hck-general.php'
+  'operations/config-hck-general.php',
+  'operations/history-hck.php'
 ]) {
   assert.ok(operationsView.includes("defined('HCK_ADMIN') && is_file(HCK_ADMIN . '" + hckPath + "')"),
     'HCK-only admin include is safely guarded: ' + hckPath);

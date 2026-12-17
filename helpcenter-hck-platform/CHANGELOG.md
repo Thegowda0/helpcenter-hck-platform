@@ -1,3 +1,10 @@
+## 0.1.110 — Guard the optional HCK conversation-history view
+
+- Verify the HCK history partial exists before including it inside Support Operations.
+- Render a clear in-page warning when the optional HCK history view is missing, rather than emitting a PHP include warning.
+- Extend admin-availability and document-structure regressions to cover the HCK history partial.
+- Preserve HelpCenter history, HCK records, ticket permissions and transcript formats.
+
 ## 0.1.109 — Require transactional settings tables for assignment-policy saves
 
 - Verify both HelpCenter and HCK settings-table storage engines before starting the shared assignment-policy transaction.

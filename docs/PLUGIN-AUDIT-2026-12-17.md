@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.110)
+
+- Found one remaining optional HCK template include in Support Operations that checked only whether `HCK_ADMIN` was defined, not whether `operations/history-hck.php` existed.
+- Added an `is_file()` guard and a visible warning fallback. The HCK history panel can no longer emit an include warning solely because that optional view file is missing.
+- Added the HCK history path to the admin-availability regression and extended the document-structure check.
+- No customer bot markup, ticket data, transcript records or production files were changed.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.109)
 
 - The assignment-policy save uses one transaction across `hc_settings` and `hck_ticket_settings`, but neither table schema explicitly forces a transactional engine. MySQL can accept `START TRANSACTION` while writes to a MyISAM table remain non-transactional, so a later rollback would not undo those partial writes.

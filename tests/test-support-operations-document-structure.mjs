@@ -36,4 +36,9 @@ assert.ok(bodyClose >= 0 && htmlClose > bodyClose, 'document must close body bef
 assert.equal(source.slice(htmlClose + '</html>'.length).trim(), '',
   'no markup may be emitted after the closing html element');
 
+const historyGuard = "defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/history-hck.php')";
+assert.ok(source.includes(historyGuard),
+  'HCK history is included only when the optional view file exists');
+assert.ok(source.includes('HCK ticket history is unavailable because the HCK module or its history view file did not load.'),
+  'a missing HCK history view produces a visible warning instead of an include warning');
 console.log('Support Operations optional HCK panel and document structure checks passed.');
