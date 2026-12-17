@@ -115,12 +115,59 @@ class HC_Ajax {
     // FRONTEND: LIVE SEARCH
     // =============================================
     public static function search() {
-        // Public, read-only search: do not reject cached pages whose public nonce expired.
-        // Rate limiting and query sanitization remain in place; no data is mutated.
+        // Public, read-only search. Throttle by a private browser cookie plus a
+        // deliberately generous network ceiling for visitors behind Cloudflare/NAT.
         $q = isset($_POST['query']) ? HC_Core::normalize_search_query(wp_unslash($_POST['query'])) : '';
 
         if ((function_exists('mb_strlen') ? mb_strlen(trim($q)) : strlen(trim($q))) < 2) {
             wp_send_json_success(array('results' => array()));
+        }
+
+        $visitor_cookie = 'hc_search_visitor';
+        $visitor_token = isset($_COOKIE[$visitor_cookie])
+            ? sanitize_text_field(wp_unslash($_COOKIE[$visitor_cookie]))
+            : '';
+        if (!preg_match('/^[a-f0-9]{64}$/', $visitor_token)) {
+            try {
+                $visitor_token = bin2hex(random_bytes(32));
+            } catch (Throwable $e) {
+                $visitor_token = hash('sha256', wp_generate_password(64, true, true) . '|' . wp_rand() . '|' . microtime(true));
+            }
+            setcookie($visitor_cookie, $visitor_token, array(
+                'expires'  => time() + DAY_IN_SECONDS,
+                'path'     => '/',
+                'secure'   => is_ssl(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ));
+            $_COOKIE[$visitor_cookie] = $visitor_token;
+        }
+
+        // Only keyed digests are used in transient names. Clearing cookies can
+        // bypass this layer, so retain a higher network ceiling as a second line.
+        $visitor_rate_key = 'hc_search_visitor_rate_' . substr(
+            hash_hmac('sha256', $visitor_token, wp_salt('auth')),
+            0,
+            40
+        );
+        $visitor_rate_count = (int) get_transient($visitor_rate_key);
+        if ($visitor_rate_count >= 60) {
+            wp_send_json_error(array('message' => 'You are searching too quickly. Please wait a minute and try again.'), 429);
+        }
+        set_transient($visitor_rate_key, $visitor_rate_count + 1, MINUTE_IN_SECONDS);
+
+        $network_ip = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
+        if ($network_ip !== '' && filter_var($network_ip, FILTER_VALIDATE_IP)) {
+            $network_rate_key = 'hc_search_network_rate_' . substr(
+                hash_hmac('sha256', $network_ip, wp_salt('auth')),
+                0,
+                40
+            );
+            $network_rate_count = (int) get_transient($network_rate_key);
+            if ($network_rate_count >= 1200) {
+                wp_send_json_error(array('message' => 'Search traffic from this network is temporarily limited. Please try again shortly.'), 429);
+            }
+            set_transient($network_rate_key, $network_rate_count + 1, MINUTE_IN_SECONDS);
         }
 
         $results = HC_Core::search_articles($q, 6, 0);
@@ -316,9 +363,9 @@ class HC_Ajax {
         }
         set_transient($contact_email_key, $contact_email_count + 1, 10 * MINUTE_IN_SECONDS);
 
-        // Attachment
+        // Keep contact attachments outside the public web root. The file is
+        // attached to the admin notification email and deleted after mail send.
         $attachment_path = '';
-        $attachment_url  = '';
         if (!empty($_FILES['attachment']['name'])) {
             $upload_error = (int) ($_FILES['attachment']['error'] ?? UPLOAD_ERR_NO_FILE);
             if ($upload_error !== UPLOAD_ERR_OK) {
@@ -364,17 +411,59 @@ class HC_Ajax {
                 }
             }
 
-            $upload = wp_handle_upload($file, array(
-                'test_form' => false,
-                'test_type' => true,
-                'mimes' => $allowed_mimes,
-            ));
-            if (!$upload || isset($upload['error']) || empty($upload['file']) || empty($upload['url'])) {
-                $reason = is_array($upload) && !empty($upload['error']) ? sanitize_text_field($upload['error']) : 'The attachment could not be saved.';
-                wp_send_json_error(array('message' => $reason), 500);
+            $temp_root = realpath(sys_get_temp_dir());
+            $document_root = realpath(ABSPATH);
+            $document_root_prefix = $document_root ? trailingslashit($document_root) : '';
+            $temp_root_is_public = !$temp_root || !$document_root
+                || $temp_root === $document_root
+                || strpos($temp_root, $document_root_prefix) === 0;
+            if ($temp_root_is_public || !is_writable($temp_root)) {
+                wp_send_json_error(array('message' => 'The server does not have a private temporary upload location available.'), 500);
             }
-            $attachment_url = $upload['url'];
-            $attachment_path = $upload['file'];
+
+            $private_dir = trailingslashit($temp_root) . 'hc-contact-' . substr(
+                hash_hmac('sha256', ABSPATH, wp_salt('auth')),
+                0,
+                20
+            );
+            if (!is_dir($private_dir) && !wp_mkdir_p($private_dir)) {
+                wp_send_json_error(array('message' => 'A private location for the attachment could not be created.'), 500);
+            }
+            @chmod($private_dir, 0700);
+            if (!is_dir($private_dir) || !is_writable($private_dir)) {
+                wp_send_json_error(array('message' => 'The private attachment location is not writable.'), 500);
+            }
+            if (DIRECTORY_SEPARATOR === '/') {
+                $directory_permissions = @fileperms($private_dir);
+                if ($directory_permissions === false || ($directory_permissions & 0077) !== 0) {
+                    wp_send_json_error(array('message' => 'The private attachment location permissions could not be secured.'), 500);
+                }
+            }
+
+            $original_base = sanitize_file_name(pathinfo((string) $file['name'], PATHINFO_FILENAME));
+            $original_base = substr($original_base ?: 'attachment', 0, 100);
+            $private_filename = 'contact-' . wp_generate_password(12, false, false) . '-' . $original_base . '.' . $extension;
+            $private_filename = wp_unique_filename($private_dir, $private_filename);
+            $attachment_path = trailingslashit($private_dir) . $private_filename;
+            if (!move_uploaded_file($file['tmp_name'], $attachment_path)) {
+                $attachment_path = '';
+                wp_send_json_error(array('message' => 'The attachment could not be placed in private storage.'), 500);
+            }
+            @chmod($attachment_path, 0600);
+            if (DIRECTORY_SEPARATOR === '/') {
+                $file_permissions = @fileperms($attachment_path);
+                if ($file_permissions === false || ($file_permissions & 0077) !== 0) {
+                    @unlink($attachment_path);
+                    $attachment_path = '';
+                    wp_send_json_error(array('message' => 'The attachment file permissions could not be secured.'), 500);
+                }
+            }
+
+            register_shutdown_function(static function() use ($attachment_path) {
+                if (is_file($attachment_path)) {
+                    @unlink($attachment_path);
+                }
+            });
         }
 
         // Admin email — prefer ticket system, fallback to HC setting
@@ -406,11 +495,11 @@ class HC_Ajax {
         $safe_site    = esc_html($site_name);
 
         $attachment_row = '';
-        if ($attachment_url) {
+        if ($attachment_path) {
             $attachment_row = '
               <tr>
                 <td style="padding:14px 18px;border-bottom:1px solid #E2E8F0;font-weight:600;color:#64748B;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;width:42%">Attachment</td>
-                <td style="padding:14px 18px;border-bottom:1px solid #E2E8F0;color:#0F172A;font-size:14px"><a href="' . esc_url($attachment_url) . '" style="color:#4F46E5;text-decoration:none">View file</a></td>
+                <td style="padding:14px 18px;border-bottom:1px solid #E2E8F0;color:#0F172A;font-size:14px">Received securely</td>
               </tr>';
         }
 
@@ -468,8 +557,8 @@ class HC_Ajax {
         if (get_option('hc_contact_templates_enabled', '0') === '1') {
             $customer_subject_template = (string) get_option('hc_contact_customer_subject_template', '');
             $customer_body_template = (string) get_option('hc_contact_customer_body_template', '');
-            $contact_attachment_link = $attachment_url
-                ? '<p><a href="' . esc_url($attachment_url) . '">View attachment</a></p>'
+            $contact_attachment_link = $attachment_path
+                ? '<p>Your attachment was received securely.</p>'
                 : '';
             $customer_tags = array(
                 '{name}' => esc_html($name),
@@ -505,11 +594,11 @@ class HC_Ajax {
         $safe_site_a    = esc_html($site_name);
 
         $attachment_row_a = '';
-        if ($attachment_url) {
+        if ($attachment_path) {
             $attachment_row_a = '
                 <tr>
                     <td style="padding:10px 0;color:#52525B;font-size:13px;width:100px;vertical-align:top">Attachment</td>
-                    <td style="padding:10px 0;color:#0F172A;font-size:13px"><a href="' . esc_url($attachment_url) . '" style="color:#4F46E5;text-decoration:none">Download file</a></td>
+                    <td style="padding:10px 0;color:#0F172A;font-size:13px">Included as an email attachment</td>
                 </tr>';
         }
 
@@ -565,8 +654,8 @@ class HC_Ajax {
         if (get_option('hc_contact_templates_enabled', '0') === '1') {
             $admin_subject_template = (string) get_option('hc_contact_admin_subject_template', '');
             $admin_body_template = (string) get_option('hc_contact_admin_body_template', '');
-            $admin_attachment_link = $attachment_url
-                ? '<p><a href="' . esc_url($attachment_url) . '">Download attachment</a></p>'
+            $admin_attachment_link = $attachment_path
+                ? '<p>The attachment is included with this notification email.</p>'
                 : '';
             $admin_tags = array(
                 '{name}' => esc_html($name),
@@ -599,6 +688,12 @@ class HC_Ajax {
 
         $sent_admin    = wp_mail($admin_to, $admin_subject, $admin_body, $admin_headers, $admin_attachments);
         $sent_customer = wp_mail($email,     $cust_subject,  $cust_body,  $cust_headers);
+
+        // wp_mail reads file attachments synchronously; remove the private copy
+        // immediately after both send attempts (also covered by shutdown cleanup).
+        if ($attachment_path && is_file($attachment_path)) {
+            @unlink($attachment_path);
+        }
 
         if ($sent_admin || $sent_customer) {
             // Only mark the exact message as a duplicate after at least one
