@@ -303,138 +303,138 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
             continue;
         }
         try {
-        $token = wp_generate_uuid4();
+            $token = wp_generate_uuid4();
 
-        // This conditional update is the single-writer lease. Linking and
-        // downloading both require cleanup_status='ready'.
-        $wpdb->last_error = '';
-        $claimed = $wpdb->query($wpdb->prepare(
-            "UPDATE {$table}
-             SET cleanup_status='deleting',cleanup_token=%s,cleanup_started_at=%s
-             WHERE id=%d AND message_id=0 AND created_at < %s
-               AND (cleanup_status='ready'
-                 OR (cleanup_status='deleting' AND (cleanup_started_at IS NULL OR cleanup_started_at < %s)))",
-            $token,
-            $now,
-            $id,
-            $cutoff,
-            $lease_cutoff
-        ));
-        if ($claimed !== 1) {
-            if ($claimed === false) {
-                $failed++;
-                error_log('[HCK Attachments] Could not claim orphan attachment ' . $id . ': ' . $wpdb->last_error);
+            // This conditional update is the single-writer lease. Linking and
+            // downloading both require cleanup_status='ready'.
+            $wpdb->last_error = '';
+            $claimed = $wpdb->query($wpdb->prepare(
+                "UPDATE {$table}
+                 SET cleanup_status='deleting',cleanup_token=%s,cleanup_started_at=%s
+                 WHERE id=%d AND message_id=0 AND created_at < %s
+                   AND (cleanup_status='ready'
+                     OR (cleanup_status='deleting' AND (cleanup_started_at IS NULL OR cleanup_started_at < %s)))",
+                $token,
+                $now,
+                $id,
+                $cutoff,
+                $lease_cutoff
+            ));
+            if ($claimed !== 1) {
+                if ($claimed === false) {
+                    $failed++;
+                    error_log('[HCK Attachments] Could not claim orphan attachment ' . $id . ': ' . $wpdb->last_error);
+                }
+                continue;
             }
-            continue;
-        }
 
-        $wpdb->last_error = '';
-        $row = $wpdb->get_row($wpdb->prepare(
-            "SELECT * FROM {$table} WHERE id=%d AND cleanup_status='deleting' AND cleanup_token=%s",
-            $id,
-            $token
-        ));
-        if (!empty($wpdb->last_error) || !$row) {
-            $failed++;
-            continue;
-        }
+            $wpdb->last_error = '';
+            $row = $wpdb->get_row($wpdb->prepare(
+                "SELECT * FROM {$table} WHERE id=%d AND cleanup_status='deleting' AND cleanup_token=%s",
+                $id,
+                $token
+            ));
+            if (!empty($wpdb->last_error) || !$row) {
+                $failed++;
+                continue;
+            }
 
-        // Do not remove a shared physical object while another row refers to it.
-        $wpdb->last_error = '';
-        $references = (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM {$table} WHERE file_path=%s AND id<>%d",
-            (string) $row->file_path,
-            $id
-        ));
-        if (!empty($wpdb->last_error)) {
-            hck_release_attachment_cleanup_claim($table, $id, $token);
-            $failed++;
-            error_log('[HCK Attachments] Could not check shared-file references for row ' . $id);
-            continue;
-        }
+            // Do not remove a shared physical object while another row refers to it.
+            $wpdb->last_error = '';
+            $references = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$table} WHERE file_path=%s AND id<>%d",
+                (string) $row->file_path,
+                $id
+            ));
+            if (!empty($wpdb->last_error)) {
+                hck_release_attachment_cleanup_claim($table, $id, $token);
+                $failed++;
+                error_log('[HCK Attachments] Could not check shared-file references for row ' . $id);
+                continue;
+            }
 
-        if ($references === 0) {
-            if (strpos((string) $row->file_path, 'r2://') === 0) {
-                if (!function_exists('hck_r2_delete_object')) {
-                    hck_release_attachment_cleanup_claim($table, $id, $token);
-                    $failed++;
-                    error_log('[HCK Attachments] R2 delete helper is unavailable for orphan attachment ' . $id);
-                    continue;
-                }
-                $r2_deleted = hck_r2_delete_object(substr((string) $row->file_path, 5));
-                if (is_wp_error($r2_deleted)) {
-                    hck_release_attachment_cleanup_claim($table, $id, $token);
-                    $failed++;
-                    error_log('[HCK Attachments] Could not delete R2 orphan attachment ' . $id . ': ' . $r2_deleted->get_error_message());
-                    continue;
-                }
-                $files_deleted++;
-            } else {
-                $uploads = wp_upload_dir();
-                $url_path = wp_parse_url((string) $row->file_path, PHP_URL_PATH);
-                $filename = sanitize_file_name(basename((string) ($url_path ?: $row->file_path)));
-                $candidate = !empty($uploads['basedir']) && $filename !== ''
-                    ? trailingslashit($uploads['basedir']) . 'hck-tickets/' . $filename
-                    : '';
-
-                // If the path is invalid, a symlinked, or still exists outside
-                // the canonical resolver, retain the row for safe diagnosis.
-                if (!empty($uploads['error']) || $candidate === '' || is_link($candidate)) {
-                    hck_release_attachment_cleanup_claim($table, $id, $token);
-                    $failed++;
-                    error_log('[HCK Attachments] Refused unsafe local attachment path for row ' . $id);
-                    continue;
-                }
-
-                $path = hck_attachment_path($row);
-                if ($path !== '') {
-                    if (is_file($path)) {
-                        if (!@unlink($path)) {
-                            hck_release_attachment_cleanup_claim($table, $id, $token);
-                            $failed++;
-                            error_log('[HCK Attachments] Could not remove local orphan attachment ' . $id);
-                            continue;
-                        }
-                        $files_deleted++;
-                    } elseif (file_exists($path)) {
+            if ($references === 0) {
+                if (strpos((string) $row->file_path, 'r2://') === 0) {
+                    if (!function_exists('hck_r2_delete_object')) {
                         hck_release_attachment_cleanup_claim($table, $id, $token);
                         $failed++;
-                        error_log('[HCK Attachments] Local orphan path is not a regular file: ' . $id);
+                        error_log('[HCK Attachments] R2 delete helper is unavailable for orphan attachment ' . $id);
                         continue;
                     }
-                } elseif (file_exists($candidate)) {
-                    // The canonical path resolver rejected an existing file;
-                    // never discard its row or try an untrusted fallback path.
-                    hck_release_attachment_cleanup_claim($table, $id, $token);
-                    $failed++;
-                    error_log('[HCK Attachments] Refused unresolved local attachment path for row ' . $id);
-                    continue;
+                    $r2_deleted = hck_r2_delete_object(substr((string) $row->file_path, 5));
+                    if (is_wp_error($r2_deleted)) {
+                        hck_release_attachment_cleanup_claim($table, $id, $token);
+                        $failed++;
+                        error_log('[HCK Attachments] Could not delete R2 orphan attachment ' . $id . ': ' . $r2_deleted->get_error_message());
+                        continue;
+                    }
+                    $files_deleted++;
+                } else {
+                    $uploads = wp_upload_dir();
+                    $url_path = wp_parse_url((string) $row->file_path, PHP_URL_PATH);
+                    $filename = sanitize_file_name(basename((string) ($url_path ?: $row->file_path)));
+                    $candidate = !empty($uploads['basedir']) && $filename !== ''
+                        ? trailingslashit($uploads['basedir']) . 'hck-tickets/' . $filename
+                        : '';
+
+                    // If the path is invalid, a symlinked, or still exists outside
+                    // the canonical resolver, retain the row for safe diagnosis.
+                    if (!empty($uploads['error']) || $candidate === '' || is_link($candidate)) {
+                        hck_release_attachment_cleanup_claim($table, $id, $token);
+                        $failed++;
+                        error_log('[HCK Attachments] Refused unsafe local attachment path for row ' . $id);
+                        continue;
+                    }
+
+                    $path = hck_attachment_path($row);
+                    if ($path !== '') {
+                        if (is_file($path)) {
+                            if (!@unlink($path)) {
+                                hck_release_attachment_cleanup_claim($table, $id, $token);
+                                $failed++;
+                                error_log('[HCK Attachments] Could not remove local orphan attachment ' . $id);
+                                continue;
+                            }
+                            $files_deleted++;
+                        } elseif (file_exists($path)) {
+                            hck_release_attachment_cleanup_claim($table, $id, $token);
+                            $failed++;
+                            error_log('[HCK Attachments] Local orphan path is not a regular file: ' . $id);
+                            continue;
+                        }
+                    } elseif (file_exists($candidate)) {
+                        // The canonical path resolver rejected an existing file;
+                        // never discard its row or try an untrusted fallback path.
+                        hck_release_attachment_cleanup_claim($table, $id, $token);
+                        $failed++;
+                        error_log('[HCK Attachments] Refused unresolved local attachment path for row ' . $id);
+                        continue;
+                    }
+                    // A missing local file is safe to treat as already removed:
+                    // this recovers a crash after unlink() but before row deletion.
                 }
-                // A missing local file is safe to treat as already removed:
-                // this recovers a crash after unlink() but before row deletion.
             }
-        }
 
-        // Keep a deleting lease if row deletion fails: after five minutes the
-        // retry sees the missing object as already removed and finishes safely.
-        $wpdb->last_error = '';
-        $row_deleted = $wpdb->query($wpdb->prepare(
-            "DELETE FROM {$table}
-             WHERE id=%d AND message_id=0 AND cleanup_status='deleting' AND cleanup_token=%s",
-            $id,
-            $token
-        ));
-        if ($row_deleted !== 1) {
-            $failed++;
-            error_log('[HCK Attachments] Could not delete claimed orphan row ' . $id . ': ' . $wpdb->last_error);
-            continue;
-        }
+            // Keep a deleting lease if row deletion fails: after five minutes the
+            // retry sees the missing object as already removed and finishes safely.
+            $wpdb->last_error = '';
+            $row_deleted = $wpdb->query($wpdb->prepare(
+                "DELETE FROM {$table}
+                 WHERE id=%d AND message_id=0 AND cleanup_status='deleting' AND cleanup_token=%s",
+                $id,
+                $token
+            ));
+            if ($row_deleted !== 1) {
+                $failed++;
+                error_log('[HCK Attachments] Could not delete claimed orphan row ' . $id . ': ' . $wpdb->last_error);
+                continue;
+            }
 
-        $deleted++;
-        if (function_exists('hck_cf_live_enqueue_tombstone')) {
-            $tombstone = hck_cf_live_enqueue_tombstone('hck_attachment', $id, (string) $row->ticket_id, $id);
-            if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && !$tombstone) $failed++;
-        }
+            $deleted++;
+            if (function_exists('hck_cf_live_enqueue_tombstone')) {
+                $tombstone = hck_cf_live_enqueue_tombstone('hck_attachment', $id, (string) $row->ticket_id, $id);
+                if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && !$tombstone) $failed++;
+            }
         } finally {
             hck_release_attachment_operation_lock($id);
         }
