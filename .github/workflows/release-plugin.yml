@@ -187,6 +187,7 @@ jobs:
           node tests/test-hck-legacy-upload-disabled.mjs
           node tests/test-hc-helpful-vote-integrity.mjs
           node tests/test-hc-contact-form-hardening.mjs
+          node tests/test-hc-search-rate-limit.mjs
           node tests/test-hc-search-click-rate-limit.mjs
           node tests/test-webmcp-registration.cjs
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
