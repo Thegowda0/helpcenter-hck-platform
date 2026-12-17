@@ -1,3 +1,9 @@
+## 0.1.125 — Update queue-claim regression for shared assignment mode
+
+- Update the legacy human-handoff regression to recognize the optional third argument on `claim_queued_ticket()` while preserving existing two-argument callers.
+- Assert that automatic dispatch delegates to the shared atomic claim writer in automatic mode and retains its distinct notification wording.
+- Test-only follow-up; the runtime assignment implementation is unchanged from v0.1.124.
+
 ## 0.1.124 — Unify manual and automatic HelpCenter assignment writes
 
 - Route the automatic dispatcher through the same transactional writer used by manual queue claims, eliminating its separate autocommit assignment + unchecked audit-message path.

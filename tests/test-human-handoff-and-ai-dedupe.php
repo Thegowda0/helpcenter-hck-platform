@@ -38,7 +38,10 @@ hc_handoff_check(strpos($portal, 'data-tab="queue"') === false && strpos($portal
 hc_handoff_check(strpos($portal, 'claimQueueTicket') === false && strpos($portal, 'data-claim-id=') === false, 'agent workspace no longer exposes manual queue-claim buttons');
 
 hc_handoff_check(strpos($portal, 'HC_Live_Support::claim_queued_ticket($id,$uid)') !== false, 'agent claim endpoint delegates to the live-support assignment service');
-hc_handoff_check(strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id)') !== false, 'live-support exposes a guarded queued-conversation claim service');
+hc_handoff_check(strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id, $manual_claim = true)') !== false, 'live-support exposes a guarded queued-conversation claim service');
+
+hc_handoff_check(strpos($live, 'self::claim_queued_ticket($ticket_id, $agent_id, false)') !== false, 'automatic dispatch delegates to the common transactional claim writer with automatic-assignment wording');
+hc_handoff_check(strpos($live, 'if ($manual_claim) {') !== false && strpos($live, 'New support ticket assigned') !== false, 'manual and automatic assignment retain their distinct push-notification copy');
 hc_handoff_check(strpos($live, 'private static function handoff_timeout_minutes()') !== false && strpos($live, 'hc_ai_support_handoff_timeout_minutes') !== false, 'human handoff timing is read from a bounded shared setting');
 hc_handoff_check(strpos($live, 'self::handoff_timeout_minutes() * MINUTE_IN_SECONDS') !== false && strpos($live, "'wait_minutes' => \$wait_minutes") !== false && strpos($live, 'within %d minute%s') !== false, 'handoff scheduling, customer countdown and fallback copy use the configured timeout');
 hc_handoff_check(strpos($live, '5*MINUTE_IN_SECONDS') === false && strpos($live, '5 * MINUTE_IN_SECONDS') === false, 'human handoff logic contains no remaining fixed five-minute timeout');
@@ -47,7 +50,7 @@ hc_handoff_check(strpos($live, 'hck_acquire_agent_capacity_lock($agent_id, 3)') 
 hc_handoff_check(strpos($live, "WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')") !== false, 'claim update accepts every waiting state and remains conditional so only one agent can win a queue race');
 hc_handoff_check(strpos($live, 'self::agent_is_online($agent_id)') !== false, 'manual claim requires a fresh available-agent presence record');
 hc_handoff_check(strpos($live, "get_users(array('capability' => 'hc_agent_portal_access'") !== false && strpos($live, "get_users(array('capability' => 'hc_manage_ai_escalations'") !== false, 'both agent portal capabilities are included in automatic assignment eligibility');
-$claim_service_start = strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id)');
+$claim_service_start = strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id, $manual_claim = true)');
 $claim_service = $claim_service_start === false ? '' : substr($live, $claim_service_start, 1400);
 hc_handoff_check(strpos($claim_service, "array('queued', 'active', 'waiting_agent', 'waiting_customer', 'pending_email')") !== false, 'claim service accepts the same waiting states as the queue UI and assignment update');
 hc_handoff_check(strpos($portal, 'user_can($u,\'hc_agent_portal_access\')') !== false && strpos($portal, 'user_can($u,\'hc_manage_ai_escalations\')') !== false, 'assignment eligibility mirrors the agent portal account-access rules');

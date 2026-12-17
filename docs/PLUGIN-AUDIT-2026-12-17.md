@@ -1,3 +1,9 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.125)
+
+- v0.1.124 CI exposed an older human-handoff test that matched the exact former two-argument `claim_queued_ticket()` signature. The production method now has an optional third `$manual_claim=true` argument, so existing two-argument callers remain valid but the exact-string test was obsolete.
+- Updated both legacy signature matchers and added explicit assertions for automatic dispatch delegating to the shared writer in automatic mode while retaining its distinct push wording.
+- No runtime source changed in this follow-up. The v0.1.124 implementation remains unvalidated until v0.1.125 passes CI.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.124)
 
 - Follow-up review found `assign_available_agent()` still implemented automatic assignment separately from manual `claim_queued_ticket()`: it updated ownership, released the capacity lock and then inserted an unchecked system message. A database error could assign a ticket without an audit event, and realtime was published with message ID 0.
