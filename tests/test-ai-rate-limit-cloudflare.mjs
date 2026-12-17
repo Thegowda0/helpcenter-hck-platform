@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(root, 'helpcenter-hck-platform/helpcenter/class-hc-ai.php'), 'utf8');
 const start = source.indexOf('public static function chat(');
-const end = source.indexOf('public static function history(', start);
+const end = source.indexOf('public static function search_summary(', start);
 assert.ok(start >= 0 && end > start, 'public AI chat handler exists');
 const handler = source.slice(start, end);
 assert.match(handler, /\$n\s*>=\s*300/, 'network-wide ceiling tolerates shared Cloudflare/NAT egress');
