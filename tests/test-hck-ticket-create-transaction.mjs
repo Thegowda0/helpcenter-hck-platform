@@ -33,5 +33,5 @@ const replyEnd=source.indexOf('function hck_ajax_rate_ticket()',replyStart);
 const reply=source.slice(replyStart,replyEnd);
 assert.match(reply,/\$new_upload_paths\s*=\s*array\(\)/,'reply transaction tracks newly created file objects');
 assert.match(reply,/ticket_updated === false[\s\S]{0,500}foreach \(\$new_upload_paths as \$new_upload_path\)/,'status-update rollback cleans newly created file objects');
-assert.match(reply,/COMMIT'\) === false[\s\S]{0,300}foreach \(\$new_upload_paths as \$new_upload_path\)/,'COMMIT rollback cleans newly created file objects');
+assert.match(reply,/COMMIT'\\) === false[\\s\\S]*?message_verify_error[\\s\\S]*?if \\(\\$message_verify_error !== ''\\)[\\s\\S]*?could not confirm[\\s\\S]*?if \\(\\(int\\)\\$persisted_message !== \\$msg_id\\)[\\s\\S]*?foreach \\(\\$new_upload_paths as \\$new_upload_path\\)/,'reply preserves newly-created file objects while commit outcome is unknown and cleans them only after a confirmed rollback');
 console.log('PASS: HCK ticket creation is atomic and all selected attachments must link successfully');
