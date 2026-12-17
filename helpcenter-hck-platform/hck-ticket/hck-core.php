@@ -566,7 +566,7 @@ function hck_attachment_path($att) {
  * treat an arbitrary R2 key as a local filesystem path. The candidate must
  * be a regular readable file inside the canonical private ticket directory.
  */
-function hck_attachment_local_mirror_path($r2_key) {
+function hck_attachment_local_mirror_path($r2_key, $expected_size = 0) {
     $key = function_exists('hck_r2_normalize_object_key')
         ? hck_r2_normalize_object_key($r2_key)
         : (string) $r2_key;
@@ -586,6 +586,9 @@ function hck_attachment_local_mirror_path($r2_key) {
     if (!$real || !is_file($real) || !is_readable($real)) return '';
     $prefix = trailingslashit(wp_normalize_path($real_dir));
     if (strpos(wp_normalize_path($real), $prefix) !== 0) return '';
+    $actual_size = @filesize($real);
+    if ($actual_size === false || (int)$actual_size <= 0) return '';
+    if ((int)$expected_size > 0 && (int)$actual_size !== (int)$expected_size) return '';
     return $real;
 }
 
