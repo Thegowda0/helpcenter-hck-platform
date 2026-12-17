@@ -122,6 +122,7 @@ jobs:
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs
           node tests/test-hck-attachment-cleanup.mjs
+          node tests/test-hc-attachment-storage-retention.mjs
           node tests/test-hck-attachment-authorization.mjs
           node tests/test-hck-ticket-permissions.mjs
           node tests/test-hck-ticket-create-transaction.mjs
