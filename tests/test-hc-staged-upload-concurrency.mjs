@@ -102,9 +102,9 @@ assert.match(widgetUpload, /attempt<8/, 'customer upload retries through a longe
 assert.match(widget, /stagedSupportFiles\.splice\(Math\.min\(idx,stagedSupportFiles\.length\),0,item\)[\s\S]*Could not confirm file removal/, 'customer composer restores a chip when cancellation is rejected or uncertain');
 assert.match(agent, /stagedAgentFiles\.splice\(Math\.min\(index,stagedAgentFiles\.length\),0,f\)[\s\S]*Could not confirm file removal/, 'Agent Desk restores a chip when cancellation is rejected or uncertain');
 assert.match(agentUpload, /attempt<8/, 'Agent Desk upload retries through a longer bounded completion window');
-assert.match(customerSend, /stagedFiles:stagedSupportFiles\.slice\(\)/, 'customer send retains the attachment chip metadata for recovery');
+assert.match(widget, /var entry=\{ticketId:ticketId,clientId:clientId,message:message,tokens:tokens,stagedFiles:stagedSupportFiles\.slice\(\)/, 'customer send captures attachment chips before leaving the composer');
 assert.match(customerSend, /!entry\.message&&entry\.stagedFiles[\s\S]*stagedSupportFiles\.push\(file\)[\s\S]*stagedSupportRender\(\)/, 'attachment-only customer failures restore chips and allow a new safe retry');
-assert.match(agentSend, /stagedFiles:stagedAgentFiles\.slice\(\)/, 'Agent Desk send retains staged metadata for recovery');
+assert.match(agent, /let entry=\{ticketId:ticketId,clientId:clientId,text:text,ids:ids\.slice\(\),stagedFiles:stagedAgentFiles\.slice\(\)/, 'Agent Desk send captures attachment chips before leaving the composer');
 assert.match(agentSend, /!entry\.text&&entry\.stagedFiles[\s\S]*stagedAgentFiles\.push\(file\)[\s\S]*renderAgentStaged\(\)/, 'attachment-only Agent Desk failures restore chips and allow a new safe retry');
 
 console.log('PASS: HelpCenter staged upload atomic limits, upgrade adoption, retry idempotency, send/cancel exclusivity and lost-transient recovery');
