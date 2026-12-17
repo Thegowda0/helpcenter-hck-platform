@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.89
+ * Version: 0.1.90
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.89: Add cross-IP per-email limits to customer OTP sign-in code delivery.\n// v0.1.88: Rate-limit HCK ticket transcript polling per authorized viewer and ticket.\n// v0.1.87: Clarify secure contact attachment placeholder behaviour in the email-template editor and preview.\n// v0.1.86: Throttle public HelpCenter search and keep contact attachments out of public uploads.
+// v0.1.90: Make HCK ticket creation atomic, strictly link uploads, and fail closed on invalid Cloudflare credentials.\n// v0.1.89: Add cross-IP per-email limits to customer OTP sign-in code delivery.\n// v0.1.88: Rate-limit HCK ticket transcript polling per authorized viewer and ticket.\n// v0.1.87: Clarify secure contact attachment placeholder behaviour in the email-template editor and preview.\n// v0.1.86: Throttle public HelpCenter search and keep contact attachments out of public uploads.
 // v0.1.85: Complete the reliability/security audit; keep customer bot customization and existing support workflows unchanged.
 // v0.1.84: Detect legacy HelpCenter path collisions and fail visibly instead of exiting after a failed include.
 // v0.1.82: Register Support Operations recovery before product module imports and show early PHP fatal diagnostics.
@@ -146,7 +146,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.89');
+    define('HC_PLATFORM_VERSION', '0.1.90');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
