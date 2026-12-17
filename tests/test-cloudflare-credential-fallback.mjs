@@ -8,7 +8,7 @@ const source=fs.readFileSync(path.join(root,'helpcenter-hck-platform/hck-ticket/
 const urlStart=source.indexOf('function hck_cf_get_worker_url()');
 const secretStart=source.indexOf('function hck_cf_secret_key()',urlStart);
 const apiStart=source.indexOf('function hck_cf_get_api_secret()',secretStart);
-const encryptStart=source.indexOf('function hck_cf_encrypt_api_secret()',apiStart);
+const encryptStart=source.indexOf('function hck_cf_encrypt_api_secret(',apiStart);
 assert.ok(urlStart>=0&&secretStart>urlStart&&apiStart>secretStart&&encryptStart>apiStart,'Cloudflare credential helpers exist');
 const url=source.slice(urlStart,secretStart);
 assert.match(url,/wp_http_validate_url\(\$candidate\)/,'saved Worker URLs are validated when read');
