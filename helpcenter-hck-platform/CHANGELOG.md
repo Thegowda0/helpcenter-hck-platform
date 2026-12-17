@@ -1,3 +1,10 @@
+## 0.1.87 — Contact email template guidance
+
+- Update the HelpCenter contact email-template editor to explain the new secure attachment placeholder behaviour.
+- Clarify that `{attachment_link}` should be used as a standalone body item and now renders a receipt notice, not a public download URL.
+- Replace the editor's public sample attachment URL with a secure-receipt preview string.
+- Add a regression check to prevent the template UI from reintroducing public attachment URLs.
+
 ## 0.1.86 — Public search and contact attachment privacy
 
 - Add per-browser throttling to public HelpCenter live search and retain a high shared-network ceiling for Cloudflare/NAT visitors.
