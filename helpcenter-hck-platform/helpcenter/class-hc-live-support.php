@@ -3279,13 +3279,20 @@ class HC_Live_Support {
             }
         }
         // Remove orphaned old binaries that no longer have a message record.
-        $referenced = $wpdb->get_col("SELECT attachment_path FROM {$table} WHERE attachment_path IS NOT NULL AND attachment_path<>''");
-        $referenced = array_fill_keys(array_map('basename', (array)$referenced), true);
-        $base = self::attachment_storage_dir();
-        if ($base) foreach (glob(trailingslashit($base) . '*') ?: array() as $file) {
-            $name = basename($file);
-            if (!is_file($file) || in_array($name, array('index.php','.htaccess','web.config'), true) || isset($referenced[$name]) || filemtime($file) >= time() - ($days * DAY_IN_SECONDS)) continue;
-            if (@unlink($file)) $deleted++;
+        // A failed reference query must never be treated as an empty result:
+        // doing so would make the sweep unlink every old private upload.
+        $wpdb->last_error = '';
+        $referenced_rows = $wpdb->get_col("SELECT attachment_path FROM {$table} WHERE attachment_path IS NOT NULL AND attachment_path<>''");
+        if (!empty($wpdb->last_error) || !is_array($referenced_rows)) {
+            error_log('[HelpCenter Attachments] Skipped the local orphan sweep because the attachment reference query failed: ' . $wpdb->last_error);
+        } else {
+            $referenced = array_fill_keys(array_map('basename', $referenced_rows), true);
+            $base = self::attachment_storage_dir();
+            if ($base) foreach (glob(trailingslashit($base) . '*') ?: array() as $file) {
+                $name = basename($file);
+                if (!is_file($file) || in_array($name, array('index.php','.htaccess','web.config'), true) || isset($referenced[$name]) || filemtime($file) >= time() - ($days * DAY_IN_SECONDS)) continue;
+                if (@unlink($file)) $deleted++;
+            }
         }
         // Expired staged uploads have no message row; remove them independently.
         $staged = self::attachment_storage_dir('staged');
