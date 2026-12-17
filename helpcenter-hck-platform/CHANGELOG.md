@@ -1,3 +1,10 @@
+## 0.1.127 — Race-safe HCK scheduled auto-close
+
+- Recheck ticket status and inactivity cutoff under a row lock before automatically closing a candidate.
+- Commit the closed status, system message and audit log in one InnoDB transaction; fail closed and log diagnostics if storage is not transaction-ready or any write fails.
+- Queue Cloudflare mirrors, HelpCenter synchronization, closure notifications and assignment recovery only after commit confirmation.
+- Add regression coverage to both validation and release workflows.
+
 ## 0.1.126 — Atomic HCK status transitions and selector recovery
 
 - Commit HCK ticket status, resolution SLA outcome and status/SLA audit rows together; roll back when any required write fails.

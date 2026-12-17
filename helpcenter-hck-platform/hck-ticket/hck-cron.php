@@ -82,28 +82,144 @@ function hck_run_maintenance() {
              WHERE status IN ('awaiting_reply', 'resolved') AND updated_at <= %s",
             $cut
         ));
-        foreach ((array) $ids as $tid) {
-            $tid = (int) $tid;
-            $now = current_time('mysql');
-            $wpdb->update($t, array(
-                'status' => 'closed', 'closed_at' => $now, 'updated_at' => $now,
-            ), array('id' => $tid));
-            $message_saved = $wpdb->insert($wpdb->prefix . 'hck_ticket_messages', array(
-                'ticket_id' => $tid, 'user_id' => 0,
-                'message'   => 'Ticket closed automatically after ' . $close_days . ' days of inactivity.',
-                'is_admin'  => 0, 'is_system' => 1, 'created_at' => $now,
-            ));
-            if ($message_saved && function_exists('hck_cf_live_enqueue_record')) {
-                hck_cf_live_enqueue_record('hck_ticket', $tid);
-                hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
-            }
-            hck_add_log($tid, 0, 'auto_closed', 'Closed after ' . $close_days . ' days of inactivity');
-            if (function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($tid);
-            if (class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status($tid,'closed');
-        }
-    }
 
-    // ---- 3. Orphan uploads (never attached to a message) ----
+        if (!empty($ids)) {
+            $message_table = $wpdb->prefix . 'hck_ticket_messages';
+            $logs_table = $wpdb->prefix . 'hck_ticket_logs';
+            $auto_close_transaction_ready = true;
+
+            // Ticket, system message and audit log must participate in the same transaction.
+            foreach (array($t, $message_table, $logs_table) as $transaction_table) {
+                $table_status = $wpdb->get_row($wpdb->prepare(
+                    'SHOW TABLE STATUS WHERE Name = %s',
+                    $transaction_table
+                ));
+                if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
+                    error_log('[HCK Maintenance] Auto-close skipped: ' . $transaction_table . ' is missing or not using InnoDB.');
+                    $auto_close_transaction_ready = false;
+                    break;
+                }
+            }
+
+            if ($auto_close_transaction_ready) {
+                foreach ((array) $ids as $tid) {
+                    $tid = (int) $tid;
+                    if ($tid <= 0) continue;
+
+                    if ($wpdb->query('START TRANSACTION') === false) {
+                        error_log('[HCK Maintenance] Auto-close could not start a transaction for ticket #' . $tid . '.');
+                        continue;
+                    }
+
+                    // The candidate list can become stale while a customer or agent is replying.
+                    // Recheck both state and inactivity cutoff after acquiring the ticket row lock.
+                    $wpdb->last_error = '';
+                    $locked_ticket = $wpdb->get_row($wpdb->prepare(
+                        "SELECT id, status, updated_at
+                         FROM {$t}
+                         WHERE id = %d
+                           AND status IN ('awaiting_reply', 'resolved')
+                           AND updated_at <= %s
+                         LIMIT 1 FOR UPDATE",
+                        $tid,
+                        $cut
+                    ));
+                    $lock_error = (string) $wpdb->last_error;
+                    if (!$locked_ticket) {
+                        $wpdb->query('ROLLBACK');
+                        if ($lock_error !== '') {
+                            error_log('[HCK Maintenance] Auto-close ticket lock failed for #' . $tid . ': ' . $lock_error);
+                        }
+                        continue;
+                    }
+
+                    $now = current_time('mysql');
+                    $ticket_updated = $wpdb->update(
+                        $t,
+                        array('status' => 'closed', 'closed_at' => $now, 'updated_at' => $now),
+                        array('id' => $tid, 'status' => $locked_ticket->status, 'updated_at' => $locked_ticket->updated_at)
+                    );
+                    if ($ticket_updated !== 1) {
+                        $update_error = (string) $wpdb->last_error;
+                        $wpdb->query('ROLLBACK');
+                        error_log('[HCK Maintenance] Auto-close status write failed for #' . $tid . ': ' . $update_error);
+                        continue;
+                    }
+
+                    $message_saved = $wpdb->insert($message_table, array(
+                        'ticket_id' => $tid,
+                        'user_id' => 0,
+                        'message' => 'Ticket closed automatically after ' . $close_days . ' days of inactivity.',
+                        'is_admin' => 0,
+                        'is_system' => 1,
+                        'created_at' => $now,
+                    ));
+                    if ($message_saved !== 1) {
+                        $message_error = (string) $wpdb->last_error;
+                        $wpdb->query('ROLLBACK');
+                        error_log('[HCK Maintenance] Auto-close system message failed for #' . $tid . ': ' . $message_error);
+                        continue;
+                    }
+                    $message_id = (int) $wpdb->insert_id;
+
+                    $log_saved = $wpdb->insert($logs_table, array(
+                        'ticket_id' => $tid,
+                        'user_id' => 0,
+                        'action' => 'auto_closed',
+                        'details' => 'Closed after ' . $close_days . ' days of inactivity',
+                        'created_at' => $now,
+                    ));
+                    if ($log_saved !== 1) {
+                        $log_error = (string) $wpdb->last_error;
+                        $wpdb->query('ROLLBACK');
+                        error_log('[HCK Maintenance] Auto-close audit write failed for #' . $tid . ': ' . $log_error);
+                        continue;
+                    }
+                    $log_id = (int) $wpdb->insert_id;
+
+                    $commit_result = $wpdb->query('COMMIT');
+                    if ($commit_result === false) {
+                        // Roll back any still-open transaction, then verify durable markers.
+                        $wpdb->query('ROLLBACK');
+                        $verify_status = (string) $wpdb->get_var($wpdb->prepare(
+                            "SELECT status FROM {$t} WHERE id = %d",
+                            $tid
+                        ));
+                        $verify_message = (int) $wpdb->get_var($wpdb->prepare(
+                            "SELECT id FROM {$message_table} WHERE id = %d AND ticket_id = %d",
+                            $message_id,
+                            $tid
+                        ));
+                        $verify_log = (int) $wpdb->get_var($wpdb->prepare(
+                            "SELECT id FROM {$logs_table} WHERE id = %d AND ticket_id = %d AND action = %s",
+                            $log_id,
+                            $tid,
+                            'auto_closed'
+                        ));
+                        if ($verify_status !== 'closed' || !$verify_message || !$verify_log) {
+                            error_log('[HCK Maintenance] Auto-close commit could not be confirmed for #' . $tid . '.');
+                            continue;
+                        }
+                    }
+
+                    // Queue mirrors and external side effects only after durable closure.
+                    if (function_exists('hck_cf_live_enqueue_record')) {
+                        hck_cf_live_enqueue_record('hck_ticket', $tid);
+                        hck_cf_live_enqueue_record('hck_message', $message_id);
+                        hck_cf_live_enqueue_record('hck_log', $log_id);
+                    }
+                    if (function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($tid);
+                    if (class_exists('HCK_HelpCenter_Integration')) {
+                        HCK_HelpCenter_Integration::sync_helpcenter_status($tid, 'closed');
+                    }
+                    if (function_exists('hck_request_support_assignment_recovery')) {
+                        hck_request_support_assignment_recovery(2);
+                    }
+                }
+            }
+        }
+
+        // ---- 3. Orphan uploads (never attached to a message) ----
     // Use the same lease-protected cleanup path as the administrator action.
     // This covers ticket-bound staged uploads too and never drops a row after
     // an R2/local deletion error.

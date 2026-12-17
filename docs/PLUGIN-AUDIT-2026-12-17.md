@@ -455,3 +455,12 @@ The code and regression fixes are committed to the `development` branch under pl
 - If a row still exists, the object is preserved. This handles the ambiguous case where a database connection can lose the COMMIT response after the server has actually committed the attachment row.
 - Updated the pre-existing Agent Profile/Upload PHP regression to assert the new helper signature and reply call with rollback path collection, rather than the previous signature.
 - Extended the dedicated rollback test to require this database-reference guard.
+
+
+## 2026-12-17 — HCK scheduled auto-close race
+
+- Confirmed a stale-candidate race in `hck_run_maintenance()`: the daily job selected ticket IDs using an inactivity cutoff, then closed each ticket later without rechecking its current status or `updated_at`. A reply arriving between selection and mutation could therefore be followed by an incorrect automatic close.
+- The previous path also ignored the ticket update result and wrote the system message and `auto_closed` audit row independently, while notifications and HelpCenter synchronization could run without confirming all records were saved.
+- v0.1.127 now checks the ticket, message and audit tables are InnoDB, locks and revalidates each candidate against the original status set and inactivity cutoff, and commits the status/message/audit records together. Failed writes roll back and produce server diagnostics; external mirrors and notifications occur only after commit confirmation.
+- Regression: `tests/test-hck-auto-close-transaction.mjs` is run by both validation and release workflows.
+- Production database engine configuration and scheduled runtime behavior still require verification on the deployed site; CI covers source contracts and syntax, not live scheduled-job execution.
