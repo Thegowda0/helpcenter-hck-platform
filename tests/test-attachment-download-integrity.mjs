@@ -49,7 +49,7 @@ assert.match(hckMirror, /sanitize_file_name\(\$filename\) !== \$filename/, 'unsa
 assert.match(hckMirror, /realpath\(\$dir\)/, 'fallback canonicalizes the private HCK directory');
 assert.match(hckMirror, /is_link\(\$candidate\)/, 'fallback refuses symlink candidates');
 assert.match(hckMirror, /realpath\(\$candidate\)/, 'fallback canonicalizes the local candidate');
-assert.match(hckMirror, /is_file\(\$real\) \|\| !is_readable\(\$real\)/, 'fallback requires a readable regular file');
+assert.match(hckMirror, /!is_file\(\$real\) \|\| !is_readable\(\$real\)/, 'fallback requires a readable regular file');
 assert.match(hckMirror, /\(int\)\$expected_size > 0 && \(int\)\$actual_size !== \(int\)\$expected_size/, 'fallback local bytes must match the recorded attachment size');
 assert.match(hckMirror, /strpos\(wp_normalize_path\(\$real\), \$prefix\) !== 0/, 'fallback refuses files outside the private directory');
 assert.match(hckPath, /rtrim\(\$real_dir, DIRECTORY_SEPARATOR\) \. DIRECTORY_SEPARATOR/, 'normal HCK local paths retain separator-aware containment');
