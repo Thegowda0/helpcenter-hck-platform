@@ -145,10 +145,14 @@ function hck_r2_migrate_batch($limit = 25) {
             $source_path=(string)$row->attachment_path;
             // Migration, download, retention and email must identify the same
             // legacy source. Ambiguous duplicate basenames remain untouched.
-            $local=class_exists('HC_Live_Support') && is_callable(array('HC_Live_Support','resolve_attachment_storage_reference'))
+            $candidate=class_exists('HC_Live_Support') && is_callable(array('HC_Live_Support','resolve_attachment_storage_reference'))
                 ? HC_Live_Support::resolve_attachment_storage_reference($source_path)
                 : false;
-            if(!is_string($local)||strpos($local,'r2://')===0||!is_file($local)||!is_readable($local)) {
+            // Retain an explicit regular-file/readability guard at the migration boundary.
+            $local=is_string($candidate)&&strpos($candidate,'r2://')!==0&&is_file($candidate)&&is_readable($candidate)
+                ? $candidate
+                : false;
+            if(!$local) {
                 $errors[]='HelpCenter attachment '.$row->id.': local source missing, ambiguous or unsafe';
                 continue;
             }
