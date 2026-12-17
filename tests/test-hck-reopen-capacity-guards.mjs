@@ -100,7 +100,7 @@ assert.match(dispatcher, /hck_acquire_agent_capacity_lock\(\$agent_id,\s*2\)/,
   'automatic HCK dispatcher serializes each agent admission');
 assert.match(dispatcher, /hck_get_agent_ticket_workload_count\(\$agent_id\)/,
   'automatic HCK dispatcher rechecks only HCK ticket workload while locked');
-assert.match(dispatcher, /finally\s*\{\s*hck_release_agent_capacity_lock\(\$agent_id\)/,
+assert.match(dispatcher, /finally\s*\{\s*if\s*\(\$transaction_started\)\s*\$wpdb->query\('ROLLBACK'\);[\s\S]{0,100}hck_release_agent_capacity_lock\(\$agent_id\)/,
   'automatic HCK dispatcher always releases the reservation lock');
 
 console.log('PASS: HCK status re-entry, reopen approval, customer ownership, conversion and automatic capacity admission');
