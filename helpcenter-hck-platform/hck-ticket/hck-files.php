@@ -92,6 +92,7 @@ function hck_serve_attachment($att_id) {
     $r2_object = strpos((string)$path, 'r2://') === 0;
     if ($path === '' || (!$r2_object && !is_readable($path))) hck_file_error(404, 'File not found');
     $file_bytes = null;
+    $expected_size = absint($att->file_size ?? 0);
     if ($r2_object) {
         $r2_key = substr($path, 5);
         $file_bytes = function_exists('hck_r2_get_object')
@@ -101,7 +102,7 @@ function hck_serve_attachment($att_id) {
             // R2 migration keeps the original protected local file in place.
             // Fall back only to the exact mirrored key under hck-tickets/.
             $local_mirror = function_exists('hck_attachment_local_mirror_path')
-                ? hck_attachment_local_mirror_path($r2_key)
+                ? hck_attachment_local_mirror_path($r2_key, $expected_size)
                 : '';
             if ($local_mirror !== '') {
                 $path = $local_mirror;
@@ -112,6 +113,8 @@ function hck_serve_attachment($att_id) {
             }
         } elseif (!is_string($file_bytes) || $file_bytes === '') {
             hck_file_error(404, 'File not found');
+        } elseif ($expected_size > 0 && strlen($file_bytes) !== $expected_size) {
+            hck_file_error(404, 'File integrity check failed');
         }
     }
 
@@ -136,7 +139,9 @@ function hck_serve_attachment($att_id) {
     while (ob_get_level()) ob_end_clean();
 
     $content_length = $r2_object ? strlen((string)$file_bytes) : @filesize($path);
-    if (!is_numeric($content_length) || (int)$content_length <= 0) hck_file_error(404, 'File not found');
+    if (!is_numeric($content_length) || (int)$content_length <= 0 || ($expected_size > 0 && (int)$content_length !== $expected_size)) {
+        hck_file_error(404, 'File integrity check failed');
+    }
 
     nocache_headers();
     header('Referrer-Policy: no-referrer');
