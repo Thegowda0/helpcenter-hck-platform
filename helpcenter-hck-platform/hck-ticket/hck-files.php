@@ -34,54 +34,52 @@ function hck_serve_attachment($att_id) {
     $ticket_id = (int) $att->ticket_id;
     $message_id = (int) $att->message_id;
     $allowed = false;
+    $is_staff = $user_id > 0 && hck_is_agent();
 
-    // Preserve existing agent access.
-    if ($user_id > 0 && hck_is_agent()) {
-        $allowed = true;
-
-    // Unattached uploads are accessible only to their logged-in uploader.
-    // Never authorize anonymous users by uploaded_by=0.
-    } elseif ($ticket_id === 0) {
-        $allowed = (
-            $user_id > 0 &&
-            (int) $att->uploaded_by === $user_id &&
-            $message_id === 0
+    if ($ticket_id === 0) {
+        // Unattached/pre-uploaded files belong only to their uploader. A
+        // supervisor may inspect abandoned uploads for operational support.
+        $allowed = $message_id === 0 && (
+            ($user_id > 0 && (int) $att->uploaded_by === $user_id) ||
+            ($user_id > 0 && function_exists('hck_is_supervisor_user') && hck_is_supervisor_user($user_id))
         );
-
     } else {
         $ticket = hck_get_ticket($ticket_id);
-
         if ($ticket) {
-            $is_owner = (
-                $user_id > 0 &&
-                (int) hck_get_ticket_user_id($ticket) === $user_id
-            );
+            if ($is_staff) {
+                // Do not let a shared agent capability bypass the same ticket
+                // ownership/assignment policy enforced by ticket APIs.
+                $allowed = function_exists('hck_user_can_access_ticket')
+                    && hck_user_can_access_ticket($ticket, $user_id);
+            } else {
+                $is_owner = (
+                    $user_id > 0 &&
+                    (int) hck_get_ticket_user_id($ticket) === $user_id
+                );
 
-            $is_verified_guest = (
-                $user_id === 0 &&
-                (int) hck_guest_session_ticket_id($ticket_id) === $ticket_id
-            );
+                $is_verified_guest = (
+                    $user_id === 0 &&
+                    (int) hck_guest_session_ticket_id($ticket_id) === $ticket_id
+                );
 
-            if ($is_owner || $is_verified_guest) {
-                // Temporary uploads bound to a ticket have message_id=0.
-                // Once linked, the message must exist, belong to this same
-                // ticket, and must not be an internal note.
-                if ($message_id === 0) {
-                    $allowed = true;
-                } else {
-                    $message = $wpdb->get_row($wpdb->prepare(
-                        "SELECT ticket_id, is_internal
-                         FROM {$wpdb->prefix}hck_ticket_messages
-                         WHERE id = %d",
-                        $message_id
-                    ));
+                $allowed = $is_owner || $is_verified_guest;
+            }
 
-                    $allowed = (
-                        $message &&
-                        (int) $message->ticket_id === $ticket_id &&
-                        (int) $message->is_internal === 0
-                    );
-                }
+            if ($allowed && $message_id > 0) {
+                // A linked attachment must point to a message on this exact
+                // ticket. Customers may never download internal-note files;
+                // staff with ticket access may inspect them.
+                $message = $wpdb->get_row($wpdb->prepare(
+                    "SELECT ticket_id, is_internal
+                     FROM {$wpdb->prefix}hck_ticket_messages
+                     WHERE id = %d",
+                    $message_id
+                ));
+                $allowed = (
+                    $message &&
+                    (int) $message->ticket_id === $ticket_id &&
+                    ($is_staff || (int) $message->is_internal === 0)
+                );
             }
         }
     }
