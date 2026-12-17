@@ -3004,10 +3004,10 @@ class HC_Live_Support {
         return new WP_Error('hc_stage_limit', 'You can stage up to ' . $maximum . ' files for one message. Remove an existing file before adding another.');
     }
 
-    private static function staged_registry_record($row) {
+    private static function staged_registry_record($row, $owner) {
         if (!$row || !is_object($row)) return array();
         return array(
-            'ticket_id'=>(int)$row->ticket_id, 'owner'=>((string)$row->sender === 'agent' ? 'user:' : 'visitor:') . '',
+            'ticket_id'=>(int)$row->ticket_id, 'owner'=>(string)$owner, 'token'=>(string)$row->token,
             'sender'=>(string)$row->sender, 'path'=>(string)$row->stored_path, 'stored'=>(string)$row->stored_name,
             'name'=>(string)$row->original_name, 'mime'=>(string)$row->mime_type, 'size'=>(int)$row->file_size,
             'kind'=>(string)$row->file_kind, 'created'=>strtotime((string)$row->created_at), 'registry_version'=>1
