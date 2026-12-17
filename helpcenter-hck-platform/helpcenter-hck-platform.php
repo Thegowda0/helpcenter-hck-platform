@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.92
+ * Version: 0.1.93
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.93: Enforce merged-ticket immutability and independent HCK reopen capacity.
 // v0.1.92: Keep files referenced by durable rows when a COMMIT response is ambiguous.
 // v0.1.91: Remove new local/R2 uploads when ticket or reply transactions roll back.
 // v0.1.90: Make HCK ticket creation atomic, strictly link uploads, and fail closed on invalid Cloudflare credentials.
@@ -152,7 +153,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.92');
+    define('HC_PLATFORM_VERSION', '0.1.93');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
