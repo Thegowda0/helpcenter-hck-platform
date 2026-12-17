@@ -83,6 +83,7 @@ assert.match(send, /\$stage_send_finished=true[\s\S]*send_json_success_fast/, 's
 assert.match(cancel, /staged_registry_claim_delete\(\$registry\)/, 'cancel and send cannot delete the same staged object concurrently');
 assert.match(cancel, /staged_registry_release_delete\(\$token\)/, 'failed deletion releases its cancel claim for retry');
 assert.match(cancel, /staged_registry_delete\(\$token,\(int\)\$ticket->id,\$owner\)/, 'successful cancel removes only the scoped registry record');
+assert.match(cancel, /Cancel is idempotent[\s\S]*already removed or expired/, 'a lost cancel response can be safely retried without resurrecting the chip');
 assert.match(cleanup, /status='ready' AND expires_at < %s/, 'ready reservations expire and release their DB slot');
 assert.match(cleanup, /status IN \('uploading','sending','deleting'\)[\s\S]*lease_until < %s/, 'abandoned in-flight reservations are reclaimed only after their lease');
 
@@ -98,6 +99,8 @@ assert.match(agentUpload, /retrySameUpload/, 'Agent Desk retries the same ID aft
 assert.match(agentUpload, /uploadOne\(file,true,uploadId,attempt\)/, 'Agent Desk nonce refresh keeps the same request ID');
 assert.match(agentUpload, /uploadOne\(file,nonceRetried,uploadId,attempt\+1\)/, 'Agent Desk transport retry keeps the same request ID');
 assert.match(widgetUpload, /attempt<8/, 'customer upload retries through a longer bounded completion window');
+assert.match(widget, /Could not confirm file removal[\s\S]*stagedSupportFiles\.splice\(Math\.min\(idx,stagedSupportFiles\.length\),0,item\)/, 'customer composer restores a chip when cancellation is rejected or uncertain');
+assert.match(agent, /Could not confirm file removal[\s\S]*stagedAgentFiles\.splice\(Math\.min\(index,stagedAgentFiles\.length\),0,f\)/, 'Agent Desk restores a chip when cancellation is rejected or uncertain');
 assert.match(agentUpload, /attempt<8/, 'Agent Desk upload retries through a longer bounded completion window');
 assert.match(customerSend, /stagedFiles:stagedSupportFiles\.slice\(\)/, 'customer send retains the attachment chip metadata for recovery');
 assert.match(customerSend, /!entry\.message&&entry\.stagedFiles[\s\S]*stagedSupportFiles\.push\(file\)[\s\S]*stagedSupportRender\(\)/, 'attachment-only customer failures restore chips and allow a new safe retry');
