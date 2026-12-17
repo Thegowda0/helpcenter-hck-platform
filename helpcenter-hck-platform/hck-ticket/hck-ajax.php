@@ -298,7 +298,7 @@ function hck_ajax_create_ticket() {
         wp_send_json_error(array('message' => 'The ticket could not be committed. Please retry.'), 500);
     }
 
-remove create postcommit mail    hck_add_log($ticket_id, $user_id, 'created', 'Ticket created');
+    hck_add_log($ticket_id, $user_id, 'created', 'Ticket created');
     if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'new_customer_ticket');
 
     wp_send_json_success(array(
@@ -1656,7 +1656,7 @@ function hck_ajax_admin_change_status() {
         }
     }
 
-remove notification after commit    wp_send_json_success(array('message' => 'Status updated'));
+    wp_send_json_success(array('message' => 'Status updated'));
 }
 
 // =============================================
@@ -1893,7 +1893,7 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_log', $log_id);
     }
-remove postcommit assignment notification    delete_option('hck_ticket_ai_summary_' . $ticket_id);
+    delete_option('hck_ticket_ai_summary_' . $ticket_id);
 
     $links_table = $wpdb->prefix . 'hck_hc_links';
     if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $links_table)) === $links_table) {
