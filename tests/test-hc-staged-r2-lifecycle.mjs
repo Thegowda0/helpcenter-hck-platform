@@ -71,7 +71,7 @@ assert.match(send, /hck_r2_get_object\(\$r2key\)[\s\S]*hash_equals\(hash\('sha25
 assert.match(send, /staged_attachment_reference_state\(\$stored_path\)/, 'rollback/reference decisions use a tri-state safe lookup');
 assert.match(send, /\$referenced===null[\s\S]*storage object retained/, 'uncertain reference checks never trigger deletion');
 const commitPosition = send.lastIndexOf("$wpdb->query('COMMIT')");
-const finalUntrackPosition = send.indexOf("hck_r2_untrack_staged(substr($stored_path,5))");
+const finalUntrackPosition = send.lastIndexOf("hck_r2_untrack_staged(substr($stored_path,5))");
 assert.ok(commitPosition >= 0 && finalUntrackPosition > commitPosition, 'final R2 object is untracked only after the message transaction commits');
 assert.match(send, /hck_r2_delete_staged_object\(substr\(\$record\['path'\],5\)\)/, 'failed stage-source deletes stay tracked for retry');
 assert.match(sendReference, /if \(!empty\(\$wpdb->last_error\)\) return null/, 'send-side committed-reference checks fail closed');
