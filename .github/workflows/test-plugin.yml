@@ -120,6 +120,7 @@ jobs:
           node tests/test-v0182-early-bootstrap-guard.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-hck-attachment-cleanup.mjs
+          node tests/test-hck-attachment-authorization.mjs
           node tests/test-webmcp-registration.cjs
 
       - name: Run Cloudflare live-data and tombstone regression tests
