@@ -1,3 +1,10 @@
+## 0.1.111 — Preserve independent HelpCenter and HCK agent capacity limits
+
+- Remove the legacy mirror that copied HelpCenter's per-agent capacity JSON into HCK's `hck_agent_capacity` user meta whenever HelpCenter settings were saved.
+- Keep HelpCenter per-agent capacity in its own settings map and HCK ticket capacity in its own user-meta value; saving one product's settings can no longer overwrite the other's limit.
+- Extend the independent-product-capacity regression to inspect the HelpCenter settings AJAX handler and forbid cross-product writes.
+- Existing HCK capacity values are left untouched; no capacity migration or production database writes are performed.
+
 ## 0.1.110 — Guard the optional HCK conversation-history view
 
 - Verify the HCK history partial exists before including it inside Support Operations.

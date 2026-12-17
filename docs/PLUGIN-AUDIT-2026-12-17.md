@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.111)
+
+- A stale compatibility block in `HC_Ajax::save_settings()` copied `hc_ai_support_agent_capacity_json` entries into `hck_agent_capacity` user meta. This contradicted the separate capacity readers: HelpCenter uses its dedicated JSON map, while HCK uses its own per-agent user-meta value.
+- Removed that cross-product write. HelpCenter settings saves now leave HCK capacity untouched.
+- Extended `test-v0175-independent-product-capacity.php` to inspect the actual HelpCenter AJAX save handler, because the previous independent-capacity regression did not read that file and therefore missed the coupling.
+- Existing HCK user-meta capacity values were not changed or migrated. No production database was queried or modified.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.110)
 
 - Found one remaining optional HCK template include in Support Operations that checked only whether `HCK_ADMIN` was defined, not whether `operations/history-hck.php` existed.

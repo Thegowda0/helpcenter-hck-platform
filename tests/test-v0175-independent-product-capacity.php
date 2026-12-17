@@ -13,6 +13,7 @@ $integration = $read('hck-ticket/hck-integration.php');
 $live = $read('helpcenter/class-hc-live-support.php');
 $ajax = $read('hck-ticket/hck-ajax.php');
 $portal = $read('helpcenter/class-hc-agent-portal.php');
+$hc_ajax = $read('helpcenter/class-hc-ajax.php');
 $operations = $read('helpcenter/class-hc-operations-console.php');
 $operations_ui = $read('helpcenter/admin/operations-console.php');
 $agent_directory = $read('helpcenter/admin/agents.php');
@@ -114,5 +115,10 @@ hc_v0175_check(
 hc_v0175_check(
     strpos($integration, 'if ($saved && function_exists(\'hck_request_support_assignment_recovery\')) hck_request_support_assignment_recovery(2);') !== false,
     'saving either product capacity requests a deduplicated assignment recovery pass'
+);
+hc_v0175_check(
+    strpos($hc_ajax, "'hc_ai_support_agent_capacity_json'") !== false
+    && strpos($hc_ajax, "update_user_meta(\$capacity_agent_id, 'hck_agent_capacity'") === false,
+    'saving HelpCenter capacity settings never copies values into the independent HCK per-agent capacity meta'
 );
 echo "All v0.1.75 independent product capacity regression checks passed.\n";

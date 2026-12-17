@@ -1486,17 +1486,8 @@ class HC_Ajax {
             }
 
             HC_Core::update_setting($key, $value);
-            if ($key === 'hc_ai_support_agent_capacity_json') {
-                $saved_capacities = json_decode((string) $value, true);
-                if (is_array($saved_capacities)) {
-                    foreach ($saved_capacities as $capacity_agent_id => $capacity_value) {
-                        $capacity_agent_id = absint($capacity_agent_id);
-                        if ($capacity_agent_id && get_userdata($capacity_agent_id)) {
-                            update_user_meta($capacity_agent_id, 'hck_agent_capacity', max(1, min(500, absint($capacity_value))));
-                        }
-                    }
-                }
-            }
+            // HelpCenter per-agent capacity is stored only in its own JSON settings map.
+            // HCK capacity remains in hck_agent_capacity and is never overwritten by this form.
         }
 
         // Clear settings and auto-search vocabulary caches
