@@ -1168,9 +1168,18 @@ class HCK_HelpCenter_Integration {
         // the shared per-agent lock only to serialize assignment writes.
         $actor_user = $actor_id > 0 ? get_userdata($actor_id) : false;
         $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (($actor_user && in_array('hc_support_agent',(array)$actor_user->roles,true)) || user_can($actor_id,'hc_agent_portal_access') || user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
-        $has_capacity_lock = $default_agent_id && function_exists('hck_acquire_agent_capacity_lock');
-        if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($default_agent_id, 3)) {
-            return new WP_Error('agent_workload_busy','The selected agent workload is being updated. Please retry the conversion shortly.');
+        $has_capacity_lock = false;
+        if ($default_agent_id) {
+            if (!function_exists('hck_acquire_agent_capacity_lock')
+                || !function_exists('hck_release_agent_capacity_lock')
+                || !function_exists('hck_get_agent_ticket_workload_count')
+                || !function_exists('hck_get_agent_ticket_capacity')) {
+                return new WP_Error('agent_capacity_unavailable','HCK ticket capacity could not be verified. The conversation was not converted.');
+            }
+            if (!hck_acquire_agent_capacity_lock($default_agent_id, 3)) {
+                return new WP_Error('agent_workload_busy','The selected agent HCK workload is being updated. Please retry the conversion shortly.');
+            }
+            $has_capacity_lock = true;
         }
         // Another identical conversion may have completed while this request
         // waited for the agent lock. Return that ticket before testing capacity.
@@ -1179,16 +1188,23 @@ class HCK_HelpCenter_Integration {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
             return self::response_for_link($existing_after_lock);
         }
-        if ($default_agent_id && function_exists('hck_get_agent_ticket_workload_count')) {
-            $ticket_load = hck_get_agent_ticket_workload_count($default_agent_id);
-            $ticket_capacity = hck_get_agent_ticket_capacity($default_agent_id);
+        if ($default_agent_id) {
+            $ticket_load = (int) hck_get_agent_ticket_workload_count($default_agent_id);
+            $ticket_capacity = max(1, (int) hck_get_agent_ticket_capacity($default_agent_id));
+            if ($ticket_load >= PHP_INT_MAX) {
+                if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+                return new WP_Error('agent_workload_unavailable','The selected agent HCK workload could not be verified. Please retry the conversion.');
+            }
             if ($ticket_load >= $ticket_capacity) {
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
                 return new WP_Error('agent_capacity_reached','The assigned agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Choose another agent or return the conversation to the queue.');
             }
         }
 
-        $wpdb->query('START TRANSACTION');
+        if ($wpdb->query('START TRANSACTION') === false) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+            return new WP_Error('transaction_start_failed','The database could not start a safe HCK conversion. The original conversation was not changed.');
+        }
         $copied_files = array();
         $guest_access_url = '';
         try {
