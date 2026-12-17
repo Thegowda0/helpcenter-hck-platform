@@ -734,9 +734,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 
   <section class="hcops-panel" id="hcops-sla-panel" data-ops-panel="sla">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">SERVICE LEVEL MONITORING</span><h2>HCK SLA policies & breaches</h2><p>HCK first-response and resolution targets remain separate from HelpCenter human-handoff queue wait time. The live HCK breach list is also shown on the Operational Dashboard.</p></div>
-   <?php if (current_user_can('manage_options') && defined('HCK_ADMIN')): ?>
-   <script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script>
-   <?php include HCK_ADMIN . 'sla.php'; ?>
+   <?php if (current_user_can('manage_options')): ?>
+    <?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'sla.php')): ?>
+     <script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script>
+     <?php include HCK_ADMIN . 'sla.php'; ?>
+    <?php else: ?>
+     <div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HCK SLA settings are unavailable because the HCK Ticket module or its SLA editor file did not load. Other HelpCenter operations remain available.</span></div>
+    <?php endif; ?>
    <?php endif; ?>
   </section>
 
@@ -1470,9 +1474,6 @@ window.hcAdmin = {
  #hcops-bot-panel #hcops-bot-content>.hc-admin-settings-foot.hcops-bot-save-dock button{width:100%!important}
 }
 </style>
-</body>
-</html>
-
 <style id="hcops-navigation-readable-medium-screen">
 @media(min-width:781px) and (max-width:1050px){
  .hcops-app{grid-template-columns:214px minmax(0,1fr)!important}
@@ -1512,3 +1513,7 @@ window.hcAdmin = {
 #hc-agents-admin .hc-agents-workspace-nav a{flex:0 0 auto!important;white-space:nowrap!important}
 @media(max-width:520px){#hc-agents-admin .hc-agents-workspace-nav{gap:6px!important;padding:6px!important}#hc-agents-admin .hc-agents-workspace-nav a{padding:9px 10px!important;font-size:10px!important}}
 </style>
+</body>
+</html>
+
+

@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.107)
+
+- Stage 1 review found an unguarded HCK SLA template include. The rest of Support Operations intentionally treats HCK-only editors as optional, but this panel could still attempt to include HCK_ADMIN . sla.php without verifying that the path and file exist. It now renders a visible warning when the HCK SLA editor is unavailable instead of generating a PHP include warning.
+- The Support Operations template also emitted its responsive navigation stylesheet after the closing </html> tag. The block now lives inside the document before </body>.
+- Added a regression test for both cases and wired it into validation and release pipelines.
+- The change is limited to the Support Operations admin document. Customer-facing bot markup, saved Bot Customization settings, ticket data and production services were not changed or live-tested.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.101)
 
 - Reviewed HCK `/ticket/file/{id}/` and HelpCenter signed `admin-ajax.php` attachment delivery. The existing authorization checks remain intact: HCK verifies guest-session/ticket ownership or current staff ticket access, requires attachment-message/ticket identity, and blocks customer access to internal-note attachments. HelpCenter verifies the HMAC before reading the row, checks the visitor session hash or logged-in viewer, and rechecks current assignment/closed-owner/supervisor access.

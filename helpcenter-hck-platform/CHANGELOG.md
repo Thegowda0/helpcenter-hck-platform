@@ -1,3 +1,10 @@
+## 0.1.107 — Harden Support Operations optional HCK panel and document structure
+
+- Guard the HCK SLA editor include by checking both the HCK admin path and the actual sla.php file. When it is unavailable, show an inline warning rather than attempting an invalid include; the rest of HelpCenter Operations remains available.
+- Move the responsive Support Operations navigation stylesheet inside the document before </body> so no style markup is emitted after </html>.
+- Add regression coverage for the optional SLA include and complete document closing structure.
+- Preserve customer bot markup, Bot Customization settings, ticket records, and existing HelpCenter/HCK workflows.
+
 ## 0.1.106 — Serialize HCK cleanup by shared physical attachment object
 
 - Add a deterministic advisory lock keyed to the canonical local file path or validated R2 object key, in addition to the existing per-attachment lock.

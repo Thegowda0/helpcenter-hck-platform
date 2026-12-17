@@ -35,6 +35,7 @@ on:
       - "tests/test-v0178-customer-realtime-recovery.mjs"
       - "tests/test-v0180-admin-operations-availability.mjs"
       - "tests/test-v0181-support-operations-blank-page.mjs"
+      - "tests/test-support-operations-document-structure.mjs"
       - "tests/test-v0173-support-dashboard-audit.php"
       - "tests/test-v0174-support-dashboard-toasts.php"
       - "tests/test-v0175-independent-product-capacity.php"
@@ -178,6 +179,7 @@ jobs:
           node tests/test-v0180-admin-operations-availability.mjs
           node tests/test-v0181-support-operations-blank-page.mjs
           node tests/test-v0182-early-bootstrap-guard.mjs
+          node tests/test-support-operations-document-structure.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs
