@@ -11,7 +11,7 @@ assert.ok(createStart>=0&&helperStart>createStart,'HCK ticket create handler exi
 const create=source.slice(createStart,helperStart);
 assert.ok(create.indexOf("START TRANSACTION")<create.indexOf("$wpdb->insert($tickets_table"),'ticket creation starts a transaction before inserting the ticket');
 assert.match(create,/if\s*\(!\$message_inserted\s*\|\|\s*\$message_id\s*<=\s*0\)/,'first-message insert failure aborts the create flow');
-assert.match(create,/hck_attach_uploads\(\$ticket_id,\s*\$message_id,\s*\$user_id,\s*true,\s*true\)/,'ticket creation uses strict attachment linking');
+assert.match(create,/hck_attach_uploads\\(\\$ticket_id,\\s*\\$message_id,\\s*\\$user_id,\\s*true,\\s*true,\\s*\\$new_upload_paths\\)/,'ticket creation uses strict attachment linking and tracks newly-created physical files for rollback');
 assert.ok(create.indexOf("COMMIT")>create.indexOf("hck_attach_uploads("),'ticket/message/attachments commit only after successful attachment linking');
 assert.ok(create.indexOf("COMMIT")<create.indexOf("hck_notify_new_ticket_customer"),'customer notification follows commit');
 assert.match(create,/\$create_rate_count\s*>=\s*10/,'ticket creation is rate-limited per signed-in account');
