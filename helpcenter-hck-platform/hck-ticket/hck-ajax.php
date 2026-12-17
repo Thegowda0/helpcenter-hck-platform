@@ -790,7 +790,7 @@ function hck_publish_saved_message_realtime($ticket_id, $message_id) {
 
 function hck_internal_note_authorized($ticket, $message) {
     $uid = get_current_user_id();
-    if (!$uid || !$ticket || !$message || empty($message->is_internal) || !empty($message->is_system) || !empty($message->is_deleted)) return false;
+    if (!$uid || !$ticket || !empty($ticket->merged_into) || !$message || empty($message->is_internal) || !empty($message->is_system) || !empty($message->is_deleted)) return false;
     if (!function_exists('hck_user_can_access_ticket') || !hck_user_can_access_ticket($ticket)) return false;
     $name = (string)($message->sender_name ?? '');
     if (in_array($name,array('HelpCenter Handoff Brief','AI Ticket Summary'),true)) return false;
@@ -1138,6 +1138,7 @@ function hck_ajax_admin_change_status() {
 
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) wp_send_json_error(array('message' => 'Ticket not found'));
+    if (!empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Merged tickets are read-only.'),409);
     if (!hck_user_can_handle_ticket($ticket)) wp_send_json_error(array('message'=>'Only the assigned agent can change this ticket.'),403);
     if ($ticket->status === $status) wp_send_json_success(array('message' => 'Status unchanged'));
 
@@ -1408,10 +1409,12 @@ function hck_ajax_admin_change_priority() {
     $priority_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', array(
         'priority' => $priority, 'updated_at' => current_time('mysql'),
     ), array('id' => $ticket_id));
-    if ($priority_updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-
-    hck_add_log($ticket_id, get_current_user_id(), 'priority_changed', 'Priority: ' . $priority);
-    wp_send_json_success(array('message' => 'Priority updated'));
+    if ($priority_updated === false) wp_send_json_error(array('message'=>'Ticket priority could not be updated. Please retry.'),500);
+    if ($priority_updated > 0) {
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+        hck_add_log($ticket_id, get_current_user_id(), 'priority_changed', 'Priority: ' . $priority);
+    }
+    wp_send_json_success(array('message' => $priority_updated > 0 ? 'Priority updated' : 'Priority unchanged'));
 }
 
 
@@ -1452,8 +1455,9 @@ function hck_ajax_add_customer_note() {
     if (mb_strlen($note) > 5000) wp_send_json_error(array('message'=>'Customer notes cannot exceed 5,000 characters.'),400);
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) wp_send_json_error(array('message'=>'Customer reference not found.'),404);
+    if (!empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Merged tickets are read-only. Add customer notes from the consolidated ticket.'),409);
     $assigned_agent = hck_get_ticket_agent_id($ticket);
-    $is_supervisor = current_user_can('manage_options') || current_user_can('manage_woocommerce');
+    $is_supervisor = function_exists('hck_is_supervisor_user') ? hck_is_supervisor_user() : (current_user_can('manage_options') || current_user_can('manage_woocommerce'));
     if (!$is_supervisor && $assigned_agent !== get_current_user_id()) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can add customer notes.'),403);
     $uid = hck_get_ticket_user_id($ticket);
     $email = sanitize_email((string)($ticket->customer_email ?? ''));
