@@ -1,0 +1,162 @@
+# HelpCenter + HCK Plugin Audit — 17 December 2026
+
+## Executive summary
+
+A source-level reliability and security audit was performed against the `development` branch of this repository. The review concentrated on the combined-plugin bootstrap, Support Operations and Agent Desk routing, AI chat/history, human-support handoff, HCK ticket and attachment paths, access control, realtime/Web Push, R2/Cloudflare storage integration, database bootstrap/versioning and release automation.
+
+The audit found multiple release-blocking, data-integrity and authorization problems. Fixes have been committed to the current branch under plugin version **0.1.85**. The existing bot customization/settings and customer-facing chat markup were intentionally left intact; the fixes focused on backend request paths, attachment handling, rate limits, and CI.
+
+**Important limitation:** this is not a claim that all 982 plugin files were manually reviewed line-by-line or that the production site was exercised. This was a focused source audit of high-risk entry points and critical flows, supported by 53 automated test scripts. Production database, browser, email, Nginx, Ably, Pinecone, R2 and Cloudflare Worker behavior still requires verification on the live WordPress host.
+
+## Repository and test inventory
+
+At the audit snapshot:
+
+- Plugin source files: 982
+- PHP files: 841
+- JavaScript files: 15
+- Automated test scripts under `tests/`: 53
+- Validation workflow invokes all 53 test scripts.
+- Release workflow invokes all 53 test scripts.
+- Plugin header and runtime version constant both report `0.1.85`.
+
+The current source tree contains only attachment-storage protection/placeholder files in `helpcenter/storage/attachments/`; no customer upload images remain tracked on the current branch.
+
+## Confirmed findings and changes
+
+### 1. Main bootstrap and release pipeline — critical
+
+**Finding:** the main plugin bootstrap was truncated during the activation routine, producing a PHP parse error and preventing the validation and release workflows from reaching the regression tests.
+
+**Change:** restored the missing bootstrap code and repaired version checks that were pinned to `0.1.83` while the plugin had moved on to `0.1.84`. The package workflow now derives the package name from the plugin header and checks that the runtime version matches.
+
+**Files:** `helpcenter-hck-platform/helpcenter-hck-platform.php`, Support Operations/Agent Desk regression tests, and `.github/workflows/test-plugin.yml`.
+
+### 2. Runtime customer uploads in a public repository — critical
+
+**Finding:** six real runtime attachment images had been committed below `helpcenter/storage/attachments/`.
+
+**Change:** removed the six upload files from the current `development` tree, added ignore rules for runtime attachment content, and added source-tree guards to validation and release workflows. Current packaging must fail if runtime customer uploads are committed again.
+
+**Residual risk:** the removal affects the current branch only. The images may still be retrievable from older Git commits and older release assets. Git history has **not** been rewritten or purged. A coordinated history cleanup and review of older public release ZIPs is still required if those uploads contained customer data.
+
+### 3. AI conversation history and first-message concurrency — high
+
+**Finding:** the public AI history handler derived a visitor fallback hash but discarded it when querying conversation history. Also, initial conversation creation used an unlocked read-before-insert; parallel first messages could create separate conversations.
+
+**Change:** pass the visitor hash into the history lookup and serialize first-conversation creation with a session-scoped MySQL named lock. The lookup is rechecked after acquiring the lock and the lock is released in a `finally` block.
+
+**Tests:** `test-ai-visitor-history-fallback.mjs`, `test-ai-conversation-creation-lock.mjs`.
+
+### 4. Shared-IP rate limiting for the AI chatbot — high
+
+**Finding:** the bot imposed a low request ceiling on `REMOTE_ADDR`. Behind shared Cloudflare/NAT egress, unrelated visitors can appear to share one address and throttle each other.
+
+**Change:** increased the network-wide ceiling to 300 requests/minute and retained a stricter 10/minute limit keyed to the browser visitor identity, falling back to the chat session hash.
+
+**Test:** `test-ai-rate-limit-cloudflare.mjs`.
+
+### 5. HCK attachment authorization — critical
+
+**Finding:** the HCK attachment download handler treated any logged-in support agent as authorized to download all ticket attachments, rather than enforcing access to the specific ticket. Unattached upload records also lacked an uploader-only check.
+
+**Change:** staff downloads now use the HCK ticket access policy; unattached uploads are restricted to their uploader (or a supervisor); linked attachment messages must belong to the same ticket; customers cannot download internal-note attachments.
+
+**Test:** `test-hck-attachment-authorization.mjs`.
+
+### 6. HCK attachment cleanup, R2 rollback and ticket state — high
+
+**Finding:** orphan cleanup only selected uploads with `ticket_id=0`, missing preuploads already associated with an existing ticket. The cleanup path did not delete R2 objects and could remove database references without confirming object deletion. Failed registration also did not reliably roll back R2 uploads.
+
+**Change:** orphan cleanup now includes all uploads with `message_id=0`; unreferenced R2 objects are deleted before their rows, and failed object deletion preserves the row for retry. Failed registration attempts roll back unregistered R2 objects. Customer uploads are rejected for merged, closed or resolved tickets.
+
+**Test:** `test-hck-attachment-cleanup.mjs`.
+
+### 7. HCK local attachment path boundary — high
+
+**Finding:** the local path validator compared canonical paths using a textual directory prefix without requiring a directory separator, so a sibling path with a shared prefix could pass.
+
+**Change:** the validator now requires the resolved file path to begin with the resolved storage directory plus a path separator.
+
+**Test:** `test-hck-attachment-path-boundary.mjs`.
+
+### 8. Unbound legacy HCK uploader — high
+
+**Finding:** the generic `hck_upload_file` action could create files without associating them with a ticket or attachment row. The current customer ticket UI and Agent Desk use separate ticket-bound upload paths; no in-repository caller for this generic action was found.
+
+**Change:** the legacy action now requires its nonce and returns HTTP 410 with an instruction to upload from the ticket conversation. The current ticket-bound customer and Agent Desk staging routes remain in place.
+
+**Compatibility note:** any external integration still calling `hck_upload_file` must migrate to the ticket-bound upload workflow.
+
+**Test:** `test-hck-legacy-upload-disabled.mjs`.
+
+### 9. Public contact form — high
+
+**Finding:** exact-message deduplication was a check-then-set, allowing parallel identical requests to send duplicate confirmations. File validation trusted the browser-supplied MIME type, and per-IP limits alone can over-throttle shared proxy addresses.
+
+**Change:** identical contact submissions are serialized by a short-lived MySQL named lock; the dedupe marker is set only after successful delivery. Attachment validation now uses WordPress server-side file type checks, verifies image content and PDF signature, and passes a restricted MIME allowlist to the upload handler. Rate controls combine a generous network ceiling with a stricter keyed per-email ceiling.
+
+**Test:** `test-hc-contact-form-hardening.mjs`.
+
+### 10. Search analytics and helpful votes — medium/high
+
+**Findings:** search-click analytics accepted unlimited unique query payloads. Helpful voting used a non-atomic duplicate check and stored raw visitor IPs.
+
+**Changes:** search-click inserts now have a per-network write limit and continue to store a keyed visitor digest. Helpful votes are serialized per article/visitor, write the vote and counter update transactionally, and store keyed IP digests for new records. Legacy raw-IP rows are still checked to prevent duplicate voting during transition.
+
+**Tests:** `test-hc-search-click-rate-limit.mjs`, `test-hc-helpful-vote-integrity.mjs`.
+
+**Residual privacy item:** existing historical `hc_helpful_votes.user_ip` values are not batch-rewritten by this change; they may still contain raw IP addresses until a separately planned migration/retention cleanup is performed.
+
+### 11. Nginx private attachment protection — deployment requirement
+
+The repository now documents Nginx deny rules for both:
+
+- `/wp-content/uploads/helpcenter-private/`
+- `/wp-content/uploads/hck-tickets/`
+
+Nginx does not read `.htaccess`. The example is in `helpcenter-hck-platform/docs/nginx-private-attachments.conf`, and the migration guide describes the required deployment step.
+
+**Not applied:** no production Nginx configuration was changed by this audit. The site operator must add the rules to the active HTTPS server block, run `nginx -t`, reload Nginx, and verify direct URLs return 404/403 while authenticated attachment downloads still work through the application.
+
+## Areas inspected
+
+The review covered critical paths and integration boundaries in:
+
+- Combined plugin bootstrap, module loading and HelpCenter/HCK loader ordering.
+- Support Operations routing, early AJAX registration, supervisor guards and snapshot/configuration wiring.
+- Agent Desk AJAX registrations, role/nonce guards, ticket ownership, claim/transfer and staged upload ownership.
+- Public AI chat, visitor/session identity, conversation history, retries and idempotency.
+- Human-support escalation, queue/session locking, visitor transcript, signed attachment links and staged-upload context checks.
+- HCK customer/agent AJAX, ticket reply/poll access, guest verification and legacy/current upload routes.
+- HCK attachment serving, path resolution, orphan cleanup and local/R2 rollback behavior.
+- Realtime token issuance and per-ticket channel permissions.
+- Web Push subscription ownership, endpoint validation and outbox operations.
+- R2 upload/read/delete helpers and resumable migration logic.
+- Database boot/version paths and existing schema usage.
+- Validation and release workflows, version alignment, package creation and test coverage.
+
+This review focused on access, reliability, data integrity and regressions that can explain blank pages, stuck messages, non-working buttons, upload leaks and inconsistent queue behavior. It is not a line-by-line manual audit of all frontend templates, stylesheets or every legacy helper.
+
+## Automated verification
+
+The two GitHub Actions workflows each run the same 53 test scripts and also perform PHP syntax checks, JavaScript syntax checks, Cloudflare Worker TOML validation, a runtime-upload source-tree guard and a package build.
+
+At the time this report was authored, the most recent AI-rate-limit test run exposed a brittle test locator that assumed whitespace in the PHP method declaration. The locator was corrected to search the method name independently of brace formatting. The final corrected validation and release runs must be checked before treating the new source snapshot as release-ready.
+
+Automated tests do not simulate the production WordPress database, live browser permissions, SMTP, Ably connectivity, Pinecone model compatibility, R2 credentials or Cloudflare Worker responses.
+
+## Required production verification before deployment
+
+1. Take a backup of the plugin files, database and attachment stores.
+2. Deploy the Nginx private-directory deny rules and verify them before enabling new attachment flows.
+3. Install the audited ZIP in staging first; confirm current customer bot customization and existing saved settings are unchanged.
+4. Test a customer-owned ticket, an OTP-verified guest ticket, an assigned agent ticket and a different agent attempting cross-ticket attachment access.
+5. Test HCK local storage and R2 storage separately, including failed uploads, unlinked preuploads, deletion, and retry after a transient R2 failure.
+6. Test an AI first message from two tabs, visitor history after refresh, rate limiting across multiple visitors behind the same proxy, and escalation reuse.
+7. Test agent claiming, assignment, transfer, independent HelpCenter/HCK capacities, realtime publish/retry, Web Push subscription, SMTP delivery and Operations permission boundaries.
+8. Inspect PHP/server logs and browser console/network errors during these tests; verify mobile Agent Desk and customer chat in real browsers.
+
+## Current status
+
+The code and regression fixes are committed to the `development` branch under plugin version `0.1.85`. Release readiness is conditional on the latest corrected GitHub Actions validation/release runs and the staging/production verification above. The plugin has **not** been installed or changed on the live WordPress site by this audit.
