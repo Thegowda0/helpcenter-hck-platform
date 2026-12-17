@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             );
                             set_transient('hck_customer_login_otp_' . hash('sha256', $normalized_email), $record, 600);
                             $subject = sprintf('[%s] Your sign-in code', wp_specialchars_decode($site_name, ENT_QUOTES));
-                            $body = "Your sign-in code is: {$code}\\n\\nThis code expires in 10 minutes and can be used once. If you did not request it, you can ignore this email.";
+                            $body = "Your sign-in code is: {$code}\n\nThis code expires in 10 minutes and can be used once. If you did not request it, you can ignore this email.";
                             wp_mail($account->user_email, $subject, $body);
                         }
                         // Keep the response neutral so the form cannot be used to
