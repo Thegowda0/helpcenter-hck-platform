@@ -2185,7 +2185,7 @@ function hck_ajax_create_ticket_on_behalf() {
         hck_cf_live_enqueue_record('hck_message',$message_id);
     }
     hck_add_log($ticket_id,$actor,'created_on_behalf','Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.');
-    if (!$agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20,'agent_created_ticket');
+    if (!$agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'agent_created_ticket');
 
     wp_send_json_success(array(
         'message'=>'Ticket created successfully.',
