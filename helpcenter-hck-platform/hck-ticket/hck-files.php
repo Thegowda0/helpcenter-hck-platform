@@ -17,11 +17,45 @@ function hck_file_error($code, $message) {
     wp_die(esc_html($message), esc_html($message), array('response' => $code));
 }
 
+/**
+ * Serialize attachment reads with the orphan cleaner. MySQL releases a named
+ * lock automatically when the request connection closes; the download also
+ * registers an explicit shutdown release so error paths cannot leave a lock
+ * behind on persistent connections.
+ */
+function hck_attachment_operation_lock_name($att_id) {
+    return 'hck_attachment_' . absint($att_id);
+}
+
+function hck_acquire_attachment_operation_lock($att_id) {
+    global $wpdb;
+    $name = hck_attachment_operation_lock_name($att_id);
+    $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $name));
+    return (string) $locked === '1';
+}
+
+function hck_release_attachment_operation_lock($att_id) {
+    global $wpdb;
+    $name = hck_attachment_operation_lock_name($att_id);
+    $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
+}
+
 function hck_serve_attachment($att_id) {
     global $wpdb;
 
     $att_id = (int) $att_id;
     if ($att_id <= 0) hck_file_error(404, 'File not found');
+
+    if (!hck_acquire_attachment_operation_lock($att_id)) {
+        hck_file_error(503, 'This attachment is being updated. Please retry in a moment.');
+    }
+    $hck_attachment_lock_held = true;
+    register_shutdown_function(static function () use ($att_id, &$hck_attachment_lock_held) {
+        if ($hck_attachment_lock_held) {
+            hck_release_attachment_operation_lock($att_id);
+            $hck_attachment_lock_held = false;
+        }
+    });
 
     $att = $wpdb->get_row($wpdb->prepare(
         "SELECT * FROM {$wpdb->prefix}hck_ticket_attachments WHERE id = %d",
@@ -118,6 +152,61 @@ function hck_serve_attachment($att_id) {
         }
     }
 
+    // Re-read the durable relationship immediately before sending bytes. This
+    // catches a transfer, closure, guest-session expiry, or upload-link change
+    // that happened while R2/local storage was being read.
+    $latest_att = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$wpdb->prefix}hck_ticket_attachments WHERE id=%d",
+        $att_id
+    ));
+    if (!$latest_att || (isset($latest_att->cleanup_status) && (string)$latest_att->cleanup_status !== 'ready')) {
+        hck_file_error(404, 'File not found');
+    }
+
+    $latest_ticket_id = (int) $latest_att->ticket_id;
+    $latest_message_id = (int) $latest_att->message_id;
+    $still_allowed = false;
+    $latest_is_staff = $user_id > 0 && hck_is_agent();
+
+    if ($latest_ticket_id === 0) {
+        $still_allowed = $latest_message_id === 0 && (
+            ($user_id > 0 && (int) $latest_att->uploaded_by === $user_id) ||
+            ($user_id > 0 && function_exists('hck_is_supervisor_user') && hck_is_supervisor_user($user_id))
+        );
+    } else {
+        $latest_ticket = hck_get_ticket($latest_ticket_id);
+        if ($latest_ticket) {
+            if ($latest_is_staff) {
+                $still_allowed = function_exists('hck_user_can_access_ticket')
+                    && hck_user_can_access_ticket($latest_ticket, $user_id);
+            } else {
+                $still_allowed = (
+                    ($user_id > 0 && (int) hck_get_ticket_user_id($latest_ticket) === $user_id) ||
+                    ($user_id === 0 && (int) hck_guest_session_ticket_id($latest_ticket_id) === $latest_ticket_id)
+                );
+            }
+
+            if ($still_allowed && $latest_message_id > 0) {
+                $latest_message = $wpdb->get_row($wpdb->prepare(
+                    "SELECT ticket_id, is_internal
+                     FROM {$wpdb->prefix}hck_ticket_messages
+                     WHERE id = %d",
+                    $latest_message_id
+                ));
+                $still_allowed = (
+                    $latest_message &&
+                    (int) $latest_message->ticket_id === $latest_ticket_id &&
+                    ($latest_is_staff || (int) $latest_message->is_internal === 0)
+                );
+            }
+        }
+    }
+
+    if (!$still_allowed) hck_file_error(403, 'You do not have access to this file');
+    if ((string) $latest_att->file_path !== (string) $att->file_path) {
+        hck_file_error(409, 'This attachment changed while it was being opened. Please retry.');
+    }
+
     $ext = strtolower(pathinfo($att->filename ? $att->filename : $path, PATHINFO_EXTENSION));
 
     $inline_types = array(
@@ -156,6 +245,8 @@ function hck_serve_attachment($att_id) {
     );
 
     if ($r2_object) echo $file_bytes; else readfile($path);
+    hck_release_attachment_operation_lock($att_id);
+    $hck_attachment_lock_held = false;
     exit;
 }
 
@@ -207,6 +298,11 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
 
     foreach ((array) $rows as $candidate_row) {
         $id = (int) $candidate_row->id;
+        if (!hck_acquire_attachment_operation_lock($id)) {
+            // An active download owns the object. Leave it for the next batch.
+            continue;
+        }
+        try {
         $token = wp_generate_uuid4();
 
         // This conditional update is the single-writer lease. Linking and
@@ -338,6 +434,9 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
         if (function_exists('hck_cf_live_enqueue_tombstone')) {
             $tombstone = hck_cf_live_enqueue_tombstone('hck_attachment', $id, (string) $row->ticket_id, $id);
             if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && !$tombstone) $failed++;
+        }
+        } finally {
+            hck_release_attachment_operation_lock($id);
         }
     }
 
