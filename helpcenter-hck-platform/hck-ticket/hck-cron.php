@@ -219,6 +219,8 @@ function hck_run_maintenance() {
             }
         }
 
+    }
+
         // ---- 3. Orphan uploads (never attached to a message) ----
     // Use the same lease-protected cleanup path as the administrator action.
     // This covers ticket-bound staged uploads too and never drops a row after
