@@ -176,3 +176,11 @@ The code and regression fixes are committed to the `development` branch under pl
 - Updated the HelpCenter email-template editor's customer/admin guidance so `{attachment_link}` is described as a standalone secure receipt notice, not a clickable public file URL.
 - Updated the preview data so the administrator preview no longer inserts a sample public attachment URL.
 - Added a regression check for the editor copy and preview sample.
+
+
+## Follow-up 0.1.88 — HCK transcript polling protection
+
+- HCK's public incremental transcript poll remains bound to the ticket owner or a short-lived OTP-verified guest-ticket cookie; agents remain subject to the ticket access helper. Guest customers receive only public messages, with internal notes excluded.
+- Added a per-viewer/per-ticket ceiling of 120 polls per minute, evaluated after access checks and before message-table reads. This is above the current 1.8-second fallback poll cadence and allows several simultaneously open tabs.
+- The rate key is an HMAC digest and does not expose the guest token or account identifier. This mitigates abusive repeated polling from a single authorized session; it is not a global infrastructure-level DDoS control.
+- Added an automated regression test and included it in both validation and release pipelines.
