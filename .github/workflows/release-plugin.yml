@@ -184,6 +184,7 @@ jobs:
           node tests/test-hck-attachment-cleanup.mjs
           node tests/test-hck-attachment-authorization.mjs
           node tests/test-hck-poll-rate-limit.mjs
+          node tests/test-hck-otp-rate-limit.mjs
           node tests/test-hck-attachment-path-boundary.mjs
           node tests/test-hck-legacy-upload-disabled.mjs
           node tests/test-hc-helpful-vote-integrity.mjs
