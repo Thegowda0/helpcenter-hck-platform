@@ -1,3 +1,11 @@
+## 0.1.89 — HCK customer OTP abuse protection
+
+- Add a per-email ceiling of six sign-in code requests per ten minutes, in addition to the existing one-per-minute email/IP cooldown.
+- Use keyed HMAC digests for both OTP rate identities; do not expose raw email or IP values in transient names.
+- Apply the email ceiling before looking up the WordPress account, preserving the neutral response that prevents account enumeration.
+- Keep the existing one-time code expiry and five failed verification-attempt limit.
+- Add a regression test to both validation and release workflows.
+
 ## 0.1.88 — HCK transcript polling protection
 
 - Rate-limit HCK incremental transcript polling to 120 requests per minute per authorized viewer/ticket.
