@@ -3271,17 +3271,32 @@ class HC_Live_Support {
         list($ticket,$sender,$owner) = self::staged_upload_context();
         $token=sanitize_text_field(wp_unslash($_POST['staged_id']??''));
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
-        $key='hc_ai_stage_'.$token;$record=get_transient($key);
-        if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner)wp_send_json_error(array('message'=>'This staged file has expired or belongs to another conversation.'),404);
+        $key='hc_ai_stage_'.$token;
+        $record=get_transient($key);
+        $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
+        if(!is_array($record)&&$registry)$record=self::staged_registry_record($registry,$owner);
+        if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner) {
+            wp_send_json_error(array('message'=>'This staged file has expired or belongs to another conversation.'),404);
+        }
+        if($registry) {
+            if($registry->status!=='ready'||!self::staged_registry_claim_delete($registry)) {
+                wp_send_json_error(array('message'=>'This file is currently being sent. Wait for the message to finish before removing it.'),409);
+            }
+        }
         if(!empty($record['path'])&&strpos((string)$record['path'],'r2://')===0){
             $removed=function_exists('hck_r2_delete_staged_object')
                 ? hck_r2_delete_staged_object(substr($record['path'],5))
                 : hck_r2_delete_object(substr($record['path'],5));
-            if(is_wp_error($removed))wp_send_json_error(array('message'=>'R2 could not remove this staged file. It remains queued for safe cleanup; please retry.'),503);
+            if(is_wp_error($removed)) {
+                if($registry)self::staged_registry_release_delete($token);
+                wp_send_json_error(array('message'=>'R2 could not remove this staged file. It remains queued for safe cleanup; please retry.'),503);
+            }
         } elseif(!empty($record['path'])&&is_file($record['path'])&&!@unlink($record['path'])) {
+            if($registry)self::staged_registry_release_delete($token);
             wp_send_json_error(array('message'=>'The staged file could not be removed. Please retry.'),503);
         }
         delete_transient($key);
+        if($registry)self::staged_registry_delete($token,(int)$ticket->id,$owner);
         self::staged_index_remove((int)$ticket->id,$owner,$token);
         wp_send_json_success(array('message'=>'Staged file removed.'));
     }
