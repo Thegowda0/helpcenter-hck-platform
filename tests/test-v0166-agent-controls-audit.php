@@ -77,4 +77,24 @@ hc_v0166_check(
     'plugin header and runtime updater version match current release'
 );
 
+
+$claim_start = strpos($portal, 'public static function claim()');
+$claim_end = $claim_start === false ? false : strpos($portal, 'private static function send_json_success_fast', $claim_start);
+$claim = ($claim_start !== false && $claim_end !== false) ? substr($portal, $claim_start, $claim_end - $claim_start) : '';
+$claim_update = strpos($claim, "SET assigned_agent_id=%d,assigned_agent_name=%s,status='active'");
+$claim_message = strpos($claim, 'HC_Live_Support::insert_message(');
+$claim_commit = strpos($claim, "\$wpdb->query('COMMIT')");
+hc_v0166_check(
+    $claim !== ''
+    && strpos($claim, "\$wpdb->query('START TRANSACTION')") !== false
+    && $claim_update !== false
+    && $claim_message !== false
+    && strpos($claim, "'not_required',false,false") !== false
+    && strpos($claim, "\$wpdb->query('ROLLBACK')") !== false
+    && $claim_commit !== false
+    && $claim_update < $claim_message
+    && $claim_message < $claim_commit
+    && strpos($claim, 'last_message_id=GREATEST(last_message_id,%d)') !== false,
+    'reopening a closed ticket and writing its system audit message use one checked transaction'
+);
 echo "All current release Support Agent audit checks passed.\n";

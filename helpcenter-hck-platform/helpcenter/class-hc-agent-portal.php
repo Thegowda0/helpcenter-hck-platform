@@ -4870,14 +4870,58 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
 
         $u=wp_get_current_user(); $now=current_time('mysql');
-        // Compare the original closer as well as the closed state, so a stale
-        // request cannot reopen the ticket after another agent has closed it.
+        if($wpdb->query('START TRANSACTION')===false) {
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'Ticket reopen could not be started safely. Please retry.'),500);
+        }
+        // Lock and re-check the closed row before changing ownership. The
+        // status update and its system audit event must commit together.
+        $locked_ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,conversation_id,status,closed_by_agent_id FROM {$t} WHERE id=%d FOR UPDATE",
+            $id
+        ));
+        if(!$locked_ticket || (string)$locked_ticket->status!=='closed' || (int)$locked_ticket->closed_by_agent_id!==$closed_by_agent_id) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'Another agent changed this ticket first. Refresh and try again.'),409);
+        }
         $ok=$wpdb->query($wpdb->prepare("UPDATE {$t} SET assigned_agent_id=%d,assigned_agent_name=%s,status='active',closed_at=NULL,closed_by_agent_id=0,last_activity=%s,accepted_at=%s WHERE id=%d AND status='closed' AND closed_by_agent_id=%d",$uid,$u->display_name,$now,$now,$id,$closed_by_agent_id));
+        if($ok===false || $ok===0) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'Another agent claimed or changed this ticket first. Refresh and try again.'),409);
+        }
+        if(!class_exists('HC_Live_Support')) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'The HelpCenter message service is unavailable. No changes were committed.'),503);
+        }
+        $was_duplicate=false;
+        // update_ticket=false keeps this insert inside the surrounding reopen
+        // transaction instead of opening/committing a nested transaction.
+        $mid=HC_Live_Support::insert_message($id,(int)$locked_ticket->conversation_id,'system',0,'System','Ticket reopened and claimed by '.$u->display_name.'. Previous conversation history is retained.','',$was_duplicate,'not_required',false,false);
+        if(!$mid) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'The reopen audit message could not be saved. No changes were committed; please retry.'),500);
+        }
+        $cursor_updated=$wpdb->query($wpdb->prepare(
+            "UPDATE {$t} SET last_message_id=GREATEST(last_message_id,%d) WHERE id=%d AND assigned_agent_id=%d AND status='active'",
+            (int)$mid,$id,$uid
+        ));
+        if($cursor_updated===false || $cursor_updated===0) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'The reopen audit event could not be linked to the ticket. No changes were committed.'),500);
+        }
+        if($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'Ticket reopen could not be committed. Please retry.'),500);
+        }
         if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-        if(!$ok) wp_send_json_error(array('message'=>'Another agent claimed or changed this ticket first. Refresh and try again.'),409);
         if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_ai_escalation_timeout',array($id));
-        $mid=class_exists('HC_Live_Support')?HC_Live_Support::insert_message($id,(int)$ticket->conversation_id,'system',0,'System','Ticket reopened and claimed by '.$u->display_name.'. Previous conversation history is retained.'):0;
-        if($mid&&class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.claimed',$mid);
+        if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.claimed',$mid);
         wp_send_json_success(array('message'=>'Ticket reopened and assigned to you.'));
     }
     private static function send_json_success_fast($data, $started_at = 0) {

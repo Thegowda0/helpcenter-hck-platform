@@ -1,3 +1,10 @@
+## 0.1.120 — Make closed-ticket reopen and audit-message write atomic
+
+- Wrap the closed-ticket claim/reopen path in a database transaction and re-lock/re-check the ticket before changing ownership.
+- Insert the system audit message inside the same transaction using `insert_message(..., update_ticket=false, publish_event=false)`, then persist the ticket's `last_message_id` before commit.
+- Roll back the status/assignment change when the audit message, ticket cursor update or transaction commit fails; retain the per-agent HelpCenter capacity lock until commit.
+- Extend the agent controls audit regression to cover transaction ordering and rollback protection.
+
 ## 0.1.119 — Correct HelpCenter persistence response regression
 
 - Assert that the settings write-error branch emits `wp_send_json_error` before the success response, matching the actual PHP call structure.

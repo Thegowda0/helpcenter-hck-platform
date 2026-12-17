@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.120)
+
+- Closed-ticket reopen previously updated assignment/status in autocommit mode, released the capacity lock, and only afterward inserted the system audit message. If message insertion failed, the ticket remained reopened without its audit event.
+- Reopen now begins a transaction, locks and re-checks the closed ticket and original closer, updates assignment/status, writes the audit message within the same transaction, updates `last_message_id`, and only then commits. All failure paths roll back and release the capacity lock; the lock is retained until commit on success.
+- The audit message is inserted with `update_ticket=false` to avoid a nested transaction; its event is published only after commit.
+- Extended `test-v0166-agent-controls-audit.php`. No production ticket data or live database was changed.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.119)
 
 - v0.1.118 CI passed PHP lint but the new regression still failed because it searched for `wp_send_json_error` after its message argument. In the PHP call, the function name necessarily precedes the argument text.
