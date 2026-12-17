@@ -3344,7 +3344,8 @@ class HC_Live_Support {
         $key='hc_ai_stage_'.$token;
         $record=get_transient($key);
         $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
-        if(!is_array($record)&&$registry)$record=self::staged_registry_record($registry,$owner);
+        if($registry)$record=self::staged_registry_record($registry,$owner);
+        elseif(is_array($record)&&!empty($record['registry_version']))wp_send_json_error(array('message'=>'The staged upload could not be verified. Please refresh and retry.'),503);
         if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner) {
             wp_send_json_error(array('message'=>'This staged file has expired or belongs to another conversation.'),404);
         }
@@ -3383,7 +3384,6 @@ class HC_Live_Support {
         if($text===''&&!$tokens)wp_send_json_error(array('message'=>'Write a message or attach at least one file.'),400);
         if(!$sender||(!$ticket->assigned_agent_id&&$ticket->status!=='queued'))wp_send_json_error(array('message'=>'File and message delivery is not available for this conversation state.'),403);
         if($sender==='visitor'&&in_array($ticket->status,array('pending_email','converted'),true))wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation is read-only. Please continue in the ticket portal.':'This conversation has moved to email follow-up.'),403);
-        $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
         if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner,$maximum))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
         $staged=array();$has_prior_finalized_attachment=false;
         $claimed_registry_tokens=array();$stage_send_finished=false;
@@ -3394,10 +3394,9 @@ class HC_Live_Support {
             if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'One of the staged file tokens is invalid.'),400);
             $record=get_transient('hc_ai_stage_'.$token);
             $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
-            // A prior plugin version may have left a valid transient before the
-            // durable registry existed. New registry-backed records can be
-            // reconstructed from SQL if the transient cache expires or is lost.
-            if(!is_array($record)&&$registry)$record=self::staged_registry_record($registry,$owner);
+            // The database registry is authoritative; use it even when a stale
+            // transient still exists, and rebuild missing transient metadata.
+            if($registry)$record=self::staged_registry_record($registry,$owner);
             // A previous request may have committed this attachment and then
             // lost its HTTP response before deleting the stage record.
             $attachment_client='hcfile-'.substr($token,0,24);
