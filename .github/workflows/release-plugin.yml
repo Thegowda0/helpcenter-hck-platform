@@ -182,6 +182,7 @@ jobs:
           node tests/test-hck-attachment-cleanup.mjs
           node tests/test-hck-attachment-authorization.mjs
           node tests/test-hck-attachment-path-boundary.mjs
+          node tests/test-hck-legacy-upload-disabled.mjs
           node tests/test-hc-contact-form-hardening.mjs
           node tests/test-hc-search-click-rate-limit.mjs
           node tests/test-webmcp-registration.cjs
