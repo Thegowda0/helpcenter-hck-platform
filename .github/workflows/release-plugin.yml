@@ -51,6 +51,7 @@ on:
       - "helpcenter-hck-platform/helpcenter/class-hc-ai.php"
       - "helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php"
       - "helpcenter-hck-platform/hck-ticket/**"
+      - "tests/**"
 
 permissions:
   contents: write
