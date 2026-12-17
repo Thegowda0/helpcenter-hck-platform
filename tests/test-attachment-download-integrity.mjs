@@ -88,8 +88,6 @@ assert.match(hcDownload, /register_shutdown_function/, 'HelpCenter locks are rel
 assert.match(hcDownload, /SELECT m\.attachment_path,m\.session_hash,m\.sender_type,t\.status,t\.assigned_agent_id,t\.closed_by_agent_id/, 'HelpCenter re-reads attachment visibility and current ticket authority immediately before response');
 assert.match(hcDownload, /self::release_attachment_operation_lock\(\$message_id\)/, 'HelpCenter holds the lock until response output completes');
 assert.match(hcDownload, /hash_equals\(\(string\)\$row->session_hash, substr\(\$viewer, 2\)\)/, 'visitor URL is bound to the stored ticket session');
-assert.match(hcAgentAccess, /assigned_agent_id\?\?0/, 'agent download requires current ticket assignment unless an administrator or supervisor read override applies');
-assert.match(hcAgentAccess, /closed_by_agent_id\?\?0/, 'closed-ticket access is restricted to the closing agent or supervisor');
 assert.match(hcDownload, /!is_string\(\$r2_bytes\) \|\| \$r2_bytes === ''/, 'empty HelpCenter R2 objects are not served');
 assert.match(hcDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0[\s\S]*?\$expected_size > 0[\s\S]*?\(int\)\$content_length !== \$expected_size/, 'HelpCenter rejects empty and size-mismatched local or R2 files');
 assert.match(hcDownload, /Cache-Control: private, no-store, no-cache/, 'HelpCenter attachment responses are private and not cached');
@@ -100,6 +98,9 @@ assert.match(section(hcLive, 'public static function cleanup_attachments()', 'pu
 
 
 const hcAgentAccess = section(hcLive, 'private static function can_view_signed_agent_attachment(', 'private static function verify_preview_signature(');
+assert.match(hcAgentAccess, /assigned_agent_id\?\?0/, 'agent download requires current ticket assignment unless an administrator or supervisor read override applies');
+assert.match(hcAgentAccess, /closed_by_agent_id\?\?0/, 'closed-ticket access is restricted to the closing agent or supervisor');
+
 const hcInternalMessage = section(hcLive, 'private static function attachment_message_is_internal(', 'private static function can_view_signed_agent_attachment(');
 assert.match(hcAgentAccess, /HC_Agent_Portal::user_has_helpcenter_access\(\$viewer_id,false\)/,
   'signed agent URLs require current HelpCenter staff eligibility, not a stale assignee ID alone');
