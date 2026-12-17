@@ -121,6 +121,6 @@ hc_access_check(
 
 $header=(preg_match('/^\s*\* Version:\s*([^\s]+)/m',$plugin,$m)?$m[1]:'');
 $runtime=(preg_match("/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/",$plugin,$m)?$m[1]:'');
-hc_access_check($header==='0.1.140'&&$runtime===$header,'plugin header and runtime updater version match the access audit release');
+hc_access_check($header==='0.1.141'&&$runtime===$header,'plugin header and runtime updater version match the access audit release');
 
 echo "All agent access revocation and ticket authorization checks passed.\n";

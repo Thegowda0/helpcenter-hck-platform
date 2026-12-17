@@ -1,3 +1,12 @@
+## 0.1.141 — Durable HCK lifecycle email outbox and recovery
+
+- Persist HCK ticket-created, assignment, resolved, closed, reopen, merge and reminder emails to a dedicated InnoDB outbox before delivery; stable event keys prevent duplicate queue rows.
+- Add a leased worker with token-fenced state updates, five-minute crash recovery, exponential retry up to 12 attempts, and terminal failure state.
+- Pause queued lifecycle email delivery while global HCK email notifications are disabled; resume automatically when re-enabled.
+- Add HCK Email settings diagnostics for pending/ready/leased/failed counts, masked failed recipients, retry status and administrator-only requeue of up to 50 terminal failures.
+- Retain accepted email history for 30 days and terminal failures for 90 days; pending work is never removed by retention cleanup.
+- Keep the existing per-message reply notification retry flow separate. SMTP acceptance is reported as transport acceptance, not confirmed inbox delivery.
+
 ## 0.1.140 — HCK lifecycle notification recipients and deduplication
 
 - HCK resolved/closed notifications now reach guest customers using their stored email and a secure guest ticket link; customer browser push is sent independently of email preferences.
