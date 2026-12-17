@@ -1,3 +1,9 @@
+## 0.1.104 — Initialize attachment cleanup lock state before early exits
+
+- Initialize storage-lock state before the per-message retention recheck so a concurrent row deletion can safely take the existing finally cleanup path without an undefined-variable notice.
+- Add a regression assertion that the lock state is initialized before the first row recheck.
+- No attachment behavior, URLs, customer UI, storage configuration, or retention policy changes.
+
 ## 0.1.103 — Coordinate HelpCenter attachment reads with orphan cleanup
 
 - Add a storage-reference advisory lock alongside the existing message lock. Downloads and retention now coordinate on the actual local path or R2 object key.

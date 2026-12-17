@@ -4088,6 +4088,10 @@ class HC_Live_Support {
                 continue;
             }
             try {
+                // Initialize before any early continue so finally never reads
+                // an undefined lock flag when the durable row disappears.
+                $storage_lock_path = '';
+                $storage_lock_held = false;
                 $current = $wpdb->get_row($wpdb->prepare(
                     "SELECT m.id,m.attachment_path,m.created_at,t.status
                      FROM {$table} m
@@ -4105,7 +4109,6 @@ class HC_Live_Support {
                 $stored_reference = (string) $current->attachment_path;
                 $path = self::attachment_absolute_path($stored_reference);
                 $storage_lock_path = is_string($path) ? $path : '';
-                $storage_lock_held = false;
                 if ($storage_lock_path !== '') {
                     if (!self::acquire_attachment_storage_operation_lock($storage_lock_path)) continue;
                     $storage_lock_held = true;

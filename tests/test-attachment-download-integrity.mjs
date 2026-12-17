@@ -74,6 +74,9 @@ assert.match(hcDownload, /self::acquire_attachment_storage_operation_lock\(\$sto
 assert.match(hcDownload, /self::release_attachment_storage_operation_lock\(\$storage_lock_path\)/, 'HelpCenter download releases the storage lock after output and on shutdown');
 assert.match(hcCleanup, /self::acquire_attachment_storage_operation_lock\(\$storage_lock_path\)/, 'retention shares the same storage-object lock with downloads');
 assert.match(hcCleanup, /finally[\s\S]*?self::release_attachment_storage_operation_lock\(\$storage_lock_path\)/, 'retention releases the storage-object lock on every branch');
+const storageLockInit = hcCleanup.indexOf("$storage_lock_path = '';\n                $storage_lock_held = false;");
+const retentionRowRecheck = hcCleanup.indexOf("$current = $wpdb->get_row");
+assert.ok(storageLockInit >= 0 && storageLockInit < retentionRowRecheck, 'retention initializes lock state before any early continue can enter finally');
 assert.match(hcCleanup, /realpath\(\$file\)[\s\S]*?self::acquire_attachment_storage_operation_lock\(\$real_file\)/, 'orphan sweep locks the canonical file even when its message row is gone');
 assert.match(hcCleanup, /self::release_attachment_storage_operation_lock\(\$real_file\)/, 'orphan sweep releases its file lock');
 assert.match(hcCleanup, /is_link\(\$file\)/, 'orphan sweep refuses symlink entries outside its canonical storage root');
