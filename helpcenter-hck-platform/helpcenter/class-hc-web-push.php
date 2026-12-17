@@ -189,7 +189,8 @@ HC_PUSH_RENEWAL_JS;
         return user_can($user_id, 'manage_options')
             || user_can($user_id, 'hc_agent_portal_access')
             || user_can($user_id, 'hc_manage_ai_escalations')
-            || user_can($user_id, 'hck_reply_tickets');
+            || user_can($user_id, 'hck_reply_tickets')
+            || (class_exists('HC_Agent_Portal') && HC_Agent_Portal::user_has_helpcenter_access($user_id,false));
     }
 
     private static function subject() {

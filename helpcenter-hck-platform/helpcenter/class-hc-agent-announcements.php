@@ -129,7 +129,9 @@ class HC_Agent_Announcements {
 
     private static function agent_guard() {
         $user = wp_get_current_user();
-        $allowed = $user && $user->exists() && current_user_can('hc_agent_portal_access');
+        $allowed = $user && $user->exists()
+            && class_exists('HC_Agent_Portal')
+            && HC_Agent_Portal::user_has_helpcenter_access((int)$user->ID,false);
         if (!$allowed || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), 'hc_agent_portal')) {
             wp_send_json_error(array('message' => 'Agent portal access required. Refresh and sign in again.'), 403);
         }

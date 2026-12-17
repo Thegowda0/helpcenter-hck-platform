@@ -64,4 +64,13 @@ const bulk = body(ajax, 'hck_ajax_bulk_assign_tickets');
 assert.match(bulk, /hck_is_supervisor_user\(\)/, 'bulk assignment remains supervisor-only');
 assert.match(assignmentWriter, /!empty\(\$locked_ticket->merged_into\)/, 'single and bulk assignment skip merged records under the row lock');
 
+
+assert.match(core, /function hck_user_is_agent\(\$user_id = 0\)/, 'HCK authorization can evaluate a specific account ID');
+assert.match(core, /return hck_user_is_agent\(\$user_id\) && hck_get_ticket_agent_id\(\$ticket\)===$user_id;/,
+  'a former assignee cannot access a ticket using a stale assignment ID after HCK support access is revoked');
+assert.match(core, /if \(hck_is_supervisor_user\(\$user_id\)\) return true;/,
+  'support managers and custom HCK supervisors retain the canonical supervisor handling override');
+assert.match(core, /if \(hck_get_ticket_user_id\(\$ticket\)===$user_id\) return true;/,
+  'a user who is the customer owner retains customer access independently of staff permissions');
+
 console.log('PASS: HCK ticket authorization, merged-ticket immutability and independent reopen capacity');

@@ -45,15 +45,11 @@ class HC_Agent_Bug_Reports {
     }
 
     private static function agent_guard() {
-        $uid = get_current_user_id();
-        $user = $uid ? get_userdata($uid) : false;
-        $is_agent = $uid && (
-            ($user && in_array('hc_support_agent', (array) $user->roles, true))
-            || current_user_can('hc_agent_portal_access')
-            || current_user_can('hc_manage_ai_escalations')
-        );
+        $uid=get_current_user_id();
+        $is_agent=$uid>0 && class_exists('HC_Agent_Portal')
+            && HC_Agent_Portal::user_has_helpcenter_access($uid,false);
         if (!$is_agent || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), 'hc_agent_portal')) {
-            wp_send_json_error(array('message' => 'Agent portal access required. Refresh the Agent Desk and try again.'), 403);
+            wp_send_json_error(array('message'=>'Agent portal access required. Refresh the Agent Desk and try again.'),403);
         }
     }
 

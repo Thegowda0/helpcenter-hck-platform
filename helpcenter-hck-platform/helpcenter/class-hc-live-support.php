@@ -181,7 +181,17 @@ class HC_Live_Support {
             $users = get_users(array('role' => 'administrator', 'fields' => 'ID', 'number' => 200));
             $ids = array_map('absint', (array) $users);
         }
-        return $ids;
+        // Do not dispatch new HelpCenter conversations to a former staff member
+        // just because their numeric ID remains in an old allow-list row.
+        return array_values(array_filter(array_unique(array_map('absint',(array)$ids)),function($id) {
+            if (!get_userdata($id)) return false;
+            if (class_exists('HC_Agent_Portal')) {
+                return HC_Agent_Portal::user_has_helpcenter_access($id,false) || user_can($id,'manage_options');
+            }
+            return user_can($id,'manage_options')
+                || user_can($id,'hc_agent_portal_access')
+                || user_can($id,'hc_manage_ai_escalations');
+        }));
     }
 
     private static function agent_capacity($agent_id) {

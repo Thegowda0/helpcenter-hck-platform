@@ -1,3 +1,12 @@
+## 0.1.135 — Product-specific access revocation and ticket authorization
+
+- Unify HelpCenter Agent Desk, login, announcements, bug-report and browser-push eligibility around the configured current-site staff allow-list plus active support roles/capabilities. Dispatch no longer assigns new HelpCenter work to a downgraded or deleted account merely because its old numeric ID remains in settings.
+- Reconcile access after WordPress `set_user_role`, `add_user_role`, `remove_user_role` and current-site capabilities usermeta changes. When access is lost, release only the product whose authorization disappeared: HelpCenter presence is forced offline and its conversations are returned to its queue; HCK tickets are independently unassigned with audit rows. Role/capability events are coalesced and reconciled after WordPress completes the full role transition, preventing a temporary no-role gap from prematurely releasing work. A one-time migration removes redundant allow-list entries that older releases automatically added for dedicated HelpCenter agent/manager roles.
+- Preserve the other product's session and assignments when access is revoked for only one product. When both support products are revoked, invalidate all WordPress sessions. Database/release failures are logged and queued for retry.
+- Make HCK ticket visibility and handling verify current support capabilities before treating an old assignment ID as access. Customer ownership and explicit read-only `hck_view_tickets` access remain separate. Align HCK action authorization with the canonical supervisor policy so HelpCenter support managers retain legitimate supervisor actions.
+- Keep administrator and WooCommerce-manager overrides intact; allow explicitly configured administrators, editors, authors and shop managers to use HelpCenter Agent Desk access while selected.
+- Add regression checks for role changes, direct capability-meta changes, product separation, supervisor handling and former-agent ticket access to both CI workflows.
+
 ## 0.1.134 — Agent deletion lifecycle, routing cleanup and ownership retention
 
 - Add guarded WordPress account departure hooks for single-site deletion, multisite network deletion and per-site membership removal. All paths release active HelpCenter and HCK work before access is removed.

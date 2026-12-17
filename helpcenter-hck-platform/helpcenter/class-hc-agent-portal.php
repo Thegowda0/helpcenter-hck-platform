@@ -39,6 +39,16 @@ class HC_Agent_Portal {
         add_action('wp_ajax_hc_agent_hck_claim', array(__CLASS__,'hck_previous_ticket_claim'));
         add_action('wp_login', array(__CLASS__,'agent_login_offline'), 20, 2);
         add_action('wp_logout', array(__CLASS__,'agent_logout_offline'), 20);
+        // Reconcile product access after WordPress role or current-site capability changes.
+        add_action('set_user_role', array(__CLASS__,'handle_user_role_changed'), 99, 3);
+        add_action('add_user_role', array(__CLASS__,'handle_user_role_changed'), 99, 2);
+        add_action('remove_user_role', array(__CLASS__,'handle_user_role_changed'), 99, 2);
+        add_action('added_user_meta', array(__CLASS__,'handle_user_capability_meta_changed'), 99, 4);
+        add_action('updated_user_meta', array(__CLASS__,'handle_user_capability_meta_changed'), 99, 4);
+        add_action('deleted_user_meta', array(__CLASS__,'handle_user_capability_meta_changed'), 99, 4);
+        add_action('hc_agent_access_reconcile', array(__CLASS__,'retry_agent_access_reconcile'));
+        add_action('init', array(__CLASS__,'schedule_agent_access_reconcile_retry'), 98);
+        add_action('init', array(__CLASS__,'normalize_agent_allowlist_role_grants'), 97);
         // WordPress user removal paths are separate: site deletion, network deletion,
         // and multisite membership removal all need the same support-work release.
         add_action('delete_user', array(__CLASS__,'handle_pre_delete_user'), 10, 3);
@@ -160,7 +170,35 @@ class HC_Agent_Portal {
             $manager->remove_cap('hck_view_tickets');
         }
     }
-    private static function agent() { $u=wp_get_current_user(); return $u && $u->exists() && (in_array('hc_support_agent',(array)$u->roles,true) || user_can($u,'hc_agent_portal_access') || user_can($u,'hc_manage_ai_escalations')); }
+    /**
+     * Whether this account may use the HelpCenter Agent Desk on this site.
+     * Explicitly configured staff are limited to the same WordPress roles
+     * accepted by the Support Operation access selector.
+     */
+    public static function user_has_helpcenter_access($user_id,$include_admin_override=false) {
+        $user_id=absint($user_id);
+        $user=$user_id?get_userdata($user_id):false;
+        if (!$user) return false;
+
+        if (in_array('hc_support_agent',(array)$user->roles,true)
+            || in_array('hc_support_manager',(array)$user->roles,true)
+            || user_can($user,'hc_agent_portal_access')
+            || user_can($user,'hc_manage_ai_escalations')) return true;
+
+        if ($include_admin_override && user_can($user,'manage_options')) return true;
+
+        if (!class_exists('HC_Core')) return false;
+        $configured=preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''));
+        $configured_ids=array_values(array_unique(array_filter(array_map('absint',(array)$configured))));
+        if (!in_array($user_id,$configured_ids,true)) return false;
+
+        $allowed_roles=array('administrator','editor','author','shop_manager');
+        return (bool)array_intersect($allowed_roles,(array)$user->roles);
+    }
+
+    private static function agent() {
+        return self::user_has_helpcenter_access(get_current_user_id(),false);
+    }
     private static function supervisor() { return current_user_can('manage_options') || current_user_can('hc_manage_support_team'); }
     private static function workspace_note_supervisor() {
         $user = wp_get_current_user();
@@ -174,16 +212,88 @@ class HC_Agent_Portal {
 
     /** The directory, ticket picker and transfer endpoint share one eligible-staff set. */
     private static function eligible_support_agent_ids() {
-        $configured_ids = array_values(array_unique(array_filter(array_map(
+        $configured_ids=array_values(array_unique(array_filter(array_map(
             'absint',
-            preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''))
+            preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''))
         ))));
-        $role_ids = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
-        $portal_ids = get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
-        $manage_ids = get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
-        return array_values(array_unique(array_filter(array_map('absint', array_merge(
-            $configured_ids, (array)$role_ids, (array)$portal_ids, (array)$manage_ids
+        $role_ids=get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
+        $portal_ids=get_users(array('capability'=>'hc_agent_portal_access','fields'=>'ID','number'=>500));
+        $manage_ids=get_users(array('capability'=>'hc_manage_ai_escalations','fields'=>'ID','number'=>500));
+        $ids=array_values(array_unique(array_filter(array_map('absint',array_merge(
+            $configured_ids,(array)$role_ids,(array)$portal_ids,(array)$manage_ids
         )))));
+        return array_values(array_filter($ids,function($id) {
+            return self::user_has_helpcenter_access((int)$id,false);
+        }));
+    }
+
+    /**
+     * Older create_agent() versions copied every dedicated agent into the
+     * additional-staff allow-list. Remove those redundant entries once: role
+     * membership remains the grant while the role exists, but a later role
+     * change can now revoke access instead of being masked by that old entry.
+     */
+    public static function normalize_agent_allowlist_role_grants() {
+        if (get_option('hc_agent_allowlist_role_grants_migrated_135') === '1') return;
+        global $wpdb;
+        $table=$wpdb->prefix.'hc_settings';
+        $wpdb->last_error='';
+        $found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+        if (!empty($wpdb->last_error) || $found!==$table) {
+            error_log('[HelpCenter Agent Access] Could not verify settings storage for the role-grant allow-list migration.');
+            return;
+        }
+
+        $wpdb->last_error='';
+        $raw=$wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$table} WHERE setting_key=%s",
+            'hc_ai_support_agent_ids'
+        ));
+        if (!empty($wpdb->last_error)) {
+            error_log('[HelpCenter Agent Access] Could not read the staff allow-list for role-grant normalization: '.$wpdb->last_error);
+            return;
+        }
+        if ($raw===null || trim((string)$raw)==='') {
+            update_option('hc_agent_allowlist_role_grants_migrated_135','1',false);
+            return;
+        }
+
+        $ids=array_values(array_unique(array_filter(array_map(
+            'absint',preg_split('/[,;\\s]+/',(string)$raw)
+        ))));
+        $keep=array();
+        foreach ($ids as $id) {
+            $user=get_userdata($id);
+            if ($user && array_intersect(
+                array('hc_support_agent','hc_support_manager'),
+                (array)$user->roles
+            )) continue;
+            $keep[]=$id;
+        }
+        $clean=implode(',',$keep);
+        if ($clean!==(string)$raw) {
+            $saved=$wpdb->update(
+                $table,
+                array('setting_value'=>$clean),
+                array('setting_key'=>'hc_ai_support_agent_ids'),
+                array('%s'),
+                array('%s')
+            );
+            if ($saved===false) {
+                error_log('[HelpCenter Agent Access] Could not remove redundant role-granted entries from the staff allow-list: '.$wpdb->last_error);
+                return;
+            }
+            $wpdb->last_error='';
+            $verified=$wpdb->get_var($wpdb->prepare(
+                "SELECT setting_value FROM {$table} WHERE setting_key=%s",
+                'hc_ai_support_agent_ids'
+            ));
+            if (!empty($wpdb->last_error) || (string)$verified!==$clean) {
+                error_log('[HelpCenter Agent Access] Role-grant allow-list migration could not be verified after saving.');
+                return;
+            }
+        }
+        update_option('hc_agent_allowlist_role_grants_migrated_135','1',false);
     }
 
     /** Issue fresh agent/HCK nonces when a cached page outlives its AJAX security token. */
@@ -309,14 +419,14 @@ class HC_Agent_Portal {
     }
 
     public static function agent_login_offline($login,$user) {
-        if(!$user || !user_can($user,'hc_agent_portal_access')) return;
+        if(!$user || !self::user_has_helpcenter_access((int)$user->ID,false)) return;
         global $wpdb; $presence=$wpdb->prefix.'hc_ai_support_presence'; $now=current_time('mysql');
         // A new login does not reset an active availability session (another device may be in use).
         $wpdb->query($wpdb->prepare("INSERT INTO {$presence} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,0,%s,0) ON DUPLICATE KEY UPDATE last_seen=VALUES(last_seen),force_logged_out=0",(int)$user->ID,$now));
     }
     public static function agent_logout_offline() {
         $uid=get_current_user_id(); if(!$uid) return; $u=get_userdata($uid);
-        if(!$u || !user_can($u,'hc_agent_portal_access')) return;
+        if(!$u || !self::user_has_helpcenter_access((int)$u->ID,false)) return;
         global $wpdb;
         if (self::set_availability_session($uid,'offline','logout',true) === false) {
             error_log('[Support Availability] Availability session could not be closed during agent logout for user '.$uid.'.');
@@ -908,7 +1018,7 @@ body:not(.hc-agent-dark) .details .btn{border-radius:4px!important;font-size:10p
             $pass=(string)wp_unslash($_POST['password']??'');
             $user=wp_signon(array('user_login'=>$login,'user_password'=>$pass,'remember'=>true),is_ssl());
             if (is_wp_error($user)) $error='Login ID or password is incorrect.';
-            elseif (!in_array('hc_support_agent',(array)$user->roles,true) && !user_can($user,'hc_agent_portal_access') && !user_can($user,'hc_manage_ai_escalations')) { wp_logout(); $error='This account is not an enabled support-agent account.'; }
+            elseif (!self::user_has_helpcenter_access((int)$user->ID,false)) { wp_logout(); $error='This account is not an enabled support-agent account.'; }
             else { wp_safe_redirect(home_url('/support-agent/')); exit; }
         }
         $body='';
@@ -3884,7 +3994,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $capacity_map[(string)$id]=$live_capacity;
             HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($capacity_map));
         }
-        $ids=HC_Core::get_setting('hc_ai_support_agent_ids','');$list=array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)$ids)));$list[]=(int)$id;HC_Core::update_setting('hc_ai_support_agent_ids',implode(',',array_unique($list)));
+        // The dedicated role already grants HelpCenter access. Do not also store
+        // the account in the additional-staff allow-list, or a later role revocation
+        // would leave it authorised by this redundant entry.
         $subject=get_option('hc_escalation_agent_welcome_subject','Your HelpCenter agent account');
         $body=get_option('hc_escalation_agent_welcome_body',"Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nTemporary password: {password}\nAgent portal: {portal}\n\nPlease sign in and change your password if required.");
         $body=str_replace(array('{name}','{login}','{email}','{password}','{portal}'),array($name?:$login,$login,$email,$pass,home_url('/support-agent/login/')),$body); if(strpos(get_option('hc_escalation_agent_welcome_body',''),'{password}')===false)$body.="\n\nLogin ID: {$login}\nTemporary password: {$pass}";
@@ -3905,7 +4017,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             || user_can($user,'hc_manage_ai_escalations')
             || user_can($user,'hck_reply_tickets')
             || user_can($user,'manage_woocommerce')
-            || user_can($user,'manage_options'))) {
+            || user_can($user,'manage_options')
+            || self::user_has_helpcenter_access($agent_id,false))) {
             return new WP_Error('invalid_agent','Support agent account not found.');
         }
 
@@ -3969,36 +4082,42 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     /** Atomically return an agent's actionable work to both independent product queues. */
-    private static function release_agent_work_to_queue($agent_id,$actor_id,$reason) {
+    private static function release_agent_work_to_queue($agent_id,$actor_id,$reason,$products=array('helpcenter','hck')) {
         global $wpdb;
         $agent_id=absint($agent_id);
         $actor_id=absint($actor_id);
-        if (!$agent_id) return new WP_Error('invalid_agent','Invalid support agent.');
-        if (!class_exists('HC_Live_Support')) return new WP_Error('support_service_unavailable','The HelpCenter assignment service is unavailable.');
+        $products=array_values(array_unique(array_intersect(array('helpcenter','hck'),(array)$products)));
+        if (!$agent_id || !$products) return new WP_Error('invalid_agent_release','Invalid support account or product selection.');
+        $release_hc=in_array('helpcenter',$products,true);
+        $release_hck=in_array('hck',$products,true);
+        if ($release_hc && !class_exists('HC_Live_Support')) {
+            return new WP_Error('support_service_unavailable','The HelpCenter assignment service is unavailable.');
+        }
 
         $hc_table=$wpdb->prefix.'hc_ai_escalations';
         $hc_rows=$wpdb->prefix.'hc_ai_escalation_messages';
         $hck_table=$wpdb->prefix.'hck_tickets';
         $hck_logs=$wpdb->prefix.'hck_ticket_logs';
+        $has_hck=false;
 
-        // A failed SHOW TABLES query must not be mistaken for an optional,
-        // uninstalled HCK module; that could otherwise leave HCK tickets owned
-        // by an account that the caller proceeds to delete.
-        $wpdb->last_error='';
-        $found_hck=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)));
-        if (!empty($wpdb->last_error)) {
-            return new WP_Error('release_schema_lookup_failed','Could not verify whether HCK ticket storage is installed. No tickets were changed.');
+        if ($release_hck) {
+            // A failed SHOW TABLES query must not be mistaken for an uninstalled HCK module.
+            $wpdb->last_error='';
+            $found_hck=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)));
+            if (!empty($wpdb->last_error)) {
+                return new WP_Error('release_schema_lookup_failed','Could not verify HCK ticket storage. No assignments were changed.');
+            }
+            $has_hck=$found_hck===$hck_table;
         }
-        $has_hck=$found_hck===$hck_table;
-        $required_tables=array($hc_table,$hc_rows);
-        if ($has_hck) {
-            $required_tables[]=$hck_table;
-            $required_tables[]=$hck_logs;
-        }
+
+        $required_tables=array();
+        if ($release_hc) $required_tables=array_merge($required_tables,array($hc_table,$hc_rows));
+        if ($release_hck && $has_hck) $required_tables=array_merge($required_tables,array($hck_table,$hck_logs));
+        if (!$required_tables) return array('helpcenter_released'=>0,'hck_released'=>0);
         if (!self::support_tables_are_transactional($required_tables)) {
             return new WP_Error(
                 'release_schema_not_transactional',
-                'Ticket release requires InnoDB ticket and audit tables in both products. No account deletion or ticket changes were performed.'
+                'Ticket release requires InnoDB ticket and audit tables for the selected product(s). No assignments were changed.'
             );
         }
 
@@ -4006,63 +4125,64 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $hck_events=array();
         $wpdb->last_error='';
         if ($wpdb->query('START TRANSACTION')===false) {
-            return new WP_Error('release_transaction_failed','Could not start the cross-product ticket release safely.');
+            return new WP_Error('release_transaction_failed','Could not start the selected-product ticket release safely.');
         }
 
         try {
-            $wpdb->last_error='';
-            $hc_tickets=$wpdb->get_results($wpdb->prepare(
-                "SELECT id,conversation_id,status,queue_started_at,created_at
-                 FROM {$hc_table}
-                 WHERE assigned_agent_id=%d
-                   AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
-                 ORDER BY id ASC FOR UPDATE",
-                $agent_id
-            ));
-            if ($hc_tickets===null || !empty($wpdb->last_error)) {
-                throw new Exception('Could not read assigned HelpCenter conversations: '.$wpdb->last_error);
-            }
-            foreach ((array)$hc_tickets as $ticket) {
-                $queue_status=$ticket->status==='pending_email'?'pending_email':'queued';
-                $queue_start=(string)($ticket->queue_started_at?:$ticket->created_at);
-                $updated=$wpdb->update($hc_table,array(
-                    'assigned_agent_id'=>0,
-                    'assigned_agent_name'=>'',
-                    'status'=>$queue_status,
-                    'queue_started_at'=>$queue_start,
-                    'last_activity'=>current_time('mysql')
-                ),array(
-                    'id'=>(int)$ticket->id,
-                    'assigned_agent_id'=>$agent_id,
-                    'status'=>(string)$ticket->status
+            if ($release_hc) {
+                $wpdb->last_error='';
+                $hc_tickets=$wpdb->get_results($wpdb->prepare(
+                    "SELECT id,conversation_id,status,queue_started_at,created_at
+                     FROM {$hc_table}
+                     WHERE assigned_agent_id=%d
+                       AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
+                     ORDER BY id ASC FOR UPDATE",
+                    $agent_id
                 ));
-                if ($updated!==1) {
-                    throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
+                if ($hc_tickets===null || !empty($wpdb->last_error)) {
+                    throw new Exception('Could not read assigned HelpCenter conversations: '.$wpdb->last_error);
                 }
+                foreach ((array)$hc_tickets as $ticket) {
+                    $queue_status=$ticket->status==='pending_email'?'pending_email':'queued';
+                    $queue_start=(string)($ticket->queue_started_at?:$ticket->created_at);
+                    $updated=$wpdb->update($hc_table,array(
+                        'assigned_agent_id'=>0,
+                        'assigned_agent_name'=>'',
+                        'status'=>$queue_status,
+                        'queue_started_at'=>$queue_start,
+                        'last_activity'=>current_time('mysql')
+                    ),array(
+                        'id'=>(int)$ticket->id,
+                        'assigned_agent_id'=>$agent_id,
+                        'status'=>(string)$ticket->status
+                    ));
+                    if ($updated!==1) {
+                        throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
+                    }
 
-                // Do not let insert_message() start/commit a nested transaction:
-                // pass 'not_required',false,false so the outer transaction owns commit.
-                $message_duplicate=false;
-                $message_id=HC_Live_Support::insert_message(
-                    (int)$ticket->id,
-                    (int)$ticket->conversation_id,
-                    'system',
-                    0,
-                    'System',
-                    $reason,
-                    '',
-                    $message_duplicate,
-                    'not_required',
-                    false,
-                    false
-                );
-                if (!$message_id) {
-                    throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
+                    // Keep the HelpCenter transcript event in this transaction; integrations publish after COMMIT.
+                    $message_duplicate=false;
+                    $message_id=HC_Live_Support::insert_message(
+                        (int)$ticket->id,
+                        (int)$ticket->conversation_id,
+                        'system',
+                        0,
+                        'System',
+                        $reason,
+                        '',
+                        $message_duplicate,
+                        'not_required',
+                        false,
+                        false
+                    );
+                    if (!$message_id) {
+                        throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
+                    }
+                    $hc_events[]=array('ticket_id'=>(int)$ticket->id,'message_id'=>(int)$message_id);
                 }
-                $hc_events[]=array('ticket_id'=>(int)$ticket->id,'message_id'=>(int)$message_id);
             }
 
-            if ($has_hck) {
+            if ($release_hck && $has_hck) {
                 $wpdb->last_error='';
                 $hck_tickets=$wpdb->get_results($wpdb->prepare(
                     "SELECT id,status,agent_id,assigned_to
@@ -4085,15 +4205,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                     if ($updated!==1) {
                         throw new Exception('Could not release HCK ticket #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
                     }
-
-                    // The legacy log wrapper does not report insert failure and queues its
-                    // Cloudflare mirror before the outer commit. Insert/check the
-                    // audit row here and mirror it only after COMMIT is confirmed.
                     $log_inserted=$wpdb->insert($hck_logs,array(
                         'ticket_id'=>(int)$ticket->id,
                         'user_id'=>$actor_id,
                         'action'=>'agent_transferred',
-                        'details'=>'Returned to the unassigned queue because the assigned support account was taken offline or removed. '.$reason,
+                        'details'=>'Returned to the unassigned queue because support permissions for the assigned account were revoked. '.$reason,
                         'created_at'=>current_time('mysql')
                     ));
                     $log_id=$log_inserted===1?(int)$wpdb->insert_id:0;
@@ -4109,17 +4225,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $commit_error=(string)$wpdb->last_error;
                 $wpdb->query('ROLLBACK');
                 if (!self::verify_agent_work_release_commit($hc_events,$hck_events,$hc_table,$hc_rows,$hck_table,$hck_logs)) {
-                    throw new Exception('The cross-product release commit could not be confirmed: '.$commit_error);
+                    throw new Exception('The selected-product release commit could not be confirmed: '.$commit_error);
                 }
-                error_log('[HelpCenter Agent Admin] Ambiguous release commit was verified from durable ticket, message and audit rows for agent '.$agent_id.'.');
+                error_log('[HelpCenter Agent Access] Ambiguous selected-product release commit was verified for agent '.$agent_id.'.');
             }
         } catch (Throwable $error) {
             $wpdb->query('ROLLBACK');
-            error_log('[HelpCenter Agent Admin] Cross-product release failed for agent '.$agent_id.': '.$error->getMessage());
-            return new WP_Error('release_work_failed','The agent account was not deleted because assigned tickets could not be safely returned to both queues. '.$error->getMessage());
+            error_log('[HelpCenter Agent Access] Product-scoped release failed for account '.$agent_id.': '.$error->getMessage());
+            return new WP_Error('release_work_failed','Support work could not be safely returned to the selected product queue(s). '.$error->getMessage());
         }
 
-        // All integrations and routing happen after the durable cross-product commit.
         foreach ($hc_events as $event) {
             if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($event['ticket_id'],'ticket.transferred',$event['message_id']);
             if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation',$event['ticket_id']);
@@ -4130,12 +4245,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 hck_cf_live_enqueue_record('hck_log',$event['log_id']);
             }
         }
-        if ($hc_events) HC_Live_Support::dispatch_queue();
+        if ($hc_events && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
         if ($hck_events && function_exists('hck_dispatch_unassigned_tickets')) {
-            hck_dispatch_unassigned_tickets(20,'agent_account_release');
+            hck_dispatch_unassigned_tickets(20,'agent_permission_revoked');
         }
-        if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
-
+        if ($hc_events || $hck_events) {
+            if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+        }
         return array('helpcenter_released'=>count($hc_events),'hck_released'=>count($hck_events));
     }
 
@@ -4178,6 +4294,236 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             'The support account is being removed from WordPress. Its actionable HelpCenter and HCK work was returned to the queues.'
         );
         if (is_wp_error($released)) return $released;
+        return true;
+    }
+
+    /** Current-site WordPress role/capability metadata key. */
+    private static function current_capabilities_meta_key() {
+        global $wpdb;
+        $prefix=(is_multisite() && method_exists($wpdb,'get_blog_prefix'))
+            ? $wpdb->get_blog_prefix(get_current_blog_id())
+            : $wpdb->prefix;
+        return $prefix.'capabilities';
+    }
+
+    public static function handle_user_role_changed($user_id,$role='',$old_roles=array()) {
+        // WP_User::set_role() fires remove_user_role before add_user_role and
+        // set_user_role. Defer reconciliation so we do not revoke access during
+        // the temporary gap between removing the old role and adding the new one.
+        self::queue_agent_access_reconcile(absint($user_id));
+    }
+
+    public static function handle_user_capability_meta_changed($meta_id,$user_id,$meta_key,$meta_value=null) {
+        if ((string)$meta_key!==self::current_capabilities_meta_key()) return;
+        // Multiple add/update/delete meta actions can form one role transition.
+        // Coalesce them into a single post-write reconciliation.
+        self::queue_agent_access_reconcile(absint($user_id));
+    }
+
+    /** Remove an explicit HelpCenter allow-list entry when the account's role is no longer eligible. */
+    private static function remove_invalid_helpcenter_allowlist_member($user_id,$user) {
+        global $wpdb;
+        if (!$user_id || !$user || array_intersect(
+            array('administrator','editor','author','shop_manager'),
+            (array)$user->roles
+        )) return true;
+
+        $table=$wpdb->prefix.'hc_settings';
+        $wpdb->last_error='';
+        $found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+        if (!empty($wpdb->last_error)) return false;
+        if ($found!==$table) return true;
+
+        $wpdb->last_error='';
+        $raw=$wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$table} WHERE setting_key=%s",
+            'hc_ai_support_agent_ids'
+        ));
+        if (!empty($wpdb->last_error)) return false;
+        if ($raw===null) return true;
+        $ids=array_values(array_unique(array_filter(array_map(
+            'absint',preg_split('/[,;\\s]+/',(string)$raw)
+        ))));
+        if (!in_array($user_id,$ids,true)) return true;
+
+        $clean=implode(',',array_values(array_diff($ids,array($user_id))));
+        $saved=$wpdb->update($table,array('setting_value'=>$clean),array('setting_key'=>'hc_ai_support_agent_ids'),array('%s'),array('%s'));
+        if ($saved===false) {
+            error_log('[HelpCenter Agent Access] Could not remove an ineligible user from the support allow-list: '.$wpdb->last_error);
+            return false;
+        }
+        $wpdb->last_error='';
+        $verified=$wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$table} WHERE setting_key=%s",
+            'hc_ai_support_agent_ids'
+        ));
+        return empty($wpdb->last_error) && (string)$verified===$clean;
+    }
+
+    private static function queue_agent_access_reconcile($user_id) {
+        $user_id=absint($user_id);
+        if (!$user_id) return;
+        $pending=get_option('hc_agent_access_reconcile_pending',array());
+        if (!is_array($pending)) $pending=array();
+        $pending[(string)$user_id]=time();
+        update_option('hc_agent_access_reconcile_pending',$pending,false);
+        if (!wp_next_scheduled('hc_agent_access_reconcile')) {
+            wp_schedule_single_event(time()+60,'hc_agent_access_reconcile');
+        }
+    }
+
+    public static function schedule_agent_access_reconcile_retry() {
+        $pending=get_option('hc_agent_access_reconcile_pending',array());
+        if (is_array($pending) && $pending && !wp_next_scheduled('hc_agent_access_reconcile')) {
+            wp_schedule_single_event(time()+60,'hc_agent_access_reconcile');
+        }
+    }
+
+    public static function retry_agent_access_reconcile() {
+        $pending=get_option('hc_agent_access_reconcile_pending',array());
+        if (!is_array($pending) || !$pending) return;
+        foreach ($pending as $raw_id=>$queued_at) {
+            $user_id=absint($raw_id);
+            if (!$user_id || self::reconcile_user_support_access($user_id,'permission_revocation_retry')) {
+                unset($pending[$raw_id]);
+            }
+        }
+        update_option('hc_agent_access_reconcile_pending',$pending,false);
+        if ($pending && !wp_next_scheduled('hc_agent_access_reconcile')) {
+            wp_schedule_single_event(time()+300,'hc_agent_access_reconcile');
+        }
+    }
+
+    /**
+     * Reconcile only after WordPress has saved the new current-site capabilities.
+     * The HelpCenter and HCK access decisions are independent: losing one product
+     * never logs the user out of the other product or releases its assignments.
+     */
+    public static function reconcile_user_support_access($user_id,$source='permission_change') {
+        global $wpdb;
+        $user_id=absint($user_id);
+        if (!$user_id) return true;
+        $user=get_userdata($user_id);
+        if (!$user) return true;
+
+        $has_helpcenter=self::user_has_helpcenter_access($user_id,false);
+        $has_hck=function_exists('hck_user_is_agent') ? hck_user_is_agent($user_id) : (
+            user_can($user,'hck_reply_tickets')
+            || user_can($user,'hc_manage_ai_escalations')
+            || user_can($user,'manage_woocommerce')
+            || user_can($user,'manage_options')
+        );
+
+        if (!$has_helpcenter && !self::remove_invalid_helpcenter_allowlist_member($user_id,$user)) {
+            self::queue_agent_access_reconcile($user_id);
+            return false;
+        }
+
+        $products=array();
+        if (!$has_helpcenter) {
+            $presence=$wpdb->prefix.'hc_ai_support_presence';
+            $wpdb->last_error='';
+            $presence_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($presence)));
+            if (!empty($wpdb->last_error)) {
+                error_log('[HelpCenter Agent Access] Could not verify presence storage for account '.$user_id.': '.$wpdb->last_error);
+                self::queue_agent_access_reconcile($user_id);
+                return false;
+            }
+            $has_presence=false;
+            if ($presence_exists===$presence) {
+                $wpdb->last_error='';
+                $has_presence=$wpdb->get_var($wpdb->prepare("SELECT user_id FROM {$presence} WHERE user_id=%d",$user_id));
+                if (!empty($wpdb->last_error)) {
+                    error_log('[HelpCenter Agent Access] Could not read presence for account '.$user_id.': '.$wpdb->last_error);
+                    self::queue_agent_access_reconcile($user_id);
+                    return false;
+                }
+            }
+
+            $hc_table=$wpdb->prefix.'hc_ai_escalations';
+            $wpdb->last_error='';
+            $hc_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hc_table)));
+            if (!empty($wpdb->last_error)) {
+                error_log('[HelpCenter Agent Access] Could not verify HelpCenter ticket storage for account '.$user_id.': '.$wpdb->last_error);
+                self::queue_agent_access_reconcile($user_id);
+                return false;
+            }
+            $has_hc_work=false;
+            if ($hc_exists===$hc_table) {
+                $wpdb->last_error='';
+                $has_hc_work=$wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$hc_table}
+                     WHERE assigned_agent_id=%d
+                       AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')
+                     ORDER BY id ASC LIMIT 1",
+                    $user_id
+                ));
+                if (!empty($wpdb->last_error)) {
+                    error_log('[HelpCenter Agent Access] Could not check HelpCenter assignments for account '.$user_id.': '.$wpdb->last_error);
+                    self::queue_agent_access_reconcile($user_id);
+                    return false;
+                }
+            }
+            if ($has_presence || $has_hc_work) {
+                if (self::set_availability_session($user_id,'offline','permission_revoked',true)===false) {
+                    self::queue_agent_access_reconcile($user_id);
+                    return false;
+                }
+                if (class_exists('HC_Realtime')) {
+                    HC_Realtime::publish_agent_event($user_id,'agent.presence',array('available'=>false,'permission_revoked'=>true));
+                }
+                $products[]='helpcenter';
+            }
+        }
+
+        if (!$has_hck) {
+            $hck_table=$wpdb->prefix.'hck_tickets';
+            $wpdb->last_error='';
+            $hck_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)));
+            if (!empty($wpdb->last_error)) {
+                error_log('[HelpCenter Agent Access] Could not verify HCK ticket storage for account '.$user_id.': '.$wpdb->last_error);
+                self::queue_agent_access_reconcile($user_id);
+                return false;
+            }
+            if ($hck_exists===$hck_table) {
+                $wpdb->last_error='';
+                $has_hck_work=$wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$hck_table}
+                     WHERE ((agent_id=%d) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))
+                       AND (merged_into IS NULL OR merged_into=0)
+                       AND status IN ('open','in_progress','awaiting_reply')
+                     ORDER BY id ASC LIMIT 1",
+                    $user_id,$user_id
+                ));
+                if (!empty($wpdb->last_error)) {
+                    error_log('[HelpCenter Agent Access] Could not check HCK assignments for account '.$user_id.': '.$wpdb->last_error);
+                    self::queue_agent_access_reconcile($user_id);
+                    return false;
+                }
+                if ($has_hck_work) $products[]='hck';
+            }
+        }
+
+        if (!$products) return true;
+
+        // The capability change already denies new requests. If neither product
+        // remains enabled, also invalidate existing WordPress sessions.
+        if (!$has_helpcenter && !$has_hck && function_exists('wp_destroy_all_sessions')) {
+            wp_destroy_all_sessions($user_id);
+        }
+
+        $released=self::release_agent_work_to_queue(
+            $user_id,
+            get_current_user_id(),
+            'The account lost support permissions for '.implode(' and ',$products).'. Its actionable work was returned to the corresponding queue.',
+            $products
+        );
+        if (is_wp_error($released)) {
+            error_log('[HelpCenter Agent Access] Permission revocation work release failed for account '.$user_id.': '.$released->get_error_message());
+            self::queue_agent_access_reconcile($user_id);
+            return false;
+        }
+
         return true;
     }
 

@@ -332,8 +332,17 @@ function hck_regenerate_all_ticket_numbers() {
 // =============================================
 // ACCESS + VALIDATION HELPERS
 // =============================================
+function hck_user_is_agent($user_id = 0) {
+    $user_id=$user_id?absint($user_id):get_current_user_id();
+    if (!$user_id || !get_userdata($user_id)) return false;
+    return user_can($user_id,'manage_options')
+        || user_can($user_id,'manage_woocommerce')
+        || user_can($user_id,'hc_manage_ai_escalations')
+        || user_can($user_id,'hck_reply_tickets');
+}
+
 function hck_is_agent() {
-    return current_user_can('manage_options') || current_user_can('manage_woocommerce') || current_user_can('hc_manage_ai_escalations') || current_user_can('hck_reply_tickets');
+    return hck_user_is_agent(get_current_user_id());
 }
 
 /**
@@ -349,9 +358,6 @@ function hck_is_supervisor_user($user_id = 0) {
         return true;
     }
 
-    // HelpCenter support managers deliberately also receive agent-portal access
-    // so they can use the unified workspace. The portal capability must not
-    // downgrade this explicit manager role to an ordinary assigned-only agent.
     $user = get_userdata($user_id);
     if ($user && in_array('hc_support_manager', (array) $user->roles, true)) return true;
 
@@ -361,13 +367,21 @@ function hck_is_supervisor_user($user_id = 0) {
 
 function hck_user_can_access_ticket($ticket, $user_id = 0) {
     if (!$ticket) return false;
-    $user_id = $user_id ? (int) $user_id : (int) get_current_user_id();
+    $user_id=$user_id?absint($user_id):absint(get_current_user_id());
     if (!$user_id) return false;
-    if (user_can($user_id, 'manage_options') || user_can($user_id, 'manage_woocommerce') || hck_is_supervisor_user($user_id)) return true;
-    // A HelpCenter support-agent account is deliberately scoped to its own assignments.
-    // Custom non-agent staff with hck_view_tickets may still browse all tickets.
-    if (user_can($user_id, 'hck_view_tickets') && !user_can($user_id, 'hc_agent_portal_access')) return true;
-    return hck_get_ticket_agent_id($ticket) === $user_id || hck_get_ticket_user_id($ticket) === $user_id;
+
+    // Customer ownership is independent of support staffing and must survive
+    // a role change if the same WordPress account owns the ticket.
+    if (hck_get_ticket_user_id($ticket)===$user_id) return true;
+
+    if (hck_is_supervisor_user($user_id)) return true;
+
+    // Read-only custom staff retain their explicit browse-all permission.
+    if (user_can($user_id,'hck_view_tickets') && !user_can($user_id,'hc_agent_portal_access')) return true;
+
+    // A stale agent_id/assigned_to value is historical attribution, not a
+    // permanent access grant. The user must still hold a current HCK/Support capability.
+    return hck_user_is_agent($user_id) && hck_get_ticket_agent_id($ticket)===$user_id;
 }
 
 function hck_valid_priorities() {
@@ -395,10 +409,15 @@ function hck_get_ticket_categories() {
 
 function hck_user_can_handle_ticket($ticket, $user_id = 0) {
     if (!$ticket) return false;
-    $user_id = $user_id ? (int)$user_id : (int)get_current_user_id();
+    $user_id=$user_id?absint($user_id):absint(get_current_user_id());
     if (!$user_id || in_array((string)($ticket->status??''),array('resolved','closed'),true)) return false;
-    if (user_can($user_id,'manage_options') || user_can($user_id,'manage_woocommerce')) return true;
-    return hck_get_ticket_agent_id($ticket) === $user_id;
+
+    // Apply the same supervisor policy as ticket visibility. In particular,
+    // hc_support_manager is a supervisor even though it also has Agent Desk access.
+    if (hck_is_supervisor_user($user_id)) return true;
+
+    if (!hck_user_is_agent($user_id)) return false;
+    return hck_get_ticket_agent_id($ticket)===$user_id;
 }
 
 /**
