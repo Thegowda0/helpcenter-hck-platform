@@ -61,9 +61,211 @@ function hck_r2_test_connection() { $key='hck-system-tests/connection-'.wp_gener
 function hck_r2_storage_mode() { return get_option('hck_file_storage_mode','local')==='r2'&&get_option('hck_r2_tested_at','')!==''?'r2':'local'; }
 function hck_r2_store_upload($tmp,$key,$mime='application/octet-stream') { if(hck_r2_storage_mode()!=='r2')return false; $ok=hck_r2_put_file($key,$tmp,$mime); return is_wp_error($ok)?$ok:'r2://'.$key; }
 
-function hck_r2_track_staged($key) { $items=get_option('hck_r2_staged_objects',array());if(!is_array($items))$items=array();$items[(string)$key]=time();update_option('hck_r2_staged_objects',$items,false); }
-function hck_r2_untrack_staged($key) { $items=get_option('hck_r2_staged_objects',array());if(!is_array($items))return;unset($items[(string)$key]);update_option('hck_r2_staged_objects',$items,false); }
-function hck_r2_cleanup_staged() { $items=get_option('hck_r2_staged_objects',array());if(!is_array($items))return 0;$cut=time()-2*HOUR_IN_SECONDS;$deleted=0;foreach($items as $key=>$created){if((int)$created>$cut)continue;$result=hck_r2_delete_object($key);if(!is_wp_error($result)){unset($items[$key]);$deleted++;}}update_option('hck_r2_staged_objects',$items,false);return $deleted; }
+/** Return the durable staged-object tracking table name. */
+function hck_r2_staged_table() {
+    global $wpdb;
+    return $wpdb->prefix . 'hck_r2_staged_objects';
+}
+
+/** Install a per-object tracker; unlike one shared option, concurrent uploads cannot overwrite each other's entries. */
+function hck_r2_staged_table_install() {
+    global $wpdb;
+    if (get_option('hck_r2_staged_schema_version', '') === '1') return true;
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+    $table = hck_r2_staged_table();
+    $charset = $wpdb->get_charset_collate();
+    $sql = "CREATE TABLE {$table} (
+        id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+        object_hash CHAR(64) NOT NULL,
+        object_key VARCHAR(1024) NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'staged',
+        created_at DATETIME NOT NULL,
+        lease_until DATETIME DEFAULT NULL,
+        claim_started_at DATETIME DEFAULT NULL,
+        last_error TEXT DEFAULT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY object_hash (object_hash),
+        KEY status_created (status,created_at),
+        KEY lease_until (lease_until)
+    ) {$charset};";
+    dbDelta($sql);
+    $wpdb->last_error = '';
+    $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+    if (!empty($wpdb->last_error) || $exists !== $table) {
+        error_log('[HCK R2] Could not install the staged-object tracker: ' . $wpdb->last_error);
+        return false;
+    }
+    update_option('hck_r2_staged_schema_version', '1', false);
+    return true;
+}
+
+/** Register an object before uploading it so a process crash cannot leave an untracked R2 object. */
+function hck_r2_track_staged($key, $lease_seconds = 0, $created_timestamp = 0) {
+    global $wpdb;
+    $key = hck_r2_normalize_object_key($key);
+    if (is_wp_error($key) || !hck_r2_staged_table_install()) return false;
+    $table = hck_r2_staged_table();
+    $hash = hash('sha256', $key);
+    $created = $created_timestamp > 0 ? wp_date('Y-m-d H:i:s', (int) $created_timestamp) : current_time('mysql');
+    $lease = $lease_seconds > 0 ? wp_date('Y-m-d H:i:s', time() + min(6 * HOUR_IN_SECONDS, (int) $lease_seconds)) : null;
+    $wpdb->last_error = '';
+    $saved = $wpdb->query($wpdb->prepare(
+        "INSERT INTO {$table} (object_hash,object_key,status,created_at,lease_until,claim_started_at,last_error)
+         VALUES (%s,%s,'staged',%s,%s,NULL,NULL)
+         ON DUPLICATE KEY UPDATE
+           object_key=VALUES(object_key),
+           lease_until=IF(status='staged',VALUES(lease_until),lease_until),
+           last_error=IF(status='staged',NULL,last_error)",
+        $hash, $key, $created, $lease
+    ));
+    if ($saved === false || !empty($wpdb->last_error)) {
+        error_log('[HCK R2] Could not register staged object ' . $hash . ': ' . $wpdb->last_error);
+        return false;
+    }
+    $wpdb->last_error = '';
+    $state = $wpdb->get_var($wpdb->prepare("SELECT status FROM {$table} WHERE object_hash=%s", $hash));
+    return empty($wpdb->last_error) && $state === 'staged';
+}
+
+/** Extend the cleanup lease while a request is finalizing an existing staged object. */
+function hck_r2_refresh_staged_lease($key, $lease_seconds = 1800) {
+    global $wpdb;
+    $key = hck_r2_normalize_object_key($key);
+    if (is_wp_error($key) || !hck_r2_staged_table_install()) return false;
+    $table = hck_r2_staged_table();
+    $hash = hash('sha256', $key);
+    $lease = wp_date('Y-m-d H:i:s', time() + min(6 * HOUR_IN_SECONDS, max(60, (int) $lease_seconds)));
+    $wpdb->last_error = '';
+    $updated = $wpdb->update($table, array('lease_until'=>$lease,'last_error'=>null), array('object_hash'=>$hash,'status'=>'staged'), array('%s','%s'), array('%s','%s'));
+    if ($updated === false || !empty($wpdb->last_error)) return false;
+    if ($updated > 0) return true;
+    $wpdb->last_error = '';
+    $state = $wpdb->get_var($wpdb->prepare("SELECT status FROM {$table} WHERE object_hash=%s", $hash));
+    if (!empty($wpdb->last_error) || $state === 'deleting') return false;
+    if ($state === 'staged') return true;
+    return hck_r2_track_staged($key, $lease_seconds);
+}
+
+/** Remove tracking only after an object delete has actually succeeded or a committed row owns it. */
+function hck_r2_untrack_staged($key) {
+    global $wpdb;
+    $key = hck_r2_normalize_object_key($key);
+    if (is_wp_error($key) || !hck_r2_staged_table_install()) return false;
+    $wpdb->last_error = '';
+    $deleted = $wpdb->delete(hck_r2_staged_table(), array('object_hash'=>hash('sha256',$key)), array('%s'));
+    if ($deleted === false || !empty($wpdb->last_error)) return false;
+    // Remove any pre-v0.1.99 entry too; the compatibility list is retired after import.
+    $legacy = get_option('hck_r2_staged_objects', null);
+    if (is_array($legacy) && array_key_exists($key, $legacy)) { unset($legacy[$key]); update_option('hck_r2_staged_objects', $legacy, false); }
+    return true;
+}
+
+/** Delete a staged object and retain its tracking row when R2 reports an error. */
+function hck_r2_delete_staged_object($key) {
+    $result = hck_r2_delete_object($key);
+    if (is_wp_error($result)) return $result;
+    hck_r2_untrack_staged($key);
+    return true;
+}
+
+/** Return true/false for committed references, or null when the database could not verify safety. */
+function hck_r2_staged_reference_state($key) {
+    global $wpdb;
+    $reference = 'r2://' . (string) $key;
+    $tables = array(
+        array($wpdb->prefix . 'hc_ai_escalation_messages', 'attachment_path'),
+        array($wpdb->prefix . 'hck_ticket_attachments', 'file_path')
+    );
+    foreach ($tables as $pair) {
+        list($table, $column) = $pair;
+        $wpdb->last_error = '';
+        $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        if (!empty($wpdb->last_error)) return null;
+        if ($exists !== $table) continue;
+        $wpdb->last_error = '';
+        $found = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE {$column}=%s LIMIT 1", $reference));
+        if (!empty($wpdb->last_error)) return null;
+        if ($found) return true;
+    }
+    return false;
+}
+
+function hck_r2_release_staged_claim($id, $reason = '') {
+    global $wpdb;
+    $wpdb->update(hck_r2_staged_table(), array('status'=>'staged','claim_started_at'=>null,'lease_until'=>null,'last_error'=>sanitize_text_field((string)$reason)), array('id'=>(int)$id,'status'=>'deleting'), array('%s','%s','%s','%s'), array('%d','%s'));
+}
+
+/**
+ * Reclaim expired staged objects in bounded batches. A committed attachment row
+ * always wins over the staging tracker; DB errors or R2 delete failures never
+ * cause the tracker to be discarded.
+ */
+function hck_r2_cleanup_staged($limit = 100) {
+    global $wpdb;
+    if (!hck_r2_staged_table_install()) return 0;
+    $table = hck_r2_staged_table();
+    $legacy = get_option('hck_r2_staged_objects', null);
+    if (is_array($legacy)) {
+        foreach ($legacy as $key => $created) {
+            if (!hck_r2_track_staged((string)$key, 0, (int)$created)) {
+                error_log('[HCK R2] Legacy staged-object tracker import failed; cleanup paused.');
+                return 0;
+            }
+        }
+        delete_option('hck_r2_staged_objects');
+    }
+    $limit = max(1, min(500, (int)$limit));
+    $cutoff = wp_date('Y-m-d H:i:s', time() - 2 * HOUR_IN_SECONDS);
+    $lease_now = current_time('mysql');
+    $claim_cutoff = wp_date('Y-m-d H:i:s', time() - 15 * MINUTE_IN_SECONDS);
+    $now = current_time('mysql');
+    $wpdb->last_error = '';
+    $rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT id,object_key FROM {$table}
+         WHERE (status='staged' AND created_at < %s AND (lease_until IS NULL OR lease_until < %s))
+            OR (status='deleting' AND (claim_started_at IS NULL OR claim_started_at < %s))
+         ORDER BY id ASC LIMIT %d",
+        $cutoff, $lease_now, $claim_cutoff, $limit
+    ));
+    if (!empty($wpdb->last_error) || !is_array($rows)) {
+        error_log('[HCK R2] Could not read staged-object cleanup queue: ' . $wpdb->last_error);
+        return 0;
+    }
+    $deleted = 0;
+    foreach ($rows as $row) {
+        $wpdb->last_error = '';
+        $claimed = $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET status='deleting',claim_started_at=%s
+             WHERE id=%d AND ((status='staged' AND created_at < %s AND (lease_until IS NULL OR lease_until < %s))
+                OR (status='deleting' AND (claim_started_at IS NULL OR claim_started_at < %s)))",
+            $now, (int)$row->id, $cutoff, $lease_now, $claim_cutoff
+        ));
+        if ($claimed !== 1) continue;
+        $reference_state = hck_r2_staged_reference_state((string)$row->object_key);
+        if ($reference_state === null) {
+            hck_r2_release_staged_claim((int)$row->id, 'Database reference check failed; object retained for retry.');
+            continue;
+        }
+        if ($reference_state === true) {
+            // The message row is authoritative. Retire only this tracker entry.
+            $wpdb->delete($table, array('id'=>(int)$row->id,'status'=>'deleting'), array('%d','%s'));
+            continue;
+        }
+        $result = hck_r2_delete_object((string)$row->object_key);
+        if (is_wp_error($result)) {
+            hck_r2_release_staged_claim((int)$row->id, $result->get_error_message());
+            continue;
+        }
+        $removed = $wpdb->delete($table, array('id'=>(int)$row->id,'status'=>'deleting'), array('%d','%s'));
+        if ($removed === false) {
+            // The next run sees a stale deleting claim; R2 DELETE 404 is idempotent.
+            error_log('[HCK R2] Object was deleted but its tracker row could not be removed: ' . (int)$row->id);
+            continue;
+        }
+        $deleted++;
+    }
+    return $deleted;
+}
 
 
 add_action('admin_post_hck_r2_save',function(){ if(!current_user_can('manage_options'))wp_die('Unauthorized',403);check_admin_referer('hck_r2_save');$old=get_option('hck_r2_config',array());$secret=trim((string)wp_unslash($_POST['secret_key']??''));$enc=$secret!==''?hck_r2_encrypt($secret):($old['secret_enc']??'');if(is_wp_error($enc))wp_die(esc_html($enc->get_error_message()));$cfg=array('account_id'=>sanitize_text_field(wp_unslash($_POST['account_id']??'')),'bucket'=>sanitize_text_field(wp_unslash($_POST['bucket']??'')),'access_key'=>sanitize_text_field(wp_unslash($_POST['access_key']??'')),'secret_enc'=>$enc);update_option('hck_r2_config',$cfg,false);delete_option('hck_r2_tested_at');wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2');exit;});
