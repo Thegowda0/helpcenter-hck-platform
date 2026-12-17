@@ -4075,7 +4075,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                         throw new Exception('Could not release HCK ticket #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
                     }
 
-                    // hck_add_log() does not report insert failure and queues its
+                    // The legacy log wrapper does not report insert failure and queues its
                     // Cloudflare mirror before the outer commit. Insert/check the
                     // audit row here and mirror it only after COMMIT is confirmed.
                     $log_inserted=$wpdb->insert($hck_logs,array(
