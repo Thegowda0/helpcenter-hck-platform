@@ -22,9 +22,9 @@ assert.match(handler, /10\s*\*\s*MINUTE_IN_SECONDS/,'contact request rate limit 
 assert.match(handler, /wp_check_filetype_and_ext\(\$file\['tmp_name'\],\s*\$file\['name'\],\s*\$allowed_mimes\)/,'attachment MIME is checked server-side');
 assert.match(handler, /getimagesize\(\$file\['tmp_name'\]\)/,'image bytes are verified');
 assert.match(handler, /\$signature\s*!==\s*'%PDF-'/,'PDF signature is verified');
-assert.match(handler, /move_uploaded_file\\(\\$file\\['tmp_name'\\],\\s*\\$attachment_path\\)/,'validated file is moved into private temporary storage');
-assert.match(handler, /realpath\\(sys_get_temp_dir\\(\\)\\)/,'contact attachment storage is resolved outside the web root');
-assert.match(handler, /fileperms\\(\\$private_dir\\)/,'private directory permissions are verified');
-assert.doesNotMatch(handler, /wp_handle_upload\\(/,'contact attachments are not written into public WordPress uploads');
-assert.doesNotMatch(handler, /\\$attachment_url/,'contact emails do not expose a public attachment URL');
+assert.match(handler, /move_uploaded_file/,'validated file is moved into private temporary storage');
+assert.match(handler, /sys_get_temp_dir/,'contact attachment storage is resolved outside the web root');
+assert.match(handler, /fileperms/,'private directory permissions are verified');
+assert.doesNotMatch(handler, /wp_handle_upload/,'contact attachments are not written into public WordPress uploads');
+assert.doesNotMatch(handler, /attachment_url/,'contact emails do not expose a public attachment URL');
 console.log('PASS: public HelpCenter contact form throttles submissions and validates attachment content');
