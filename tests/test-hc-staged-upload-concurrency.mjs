@@ -9,6 +9,8 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const support = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
 const widget = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const agent = read('helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
+const customerSend = widget.slice(widget.indexOf('function saveSupportMessage(entry)'), widget.indexOf('function retrySupportMessage('));
+const agentSend = agent.slice(agent.indexOf('function saveAgentMessage(entry)'), agent.indexOf('function retryAgentSave('));
 
 function method(source, name) {
   const start = source.indexOf('function ' + name + '(');
@@ -96,5 +98,9 @@ assert.match(agentUpload, /uploadOne\(file,true,uploadId,attempt\)/, 'Agent Desk
 assert.match(agentUpload, /uploadOne\(file,nonceRetried,uploadId,attempt\+1\)/, 'Agent Desk transport retry keeps the same request ID');
 assert.match(widgetUpload, /attempt<8/, 'customer upload retries through a longer bounded completion window');
 assert.match(agentUpload, /attempt<8/, 'Agent Desk upload retries through a longer bounded completion window');
+assert.match(customerSend, /stagedFiles:stagedSupportFiles\.slice\(\)/, 'customer send retains the attachment chip metadata for recovery');
+assert.match(customerSend, /!entry\.message&&entry\.stagedFiles[\s\S]*stagedSupportFiles\.push\(file\)[\s\S]*stagedSupportRender\(\)/, 'attachment-only customer failures restore chips and allow a new safe retry');
+assert.match(agentSend, /stagedFiles:stagedAgentFiles\.slice\(\)/, 'Agent Desk send retains staged metadata for recovery');
+assert.match(agentSend, /!entry\.text&&entry\.stagedFiles[\s\S]*stagedAgentFiles\.push\(file\)[\s\S]*renderAgentStaged\(\)/, 'attachment-only Agent Desk failures restore chips and allow a new safe retry');
 
 console.log('PASS: HelpCenter staged upload atomic limits, upgrade adoption, retry idempotency, send/cancel exclusivity and lost-transient recovery');
