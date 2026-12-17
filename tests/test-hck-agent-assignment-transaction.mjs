@@ -32,7 +32,7 @@ assert.ok(writer.indexOf('$wpdb->update(') < writer.indexOf('$wpdb->insert($logs
   'ticket ownership is written before the audit row inside the same transaction');
 assert.ok(writer.indexOf('$wpdb->insert($logs_table') < writer.indexOf("$wpdb->query('COMMIT')"),
   'the transfer audit row must exist before COMMIT');
-assert.match(writer, /if \(\$log_saved !== 1 \|\| !\$log_id\)/, 'an audit insert failure aborts the reassignment');
+assert.match(writer, /\$log_id = \$log_saved === 1 \? \(int\) \$wpdb->insert_id : 0;[\s\S]{0,80}if \(!\$log_id\)/, 'an audit insert failure aborts the reassignment');
 const commit = writer.indexOf("$wpdb->query('COMMIT')");
 const releaseAfterCommit = writer.indexOf('$release_capacity_lock();', commit);
 assert.ok(commit >= 0 && releaseAfterCommit > commit, 'the target capacity lock remains held through commit');
