@@ -51,7 +51,10 @@ assert.ok(
 );
 assert.ok(ticketView.includes('data-saved-status="<?php echo esc_attr($ticket->status); ?>"'),
   'status selector stores its server-confirmed initial value');
-const selectorHandler = body(adminJs, 'hckAdminChangeStatus');
+const selectorStart = adminJs.indexOf('window.hckAdminChangeStatus = function(status)');
+assert.ok(selectorStart >= 0, 'status selector handler exists');
+const selectorEnd = adminJs.indexOf('\\n    };', selectorStart);
+const selectorHandler = adminJs.slice(selectorStart, selectorEnd < 0 ? adminJs.length : selectorEnd);
 assert.ok(selectorHandler.includes('select.disabled = true'), 'status selector disables duplicate submissions');
 assert.ok(selectorHandler.includes('select.value = previousStatus'), 'failed status request restores the prior selection');
 assert.ok(selectorHandler.includes('select.disabled = false'), 'failed status request re-enables the selector');
