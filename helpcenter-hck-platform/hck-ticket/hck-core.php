@@ -503,7 +503,10 @@ function hck_attachment_path($att) {
     $path = $dir . $base;
     $real = realpath($path);
     $real_dir = realpath($dir);
-    if (!$real || !$real_dir || strpos($real, $real_dir) !== 0) return '';
+    // Require a directory boundary, not just a textual prefix. Otherwise a
+    // symlink resolving into a sibling such as hck-tickets-backup could pass.
+    $real_dir_prefix = $real_dir ? rtrim($real_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR : '';
+    if (!$real || $real_dir_prefix === '' || strpos($real, $real_dir_prefix) !== 0) return '';
     return $real;
 }
 
