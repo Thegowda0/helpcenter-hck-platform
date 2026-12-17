@@ -93,7 +93,7 @@ assert.doesNotMatch(body(core, 'hck_user_can_handle_ticket'), /hck_user_can_view
 
 const staffTicketRead = body(core, 'hck_user_can_view_staff_ticket');
 assert.match(staffTicketRead, /hck_user_can_view_staff_tickets\(\$user_id\)/, 'ticket-specific internal visibility requires a staff-read grant');
-assert.match(staffTicketRead, /hck_get_ticket_agent_id\(\$ticket\)===$user_id/, 'ordinary agents need the current ticket assignment to read the staff transcript');
+assert.match(staffTicketRead, /hck_get_ticket_agent_id\(\$ticket\)===\$user_id/, 'ordinary agents need the current ticket assignment to read the staff transcript');
 assert.doesNotMatch(staffTicketRead, /hck_get_ticket_user_id/, 'customer ownership alone is not a staff-view grant');
 
 const internalNoteAuthorization = body(ajax, 'hck_internal_note_authorized');
