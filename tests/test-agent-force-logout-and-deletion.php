@@ -150,7 +150,7 @@ hc_force_logout_check(
 
 $header_version = (preg_match('/^\s*\* Version:\s*([^\s]+)/m', $plugin, $m) ? $m[1] : '');
 $runtime_version = (preg_match("/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/", $plugin, $m) ? $m[1] : '');
-hc_force_logout_check($header_version === '0.1.133' && $runtime_version === $header_version,
+hc_force_logout_check($header_version === '0.1.134' && $runtime_version === $header_version,
     'plugin header and runtime updater version match the force-logout audit release');
 
 echo "All supervisor force-logout and agent-deletion checks passed.\n";

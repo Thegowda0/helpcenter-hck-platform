@@ -467,6 +467,82 @@ HC_PUSH_RENEWAL_JS;
         wp_send_json_success(array('removed'=>true));
     }
 
+    /**
+     * Remove operational push state for an agent whose account has been deleted.
+     * Customer subscriptions, ticket maps and delivered outbox history are preserved.
+     */
+    public static function cleanup_deleted_agent_account($user_id) {
+        global $wpdb;
+        $user_id=absint($user_id);
+        if (!$user_id) return false;
+        $subscription=self::table();
+        $presence=self::presence_table();
+        $outbox=self::outbox_table();
+
+        foreach (array($subscription,$presence) as $table_name) {
+            $wpdb->last_error='';
+            $found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table_name)));
+            if (!empty($wpdb->last_error)) {
+                error_log('[HelpCenter Web Push] Could not verify storage during deleted-agent cleanup: '.$wpdb->last_error);
+                return false;
+            }
+            if ($found!==$table_name) continue;
+            $wpdb->last_error='';
+            $deleted=$wpdb->query($wpdb->prepare(
+                "DELETE FROM {$table_name} WHERE audience_type='agent' AND user_id=%d",
+                $user_id
+            ));
+            if ($deleted===false) {
+                error_log('[HelpCenter Web Push] Could not remove deleted-agent browser state: '.$wpdb->last_error);
+                return false;
+            }
+        }
+
+        // Pending and failed sends must not be retried after the target account is gone.
+        // Completed rows remain as delivery history; customer targets are checked separately.
+        $wpdb->last_error='';
+        $outbox_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($outbox)));
+        if (!empty($wpdb->last_error)) return false;
+        if ($outbox_exists===$outbox) {
+            $cursor=0;
+            $like='%"target":'.$user_id.',%';
+            do {
+                $wpdb->last_error='';
+                $rows=$wpdb->get_results($wpdb->prepare(
+                    "SELECT id,payload FROM {$outbox}
+                     WHERE id>%d AND status IN ('pending','failed') AND payload LIKE %s
+                     ORDER BY id ASC LIMIT 250",
+                    $cursor,$like
+                ));
+                if ($rows===null && !empty($wpdb->last_error)) {
+                    error_log('[HelpCenter Web Push] Could not read queued sends for deleted agent: '.$wpdb->last_error);
+                    return false;
+                }
+                if (!$rows) break;
+                $delete_ids=array();
+                foreach ($rows as $row) {
+                    $cursor=max($cursor,(int)$row->id);
+                    $payload=json_decode((string)$row->payload,true);
+                    if (is_array($payload)
+                        && sanitize_key($payload['audience']??'')==='agent'
+                        && absint($payload['target']??0)===$user_id) $delete_ids[]=(int)$row->id;
+                }
+                if ($delete_ids) {
+                    $marks=implode(',',array_fill(0,count($delete_ids),'%d'));
+                    $wpdb->last_error='';
+                    if ($wpdb->query($wpdb->prepare(
+                        "DELETE FROM {$outbox} WHERE status IN ('pending','failed') AND id IN ({$marks})",
+                        $delete_ids
+                    ))===false) {
+                        error_log('[HelpCenter Web Push] Could not remove queued sends for deleted agent: '.$wpdb->last_error);
+                        return false;
+                    }
+                }
+            } while (count($rows)===250);
+        }
+        return true;
+    }
+
     private static function record_delivery($data) {
         $data['time'] = current_time('mysql');
         self::$last_delivery_data = $data;

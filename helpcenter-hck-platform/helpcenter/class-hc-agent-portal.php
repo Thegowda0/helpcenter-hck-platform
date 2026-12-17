@@ -39,6 +39,14 @@ class HC_Agent_Portal {
         add_action('wp_ajax_hc_agent_hck_claim', array(__CLASS__,'hck_previous_ticket_claim'));
         add_action('wp_login', array(__CLASS__,'agent_login_offline'), 20, 2);
         add_action('wp_logout', array(__CLASS__,'agent_logout_offline'), 20);
+        // WordPress user removal paths are separate: site deletion, network deletion,
+        // and multisite membership removal all need the same support-work release.
+        add_action('delete_user', array(__CLASS__,'handle_pre_delete_user'), 10, 3);
+        add_action('wpmu_delete_user', array(__CLASS__,'handle_pre_network_delete_user'), 10, 2);
+        add_action('remove_user_from_blog', array(__CLASS__,'handle_remove_user_from_blog'), 10, 3);
+        add_action('deleted_user', array(__CLASS__,'handle_deleted_user'), 10, 3);
+        add_action('hc_agent_cleanup_deleted_accounts', array(__CLASS__,'retry_deleted_agent_cleanup'));
+        add_action('init', array(__CLASS__,'schedule_deleted_agent_cleanup_retry'), 99);
         add_action('wp_ajax_hc_agent_directory', array(__CLASS__,'agent_directory'));
         add_action('wp_ajax_hc_agent_bulk_delete', array(__CLASS__,'bulk_delete_agents'));
         add_action('template_redirect', array(__CLASS__,'disable_cache'), -1000);
@@ -3894,7 +3902,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true)
             || in_array('hc_support_manager',(array)$user->roles,true)
             || user_can($user,'hc_agent_portal_access')
-            || user_can($user,'hc_manage_ai_escalations'))) {
+            || user_can($user,'hc_manage_ai_escalations')
+            || user_can($user,'hck_reply_tickets')
+            || user_can($user,'manage_woocommerce')
+            || user_can($user,'manage_options'))) {
             return new WP_Error('invalid_agent','Support agent account not found.');
         }
 
@@ -4126,6 +4137,227 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
 
         return array('helpcenter_released'=>count($hc_events),'hck_released'=>count($hck_events));
+    }
+
+    /** Does this account currently own any HelpCenter/HCK support identity on this site? */
+    private static function is_support_account_for_deletion($user_id,$user=null) {
+        $user_id=absint($user_id);
+        if (!$user_id) return false;
+        $user=$user?:get_userdata($user_id);
+        if (!$user) return false;
+
+        if (array_intersect(array('hc_support_agent','hc_support_manager'),(array)($user->roles??array()))) return true;
+        foreach (array('hc_agent_portal_access','hc_manage_ai_escalations','hck_reply_tickets','manage_woocommerce') as $capability) {
+            if (user_can($user,$capability)) return true;
+        }
+
+        // Administrators can be explicitly selected as HelpCenter staff without
+        // carrying the dedicated support role. Do not treat every admin as an agent.
+        if (class_exists('HC_Core')) {
+            $configured=preg_split('/[,;\\s]+/',(string)HC_Core::get_setting('hc_ai_support_agent_ids',''));
+            return in_array($user_id,array_map('absint',(array)$configured),true);
+        }
+        return false;
+    }
+
+    /** Stop WordPress's normal deletion flow when ticket release cannot be made safe. */
+    private static function abort_agent_account_removal($error,$context) {
+        $message=is_wp_error($error)?$error->get_error_message():(string)$error;
+        if ($message==='') $message='Support account removal could not be completed safely.';
+        error_log('[HelpCenter Agent Lifecycle] '.$context.' stopped: '.$message);
+        wp_die(esc_html($message),esc_html__('Support account removal stopped','helpcenter-hck-platform'),array('response'=>500));
+    }
+
+    /** Shared pre-delete operation for single-site and network-wide WordPress deletion. */
+    private static function prepare_agent_account_departure($user_id,$user=null,$context='wordpress_delete') {
+        $user_id=absint($user_id);
+        if (!self::is_support_account_for_deletion($user_id,$user)) return true;
+        $released=self::force_logout_agent_account(
+            $user_id,
+            get_current_user_id(),
+            'The support account is being removed from WordPress. Its actionable HelpCenter and HCK work was returned to the queues.'
+        );
+        if (is_wp_error($released)) return $released;
+        return true;
+    }
+
+    public static function handle_pre_delete_user($user_id,$reassign=null,$user=null) {
+        $result=self::prepare_agent_account_departure($user_id,$user,'delete_user');
+        if (is_wp_error($result)) self::abort_agent_account_removal($result,'delete_user');
+    }
+
+    public static function handle_pre_network_delete_user($user_id,$user=null) {
+        $result=self::prepare_agent_account_departure($user_id,$user,'wpmu_delete_user');
+        if (is_wp_error($result)) self::abort_agent_account_removal($result,'wpmu_delete_user');
+    }
+
+    /**
+     * A multisite blog removal is not a network account deletion. Revoke support
+     * availability and release this site's workload without destroying login
+     * sessions for the same user on other sites in the network.
+     */
+    public static function handle_remove_user_from_blog($user_id,$blog_id,$reassign=0) {
+        if (!is_multisite() || absint($blog_id)!==get_current_blog_id()) return;
+        $user_id=absint($user_id);
+        $user=get_userdata($user_id);
+        if (!self::is_support_account_for_deletion($user_id,$user)) return;
+
+        if (self::set_availability_session($user_id,'offline','admin_site_removal',true)===false) {
+            self::abort_agent_account_removal(new WP_Error('site_removal_offline_failed','Support availability could not be closed safely.'),'remove_user_from_blog');
+        }
+        $released=self::release_agent_work_to_queue(
+            $user_id,
+            get_current_user_id(),
+            'The support account was removed from this WordPress site. Its active work was returned to this site’s queues.'
+        );
+        if (is_wp_error($released)) self::abort_agent_account_removal($released,'remove_user_from_blog');
+
+        // This is a site-local operational cleanup. Historical transcript, ticket,
+        // bug-report, audit and availability-time ownership is intentionally retained.
+        if (!self::cleanup_deleted_agent_account($user_id)) {
+            self::queue_deleted_agent_cleanup($user_id);
+            self::abort_agent_account_removal(new WP_Error('site_cleanup_incomplete','Support work was released, but site-specific agent routing data could not be cleaned. The user was not removed; resolve the logged database error and retry.'),'remove_user_from_blog');
+        }
+    }
+
+    public static function handle_deleted_user($user_id,$reassign=null,$user=null) {
+        $user_id=absint($user_id);
+        if (!$user_id || !self::is_support_account_for_deletion($user_id,$user)) return;
+        if (!self::cleanup_deleted_agent_account($user_id)) self::queue_deleted_agent_cleanup($user_id);
+    }
+
+    /** Remove only active routing references; never rewrite closed ticket/audit attribution. */
+    public static function cleanup_deleted_agent_account($user_id) {
+        global $wpdb;
+        $user_id=absint($user_id);
+        if (!$user_id) return false;
+
+        // Close any private side thread whose other participant no longer exists.
+        $tables=self::workspace_table_names();
+        $sides=$tables['sides'];
+        $wpdb->last_error='';
+        $side_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($sides)));
+        if (!empty($wpdb->last_error)) {
+            error_log('[HelpCenter Agent Lifecycle] Could not verify side-conversation storage: '.$wpdb->last_error);
+            return false;
+        }
+        if ($side_exists===$sides) {
+            $wpdb->last_error='';
+            $closed=$wpdb->query($wpdb->prepare(
+                "UPDATE {$sides} SET status='closed',updated_at=%s
+                 WHERE status='open' AND (created_by=%d OR recipient_id=%d)",
+                current_time('mysql'),$user_id,$user_id
+            ));
+            if ($closed===false) {
+                error_log('[HelpCenter Agent Lifecycle] Could not close side conversations for deleted agent '.$user_id.': '.$wpdb->last_error);
+                return false;
+            }
+        }
+
+        // Presence is operational state, not a historical record.
+        $presence=$wpdb->prefix.'hc_ai_support_presence';
+        $wpdb->last_error='';
+        $presence_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($presence)));
+        if (!empty($wpdb->last_error)) {
+            error_log('[HelpCenter Agent Lifecycle] Could not verify support presence storage: '.$wpdb->last_error);
+            return false;
+        }
+        if ($presence_exists===$presence) {
+            $wpdb->last_error='';
+            if ($wpdb->query($wpdb->prepare("DELETE FROM {$presence} WHERE user_id=%d",$user_id))===false) {
+                error_log('[HelpCenter Agent Lifecycle] Could not remove stale agent presence: '.$wpdb->last_error);
+                return false;
+            }
+        }
+
+        // Clear the site-local allow-list and HelpCenter capacity override with
+        // read-after-write verification. HC_Core::update_setting() has no result.
+        $settings=$wpdb->prefix.'hc_settings';
+        $wpdb->last_error='';
+        $settings_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($settings)));
+        if (!empty($wpdb->last_error)) {
+            error_log('[HelpCenter Agent Lifecycle] Could not verify HelpCenter settings storage: '.$wpdb->last_error);
+            return false;
+        }
+        if ($settings_exists===$settings) {
+            $keys=array(
+                'hc_ai_support_agent_ids'=>'ids',
+                'hc_ai_support_agent_capacity_json'=>'capacity'
+            );
+            foreach ($keys as $key=>$kind) {
+                $wpdb->last_error='';
+                $raw=$wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$settings} WHERE setting_key=%s",$key));
+                if (!empty($wpdb->last_error)) {
+                    error_log('[HelpCenter Agent Lifecycle] Could not read '.$key.' during account cleanup: '.$wpdb->last_error);
+                    return false;
+                }
+                if ($raw===null) continue;
+                if ($kind==='ids') {
+                    $ids=array_values(array_unique(array_filter(array_map('absint',preg_split('/[,;\\s]+/',(string)$raw)))));
+                    $clean=implode(',',array_values(array_diff($ids,array($user_id))));
+                } else {
+                    $map=json_decode((string)$raw,true);
+                    if (!is_array($map)) {
+                        error_log('[HelpCenter Agent Lifecycle] Capacity map is malformed; left unchanged for manual repair.');
+                        return false;
+                    }
+                    unset($map[(string)$user_id],$map[$user_id]);
+                    $clean=wp_json_encode($map);
+                }
+                $saved=$wpdb->update($settings,array('setting_value'=>$clean),array('setting_key'=>$key),array('%s'),array('%s'));
+                if ($saved===false) {
+                    error_log('[HelpCenter Agent Lifecycle] Could not save '.$key.' during account cleanup: '.$wpdb->last_error);
+                    return false;
+                }
+                $wpdb->last_error='';
+                $verified=$wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$settings} WHERE setting_key=%s",$key));
+                if (!empty($wpdb->last_error) || (string)$verified!==(string)$clean) {
+                    error_log('[HelpCenter Agent Lifecycle] Read-after-write verification failed for '.$key.'.');
+                    return false;
+                }
+            }
+        }
+
+        if (class_exists('HC_Agent_Announcements')
+            && !HC_Agent_Announcements::cleanup_deleted_agent_account($user_id)) return false;
+        if (class_exists('HC_Web_Push')
+            && !HC_Web_Push::cleanup_deleted_agent_account($user_id)) return false;
+
+        return true;
+    }
+
+    private static function queue_deleted_agent_cleanup($user_id) {
+        $user_id=absint($user_id);
+        if (!$user_id) return;
+        $pending=get_option('hc_agent_deleted_account_cleanup_pending',array());
+        if (!is_array($pending)) $pending=array();
+        $pending[(string)$user_id]=time();
+        update_option('hc_agent_deleted_account_cleanup_pending',$pending,false);
+        if (!wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
+            wp_schedule_single_event(time()+60,'hc_agent_cleanup_deleted_accounts');
+        }
+    }
+
+    public static function schedule_deleted_agent_cleanup_retry() {
+        $pending=get_option('hc_agent_deleted_account_cleanup_pending',array());
+        if (is_array($pending) && $pending && !wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
+            wp_schedule_single_event(time()+60,'hc_agent_cleanup_deleted_accounts');
+        }
+    }
+
+    public static function retry_deleted_agent_cleanup() {
+        $pending=get_option('hc_agent_deleted_account_cleanup_pending',array());
+        if (!is_array($pending) || !$pending) return;
+        foreach ($pending as $raw_id=>$queued_at) {
+            $user_id=absint($raw_id);
+            if (!$user_id || self::cleanup_deleted_agent_account($user_id)) {
+                unset($pending[$raw_id]);
+            }
+        }
+        update_option('hc_agent_deleted_account_cleanup_pending',$pending,false);
+        if ($pending && !wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
+            wp_schedule_single_event(time()+300,'hc_agent_cleanup_deleted_accounts');
+        }
     }
 
     public static function manage_agent() {

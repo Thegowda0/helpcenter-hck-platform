@@ -1,0 +1,98 @@
+<?php
+/**
+ * Source-contract regression checks for native WordPress agent deletion and data ownership.
+ * Run from repository root: php tests/test-agent-account-lifecycle-ownership.php
+ */
+$root=__DIR__.'/../helpcenter-hck-platform/';
+$portal=(string)file_get_contents($root.'helpcenter/class-hc-agent-portal.php');
+$push=(string)file_get_contents($root.'helpcenter/class-hc-web-push.php');
+$announcements=(string)file_get_contents($root.'helpcenter/class-hc-agent-announcements.php');
+$plugin=(string)file_get_contents($root.'helpcenter-hck-platform.php');
+
+function hc_account_lifecycle_check($condition,$label) {
+    if (!$condition) {
+        fwrite(STDERR,"FAIL: {$label}\n");
+        exit(1);
+    }
+    echo "PASS: {$label}\n";
+}
+function hc_account_lifecycle_method($source,$start,$end) {
+    $a=strpos($source,$start);
+    $b=$a===false?false:strpos($source,$end,$a+strlen($start));
+    return ($a!==false&&$b!==false)?substr($source,$a,$b-$a):'';
+}
+
+$register=hc_account_lifecycle_method($portal,'public static function register() {','/**');
+foreach (array('delete_user','wpmu_delete_user','remove_user_from_blog','deleted_user','hc_agent_cleanup_deleted_accounts') as $hook) {
+    hc_account_lifecycle_check(strpos($register,"add_action('{$hook}'")!==false,"native {$hook} lifecycle hook is registered");
+}
+
+$prepare=hc_account_lifecycle_method($portal,'private static function prepare_agent_account_departure(','public static function handle_pre_delete_user(');
+hc_account_lifecycle_check(
+    strpos($prepare,'is_support_account_for_deletion')!==false
+    && strpos($prepare,'force_logout_agent_account')!==false
+    && strpos($prepare,'is_wp_error')!==false,
+    'native pre-delete paths verify staff identity and use the shared session-first cross-product release'
+);
+
+$remove=hc_account_lifecycle_method($portal,'public static function handle_remove_user_from_blog(','public static function handle_deleted_user(');
+hc_account_lifecycle_check(
+    strpos($remove,'is_multisite()')!==false
+    && strpos($remove,'set_availability_session')!==false
+    && strpos($remove,'release_agent_work_to_queue')!==false
+    && strpos($remove,'wp_destroy_all_sessions')===false
+    && strpos($remove,'cleanup_deleted_agent_account')!==false,
+    'multisite membership removal is site-scoped and does not destroy sessions on other network sites'
+);
+hc_account_lifecycle_check(
+    strpos($remove,'abort_agent_account_removal')!==false,
+    'site removal is stopped when presence, ticket release or operational cleanup fails'
+);
+
+$cleanup=hc_account_lifecycle_method($portal,'public static function cleanup_deleted_agent_account(','private static function queue_deleted_agent_cleanup(');
+foreach (array('hc_ai_support_agent_ids','hc_ai_support_agent_capacity_json','recipient_id','created_by','HC_Agent_Announcements','HC_Web_Push') as $fragment) {
+    hc_account_lifecycle_check(strpos($cleanup,$fragment)!==false,"post-delete cleanup covers {$fragment}");
+}
+hc_account_lifecycle_check(
+    strpos($cleanup,"status='closed'")!==false
+    && strpos($cleanup,'assigned_agent_id')===false
+    && strpos($cleanup,'closed_by_agent_id')===false
+    && strpos($cleanup,'hck_ticket_logs')===false,
+    'cleanup closes active side conversations but retains historical ticket and audit ownership'
+);
+
+$retry=hc_account_lifecycle_method($portal,'private static function queue_deleted_agent_cleanup(','public static function manage_agent(');
+hc_account_lifecycle_check(
+    strpos($retry,'update_option')!==false
+    && strpos($retry,'wp_schedule_single_event')!==false
+    && strpos($retry,'retry_deleted_agent_cleanup')!==false,
+    'post-delete cleanup failures are durably queued and scheduled for retry'
+);
+
+$pushCleanup=hc_account_lifecycle_method($push,'public static function cleanup_deleted_agent_account(','private static function record_delivery(');
+hc_account_lifecycle_check(
+    strpos($pushCleanup,"audience_type='agent'")!==false
+    && strpos($pushCleanup,"status IN ('pending','failed')")!==false
+    && strpos($pushCleanup,"payload['audience']")!==false,
+    'deleted-agent push cleanup is scoped to agent endpoints and unfinished agent notifications'
+);
+$announcementCleanup=hc_account_lifecycle_method($announcements,'public static function cleanup_deleted_agent_account(','public static function install(');
+hc_account_lifecycle_check(
+    strpos($announcementCleanup,'recipient_ids')!==false
+    && strpos($announcementCleanup,'user_id')!==false
+    && strpos($announcementCleanup,'read receipts')!==false
+    && strpos($announcementCleanup,"'created_by'")===false,
+    'announcement recipients/read receipts are cleaned while creator attribution remains untouched'
+);
+
+$force=hc_account_lifecycle_method($portal,'public static function force_logout_agent_account(','/** Fail-closed verification');
+hc_account_lifecycle_check(
+    strpos($force,'hck_reply_tickets')!==false,
+    'shared logout accepts HCK-only support accounts as well as HelpCenter agents'
+);
+
+$header=(preg_match('/^\s*\* Version:\s*([^\s]+)/m',$plugin,$m)?$m[1]:'');
+$runtime=(preg_match("/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/",$plugin,$m)?$m[1]:'');
+hc_account_lifecycle_check($header==='0.1.134'&&$runtime===$header,'plugin header and runtime updater version match the lifecycle audit release');
+
+echo "All agent account lifecycle and ownership checks passed.\n";

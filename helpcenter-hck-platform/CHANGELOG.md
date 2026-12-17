@@ -1,3 +1,13 @@
+## 0.1.134 — Agent deletion lifecycle, routing cleanup and ownership retention
+
+- Add guarded WordPress account departure hooks for single-site deletion, multisite network deletion and per-site membership removal. All paths release active HelpCenter and HCK work before access is removed.
+- Stop WordPress deletion/removal when forced logout, transactional workload release or required site-local cleanup fails; do not silently leave actionable tickets assigned to an inaccessible account.
+- Clean site-local presence, agent push subscriptions/presence, pending or failed agent-targeted push sends, side-conversation participation, selected announcement recipients/read receipts, HelpCenter staff allow-list membership and HelpCenter capacity overrides.
+- Queue idempotent cleanup retries after the account is deleted if a post-delete storage operation fails; retry scheduling is repaired on later plugin requests.
+- Preserve historical message authorship, closed-ticket assignee/closer references, HCK and HelpCenter audit rows, bug reports, announcement authorship, private-note authorship and availability-time history. Do not cascade-delete customer transcripts or ticket records.
+- Keep multisite membership removal site-scoped: it releases that site's work and does not destroy sessions for the same account on other network sites.
+- Add source-contract regression coverage to both validation and release workflows. Live multisite and MySQL failure-injection testing remains a deployment-side check.
+
 ## 0.1.133 — Safe force logout, cross-product release and agent deletion
 
 - Consolidate the Agent Directory and legacy HelpCenter supervisor force-logout endpoints onto one shared session-first operation.

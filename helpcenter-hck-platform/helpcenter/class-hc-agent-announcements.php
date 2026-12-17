@@ -23,6 +23,70 @@ class HC_Agent_Announcements {
         );
     }
 
+    /**
+     * Remove a deleted agent from selected audiences and read receipts.
+     * created_by remains intact so published announcements keep their audit trail.
+     */
+    public static function cleanup_deleted_agent_account($user_id) {
+        global $wpdb;
+        $user_id=absint($user_id);
+        if (!$user_id) return false;
+        $tables=self::tables();
+
+        foreach ($tables as $table_name) {
+            $wpdb->last_error='';
+            $found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table_name)));
+            if (!empty($wpdb->last_error)) {
+                error_log('[HelpCenter Announcements] Could not verify storage during deleted-agent cleanup: '.$wpdb->last_error);
+                return false;
+            }
+            if ($found!==$table_name) continue;
+
+            if ($table_name===$tables['reads']) {
+                $wpdb->last_error='';
+                if ($wpdb->query($wpdb->prepare("DELETE FROM {$table_name} WHERE user_id=%d",$user_id))===false) {
+                    error_log('[HelpCenter Announcements] Could not remove deleted-agent read receipts: '.$wpdb->last_error);
+                    return false;
+                }
+                continue;
+            }
+
+            $wpdb->last_error='';
+            $rows=$wpdb->get_results($wpdb->prepare(
+                "SELECT id,recipient_ids FROM {$table_name}
+                 WHERE audience='selected' AND recipient_ids LIKE %s ORDER BY id ASC",
+                '%'.$user_id.'%'
+            ));
+            if ($rows===null && !empty($wpdb->last_error)) {
+                error_log('[HelpCenter Announcements] Could not read selected recipients for deleted agent: '.$wpdb->last_error);
+                return false;
+            }
+            foreach ((array)$rows as $row) {
+                $ids=array_values(array_unique(array_filter(array_map(
+                    'absint',preg_split('/[,;\\s]+/',(string)$row->recipient_ids)
+                ))));
+                if (!in_array($user_id,$ids,true)) continue;
+                $remaining=array_values(array_diff($ids,array($user_id)));
+                $clean=implode(',',$remaining);
+                $saved=$wpdb->update($table_name,array(
+                    'recipient_ids'=>$clean,
+                    'updated_at'=>current_time('mysql')
+                ),array('id'=>(int)$row->id,'audience'=>'selected'),array('%s','%s'),array('%d','%s'));
+                if ($saved===false) {
+                    error_log('[HelpCenter Announcements] Could not update selected recipients for deleted agent: '.$wpdb->last_error);
+                    return false;
+                }
+                $wpdb->last_error='';
+                $verified=$wpdb->get_var($wpdb->prepare("SELECT recipient_ids FROM {$table_name} WHERE id=%d",(int)$row->id));
+                if (!empty($wpdb->last_error) || (string)$verified!==$clean) {
+                    error_log('[HelpCenter Announcements] Selected-recipient cleanup could not be verified for announcement '.(int)$row->id.'.');
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     public static function install() {
         if (get_option('hc_agent_announcements_db_version') === self::VERSION) return;
         global $wpdb;

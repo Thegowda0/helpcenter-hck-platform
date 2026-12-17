@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.133
+ * Version: 0.1.134
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.133: Unify force logout/deletion, audit-atomic queue release and session invalidation.
+// v0.1.134: Complete WordPress deletion lifecycle, operational cleanup and ownership retention.
 // v0.1.132: Align shared presence checks, heartbeat routing and locked HelpCenter claims.
 // v0.1.131: Make automatic HCK dispatcher assignment/history atomic and rotate equal-workload tie-breaks.
 // v0.1.130: Enforce HCK capacity on status re-entry and harden customer/agent reopen admission.
@@ -191,7 +191,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.133');
+    define('HC_PLATFORM_VERSION', '0.1.134');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
