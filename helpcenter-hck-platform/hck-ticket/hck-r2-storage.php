@@ -149,7 +149,8 @@ function hck_r2_migrate_batch($limit = 25) {
                 ? HC_Live_Support::resolve_attachment_storage_reference($source_path)
                 : false;
             // Retain an explicit regular-file/readability guard at the migration boundary.
-            $local=is_string($candidate)&&strpos($candidate,'r2://')!==0&&is_file($candidate)&&is_readable($candidate)
+            $local = is_string($candidate) && strpos($candidate, 'r2://') !== 0
+                && is_file($candidate) && is_readable($candidate)
                 ? $candidate
                 : false;
             if(!$local) {
