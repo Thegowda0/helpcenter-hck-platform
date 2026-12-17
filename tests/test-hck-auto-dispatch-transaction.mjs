@@ -45,8 +45,10 @@ assert.ok(update >= 0 && log > update && commit > log,
   'ticket ownership and auto_assigned history are written in the same transaction');
 assert.match(dispatch, /action' => 'auto_assigned'/,
   'transaction preserves the established auto_assigned audit action');
-assert.match(dispatch, /if \(!\$log_id\)[\s\S]{0,220}ROLLBACK/,
-  'audit failure rolls back the ticket assignment');
+assert.match(dispatch, /if \(!\$log_id\)[\s\S]{0,220}\$stop_dispatch = true;[\s\S]{0,120}continue;/,
+  'audit failure stops the run and enters the guaranteed cleanup path');
+assert.match(dispatch, /finally \{\s*if \(\$transaction_started\) \$wpdb->query\('ROLLBACK'\);[\s\S]{0,100}hck_release_agent_capacity_lock\(\$agent_id\);/,
+  'all unsuccessful transaction paths roll back before releasing the capacity lock');
 assert.ok(dispatch.indexOf('hck_release_agent_capacity_lock($agent_id)') > commit,
   'per-agent capacity lock is released only after transaction/commit handling');
 assert.match(dispatch, /SELECT agent_id,assigned_to FROM \{\$table\} WHERE id=%d/,
