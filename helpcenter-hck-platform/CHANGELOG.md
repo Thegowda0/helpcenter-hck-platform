@@ -1,3 +1,15 @@
+## 0.1.85 — Security and reliability audit fixes
+
+- Repair the truncated combined-plugin bootstrap and keep the plugin header and runtime version aligned.
+- Make AI conversation-history fallback work with the visitor identity hash, and serialize first-conversation creation so parallel first messages converge on one session.
+- Restrict HCK attachment downloads to the ticket's authorized owner/agent/supervisor; keep unattached uploads uploader-only and verify message-to-ticket linkage.
+- Fix HCK local attachment path boundary checks and make orphan cleanup cover ticket-bound uploads and R2 objects without deleting rows when object deletion fails.
+- Reject customer uploads for merged, closed or resolved HCK tickets; roll back unregistered R2 objects.
+- Throttle public contact submissions and search-click analytics; validate contact attachments using server-side file type checks and image/PDF signatures.
+- Remove runtime attachment images from the current source tree, ignore all runtime attachment contents, and make CI reject future customer uploads in the repository.
+- Run the new AI, HCK attachment, contact-form and analytics regression tests in both validation and release workflows.
+- Preserve the existing customer bot design/customization, ticket tables, transcripts, agent assignment rules, Cloudflare/Ably integrations and existing customer-facing UI.
+
 ## 0.1.84 — Release sync and bootstrap hardening
 
 - Bumped the plugin header, internal platform version, changelog, and release workflow notes in sync for the next GitHub release.
