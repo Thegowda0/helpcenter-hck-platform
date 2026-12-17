@@ -194,11 +194,33 @@ class HC_Live_Support {
     }
 
 
-    private static function agent_in_cooldown($agent_id) {
+    private static function agent_cooldown_status($agent_id) {
         global $wpdb;
-        if (!$agent_id) return false;
-        $until = $wpdb->get_var($wpdb->prepare("SELECT cooldown_until FROM " . self::presence_table() . " WHERE user_id=%d", (int)$agent_id));
-        return !empty($until) && self::mysql_timestamp($until) > time();
+        $agent_id = absint($agent_id);
+        if (!$agent_id) return 'unavailable';
+
+        $wpdb->last_error = '';
+        $until = $wpdb->get_var($wpdb->prepare(
+            "SELECT cooldown_until FROM " . self::presence_table() . " WHERE user_id=%d",
+            $agent_id
+        ));
+        if ($until === null && !empty($wpdb->last_error)) {
+            error_log('[HelpCenter availability] Cooldown could not be verified for agent ' . $agent_id . ': ' . $wpdb->last_error);
+            return 'unavailable';
+        }
+        if (empty($until)) return 'clear';
+
+        $until_timestamp = self::mysql_timestamp($until);
+        if (!$until_timestamp) {
+            error_log('[HelpCenter availability] Invalid cooldown timestamp for agent ' . $agent_id . '; holding assignment.');
+            return 'unavailable';
+        }
+        return $until_timestamp > time() ? 'active' : 'clear';
+    }
+
+    private static function agent_in_cooldown($agent_id) {
+        // Treat an unreadable or malformed cooldown as blocked, never as clear.
+        return self::agent_cooldown_status($agent_id) !== 'clear';
     }
 
     private static function agent_active_count($agent_id) {
@@ -218,7 +240,18 @@ class HC_Live_Support {
         if (!$user_id) return false;
         global $wpdb;
         $cutoff = wp_date('Y-m-d H:i:s', time() - 35);
-        return (bool) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM " . self::presence_table() . " WHERE user_id=%d AND is_available=1 AND last_seen >= %s", (int) $user_id, $cutoff));
+        $wpdb->last_error = '';
+        $online = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM " . self::presence_table() . "
+             WHERE user_id=%d AND is_available=1 AND force_logged_out=0 AND last_seen >= %s",
+            (int) $user_id,
+            $cutoff
+        ));
+        if ($online === null && !empty($wpdb->last_error)) {
+            error_log('[HelpCenter availability] Online state could not be verified for agent ' . (int) $user_id . ': ' . $wpdb->last_error);
+            return false;
+        }
+        return (int) $online > 0;
     }
 
     private static function online_agent_ids() {
@@ -227,8 +260,18 @@ class HC_Live_Support {
         if (!$ids) return array();
         $cutoff = wp_date('Y-m-d H:i:s', time() - 35);
         $marks = implode(',', array_fill(0, count($ids), '%d'));
-        $sql = $wpdb->prepare("SELECT user_id FROM " . self::presence_table() . " WHERE is_available=1 AND last_seen >= %s AND user_id IN ({$marks}) ORDER BY last_seen ASC", array_merge(array($cutoff), $ids));
-        return array_map('absint', (array) $wpdb->get_col($sql));
+        $sql = $wpdb->prepare(
+            "SELECT user_id FROM " . self::presence_table() . "
+             WHERE is_available=1 AND force_logged_out=0 AND last_seen >= %s
+               AND user_id IN ({$marks}) ORDER BY last_seen ASC",
+            array_merge(array($cutoff), $ids)
+        );
+        $online_ids = $wpdb->get_col($sql);
+        if ($online_ids === null && !empty($wpdb->last_error)) {
+            error_log('[HelpCenter availability] Online agent list could not be verified: ' . $wpdb->last_error);
+            return array();
+        }
+        return array_map('absint', (array) $online_ids);
     }
 
     /**
@@ -252,11 +295,14 @@ class HC_Live_Support {
             $is_online = isset($online_lookup[$agent_id]);
             $load = self::agent_active_count($agent_id);
             $capacity = self::agent_capacity($agent_id);
-            $in_cooldown = self::agent_in_cooldown($agent_id);
+            $cooldown_status = self::agent_cooldown_status($agent_id);
             $reason = 'offline';
-            if ($is_online && $in_cooldown) {
+            if ($is_online && $cooldown_status === 'active') {
                 $reason = 'cooldown';
                 $cooldown++;
+            } elseif ($is_online && $cooldown_status === 'unavailable') {
+                $reason = 'workload_unavailable';
+                $at_capacity++;
             } elseif ($is_online && ($capacity < 1 || $load >= PHP_INT_MAX || $load >= $capacity)) {
                 $reason = ($capacity < 1 || $load >= PHP_INT_MAX) ? 'workload_unavailable' : 'at_capacity';
                 $at_capacity++;
@@ -370,16 +416,33 @@ class HC_Live_Support {
             return new WP_Error('hc_queue_claim_cooldown', 'You are temporarily in a workload cooldown. Please retry shortly.');
         }
 
-        $has_capacity_lock = function_exists('hck_acquire_agent_capacity_lock');
-        if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
+        if (!function_exists('hck_acquire_agent_capacity_lock') || !function_exists('hck_release_agent_capacity_lock')) {
+            return new WP_Error('hc_queue_claim_lock_unavailable', 'The shared support workload lock is unavailable. No assignment was made; please retry after the support service is restored.');
+        }
+        if (!hck_acquire_agent_capacity_lock($agent_id, 3)) {
             return new WP_Error('hc_queue_claim_busy', 'Your HelpCenter workload is being updated. Please retry shortly.');
         }
+        $has_capacity_lock = true;
 
         $current_load = self::agent_active_count($agent_id);
         $current_capacity = self::agent_capacity($agent_id);
-        if ($current_load >= $current_capacity || !self::agent_is_online($agent_id) || self::agent_in_cooldown($agent_id)) {
-            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        if ($current_load >= $current_capacity) {
+            hck_release_agent_capacity_lock($agent_id);
             return new WP_Error('hc_queue_claim_capacity', 'You have reached your HelpCenter conversation capacity (' . $current_capacity . '). Finish or transfer a conversation before claiming another.');
+        }
+        if (!self::agent_is_online($agent_id)) {
+            hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_offline', 'Your availability could not be verified. Set your status to Available and retry.');
+        }
+        $cooldown_status = self::agent_cooldown_status($agent_id);
+        if ($cooldown_status !== 'clear') {
+            hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error(
+                $cooldown_status === 'active' ? 'hc_queue_claim_cooldown' : 'hc_queue_claim_availability_unverified',
+                $cooldown_status === 'active'
+                    ? 'You are temporarily in a workload cooldown. Please retry shortly.'
+                    : 'Your workload cooldown could not be verified. No assignment was made; please retry shortly.'
+            );
         }
 
         $user = get_userdata($agent_id);
@@ -410,10 +473,21 @@ class HC_Live_Support {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
             return new WP_Error('hc_queue_claim_race', 'Another agent or the automatic dispatcher claimed this conversation first. Refresh the queue.');
         }
-        if (!self::agent_is_online($agent_id) || self::agent_in_cooldown($agent_id)) {
+        if (!self::agent_is_online($agent_id)) {
             $wpdb->query('ROLLBACK');
-            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-            return new WP_Error('hc_queue_claim_unavailable', 'Your availability changed before the conversation could be claimed. Refresh and try again.');
+            hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_offline', 'Your availability changed before the conversation could be claimed. Refresh and try again.');
+        }
+        $cooldown_status = self::agent_cooldown_status($agent_id);
+        if ($cooldown_status !== 'clear') {
+            $wpdb->query('ROLLBACK');
+            hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error(
+                $cooldown_status === 'active' ? 'hc_queue_claim_cooldown' : 'hc_queue_claim_availability_unverified',
+                $cooldown_status === 'active'
+                    ? 'Your workload cooldown became active before the conversation could be claimed. Refresh and try again.'
+                    : 'Your workload cooldown could not be verified. No changes were committed; retry shortly.'
+            );
         }
 
         $changed = $wpdb->query($wpdb->prepare(
@@ -597,6 +671,9 @@ class HC_Live_Support {
             $wpdb->query($wpdb->prepare("INSERT INTO " . self::presence_table() . " (user_id,is_available,last_seen) VALUES (%d,%d,%s) ON DUPLICATE KEY UPDATE last_seen=VALUES(last_seen)", $user_id, $available, $now));
         }
         if ($available) self::auto_assign_waiting_tickets();
+        if ($manual_toggle && $available && function_exists('hck_dispatch_unassigned_tickets')) {
+            hck_dispatch_unassigned_tickets(20, 'legacy_presence_enable');
+        }
         $online = count(self::online_agent_ids());
         if ($manual_toggle && class_exists('HC_Realtime')) HC_Realtime::publish_agent_event($user_id, 'agent.presence', array('available'=>(bool)$available, 'online_agents'=>$online));
         wp_send_json_success(array('available'=>(bool)$available,'online_agents'=>$online,'server_time'=>$now));
@@ -2424,43 +2501,44 @@ class HC_Live_Support {
         $id = absint($_POST['ticket_id'] ?? 0);
         $user = wp_get_current_user();
         if (!$id || !$user || !$user->exists()) wp_send_json_error(array('message' => 'Ticket or agent account is invalid.'));
-        if (!in_array((int)$user->ID, self::eligible_agent_ids(), true)) wp_send_json_error(array('message' => 'Your account is not enabled as a Human Support agent. Ask a supervisor to enable it in AI settings.'), 403);
-        if (!self::agent_is_online((int)$user->ID)) wp_send_json_error(array('message'=>'Set your Human Support status to Available before claiming a ticket.'),409);
-        if (self::agent_in_cooldown((int)$user->ID)) wp_send_json_error(array('message'=>'Your post-resolution cooldown is still active. You can receive another ticket when it expires.'),409);
-        if (!self::agent_is_online((int)$user->ID)) wp_send_json_error(array('message'=>'Set your Human Support status to Available before claiming a ticket.'),409);
-        if (self::agent_in_cooldown((int)$user->ID)) wp_send_json_error(array('message'=>'Your post-resolution cooldown is still active. You can receive another ticket when it expires.'),409);
-        $table = self::table();
-        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d", $id));
-        if (!$ticket || in_array($ticket->status, array('closed','converted'), true)) wp_send_json_error(array('message' => 'This ticket is closed or has been converted to HCK.'));
+        if (!in_array((int) $user->ID, self::eligible_agent_ids(), true)) {
+            wp_send_json_error(array('message' => 'Your account is not enabled as a Human Support agent. Ask a supervisor to enable it in AI settings.'), 403);
+        }
+
+        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $id));
+        if (!$ticket || in_array((string) $ticket->status, array('closed', 'converted'), true)) {
+            wp_send_json_error(array('message' => 'This ticket is closed or has been converted to HCK.'), 409);
+        }
         $ticket = self::maybe_timeout($ticket);
-        if ((int) $ticket->assigned_agent_id && (int) $ticket->assigned_agent_id !== get_current_user_id()) {
-            wp_send_json_error(array('message' => 'This ticket is already assigned to ' . $ticket->assigned_agent_name . '. Ask a supervisor to reassign it.'));
+        $assigned_agent_id = (int) ($ticket->assigned_agent_id ?? 0);
+        if ($assigned_agent_id && $assigned_agent_id !== (int) $user->ID) {
+            wp_send_json_error(array(
+                'message' => 'This ticket is already assigned to ' . (string) ($ticket->assigned_agent_name ?? 'another agent') . '. Ask a supervisor to reassign it.'
+            ), 409);
         }
-        if (!(int) $ticket->assigned_agent_id) {
-            $agent_id = (int) $user->ID;
-            $has_capacity_lock = function_exists('hck_acquire_agent_capacity_lock');
-            if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
-                wp_send_json_error(array('message' => 'Your workload is being updated by another assignment. Please retry in a moment.'), 409);
-            }
 
-            $agent_load = self::agent_active_count($agent_id);
-            $agent_capacity = self::agent_capacity($agent_id);
-            if ($agent_load >= $agent_capacity) {
-                if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-                wp_send_json_error(array('message' => 'You have reached your HelpCenter conversation capacity (' . $agent_capacity . '). Finish or transfer a conversation before claiming another.'), 409);
-            }
-
-            $now = current_time('mysql');
-            $updated = $wpdb->query($wpdb->prepare(
-                "UPDATE {$table} SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END,accepted_at=%s,last_activity=%s,last_agent_seen_at=%s WHERE id=%d AND assigned_agent_id=0 AND status<>'closed'",
-                $agent_id, $user->display_name ?: $user->user_login, $now, $now, $now, $id
-            ));
-            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-            if (!$updated) wp_send_json_error(array('message' => 'Another support agent claimed this ticket first. Refresh the queue.'));
-            wp_clear_scheduled_hook('hc_ai_escalation_timeout', array($id));
-            self::insert_message($id, (int) $ticket->conversation_id, 'system', 0, 'System', ($user->display_name ?: $user->user_login) . ($ticket->status === 'pending_email' ? ' accepted the legacy email follow-up ticket.' : ' has been assigned to your conversation and will join shortly.'));
+        if ($assigned_agent_id === (int) $user->ID) {
+            // Preserve idempotent Accept behaviour for the agent who already owns it.
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id, 'ticket.claimed', 0);
+            wp_send_json_success(array('message' => 'Ticket assigned to you. Human support now owns this conversation.'));
         }
-        if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event((int)$id, 'ticket.claimed', 0); wp_send_json_success(array('message' => 'Ticket assigned to you. Human support now owns this conversation.'));
+
+        $claimed = self::claim_queued_ticket($id, (int) $user->ID, true);
+        if (is_wp_error($claimed)) {
+            $code = (string) $claimed->get_error_code();
+            $http_status = 409;
+            if ($code === 'hc_queue_claim_forbidden') $http_status = 403;
+            elseif ($code === 'hc_queue_claim_lock_unavailable' || $code === 'hc_queue_claim_transaction') $http_status = 503;
+            wp_send_json_error(array('message' => $claimed->get_error_message(), 'code' => $code), $http_status);
+        }
+        if (!$claimed) {
+            wp_send_json_error(array('message' => 'The conversation could not be claimed. Refresh the queue and retry.'), 500);
+        }
+
+        // Keep the legacy event name for older Agent Desk listeners. The common
+        // transactional writer also publishes the newer ticket.assigned event.
+        if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id, 'ticket.claimed', 0);
+        wp_send_json_success(array('message' => 'Ticket assigned to you. Human support now owns this conversation.'));
     }
 
     public static function transfer_ticket() {

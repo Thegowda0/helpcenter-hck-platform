@@ -3919,7 +3919,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if (self::set_availability_session($id,$on?'available':'offline','admin') === false) {
                 wp_send_json_error(array('message'=>'Agent availability and session tracking could not be updated.'),500);
             }
-            if($on && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+            if ($on) {
+                if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+                if (function_exists('hck_dispatch_unassigned_tickets')) {
+                    hck_dispatch_unassigned_tickets(20, 'admin_availability_enable');
+                }
+            }
+            if (class_exists('HC_Realtime')) {
+                HC_Realtime::publish_agent_event($id, 'agent.presence', array('available'=>(bool) $on));
+            }
         } elseif ($task==='capacity') {
             $cap=max(1,min(500,absint($_POST['capacity']??1)));
             if (function_exists('hck_sync_agent_helpcenter_capacity')) {
@@ -5148,20 +5156,34 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if(class_exists('HC_Realtime')) HC_Realtime::publish_agent_event($uid,'agent.presence',array('available'=>(bool)$available));
         } else {
             // Heartbeat never starts or ends a session; refresh/reconnect is not a status change.
-            $wpdb->query($wpdb->prepare("INSERT INTO {$table} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,0,%s,0) ON DUPLICATE KEY UPDATE last_seen=VALUES(last_seen)",$uid,$now));
+            $heartbeat_saved=$wpdb->query($wpdb->prepare(
+                "INSERT INTO {$table} (user_id,is_available,last_seen,force_logged_out)
+                 VALUES (%d,0,%s,0) ON DUPLICATE KEY UPDATE last_seen=VALUES(last_seen)",
+                $uid,
+                $now
+            ));
+            if ($heartbeat_saved === false) {
+                error_log('[Support Availability] Agent heartbeat could not be persisted for user ' . (int) $uid . ': ' . $wpdb->last_error);
+                wp_send_json_error(array('message'=>'Your availability heartbeat could not be saved. Reconnecting; please retry.'),503);
+            }
         }
-        $row=$wpdb->get_row($wpdb->prepare("SELECT is_available,force_logged_out FROM {$table} WHERE user_id=%d",$uid));
-        $state=$row&&empty($row->force_logged_out)&&!empty($row->is_available);
-        // Dispatch when an agent explicitly becomes available. Routine heartbeats
-        // only refresh presence; the one-minute recovery event handles missed work
-        // without making every presence ping scan the ticket queue.
-        if($state && isset($_POST['manual_toggle']) && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20);
-        if($state && class_exists('HC_Live_Support')) {
-            // Manual availability changes should trigger assignment immediately;
-            // heartbeats also retry the dispatcher to recover missed cron events.
-            $queue_table=$wpdb->prefix.'hc_ai_escalations';
-            $waiting_id=$wpdb->get_var("SELECT id FROM {$queue_table} WHERE status IN ('queued','active','waiting_agent','waiting_customer','pending_email') AND assigned_agent_id=0 ORDER BY created_at ASC LIMIT 1");
-            if($waiting_id) HC_Live_Support::dispatch_queue();
+        $row=$wpdb->get_row($wpdb->prepare("SELECT is_available,force_logged_out,last_seen FROM {$table} WHERE user_id=%d",$uid));
+        if (!$row && !empty($wpdb->last_error)) {
+            wp_send_json_error(array('message'=>'Agent availability could not be verified. Please retry.'),503);
+        }
+        $state=$row
+            && empty($row->force_logged_out)
+            && !empty($row->is_available)
+            && self::is_presence_fresh($row->last_seen ?? '', 35);
+
+        // Only an explicit transition to Available triggers immediate routing.
+        // Normal 10-second heartbeats keep presence fresh; the minute recovery
+        // event handles missed events and cooldown expiry.
+        if($state && isset($_POST['manual_toggle'])) {
+            if (function_exists('hck_dispatch_unassigned_tickets')) {
+                hck_dispatch_unassigned_tickets(20, 'agent_manual_availability');
+            }
+            if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
         }
         $totals=self::availability_totals($uid);
         wp_send_json_success(array_merge(array('online'=>(bool)$state,'available'=>(bool)$state,'server_time'=>$now,'forced_logout'=>!empty($row->force_logged_out)), $totals));
