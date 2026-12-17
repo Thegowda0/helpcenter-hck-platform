@@ -14,13 +14,13 @@ assert.match(flush,/wp_schedule_single_event\(time\(\)\s*\+\s*120,\s*'hck_cf_liv
 assert.match(flush,/SET status='sent'/,'outbox rows are marked sent only after the upsert and delete phases both succeed');
 
 const enqueueStart=live.indexOf('function hck_cf_live_enqueue_record(');
-const enqueueEnd=live.indexOf('function hck_cf_live_enqueue_tombstone()',enqueueStart);
+const enqueueEnd=live.indexOf('function hck_cf_live_enqueue_tombstone(',enqueueStart);
 assert.ok(enqueueStart>=0&&enqueueEnd>enqueueStart,'durable mirror enqueue exists');
 const enqueue=live.slice(enqueueStart,enqueueEnd);
 assert.match(enqueue,/update_option\('hck_cf_live_reads_enabled',\s*'0'/,'failed durable enqueue disables D1 reads to avoid stale transcript reads');
 
 const readStart=live.indexOf('function hck_cf_live_get_records(');
-const readEnd=live.indexOf('function hck_cf_live_source_counts()',readStart);
+const readEnd=live.indexOf('function hck_cf_live_source_counts(',readStart);
 assert.ok(readStart>=0&&readEnd>readStart,'Cloudflare mirror reads exist');
 const read=live.slice(readStart,readEnd);
 assert.match(read,/status IN \('pending','failed'\)/,'pending or invalid mirror events force the authoritative MySQL fallback');
