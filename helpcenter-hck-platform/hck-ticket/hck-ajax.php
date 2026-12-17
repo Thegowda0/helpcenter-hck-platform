@@ -1772,7 +1772,7 @@ function hck_ajax_admin_change_agent() {
         false
     );
 
-    if ($result['status'] === 'error' || $result['status'] === 'conflict' || $result['status'] === 'skipped') {
+    if ($result['status'] === 'error' || $result['status'] === 'conflict' || $result['status'] === 'skipped' || $result['status'] === 'capacity') {
         wp_send_json_error(array('message' => $result['message']), (int) ($result['http_status'] ?? 409));
     }
     if ($result['status'] === 'unchanged') {

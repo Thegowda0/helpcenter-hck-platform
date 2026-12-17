@@ -44,6 +44,7 @@ assert.ok(writer.indexOf('hck_notify_agent_ticket_assigned', releaseAfterCommit)
 assert.doesNotMatch(writer, /hck_add_log\(/, 'the audit row is not written in a second autocommit operation');
 
 assert.match(single, /hck_commit_agent_assignment\(/, 'single-ticket reassignment uses the common atomic writer');
+assert.match(single, /\$result\['status'\] === 'capacity'/, 'single-ticket capacity rejection is returned as an error, never as a successful transfer');
 assert.match(single, /!\$is_supervisor/, 'single-ticket reassignment retains the current-agent authorization rule');
 assert.match(bulk, /hck_is_supervisor_user\(\)/, 'bulk reassignment remains supervisor-only');
 assert.match(bulk, /hck_commit_agent_assignment\(\$id, \$agent_id, \$actor_id, false, true\)/,

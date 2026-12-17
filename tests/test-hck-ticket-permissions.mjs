@@ -54,9 +54,11 @@ assert.match(reopen, /array\('id'=>\$id,'status'=>'pending'\)/,
   'reopen decisions retain the pending-state compare-and-set guard');
 
 const transfer = body(ajax, 'hck_ajax_admin_change_agent');
-assert.match(transfer, /!\$is_supervisor\s*&&\s*!hck_user_can_handle_ticket\(\$current_ticket\)/,
-  'ordinary agents can transfer only tickets they currently handle');
-assert.match(transfer, /!empty\(\$current_ticket->merged_into\)/, 'ticket transfer rejects merged records');
+const assignmentWriter = body(ajax, 'hck_commit_agent_assignment');
+assert.match(transfer, /!\$is_supervisor/, 'single-ticket reassignment marks non-supervisor requests for handler authorization');
+assert.match(assignmentWriter, /\$require_current_handler\s*&&\s*!hck_user_can_handle_ticket\(\$locked_ticket\)/,
+  'ordinary agents can transfer only tickets they currently handle, rechecked under the ticket row lock');
+assert.match(assignmentWriter, /!empty\(\$locked_ticket->merged_into\)/, 'ticket transfer rejects merged records under the row lock');
 
 const bulk = body(ajax, 'hck_ajax_bulk_assign_tickets');
 assert.match(bulk, /hck_is_supervisor_user\(\)/, 'bulk assignment remains supervisor-only');
