@@ -464,3 +464,12 @@ The code and regression fixes are committed to the `development` branch under pl
 - v0.1.127 now checks the ticket, message and audit tables are InnoDB, locks and revalidates each candidate against the original status set and inactivity cutoff, and commits the status/message/audit records together. Failed writes roll back and produce server diagnostics; external mirrors and notifications occur only after commit confirmation.
 - Regression: `tests/test-hck-auto-close-transaction.mjs` is run by both validation and release workflows.
 - Production database engine configuration and scheduled runtime behavior still require verification on the deployed site; CI covers source contracts and syntax, not live scheduled-job execution.
+
+
+## 2026-12-17 — HCK customer rating/reopen persistence race
+
+- Confirmed that `hck_ajax_rate_ticket()` wrote the rating row before creating an optional reopen request, updating the ticket, and recording the audit entry. Failure recovery used manual deletes rather than a transaction; concurrent requests could both pass the initial `rated_at` check before either saved the ticket update.
+- v0.1.128 now locks and rechecks the ticket row, verifies the rating window and customer ownership after locking, serializes the pending-request check, and commits rating, ticket state, optional request and audit entry together. All involved tables must be InnoDB. Cloudflare mirrors, reopen notifications, HelpCenter status sync and assignment recovery occur only after commit confirmation.
+- Customer feedback that reports the issue is unresolved still creates a controlled reopen request; it does not reopen the ticket directly and keeps the existing agent/supervisor approval workflow.
+- Regression: `tests/test-hck-ticket-rating-transaction.mjs` is run by both validation and release workflows.
+- Production database engines and concurrent customer submissions still require runtime verification on the deployed site.

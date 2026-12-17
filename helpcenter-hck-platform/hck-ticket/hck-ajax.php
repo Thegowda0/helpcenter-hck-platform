@@ -1051,78 +1051,226 @@ function hck_ajax_rate_ticket() {
 
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket || hck_get_ticket_user_id($ticket) !== $user_id || !empty($ticket->merged_into)) {
-        wp_send_json_error(array('message' => 'Access denied'));
+        wp_send_json_error(array('message' => 'Access denied'), 403);
     }
-    if (!in_array($ticket->status, array('resolved', 'closed'), true)) {
+    if (!in_array((string) $ticket->status, array('resolved', 'closed'), true)) {
         wp_send_json_error(array('message' => 'You can rate a ticket once it has been resolved.'));
-    }
-    if ($resolved === 'no') {
-        $closed_at = !empty($ticket->closed_at) ? $ticket->closed_at : (!empty($ticket->resolved_at) ? $ticket->resolved_at : $ticket->updated_at);
-        $window_days = max(1,min(90,(int)get_option('hck_reopen_window_days',14)));
-        $closed_ts = $closed_at ? strtotime($closed_at) : 0;
-        if (!$closed_ts || $closed_ts < current_time('timestamp')-$window_days*DAY_IN_SECONDS) {
-            wp_send_json_error(array('message'=>'The reopen request period has expired. Please create a new ticket.'));
-        }
     }
     if (!empty($ticket->rated_at)) {
         wp_send_json_error(array('message' => 'You have already rated this ticket.'));
     }
 
-    global $wpdb;
-    $now = current_time('mysql');
-
-    $rating_saved=$wpdb->insert($wpdb->prefix . 'hck_ticket_ratings', array(
-        'ticket_id' => $ticket_id, 'user_id' => $user_id,
-        'rating' => $rating, 'resolved' => $resolved, 'comment' => $comment,
-        'agent_id' => hck_get_ticket_agent_id($ticket) ?: null, 'created_at' => $now,
-    ));
-    if (!$rating_saved) wp_send_json_error(array('message'=>'Your feedback could not be saved. Please try again.'));
-    $rating_id=(int)$wpdb->insert_id;
-
+    $window_days = max(1, min(90, (int) get_option('hck_reopen_window_days', 14)));
     if ($resolved === 'no') {
-        // A negative resolution answer requests a controlled reopen; it does not bypass agent review.
-        $reopen_table = $wpdb->prefix . 'hck_ticket_reopen_requests';
-        $pending = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$reopen_table} WHERE ticket_id=%d AND status='pending' LIMIT 1", $ticket_id));
-        $created_reopen_request = false;
-        if (!$pending) {
-            $request_saved=$wpdb->insert($reopen_table, array(
-                'ticket_id'=>$ticket_id, 'user_id'=>$user_id, 'customer_email'=>$ticket->customer_email ?? '',
-                'reason'=>$comment, 'status'=>'pending', 'created_at'=>$now,
-            ));
-            if (!$request_saved) { $wpdb->delete($wpdb->prefix.'hck_ticket_ratings',array('id'=>$rating_id)); wp_send_json_error(array('message'=>'Your feedback could not be submitted with the reopen request. Please try again.')); }
-            $created_reopen_request = true;
+        $closed_at = !empty($ticket->closed_at)
+            ? $ticket->closed_at
+            : (!empty($ticket->resolved_at) ? $ticket->resolved_at : $ticket->updated_at);
+        $closed_ts = $closed_at ? strtotime($closed_at) : 0;
+        if (!$closed_ts || $closed_ts < current_time('timestamp') - $window_days * DAY_IN_SECONDS) {
+            wp_send_json_error(array('message' => 'The reopen request period has expired. Please create a new ticket.'));
         }
-        $ticket_rating_update=$wpdb->update($wpdb->prefix . 'hck_tickets', array(
-            'rating'=>$rating, 'rating_comment'=>$comment, 'rated_at'=>$now, 'updated_at'=>$now,
-        ), array('id'=>$ticket_id));
-        if ($ticket_rating_update===false) { $wpdb->delete($wpdb->prefix.'hck_ticket_ratings',array('id'=>$rating_id)); if($created_reopen_request) $wpdb->delete($reopen_table,array('ticket_id'=>$ticket_id,'status'=>'pending')); wp_send_json_error(array('message'=>'Your feedback could not be attached to the ticket. Please try again.')); }
-        if (function_exists('hck_cf_live_enqueue_record')) {
-            hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-            hck_cf_live_enqueue_record('hck_rating', $rating_id);
-        }
-        hck_add_log($ticket_id, $user_id, 'reopen_requested', "Customer rated {$rating}/5 and reported the issue is not resolved.");
-        if ($created_reopen_request && function_exists('hck_phase2_notify_reopen_request')) hck_phase2_notify_reopen_request($ticket);
-        if (function_exists('hck_notify_admin_on_reply')) hck_notify_admin_on_reply($ticket_id);
-        wp_send_json_success(array('message'=>'Thank you for the feedback. Your request to reopen this ticket has been sent to our support team for review.'));
     }
 
-    $ticket_rating_update=$wpdb->update($wpdb->prefix . 'hck_tickets', array(
-        'rating' => $rating, 'rating_comment' => $comment, 'rated_at' => $now,
-        'status' => 'closed', 'closed_at' => $now, 'updated_at' => $now,
-    ), array('id' => $ticket_id));
-    if ($ticket_rating_update===false) { $wpdb->delete($wpdb->prefix.'hck_ticket_ratings',array('id'=>$rating_id)); wp_send_json_error(array('message'=>'Your feedback could not be attached to the ticket. Please try again.')); }
+    global $wpdb;
+    $ticket_table = $wpdb->prefix . 'hck_tickets';
+    $ratings_table = $wpdb->prefix . 'hck_ticket_ratings';
+    $logs_table = $wpdb->prefix . 'hck_ticket_logs';
+    $reopen_table = $wpdb->prefix . 'hck_ticket_reopen_requests';
+
+    $transaction_tables = array($ticket_table, $ratings_table, $logs_table);
+    if ($resolved === 'no') $transaction_tables[] = $reopen_table;
+    foreach ($transaction_tables as $transaction_table) {
+        $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $transaction_table));
+        if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
+            wp_send_json_error(array('message' => 'Feedback is temporarily unavailable because ticket rating storage is not transaction-ready. Please contact support.'), 503);
+        }
+    }
+
+    if ($wpdb->query('START TRANSACTION') === false) {
+        wp_send_json_error(array('message' => 'Your feedback could not start a safe database transaction. Please retry.'), 503);
+    }
+    $transaction_started = true;
+    $abort_rating_submission = function ($message, $status_code = 500) use (&$transaction_started, $wpdb) {
+        if ($transaction_started) {
+            $wpdb->query('ROLLBACK');
+            $transaction_started = false;
+        }
+        wp_send_json_error(array('message' => $message), $status_code);
+    };
+
+    // Lock the ticket first. Rating and standalone reopen-request submissions use this
+    // same serialization point so duplicate feedback and pending requests cannot race.
+    $wpdb->last_error = '';
+    $locked_ticket = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$ticket_table} WHERE id = %d FOR UPDATE",
+        $ticket_id
+    ));
+    if (!$locked_ticket) {
+        $read_error = (string) $wpdb->last_error;
+        $abort_rating_submission(
+            $read_error !== '' ? 'The ticket could not be locked for feedback. Please retry.' : 'Ticket not found.',
+            $read_error !== '' ? 503 : 404
+        );
+    }
+    if (!empty($locked_ticket->merged_into) || hck_get_ticket_user_id($locked_ticket) !== $user_id) {
+        $abort_rating_submission('Access denied.', 403);
+    }
+    if (!in_array((string) $locked_ticket->status, array('resolved', 'closed'), true)) {
+        $abort_rating_submission('You can rate a ticket once it has been resolved.', 409);
+    }
+    if (!empty($locked_ticket->rated_at)) {
+        $abort_rating_submission('You have already rated this ticket.', 409);
+    }
+
+    $now = current_time('mysql');
+    $pending_request_id = 0;
+    $created_reopen_request = false;
+    if ($resolved === 'no') {
+        $closed_at = !empty($locked_ticket->closed_at)
+            ? $locked_ticket->closed_at
+            : (!empty($locked_ticket->resolved_at) ? $locked_ticket->resolved_at : $locked_ticket->updated_at);
+        $closed_ts = $closed_at ? strtotime($closed_at) : 0;
+        if (!$closed_ts || $closed_ts < current_time('timestamp') - $window_days * DAY_IN_SECONDS) {
+            $abort_rating_submission('The reopen request period has expired. Please create a new ticket.', 409);
+        }
+
+        $wpdb->last_error = '';
+        $pending_request_id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$reopen_table} WHERE ticket_id = %d AND status = 'pending' LIMIT 1 FOR UPDATE",
+            $ticket_id
+        ));
+        if (!empty($wpdb->last_error)) {
+            $abort_rating_submission('Pending reopen requests could not be checked. Please retry.', 503);
+        }
+    }
+
+    $rating_saved = $wpdb->insert($ratings_table, array(
+        'ticket_id' => $ticket_id,
+        'user_id' => $user_id,
+        'rating' => $rating,
+        'resolved' => $resolved,
+        'comment' => $comment,
+        'agent_id' => hck_get_ticket_agent_id($locked_ticket) ?: null,
+        'created_at' => $now,
+    ));
+    if ($rating_saved !== 1 || (int) $wpdb->insert_id <= 0) {
+        $abort_rating_submission('Your feedback could not be saved. Please try again.', 500);
+    }
+    $rating_id = (int) $wpdb->insert_id;
+
+    if ($resolved === 'no' && !$pending_request_id) {
+        $request_saved = $wpdb->insert($reopen_table, array(
+            'ticket_id' => $ticket_id,
+            'user_id' => $user_id,
+            'customer_email' => $locked_ticket->customer_email ?? '',
+            'reason' => $comment,
+            'status' => 'pending',
+            'created_at' => $now,
+        ));
+        if ($request_saved !== 1 || (int) $wpdb->insert_id <= 0) {
+            $abort_rating_submission('Your feedback and reopen request could not be saved together. Please try again.', 500);
+        }
+        $pending_request_id = (int) $wpdb->insert_id;
+        $created_reopen_request = true;
+    }
+
+    $ticket_data = array(
+        'rating' => $rating,
+        'rating_comment' => $comment,
+        'rated_at' => $now,
+        'updated_at' => $now,
+    );
+    if ($resolved === 'yes') {
+        $ticket_data['status'] = 'closed';
+        $ticket_data['closed_at'] = $now;
+    }
+    $ticket_rating_update = $wpdb->update(
+        $ticket_table,
+        $ticket_data,
+        array(
+            'id' => $ticket_id,
+            'status' => (string) $locked_ticket->status,
+            'rated_at' => $locked_ticket->rated_at,
+        )
+    );
+    if ($ticket_rating_update !== 1) {
+        $abort_rating_submission('Your feedback could not be attached to the ticket. No rating was submitted.', 500);
+    }
+
+    $audit_action = $resolved === 'no' ? 'reopen_requested' : 'rated';
+    $audit_details = $resolved === 'no'
+        ? "Customer rated {$rating}/5 and reported the issue is not resolved."
+        : "Rated {$rating}/5";
+    $log_saved = $wpdb->insert($logs_table, array(
+        'ticket_id' => $ticket_id,
+        'user_id' => $user_id,
+        'action' => $audit_action,
+        'details' => $audit_details,
+        'created_at' => $now,
+    ));
+    if ($log_saved !== 1 || (int) $wpdb->insert_id <= 0) {
+        $abort_rating_submission('Your feedback audit entry could not be saved. No rating was submitted.', 500);
+    }
+    $log_id = (int) $wpdb->insert_id;
+
+    $commit_result = $wpdb->query('COMMIT');
+    if ($commit_result === false) {
+        // A lost COMMIT response is ambiguous. Verify all durable records before reporting success.
+        $wpdb->query('ROLLBACK');
+        $verified_ticket = $wpdb->get_row($wpdb->prepare(
+            "SELECT status, rating, rated_at FROM {$ticket_table} WHERE id = %d",
+            $ticket_id
+        ));
+        $verified_rating = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$ratings_table} WHERE id = %d AND ticket_id = %d AND user_id = %d",
+            $rating_id,
+            $ticket_id,
+            $user_id
+        ));
+        $verified_log = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$logs_table} WHERE id = %d AND ticket_id = %d AND action = %s",
+            $log_id,
+            $ticket_id,
+            $audit_action
+        ));
+        $verified_request = !$created_reopen_request || (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$reopen_table} WHERE id = %d AND ticket_id = %d",
+            $pending_request_id,
+            $ticket_id
+        ));
+        $ticket_state_confirmed = $verified_ticket
+            && (int) $verified_ticket->rating === $rating
+            && !empty($verified_ticket->rated_at)
+            && ($resolved === 'no'
+                ? (string) $verified_ticket->status === (string) $locked_ticket->status
+                : (string) $verified_ticket->status === 'closed');
+        if (!$ticket_state_confirmed || !$verified_rating || !$verified_log || !$verified_request) {
+            $abort_rating_submission('The database could not confirm whether your feedback was saved. Refresh the ticket before submitting again.', 503);
+        }
+    }
+    $transaction_started = false;
+
+    // All persistence is committed. Realtime mirroring and cross-product effects are safe now.
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
         hck_cf_live_enqueue_record('hck_rating', $rating_id);
+        hck_cf_live_enqueue_record('hck_log', $log_id);
     }
 
-    hck_add_log($ticket_id, $user_id, 'rated', "Rated {$rating}/5");
-    if (class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status($ticket_id,'closed');
-    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    if ($resolved === 'no') {
+        if ($created_reopen_request && function_exists('hck_phase2_notify_reopen_request')) {
+            hck_phase2_notify_reopen_request($locked_ticket);
+        }
+        if (function_exists('hck_notify_admin_on_reply')) hck_notify_admin_on_reply($ticket_id);
+        wp_send_json_success(array('message' => 'Thank you for the feedback. Your request to reopen this ticket has been sent to our support team for review.'));
+    }
 
+    if (class_exists('HCK_HelpCenter_Integration')) {
+        HCK_HelpCenter_Integration::sync_helpcenter_status($ticket_id, 'closed', $user_id);
+    }
+    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
     wp_send_json_success(array('message' => 'Thank you!'));
 }
-
 
 // =============================================
 // ADMIN - CHANGE STATUS

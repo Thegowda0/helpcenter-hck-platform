@@ -1,3 +1,11 @@
+## 0.1.128 — Atomic HCK customer rating and reopen request
+
+- Serialize customer feedback by locking the HCK ticket row and rechecking ticket ownership, terminal status, rating state and reopen window.
+- Commit the rating row, ticket rating/closure fields, optional pending reopen request and audit row in one InnoDB transaction.
+- Prevent concurrent duplicate ratings and duplicate pending reopen requests through the shared ticket-row serialization point.
+- Verify persisted markers after an ambiguous commit response; enqueue Cloudflare mirrors and notify/synchronize only after commit.
+- Preserve agent/supervisor approval for all customer reopen requests and add validation/release regression coverage.
+
 ## 0.1.127 — Race-safe HCK scheduled auto-close
 
 - Recheck ticket status and inactivity cutoff under a row lock before automatically closing a candidate.
