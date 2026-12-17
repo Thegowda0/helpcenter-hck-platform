@@ -193,7 +193,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.138');
+    define('HC_PLATFORM_VERSION', '0.1.139');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
