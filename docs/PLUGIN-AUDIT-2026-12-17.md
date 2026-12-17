@@ -192,3 +192,13 @@ The code and regression fixes are committed to the `development` branch under pl
 - Added a second ceiling of six code-send attempts per email address in ten minutes, regardless of source IP. This reduces distributed OTP-email spam while keeping the response neutral and checking the limit before account lookup.
 - The existing six-digit code expiry, password-hashed storage, one-use behaviour, and five failed verification-attempt limit remain unchanged.
 - Added an automated regression check to both CI workflows.
+
+
+## Follow-up 0.1.91 — Physical upload rollback
+
+- The HCK attachment helper now optionally returns a list of physical objects newly created within the current request transaction. Ticket creation and ticket replies pass this list by reference.
+- If the final MySQL commit fails, or the reply's ticket status update fails after file creation, newly created local/R2 objects are deleted after the database rollback. Previously staged uploads are not removed; their database rows remain in their original unattached or ticket-bound staging state.
+- Cleanup failures for R2 and local files are written to the PHP error log rather than silently ignored.
+- The reply handler now checks transaction-start failure instead of continuing with an unchecked START TRANSACTION request.
+- Fixed an outbox regression-test boundary that had assumed two Cloudflare helper methods had no parameters.
+- This is source/CI work only; no live database, R2 bucket or Worker was modified.
