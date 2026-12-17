@@ -68,7 +68,7 @@ assert.match(assignmentWriter, /!empty\(\$locked_ticket->merged_into\)/, 'single
 assert.match(core, /function hck_user_is_agent\(\$user_id = 0\)/, 'HCK authorization can evaluate a specific account ID');
 assert.match(core, /if \(!hck_user_is_agent\(\$user_id\)\) return false;/,
   'a former assignee must retain a current HCK support capability before handling a ticket');
-assert.match(core, /return hck_get_ticket_agent_id\(\$ticket\)===$user_id;/,
+assert.match(core, /return hck_get_ticket_agent_id\(\$ticket\)===\$user_id;/,
   'a former assignee cannot handle a ticket using a stale assignment ID after HCK support access is revoked');
 const ticketAccess = body(core, 'hck_user_can_access_ticket');
 const ticketHandler = body(core, 'hck_user_can_handle_ticket');
