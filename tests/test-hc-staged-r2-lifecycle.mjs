@@ -25,6 +25,8 @@ const untrack = method(r2, 'hck_r2_untrack_staged');
 const deleteStaged = method(r2, 'hck_r2_delete_staged_object');
 const referenceState = method(r2, 'hck_r2_staged_reference_state');
 const cleanup = method(r2, 'hck_r2_cleanup_staged');
+const installer = method(r2, 'hck_r2_staged_table_install');
+const migration = method(r2, 'hck_r2_migrate_batch');
 const stage = method(support, 'stage_attachment');
 const cancel = method(support, 'cancel_staged_attachment');
 const send = method(support, 'send_staged_message');
@@ -32,6 +34,7 @@ const legacyUpload = method(support, 'upload_attachment');
 const sendReference = method(support, 'staged_attachment_reference_state');
 
 assert.match(r2, /CREATE TABLE \{\$table\}[\s\S]*UNIQUE KEY object_hash \(object_hash\)/, 'staged-object tracker has one durable row per object key');
+assert.match(installer, /get_option\('hck_r2_staged_schema_version',[\s\S]*SHOW TABLES LIKE/, 'schema marker is rechecked against the physical tracker table');
 assert.match(r2, /KEY status_created \(status,created_at\)/, 'cleanup queue has a bounded status/date index');
 assert.match(track, /INSERT INTO \{\$table\}[\s\S]*ON DUPLICATE KEY UPDATE/, 'per-object registration is atomic under concurrent uploads');
 assert.match(track, /VALUES \(%s,%s,'staged',%s,NULL,NULL,NULL\)/, 'unleased tracker rows use a literal SQL NULL rather than an empty datetime');
@@ -50,6 +53,10 @@ assert.match(cleanup, /\$reference_state === true[\s\S]*\$wpdb->delete\(\$table/
 assert.match(cleanup, /hck_r2_delete_object\(\(string\)\$row->object_key\)/, 'only confirmed-unreferenced objects are physically deleted');
 assert.match(cleanup, /is_wp_error\(\$result\)[\s\S]*hck_r2_release_staged_claim/, 'failed R2 deletes remain retryable');
 assert.match(cleanup, /hck_r2_cleanup_staged_event/, 'large staged-object backlogs schedule bounded continuation batches');
+assert.match(track, /lease_until=IF\(status='staged' AND lease_until IS NULL,NULL,lease_until\)/, 'an unleased duplicate registration never clears an existing active lease');
+assert.ok(migration.indexOf('hck_r2_track_staged($key,2*HOUR_IN_SECONDS)') < migration.indexOf('hck_r2_put_file($key'), 'HCK migration registers an object before PUT');
+assert.match(migration, /hck_r2_untrack_staged\(\$key\)/, 'HCK migration releases its tracker only after a successful row update');
+assert.match(migration, /hck_r2_track_staged\(\$key,2\*HOUR_IN_SECONDS\)/, 'HelpCenter migration registers an object before PUT');
 
 assert.ok(stage.indexOf('hck_r2_track_staged($stage_key)') >= 0 &&
           stage.indexOf('hck_r2_track_staged($stage_key)') < stage.indexOf('hck_r2_put_file($stage_key'),
