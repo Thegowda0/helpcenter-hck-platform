@@ -555,7 +555,7 @@ HC_PUSH_RENEWAL_JS;
     }
 
     /** Persist notification intent before attempting network delivery. */
-    public static function send($audience, $target, $title, $body, $url='', $tag='', $context_ticket_id=0, $created_at='') {
+    public static function send($audience, $target, $title, $body, $url='', $tag='', $context_ticket_id=0, $created_at='', $defer_dispatch=false) {
         global $wpdb;
         $item = array(
             'audience'=>sanitize_key($audience), 'target'=>absint($target),
@@ -572,13 +572,15 @@ HC_PUSH_RENEWAL_JS;
             $inserted=$wpdb->insert($table,array('notification_key'=>$key,'payload'=>wp_json_encode($item),'status'=>'pending','attempts'=>0,'next_attempt_at'=>$now,'locked_until'=>null,'created_at'=>$now,'updated_at'=>$now),array('%s','%s','%s','%d','%s','%s','%s','%s'));
             if (!$inserted) { error_log('[HelpCenter Web Push] Could not persist notification outbox item: '.$wpdb->last_error); return false; }
         }
-        // Dispatch immediately through a non-blocking WP-Cron loopback. The
-        // recurring worker remains the durable retry path if loopback is disabled.
-        wp_schedule_single_event(time(), 'hc_web_push_flush_outbox');
-        if (function_exists('spawn_cron')) {
-            spawn_cron(time());
+        // In a lifecycle transaction, do not let another request consume an
+        // uncommitted notification. The shutdown fallback runs after commit; the
+        // recurring worker recovers if the PHP process is terminated abruptly.
+        if (!$defer_dispatch) {
+            wp_schedule_single_event(time(), 'hc_web_push_flush_outbox');
+            if (function_exists('spawn_cron')) {
+                spawn_cron(time());
+            }
         }
-        // Keep a shutdown fallback for hosts where loopback cron is unavailable.
         if (!self::$send_shutdown_registered) {
             self::$send_shutdown_registered=true;
             register_shutdown_function(array(__CLASS__,'flush_outbox'));
