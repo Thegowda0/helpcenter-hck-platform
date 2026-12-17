@@ -2609,7 +2609,54 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
  function supportUploadProgress(show,pct,label){if(!uploadProgress)return;uploadProgress.hidden=!show;if(cancelSupportUpload)cancelSupportUpload.hidden=!show;if(show){var n=Math.max(0,Math.min(100,Number(pct)||0));uploadProgressBar.style.width=n+'%';uploadProgressText.textContent=label||'Uploading…';if(uploadProgressPct)uploadProgressPct.textContent=n+'%';}}
  function postSupportStaged(action,extra){return postWithRetry(action,Object.assign({session_id:sessionId,ticket_id:currentTicket.id},extra||{}),2);}
  function cancelStagedSupport(token,node){var item=stagedSupportFiles.find(function(x){return x.token===token});if(!item)return;var idx=stagedSupportFiles.indexOf(item);stagedSupportFiles.splice(idx,1);stagedSupportRender();postSupportStaged('hc_ai_escalation_cancel_staged',{staged_id:token}).catch(function(){});}
- function uploadSupportFiles(files){if(!currentTicket||!supportMode||supportUploadBusy||currentTicket.status==='pending_email'||currentTicket.status==='closed'){showBotToast('File sharing is unavailable for this conversation.');return;}var chosen=Array.from(files||[]);if(!chosen.length)return;if(stagedSupportFiles.length+chosen.length>stagedMax){showBotToast('You can attach up to '+stagedMax+' files to one message.');fileInput.value='';return;}supportUploadBusy=true;attachBtn.disabled=true;fileInput.disabled=false;var index=0;function next(){if(index>=chosen.length){supportUploadBusy=false;attachBtn.disabled=false;fileInput.value='';supportUploadProgress(false);stagedSupportRender();return;}var file=chosen[index++],xhr=new XMLHttpRequest();activeStageXhr=xhr;var fd=new FormData();fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',root.dataset.nonce);fd.append('session_id',sessionId);fd.append('ticket_id',String(currentTicket.id));fd.append('file',file);supportUploadProgress(true,0,'Uploading '+file.name+'…');xhr.open('POST',root.dataset.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;xhr.upload.onprogress=function(e){if(e.lengthComputable){var pct=Math.round(e.loaded/e.total*100);supportUploadProgress(true,pct,'Uploading '+file.name+' · '+pct+'%');}};xhr.onload=function(){var r;try{r=JSON.parse(xhr.responseText)}catch(e){r=null;}if(xhr.status>=200&&xhr.status<300&&r&&r.success){stagedSupportFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});stagedSupportRender();next();}else{supportUploadBusy=false;attachBtn.disabled=false;activeStageXhr=null;fileInput.value='';supportUploadProgress(false);showBotToast(r&&r.data&&r.data.message||('File upload failed (HTTP '+xhr.status+'). Check the server upload limits if the file is large.'));}};xhr.onerror=function(){supportUploadBusy=false;attachBtn.disabled=false;activeStageXhr=null;fileInput.value='';supportUploadProgress(false);showBotToast('Network error while uploading. Please retry.');};xhr.ontimeout=function(){supportUploadBusy=false;attachBtn.disabled=false;activeStageXhr=null;fileInput.value='';supportUploadProgress(false);showBotToast('Upload timed out. Please try a smaller file.');};xhr.onabort=function(){supportUploadBusy=false;attachBtn.disabled=false;activeStageXhr=null;fileInput.value='';supportUploadProgress(false);};xhr.send(fd);}next();}
+  function uploadSupportFiles(files){
+   if(!currentTicket||!supportMode||supportUploadBusy||currentTicket.status==='pending_email'||currentTicket.status==='closed'){showBotToast('File sharing is unavailable for this conversation.');return;}
+   var chosen=Array.from(files||[]).map(function(file){return {file:file,uploadId:newId()};});
+   if(!chosen.length)return;
+   if(stagedSupportFiles.length+chosen.length>stagedMax){showBotToast('You can attach up to '+stagedMax+' files to one message.');fileInput.value='';return;}
+   supportUploadBusy=true;attachBtn.disabled=true;fileInput.disabled=false;var index=0;
+   function finishUploadError(message){
+    supportUploadBusy=false;attachBtn.disabled=false;activeStageXhr=null;fileInput.value='';supportUploadProgress(false);
+    showBotToast(message||'File upload failed. Please retry.');
+   }
+   function uploadOne(item,attempt){
+    if(!supportUploadBusy)return;
+    var file=item.file,xhr=new XMLHttpRequest(),fd=new FormData();
+    activeStageXhr=xhr;
+    fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',root.dataset.nonce);fd.append('session_id',sessionId);
+    fd.append('ticket_id',String(currentTicket.id));fd.append('client_upload_id',item.uploadId);fd.append('file',file);
+    supportUploadProgress(true,0,'Uploading '+file.name+'…');xhr.open('POST',root.dataset.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;
+    xhr.upload.onprogress=function(e){if(e.lengthComputable){var pct=Math.round(e.loaded/e.total*100);supportUploadProgress(true,pct,'Uploading '+file.name+' · '+pct+'%');}};
+    function retrySameUpload(message){
+     if(attempt<2&&supportUploadBusy){
+      supportUploadProgress(true,0,message||'Checking the previous upload…');
+      window.setTimeout(function(){if(supportUploadBusy)uploadOne(item,attempt+1);},900*(attempt+1));
+      return true;
+     }
+     return false;
+    }
+    xhr.onload=function(){
+     var r;try{r=JSON.parse(xhr.responseText)}catch(e){r=null;}
+     if(xhr.status>=200&&xhr.status<300&&r&&r.success){
+      if(!stagedSupportFiles.some(function(x){return x.token===r.data.token;}))stagedSupportFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});
+      stagedSupportRender();activeStageXhr=null;next();return;
+     }
+     var message=r&&r.data&&r.data.message||('File upload failed (HTTP '+xhr.status+'). Check the server upload limits if the file is large.');
+     if((xhr.status===409||xhr.status===0)&&retrySameUpload('Checking whether '+file.name+' was already uploaded…'))return;
+     finishUploadError(message);
+    };
+    xhr.onerror=function(){if(!retrySameUpload('Network interrupted. Checking the previous upload…'))finishUploadError('Network error while uploading. Please retry.');};
+    xhr.ontimeout=function(){if(!retrySameUpload('Upload response timed out. Checking the previous upload…'))finishUploadError('Upload timed out. Please try a smaller file.');};
+    xhr.onabort=function(){if(supportUploadBusy)finishUploadError('Upload cancelled.');};
+    xhr.send(fd);
+   }
+   function next(){
+    if(!supportUploadBusy)return;
+    if(index>=chosen.length){supportUploadBusy=false;attachBtn.disabled=false;activeStageXhr=null;fileInput.value='';supportUploadProgress(false);stagedSupportRender();return;}
+    uploadOne(chosen[index++],0);
+   }
+   next();
+  }
  if(attachBtn&&fileInput){attachBtn.addEventListener('click',function(){if(!attachBtn.disabled)fileInput.click();});fileInput.addEventListener('change',function(){if(fileInput.files&&fileInput.files.length)uploadSupportFiles(fileInput.files);});}
  cancelSupportUpload=document.createElement('button');cancelSupportUpload.type='button';cancelSupportUpload.className='hc-ai-upload-cancel';cancelSupportUpload.textContent='Cancel upload';cancelSupportUpload.hidden=true;if(uploadProgress&&uploadProgress.parentNode){uploadProgress.appendChild(cancelSupportUpload);cancelSupportUpload.addEventListener('click',function(){if(activeStageXhr)activeStageXhr.abort();});}
  function refreshSupportComposerControls(){
