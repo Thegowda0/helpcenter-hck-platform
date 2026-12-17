@@ -202,3 +202,11 @@ The code and regression fixes are committed to the `development` branch under pl
 - The reply handler now checks transaction-start failure instead of continuing with an unchecked START TRANSACTION request.
 - Fixed an outbox regression-test boundary that had assumed two Cloudflare helper methods had no parameters.
 - This is source/CI work only; no live database, R2 bucket or Worker was modified.
+
+
+## Follow-up 0.1.92 — Preserve objects on ambiguous COMMIT outcomes
+
+- Before removing a newly-created local/R2 upload after a failed ticket/reply transaction, the cleanup helper now queries the attachment table for any remaining row referencing that exact stored path.
+- If a row still exists, the object is preserved. This handles the ambiguous case where a database connection can lose the COMMIT response after the server has actually committed the attachment row.
+- Updated the pre-existing Agent Profile/Upload PHP regression to assert the new helper signature and reply call with rollback path collection, rather than the previous signature.
+- Extended the dedicated rollback test to require this database-reference guard.
