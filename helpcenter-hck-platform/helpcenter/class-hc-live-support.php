@@ -3032,7 +3032,10 @@ class HC_Live_Support {
         $table = self::staged_registry_table();
         $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
         $wpdb->last_error = '';
-        $updated = $wpdb->update($table, array('stored_path'=>(string)$path,'status'=>'ready','expires_at'=>$expires,'lease_until'=>null), array('token'=>(string)$reservation['token'],'status'=>'uploading'), array('%s','%s','%s','%s'), array('%s','%s'));
+        $updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET stored_path=%s,status='ready',expires_at=%s,lease_until=NULL WHERE token=%s AND status='uploading'",
+            (string)$path, $expires, (string)$reservation['token']
+        ));
         return $updated === 1 && empty($wpdb->last_error);
     }
 
@@ -3070,8 +3073,32 @@ class HC_Live_Support {
         $table = self::staged_registry_table();
         $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
         foreach (array_unique($tokens) as $token) {
-            $wpdb->update($table, array('status'=>'ready','lease_until'=>null,'expires_at'=>$expires), array('token'=>(string)$token,'status'=>'sending'), array('%s','%s','%s'), array('%s','%s'));
+            $wpdb->query($wpdb->prepare(
+                "UPDATE {$table} SET status='ready',lease_until=NULL,expires_at=%s WHERE token=%s AND status='sending'",
+                $expires, (string)$token
+            ));
         }
+    }
+
+    private static function staged_registry_claim_delete($row) {
+        global $wpdb;
+        if (!$row || empty($row->id)) return false;
+        $lease = wp_date('Y-m-d H:i:s', time() + 5 * MINUTE_IN_SECONDS);
+        $wpdb->last_error = '';
+        $claimed = $wpdb->query($wpdb->prepare(
+            "UPDATE " . self::staged_registry_table() . " SET status='deleting',lease_until=%s WHERE id=%d AND status='ready' AND expires_at >= %s",
+            $lease, (int)$row->id, current_time('mysql')
+        ));
+        return $claimed === 1 && empty($wpdb->last_error);
+    }
+
+    private static function staged_registry_release_delete($token) {
+        global $wpdb;
+        $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+        $wpdb->query($wpdb->prepare(
+            "UPDATE " . self::staged_registry_table() . " SET status='ready',lease_until=NULL,expires_at=%s WHERE token=%s AND status='deleting'",
+            $expires, (string)$token
+        ));
     }
 
     private static function staged_registry_delete($token, $ticket_id, $owner) {
