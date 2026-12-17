@@ -9,6 +9,7 @@
  */
 
 // v0.1.135: Reconcile product-specific role revocation and enforce current HCK ticket permissions.
+// Release validation follows the unified HelpCenter/HCK access policy and stale-assignee guard.
 // v0.1.132: Align shared presence checks, heartbeat routing and locked HelpCenter claims.
 // v0.1.131: Make automatic HCK dispatcher assignment/history atomic and rotate equal-workload tie-breaks.
 // v0.1.130: Enforce HCK capacity on status re-entry and harden customer/agent reopen admission.
