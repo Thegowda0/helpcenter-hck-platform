@@ -128,4 +128,18 @@ hc_v0166_check(
     && strrpos($queue_claim, 'hck_release_agent_capacity_lock($agent_id)') > $queue_commit,
     'unassigned queue claim, audit message and ticket cursor commit together while the shared capacity lock is held'
 );
+
+$auto_assign_start = strpos($live, 'private static function assign_available_agent(');
+$auto_assign_end = $auto_assign_start === false ? false : strpos($live, 'public static function dispatch_queue', $auto_assign_start);
+$auto_assign = ($auto_assign_start !== false && $auto_assign_end !== false) ? substr($live, $auto_assign_start, $auto_assign_end - $auto_assign_start) : '';
+hc_v0166_check(
+    $auto_assign !== ''
+    && strpos($auto_assign, 'self::claim_queued_ticket($ticket_id, $agent_id, false)') !== false
+    && strpos($auto_assign, 'self::insert_message(') === false
+    && strpos($auto_assign, 'SET assigned_agent_id=%d') === false
+    && strpos($live, 'if ($manual_claim) {') !== false
+    && strpos($live, 'New support ticket assigned') !== false
+    && strpos($live, 'has been assigned to your legacy email follow-up ticket.') !== false,
+    'automatic dispatch delegates to the same atomic assignment writer while retaining automatic assignment message and push wording'
+);
 echo "All current release Support Agent audit checks passed.\n";

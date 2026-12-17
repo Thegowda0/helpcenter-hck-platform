@@ -331,38 +331,14 @@ class HC_Live_Support {
             });
         }
 
+        // Manual claims and automatic dispatch share one transactional writer.
+        // The writer obtains the capacity lock and checks the live queue row again.
         foreach ($candidates as $candidate) {
             $agent_id = (int) $candidate['id'];
-            $user = get_userdata($agent_id);
-            if (!$user) continue;
-
-            $has_capacity_lock = function_exists('hck_acquire_agent_capacity_lock');
-            if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 2)) continue;
-
-            // Recheck HelpCenter-only workload while holding the shared per-agent
-            // assignment lock. HCK tickets use their own independent capacity.
-            $current_load = self::agent_active_count($agent_id);
-            $current_capacity = self::agent_capacity($agent_id);
-            if ($current_load >= $current_capacity || !self::agent_is_online($agent_id) || self::agent_in_cooldown($agent_id)) {
-                if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-                continue;
-            }
-
-            $now = current_time('mysql');
-            $changed = $wpdb->query($wpdb->prepare(
-                "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END,accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
-                $agent_id, $user->display_name ?: $user->user_login, $now, $now, $ticket_id
-            ));
-
-            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-
-            if ($changed) {
-                wp_clear_scheduled_hook('hc_ai_escalation_timeout', array($ticket_id));
-                self::insert_message($ticket_id, (int) $ticket->conversation_id, 'system', 0, 'System', ($user->display_name ?: $user->user_login) . ($ticket->status === 'pending_email' ? ' has been assigned to your legacy email follow-up ticket.' : ' has been assigned to your conversation and will join shortly.'));
-                if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id, 'ticket.assigned', 0);
-                if (class_exists('HC_Web_Push')) HC_Web_Push::send('agent', $agent_id, 'New support ticket assigned', 'A new customer conversation has been assigned to you.', home_url('/support-agent/?tab=assigned&ticket=' . $ticket_id), 'hc-agent-new-ticket-' . $ticket_id . '-assign-' . sanitize_key(str_replace(array(' ',':','-'), '', $now)), $ticket_id, $now);
-                return $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
-            }
+            if (!get_userdata($agent_id)) continue;
+            $assigned = self::claim_queued_ticket($ticket_id, $agent_id, false);
+            if (is_wp_error($assigned) || !$assigned) continue;
+            return $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
         }
 
         return $ticket;
@@ -375,7 +351,7 @@ class HC_Live_Support {
      * agent workspace. This uses the same eligibility, presence, cooldown and
      * cross-product workload rules as automatic assignment.
      */
-    public static function claim_queued_ticket($ticket_id, $agent_id) {
+    public static function claim_queued_ticket($ticket_id, $agent_id, $manual_claim = true) {
         global $wpdb;
         $ticket_id = absint($ticket_id);
         $agent_id = absint($agent_id);
@@ -453,13 +429,18 @@ class HC_Live_Support {
         // update_ticket=false keeps the message insert inside this transaction;
         // its sequence counter and message row will roll back with the assignment.
         $was_duplicate = false;
+        $message_content = $manual_claim
+            ? $agent_name . ' has claimed this support conversation and will join shortly.'
+            : $agent_name . ((string) $locked_ticket->status === 'pending_email'
+                ? ' has been assigned to your legacy email follow-up ticket.'
+                : ' has been assigned to your conversation and will join shortly.');
         $message_id = self::insert_message(
             $ticket_id,
             (int) $locked_ticket->conversation_id,
             'system',
             0,
             'System',
-            $agent_name . ' has claimed this support conversation and will join shortly.',
+            $message_content,
             '',
             $was_duplicate,
             'not_required',
@@ -492,16 +473,11 @@ class HC_Live_Support {
             HC_Realtime::publish_ticket_event($ticket_id, 'ticket.assigned', (int) $message_id);
         }
         if (class_exists('HC_Web_Push')) {
-            HC_Web_Push::send(
-                'agent',
-                $agent_id,
-                'Support conversation claimed',
-                'You have claimed a new customer conversation.',
-                home_url('/support-agent/?tab=assigned&ticket=' . $ticket_id),
-                'hc-agent-claim-' . $ticket_id . '-' . $agent_id . '-' . sanitize_key(str_replace(array(' ', ':', '-'), '', $now)),
-                $ticket_id,
-                $now
-            );
+            if ($manual_claim) {
+                HC_Web_Push::send('agent', $agent_id, 'Support conversation claimed', 'You have claimed a new customer conversation.', home_url('/support-agent/?tab=assigned&ticket=' . $ticket_id), 'hc-agent-claim-' . $ticket_id . '-' . $agent_id . '-' . sanitize_key(str_replace(array(' ', ':', '-'), '', $now)), $ticket_id, $now);
+            } else {
+                HC_Web_Push::send('agent', $agent_id, 'New support ticket assigned', 'A new customer conversation has been assigned to you.', home_url('/support-agent/?tab=assigned&ticket=' . $ticket_id), 'hc-agent-new-ticket-' . $ticket_id . '-assign-' . sanitize_key(str_replace(array(' ',':','-'), '', $now)), $ticket_id, $now);
+            }
         }
         return true;
     }

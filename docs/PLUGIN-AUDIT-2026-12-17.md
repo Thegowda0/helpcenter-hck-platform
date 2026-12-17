@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.124)
+
+- Follow-up review found `assign_available_agent()` still implemented automatic assignment separately from manual `claim_queued_ticket()`: it updated ownership, released the capacity lock and then inserted an unchecked system message. A database error could assign a ticket without an audit event, and realtime was published with message ID 0.
+- Automatic dispatch now delegates the write to the transactional `claim_queued_ticket()` path. Its `$manual_claim=false` mode preserves the original automatic-assignment system message (including pending-email wording), push title/body and idempotency key. Candidate selection/routing performance logic remains unchanged.
+- The common path locks/revalidates the ticket, commits owner + message + cursor together, holds the shared capacity lock until commit, and publishes realtime/push only afterwards.
+- Extended `test-v0166-agent-controls-audit.php`. No production queues or agent settings were changed.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.123)
 
 - Corrected two brittle assertions in the live queue claim regression: PHP single-quoted `\n` was a literal backslash-n rather than a newline, and the first capacity-lock release belonged to an expected error branch.

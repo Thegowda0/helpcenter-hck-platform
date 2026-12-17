@@ -1,3 +1,10 @@
+## 0.1.124 — Unify manual and automatic HelpCenter assignment writes
+
+- Route the automatic dispatcher through the same transactional writer used by manual queue claims, eliminating its separate autocommit assignment + unchecked audit-message path.
+- Preserve auto-assignment's prior system-message wording, pending-email wording, push title/body and notification deduplication key through an explicit assignment mode.
+- Keep candidate selection/routing strategy unchanged; the shared writer now performs authoritative capacity, presence, cooldown and queue-row checks while holding the capacity lock through commit.
+- Extend the Agent Desk audit test to prevent a second unsafe assignment implementation from returning.
+
 ## 0.1.123 — Correct live queue claim regression matching
 
 - Match the actual newline between `insert_message()` flags and use the last capacity-lock release occurrence when checking that the lock remains held through commit.
