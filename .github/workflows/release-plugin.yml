@@ -110,6 +110,7 @@ jobs:
           php -l tests/test-shared-agent-workload.php
           php -l tests/test-agent-workspace-redesign.php
           php -l tests/test-agent-profile-uploads.php
+          php -l tests/test-agent-force-logout-and-deletion.php
           php -l tests/test-cloudflare-settings-section.php
           php -l tests/test-cloudflare-ajax-diagnostics.php
           php -l tests/test-human-handoff-and-ai-dedupe.php
@@ -145,6 +146,7 @@ jobs:
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
+          php tests/test-agent-force-logout-and-deletion.php
           php tests/test-cloudflare-settings-section.php
           php tests/test-cloudflare-ajax-diagnostics.php
           php tests/test-human-handoff-and-ai-dedupe.php

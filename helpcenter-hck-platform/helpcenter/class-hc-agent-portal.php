@@ -189,7 +189,33 @@ class HC_Agent_Portal {
         ));
     }
 
-    private static function guard() { if (!self::agent() && !self::supervisor()) wp_send_json_error(array('message'=>'Agent portal access required.'),403); if (!wp_verify_nonce($_POST['nonce']??'','hc_agent_portal')) wp_send_json_error(array('message'=>'Session expired. Refresh and sign in again.'),403); }
+    private static function guard() {
+        if (!self::agent() && !self::supervisor()) {
+            wp_send_json_error(array('message'=>'Agent portal access required.'),403);
+        }
+        if (!wp_verify_nonce($_POST['nonce']??'','hc_agent_portal')) {
+            wp_send_json_error(array('message'=>'Session expired. Refresh and sign in again.'),403);
+        }
+
+        // Invalidating WordPress session cookies is not enough for a request
+        // already in flight. The durable force-logout marker also denies any
+        // subsequent Agent Desk AJAX call until the agent authenticates again.
+        if (self::agent()) {
+            global $wpdb;
+            $presence_table=$wpdb->prefix.'hc_ai_support_presence';
+            $wpdb->last_error='';
+            $forced=$wpdb->get_var($wpdb->prepare(
+                "SELECT force_logged_out FROM {$presence_table} WHERE user_id=%d",
+                get_current_user_id()
+            ));
+            if ($forced===null && !empty($wpdb->last_error)) {
+                wp_send_json_error(array('message'=>'Agent session status could not be verified. Please sign in again.'),503);
+            }
+            if ((int)$forced===1) {
+                wp_send_json_error(array('message'=>'Your support access was ended by a supervisor. Sign in again to restore access.'),403);
+            }
+        }
+    }
     public static function restrict_agent_admin() {
         if (!is_admin() || wp_doing_ajax() || !self::agent()) {
             return;
@@ -311,6 +337,23 @@ class HC_Agent_Portal {
         dbDelta($sql);
     }
 
+    /** Fail closed when a transition depends on a transaction but a table is not InnoDB. */
+    private static function support_tables_are_transactional($table_names) {
+        global $wpdb;
+        foreach (array_values(array_unique(array_filter((array)$table_names))) as $table_name) {
+            $wpdb->last_error='';
+            $table_status=$wpdb->get_row($wpdb->prepare(
+                'SHOW TABLE STATUS WHERE Name = %s',
+                (string)$table_name
+            ));
+            if (!$table_status || !empty($wpdb->last_error) || strtolower((string)($table_status->Engine??''))!=='innodb') {
+                error_log('[Support Availability] Transactional table is missing or not InnoDB: '.(string)$table_name);
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static function set_availability_session($user_id,$status,$source='helpcenter',$force_logged_out=false) {
         global $wpdb; $table=$wpdb->prefix.'support_agent_availability_sessions';
         $user_id=absint($user_id);
@@ -318,6 +361,11 @@ class HC_Agent_Portal {
 
         self::ensure_availability_session_table();
         $now=current_time('mysql');
+        $presence_table=$wpdb->prefix.'hc_ai_support_presence';
+        if (!self::support_tables_are_transactional(array($wpdb->users,$presence_table,$table))) {
+            error_log('[Support Availability] Refusing a session transition because its lock/session tables cannot guarantee rollback.');
+            return false;
+        }
 
         // Start before reading session state. Locking the stable WordPress user
         // row also serializes transitions when there is no active session row
@@ -327,9 +375,27 @@ class HC_Agent_Portal {
             return false;
         }
         $locked_user=$wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",$user_id));
-        if ((int)$locked_user!==$user_id) {
+        if ((int)$locked_user!==$user_id || !empty($wpdb->last_error)) {
             $wpdb->query('ROLLBACK');
             error_log('[Support Availability] Could not lock the agent user row for a session transition.');
+            return false;
+        }
+
+        // A stale browser request that started before a supervisor's force
+        // logout must not clear the forced marker after waiting on the user lock.
+        $wpdb->last_error='';
+        $existing_forced=$wpdb->get_var($wpdb->prepare(
+            "SELECT force_logged_out FROM {$presence_table} WHERE user_id=%d FOR UPDATE",
+            $user_id
+        ));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[Support Availability] Could not verify existing force-logout state.');
+            return false;
+        }
+        if ((int)$existing_forced===1 && !$force_logged_out && $status==='available' && $source!=='admin') {
+            $wpdb->query('ROLLBACK');
+            error_log('[Support Availability] Ignored an availability request from an invalidated agent session.');
             return false;
         }
 
@@ -349,13 +415,18 @@ class HC_Agent_Portal {
         // Keep the canonical presence flag and its time-accounting interval
         // in the same transaction. Admin actions and logout must not leave an
         // open "available" interval behind after setting the agent offline.
-        $force_logged_out = $force_logged_out ? 1 : 0;
+        if ((int)$existing_forced===1 && !$force_logged_out && !($source==='admin' && $status==='available')) {
+            // Offline requests may finish safely, but must retain the forced-out
+            // marker. Only an explicit administrator re-enable or fresh login clears it.
+            $force_logged_out=1;
+        } else {
+            $force_logged_out = $force_logged_out ? 1 : 0;
+        }
         if ($force_logged_out && $status !== 'offline') {
             $wpdb->query('ROLLBACK');
             error_log('[Support Availability] A forced-logout transition must be offline.');
             return false;
         }
-        $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
         $presence_saved = $wpdb->query($wpdb->prepare(
             "INSERT INTO {$presence_table} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,%d,%s,%d) ON DUPLICATE KEY UPDATE is_available=VALUES(is_available),last_seen=VALUES(last_seen),force_logged_out=VALUES(force_logged_out)",
             $user_id, ($status === 'available' ? 1 : 0), $now, $force_logged_out
@@ -3812,21 +3883,123 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $mail_sent=wp_mail($email,$subject,$body);
         wp_send_json_success(array('id'=>$id,'login'=>$login,'account_type'=>$account_type,'password_mode'=>$mode,'email_sent'=>(bool)$mail_sent,'message'=>$mail_sent?'Agent account created and login details emailed.':'Agent account created, but the invitation email could not be sent. Please use the password shown below and check SMTP settings.','temporary_password'=>$mode==='auto'?$pass:''));
     }
-    /** Atomically return an agent's actionable work to both product queues before logout or deletion. */
-    private static function release_agent_work_to_queue($agent_id, $actor_id, $reason) {
+    /**
+     * Force an agent offline, invalidate every WordPress session and return both
+     * products' actionable work. Session destruction happens before ticket
+     * release so a failed queue transaction cannot leave the agent signed in.
+     */
+    public static function force_logout_agent_account($agent_id,$actor_id,$reason) {
+        $agent_id=absint($agent_id);
+        $user=$agent_id?get_userdata($agent_id):false;
+        if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true)
+            || in_array('hc_support_manager',(array)$user->roles,true)
+            || user_can($user,'hc_agent_portal_access')
+            || user_can($user,'hc_manage_ai_escalations'))) {
+            return new WP_Error('invalid_agent','Support agent account not found.');
+        }
+
+        if (self::set_availability_session($agent_id,'offline','admin_force_logout',true)===false) {
+            return new WP_Error('availability_transition_failed','The agent could not be marked offline safely. No tickets were changed.');
+        }
+        if (!function_exists('wp_destroy_all_sessions')) {
+            return new WP_Error('session_destroy_unavailable','The agent was marked offline, but WordPress session invalidation is unavailable. Ticket release was not started.');
+        }
+        wp_destroy_all_sessions($agent_id);
+        if (class_exists('HC_Realtime')) {
+            HC_Realtime::publish_agent_event($agent_id,'agent.presence',array('available'=>false,'forced_logout'=>true));
+        }
+
+        $released=self::release_agent_work_to_queue(
+            $agent_id,
+            absint($actor_id),
+            $reason ? (string)$reason : 'The assigned support agent was force-logged out by a supervisor.'
+        );
+        if (is_wp_error($released)) {
+            return new WP_Error(
+                'forced_logout_release_incomplete',
+                'The agent is offline and all WordPress sessions have been invalidated, but ticket release failed. The account remains blocked; retry the release or deletion after resolving the database issue. '.$released->get_error_message()
+            );
+        }
+        return $released;
+    }
+
+    /** Fail-closed verification for an ambiguous cross-product COMMIT result. */
+    private static function verify_agent_work_release_commit($hc_events,$hck_events,$hc_table,$hc_rows,$hck_table,$hck_logs) {
         global $wpdb;
-        $agent_id=absint($agent_id); $actor_id=absint($actor_id);
-        if(!$agent_id) return new WP_Error('invalid_agent','Invalid support agent.');
-        if(!class_exists('HC_Live_Support')) return new WP_Error('support_service_unavailable','The HelpCenter assignment service is unavailable.');
+        foreach ((array)$hc_events as $event) {
+            $wpdb->last_error='';
+            $owner=$wpdb->get_var($wpdb->prepare(
+                "SELECT assigned_agent_id FROM {$hc_table} WHERE id=%d",
+                (int)$event['ticket_id']
+            ));
+            if (!empty($wpdb->last_error) || $owner===null || (int)$owner!==0) return false;
+            $wpdb->last_error='';
+            $message=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$hc_rows} WHERE id=%d AND ticket_id=%d",
+                (int)$event['message_id'],(int)$event['ticket_id']
+            ));
+            if (!empty($wpdb->last_error) || (int)$message!==(int)$event['message_id']) return false;
+        }
+        foreach ((array)$hck_events as $event) {
+            $wpdb->last_error='';
+            $ticket=$wpdb->get_row($wpdb->prepare(
+                "SELECT agent_id,assigned_to FROM {$hck_table} WHERE id=%d",
+                (int)$event['ticket_id']
+            ));
+            if (!empty($wpdb->last_error) || !$ticket || (int)$ticket->agent_id!==0 || (int)$ticket->assigned_to!==0) return false;
+            $wpdb->last_error='';
+            $log_id=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$hck_logs} WHERE id=%d AND ticket_id=%d AND action=%s",
+                (int)$event['log_id'],(int)$event['ticket_id'],'agent_transferred'
+            ));
+            if (!empty($wpdb->last_error) || (int)$log_id!==(int)$event['log_id']) return false;
+        }
+        return true;
+    }
+
+    /** Atomically return an agent's actionable work to both independent product queues. */
+    private static function release_agent_work_to_queue($agent_id,$actor_id,$reason) {
+        global $wpdb;
+        $agent_id=absint($agent_id);
+        $actor_id=absint($actor_id);
+        if (!$agent_id) return new WP_Error('invalid_agent','Invalid support agent.');
+        if (!class_exists('HC_Live_Support')) return new WP_Error('support_service_unavailable','The HelpCenter assignment service is unavailable.');
 
         $hc_table=$wpdb->prefix.'hc_ai_escalations';
         $hc_rows=$wpdb->prefix.'hc_ai_escalation_messages';
         $hck_table=$wpdb->prefix.'hck_tickets';
-        $has_hck=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)))===$hck_table;
-        $hc_events=array(); $hck_events=array();
-        if($wpdb->query('START TRANSACTION')===false) return new WP_Error('release_transaction_failed','Could not start the cross-product ticket release safely.');
+        $hck_logs=$wpdb->prefix.'hck_ticket_logs';
+
+        // A failed SHOW TABLES query must not be mistaken for an optional,
+        // uninstalled HCK module; that could otherwise leave HCK tickets owned
+        // by an account that the caller proceeds to delete.
+        $wpdb->last_error='';
+        $found_hck=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hck_table)));
+        if (!empty($wpdb->last_error)) {
+            return new WP_Error('release_schema_lookup_failed','Could not verify whether HCK ticket storage is installed. No tickets were changed.');
+        }
+        $has_hck=$found_hck===$hck_table;
+        $required_tables=array($hc_table,$hc_rows);
+        if ($has_hck) {
+            $required_tables[]=$hck_table;
+            $required_tables[]=$hck_logs;
+        }
+        if (!self::support_tables_are_transactional($required_tables)) {
+            return new WP_Error(
+                'release_schema_not_transactional',
+                'Ticket release requires InnoDB ticket and audit tables in both products. No account deletion or ticket changes were performed.'
+            );
+        }
+
+        $hc_events=array();
+        $hck_events=array();
+        $wpdb->last_error='';
+        if ($wpdb->query('START TRANSACTION')===false) {
+            return new WP_Error('release_transaction_failed','Could not start the cross-product ticket release safely.');
+        }
 
         try {
+            $wpdb->last_error='';
             $hc_tickets=$wpdb->get_results($wpdb->prepare(
                 "SELECT id,conversation_id,status,queue_started_at,created_at
                  FROM {$hc_table}
@@ -3835,30 +4008,51 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                  ORDER BY id ASC FOR UPDATE",
                 $agent_id
             ));
-            if($hc_tickets===null && $wpdb->last_error) throw new Exception('Could not read assigned HelpCenter conversations: '.$wpdb->last_error);
-            foreach((array)$hc_tickets as $ticket) {
+            if ($hc_tickets===null || !empty($wpdb->last_error)) {
+                throw new Exception('Could not read assigned HelpCenter conversations: '.$wpdb->last_error);
+            }
+            foreach ((array)$hc_tickets as $ticket) {
                 $queue_status=$ticket->status==='pending_email'?'pending_email':'queued';
                 $queue_start=(string)($ticket->queue_started_at?:$ticket->created_at);
                 $updated=$wpdb->update($hc_table,array(
-                    'assigned_agent_id'=>0,'assigned_agent_name'=>'','status'=>$queue_status,
-                    'queue_started_at'=>$queue_start,'last_activity'=>current_time('mysql')
-                ),array('id'=>(int)$ticket->id,'assigned_agent_id'=>$agent_id,'status'=>(string)$ticket->status));
-                if($updated===false) throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.$wpdb->last_error);
-                if($updated>0) {
-                    // This release helper owns the cross-product transaction.
-                    // Do not let insert_message() start/commit a nested transaction:
-                    // MySQL START TRANSACTION would implicitly commit the outer one.
-                    $message_duplicate=false;
-                    $message_id=HC_Live_Support::insert_message(
-                        (int)$ticket->id,(int)$ticket->conversation_id,'system',0,'System',$reason,
-                        '',$message_duplicate,'not_required',false,false
-                    );
-                    if(!$message_id) throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
-                    $hc_events[]=(int)$ticket->id;
+                    'assigned_agent_id'=>0,
+                    'assigned_agent_name'=>'',
+                    'status'=>$queue_status,
+                    'queue_started_at'=>$queue_start,
+                    'last_activity'=>current_time('mysql')
+                ),array(
+                    'id'=>(int)$ticket->id,
+                    'assigned_agent_id'=>$agent_id,
+                    'status'=>(string)$ticket->status
+                ));
+                if ($updated!==1) {
+                    throw new Exception('Could not release HelpCenter conversation #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
                 }
+
+                // insert_message(update_ticket=false) uses the current outer
+                // transaction; it must produce a durable system audit message.
+                $message_duplicate=false;
+                $message_id=HC_Live_Support::insert_message(
+                    (int)$ticket->id,
+                    (int)$ticket->conversation_id,
+                    'system',
+                    0,
+                    'System',
+                    $reason,
+                    '',
+                    $message_duplicate,
+                    'not_required',
+                    false,
+                    false
+                );
+                if (!$message_id) {
+                    throw new Exception('Could not record the HelpCenter release event for conversation #'.(int)$ticket->id);
+                }
+                $hc_events[]=array('ticket_id'=>(int)$ticket->id,'message_id'=>(int)$message_id);
             }
 
-            if($has_hck) {
+            if ($has_hck) {
+                $wpdb->last_error='';
                 $hck_tickets=$wpdb->get_results($wpdb->prepare(
                     "SELECT id,status,agent_id,assigned_to
                      FROM {$hck_table}
@@ -3868,42 +4062,69 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                      ORDER BY id ASC FOR UPDATE",
                     $agent_id,$agent_id
                 ));
-                if($hck_tickets===null && $wpdb->last_error) throw new Exception('Could not read assigned HCK tickets: '.$wpdb->last_error);
-                foreach((array)$hck_tickets as $ticket) {
-                    $agent_owner=(int)($ticket->agent_id??0);
-                    $assigned_owner=(int)($ticket->assigned_to??0);
+                if ($hck_tickets===null || !empty($wpdb->last_error)) {
+                    throw new Exception('Could not read assigned HCK tickets: '.$wpdb->last_error);
+                }
+                foreach ((array)$hck_tickets as $ticket) {
                     $updated=$wpdb->query($wpdb->prepare(
                         "UPDATE {$hck_table} SET agent_id=0,assigned_to=0,updated_at=%s
                          WHERE id=%d AND ((agent_id=%d) OR ((agent_id IS NULL OR agent_id=0) AND assigned_to=%d))",
                         current_time('mysql'),(int)$ticket->id,$agent_id,$agent_id
                     ));
-                    if($updated===false) throw new Exception('Could not release HCK ticket #'.(int)$ticket->id.': '.$wpdb->last_error);
-                    if($updated>0) {
-                        if(function_exists('hck_add_log')) {
-                            hck_add_log((int)$ticket->id,$actor_id,'agent_transferred','Returned to the unassigned queue because the assigned support account was taken offline or removed. '.$reason);
-                        }
-                        $hck_events[]=(int)$ticket->id;
+                    if ($updated!==1) {
+                        throw new Exception('Could not release HCK ticket #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
                     }
+
+                    // hck_add_log() does not report insert failure and queues its
+                    // Cloudflare mirror before the outer commit. Insert/check the
+                    // audit row here and mirror it only after COMMIT is confirmed.
+                    $log_inserted=$wpdb->insert($hck_logs,array(
+                        'ticket_id'=>(int)$ticket->id,
+                        'user_id'=>$actor_id,
+                        'action'=>'agent_transferred',
+                        'details'=>'Returned to the unassigned queue because the assigned support account was taken offline or removed. '.$reason,
+                        'created_at'=>current_time('mysql')
+                    ));
+                    $log_id=$log_inserted===1?(int)$wpdb->insert_id:0;
+                    if (!$log_id) {
+                        throw new Exception('Could not record the HCK release audit entry for ticket #'.(int)$ticket->id.': '.(string)$wpdb->last_error);
+                    }
+                    $hck_events[]=array('ticket_id'=>(int)$ticket->id,'log_id'=>$log_id);
                 }
             }
 
-            if($wpdb->query('COMMIT')===false) throw new Exception('The cross-product ticket release could not be committed: '.$wpdb->last_error);
-        } catch(Throwable $error) {
+            $commit_result=$wpdb->query('COMMIT');
+            if ($commit_result===false) {
+                $commit_error=(string)$wpdb->last_error;
+                $wpdb->query('ROLLBACK');
+                if (!self::verify_agent_work_release_commit($hc_events,$hck_events,$hc_table,$hc_rows,$hck_table,$hck_logs)) {
+                    throw new Exception('The cross-product release commit could not be confirmed: '.$commit_error);
+                }
+                error_log('[HelpCenter Agent Admin] Ambiguous release commit was verified from durable ticket, message and audit rows for agent '.$agent_id.'.');
+            }
+        } catch (Throwable $error) {
             $wpdb->query('ROLLBACK');
             error_log('[HelpCenter Agent Admin] Cross-product release failed for agent '.$agent_id.': '.$error->getMessage());
-            return new WP_Error('release_work_failed','The agent was not removed from the directory because some assigned tickets could not be safely returned to the queues. '.$error->getMessage());
+            return new WP_Error('release_work_failed','The agent account was not deleted because assigned tickets could not be safely returned to both queues. '.$error->getMessage());
         }
 
-        foreach($hc_events as $ticket_id) {
-            if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'ticket.transferred',0);
-            if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation',$ticket_id);
+        // All integrations and routing happen after the durable cross-product commit.
+        foreach ($hc_events as $event) {
+            if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($event['ticket_id'],'ticket.transferred',$event['message_id']);
+            if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation',$event['ticket_id']);
         }
-        foreach($hck_events as $ticket_id) {
-            if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
+        foreach ($hck_events as $event) {
+            if (function_exists('hck_cf_live_enqueue_record')) {
+                hck_cf_live_enqueue_record('hck_ticket',$event['ticket_id']);
+                hck_cf_live_enqueue_record('hck_log',$event['log_id']);
+            }
         }
-        if($hc_events) HC_Live_Support::dispatch_queue();
-        if($hck_events && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20,'agent_account_release');
-        if(function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+        if ($hc_events) HC_Live_Support::dispatch_queue();
+        if ($hck_events && function_exists('hck_dispatch_unassigned_tickets')) {
+            hck_dispatch_unassigned_tickets(20,'agent_account_release');
+        }
+        if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+
         return array('helpcenter_released'=>count($hc_events),'hck_released'=>count($hck_events));
     }
 
@@ -3939,12 +4160,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($map));
             }
         } elseif ($task==='force_logout') {
-            if (self::set_availability_session($id,'offline','admin_force_logout',true) === false) {
-                wp_send_json_error(array('message'=>'The agent could not be marked offline. Forced logout was not completed.'),500);
-            }
-            $released=self::release_agent_work_to_queue($id,get_current_user_id(),'This ticket was returned to the support queue by an administrator.');
-            if(is_wp_error($released)) wp_send_json_error(array('message'=>$released->get_error_message()),500);
-            if(function_exists('wp_destroy_all_sessions'))wp_destroy_all_sessions($id);
+            $released=self::force_logout_agent_account(
+                $id,
+                get_current_user_id(),
+                'This ticket was returned to the support queue by an administrator.'
+            );
+            if (is_wp_error($released)) wp_send_json_error(array('message'=>$released->get_error_message()),500);
         } elseif ($task==='reset_password') {
             $reset=retrieve_password($user->user_login); if(is_wp_error($reset))wp_send_json_error(array('message'=>$reset->get_error_message()),400);
         } elseif ($task==='rename') {
@@ -4087,23 +4308,27 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $errors[]='Only a site administrator can delete a support-manager account.';
                 continue;
             }
-            if(self::set_availability_session($id,'offline','agent_delete',true)===false) {
-                $errors[]='Could not close the availability session for '.$user->user_login.'.';
-                continue;
-            }
-            $released=self::release_agent_work_to_queue($id,get_current_user_id(),'The assigned support agent account was removed. This ticket has returned to the support queue.');
-            if(is_wp_error($released)) {
+            $released=self::force_logout_agent_account(
+                $id,
+                $actor_id,
+                'The assigned support agent account was removed. This ticket has returned to the support queue.'
+            );
+            if (is_wp_error($released)) {
                 $errors[]=$user->user_login.': '.$released->get_error_message();
                 continue;
             }
-            if(function_exists('wp_destroy_all_sessions')) wp_destroy_all_sessions($id);
-            $wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));
             $result=wp_delete_user($id);
-            if($result) {
+            if ($result) {
                 $deleted++;
                 $deleted_ids[]=$id;
+                $presence_deleted=$wpdb->delete($wpdb->prefix.'hc_ai_support_presence',array('user_id'=>$id),array('%d'));
+                if ($presence_deleted===false) {
+                    error_log('[HelpCenter Agent Admin] Deleted agent '.$id.' but could not remove its orphaned presence row: '.$wpdb->last_error);
+                }
             } else {
-                $errors[]='Tickets were returned to the queue, but WordPress could not delete '.$user->user_login.'.';
+                // Retain force_logged_out=1 and the closed availability interval.
+                // The admin can retry deletion without allowing the old account back online.
+                $errors[]='Tickets were returned to the queue and the agent was logged out, but WordPress could not delete '.$user->user_login.'.';
             }
         }
 

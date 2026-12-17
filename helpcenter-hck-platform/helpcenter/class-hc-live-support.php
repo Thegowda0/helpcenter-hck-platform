@@ -2728,21 +2728,35 @@ class HC_Live_Support {
 
     public static function force_logout_agent() {
         self::admin_nonce();
-        if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Only a supervisor can force logout an agent.'),403);
-        global $wpdb;
-        $agent_id = absint($_POST['agent_id'] ?? 0);
-        if (!$agent_id || !in_array($agent_id, self::eligible_agent_ids(), true)) wp_send_json_error(array('message'=>'Choose an enabled support agent.'),400);
-        $now = current_time('mysql');
-        $wpdb->query($wpdb->prepare("INSERT INTO " . self::presence_table() . " (user_id,is_available,last_seen,force_logged_out) VALUES (%d,0,%s,1) ON DUPLICATE KEY UPDATE is_available=0,last_seen=VALUES(last_seen),force_logged_out=1", $agent_id, $now));
-        if (function_exists('wp_destroy_all_sessions')) wp_destroy_all_sessions($agent_id);
-        $rows = $wpdb->get_results($wpdb->prepare("SELECT id,conversation_id,status FROM " . self::table() . " WHERE assigned_agent_id=%d AND status IN ('active','waiting_agent','waiting_customer','pending_email')", $agent_id));
-        $user = get_userdata($agent_id); $name = $user ? ($user->display_name ?: $user->user_login) : 'Agent';
-        foreach ((array)$rows as $row) {
-            $wpdb->query($wpdb->prepare("UPDATE " . self::table() . " SET assigned_agent_id=0,assigned_agent_name='',status=IF(status='pending_email','pending_email','queued'),queue_started_at=COALESCE(queue_started_at,created_at),agent_typing_at=NULL,last_agent_seen_at=NULL,last_activity=%s WHERE id=%d AND assigned_agent_id=%d", $now, (int)$row->id, $agent_id));
-            self::insert_message((int)$row->id,(int)$row->conversation_id,'system',0,'System',$name.' was force-logged out by a supervisor. This conversation has returned to the support queue.');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('message'=>'Only a site administrator can force logout an agent.'),403);
         }
-        self::auto_assign_waiting_tickets();
-        wp_send_json_success(array('message'=>$name.' has been force-logged out. '.count($rows).' active ticket(s) were returned to the queue or reassigned.','tickets_returned'=>count($rows)));
+        $agent_id=absint($_POST['agent_id']??0);
+        if (!$agent_id || !in_array($agent_id,self::eligible_agent_ids(),true)) {
+            wp_send_json_error(array('message'=>'Choose an enabled support agent.'),400);
+        }
+        if (!class_exists('HC_Agent_Portal') || !method_exists('HC_Agent_Portal','force_logout_agent_account')) {
+            wp_send_json_error(array('message'=>'The shared agent logout and ticket-release service is unavailable.'),503);
+        }
+
+        $released=HC_Agent_Portal::force_logout_agent_account(
+            $agent_id,
+            get_current_user_id(),
+            'This ticket was returned to the support queue by an administrator.'
+        );
+        if (is_wp_error($released)) {
+            wp_send_json_error(array('message'=>$released->get_error_message()),500);
+        }
+
+        $user=get_userdata($agent_id);
+        $name=$user?($user->display_name?:$user->user_login):'Agent';
+        $hc_count=(int)($released['helpcenter_released']??0);
+        $hck_count=(int)($released['hck_released']??0);
+        wp_send_json_success(array(
+            'message'=>$name.' has been force-logged out. '.$hc_count.' HelpCenter conversation(s) and '.$hck_count.' HCK ticket(s) were returned to their queues or reassigned.',
+            'helpcenter_released'=>$hc_count,
+            'hck_released'=>$hck_count
+        ));
     }
 
     public static function archive_ticket() {

@@ -1,3 +1,15 @@
+## 0.1.133 — Safe force logout, cross-product release and agent deletion
+
+- Consolidate the Agent Directory and legacy HelpCenter supervisor force-logout endpoints onto one shared session-first operation.
+- Mark the agent offline, close availability accounting, invalidate all WordPress sessions and publish the offline presence event before attempting ticket release. A release failure no longer leaves the agent signed in.
+- Make the Agent Desk guard reject the durable forced-logout marker, including requests already in flight when the supervisor invalidates sessions.
+- Prevent stale self-service availability requests from clearing a forced-logout marker after waiting on the user-row lock. Only a new login or an administrator availability change can clear it.
+- Require InnoDB for the availability ledger and all ticket/message/audit tables involved in cross-product release.
+- Check HCK audit inserts explicitly inside the same transaction as ticket unassignment; mirror log rows and dispatch queues only after commit.
+- Verify ticket ownership and audit/message markers when a cross-product COMMIT result is ambiguous.
+- Keep a failed account deletion blocked and retain its presence marker; remove that marker only after WordPress confirms successful user deletion.
+- Add regression coverage for both force-logout endpoints, transactional audit failure, non-InnoDB tables, session destruction ordering, guard enforcement and partial deletion retries.
+
 ## 0.1.132 — Shared presence consistency and HelpCenter claim guards
 
 - Require HelpCenter online-agent checks to exclude force-logged-out presence rows, matching HCK's authoritative availability filter.
