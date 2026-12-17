@@ -364,11 +364,15 @@ class HC_AI {
   if(self::limit_reached() && !self::is_human_handoff_request(sanitize_textarea_field(wp_unslash($_POST['message']??'')))) wp_send_json_error(array('message'=>'The AI usage limit has been reached. Please use Help Center search or request a human support specialist.'));
   $q=sanitize_textarea_field(wp_unslash($_POST['message']??''));
   if(mb_strlen($q)<2||mb_strlen($q)>1200) wp_send_json_error(array('message'=>'Please enter a question (maximum 1,200 characters).'));
+  // REMOTE_ADDR may represent a shared Cloudflare/NAT egress. Keep the
+  // network ceiling generous; the stricter allowance is keyed to the stable
+  // browser visitor identity, with the session hash as a fallback.
   $ip=sanitize_text_field($_SERVER['REMOTE_ADDR']??''); $rate='hc_ai_rate_'.md5($ip); $n=(int)get_transient($rate);
-  if($n>=20) wp_send_json_error(array('message'=>'Please wait a moment before asking another question.'),429);
+  if($n>=300) wp_send_json_error(array('message'=>'This network has sent many questions in a short time. Please wait a moment and try again.'),429);
   set_transient($rate,$n+1,MINUTE_IN_SECONDS);
 
-  if($session_hash){$session_rate='hc_ai_srate_'.substr(hash('sha256',$session_hash),0,32);$session_count=(int)get_transient($session_rate);if($session_count>=10)wp_send_json_error(array('message'=>'You have sent several questions in a short time. Please wait a moment and try again.'),429);set_transient($session_rate,$session_count+1,MINUTE_IN_SECONDS);}
+  $rate_identity=$visitor_hash?:$session_hash;
+  if($rate_identity){$session_rate='hc_ai_srate_'.substr(hash('sha256',$rate_identity),0,32);$session_count=(int)get_transient($session_rate);if($session_count>=10)wp_send_json_error(array('message'=>'You have sent several questions in a short time. Please wait a moment and try again.'),429);set_transient($session_rate,$session_count+1,MINUTE_IN_SECONDS);}
   $conversation_id=$session_hash?HC_AI_Platform::conversation($session_hash,$visitor_hash):0;
   // A timeout after the server saved a question must not cause a duplicate AI
   // turn when the browser retries. Reuse the persisted answer, or report that
