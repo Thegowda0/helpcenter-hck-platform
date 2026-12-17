@@ -54,7 +54,7 @@ assert.match(reserve, /SELECT \* FROM \{\$table\} WHERE scope_hash=%s AND client
 assert.match(reserve, /\$existing->status === 'ready'[\s\S]*'kind'=>'existing'/, 'only completed ready reservations are returned as reusable upload results');
 assert.match(reserve, /hc_stage_idempotency_conflict[\s\S]*file_size[\s\S]*original_name[\s\S]*mime_type[\s\S]*file_kind/, 'same client request ID cannot silently map to a different file');
 
-// Upgrade-time transient adoption must use the same lock and count guard.
+// Upgrade-time transient adoption must use the same lock and preserve prior uploads.
 assert.match(adopt, /GET_LOCK\(%s, 5\)/, 'legacy transient adoption shares the reservation lock');
 assert.match(adopt, /RELEASE_LOCK\(%s\)/, 'legacy adoption releases its lock in finally');
 assert.match(adopt, /!empty\(\$record\['registry_version'\]\)/, 'expired v0.1.100 transients cannot be re-adopted');
