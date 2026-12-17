@@ -78,7 +78,7 @@ assert.doesNotMatch(ticketHandler, /hck_is_supervisor_user/,
   'supervisor visibility alone does not grant arbitrary HCK handling permission');
 assert.match(ticketHandler, /hck_user_is_agent\(\$user_id\)/,
   'non-admin HCK handling still requires a current support capability');
-assert.match(ticketHandler, /hck_get_ticket_agent_id\(\$ticket\)===$user_id/,
+assert.match(ticketHandler, /hck_get_ticket_agent_id\(\$ticket\)===\$user_id/,
   'non-admin HCK handling still requires current ticket assignment');
 assert.match(core, /if \(hck_get_ticket_user_id\(\$ticket\)===$user_id\) return true;/,
   'a user who is the customer owner retains customer access independently of staff permissions');
