@@ -212,38 +212,64 @@ class HC_AI_Platform {
 
     public static function conversation($session_hash, $visitor_hash = '') {
         if (!$session_hash) return 0;
-        // Cleanup runs on its scheduled job, never in the synchronous chat request.
-        // Avoids a full retention scan delaying every visitor message.
+        // Serialize first-message creation for a browser session. Without this
+        // lock, two parallel first messages can both observe no row and create
+        // separate conversations before save_message() can lock either parent.
         global $wpdb;
         $table = $wpdb->prefix . 'hc_ai_conversations';
-        $id = (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT id FROM {$table} WHERE session_hash=%s ORDER BY updated_at DESC,id DESC LIMIT 1",
-            $session_hash
-        ));
-        if ($id) {
-            $update=array('status'=>'active','user_id'=>get_current_user_id(),'updated_at'=>current_time('mysql'));
-            $formats=array('%s','%d','%s');
-            if($visitor_hash){$update['visitor_hash']=$visitor_hash;$formats[]='%s';}
-            $updated = $wpdb->update($table,$update,array('id'=>$id),$formats,array('%d'));
-            if ($updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_ai_conversation', $id);
-            return $id;
+        $lock_name = 'hc_ai_conv_' . substr(hash('sha256', (string) $session_hash), 0, 40);
+        $lock_acquired = (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,3)', $lock_name));
+        if ($lock_acquired !== 1) {
+            // Prefer the already-created conversation if another request owns
+            // the lock; fail closed rather than creating a competing row.
+            return (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$table} WHERE session_hash=%s ORDER BY updated_at DESC,id DESC LIMIT 1",
+                $session_hash
+            ));
         }
-        $now = current_time('mysql');
-        $wpdb->insert($table, array(
-            'session_hash' => $session_hash,
-            'visitor_hash' => $visitor_hash,
-            'user_id' => get_current_user_id(),
-            'title' => 'New conversation',
-            'status' => 'active',
-            'message_count' => 0,
-            'created_at' => $now,
-            'updated_at' => $now
-        ), array('%s','%s','%d','%s','%s','%d','%s','%s'));
-        $new_id = (int) $wpdb->insert_id;
-        if ($new_id && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_ai_conversation', $new_id);
-        // Retention cleanup is handled by the scheduled maintenance job. Never run a
-        // full-table cleanup scan inside a visitor's message-send request.
-        return $new_id;
+
+        try {
+            $id = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$table} WHERE session_hash=%s ORDER BY updated_at DESC,id DESC LIMIT 1",
+                $session_hash
+            ));
+            if ($id) {
+                $update = array(
+                    'status' => 'active',
+                    'user_id' => get_current_user_id(),
+                    'updated_at' => current_time('mysql'),
+                );
+                $formats = array('%s','%d','%s');
+                if ($visitor_hash) {
+                    $update['visitor_hash'] = $visitor_hash;
+                    $formats[] = '%s';
+                }
+                $updated = $wpdb->update($table, $update, array('id' => $id), $formats, array('%d'));
+                if ($updated !== false && function_exists('hck_cf_live_enqueue_record')) {
+                    hck_cf_live_enqueue_record('hc_ai_conversation', $id);
+                }
+                return $id;
+            }
+
+            $now = current_time('mysql');
+            $inserted = $wpdb->insert($table, array(
+                'session_hash' => $session_hash,
+                'visitor_hash' => $visitor_hash,
+                'user_id' => get_current_user_id(),
+                'title' => 'New conversation',
+                'status' => 'active',
+                'message_count' => 0,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ), array('%s','%s','%d','%s','%s','%d','%s','%s'));
+            $new_id = $inserted ? (int) $wpdb->insert_id : 0;
+            if ($new_id && function_exists('hck_cf_live_enqueue_record')) {
+                hck_cf_live_enqueue_record('hc_ai_conversation', $new_id);
+            }
+            return $new_id;
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+        }
     }
 
     public static function history($conversation_id, $limit = 8) {
