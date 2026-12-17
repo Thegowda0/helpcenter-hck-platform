@@ -257,9 +257,20 @@
     // =============================================
     window.hckAdminChangeStatus = function(status) {
         var ticketId = getTicketId();
-        if (!ticketId) return;
+        var select = document.getElementById('hckStatusSelect');
+        if (!ticketId || !select || select.disabled) return;
+
+        var previousStatus = select.getAttribute('data-saved-status') || select.value;
+        if (status === previousStatus) return;
+
+        select.disabled = true;
         ajax('hck_admin_change_status', { ticket_id: ticketId, status: status }, function() {
+            select.setAttribute('data-saved-status', status);
             setTimeout(function() { location.reload(); }, 800);
+        }, function() {
+            select.value = previousStatus;
+            select.disabled = false;
+            setTimeout(function() { location.reload(); }, 1200);
         });
     };
     

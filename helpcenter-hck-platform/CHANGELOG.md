@@ -1,3 +1,11 @@
+## 0.1.126 — Atomic HCK status transitions and selector recovery
+
+- Commit HCK ticket status, resolution SLA outcome and status/SLA audit rows together; roll back when any required write fails.
+- Lock and revalidate the ticket row before updating, and queue Cloudflare mirrors plus HelpCenter synchronization only after commit.
+- Keep the generic status endpoint subject to its existing authorization rules; dedicated terminal-ticket reopen approval remains unchanged.
+- Restore and re-enable the admin status selector after a failed request, with a refresh to recover server state.
+- Add a regression test to both validation and release workflows.
+
 ## 0.1.125 — Update queue-claim regression for shared assignment mode
 
 - Update the legacy human-handoff regression to recognize the optional third argument on `claim_queued_ticket()` while preserving existing two-argument callers.

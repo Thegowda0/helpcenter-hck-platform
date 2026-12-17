@@ -1139,71 +1139,217 @@ function hck_ajax_admin_change_status() {
 
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) wp_send_json_error(array('message' => 'Ticket not found'));
-    if (!empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Merged tickets are read-only.'),409);
-    if (!hck_user_can_handle_ticket($ticket)) wp_send_json_error(array('message'=>'Only the assigned agent can change this ticket.'),403);
-    if ($ticket->status === $status) wp_send_json_success(array('message' => 'Status unchanged'));
+    if (!empty($ticket->merged_into)) wp_send_json_error(array('message' => 'Merged tickets are read-only.'), 409);
+    if (!hck_user_can_handle_ticket($ticket)) wp_send_json_error(array('message' => 'Only the assigned agent can change this ticket.'), 403);
+    if ((string) $ticket->status === $status) wp_send_json_success(array('message' => 'Status unchanged'));
 
     global $wpdb;
-    $hck_reopening = in_array((string)$ticket->status,array('resolved','closed'),true) && in_array($status,array('open','in_progress','awaiting_reply'),true);
-    // Reopening into awaiting_reply means the customer is expected to respond;
-    // only open/in_progress creates new agent work and needs a capacity slot.
-    $hck_reopening_requires_capacity = $hck_reopening && in_array($status,array('open','in_progress'),true);
-    $reopen_agent_id = $hck_reopening_requires_capacity ? hck_get_ticket_agent_id($ticket) : 0;
-    $has_capacity_lock = $reopen_agent_id && function_exists('hck_acquire_agent_capacity_lock');
-    if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($reopen_agent_id, 3)) {
-        wp_send_json_error(array('message'=>'The assigned agent workload is being updated. Please retry the reopen shortly.'),409);
+    $ticket_table = $wpdb->prefix . 'hck_tickets';
+    $logs_table   = $wpdb->prefix . 'hck_ticket_logs';
+
+    // The ticket row and its audit rows must share a transactional storage engine.
+    foreach (array($ticket_table, $logs_table) as $transaction_table) {
+        $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $transaction_table));
+        if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
+            wp_send_json_error(array('message' => 'Status changes are temporarily unavailable because ticket audit storage is not transaction-ready. Please contact an administrator.'), 503);
+        }
+    }
+
+    $initial_status = (string) $ticket->status;
+    $initial_agent_id = (int) hck_get_ticket_agent_id($ticket);
+    $hck_reopening = in_array($initial_status, array('resolved', 'closed'), true)
+        && in_array($status, array('open', 'in_progress', 'awaiting_reply'), true);
+
+    // The generic status endpoint remains subject to hck_user_can_handle_ticket().
+    // Dedicated reopen approval continues to own terminal-ticket reopen decisions.
+    $hck_reopening_requires_capacity = $hck_reopening && in_array($status, array('open', 'in_progress'), true);
+    $reopen_agent_id = $hck_reopening_requires_capacity ? $initial_agent_id : 0;
+    $capacity_lock_acquired = false;
+    if ($reopen_agent_id && function_exists('hck_acquire_agent_capacity_lock')) {
+        if (!hck_acquire_agent_capacity_lock($reopen_agent_id, 3)) {
+            wp_send_json_error(array('message' => 'The assigned agent workload is being updated. Please retry the reopen shortly.'), 409);
+        }
+        $capacity_lock_acquired = true;
     }
     if ($reopen_agent_id && function_exists('hck_get_agent_ticket_workload_count')) {
         $ticket_load = hck_get_agent_ticket_workload_count($reopen_agent_id, $ticket_id);
         $ticket_capacity = hck_get_agent_ticket_capacity($reopen_agent_id);
         if ($ticket_load >= $ticket_capacity) {
-            if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
-            wp_send_json_error(array('message'=>'This ticket cannot be reopened because its assigned agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Transfer it to another agent or unassign it first.'),409);
+            if ($capacity_lock_acquired) hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message' => 'This ticket cannot be reopened because its assigned agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Transfer it to another agent or unassign it first.'), 409);
         }
     }
-    $data = array('status' => $status, 'updated_at' => current_time('mysql'), 'reminder_sent_at' => null);
-    if ($status === 'resolved') { $data['resolved_at'] = current_time('mysql'); if (function_exists('hck_sla_mark_resolution')) hck_sla_mark_resolution($ticket_id); }
-    if ($status === 'closed')   $data['closed_at']   = current_time('mysql');
+
+    $transaction_started = false;
+    $release_capacity_lock = function () use (&$capacity_lock_acquired, $reopen_agent_id) {
+        if ($capacity_lock_acquired) {
+            hck_release_agent_capacity_lock($reopen_agent_id);
+            $capacity_lock_acquired = false;
+        }
+    };
+    $abort_status_change = function ($message, $status_code = 500) use (&$transaction_started, $wpdb, $release_capacity_lock) {
+        if ($transaction_started) {
+            $wpdb->query('ROLLBACK');
+            $transaction_started = false;
+        }
+        $release_capacity_lock();
+        wp_send_json_error(array('message' => $message), $status_code);
+    };
+
+    if ($wpdb->query('START TRANSACTION') === false) {
+        $release_capacity_lock();
+        wp_send_json_error(array('message' => 'Could not start a safe status update. Please retry.'), 500);
+    }
+    $transaction_started = true;
+
+    $locked_ticket = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$ticket_table} WHERE id = %d FOR UPDATE",
+        $ticket_id
+    ));
+    if (!$locked_ticket) {
+        $abort_status_change('Ticket could not be locked for a safe status update. Please refresh and retry.', 409);
+    }
+    if (!empty($locked_ticket->merged_into)) {
+        $abort_status_change('Merged tickets are read-only.', 409);
+    }
+    if ((string) $locked_ticket->status !== $initial_status
+        || (int) hck_get_ticket_agent_id($locked_ticket) !== $initial_agent_id) {
+        $abort_status_change('This ticket changed while the status update was being submitted. Refresh and try again.', 409);
+    }
+    if (!hck_user_can_handle_ticket($locked_ticket)) {
+        $abort_status_change('Only the currently assigned agent can change this ticket.', 403);
+    }
+
+    $now = current_time('mysql');
+    $actor_id = get_current_user_id();
+    $data = array(
+        'status' => $status,
+        'updated_at' => $now,
+        'reminder_sent_at' => null,
+    );
+    $sla_breach = null;
+    if ($status === 'resolved') {
+        $data['resolved_at'] = $now;
+        $due_at = (string) ($locked_ticket->sla_resolution_due_at ?? '');
+        $sla_breach = (!empty($due_at) && strtotime($now . ' UTC') > strtotime($due_at . ' UTC')) ? 1 : 0;
+        $data['sla_resolution_breached'] = $sla_breach;
+    }
+    if ($status === 'closed') $data['closed_at'] = $now;
     if (in_array($status, array('open', 'in_progress', 'awaiting_reply'), true)) {
-        $data['closed_at']   = null;
+        $data['closed_at'] = null;
         $data['resolved_at'] = null;
     }
 
-    $status_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', $data, array('id' => $ticket_id));
-    if ($has_capacity_lock) hck_release_agent_capacity_lock($reopen_agent_id);
-    if ($status_updated === false) wp_send_json_error(array('message'=>'Ticket status could not be updated. Please retry.'),500);
-    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-    hck_add_log($ticket_id, get_current_user_id(), 'status_changed', 'Status: ' . $ticket->status . ' -> ' . $status);
-    $links=$wpdb->prefix.'hck_hc_links';
-    $linked_hc=($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links))===$links)?(int)$wpdb->get_var($wpdb->prepare("SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d LIMIT 1",$ticket_id)):0;
-    if ($hck_reopening) {
-        // A reopened/reclaimed case starts a new resolution cycle: discard the old summary so it cannot masquerade as the latest outcome.
-        delete_option('hck_ticket_ai_summary_'.$ticket_id);
-        if ($linked_hc) {
-            $hc_table=$wpdb->prefix.'hc_ai_escalations';
-            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table))===$hc_table) $wpdb->update($hc_table,array('ai_summary'=>'','ai_summary_at'=>null),array('id'=>$linked_hc),array('%s','%s'),array('%d'));
-            if (function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_agent_generate_handover_summary',array($linked_hc));
+    $status_updated = $wpdb->update(
+        $ticket_table,
+        $data,
+        array('id' => $ticket_id, 'status' => $initial_status)
+    );
+    if ($status_updated !== 1) {
+        $abort_status_change('Ticket status could not be updated. Please refresh and retry.', 500);
+    }
+
+    $insert_audit_row = function ($action, $details) use ($wpdb, $logs_table, $ticket_id, $actor_id, $now) {
+        $inserted = $wpdb->insert($logs_table, array(
+            'ticket_id' => $ticket_id,
+            'user_id' => $actor_id,
+            'action' => $action,
+            'details' => $details,
+            'created_at' => $now,
+        ));
+        return $inserted === 1 ? (int) $wpdb->insert_id : 0;
+    };
+
+    $status_log_id = $insert_audit_row('status_changed', 'Status: ' . $initial_status . ' -> ' . $status);
+    if (!$status_log_id) {
+        $abort_status_change('The status audit entry could not be saved. No status change was committed.', 500);
+    }
+
+    $sla_log_id = 0;
+    if ($status === 'resolved') {
+        $sla_details = $sla_breach ? 'Resolved after SLA target' : 'Resolved within SLA target';
+        $sla_log_id = $insert_audit_row('sla_resolved', $sla_details);
+        if (!$sla_log_id) {
+            $abort_status_change('The SLA audit entry could not be saved. No status change was committed.', 500);
         }
     }
-    if (in_array($status,array('resolved','closed'),true) && class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status($ticket_id,$status,get_current_user_id());
+
+    $commit_result = $wpdb->query('COMMIT');
+    if ($commit_result === false) {
+        // A failed COMMIT response can be ambiguous; verify the ticket and audit markers.
+        $verify_ticket = $wpdb->get_row($wpdb->prepare(
+            "SELECT status, sla_resolution_breached FROM {$ticket_table} WHERE id = %d",
+            $ticket_id
+        ));
+        $status_log_confirmed = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$logs_table} WHERE id = %d AND ticket_id = %d AND action = %s",
+            $status_log_id,
+            $ticket_id,
+            'status_changed'
+        ));
+        $sla_log_confirmed = !$sla_log_id || (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$logs_table} WHERE id = %d AND ticket_id = %d AND action = %s",
+            $sla_log_id,
+            $ticket_id,
+            'sla_resolved'
+        ));
+        $ticket_confirmed = $verify_ticket && (string) $verify_ticket->status === $status;
+        if ($status === 'resolved') {
+            $ticket_confirmed = $ticket_confirmed
+                && (int) $verify_ticket->sla_resolution_breached === (int) $sla_breach;
+        }
+        if (!$ticket_confirmed || !$status_log_confirmed || !$sla_log_confirmed) {
+            $abort_status_change('The status update could not be confirmed as committed. Refresh the ticket before retrying.', 500);
+        }
+    }
+    $transaction_started = false;
+    $release_capacity_lock();
+
+    // Realtime mirrors and cross-product synchronization are post-commit side effects.
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+        hck_cf_live_enqueue_record('hck_log', $status_log_id);
+        if ($sla_log_id) hck_cf_live_enqueue_record('hck_log', $sla_log_id);
+    }
+
+    $links = $wpdb->prefix . 'hck_hc_links';
+    $linked_hc = ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $links)) === $links)
+        ? (int) $wpdb->get_var($wpdb->prepare("SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id = %d LIMIT 1", $ticket_id))
+        : 0;
+
+    if ($hck_reopening) {
+        // Reopen approval is handled elsewhere; retain cleanup if this policy is extended later.
+        delete_option('hck_ticket_ai_summary_' . $ticket_id);
+        if ($linked_hc) {
+            $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $hc_table)) === $hc_table) {
+                $wpdb->update($hc_table, array('ai_summary' => '', 'ai_summary_at' => null), array('id' => $linked_hc), array('%s', '%s'), array('%d'));
+            }
+            if (function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_agent_generate_handover_summary', array($linked_hc));
+        }
+    }
+
+    if (in_array($status, array('resolved', 'closed'), true) && class_exists('HCK_HelpCenter_Integration')) {
+        HCK_HelpCenter_Integration::sync_helpcenter_status($ticket_id, $status, $actor_id);
+    }
     if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
-    if (in_array($status,array('resolved','closed'),true)) {
+
+    if (in_array($status, array('resolved', 'closed'), true)) {
         // Always replace a pending summary job; a previous resolution must never win this race.
         if ($linked_hc && class_exists('HC_Agent_Portal')) {
-            if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_agent_generate_handover_summary',array($linked_hc));
-            wp_schedule_single_event(time()+2,'hc_agent_generate_handover_summary',array($linked_hc));
+            if (function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_agent_generate_handover_summary', array($linked_hc));
+            wp_schedule_single_event(time() + 2, 'hc_agent_generate_handover_summary', array($linked_hc));
         } elseif (!$linked_hc) {
-            if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hck_generate_ticket_ai_summary_background',array($ticket_id));
-            wp_schedule_single_event(time()+2,'hck_generate_ticket_ai_summary_background',array($ticket_id));
+            if (function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hck_generate_ticket_ai_summary_background', array($ticket_id));
+            wp_schedule_single_event(time() + 2, 'hck_generate_ticket_ai_summary_background', array($ticket_id));
         }
     }
 
     if ($status === 'resolved' && function_exists('hck_notify_ticket_resolved')) hck_notify_ticket_resolved($ticket_id);
-    if ($status === 'closed'   && function_exists('hck_notify_ticket_closed'))   hck_notify_ticket_closed($ticket_id);
+    if ($status === 'closed' && function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($ticket_id);
 
     wp_send_json_success(array('message' => 'Status updated'));
 }
-
 
 // =============================================
 // ADMIN - CHANGE AGENT

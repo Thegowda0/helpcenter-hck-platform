@@ -290,7 +290,7 @@ if (is_array($related) && function_exists('wc_get_order')) {
         <div class="hck-admin-card">
             <div class="hck-admin-card-head"><h3>Status</h3></div>
             <div class="hck-admin-card-body">
-                <?php if ($can_handle): ?><select id="hckStatusSelect" class="hck-admin-input-full" onchange="hckAdminChangeStatus(this.value)">
+                <?php if ($can_handle): ?><select id="hckStatusSelect" class="hck-admin-input-full" data-saved-status="<?php echo esc_attr($ticket->status); ?>" onchange="hckAdminChangeStatus(this.value)">
                     <?php foreach (array('open','in_progress','awaiting_reply','resolved','closed') as $s): ?>
                     <option value="<?php echo esc_attr($s); ?>" <?php selected($ticket->status, $s); ?>><?php echo esc_html(hck_get_status_label($s)); ?></option>
                     <?php endforeach; ?>

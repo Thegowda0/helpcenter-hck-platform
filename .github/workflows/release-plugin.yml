@@ -194,6 +194,7 @@ jobs:
           node tests/test-hc-staged-upload-concurrency.mjs
           node tests/test-hck-attachment-authorization.mjs
           node tests/test-hck-ticket-permissions.mjs
+          node tests/test-hck-status-transition-transaction.mjs
           node tests/test-hck-ticket-create-transaction.mjs
           node tests/test-hck-phase2-transactions.mjs
           node tests/test-hck-attachment-rollback-cleanup.mjs
