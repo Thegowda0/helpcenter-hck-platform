@@ -1531,15 +1531,14 @@ function hck_ajax_generate_ticket_ai_summary() {
 // UPLOAD FILE (shared / legacy)
 // =============================================
 function hck_ajax_upload_file() {
-    if (!is_user_logged_in()) wp_send_json_error(array('message' => 'Please log in'));
+    // This old generic uploader does not bind a file to a ticket or attachment
+    // row, so it can leave untracked local/R2 objects behind. The active
+    // customer and Agent Desk flows use hck_upload_temp, which verifies ticket
+    // ownership and records the attachment before returning its identifier.
     check_ajax_referer('hck_nonce', 'nonce');
-
-    if (empty($_FILES['file'])) wp_send_json_error(array('message' => 'No file'));
-
-    $up = hck_handle_upload($_FILES['file']);
-    if (isset($up['error'])) wp_send_json_error($up);
-
-    wp_send_json_success($up);
+    wp_send_json_error(array(
+        'message' => 'This legacy uploader is disabled. Upload the file from the ticket conversation so it can be securely linked to the correct ticket.'
+    ), 410);
 }
 
 // =============================================
