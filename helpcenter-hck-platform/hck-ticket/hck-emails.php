@@ -114,6 +114,34 @@ function hck_email_outbox_table_ready() {
     return $found === $table && get_option('hck_email_outbox_schema_version') === HCK_EMAIL_OUTBOX_SCHEMA_VERSION;
 }
 
+/**
+ * Add the durable notification tables to the caller's lifecycle transaction.
+ * A false result means the operation must fail before it mutates ticket state.
+ */
+function hck_notification_transaction_tables($tables=array()) {
+    global $wpdb;
+    $tables=array_values(array_unique(array_filter(array_map('strval',(array)$tables))));
+    $required=array();
+    if (function_exists('hck_emails_enabled') && hck_emails_enabled()) {
+        if (!function_exists('hck_email_outbox_table_ready') || !hck_email_outbox_table_ready()) {
+            error_log('[HCK Email Outbox] Lifecycle transaction blocked because the email outbox schema is unavailable.');
+            return false;
+        }
+        $required[]=hck_email_outbox_table();
+    }
+    if (class_exists('HC_Web_Push') && method_exists('HC_Web_Push','outbox_table')) {
+        $required[]=HC_Web_Push::outbox_table();
+    }
+    foreach (array_unique($required) as $table) {
+        $status=$wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$table));
+        if (!$status || strtolower((string)($status->Engine ?? ''))!=='innodb') {
+            error_log('[HCK Notification Outbox] Lifecycle transaction blocked because '.$table.' is missing or not InnoDB.');
+            return false;
+        }
+    }
+    return array_values(array_unique(array_merge($tables,$required)));
+}
+
 function hck_email_outbox_headers() {
     $site_name = hck_get_setting('hck_site_title',get_bloginfo('name'));
     $from_email = hck_get_setting('hck_support_email',get_option('admin_email'));
@@ -125,15 +153,15 @@ function hck_email_outbox_headers() {
 }
 
 /** Persist rendered intent; an existing key is treated as already enqueued. */
-function hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type) {
+function hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type,$defer_dispatch=false) {
     global $wpdb;
     $to = sanitize_email($to);
     $subject = sanitize_text_field($subject);
     $body = (string)$body;
     if (!is_email($to) || $subject === '' || trim($body) === '' || (string)$notification_key === '') return false;
     if (!hck_email_outbox_table_ready()) {
-        hck_email_outbox_install();
-        if (!hck_email_outbox_table_ready()) return false;
+        error_log('[HCK Email Outbox] Refusing to run schema DDL inside a notification write; outbox is not ready.');
+        return false;
     }
     $table = hck_email_outbox_table();
     $now = current_time('mysql');
@@ -157,16 +185,24 @@ function hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notifica
         error_log('[HCK Email Outbox] Could not persist '.$notification_type.' notification: '.$wpdb->last_error);
         return false;
     }
-    $scheduled = wp_schedule_single_event(time(),'hck_email_outbox_flush_now');
-    if ($scheduled === false || is_wp_error($scheduled)) {
-        error_log('[HCK Email Outbox] Immediate scheduling failed for row '.(int)$wpdb->insert_id.'; recurring recovery remains enabled.');
-    } elseif (!(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) && function_exists('spawn_cron')) {
-        spawn_cron(time());
+    if ($defer_dispatch) {
+        static $shutdown_registered = false;
+        if (!$shutdown_registered) {
+            $shutdown_registered = true;
+            register_shutdown_function('hck_email_outbox_flush');
+        }
+    } else {
+        $scheduled = wp_schedule_single_event(time(),'hck_email_outbox_flush_now');
+        if ($scheduled === false || is_wp_error($scheduled)) {
+            error_log('[HCK Email Outbox] Immediate scheduling failed for row '.(int)$wpdb->insert_id.'; recurring recovery remains enabled.');
+        } elseif (!(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) && function_exists('spawn_cron')) {
+            spawn_cron(time());
+        }
     }
     return true;
 }
 
-function hck_queue_template_mail($to,$key,$tags=array(),$fallback_subject='',$notification_key='',$notification_type='') {
+function hck_queue_template_mail($to,$key,$tags=array(),$fallback_subject='',$notification_key='',$notification_type='',$defer_dispatch=false) {
     $essential = in_array((string)$key,array('email_account_password_reset','email_guest_account_password'),true);
     if ((!hck_emails_enabled() && !$essential) || !is_email($to)) return false;
     $subject_template = hck_get_email_subject($key);
@@ -174,7 +210,7 @@ function hck_queue_template_mail($to,$key,$tags=array(),$fallback_subject='',$no
     $subject = hck_replace_email_tags($subject_template,$tags);
     $body = hck_replace_email_tags(hck_get_email_template($key),$tags);
     if ($body === '' || $notification_key === '') return false;
-    return hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type ?: $key);
+    return hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type ?: $key,$defer_dispatch);
 }
 
 add_action('hck_email_outbox_flush_now','hck_email_outbox_flush',10,0);
@@ -358,9 +394,9 @@ function hck_email_outbox_cleanup() {
 add_action('hck_email_outbox_cleanup','hck_email_outbox_cleanup');
 add_action('hck_daily_maintenance','hck_email_outbox_cleanup');
 
-function hck_queue_mail($to,$subject,$body,$notification_key,$notification_type) {
+function hck_queue_mail($to,$subject,$body,$notification_key,$notification_type,$defer_dispatch=false) {
     if (!hck_emails_enabled()) return false;
-    return hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type);
+    return hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type,$defer_dispatch);
 }
 
 /**
@@ -793,7 +829,7 @@ function hck_email_build_tags($ticket, $user) {
 // =============================================
 // NOTIFICATION: NEW TICKET (CUSTOMER)
 // =============================================
-function hck_notify_new_ticket_customer($ticket_id) {
+function hck_notify_new_ticket_customer($ticket_id,$defer_dispatch=false) {
     if (!hck_emails_enabled()) return false;
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) return false;
@@ -811,13 +847,13 @@ function hck_notify_new_ticket_customer($ticket_id) {
     $body = hck_replace_email_tags(hck_get_email_template('email_new_ticket_customer'), $tags);
     if (!$user) { if (strpos($body, esc_url($guest_url)) === false) $body .= hck_email_button('Open your support ticket',$guest_url); $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">For guest access, open this unique link and enter the one-time code sent to this email address. You can choose to create a website account or continue without one. Please send all replies through the ticket portal; email replies are not added to the ticket.</p>'; }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_new_ticket_customer'), $tags);
-    return hck_queue_mail($email,$subject,$body,'hck:new-ticket:'.$ticket_id.':customer','new_ticket_customer');
+    return hck_queue_mail($email,$subject,$body,'hck:new-ticket:'.$ticket_id.':customer','new_ticket_customer',$defer_dispatch);
 }
 
 // =============================================
 // NOTIFICATION: NEW TICKET (ADMIN)
 // =============================================
-function hck_notify_new_ticket_admin($ticket_id) {
+function hck_notify_new_ticket_admin($ticket_id,$defer_dispatch=false) {
     if (!hck_emails_enabled()) return false;
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) return false;
@@ -827,13 +863,13 @@ function hck_notify_new_ticket_admin($ticket_id) {
     $tags = hck_email_build_tags($ticket, $user);
     $body = hck_replace_email_tags(hck_get_email_template('email_new_ticket_admin'), $tags);
     $subject = hck_replace_email_tags(hck_get_email_subject('email_new_ticket_admin'), $tags);
-    return hck_queue_mail($admin_email,$subject,$body,'hck:new-ticket:'.$ticket_id.':admin','new_ticket_admin');
+    return hck_queue_mail($admin_email,$subject,$body,'hck:new-ticket:'.$ticket_id.':admin','new_ticket_admin',$defer_dispatch);
 }
 
 // =============================================
 // NOTIFICATION: TICKET ASSIGNED TO AGENT
 // =============================================
-function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
+function hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $event_id=0, $defer_dispatch=false) {
     $ticket = hck_get_ticket($ticket_id);
     $agent = get_userdata(absint($agent_id));
     if (!$ticket || !$agent) return false;
@@ -842,6 +878,7 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
     // browser-push and durable email idempotency.
     $assignment_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->updated_at ?? ''));
     if ($assignment_stamp === '') $assignment_stamp = (string)current_time('timestamp');
+    $assignment_event = absint($event_id) ? 'log-' . absint($event_id) : $assignment_stamp;
 
     // Browser push is a separate channel from email preferences. The HelpCenter
     // service worker is shared by the agent portal, but HCK ticket records remain
@@ -853,9 +890,10 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
             'HCK ticket assigned',
             'HCK ticket #' . (int)$ticket_id . ' has been assigned to you.',
             hck_admin_url('view/' . (int)$ticket_id . '/'),
-            'hck-agent-assigned-' . (int)$ticket_id . '-' . (int)$agent_id . '-' . $assignment_stamp,
+            'hck-agent-assigned-' . (int)$ticket_id . '-' . (int)$agent_id . '-' . $assignment_event,
             (int)$ticket_id,
-            (string)($ticket->updated_at ?? '')
+            (string)($ticket->updated_at ?? ''),
+            $defer_dispatch
         );
     }
 
@@ -863,9 +901,10 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id) {
     $customer=get_userdata(hck_get_ticket_user_id($ticket));
     $tags=hck_email_build_tags($ticket,$customer);
     $tags['{agent_name}']=$agent->display_name?:$agent->user_login;
+    if (hck_email_outbox_has_key('hck:assignment:'.$ticket_id.':'.$agent_id.':'.$assignment_event)) return true;
     $body=hck_replace_email_tags(hck_get_email_template('email_agent_ticket_assigned'),$tags);
     $subject=hck_replace_email_tags(hck_get_email_subject('email_agent_ticket_assigned'),$tags);
-    return hck_queue_mail($agent->user_email,$subject,$body,'hck:assignment:'.$ticket_id.':'.$agent_id.':'.$assignment_stamp,'agent_assigned');
+    return hck_queue_mail($agent->user_email,$subject,$body,'hck:assignment:'.$ticket_id.':'.$agent_id.':'.$assignment_event,'agent_assigned',$defer_dispatch);
 }
 
 // =============================================
@@ -941,23 +980,24 @@ function hck_notify_admin_on_reply($ticket_id, $message_id = 0) {
 // =============================================
 // NOTIFICATION: TICKET RESOLVED
 // =============================================
-function hck_notify_ticket_resolved($ticket_id) {
+function hck_notify_ticket_resolved($ticket_id,$event_id=0,$defer_dispatch=false) {
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) return false;
     $event_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->resolved_at ?: $ticket->updated_at ?: $ticket->created_at));
     if ($event_stamp === '') $event_stamp = substr(hash('sha256', (int)$ticket_id . '|resolved'), 0, 12);
+    $event_identity = absint($event_id) ? 'log-' . absint($event_id) : $event_stamp;
     if (class_exists('HC_Web_Push')) {
         HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was resolved',
             'Support has marked ticket #'.(int)$ticket_id.' as resolved. Open the ticket to review the update.',
             hck_customer_url('view/'.(int)$ticket_id.'/'),
-            'hck-customer-status-'.(int)$ticket_id.'-resolved-'.$event_stamp,(int)$ticket_id,
-            (string)($ticket->resolved_at ?: $ticket->updated_at ?: ''));
+            'hck-customer-status-'.(int)$ticket_id.'-resolved-'.$event_identity,(int)$ticket_id,
+            (string)($ticket->resolved_at ?: $ticket->updated_at ?: ''),$defer_dispatch);
     }
     if (!hck_emails_enabled()) return false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
     if (!$email) return false;
-    if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':resolved:'.$event_stamp)) return true;
+    if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':resolved:'.$event_identity)) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
@@ -970,29 +1010,30 @@ function hck_notify_ticket_resolved($ticket_id) {
         $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
     }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_resolved'), $tags);
-    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':resolved:'.$event_stamp,'ticket_resolved');
+    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':resolved:'.$event_identity,'ticket_resolved',$defer_dispatch);
 }
 
 // =============================================
 // NOTIFICATION: TICKET CLOSED
 // =============================================
-function hck_notify_ticket_closed($ticket_id) {
+function hck_notify_ticket_closed($ticket_id,$event_id=0,$defer_dispatch=false) {
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) return false;
     $event_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->closed_at ?: $ticket->updated_at ?: $ticket->created_at));
     if ($event_stamp === '') $event_stamp = substr(hash('sha256', (int)$ticket_id . '|closed'), 0, 12);
+    $event_identity = absint($event_id) ? 'log-' . absint($event_id) : $event_stamp;
     if (class_exists('HC_Web_Push')) {
         HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was closed',
             'Support has closed ticket #'.(int)$ticket_id.'. Open the ticket to review its history or request reopening.',
             hck_customer_url('view/'.(int)$ticket_id.'/'),
-            'hck-customer-status-'.(int)$ticket_id.'-closed-'.$event_stamp,(int)$ticket_id,
-            (string)($ticket->closed_at ?: $ticket->updated_at ?: ''));
+            'hck-customer-status-'.(int)$ticket_id.'-closed-'.$event_identity,(int)$ticket_id,
+            (string)($ticket->closed_at ?: $ticket->updated_at ?: ''),$defer_dispatch);
     }
     if (!hck_emails_enabled()) return false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
     if (!$email) return false;
-    if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':closed:'.$event_stamp)) return true;
+    if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':closed:'.$event_identity)) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
@@ -1005,7 +1046,7 @@ function hck_notify_ticket_closed($ticket_id) {
         $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
     }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_closed'), $tags);
-    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':closed:'.$event_stamp,'ticket_closed');
+    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':closed:'.$event_identity,'ticket_closed',$defer_dispatch);
 }
 
 // =============================================
