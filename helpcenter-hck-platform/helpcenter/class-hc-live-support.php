@@ -3139,48 +3139,105 @@ class HC_Live_Support {
             $msg = $upload_errors[$upload_error] ?? 'The upload failed. Please try again with a different file.';
             wp_send_json_error(array('message'=>$msg),400);
         }
+
+        $file = $_FILES['file'];
+        $original = sanitize_file_name(wp_unslash($file['name'] ?? ''));
+        $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        $rules = array(
+            'jpg'=>array('image/jpeg','image'), 'jpeg'=>array('image/jpeg','image'),
+            'png'=>array('image/png','image'), 'gif'=>array('image/gif','image'),
+            'webp'=>array('image/webp','image'), 'mp4'=>array('video/mp4','video'),
+            'webm'=>array('video/webm','video'), 'txt'=>array('text/plain','text'),
+            'csv'=>array('text/csv','text'), 'pdf'=>array('application/pdf','file'),
+            'zip'=>array('application/zip','zip')
+        );
+        if (!isset($rules[$ext])) wp_send_json_error(array('message'=>'Allowed formats: JPG, PNG, GIF, WebP, MP4, WebM, TXT, CSV, PDF and ZIP.'),400);
+        list($mime,$kind) = $rules[$ext];
+        $actual = function_exists('mime_content_type') ? mime_content_type($file['tmp_name']) : $mime;
+        $actual_allowed = array($mime);
+        if ($ext === 'csv') $actual_allowed = array('text/csv','text/plain','application/vnd.ms-excel','application/csv');
+        if ($ext === 'zip') $actual_allowed = array('application/zip','application/x-zip','application/x-zip-compressed','application/octet-stream');
+        if (!in_array($actual,$actual_allowed,true)) wp_send_json_error(array('message'=>'The uploaded file type does not match its extension.'),400);
+        $default = ($kind === 'video' || $kind === 'zip') ? '20' : (($kind === 'file') ? '10' : (($kind === 'text') ? '2' : '5'));
+        $limit = max(1,min(100,absint(HC_Core::get_setting('hc_ai_support_'.$kind.'_max_mb',$default))));
+        if ((int)$file['size'] > $limit * MB_IN_BYTES) wp_send_json_error(array('message'=>'This file exceeds the '.$limit.' MB limit for '.$kind.' files.'),400);
+
+        $client_upload_id = sanitize_text_field(wp_unslash($_POST['client_upload_id'] ?? ''));
+        if ($client_upload_id === '') $client_upload_id = function_exists('wp_generate_uuid4') ? wp_generate_uuid4() : bin2hex(random_bytes(16));
+        if (strlen($client_upload_id) > 128 || !preg_match('/^[a-zA-Z0-9._:-]{8,128}$/', $client_upload_id)) {
+            wp_send_json_error(array('message'=>'Invalid upload request identifier. Please select the file again.'),400);
+        }
         $maximum = max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
-        $index_key = self::staged_index_key((int)$ticket->id, $owner);
-        $indexed = get_transient($index_key); $indexed = is_array($indexed) ? $indexed : array();
-        $active_tokens = array();
-        foreach ($indexed as $indexed_token) {
-            $existing = get_transient('hc_ai_stage_' . $indexed_token);
-            if (is_array($existing) && (int)($existing['ticket_id']??0)===(int)$ticket->id && ($existing['owner']??'')===$owner && !empty($existing['path']) && (is_file($existing['path']) || strpos((string)$existing['path'],'r2://')===0)) $active_tokens[] = $indexed_token;
+        $reservation = self::staged_registry_reserve((int)$ticket->id,$sender,$owner,$client_upload_id,$maximum,$original,$mime,(int)$file['size'],$kind);
+        if (is_wp_error($reservation)) {
+            $code = $reservation->get_error_code();
+            $http = $code === 'hc_stage_busy' ? 409 : ($code === 'hc_stage_limit' ? 429 : 503);
+            wp_send_json_error(array('message'=>$reservation->get_error_message()),$http);
         }
-        if (count($active_tokens) >= $maximum) wp_send_json_error(array('message'=>'You can stage up to '.$maximum.' files for one message. Remove an existing file before adding another.'),400);
-        $file=$_FILES['file']; $original=sanitize_file_name(wp_unslash($file['name'])); $ext=strtolower(pathinfo($original,PATHINFO_EXTENSION));
-        $rules=array('jpg'=>array('image/jpeg','image'),'jpeg'=>array('image/jpeg','image'),'png'=>array('image/png','image'),'gif'=>array('image/gif','image'),'webp'=>array('image/webp','image'),'mp4'=>array('video/mp4','video'),'webm'=>array('video/webm','video'),'txt'=>array('text/plain','text'),'csv'=>array('text/csv','text'),'pdf'=>array('application/pdf','file'),'zip'=>array('application/zip','zip'));
-        if(!isset($rules[$ext])) wp_send_json_error(array('message'=>'Allowed formats: JPG, PNG, GIF, WebP, MP4, WebM, TXT, CSV, PDF and ZIP.'),400);
-        list($mime,$kind)=$rules[$ext]; $actual=function_exists('mime_content_type')?mime_content_type($file['tmp_name']):$mime;
-        $actual_allowed=array($mime); if($ext==='csv')$actual_allowed=array('text/csv','text/plain','application/vnd.ms-excel','application/csv'); if($ext==='zip')$actual_allowed=array('application/zip','application/x-zip','application/x-zip-compressed','application/octet-stream');
-        if(!in_array($actual,$actual_allowed,true))wp_send_json_error(array('message'=>'The uploaded file type does not match its extension.'),400);
-        $default=($kind==='video'||$kind==='zip')?'20':(($kind==='file')?'10':(($kind==='text')?'2':'5'));
-        $limit=max(1,min(100,absint(HC_Core::get_setting('hc_ai_support_'.$kind.'_max_mb',$default))));
-        if((int)$file['size']>$limit*MB_IN_BYTES)wp_send_json_error(array('message'=>'This file exceeds the '.$limit.' MB limit for '.$kind.' files.'),400);
-        $use_r2 = function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2';
+        if (($reservation['kind'] ?? '') === 'existing') {
+            $record = self::staged_registry_record($reservation['row'],$owner);
+            $record['registry_version'] = 1;
+            set_transient('hc_ai_stage_'.$record['token'],$record,HOUR_IN_SECONDS);
+            self::staged_index_rebuild((int)$ticket->id,$owner);
+            wp_send_json_success(array(
+                'token'=>$record['token'],'name'=>$record['name'],'size'=>$record['size'],
+                'kind'=>$record['kind'],'duplicate'=>true,'message'=>'File uploaded and ready to send.'
+            ));
+        }
+
+        $token = (string)$reservation['token'];
+        $stored = (string)$reservation['stored'];
+        $reservation_ready = false;
+        // A fatal error or process exit during the file write must release the
+        // database slot. R2/local object cleanup remains handled by its own sweeper.
+        register_shutdown_function(static function() use (&$reservation_ready,$token) {
+            if (!$reservation_ready) self::staged_registry_release_uploading($token);
+        });
+
+        $use_r2 = function_exists('hck_r2_storage_mode') && hck_r2_storage_mode() === 'r2';
         $dir = $use_r2 ? '' : self::attachment_storage_dir('staged');
-        if (!$use_r2 && (!$dir || !wp_mkdir_p($dir))) wp_send_json_error(array('message'=>'The private upload folder could not be created. Check WordPress uploads permissions or select R2 storage.'),500);
-        if (!$use_r2) {
-            foreach(array('index.php'=>"<?php // no direct access\n",'.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n") as $name=>$body){if(!file_exists($dir.'/'.$name))@file_put_contents($dir.'/'.$name,$body);}
+        if (!$use_r2 && (!$dir || !wp_mkdir_p($dir))) {
+            wp_send_json_error(array('message'=>'The private upload folder could not be created. Check WordPress uploads permissions or select R2 storage.'),500);
         }
-        $token=function_exists('random_bytes')?bin2hex(random_bytes(18)):wp_generate_password(36,false,false);$token=strtolower(preg_replace('/[^a-f0-9]/i','',$token));$stored=time().'-'.$token.'.'.$ext;$path=$use_r2?'':trailingslashit($dir).$stored;
+        if (!$use_r2) {
+            foreach (array(
+                'index.php'=>"<?php // no direct access\n",
+                '.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n"
+            ) as $name=>$body) {
+                if (!file_exists($dir.'/'.$name)) @file_put_contents($dir.'/'.$name,$body);
+            }
+        }
+        $path = $use_r2 ? '' : trailingslashit($dir).$stored;
         if ($use_r2) {
-            $stage_key='helpcenter/staged/'.$stored;
-            // Persist the cleanup record before PUT. A process crash after the
-            // remote write can therefore never create an untracked R2 object.
+            $stage_key = 'helpcenter/staged/'.$stored;
+            // Persist the R2 cleanup entry before PUT. The registry reservation
+            // is already durable and prevents a concurrent upload exceeding the cap.
             if (!function_exists('hck_r2_track_staged') || !hck_r2_track_staged($stage_key)) {
                 wp_send_json_error(array('message'=>'The staged upload could not be registered safely. Please retry.'),503);
             }
-            $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime);
-            if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503);
-            $path='r2://'.$stage_key;
+            $put = hck_r2_put_file($stage_key,$file['tmp_name'],$mime);
+            if (is_wp_error($put)) wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503);
+            $path = 'r2://'.$stage_key;
+        } elseif (!$path || !move_uploaded_file($file['tmp_name'],$path)) {
+            wp_send_json_error(array('message'=>'The file could not be staged on the server. Check WordPress uploads permissions and free disk space.'),500);
         }
-        elseif(!$path || !move_uploaded_file($file['tmp_name'],$path))wp_send_json_error(array('message'=>'The file could not be staged on the server. Check WordPress uploads permissions and free disk space.'),500);
-        $record=array('ticket_id'=>(int)$ticket->id,'owner'=>$owner,'sender'=>$sender,'path'=>$path,'stored'=>$stored,'name'=>$original,'mime'=>$mime,'size'=>(int)$file['size'],'kind'=>$kind,'created'=>time());
+
+        $record = array(
+            'ticket_id'=>(int)$ticket->id,'owner'=>$owner,'sender'=>$sender,'path'=>$path,
+            'stored'=>$stored,'name'=>$original,'mime'=>$mime,'size'=>(int)$file['size'],
+            'kind'=>$kind,'created'=>time(),'token'=>$token,'client_upload_id'=>$client_upload_id,
+            'registry_version'=>1
+        );
+        if (!self::staged_registry_mark_ready($reservation,$path)) {
+            wp_send_json_error(array('message'=>'The upload completed but its reservation could not be finalized safely. Please retry the same upload.'),503);
+        }
         set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
-        $active_tokens[] = $token;
-        set_transient($index_key, array_values(array_unique($active_tokens)), HOUR_IN_SECONDS);
-        wp_send_json_success(array('token'=>$token,'name'=>$original,'size'=>(int)$file['size'],'kind'=>$kind,'message'=>'File uploaded and ready to send.'));
+        self::staged_index_rebuild((int)$ticket->id,$owner);
+        $reservation_ready = true;
+        wp_send_json_success(array(
+            'token'=>$token,'name'=>$original,'size'=>(int)$file['size'],'kind'=>$kind,
+            'message'=>'File uploaded and ready to send.'
+        ));
     }
 
     public static function cancel_staged_attachment() {
