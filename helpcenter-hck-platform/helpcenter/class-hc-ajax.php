@@ -182,58 +182,84 @@ class HC_Ajax {
         self::check_public();
 
         $article_id = isset($_POST['article_id']) ? (int) $_POST['article_id'] : 0;
-        $vote       = isset($_POST['vote']) ? sanitize_text_field($_POST['vote']) : '';
-        $reason     = isset($_POST['reason']) ? sanitize_text_field($_POST['reason']) : '';
+        $vote       = isset($_POST['vote']) ? sanitize_text_field(wp_unslash($_POST['vote'])) : '';
+        $reason     = isset($_POST['reason']) ? sanitize_text_field(wp_unslash($_POST['reason'])) : '';
 
-        if (!$article_id || !in_array($vote, array('yes', 'no'))) {
-            wp_send_json_error(array('message' => 'Invalid input'));
+        if (!$article_id || !in_array($vote, array('yes', 'no'), true)) {
+            wp_send_json_error(array('message' => 'Invalid input'), 400);
         }
 
         $article = HC_Core::get_article($article_id);
-        if (!$article) wp_send_json_error(array('message' => 'Article not found'));
+        if (!$article) wp_send_json_error(array('message' => 'Article not found'), 404);
 
         global $wpdb;
         $table = $wpdb->prefix . 'hc_helpful_votes';
-        $ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field($_SERVER['REMOTE_ADDR']) : '';
-
-        // One vote per IP per article
-        $existing = $wpdb->get_var($wpdb->prepare(
-            "SELECT id FROM $table WHERE article_id = %d AND user_ip = %s",
-            $article_id, $ip
-        ));
-        if ($existing) {
-            wp_send_json_error(array('message' => 'You have already voted'));
+        $raw_ip = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
+        if ($raw_ip === '') $raw_ip = 'unknown';
+        // Store a keyed digest rather than a visitor's raw IP address.
+        // 40 hex characters fit the existing varchar(45) column.
+        $visitor_key = substr(hash_hmac('sha256', $raw_ip, wp_salt('auth')), 0, 40);
+        $lock_name = 'hc_vote_' . substr(hash('sha256', $article_id . '|' . $visitor_key), 0, 48);
+        $locked = (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)', $lock_name));
+        if ($locked !== 1) {
+            wp_send_json_error(array('message' => 'Your vote is being processed. Please try again.'), 409);
         }
 
-        $wpdb->insert($table, array(
+        // Read both the new keyed value and a legacy raw-IP value so old votes
+        // continue to block duplicates during the transition.
+        $existing = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$table} WHERE article_id=%d AND user_ip IN (%s,%s) LIMIT 1",
+            $article_id, $visitor_key, $raw_ip
+        ));
+        if ($existing) {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+            // Migrate this visitor's legacy row to its keyed form when possible.
+            $wpdb->update($table, array('user_ip'=>$visitor_key), array('article_id'=>$article_id,'user_ip'=>$raw_ip), array('%s'), array('%d','%s'));
+            wp_send_json_error(array('message' => 'You have already voted'), 409);
+        }
+
+        if ($wpdb->query('START TRANSACTION') === false) {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+            wp_send_json_error(array('message' => 'Your vote could not be saved. Please try again.'), 500);
+        }
+
+        $inserted = $wpdb->insert($table, array(
             'article_id' => $article_id,
-            'user_ip'    => $ip,
+            'user_ip'    => $visitor_key,
             'user_id'    => get_current_user_id(),
             'vote'       => $vote,
             'reason'     => $reason ?: null,
             'created_at' => current_time('mysql'),
         ));
+        if (!$inserted) {
+            $wpdb->query('ROLLBACK');
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+            wp_send_json_error(array('message' => 'Your vote could not be saved. Please try again.'), 500);
+        }
 
         $col = $vote === 'yes' ? 'helpful_yes' : 'helpful_no';
-        $wpdb->query($wpdb->prepare(
-            "UPDATE {$wpdb->prefix}hc_articles SET $col = $col + 1 WHERE id = %d",
+        $updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->prefix}hc_articles SET {$col} = {$col} + 1 WHERE id = %d",
             $article_id
         ));
+        if ($updated === false || $wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+            wp_send_json_error(array('message' => 'Your vote could not be committed. Please try again.'), 500);
+        }
 
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
         if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $article_id);
-        $updated = HC_Core::get_article($article_id);
+        $updated_article = HC_Core::get_article($article_id);
 
         wp_send_json_success(array(
             'new_counts' => array(
-                'yes' => (int) $updated->helpful_yes,
-                'no'  => (int) $updated->helpful_no,
+                'yes' => (int) $updated_article->helpful_yes,
+                'no'  => (int) $updated_article->helpful_no,
             ),
         ));
     }
 
-    // =============================================
-    // FRONTEND: CONTACT FORM
-    // =============================================
     public static function contact_submit() {
         self::check_public();
 
