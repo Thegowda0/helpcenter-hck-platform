@@ -1290,6 +1290,18 @@ class HCK_HelpCenter_Integration {
             error_log('[HCK integration] Ticket schema preparation failed for HC ticket '.$hc_id.': '.$schema_error->getMessage());
             return new WP_Error('hck_schema_unavailable','The ticket system database is not ready. No conversation data was changed. Please contact support.');
         }
+        $conversion_transaction_tables = array(
+            $wpdb->prefix.'hc_ai_escalations',
+            $wpdb->prefix.'hc_ai_escalation_messages',
+            $wpdb->prefix.'hck_tickets',
+            $wpdb->prefix.'hck_ticket_messages',
+            $wpdb->prefix.'hck_ticket_attachments',
+            $wpdb->prefix.'hck_ticket_logs',
+            $wpdb->prefix.'hck_hc_links'
+        );
+        if (!function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($conversion_transaction_tables)) {
+            return new WP_Error('conversion_storage_unavailable','HelpCenter and HCK ticket, transcript, attachment, link and audit storage must support transactions. No conversion was made.');
+        }
         $email = sanitize_email($hc->visitor_email);
         if (!is_email($email)) return new WP_Error('missing_email','A valid customer email is required before this conversation can become a ticket.');
         $name = sanitize_text_field($hc->visitor_name ?: 'Customer');
@@ -1343,9 +1355,16 @@ class HCK_HelpCenter_Integration {
         }
         $copied_files = array();
         $guest_access_url = '';
+        $conversion_link_id = 0;
+        $conversion_source_message_id = 0;
+        $conversion_log_id = 0;
+        $preserve_copied_files = false;
+        $conversion_commit_unconfirmed = false;
         try {
             // Serialize conversion against agent connection and duplicate conversion requests.
+            $wpdb->last_error = '';
             $locked_hc=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$hc_table} WHERE id=%d FOR UPDATE",(int)$hc_id));
+            if (!empty($wpdb->last_error)) throw new Exception('The HelpCenter conversation could not be locked safely. Please retry.');
             if (!$locked_hc) throw new Exception('The HelpCenter conversation no longer exists.');
             $hc=$locked_hc;
             $existing = self::linked($hc_id, true);
@@ -1420,23 +1439,59 @@ class HCK_HelpCenter_Integration {
             ));
             if (!$brief_saved) throw new Exception('Could not save the private HelpCenter handoff brief: '.$wpdb->last_error);
             $link_inserted=$wpdb->insert($wpdb->prefix.'hck_hc_links',array('hc_ticket_id'=>(int)$hc_id,'hck_ticket_id'=>$hck_id,'conversation_id'=>(int)$hc->conversation_id,'idempotency_key'=>$idempotency,'converted_by'=>(int)$actor_id,'created_at'=>$now));
-            if (!$link_inserted) throw new Exception('Could not save the HelpCenter ticket link: '.$wpdb->last_error);
+            $conversion_link_id=$link_inserted===1?(int)$wpdb->insert_id:0;
+            if (!$conversion_link_id) throw new Exception('Could not save the HelpCenter ticket link: '.$wpdb->last_error);
             $hc_updated=$wpdb->update($hc_table,array('status'=>'converted','closed_at'=>$now,'last_activity'=>$now),array('id'=>(int)$hc_id));
-            if ($hc_updated===false) throw new Exception('Could not lock the original HelpCenter conversation as read-only: '.$wpdb->last_error);
-            $wpdb->query($wpdb->prepare("UPDATE ".$wpdb->prefix."hc_ai_escalation_messages SET email_status='cancelled',email_error='Migrated to HCK ticket portal; customer replies are portal-only.' WHERE ticket_id=%d AND sender_type='agent' AND email_status IN ('pending','failed','sending')",(int)$hc_id));
+            if ($hc_updated!==1) throw new Exception('Could not lock the original HelpCenter conversation as read-only: '.$wpdb->last_error);
+            $cancel_pending_email=$wpdb->query($wpdb->prepare("UPDATE ".$wpdb->prefix."hc_ai_escalation_messages SET email_status='cancelled',email_error='Migrated to HCK ticket portal; customer replies are portal-only.' WHERE ticket_id=%d AND sender_type='agent' AND email_status IN ('pending','failed','sending')",(int)$hc_id));
+            if ($cancel_pending_email===false) throw new Exception('Pending email replies could not be cancelled for HCK follow-up.');
             $conversion_note = $mode==='timeout'
                 ? 'No support agent joined within five minutes. This concern has automatically become HCK follow-up ticket '.hck_get_ticket_number(hck_get_ticket($hck_id)).'. Please use the ticket portal for all further replies.'
                 : ($mode==='legacy'?'This existing email follow-up was migrated to HCK ticket '.hck_get_ticket_number(hck_get_ticket($hck_id)).'. The original chat is now read-only. Continue all replies in the ticket portal.':'This conversation has been created as a follow-up ticket by a support agent ('.hck_get_ticket_number(hck_get_ticket($hck_id)).'). For more details, please open the follow-up ticket. The original AI conversation is now read-only; continue all further replies in the ticket portal.');
-            $wpdb->insert($wpdb->prefix.'hc_ai_escalation_messages',array('ticket_id'=>(int)$hc_id,'conversation_id'=>(int)$hc->conversation_id,'sender_type'=>'system','sender_user_id'=>(int)$actor_id,'sender_name'=>'System','content'=>$conversion_note,'created_at'=>$now));
-            hck_add_log($hck_id,(int)$actor_id,$mode==='timeout'?'auto_created_from_helpcenter':'created_from_helpcenter','Converted from HelpCenter conversation #'.$hc_id.' ('.$mode.')');
+            $conversion_source_message_saved=$wpdb->insert($wpdb->prefix.'hc_ai_escalation_messages',array('ticket_id'=>(int)$hc_id,'conversation_id'=>(int)$hc->conversation_id,'sender_type'=>'system','sender_user_id'=>(int)$actor_id,'sender_name'=>'System','content'=>$conversion_note,'created_at'=>$now));
+            $conversion_source_message_id=$conversion_source_message_saved===1?(int)$wpdb->insert_id:0;
+            if (!$conversion_source_message_id) throw new Exception('The HelpCenter conversion notice could not be saved.');
+            $conversion_log_action=$mode==='timeout'?'auto_created_from_helpcenter':'created_from_helpcenter';
+            $conversion_log_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_logs',array('ticket_id'=>$hck_id,'user_id'=>(int)$actor_id,'action'=>$conversion_log_action,'details'=>'Converted from HelpCenter conversation #'.$hc_id.' ('.$mode.')','created_at'=>$now));
+            $conversion_log_id=$conversion_log_saved===1?(int)$wpdb->insert_id:0;
+            if (!$conversion_log_id) throw new Exception('The HCK conversion audit entry could not be saved.');
             if (!$wp_user_id) { $guest_access_url=self::guest_link_for_chat((int)$hc_id,$hck_id,$email,$name); if (!$guest_access_url) throw new Exception('Could not create secure guest ticket access.'); }
-            $wpdb->query('COMMIT');
+            if ($wpdb->query('COMMIT') === false) {
+                $wpdb->query('ROLLBACK');
+                $wpdb->last_error = '';
+                $persisted_hc=$wpdb->get_row($wpdb->prepare("SELECT status FROM {$hc_table} WHERE id=%d",(int)$hc_id));
+                $hc_verify_error=(string)$wpdb->last_error;
+                $wpdb->last_error = '';
+                $persisted_link=$wpdb->get_row($wpdb->prepare("SELECT id,hck_ticket_id FROM {$wpdb->prefix}hck_hc_links WHERE hc_ticket_id=%d AND idempotency_key=%s LIMIT 1",(int)$hc_id,$idempotency));
+                $link_verify_error=(string)$wpdb->last_error;
+                $wpdb->last_error = '';
+                $persisted_ticket=$wpdb->get_row($wpdb->prepare("SELECT id,hc_ticket_id FROM {$wpdb->prefix}hck_tickets WHERE id=%d",(int)$hck_id));
+                $ticket_verify_error=(string)$wpdb->last_error;
+                $wpdb->last_error = '';
+                $persisted_source_message=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}hc_ai_escalation_messages WHERE id=%d AND ticket_id=%d AND sender_type='system'",(int)$conversion_source_message_id,(int)$hc_id));
+                $source_message_verify_error=(string)$wpdb->last_error;
+                $wpdb->last_error = '';
+                $persisted_log=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s",(int)$conversion_log_id,(int)$hck_id,$conversion_log_action));
+                $log_verify_error=(string)$wpdb->last_error;
+                if ($hc_verify_error!=='' || $link_verify_error!=='' || $ticket_verify_error!=='' || $source_message_verify_error!=='' || $log_verify_error!=='') {
+                    $preserve_copied_files=true;
+                    $conversion_commit_unconfirmed=true;
+                    throw new Exception('The database could not verify whether the HCK conversion committed. Copied attachments were retained to prevent data loss.');
+                }
+                if (!$persisted_hc || (string)$persisted_hc->status!=='converted'
+                    || !$persisted_link || (int)$persisted_link->id!==$conversion_link_id || (int)$persisted_link->hck_ticket_id!==(int)$hck_id
+                    || !$persisted_ticket || (int)$persisted_ticket->id!==(int)$hck_id || (int)$persisted_ticket->hc_ticket_id!==(int)$hc_id
+                    || $persisted_source_message!==(int)$conversion_source_message_id || $persisted_log!==(int)$conversion_log_id) {
+                    throw new Exception('The HCK conversion transaction did not commit all required ticket, transcript and audit records.');
+                }
+            }
         } catch (Throwable $e) {
             $db_error=(string)$wpdb->last_error;
             $wpdb->query('ROLLBACK');
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
-            foreach ($copied_files as $file) if (is_string($file) && is_file($file)) @unlink($file);
+            if (!$preserve_copied_files) foreach ($copied_files as $file) if (is_string($file) && is_file($file)) @unlink($file);
             error_log('[HCK integration] Conversion failed for HC ticket '.$hc_id.'; actor='.$actor_id.'; mode='.$mode.'; error='.$e->getMessage().($db_error!==''?'; db='.$db_error:''));
+            if ($conversion_commit_unconfirmed) return new WP_Error('conversion_commit_unconfirmed','The database could not confirm whether conversion completed. The original conversation and copied attachments were preserved. Refresh the conversation before retrying.');
             return new WP_Error('conversion_failed','Ticket conversion could not be completed. Your original conversation is preserved. Please retry; if it fails again, share the matching [HCK integration] error from the server log.');
         }
         if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
@@ -1457,6 +1512,7 @@ class HCK_HelpCenter_Integration {
         // conversion notice. This covers conversions occurring after backfill.
         if (function_exists('hck_cf_live_enqueue_record')) {
             hck_cf_live_enqueue_record('hck_ticket', $hck_id);
+            hck_cf_live_enqueue_record('hck_log', $conversion_log_id);
             if ($system_message_id) hck_cf_live_enqueue_record('hck_message', $system_message_id);
             $copied_message_ids = $wpdb->get_col($wpdb->prepare(
                 "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d ORDER BY id ASC",

@@ -64,6 +64,10 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     }
     $pending_reopen=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t}hck_ticket_reopen_requests WHERE ticket_id IN (%d,%d) AND status='pending'",$source_id,$target_id));
     if ($pending_reopen) return new WP_Error('pending_reopen','A ticket with a pending reopen request cannot be merged. Review the reopen request first.');
+    $merge_transaction_tables = array($t.'hck_tickets',$t.'hck_ticket_messages',$t.'hck_ticket_attachments',$t.'hck_ticket_logs',$t.'hck_ticket_reopen_requests');
+    if (!function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($merge_transaction_tables)) {
+        return new WP_Error('transaction_storage_unavailable','Ticket merge is unavailable because ticket, transcript, attachment, reopen or audit storage is not transaction-ready. No changes were made.');
+    }
     $wpdb->last_error = '';
     if ($wpdb->query('START TRANSACTION') === false) return new WP_Error('transaction_start_failed', 'The database could not start a safe merge transaction. No ticket changes were made. Please retry.');
     $locked = $wpdb->get_results($wpdb->prepare("SELECT id,merged_into,user_id,customer_id,customer_email FROM {$t}hck_tickets WHERE id IN (%d,%d) ORDER BY id FOR UPDATE", $source_id, $target_id));
@@ -110,21 +114,31 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     $target_update=$wpdb->update($t.'hck_tickets', array('updated_at'=>$now), array('id'=>$target_id));
     if ($source_update===false || $target_update===false) { $wpdb->query('ROLLBACK'); return new WP_Error('merge_failed', 'Ticket records could not be updated. No merge was committed.'); }
     $source_log=$wpdb->insert($t.'hck_ticket_logs', array('ticket_id'=>$source_id,'user_id'=>$actor_id,'action'=>'merged_into','details'=>'Merged into '.hck_get_ticket_number($target).'. Messages, attachments and audit history copied to destination.','created_at'=>$now));
+    $source_log_id=$source_log===1?(int)$wpdb->insert_id:0;
     $target_log=$wpdb->insert($t.'hck_ticket_logs', array('ticket_id'=>$target_id,'user_id'=>$actor_id,'action'=>'ticket_merge_received','details'=>'Received history from '.hck_get_ticket_number($source).'.','created_at'=>$now));
-    if (!$source_log || !$target_log) { $wpdb->query('ROLLBACK'); return new WP_Error('merge_failed', 'Merge audit history could not be saved. No merge was committed.'); }
+    $target_log_id=$target_log===1?(int)$wpdb->insert_id:0;
+    if (!$source_log_id || !$target_log_id) { $wpdb->query('ROLLBACK'); return new WP_Error('merge_failed', 'Merge audit history could not be saved. No merge was committed.'); }
     $wpdb->last_error = '';
     $commit_result = $wpdb->query('COMMIT');
     if ($commit_result === false) {
         // Resolve a lost COMMIT response before claiming the merge succeeded.
         $wpdb->query('ROLLBACK');
         $wpdb->last_error = '';
-        $persisted_target = (int)$wpdb->get_var($wpdb->prepare("SELECT merged_into FROM {$t}hck_tickets WHERE id=%d", $source_id));
+        $persisted_source = $wpdb->get_row($wpdb->prepare("SELECT merged_into,status FROM {$t}hck_tickets WHERE id=%d", $source_id));
         $verify_target_error = (string)$wpdb->last_error;
         $wpdb->last_error = '';
         $persisted_message = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$t}hck_ticket_messages WHERE id=%d AND ticket_id=%d", $merge_system_message_id, $target_id));
         $verify_message_error = (string)$wpdb->last_error;
-        if ($verify_target_error !== '' || $verify_message_error !== '' || $persisted_target !== $target_id || $persisted_message !== $merge_system_message_id) {
-            return new WP_Error('merge_commit_unconfirmed', 'The database could not confirm whether the merge completed. Refresh both tickets before retrying; do not repeat the merge until their status is checked.');
+        $wpdb->last_error = '';
+        $persisted_source_log = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$t}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s", $source_log_id, $source_id, 'merged_into'));
+        $verify_source_log_error = (string)$wpdb->last_error;
+        $wpdb->last_error = '';
+        $persisted_target_log = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$t}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s", $target_log_id, $target_id, 'ticket_merge_received'));
+        $verify_target_log_error = (string)$wpdb->last_error;
+        if ($verify_target_error !== '' || $verify_message_error !== '' || $verify_source_log_error !== '' || $verify_target_log_error !== ''
+            || !$persisted_source || (int)$persisted_source->merged_into !== $target_id || (string)$persisted_source->status !== 'closed'
+            || $persisted_message !== $merge_system_message_id || $persisted_source_log !== $source_log_id || $persisted_target_log !== $target_log_id) {
+            return new WP_Error('merge_commit_unconfirmed', 'The database could not confirm whether the merge and both audit records completed. Refresh both tickets before retrying; do not repeat the merge until their status is checked.');
         }
     }
     if (function_exists('hck_cf_live_enqueue_record')) {

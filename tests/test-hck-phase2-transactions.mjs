@@ -24,6 +24,8 @@ function transactionChecks(fn, label) {
 const merge = body('hck_phase2_merge_tickets');
 transactionChecks(merge, 'Ticket merge');
 assert.ok(merge.includes('FOR UPDATE'), 'merge locks both ticket rows');
+assert.ok(merge.includes('hck_phase2_tables_are_transactional') && merge.includes('hck_ticket_attachments') && merge.includes('hck_ticket_reopen_requests'), 'merge checks InnoDB on all ticket, transcript, attachment, log and reopen tables before starting the transaction');
+assert.ok(merge.includes('$source_log_id') && merge.includes('$target_log_id') && merge.includes('$persisted_source_log') && merge.includes('$persisted_target_log'), 'ambiguous merge commits verify both source and destination audit rows');
 assert.ok(merge.includes('ticket_changed'), 'merge rechecks ticket ownership while locked');
 assert.ok(
   merge.includes('message_read_failed') &&

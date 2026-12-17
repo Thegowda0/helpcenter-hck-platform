@@ -24,14 +24,25 @@ if (isset($_POST['hck_close_ticket'], $_POST['hck_close_nonce'])
     $messages_table = $wpdb->prefix . 'hck_ticket_messages';
     $logs_table = $wpdb->prefix . 'hck_ticket_logs';
 
-    if ($wpdb->query('START TRANSACTION') === false) {
+    $close_transaction_tables = array($tickets_table,$messages_table,$logs_table);
+    if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && function_exists('hck_cf_live_install')) {
+        // Install/upgrade the outbox before opening the transaction; dbDelta may issue DDL.
+        hck_cf_live_install();
+        if (function_exists('hck_cf_live_outbox_table')) $close_transaction_tables[] = hck_cf_live_outbox_table();
+    }
+    if (!function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($close_transaction_tables)) {
+        $close_error = 'Ticket, transcript and audit storage is not transaction-ready. No change was made.';
+    } elseif ($wpdb->query('START TRANSACTION') === false) {
         $close_error = 'The ticket could not be closed safely. Please retry.';
     } else {
         try {
+            $wpdb->last_error = '';
             $locked_ticket = $wpdb->get_row($wpdb->prepare(
                 "SELECT * FROM {$tickets_table} WHERE id=%d FOR UPDATE",
                 $ticket_id
             ));
+            $ticket_lock_error = (string)$wpdb->last_error;
+            if ($ticket_lock_error !== '') throw new RuntimeException('The ticket could not be locked safely. Please retry.');
             $locked_owner_id = $locked_ticket ? (int)hck_get_ticket_user_id($locked_ticket) : -1;
             $guest_access_valid = $user_id > 0
                 || (function_exists('hck_guest_session_ticket_id')
@@ -83,29 +94,37 @@ if (isset($_POST['hck_close_ticket'], $_POST['hck_close_nonce'])
             }
             $close_log_id = (int)$wpdb->insert_id;
 
-            if (function_exists('hck_cf_live_enqueue_record')) {
-                hck_cf_live_enqueue_record('hck_message',$close_message_id);
-                hck_cf_live_enqueue_record('hck_log',$close_log_id);
-                hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
+            if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && function_exists('hck_cf_live_enqueue_record')) {
+                foreach (array(array('hck_message',$close_message_id),array('hck_log',$close_log_id),array('hck_ticket',$ticket_id)) as $mirror_record) {
+                    if (hck_cf_live_enqueue_record($mirror_record[0],$mirror_record[1]) === false) {
+                        throw new RuntimeException('The ticket mirror could not be queued safely. No close was committed.');
+                    }
+                }
             }
 
             if ($wpdb->query('COMMIT') === false) {
                 $wpdb->query('ROLLBACK');
                 // A lost COMMIT acknowledgement is not proof of rollback.
+                $wpdb->last_error = '';
                 $verified_ticket = $wpdb->get_row($wpdb->prepare(
                     "SELECT status,merged_into FROM {$tickets_table} WHERE id=%d",
                     $ticket_id
                 ));
+                $ticket_verify_error = (string)$wpdb->last_error;
+                $wpdb->last_error = '';
                 $verified_message = $wpdb->get_var($wpdb->prepare(
                     "SELECT id FROM {$messages_table} WHERE id=%d AND ticket_id=%d",
                     $close_message_id,$ticket_id
                 ));
+                $message_verify_error = (string)$wpdb->last_error;
+                $wpdb->last_error = '';
                 $verified_log = $wpdb->get_var($wpdb->prepare(
                     "SELECT id FROM {$logs_table} WHERE id=%d AND ticket_id=%d",
                     $close_log_id,$ticket_id
                 ));
-                if (!$verified_ticket
-                    || (string)$verified_ticket->status !== 'closed'
+                $log_verify_error = (string)$wpdb->last_error;
+                if ($ticket_verify_error !== '' || $message_verify_error !== '' || $log_verify_error !== ''
+                    || !$verified_ticket || (string)$verified_ticket->status !== 'closed'
                     || !empty($verified_ticket->merged_into)
                     || (int)$verified_message !== $close_message_id
                     || (int)$verified_log !== $close_log_id) {
