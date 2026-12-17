@@ -1,3 +1,11 @@
+## 0.1.88 — HCK transcript polling protection
+
+- Rate-limit HCK incremental transcript polling to 120 requests per minute per authorized viewer/ticket.
+- Verify ticket/guest-session access before counting a poll and enforce the limit before transcript reads.
+- Key transient identities with the WordPress auth salt; do not expose guest tokens or user IDs in transient names.
+- Keep the limit above normal 1.8-second realtime-fallback polling, including multiple browser tabs.
+- Add a dedicated HCK poll access/rate-limit regression test to validation and release workflows.
+
 ## 0.1.87 — Contact email template guidance
 
 - Update the HelpCenter contact email-template editor to explain the new secure attachment placeholder behaviour.
