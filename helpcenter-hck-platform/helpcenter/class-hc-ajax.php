@@ -278,8 +278,18 @@ class HC_Ajax {
             wp_send_json_error(array('message' => 'Name, subject or message exceeds the allowed length.'), 400);
         }
 
-        // Double-submit guard: same email + subject within 30s → skip
+        // Serialize identical submissions so two parallel requests cannot
+        // both pass the transient check and send duplicate confirmation emails.
         $dedup_key = 'hc_contact_dedup_' . md5(strtolower($email) . '|' . $subject . '|' . md5($message));
+        global $wpdb;
+        $contact_lock = 'hc_contact_' . substr(hash('sha256', $dedup_key), 0, 32);
+        $contact_lock_acquired = (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)', $contact_lock));
+        if ($contact_lock_acquired !== 1) {
+            wp_send_json_error(array('message' => 'This contact request is already being processed. Please retry shortly.'), 409);
+        }
+        register_shutdown_function(static function() use ($wpdb, $contact_lock) {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $contact_lock));
+        });
         if (get_transient($dedup_key)) {
             wp_send_json_success(array(
                 'message' => 'Your message has already been received. We\'ll reply within 24 hours.'
