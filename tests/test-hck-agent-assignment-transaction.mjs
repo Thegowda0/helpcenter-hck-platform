@@ -19,6 +19,7 @@ const writer = body(ajax, 'hck_commit_agent_assignment');
 const single = body(ajax, 'hck_ajax_admin_change_agent');
 const bulk = body(ajax, 'hck_ajax_bulk_assign_tickets');
 assert.match(writer, /SHOW TABLE STATUS WHERE Name = %s/, 'ticket and log tables are checked before assignment');
+assert.match(writer, /static \$transaction_tables_verified = null/, 'bulk assignment caches the two table-engine checks for the request');
 assert.match(writer, /strtolower\(\(string\) \(\$table_status->Engine \?\? ''\)\) !== 'innodb'/, 'assignment fails closed unless both transactional tables are InnoDB');
 assert.ok(writer.indexOf('hck_acquire_agent_capacity_lock($agent_id, 3)') < writer.indexOf("START TRANSACTION"),
   'target agent capacity lock is acquired before the write transaction');

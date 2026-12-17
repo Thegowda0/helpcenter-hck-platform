@@ -1570,14 +1570,24 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     };
 
     // A ticket ownership write and its audit row must be rollback-compatible.
-    foreach (array($ticket_table, $logs_table) as $transaction_table) {
-        $table_status = $wpdb->get_row($wpdb->prepare(
-            'SHOW TABLE STATUS WHERE Name = %s',
-            $transaction_table
-        ));
-        if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
-            error_log('[HCK assignment] Transaction storage is unavailable for table ' . $transaction_table . '.');
-            return $abort_assignment('Ticket reassignment is temporarily unavailable because ticket/audit storage is not transaction-ready. Please contact an administrator.', 503);
+    // Cache the schema check for this request so a 200-ticket bulk operation
+    // does not issue 400 identical SHOW TABLE STATUS queries.
+    static $transaction_tables_verified = null;
+    if ($transaction_tables_verified === false) {
+        return $abort_assignment('Ticket reassignment is temporarily unavailable because ticket/audit storage is not transaction-ready. Please contact an administrator.', 503);
+    }
+    if ($transaction_tables_verified !== true) {
+        $transaction_tables_verified = true;
+        foreach (array($ticket_table, $logs_table) as $transaction_table) {
+            $table_status = $wpdb->get_row($wpdb->prepare(
+                'SHOW TABLE STATUS WHERE Name = %s',
+                $transaction_table
+            ));
+            if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
+                $transaction_tables_verified = false;
+                error_log('[HCK assignment] Transaction storage is unavailable for table ' . $transaction_table . '.');
+                return $abort_assignment('Ticket reassignment is temporarily unavailable because ticket/audit storage is not transaction-ready. Please contact an administrator.', 503);
+            }
         }
     }
 
