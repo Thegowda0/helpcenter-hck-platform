@@ -222,7 +222,8 @@ function hck_ajax_create_ticket() {
 
     // Strict mode prevents invalid, foreign or missing staged/direct files
     // from being silently ignored while the ticket is reported as created.
-    $attachments_saved = hck_attach_uploads($ticket_id, $message_id, $user_id, true, true);
+    $new_upload_paths = array();
+    $attachments_saved = hck_attach_uploads($ticket_id, $message_id, $user_id, true, true, $new_upload_paths);
     if (is_wp_error($attachments_saved)) {
         $wpdb->query('ROLLBACK');
         $error_data = $attachments_saved->get_error_data();
@@ -237,6 +238,9 @@ function hck_ajax_create_ticket() {
 
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) {
+            hck_cleanup_failed_agent_upload_file($new_upload_path);
+        }
         wp_send_json_error(array('message' => 'The ticket could not be committed. Please retry.'), 500);
     }
 
@@ -267,7 +271,14 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
         $stored_path = (string) $stored_path;
         if ($stored_path === '') return;
         if (strpos($stored_path, 'r2://') === 0) {
-            if (function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($stored_path, 5));
+            if (function_exists('hck_r2_delete_object')) {
+                $deleted = hck_r2_delete_object(substr($stored_path, 5));
+                if (is_wp_error($deleted)) {
+                    error_log('[HCK Attachments] Could not remove rolled-back R2 upload: ' . $deleted->get_error_message());
+                }
+            } else {
+                error_log('[HCK Attachments] R2 delete helper is unavailable for rolled-back upload.');
+            }
             return;
         }
         $candidate = $stored_path;
@@ -283,14 +294,17 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
         if (!empty($upload_dir['error']) || empty($upload_dir['basedir'])) return;
         $base = realpath(trailingslashit($upload_dir['basedir']) . 'hck-tickets');
         $real = realpath($candidate);
-        if ($base && $real && strpos($real, $base . DIRECTORY_SEPARATOR) === 0 && is_file($real)) @unlink($real);
+        if ($base && $real && strpos($real, $base . DIRECTORY_SEPARATOR) === 0 && is_file($real) && !@unlink($real)) {
+            error_log('[HCK Attachments] Could not remove rolled-back local upload: ' . basename($real));
+        }
     }
 }
 
-function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false) {
+function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false, &$rollback_paths = null) {
     global $wpdb;
     $created_paths = array();
     $created_ids = array();
+    if (!is_array($rollback_paths)) $rollback_paths = array();
     $upload_failure = function($message, $status = 400) use (&$created_paths, &$created_ids, $wpdb, $strict) {
         foreach ($created_ids as $created_id) $wpdb->delete($wpdb->prefix.'hck_ticket_attachments',array('id'=>(int)$created_id),array('%d'));
         foreach ($created_paths as $created_path) hck_cleanup_failed_agent_upload_file($created_path);
@@ -399,7 +413,10 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                 if ($strict) return $upload_failure($failure, $failure_status);
                 continue;
             }
-            if (!empty($up['file_path'])) $created_paths[] = (string)$up['file_path'];
+            if (!empty($up['file_path'])) {
+                $created_paths[] = (string)$up['file_path'];
+                $rollback_paths[] = (string)$up['file_path'];
+            }
             $inserted = $wpdb->insert($att_table, array(
                     'ticket_id'   => $ticket_id,
                     'message_id'  => $message_id,
@@ -860,7 +877,9 @@ function hck_ajax_send_reply() {
 
     // Message, attachment rows and ticket status are committed together.
     // Realtime/email notification work is performed only after this commit.
-    $wpdb->query('START TRANSACTION');
+    if ($wpdb->query('START TRANSACTION') === false) {
+        wp_send_json_error(array('message'=>'The reply could not be started. Please retry.'),503);
+    }
     // 1. The message
     $reply_user = $user_id ? get_userdata($user_id) : false;
     $reply_name = $is_admin ? ($reply_user ? ($reply_user->display_name ?: $reply_user->user_login) : 'Support') : ($is_guest ? ($ticket->customer_name ?: 'Customer') : ($reply_user ? hck_get_user_display($user_id) : 'Customer'));
@@ -896,7 +915,8 @@ function hck_ajax_send_reply() {
 
     // 2. Attachments (own, unattached uploads only). In the agent desk a
     // rejected or incomplete upload must not silently commit a text-only reply.
-    $attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true);
+    $new_upload_paths = array();
+    $attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true, $new_upload_paths);
     if (is_wp_error($attachments_saved)) {
         $wpdb->query('ROLLBACK');
         $error_data = $attachments_saved->get_error_data();
@@ -924,7 +944,14 @@ function hck_ajax_send_reply() {
         }
     }
     $ticket_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', $update, array('id' => $ticket_id));
-    if ($ticket_updated === false) { $wpdb->query('ROLLBACK'); error_log('[HCK] Reply transaction rolled back because ticket status update failed for ticket ' . $ticket_id . ': ' . $wpdb->last_error); wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500); }
+    if ($ticket_updated === false) {
+        $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) {
+            hck_cleanup_failed_agent_upload_file($new_upload_path);
+        }
+        error_log('[HCK] Reply transaction rolled back because ticket status update failed for ticket ' . $ticket_id . ': ' . $wpdb->last_error);
+        wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500);
+    }
     // The Cloudflare mirror intent is part of the same MySQL transaction as
     // the message and status update. No network request runs in this request.
     if (function_exists('hck_cf_live_enqueue_record')) {
@@ -934,7 +961,13 @@ function hck_ajax_send_reply() {
     // Queue the committed-message event while the ticket transaction is still
     // open. The outbox row commits or rolls back with the message and status.
     if(!$internal && function_exists('hck_publish_saved_message_realtime'))hck_publish_saved_message_realtime($ticket_id,$msg_id);
-    if ($wpdb->query('COMMIT') === false) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500); }
+    if ($wpdb->query('COMMIT') === false) {
+        $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) {
+            hck_cleanup_failed_agent_upload_file($new_upload_path);
+        }
+        wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500);
+    }
     if (!$internal && (string)$ticket->status==='resolved') {
         // Customer reply reopens a resolved ticket; remove the previous resolution summary immediately.
         delete_option('hck_ticket_ai_summary_'.$ticket_id);
