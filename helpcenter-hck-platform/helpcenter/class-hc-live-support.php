@@ -3953,11 +3953,12 @@ class HC_Live_Support {
             $content_length = strlen($r2_bytes);
         } else {
             if (!is_file($path) || !is_readable($path)) wp_die('Attachment is unavailable.', '', array('response'=>404));
-            $content_length = filesize($path);
+            $content_length = @filesize($path);
         }
-        if (!$content_length) wp_die('The stored attachment is empty or unavailable.', '', array('response'=>404));
+        if (!is_numeric($content_length) || (int)$content_length <= 0) wp_die('The stored attachment is empty or unavailable.', '', array('response'=>404));
         header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
-        header('Content-Length: ' . $content_length);
+        header('Referrer-Policy: no-referrer');
+        header('Content-Length: ' . (int)$content_length);
         header('X-Content-Type-Options: nosniff');
         // CSP sandbox is useful for document previews, but should not be sent on image bytes.
         if (strpos($mime, 'image/') !== 0) header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; media-src \'self\';');
