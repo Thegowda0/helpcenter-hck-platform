@@ -32,9 +32,10 @@ assert.match(hckDownload, /hck_guest_session_ticket_id\(\$ticket_id\)/, 'guest d
 assert.match(hckDownload, /uploaded_by\s*===\s*\$user_id/, 'unattached files are restricted to uploader or supervisor');
 assert.match(hckDownload, /\$message &&[\s\S]*?\(\$is_staff \|\| \(int\) \$message->is_internal === 0\)/, 'customers cannot download internal-note attachments');
 assert.match(hckDownload, /\(int\) \$message->ticket_id === \$ticket_id/, 'attachment message must belong to the same ticket');
-assert.match(hckDownload, /hck_attachment_local_mirror_path\(\$r2_key\)/, 'failed R2 reads attempt the retained local mirror');
+assert.match(hckDownload, /hck_attachment_local_mirror_path\(\$r2_key, \$expected_size\)/, 'failed R2 reads attempt the retained local mirror with the expected size');
 assert.match(hckDownload, /if \(is_wp_error\(\$file_bytes\)\)[\s\S]*?hck_file_error\(404/, 'R2 failures fail closed when no safe local mirror exists');
 assert.match(hckDownload, /!is_string\(\$file_bytes\) \|\| \$file_bytes === ''/, 'empty R2 objects are not served as successful downloads');
+assert.match(hckDownload, /strlen\(\$file_bytes\) !== \$expected_size/, 'R2 downloads must match the stored HCK attachment size');
 assert.match(hckDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0/, 'zero or invalid file lengths are rejected');
 assert.match(hckDownload, /header\('Referrer-Policy: no-referrer'\)/, 'HCK file URLs are not exposed as referrers');
 assert.match(hckDownload, /header\('X-Content-Type-Options: nosniff'\)/, 'HCK downloads prevent MIME sniffing');
@@ -49,6 +50,7 @@ assert.match(hckMirror, /realpath\(\$dir\)/, 'fallback canonicalizes the private
 assert.match(hckMirror, /is_link\(\$candidate\)/, 'fallback refuses symlink candidates');
 assert.match(hckMirror, /realpath\(\$candidate\)/, 'fallback canonicalizes the local candidate');
 assert.match(hckMirror, /is_file\(\$real\) \|\| !is_readable\(\$real\)/, 'fallback requires a readable regular file');
+assert.match(hckMirror, /\(int\)\$expected_size > 0 && \(int\)\$actual_size !== \(int\)\$expected_size/, 'fallback local bytes must match the recorded attachment size');
 assert.match(hckMirror, /strpos\(wp_normalize_path\(\$real\), \$prefix\) !== 0/, 'fallback refuses files outside the private directory');
 assert.match(hckPath, /rtrim\(\$real_dir, DIRECTORY_SEPARATOR\) \. DIRECTORY_SEPARATOR/, 'normal HCK local paths retain separator-aware containment');
 assert.match(hckMigration, /\$key='hck-tickets\/'\.basename\(\$local\)/, 'migration creates the exact key shape accepted by fallback');
@@ -63,7 +65,7 @@ assert.match(hcDownload, /hash_equals\(\(string\)\$row->session_hash, substr\(\$
 assert.match(hcDownload, /\(int\)\$row->assigned_agent_id === \$viewer_id/, 'agent download requires current assignment');
 assert.match(hcDownload, /\(string\)\$row->status === 'closed'[\s\S]*closed_by_agent_id/, 'closed-ticket access is restricted to the closing agent or supervisor');
 assert.match(hcDownload, /!is_string\(\$r2_bytes\) \|\| \$r2_bytes === ''/, 'empty HelpCenter R2 objects are not served');
-assert.match(hcDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0/, 'HelpCenter rejects invalid or empty local files');
+assert.match(hcDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0[\s\S]*?\$expected_size > 0[\s\S]*?\(int\)\$content_length !== \$expected_size/, 'HelpCenter rejects empty and size-mismatched local or R2 files');
 assert.match(hcDownload, /Cache-Control: private, no-store, no-cache/, 'HelpCenter attachment responses are private and not cached');
 assert.match(hcDownload, /header\('Referrer-Policy: no-referrer'\)/, 'HelpCenter signed URLs are not exposed as referrers');
 assert.match(hcDownload, /header\('X-Content-Type-Options: nosniff'\)/, 'HelpCenter downloads prevent MIME sniffing');
