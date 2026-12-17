@@ -3454,7 +3454,7 @@ window.addEventListener('popstate',()=>{
     const xhr=new XMLHttpRequest();agentUploadXhr=xhr;xhr.open('POST',HCAG.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;
     $('#uploadProgress').hidden=false;$('#uploadProgressBar').style.width='0%';$('#uploadProgressText').textContent='Uploading '+file.name+'…';
     xhr.upload.onprogress=e=>{if(e.lengthComputable&&run===agentUploadSequence){let pct=Math.round(e.loaded/e.total*100);$('#uploadProgressBar').style.width=pct+'%';$('#uploadProgressText').textContent='Uploading '+file.name+' · '+pct+'%';}};
-    const retrySameUpload=(label)=>{if(attempt<2&&run===agentUploadSequence&&agentUploading){$('#uploadProgressText').textContent=label||'Checking the previous upload…';window.setTimeout(()=>{if(run===agentUploadSequence&&agentUploading)uploadOne(file,nonceRetried,uploadId,attempt+1);},900*(attempt+1));return true;}return false;};
+    const retrySameUpload=(label)=>{if(attempt<8&&run===agentUploadSequence&&agentUploading){$('#uploadProgressText').textContent=label||'Checking the previous upload…';window.setTimeout(()=>{if(run===agentUploadSequence&&agentUploading)uploadOne(file,nonceRetried,uploadId,attempt+1);},Math.min(5000,900*(attempt+1)));return true;}return false;};
     xhr.onload=async()=>{
      if(run!==agentUploadSequence)return;
      let r;try{r=JSON.parse(xhr.responseText)}catch(e){r=null;}
