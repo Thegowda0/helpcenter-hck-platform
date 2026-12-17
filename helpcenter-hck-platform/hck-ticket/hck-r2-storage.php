@@ -175,9 +175,10 @@ function hck_r2_migrate_batch($limit = 25) {
             } else {
                 $wpdb->last_error='';
                 $references_value=$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_table} WHERE attachment_path=%s",'r2://'.$key));
+                $references=(int)$references_value;
                 if(!empty($wpdb->last_error)||!is_numeric($references_value)) {
                     $errors[]='HelpCenter attachment '.$row->id.': could not confirm the new R2 object reference after a concurrent update';
-                } elseif((int)$references_value===0) {
+                } elseif($references===0) {
                     $cleanup=hck_r2_delete_object($key);
                     if(is_wp_error($cleanup)) $errors[]='HelpCenter attachment '.$row->id.': unreferenced R2 cleanup failed: '.$cleanup->get_error_message();
                 }
