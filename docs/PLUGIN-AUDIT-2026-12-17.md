@@ -1,3 +1,18 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.100)
+
+- Found that staged-file capacity was enforced by reading and rewriting a WordPress transient array. Simultaneous uploads from multiple tabs/workers could both pass the maximum check and lose each other's index update. Added a durable HelpCenter staging registry with a unique per-scope slot and unique per-scope client upload key.
+- The count-and-reserve critical section is serialized by a short MySQL advisory lock shared by new reservations and pre-v0.1.100 adoption. It counts every non-expired row, including uploading/sending/deleting states, before admitting a new slot. The lock is released before file bytes are written to local storage or R2.
+- Added stable per-file `client_upload_id` values in the customer bot composer and Agent Desk. Network/timeout/409 retries reuse the same ID; a repeated ready reservation returns the original staged token rather than copying the file twice. Agent nonce-refresh retries also retain the upload ID.
+- The registry is the source of truth and transients are rebuildable cache. The send endpoint reconstructs lost transient metadata from the registry, claims a token exclusively, and releases abandoned sending claims on shutdown. The cancel endpoint claims deletion exclusively and refuses to race an active send.
+- Upgrade adoption imports only live pre-registry staged tokens under the same lock, skips tokens whose attachment message was already committed, and preserves the historical three-file hard cap. The current setting applies to new reservations; previously staged files remain sendable after a reduction. Old transient indexes are rebuilt from registry state after migration.
+- The scheduled staged cleanup expires ready uploads after one hour and releases abandoned uploading/sending/deleting reservations only after their lease expires; R2 object deletion remains handled by the existing reference-safe v0.1.99 cleaner.
+- Attachment-only send failures restore their file chips and allow an idempotent retry; rejected/uncertain cancel operations restore the chip and show an actionable message. The cancel endpoint treats a repeated delete after a lost response as success.
+- Added `tests/test-hc-staged-upload-concurrency.mjs` to validation and release workflows.
+
+**Scope:** source changes and automated regression coverage only. No production WordPress site, live database, customer uploads, R2 bucket, Cloudflare Worker, Nginx configuration, chatbot markup/theme or Bot Customization setting was modified or live-tested.
+
+---
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.99)
 
 - Found that R2 staged tracking used a single WordPress option array updated by read/modify/write. Two concurrent uploads could overwrite each other's tracker entry. Replaced it with one database row per object, keyed by SHA-256 of the object key, with indexes for expiry and lease checks. Existing option-array records are imported before the legacy option is retired.

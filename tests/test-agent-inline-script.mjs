@@ -182,7 +182,7 @@ assert.deepEqual(missingActions, [], 'all Agent Desk AJAX actions must map to re
 assert.ok(inlineScript.includes("const postFormData=async(form,nonceKind='agent'"), 'multipart requests must use the nonce-aware FormData helper');
 assert.ok(inlineScript.includes("postFormData(entry.formData,'hck'"), 'HCK replies must use the nonce-aware helper');
 assert.ok(inlineScript.includes("postFormData(fd,'agent'"), 'HelpCenter staged replies must use the nonce-aware helper');
-assert.ok(inlineScript.includes('await refreshPortalNonces();if(run!==agentUploadSequence||!agentUploading)return;uploadOne(file,true);'), 'uploads must retry once after nonce refresh without reviving a cancelled upload');
+assert.ok(inlineScript.includes('await refreshPortalNonces();if(run!==agentUploadSequence||!agentUploading)return;uploadOne(file,true,uploadId,attempt);'), 'uploads must retry after nonce refresh with the same request ID without reviving a cancelled upload');
 assert.ok(inlineScript.includes('cancelAgentUpload.onclick=()=>{agentUploadSequence++;'), 'cancelling an upload must invalidate delayed nonce retries');
 assert.ok(!inlineScript.includes('hc_agent_realtime_relay'), 'the unregistered pre-save relay action must not remain');
 assert.ok(!inlineScript.includes('publishAgentLiveMessage'), 'public HelpCenter replies must not depend on pre-save realtime delivery');

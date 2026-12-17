@@ -1,3 +1,15 @@
+## 0.1.100 — Atomic staged uploads, stable retries and exclusive send/cancel
+
+- Replace the staged-file transient index as the limit authority with a durable `hc_ai_staged_uploads` registry. Unique `(scope_hash,scope_slot)` and `(scope_hash,client_upload_hash)` constraints bound staged files across tabs and PHP workers.
+- Serialize only the short count-and-reserve critical section with a per-ticket/owner MySQL advisory lock. File bytes are written after the lock is released; a settings decrease counts all still-live rows before admitting new slots.
+- Give each browser file selection a stable `client_upload_id`. Customer widget and Agent Desk retry network/timeouts/HTTP 409 using that same ID; the server returns the existing staged token rather than storing a second copy.
+- Treat the database registry as the source of truth and transient records/indexes as rebuildable cache. Send and cancel can recover missing transient metadata from SQL.
+- Use compare-and-set states (`uploading`, `ready`, `sending`, `deleting`) so only one request may send or cancel a staged token. Shutdown cleanup returns abandoned send claims to ready; expired upload/delete leases are reclaimable.
+- Adopt active pre-v0.1.100 transient uploads into the new registry under the same reservation lock, while skipping expired/committed tokens and respecting the currently configured limit.
+- Restore attachment chips after an unconfirmed attachment-only send or failed cancel, with an idempotent server cancel response after lost replies.
+- Add regression coverage for atomic limits, duplicate reservation/retry, transient recovery, upgrade adoption, interrupted uploads, send/cancel exclusivity and both browser clients.
+- Preserve existing customer bot markup/theme, Bot Customization settings, chat message rendering, attachment formats/limits and product ticket schemas.
+
 ## 0.1.99 — HelpCenter staged upload and orphan R2 lifecycle safety
 
 - Replace the shared R2 staged-object option array with a durable per-object database tracker using a unique object hash, eliminating concurrent read/modify/write loss between simultaneous uploads.

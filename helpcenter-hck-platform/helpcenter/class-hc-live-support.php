@@ -2871,17 +2871,403 @@ class HC_Live_Support {
         return array($ticket,$sender,$owner,$session ?? '');
     }
 
-    private static function staged_index_key($ticket_id, $owner) {
-        return 'hc_ai_stage_idx_' . md5((int)$ticket_id . '|' . (string)$owner);
+    /** Persistent staging registry; transients and their index are caches only. */
+    private static function staged_registry_table() {
+        global $wpdb;
+        return $wpdb->prefix . 'hc_ai_staged_uploads';
+    }
+
+    private static function staged_registry_install() {
+        global $wpdb;
+        $table = self::staged_registry_table();
+        if (get_option('hc_ai_staged_uploads_schema', '') === '1') {
+            $wpdb->last_error = '';
+            $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+            if (empty($wpdb->last_error) && $exists === $table) return true;
+        }
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $charset = $wpdb->get_charset_collate();
+        dbDelta("CREATE TABLE {$table} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            token char(36) NOT NULL,
+            scope_hash char(64) NOT NULL,
+            scope_slot tinyint(3) unsigned NOT NULL,
+            client_upload_hash char(64) NOT NULL,
+            ticket_id bigint(20) unsigned NOT NULL,
+            owner_hash char(64) NOT NULL,
+            sender varchar(16) NOT NULL,
+            status varchar(16) NOT NULL DEFAULT 'uploading',
+            stored_path varchar(1024) NOT NULL DEFAULT '',
+            stored_name varchar(255) NOT NULL DEFAULT '',
+            original_name varchar(255) NOT NULL DEFAULT '',
+            mime_type varchar(120) NOT NULL DEFAULT '',
+            file_size bigint(20) unsigned NOT NULL DEFAULT 0,
+            file_kind varchar(20) NOT NULL DEFAULT '',
+            created_at datetime NOT NULL,
+            expires_at datetime NOT NULL,
+            lease_until datetime NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY token (token),
+            UNIQUE KEY scope_slot (scope_hash,scope_slot),
+            UNIQUE KEY scope_client (scope_hash,client_upload_hash),
+            KEY ticket_owner_status (ticket_id,owner_hash,status),
+            KEY status_expiry (status,expires_at,lease_until)
+        ) {$charset};");
+        $wpdb->last_error = '';
+        $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        if (!empty($wpdb->last_error) || $exists !== $table) {
+            error_log('[HelpCenter staged uploads] Could not install the staging registry: ' . $wpdb->last_error);
+            return false;
+        }
+        update_option('hc_ai_staged_uploads_schema', '1', false);
+        return true;
+    }
+
+    private static function staged_registry_scope_hash($ticket_id, $owner) {
+        return hash('sha256', (int)$ticket_id . '|' . (string)$owner);
+    }
+
+    private static function staged_registry_owner_hash($owner) {
+        return hash('sha256', (string)$owner);
+    }
+
+    /** Expired reservations release their slot; object storage cleanup remains independently tracked. */
+    private static function staged_registry_cleanup_expired() {
+        global $wpdb;
+        if (!self::staged_registry_install()) return false;
+        $now = current_time('mysql');
+        $table = self::staged_registry_table();
+        $wpdb->last_error = '';
+        $deleted = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$table}
+             WHERE (status='ready' AND expires_at < %s)
+                OR (status IN ('uploading','sending','deleting') AND lease_until IS NOT NULL AND lease_until < %s)",
+            $now, $now
+        ));
+        if ($deleted === false || !empty($wpdb->last_error)) {
+            error_log('[HelpCenter staged uploads] Could not expire stale reservations: ' . $wpdb->last_error);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Reserve one of the configured slots with unique database keys. This makes
+     * the max-files limit atomic across PHP workers, tabs and browser retries.
+     */
+    private static function staged_registry_reserve($ticket_id, $sender, $owner, $client_upload_id, $maximum, $name, $mime, $size, $kind) {
+        global $wpdb;
+        if (!self::staged_registry_install() || !self::staged_registry_cleanup_expired()) return new WP_Error('hc_stage_registry', 'File staging is temporarily unavailable. Please retry.');
+        $table = self::staged_registry_table();
+        $scope = self::staged_registry_scope_hash($ticket_id, $owner);
+        $owner_hash = self::staged_registry_owner_hash($owner);
+        $client_hash = hash('sha256', $scope . '|' . (string)$client_upload_id);
+        $maximum = max(1, min(3, (int)$maximum));
+
+        // GET_LOCK serializes only the tiny reservation window for this ticket
+        // and owner. The lock is never held while bytes are written to disk/R2.
+        $lock_name = 'hc_stage_' . substr($scope, 0, 48);
+        $wpdb->last_error = '';
+        $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 5)', $lock_name));
+        if (!empty($wpdb->last_error) || (string)$locked !== '1') {
+            return new WP_Error('hc_stage_lock', 'Another file upload is reserving a slot. Please retry in a moment.');
+        }
+        try {
+            $wpdb->last_error = '';
+            $existing = $wpdb->get_row($wpdb->prepare(
+                "SELECT * FROM {$table} WHERE scope_hash=%s AND client_upload_hash=%s LIMIT 1",
+                $scope, $client_hash
+            ));
+            if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The existing upload could not be checked safely. Please retry.');
+            if ($existing) {
+                if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) {
+                    if ((int)$existing->file_size !== (int)$size
+                        || (string)$existing->original_name !== (string)$name
+                        || (string)$existing->mime_type !== (string)$mime
+                        || (string)$existing->file_kind !== (string)$kind) {
+                        return new WP_Error('hc_stage_idempotency_conflict', 'This upload request ID is already linked to a different file. Please select the file again.');
+                    }
+                    return array('kind'=>'existing','row'=>$existing);
+                }
+                return new WP_Error('hc_stage_busy', 'This file upload is already being processed. Please retry in a moment.');
+            }
+
+            $now = current_time('mysql');
+            $wpdb->last_error = '';
+            $active_count = $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$table} WHERE scope_hash=%s AND expires_at >= %s",
+                $scope, $now
+            ));
+            if (!empty($wpdb->last_error) || !is_numeric($active_count)) {
+                return new WP_Error('hc_stage_registry', 'The active upload limit could not be verified safely. Please retry.');
+            }
+            if ((int)$active_count >= $maximum) {
+                return new WP_Error('hc_stage_limit', 'You can stage up to ' . $maximum . ' files for one message. Remove an existing file before adding another.');
+            }
+
+            $token = bin2hex(random_bytes(18));
+            $stored = time() . '-' . $token . '.' . strtolower(pathinfo((string)$name, PATHINFO_EXTENSION));
+            $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+            $lease = wp_date('Y-m-d H:i:s', time() + MINUTE_IN_SECONDS * 5);
+            // Three physical slots remain available even when the setting is
+            // lowered after older rows were allocated to higher slot numbers.
+            for ($slot = 0; $slot < 3; $slot++) {
+                $wpdb->last_error = '';
+                $inserted = $wpdb->insert($table, array(
+                    'token'=>$token, 'scope_hash'=>$scope, 'scope_slot'=>$slot, 'client_upload_hash'=>$client_hash,
+                    'ticket_id'=>(int)$ticket_id, 'owner_hash'=>$owner_hash, 'sender'=>$sender, 'status'=>'uploading',
+                    'stored_path'=>'', 'stored_name'=>$stored, 'original_name'=>$name, 'mime_type'=>$mime,
+                    'file_size'=>(int)$size, 'file_kind'=>$kind, 'created_at'=>$now, 'expires_at'=>$expires, 'lease_until'=>$lease
+                ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s','%s'));
+                if ($inserted === 1 && empty($wpdb->last_error)) {
+                    return array('kind'=>'reserved','token'=>$token,'stored'=>$stored,'scope_hash'=>$scope,'owner_hash'=>$owner_hash,'client_upload_hash'=>$client_hash,'slot'=>$slot);
+                }
+                // A simultaneous retry of the same client upload may have won the unique scope/client key.
+                $wpdb->last_error = '';
+                $existing = $wpdb->get_row($wpdb->prepare(
+                    "SELECT * FROM {$table} WHERE scope_hash=%s AND client_upload_hash=%s LIMIT 1",
+                    $scope, $client_hash
+                ));
+                if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The upload reservation could not be verified. Please retry.');
+                if ($existing) {
+                    if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) {
+                        if ((int)$existing->file_size !== (int)$size
+                            || (string)$existing->original_name !== (string)$name
+                            || (string)$existing->mime_type !== (string)$mime
+                            || (string)$existing->file_kind !== (string)$kind) {
+                            return new WP_Error('hc_stage_idempotency_conflict', 'This upload request ID is already linked to a different file. Please select the file again.');
+                        }
+                        return array('kind'=>'existing','row'=>$existing);
+                    }
+                    return new WP_Error('hc_stage_busy', 'This file upload is already being processed. Please retry in a moment.');
+                }
+            }
+            return new WP_Error('hc_stage_registry', 'A file-upload slot could not be reserved. Please retry.');
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+        }
+    }
+
+    /**
+     * Adopt still-live pre-registry transients on upgrade. This keeps an upload
+     * already staged on v0.1.99 counted against the v0.1.100 atomic slot limit.
+     */
+    private static function staged_registry_adopt_legacy($ticket_id, $sender, $owner) {
+        global $wpdb;
+        if (!self::staged_registry_install() || !self::staged_registry_cleanup_expired()) return false;
+        $index_key = self::staged_index_key($ticket_id, $owner);
+        $tokens = get_transient($index_key);
+        if (!is_array($tokens) || !$tokens) return true;
+
+        $table = self::staged_registry_table();
+        $scope = self::staged_registry_scope_hash($ticket_id, $owner);
+        $owner_hash = self::staged_registry_owner_hash($owner);
+        $lock_name = 'hc_stage_' . substr($scope, 0, 48);
+        $wpdb->last_error = '';
+        $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 5)', $lock_name));
+        if (!empty($wpdb->last_error) || (string)$locked !== '1') return false;
+
+        try {
+            foreach (array_values(array_unique($tokens)) as $token) {
+                if (!preg_match('/^[a-f0-9]{36}$/', (string)$token)) continue;
+                $record = get_transient('hc_ai_stage_' . $token);
+                if (!is_array($record) || !empty($record['registry_version']) || (int)($record['ticket_id']??0)!==(int)$ticket_id || ($record['owner']??'')!==$owner || empty($record['path'])) continue;
+                if (strpos((string)$record['path'],'r2://')!==0 && !is_file((string)$record['path'])) {
+                    delete_transient('hc_ai_stage_' . $token);
+                    continue;
+                }
+
+                // A committed old token is already idempotent; don't resurrect
+                // it as an active staged upload during an upgrade.
+                $wpdb->last_error = '';
+                $committed = $wpdb->get_var($wpdb->prepare(
+                    'SELECT id FROM ' . self::messages_table() . ' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',
+                    (int)$ticket_id, 'hcfile-' . substr((string)$token,0,24)
+                ));
+                if (!empty($wpdb->last_error)) return false;
+                if ($committed) {
+                    delete_transient('hc_ai_stage_' . $token);
+                    continue;
+                }
+
+                $wpdb->last_error = '';
+                $existing = $wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s",
+                    (string)$token, (int)$ticket_id, $owner_hash
+                ));
+                if (!empty($wpdb->last_error)) return false;
+                if ($existing) {
+                    $record['registry_version']=1;
+                    set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
+                    continue;
+                }
+
+                // Preserve already-staged files across a settings decrease.
+                // The historical hard cap is three; new reservations still
+                // count every imported row and enforce the current lower limit.
+                $now = current_time('mysql');
+                $client_hash = hash('sha256', $scope . '|legacy:' . $token);
+                $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+                $inserted = false;
+                for ($slot=0; $slot<3; $slot++) {
+                    $wpdb->last_error = '';
+                    $result = $wpdb->insert($table, array(
+                        'token'=>(string)$token,'scope_hash'=>$scope,'scope_slot'=>$slot,'client_upload_hash'=>$client_hash,
+                        'ticket_id'=>(int)$ticket_id,'owner_hash'=>$owner_hash,'sender'=>$sender,'status'=>'ready',
+                        'stored_path'=>(string)$record['path'],'stored_name'=>(string)($record['stored']??basename((string)$record['path'])),
+                        'original_name'=>(string)($record['name']??'attachment'),'mime_type'=>(string)($record['mime']??'application/octet-stream'),
+                        'file_size'=>(int)($record['size']??0),'file_kind'=>(string)($record['kind']??'file'),
+                        'created_at'=>$now,'expires_at'=>$expires
+                    ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s'));
+                    if ($result===1 && empty($wpdb->last_error)) { $inserted=true; break; }
+                    $wpdb->last_error = '';
+                    $check = $wpdb->get_var($wpdb->prepare(
+                        "SELECT id FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s",
+                        (string)$token, (int)$ticket_id, $owner_hash
+                    ));
+                    if (!empty($wpdb->last_error)) return false;
+                    if ($check) { $inserted=true; break; }
+                }
+                if (!$inserted) return false;
+                $record['registry_version']=1;
+                set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
+            }
+            self::staged_index_rebuild($ticket_id,$owner);
+            return true;
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+        }
+    }
+
+    private static function staged_registry_record($row, $owner) {
+        if (!$row || !is_object($row)) return array();
+        return array(
+            'ticket_id'=>(int)$row->ticket_id, 'owner'=>(string)$owner, 'token'=>(string)$row->token,
+            'sender'=>(string)$row->sender, 'path'=>(string)$row->stored_path, 'stored'=>(string)$row->stored_name,
+            'name'=>(string)$row->original_name, 'mime'=>(string)$row->mime_type, 'size'=>(int)$row->file_size,
+            'kind'=>(string)$row->file_kind, 'created'=>strtotime((string)$row->created_at), 'registry_version'=>1
+        );
+    }
+
+    private static function staged_registry_get($token, $ticket_id, $owner) {
+        global $wpdb;
+        if (!self::staged_registry_install()) return new WP_Error('hc_stage_registry', 'The staged upload registry is unavailable.');
+        $table = self::staged_registry_table();
+        $wpdb->last_error = '';
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s LIMIT 1",
+            (string)$token, (int)$ticket_id, self::staged_registry_owner_hash($owner)
+        ));
+        if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The staged upload could not be verified safely.');
+        return $row;
+    }
+
+    private static function staged_registry_mark_ready($reservation, $path) {
+        global $wpdb;
+        $table = self::staged_registry_table();
+        $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+        $wpdb->last_error = '';
+        $updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET stored_path=%s,status='ready',expires_at=%s,lease_until=NULL WHERE token=%s AND status='uploading'",
+            (string)$path, $expires, (string)$reservation['token']
+        ));
+        return $updated === 1 && empty($wpdb->last_error);
+    }
+
+    private static function staged_registry_release_uploading($token) {
+        global $wpdb;
+        if (!self::staged_registry_install()) return false;
+        $wpdb->last_error = '';
+        $deleted = $wpdb->delete(self::staged_registry_table(), array('token'=>(string)$token,'status'=>'uploading'), array('%s','%s'));
+        return $deleted !== false && empty($wpdb->last_error);
+    }
+
+    private static function staged_registry_claim_send($row) {
+        global $wpdb;
+        if (!$row || empty($row->token)) return false;
+        $table = self::staged_registry_table();
+        $now = current_time('mysql');
+        $lease = wp_date('Y-m-d H:i:s', time() + 2 * HOUR_IN_SECONDS);
+        $wpdb->last_error = '';
+        $updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET status='sending',lease_until=%s,expires_at=%s WHERE id=%d AND status='ready' AND expires_at >= %s",
+            $lease, $lease, (int)$row->id, $now
+        ));
+        if ($updated === 1 && empty($wpdb->last_error)) return true;
+        $wpdb->last_error = '';
+        $updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET status='sending',lease_until=%s,expires_at=%s WHERE id=%d AND status='sending' AND lease_until < %s",
+            $lease, $lease, (int)$row->id, $now
+        ));
+        return $updated === 1 && empty($wpdb->last_error);
+    }
+
+    private static function staged_registry_release_send($tokens) {
+        global $wpdb;
+        if (!is_array($tokens) || !$tokens || !self::staged_registry_install()) return;
+        $table = self::staged_registry_table();
+        $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+        foreach (array_unique($tokens) as $token) {
+            $wpdb->query($wpdb->prepare(
+                "UPDATE {$table} SET status='ready',lease_until=NULL,expires_at=%s WHERE token=%s AND status='sending'",
+                $expires, (string)$token
+            ));
+        }
+    }
+
+    private static function staged_registry_claim_delete($row) {
+        global $wpdb;
+        if (!$row || empty($row->id)) return false;
+        $lease = wp_date('Y-m-d H:i:s', time() + MINUTE_IN_SECONDS * 5);
+        $wpdb->last_error = '';
+        $claimed = $wpdb->query($wpdb->prepare(
+            "UPDATE " . self::staged_registry_table() . " SET status='deleting',lease_until=%s WHERE id=%d AND status='ready' AND expires_at >= %s",
+            $lease, (int)$row->id, current_time('mysql')
+        ));
+        return $claimed === 1 && empty($wpdb->last_error);
+    }
+
+    private static function staged_registry_release_delete($token) {
+        global $wpdb;
+        $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+        $wpdb->query($wpdb->prepare(
+            "UPDATE " . self::staged_registry_table() . " SET status='ready',lease_until=NULL,expires_at=%s WHERE token=%s AND status='deleting'",
+            $expires, (string)$token
+        ));
+    }
+
+    private static function staged_registry_delete($token, $ticket_id, $owner) {
+        global $wpdb;
+        if (!self::staged_registry_install()) return false;
+        $wpdb->last_error = '';
+        $deleted = $wpdb->delete(self::staged_registry_table(), array('token'=>(string)$token,'ticket_id'=>(int)$ticket_id,'owner_hash'=>self::staged_registry_owner_hash($owner)), array('%s','%d','%s'));
+        return $deleted !== false && empty($wpdb->last_error);
+    }
+
+    private static function staged_index_rebuild($ticket_id, $owner) {
+        global $wpdb;
+        $key = self::staged_index_key($ticket_id, $owner);
+        if (self::staged_registry_install()) {
+            $table = self::staged_registry_table();
+            $wpdb->last_error = '';
+            $tokens = $wpdb->get_col($wpdb->prepare(
+                "SELECT token FROM {$table} WHERE ticket_id=%d AND owner_hash=%s AND status IN ('ready','sending') AND expires_at >= %s ORDER BY created_at ASC",
+                (int)$ticket_id, self::staged_registry_owner_hash($owner), current_time('mysql')
+            ));
+            if (empty($wpdb->last_error) && is_array($tokens)) {
+                if ($tokens) set_transient($key, array_values($tokens), HOUR_IN_SECONDS); else delete_transient($key);
+                return;
+            }
+        }
+        // Compatibility cache for pre-registry staged uploads during upgrades.
+        $tokens = get_transient($key);
+        if (!is_array($tokens)) return;
+        $tokens = array_values(array_diff($tokens, array()));
+        if ($tokens) set_transient($key, $tokens, HOUR_IN_SECONDS); else delete_transient($key);
     }
 
     private static function staged_index_remove($ticket_id, $owner, $token) {
-        $key = self::staged_index_key($ticket_id, $owner);
-        $tokens = get_transient($key);
-        if (!is_array($tokens)) return;
-        $tokens = array_values(array_diff($tokens, array((string)$token)));
-        if ($tokens) set_transient($key, $tokens, HOUR_IN_SECONDS);
-        else delete_transient($key);
+        self::staged_index_rebuild($ticket_id, $owner);
     }
 
     /**
@@ -2915,65 +3301,160 @@ class HC_Live_Support {
             $msg = $upload_errors[$upload_error] ?? 'The upload failed. Please try again with a different file.';
             wp_send_json_error(array('message'=>$msg),400);
         }
+
+        $file = $_FILES['file'];
+        $original = sanitize_file_name(wp_unslash($file['name'] ?? ''));
+        $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        $rules = array(
+            'jpg'=>array('image/jpeg','image'), 'jpeg'=>array('image/jpeg','image'),
+            'png'=>array('image/png','image'), 'gif'=>array('image/gif','image'),
+            'webp'=>array('image/webp','image'), 'mp4'=>array('video/mp4','video'),
+            'webm'=>array('video/webm','video'), 'txt'=>array('text/plain','text'),
+            'csv'=>array('text/csv','text'), 'pdf'=>array('application/pdf','file'),
+            'zip'=>array('application/zip','zip')
+        );
+        if (!isset($rules[$ext])) wp_send_json_error(array('message'=>'Allowed formats: JPG, PNG, GIF, WebP, MP4, WebM, TXT, CSV, PDF and ZIP.'),400);
+        list($mime,$kind) = $rules[$ext];
+        $actual = function_exists('mime_content_type') ? mime_content_type($file['tmp_name']) : $mime;
+        $actual_allowed = array($mime);
+        if ($ext === 'csv') $actual_allowed = array('text/csv','text/plain','application/vnd.ms-excel','application/csv');
+        if ($ext === 'zip') $actual_allowed = array('application/zip','application/x-zip','application/x-zip-compressed','application/octet-stream');
+        if (!in_array($actual,$actual_allowed,true)) wp_send_json_error(array('message'=>'The uploaded file type does not match its extension.'),400);
+        $default = ($kind === 'video' || $kind === 'zip') ? '20' : (($kind === 'file') ? '10' : (($kind === 'text') ? '2' : '5'));
+        $limit = max(1,min(100,absint(HC_Core::get_setting('hc_ai_support_'.$kind.'_max_mb',$default))));
+        if ((int)$file['size'] > $limit * MB_IN_BYTES) wp_send_json_error(array('message'=>'This file exceeds the '.$limit.' MB limit for '.$kind.' files.'),400);
+
+        $client_upload_id = sanitize_text_field(wp_unslash($_POST['client_upload_id'] ?? ''));
+        if ($client_upload_id === '') $client_upload_id = function_exists('wp_generate_uuid4') ? wp_generate_uuid4() : bin2hex(random_bytes(16));
+        if (strlen($client_upload_id) > 128 || !preg_match('/^[a-zA-Z0-9._:-]{8,128}$/', $client_upload_id)) {
+            wp_send_json_error(array('message'=>'Invalid upload request identifier. Please select the file again.'),400);
+        }
         $maximum = max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
-        $index_key = self::staged_index_key((int)$ticket->id, $owner);
-        $indexed = get_transient($index_key); $indexed = is_array($indexed) ? $indexed : array();
-        $active_tokens = array();
-        foreach ($indexed as $indexed_token) {
-            $existing = get_transient('hc_ai_stage_' . $indexed_token);
-            if (is_array($existing) && (int)($existing['ticket_id']??0)===(int)$ticket->id && ($existing['owner']??'')===$owner && !empty($existing['path']) && (is_file($existing['path']) || strpos((string)$existing['path'],'r2://')===0)) $active_tokens[] = $indexed_token;
+        if (!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner)) {
+            wp_send_json_error(array('message'=>'Existing staged uploads could not be reconciled safely. Please refresh the conversation and retry.'),503);
         }
-        if (count($active_tokens) >= $maximum) wp_send_json_error(array('message'=>'You can stage up to '.$maximum.' files for one message. Remove an existing file before adding another.'),400);
-        $file=$_FILES['file']; $original=sanitize_file_name(wp_unslash($file['name'])); $ext=strtolower(pathinfo($original,PATHINFO_EXTENSION));
-        $rules=array('jpg'=>array('image/jpeg','image'),'jpeg'=>array('image/jpeg','image'),'png'=>array('image/png','image'),'gif'=>array('image/gif','image'),'webp'=>array('image/webp','image'),'mp4'=>array('video/mp4','video'),'webm'=>array('video/webm','video'),'txt'=>array('text/plain','text'),'csv'=>array('text/csv','text'),'pdf'=>array('application/pdf','file'),'zip'=>array('application/zip','zip'));
-        if(!isset($rules[$ext])) wp_send_json_error(array('message'=>'Allowed formats: JPG, PNG, GIF, WebP, MP4, WebM, TXT, CSV, PDF and ZIP.'),400);
-        list($mime,$kind)=$rules[$ext]; $actual=function_exists('mime_content_type')?mime_content_type($file['tmp_name']):$mime;
-        $actual_allowed=array($mime); if($ext==='csv')$actual_allowed=array('text/csv','text/plain','application/vnd.ms-excel','application/csv'); if($ext==='zip')$actual_allowed=array('application/zip','application/x-zip','application/x-zip-compressed','application/octet-stream');
-        if(!in_array($actual,$actual_allowed,true))wp_send_json_error(array('message'=>'The uploaded file type does not match its extension.'),400);
-        $default=($kind==='video'||$kind==='zip')?'20':(($kind==='file')?'10':(($kind==='text')?'2':'5'));
-        $limit=max(1,min(100,absint(HC_Core::get_setting('hc_ai_support_'.$kind.'_max_mb',$default))));
-        if((int)$file['size']>$limit*MB_IN_BYTES)wp_send_json_error(array('message'=>'This file exceeds the '.$limit.' MB limit for '.$kind.' files.'),400);
-        $use_r2 = function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2';
+        $reservation = self::staged_registry_reserve((int)$ticket->id,$sender,$owner,$client_upload_id,$maximum,$original,$mime,(int)$file['size'],$kind);
+        if (is_wp_error($reservation)) {
+            $code = $reservation->get_error_code();
+            $http = in_array($code,array('hc_stage_busy','hc_stage_idempotency_conflict'),true) ? 409 : ($code === 'hc_stage_limit' ? 429 : 503);
+            wp_send_json_error(array('message'=>$reservation->get_error_message()),$http);
+        }
+        if (($reservation['kind'] ?? '') === 'existing') {
+            $record = self::staged_registry_record($reservation['row'],$owner);
+            $record['registry_version'] = 1;
+            set_transient('hc_ai_stage_'.$record['token'],$record,HOUR_IN_SECONDS);
+            self::staged_index_rebuild((int)$ticket->id,$owner);
+            wp_send_json_success(array(
+                'token'=>$record['token'],'name'=>$record['name'],'size'=>$record['size'],
+                'kind'=>$record['kind'],'duplicate'=>true,'message'=>'File uploaded and ready to send.'
+            ));
+        }
+
+        $token = (string)$reservation['token'];
+        $stored = (string)$reservation['stored'];
+        $reservation_ready = false;
+        // A fatal error or process exit during the file write must release the
+        // database slot. R2/local object cleanup remains handled by its own sweeper.
+        register_shutdown_function(static function() use (&$reservation_ready,$token) {
+            if (!$reservation_ready) self::staged_registry_release_uploading($token);
+        });
+
+        $use_r2 = function_exists('hck_r2_storage_mode') && hck_r2_storage_mode() === 'r2';
         $dir = $use_r2 ? '' : self::attachment_storage_dir('staged');
-        if (!$use_r2 && (!$dir || !wp_mkdir_p($dir))) wp_send_json_error(array('message'=>'The private upload folder could not be created. Check WordPress uploads permissions or select R2 storage.'),500);
-        if (!$use_r2) {
-            foreach(array('index.php'=>"<?php // no direct access\n",'.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n") as $name=>$body){if(!file_exists($dir.'/'.$name))@file_put_contents($dir.'/'.$name,$body);}
+        if (!$use_r2 && (!$dir || !wp_mkdir_p($dir))) {
+            wp_send_json_error(array('message'=>'The private upload folder could not be created. Check WordPress uploads permissions or select R2 storage.'),500);
         }
-        $token=function_exists('random_bytes')?bin2hex(random_bytes(18)):wp_generate_password(36,false,false);$token=strtolower(preg_replace('/[^a-f0-9]/i','',$token));$stored=time().'-'.$token.'.'.$ext;$path=$use_r2?'':trailingslashit($dir).$stored;
+        if (!$use_r2) {
+            foreach (array(
+                'index.php'=>"<?php // no direct access\n",
+                '.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n"
+            ) as $name=>$body) {
+                if (!file_exists($dir.'/'.$name)) @file_put_contents($dir.'/'.$name,$body);
+            }
+        }
+        $path = $use_r2 ? '' : trailingslashit($dir).$stored;
         if ($use_r2) {
-            $stage_key='helpcenter/staged/'.$stored;
-            // Persist the cleanup record before PUT. A process crash after the
-            // remote write can therefore never create an untracked R2 object.
+            $stage_key = 'helpcenter/staged/'.$stored;
+            // Persist the R2 cleanup entry before PUT. The registry reservation
+            // is already durable and prevents a concurrent upload exceeding the cap.
             if (!function_exists('hck_r2_track_staged') || !hck_r2_track_staged($stage_key)) {
                 wp_send_json_error(array('message'=>'The staged upload could not be registered safely. Please retry.'),503);
             }
-            $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime);
-            if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503);
-            $path='r2://'.$stage_key;
+            $put = hck_r2_put_file($stage_key,$file['tmp_name'],$mime);
+            if (is_wp_error($put)) wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503);
+            $path = 'r2://'.$stage_key;
+        } elseif (!$path || !move_uploaded_file($file['tmp_name'],$path)) {
+            wp_send_json_error(array('message'=>'The file could not be staged on the server. Check WordPress uploads permissions and free disk space.'),500);
         }
-        elseif(!$path || !move_uploaded_file($file['tmp_name'],$path))wp_send_json_error(array('message'=>'The file could not be staged on the server. Check WordPress uploads permissions and free disk space.'),500);
-        $record=array('ticket_id'=>(int)$ticket->id,'owner'=>$owner,'sender'=>$sender,'path'=>$path,'stored'=>$stored,'name'=>$original,'mime'=>$mime,'size'=>(int)$file['size'],'kind'=>$kind,'created'=>time());
+
+        $record = array(
+            'ticket_id'=>(int)$ticket->id,'owner'=>$owner,'sender'=>$sender,'path'=>$path,
+            'stored'=>$stored,'name'=>$original,'mime'=>$mime,'size'=>(int)$file['size'],
+            'kind'=>$kind,'created'=>time(),'token'=>$token,'client_upload_id'=>$client_upload_id,
+            'registry_version'=>1
+        );
+        if (!self::staged_registry_mark_ready($reservation,$path)) {
+            wp_send_json_error(array('message'=>'The upload completed but its reservation could not be finalized safely. Please retry the same upload.'),503);
+        }
         set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
-        $active_tokens[] = $token;
-        set_transient($index_key, array_values(array_unique($active_tokens)), HOUR_IN_SECONDS);
-        wp_send_json_success(array('token'=>$token,'name'=>$original,'size'=>(int)$file['size'],'kind'=>$kind,'message'=>'File uploaded and ready to send.'));
+        self::staged_index_rebuild((int)$ticket->id,$owner);
+        $reservation_ready = true;
+        wp_send_json_success(array(
+            'token'=>$token,'name'=>$original,'size'=>(int)$file['size'],'kind'=>$kind,
+            'message'=>'File uploaded and ready to send.'
+        ));
     }
 
     public static function cancel_staged_attachment() {
         list($ticket,$sender,$owner) = self::staged_upload_context();
+        global $wpdb;
         $token=sanitize_text_field(wp_unslash($_POST['staged_id']??''));
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
-        $key='hc_ai_stage_'.$token;$record=get_transient($key);
-        if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner)wp_send_json_error(array('message'=>'This staged file has expired or belongs to another conversation.'),404);
+        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
+        $key='hc_ai_stage_'.$token;
+        $record=get_transient($key);
+        $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
+        if(is_wp_error($registry))wp_send_json_error(array('message'=>$registry->get_error_message()),503);
+        if($registry) {
+            $record=self::staged_registry_record($registry,$owner);
+        } elseif(is_array($record)&&!empty($record['registry_version'])) {
+            $wpdb->last_error='';
+            $committed=$wpdb->get_var($wpdb->prepare(
+                'SELECT id FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',
+                (int)$ticket->id,'hcfile-'.substr($token,0,24)
+            ));
+            if(!empty($wpdb->last_error))wp_send_json_error(array('message'=>'The staged upload could not be verified safely. Please retry.'),503);
+            delete_transient($key);
+            self::staged_index_remove((int)$ticket->id,$owner,$token);
+            wp_send_json_success(array('message'=>$committed?'This attachment was already sent.':'This staged upload was already removed or expired.'));
+        }
+        if(!is_array($record)) {
+            // Cancel is idempotent: a retry after a lost response must not turn a
+            // completed deletion into an error or make the composer restore a dead token.
+            wp_send_json_success(array('message'=>'This staged upload was already removed or expired.'));
+        }
+        if((int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner) {
+            wp_send_json_error(array('message'=>'This staged file belongs to another conversation.'),404);
+        }
+        if($registry) {
+            if($registry->status!=='ready'||!self::staged_registry_claim_delete($registry)) {
+                wp_send_json_error(array('message'=>'This file is currently being sent. Wait for the message to finish before removing it.'),409);
+            }
+        }
         if(!empty($record['path'])&&strpos((string)$record['path'],'r2://')===0){
             $removed=function_exists('hck_r2_delete_staged_object')
                 ? hck_r2_delete_staged_object(substr($record['path'],5))
                 : hck_r2_delete_object(substr($record['path'],5));
-            if(is_wp_error($removed))wp_send_json_error(array('message'=>'R2 could not remove this staged file. It remains queued for safe cleanup; please retry.'),503);
+            if(is_wp_error($removed)) {
+                if($registry)self::staged_registry_release_delete($token);
+                wp_send_json_error(array('message'=>'R2 could not remove this staged file. It remains queued for safe cleanup; please retry.'),503);
+            }
         } elseif(!empty($record['path'])&&is_file($record['path'])&&!@unlink($record['path'])) {
+            if($registry)self::staged_registry_release_delete($token);
             wp_send_json_error(array('message'=>'The staged file could not be removed. Please retry.'),503);
         }
         delete_transient($key);
+        if($registry)self::staged_registry_delete($token,(int)$ticket->id,$owner);
         self::staged_index_remove((int)$ticket->id,$owner,$token);
         wp_send_json_success(array('message'=>'Staged file removed.'));
     }
@@ -2985,33 +3466,50 @@ class HC_Live_Support {
         $text=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
         if(mb_strlen($text)>5000)wp_send_json_error(array('message'=>'Message text must be 5,000 characters or fewer.'),400);
         $raw=wp_unslash($_POST['staged_ids']??array());$tokens=is_array($raw)?$raw:array($raw);$tokens=array_values(array_unique(array_filter(array_map('sanitize_text_field',$tokens))));
-        $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
-        if(count($tokens)>$maximum)wp_send_json_error(array('message'=>'You can send up to '.$maximum.' files in one message.'),400);
+        if(count($tokens)>3)wp_send_json_error(array('message'=>'You can send up to 3 files in one message.'),400);
         if($text===''&&!$tokens)wp_send_json_error(array('message'=>'Write a message or attach at least one file.'),400);
         if(!$sender||(!$ticket->assigned_agent_id&&$ticket->status!=='queued'))wp_send_json_error(array('message'=>'File and message delivery is not available for this conversation state.'),403);
         if($sender==='visitor'&&in_array($ticket->status,array('pending_email','converted'),true))wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation is read-only. Please continue in the ticket portal.':'This conversation has moved to email follow-up.'),403);
+        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
         $staged=array();$has_prior_finalized_attachment=false;
+        $claimed_registry_tokens=array();$stage_send_finished=false;
+        register_shutdown_function(static function() use (&$claimed_registry_tokens,&$stage_send_finished) {
+            if (!$stage_send_finished && $claimed_registry_tokens) self::staged_registry_release_send($claimed_registry_tokens);
+        });
         foreach($tokens as $token){
             if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'One of the staged file tokens is invalid.'),400);
             $record=get_transient('hc_ai_stage_'.$token);
-            if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner||empty($record['path']))wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+            $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
+            if(is_wp_error($registry))wp_send_json_error(array('message'=>$registry->get_error_message()),503);
+            // The database registry is authoritative; use it even when a stale
+            // transient still exists, and rebuild missing transient metadata.
+            if($registry)$record=self::staged_registry_record($registry,$owner);
             // A previous request may have committed this attachment and then
-            // lost its HTTP response before deleting the staging transient.
-            // In that case the staged local file has already been moved; the
-            // committed attachment row is the idempotent source of truth.
+            // lost its HTTP response before deleting the stage record.
             $attachment_client='hcfile-'.substr($token,0,24);
             $already_finalized=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$attachment_client));
             if($already_finalized)$has_prior_finalized_attachment=true;
+            if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner) {
+                if(!$already_finalized)wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+                $record=array('ticket_id'=>(int)$ticket->id,'owner'=>$owner,'path'=>'','stored'=>'','name'=>'','mime'=>'application/octet-stream','size'=>0,'kind'=>'file','registry_version'=>1);
+            }
+            if(!empty($record['registry_version'])&&!$already_finalized) {
+                if(!$registry)wp_send_json_error(array('message'=>'This staged upload expired. Please upload the file again.'),409);
+                if($registry->status==='uploading'||$registry->status==='deleting')wp_send_json_error(array('message'=>'This file upload is still being prepared. Please retry in a moment.'),409);
+                if(!in_array((string)$registry->status,array('ready','sending'),true))wp_send_json_error(array('message'=>'This staged upload is no longer available. Please upload it again.'),409);
+                if(!self::staged_registry_claim_send($registry))wp_send_json_error(array('message'=>'This file is already being sent. Please wait and retry if it does not appear.'),409);
+                $claimed_registry_tokens[]=$token;
+            }
             if(!$already_finalized) {
+                if(empty($record['path']))wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
                 if(strpos((string)$record['path'],'r2://')===0) {
                     $stage_key=substr((string)$record['path'],5);
                     if(!function_exists('hck_r2_refresh_staged_lease')||!hck_r2_refresh_staged_lease($stage_key,2*HOUR_IN_SECONDS)) {
                         wp_send_json_error(array('message'=>'The staged R2 file is being cleaned or could not be protected for delivery. Please upload it again.'),409);
                     }
                 } else {
-                    if(!is_file($record['path'])) wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
-                    // Refresh local mtime before the scheduled two-hour sweep.
-                    if(!@touch($record['path'])) wp_send_json_error(array('message'=>'The staged file could not be protected for delivery. Please upload it again.'),503);
+                    if(!is_file($record['path']))wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+                    if(!@touch($record['path']))wp_send_json_error(array('message'=>'The staged file could not be protected for delivery. Please upload it again.'),503);
                 }
             }
             $staged[]=array($token,$record);
@@ -3086,7 +3584,9 @@ class HC_Live_Support {
                 $created[]=self::format_message($existing_attachment,$sender==='visitor'?$session:'');
                 if(strpos((string)$record['path'],'r2://')===0){if(function_exists('hck_r2_delete_staged_object'))hck_r2_delete_staged_object(substr($record['path'],5));}
                 elseif(is_file($record['path']))@unlink($record['path']);
-                delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
+                delete_transient('hc_ai_stage_'.$token);
+                self::staged_registry_delete($token,(int)$ticket->id,$owner);
+                self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
             }
             $final=$private_base?trailingslashit($private_base).'sent-'.$record['stored']:'';$stored_path='sent-'.$record['stored'];
             if (strpos((string)$record['path'],'r2://')===0) {
@@ -3158,7 +3658,9 @@ class HC_Live_Support {
                     $created[]=self::format_message($committed,$sender==='visitor'?$session:'');
                     if(strpos((string)$record['path'],'r2://')===0){if(function_exists('hck_r2_delete_staged_object'))hck_r2_delete_staged_object(substr($record['path'],5));}
                     elseif(is_file($record['path']))@unlink($record['path']);
-                    delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
+                    delete_transient('hc_ai_stage_'.$token);
+                self::staged_registry_delete($token,(int)$ticket->id,$owner);
+                self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
                 } else {
                     // Never remove a storage object while any committed row
                     // references it. Restore staged input only when safe.
@@ -3219,6 +3721,7 @@ class HC_Live_Support {
                 hck_r2_untrack_staged(substr($stored_path,5));
             }
             delete_transient('hc_ai_stage_'.$token);
+            self::staged_registry_delete($token,(int)$ticket->id,$owner);
             self::staged_index_remove((int)$ticket->id,$owner,$token);
         }
         $next_status=$ticket->status==='queued'?'queued':($sender==='agent'?'waiting_customer':'waiting_agent');
@@ -3235,11 +3738,13 @@ class HC_Live_Support {
         } else {
             $wpdb->update(self::table(),$ticket_update,array('id'=>(int)$ticket->id));
         }
+        $stage_send_finished=true;
         self::send_json_success_fast(array('messages'=>$created,'message'=>'Message delivered.'), $send_started_at);
     }
 
     public static function cleanup_staged_attachments() {
         update_option('hc_ai_support_stage_cleanup_last_run', current_time('mysql'), false);
+        self::staged_registry_cleanup_expired();
         if(function_exists('hck_r2_cleanup_staged'))hck_r2_cleanup_staged();
         $dir=self::attachment_storage_dir('staged');if(!is_dir($dir))return;$cutoff=time()-2*HOUR_IN_SECONDS;
         foreach(glob($dir.'/*')?:array() as $file){

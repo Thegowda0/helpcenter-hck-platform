@@ -3375,7 +3375,18 @@ window.addEventListener('popstate',()=>{
    setAgentMessageState(entry.clientId,'Saved',false);delete agentPendingSends[entry.clientId];
    // Catch up every committed message without trusting the POST response as a cursor.
    requestTicketRefresh();return r;
-  }).catch(error=>{entry.error=error;setAgentMessageState(entry.clientId,'Save failed · retry',true,'Retry saving');console.error('[HelpCenter] Agent reply could not be saved. The database remains authoritative; retry will reuse the same idempotency key.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});return null;}).finally(()=>{entry.saving=false;entry.savingPromise=null;finishAgentSaveCount();});
+  }).catch(error=>{
+   entry.error=error;setAgentMessageState(entry.clientId,'Save failed · retry',true,'Retry saving');
+   if(!entry.text&&entry.stagedFiles&&entry.stagedFiles.length){
+    let known=new Set(stagedAgentFiles.map(file=>file.token));
+    entry.stagedFiles.forEach(file=>{if(!known.has(file.token)){stagedAgentFiles.push(file);known.add(file.token);}});
+    renderAgentStaged();
+    delete agentPendingSends[entry.clientId];
+    alert('Attachment send was not confirmed. Your files are back in the composer; press Send to retry safely.');
+   }
+   console.error('[HelpCenter] Agent reply could not be saved. The database remains authoritative; retry will reuse the same idempotency key.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});
+   return null;
+  }).finally(()=>{entry.saving=false;entry.savingPromise=null;finishAgentSaveCount();});
   entry.savingPromise=task;return task;
  }
  function retryAgentSave(clientId){let entry=agentPendingSends[String(clientId)];if(!entry||entry.saving)return;setAgentMessageState(entry.clientId,'Retrying save…',false);saveAgentMessage(entry);}
@@ -3399,7 +3410,7 @@ window.addEventListener('popstate',()=>{
   $('#replyText').value='';$('#replyText').style.height='auto';
   if(text)appendUnique([{client_message_id:clientId,sender_type:'agent',sender_name:HCAG.agentName||'You',content:text,created_at:'',_hc_pending:true}],false);
   // No pre-save Ably publish: the committed PHP save handler emits the event.
-  let entry={ticketId:ticketId,clientId:clientId,text:text,ids:ids.slice(),saving:false,savingPromise:null,error:null};agentPendingSends[clientId]=entry;
+  let entry={ticketId:ticketId,clientId:clientId,text:text,ids:ids.slice(),stagedFiles:stagedAgentFiles.slice(),saving:false,savingPromise:null,error:null};agentPendingSends[clientId]=entry;
   if(ids.length){agentAttachmentSendBusy=true;stagedAgentFiles=[];renderAgentStaged();}
   // Keep the composer ready for the next text while this message is being
   // published/saved. Each message owns its own promise and idempotency key.
@@ -3434,7 +3445,7 @@ window.addEventListener('popstate',()=>{
   }
   function renderAgentStaged(){
    let box=$('#stagedAttachments');box.innerHTML='';
-   stagedAgentFiles.forEach(f=>{let chip=document.createElement('span');chip.className='staged-agent-file';let name=document.createElement('span');name.textContent=f.name+' · '+(f.size/1048576).toFixed(2)+' MB';let remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+f.name);remove.onclick=()=>{stagedAgentFiles=stagedAgentFiles.filter(x=>x.token!==f.token);renderAgentStaged();post('hc_ai_escalation_cancel_staged',{ticket_id:activeSupportTicketId(),staged_id:f.token}).catch(()=>{});};chip.append(name,remove);box.appendChild(chip);});
+   stagedAgentFiles.forEach(f=>{let chip=document.createElement('span');chip.className='staged-agent-file';let name=document.createElement('span');name.textContent=f.name+' · '+(f.size/1048576).toFixed(2)+' MB';let remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+f.name);remove.onclick=()=>{let index=stagedAgentFiles.indexOf(f);stagedAgentFiles=stagedAgentFiles.filter(x=>x.token!==f.token);renderAgentStaged();Promise.resolve(post('hc_ai_escalation_cancel_staged',{ticket_id:activeSupportTicketId(),staged_id:f.token})).then(r=>{if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'File removal could not be confirmed.');}).catch(error=>{if(!stagedAgentFiles.some(x=>x.token===f.token)){stagedAgentFiles.splice(Math.min(index,stagedAgentFiles.length),0,f);renderAgentStaged();}alert(error.message||'Could not confirm file removal. The file was restored; refresh the conversation if it was already removed.');});};chip.append(name,remove);box.appendChild(chip);});
    box.hidden=!stagedAgentFiles.length;
   }
   $('#attach').onclick=()=>$('#file').click();
@@ -3446,33 +3457,36 @@ window.addEventListener('popstate',()=>{
    if(stagedAgentFiles.length+files.length>Number(HCAG.maxFiles||3)){alert('You can attach up to '+HCAG.maxFiles+' files to one message.');$('#file').value='';return;}
    const run=++agentUploadSequence;agentUploading=true;$('#attach').disabled=true;cancelAgentUpload.hidden=false;
    let index=0;
+   const uploadIds=files.map(()=>((window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2)));
    const finishError=(message)=>{if(run!==agentUploadSequence)return;agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;renderAgentStaged();alert(message);};
-   const uploadOne=(file,nonceRetried)=>{
+   const uploadOne=(file,nonceRetried,uploadId,attempt)=>{
     if(run!==agentUploadSequence||!agentUploading)return;
-    const fd=new FormData();fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',HCAG.nonce);fd.append('ticket_id',ticketId);fd.append('file',file);
+    const fd=new FormData();fd.append('action','hc_ai_escalation_stage_upload');fd.append('nonce',HCAG.nonce);fd.append('ticket_id',ticketId);fd.append('client_upload_id',uploadId);fd.append('file',file);
     const xhr=new XMLHttpRequest();agentUploadXhr=xhr;xhr.open('POST',HCAG.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;
     $('#uploadProgress').hidden=false;$('#uploadProgressBar').style.width='0%';$('#uploadProgressText').textContent='Uploading '+file.name+'…';
     xhr.upload.onprogress=e=>{if(e.lengthComputable&&run===agentUploadSequence){let pct=Math.round(e.loaded/e.total*100);$('#uploadProgressBar').style.width=pct+'%';$('#uploadProgressText').textContent='Uploading '+file.name+' · '+pct+'%';}};
+    const retrySameUpload=(label)=>{if(attempt<8&&run===agentUploadSequence&&agentUploading){$('#uploadProgressText').textContent=label||'Checking the previous upload…';window.setTimeout(()=>{if(run===agentUploadSequence&&agentUploading)uploadOne(file,nonceRetried,uploadId,attempt+1);},Math.min(5000,900*(attempt+1)));return true;}return false;};
     xhr.onload=async()=>{
      if(run!==agentUploadSequence)return;
      let r;try{r=JSON.parse(xhr.responseText)}catch(e){r=null;}
-     if(xhr.status>=200&&xhr.status<300&&r&&r.success){stagedAgentFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});renderAgentStaged();next();return;}
+     if(xhr.status>=200&&xhr.status<300&&r&&r.success){if(!stagedAgentFiles.some(x=>x.token===r.data.token))stagedAgentFiles.push({token:r.data.token,name:r.data.name||file.name,size:r.data.size||file.size});renderAgentStaged();next();return;}
      if(!nonceRetried&&isNonceFailure(r,xhr.responseText)){
-      try{await refreshPortalNonces();if(run!==agentUploadSequence||!agentUploading)return;uploadOne(file,true);}
+      try{await refreshPortalNonces();if(run!==agentUploadSequence||!agentUploading)return;uploadOne(file,true,uploadId,attempt);}
       catch(error){finishError(error.message||'Your agent session expired. Sign in again and retry the attachment.');}
       return;
      }
+     if((xhr.status===409||xhr.status===0)&&retrySameUpload('Checking whether '+file.name+' was already uploaded…'))return;
      finishError(r&&r.data&&r.data.message||('Upload failed (HTTP '+xhr.status+'). If this is a large file, check Nginx client_max_body_size and PHP upload_max_filesize/post_max_size.'));
     };
-    xhr.onerror=()=>finishError('Network error during upload.');
-    xhr.ontimeout=()=>finishError('Upload timed out. Try a smaller file or check the server upload limits.');
+    xhr.onerror=()=>{if(!retrySameUpload('Network interrupted. Checking the previous upload…'))finishError('Network error during upload.');};
+    xhr.ontimeout=()=>{if(!retrySameUpload('Upload response timed out. Checking the previous upload…'))finishError('Upload timed out. Try a smaller file or check the server upload limits.');};
     xhr.onabort=()=>{if(run===agentUploadSequence)finishError('Upload cancelled.');};
     xhr.send(fd);
    };
    function next(){
     if(run!==agentUploadSequence||!agentUploading)return;
     if(index>=files.length){agentUploading=false;agentUploadXhr=null;$('#attach').disabled=false;$('#file').value='';$('#uploadProgress').hidden=true;cancelAgentUpload.hidden=true;renderAgentStaged();return;}
-    uploadOne(files[index++],false);
+    const file=files[index],uploadId=uploadIds[index];index++;uploadOne(file,false,uploadId,0);
    }
    next();
   };

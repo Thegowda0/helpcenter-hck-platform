@@ -63,7 +63,7 @@ assert.ok(stage.indexOf('hck_r2_track_staged($stage_key)') >= 0 &&
           'staged R2 object is registered before PUT');
 assert.match(stage, /if\s*\(\s*!function_exists\('hck_r2_track_staged'\)\s*\|\|\s*!hck_r2_track_staged\(\$stage_key\)\s*\)/, 'staging aborts before upload if durable tracking is unavailable');
 assert.match(cancel, /hck_r2_delete_staged_object\(substr\(\$record\['path'\],5\)\)/, 'cancel uses delete-then-untrack helper');
-assert.match(cancel, /if\(is_wp_error\(\$removed\)\)wp_send_json_error/, 'cancel retains transient when R2 deletion fails');
+assert.match(cancel, /if\(is_wp_error\(\$removed\)\)\s*\{[\s\S]*staged_registry_release_delete\(\$token\)[\s\S]*wp_send_json_error/, 'cancel retains transient and releases its delete claim when R2 deletion fails');
 
 assert.match(send, /hck_r2_refresh_staged_lease\(\$stage_key,2\*HOUR_IN_SECONDS\)/, 'send leases the existing staged object before reading it');
 assert.match(send, /hck_r2_track_staged\(\$r2key,2\*HOUR_IN_SECONDS\)/, 'final R2 key is tracked before the final upload');
