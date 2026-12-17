@@ -2975,11 +2975,10 @@ class HC_Live_Support {
         // also be a customer using the public widget, whose nonce is hc_ai_public.
         // Only the restricted Agent Desk uses the agent nonce; everyone else is a visitor.
         $current_user = is_user_logged_in() ? wp_get_current_user() : false;
-        $is_agent = is_user_logged_in() && (
-            ($current_user && in_array('hc_support_agent', (array) $current_user->roles, true))
-            || current_user_can('hc_agent_portal_access')
-            || current_user_can('hc_manage_ai_escalations')
-        );
+        $is_agent = is_user_logged_in()
+            && $current_user
+            && class_exists('HC_Agent_Portal')
+            && HC_Agent_Portal::user_has_helpcenter_access((int)$current_user->ID,false);
         $is_admin = $is_agent; // Existing ownership checks below use this as the agent flag.
         if ($is_agent) {
             if (!wp_verify_nonce($_POST['nonce'] ?? '', 'hc_agent_portal')) wp_send_json_error(array('message'=>'Agent session expired. Please refresh the Agent Desk.'),403);

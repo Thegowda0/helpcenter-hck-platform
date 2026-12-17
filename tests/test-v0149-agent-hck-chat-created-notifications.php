@@ -92,11 +92,10 @@ hc_v149_check(
 );
 
 hc_v149_check(
-    strpos($source['live_support'], "in_array('hc_support_agent', (array) \$current_user->roles, true)") !== false
-    && strpos($source['live_support'], "current_user_can('hc_manage_ai_escalations')") !== false
-    && strpos($source['bug_reports'], "in_array('hc_support_agent', (array) \$user->roles, true)") !== false
-    && strpos($source['bug_reports'], "current_user_can('hc_manage_ai_escalations')") !== false,
-    'Agent Desk image staging and bug reports accept the same eligible agent role/capability variants as the portal'
+    strpos($source['portal'], 'public static function user_has_helpcenter_access(') !== false
+    && strpos($source['live_support'], 'HC_Agent_Portal::user_has_helpcenter_access((int)$current_user->ID,false)') !== false
+    && strpos($source['bug_reports'], 'HC_Agent_Portal::user_has_helpcenter_access($uid,false)') !== false,
+    'Agent Desk image staging and bug reports use the shared allow-list and capability policy'
 );
 
 hc_v149_check(
