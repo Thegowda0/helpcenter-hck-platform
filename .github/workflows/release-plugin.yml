@@ -202,6 +202,7 @@ jobs:
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs
           node tests/test-hck-reply-notification-retries.mjs
+          node tests/test-hck-lifecycle-notification-routing.mjs
           node tests/test-hck-attachment-authorization.mjs
           node tests/test-hck-ticket-permissions.mjs
           node tests/test-hck-status-transition-transaction.mjs
