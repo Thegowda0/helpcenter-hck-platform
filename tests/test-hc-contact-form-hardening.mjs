@@ -10,6 +10,9 @@ const end = source.indexOf('public static function save_category()', start);
 assert.ok(start >= 0 && end > start, 'public HelpCenter contact handler exists');
 const handler = source.slice(start, end);
 
+assert.match(handler, /SELECT GET_LOCK\(%s, 3\)/,'identical contact submissions are serialized');
+assert.match(handler, /register_shutdown_function\(static function\(\) use \(\$wpdb, \$contact_lock\)/,'contact lock is released even when the request exits early');
+assert.match(handler, /SELECT RELEASE_LOCK\(%s\)/,'contact submission lock has a release path');
 assert.match(handler, /hc_contact_rate_/,'contact submission has an IP-scoped rate key');
 assert.match(handler, /hash_hmac\('sha256',\s*\$contact_rate_identity,\s*wp_salt\('auth'\)\)/,'the raw visitor IP is not stored in the rate key');
 assert.match(handler, /\$contact_rate_count\s*>=\s*120/,'shared-network limit is tolerant of Cloudflare/NAT visitor aggregation');
