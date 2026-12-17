@@ -2956,6 +2956,27 @@ class HC_Live_Support {
         return add_query_arg($args, admin_url('admin-ajax.php'));
     }
 
+    private static function attachment_message_is_internal($message) {
+        $sender=sanitize_key((string)($message->sender_type??''));
+        return in_array($sender,array('internal_note','internal'),true);
+    }
+
+    /**
+     * Re-evaluate the current HelpCenter staff identity before returning a
+     * previously signed attachment URL. Assignee IDs alone are not credentials.
+     */
+    private static function can_view_signed_agent_attachment($viewer_id,$ticket) {
+        $viewer_id=absint($viewer_id);
+        if (!$viewer_id || !is_user_logged_in() || !$ticket) return false;
+        if (user_can($viewer_id,'manage_options') || user_can($viewer_id,'manage_woocommerce')) return true;
+        if (!class_exists('HC_Agent_Portal')
+            || !HC_Agent_Portal::user_has_helpcenter_access($viewer_id,false)
+            || HC_Agent_Portal::agent_is_forced_logged_out($viewer_id)) return false;
+        if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user($viewer_id)) return true;
+        return ((int)($ticket->assigned_agent_id??0)===$viewer_id)
+            || ((string)($ticket->status??'')==='closed' && (int)($ticket->closed_by_agent_id??0)===$viewer_id);
+    }
+
     private static function verify_preview_signature($ticket_id, $message_id) {
         $expires = absint($_GET['expires'] ?? 0);
         $viewer = sanitize_text_field(wp_unslash($_GET['viewer'] ?? ''));
@@ -4166,16 +4187,15 @@ class HC_Live_Support {
         if (!$row) wp_die('Attachment record not found.', '', array('response'=>404));
         $viewer = sanitize_text_field(wp_unslash($_GET['viewer'] ?? ''));
         if (strpos($viewer, 'v:') === 0) {
-            if (!hash_equals((string)$row->session_hash, substr($viewer, 2))) wp_die('Access denied.', '', array('response'=>403));
+            if (!hash_equals((string)$row->session_hash, substr($viewer, 2))
+                || self::attachment_message_is_internal($row)) {
+                wp_die('Access denied.', '', array('response'=>403));
+            }
         } else {
             $viewer_id = get_current_user_id();
-            $can_view_agent_attachment = is_user_logged_in() && (
-                (int)$row->assigned_agent_id === $viewer_id
-                || ((string)$row->status === 'closed' && (int)$row->closed_by_agent_id === $viewer_id)
-                || current_user_can('manage_options')
-                || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())
-            );
-            if (!$can_view_agent_attachment) wp_die('Access denied.', '', array('response'=>403));
+            if (!self::can_view_signed_agent_attachment($viewer_id,$row)) {
+                wp_die('Access denied.', '', array('response'=>403));
+            }
         }
         if (empty($row->attachment_path)) wp_die('This attachment has expired under the configured retention policy.', 'Attachment expired', array('response'=>410));
         $path = self::attachment_absolute_path($row->attachment_path);
@@ -4216,7 +4236,7 @@ class HC_Live_Support {
         // after storage I/O. A transfer or closure during a slow R2 read must
         // not leave the previous assignee with a newly-started response.
         $latest = $wpdb->get_row($wpdb->prepare(
-            "SELECT m.attachment_path,m.session_hash,t.status,t.assigned_agent_id,t.closed_by_agent_id
+            "SELECT m.attachment_path,m.session_hash,m.sender_type,t.status,t.assigned_agent_id,t.closed_by_agent_id
              FROM " . self::messages_table() . " m
              INNER JOIN " . self::table() . " t ON t.id=m.ticket_id
              WHERE m.id=%d AND m.ticket_id=%d",
@@ -4227,18 +4247,15 @@ class HC_Live_Support {
             wp_die('This attachment is no longer available.', '', array('response'=>404));
         }
         if (strpos($viewer, 'v:') === 0) {
-            if (!hash_equals((string)$latest->session_hash, substr($viewer, 2))) {
+            if (!hash_equals((string)$latest->session_hash, substr($viewer, 2))
+                || self::attachment_message_is_internal($latest)) {
                 wp_die('Access denied.', '', array('response'=>403));
             }
         } else {
             $latest_viewer_id = get_current_user_id();
-            $still_authorized = is_user_logged_in() && (
-                (int)$latest->assigned_agent_id === $latest_viewer_id
-                || ((string)$latest->status === 'closed' && (int)$latest->closed_by_agent_id === $latest_viewer_id)
-                || current_user_can('manage_options')
-                || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())
-            );
-            if (!$still_authorized) wp_die('Access denied.', '', array('response'=>403));
+            if (!self::can_view_signed_agent_attachment($latest_viewer_id,$latest)) {
+                wp_die('Access denied.', '', array('response'=>403));
+            }
         }
 
         header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');

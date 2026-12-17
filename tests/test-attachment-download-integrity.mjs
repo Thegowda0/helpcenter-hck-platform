@@ -9,6 +9,7 @@ const hckFiles = read('helpcenter-hck-platform/hck-ticket/hck-files.php');
 const hckCore = read('helpcenter-hck-platform/hck-ticket/hck-core.php');
 const hckR2 = read('helpcenter-hck-platform/hck-ticket/hck-r2-storage.php');
 const hcLive = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
+const hcPortal = read('helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
 
 function section(source, startText, endText) {
   const start = source.indexOf(startText);
@@ -84,11 +85,11 @@ assert.match(hcCleanup, /realpath\(\$file\)[\s\S]*?self::acquire_attachment_stor
 assert.match(hcCleanup, /self::release_attachment_storage_operation_lock\(\$real_file\)/, 'orphan sweep releases its file lock');
 assert.match(hcCleanup, /is_link\(\$file\)/, 'orphan sweep refuses symlink entries outside its canonical storage root');
 assert.match(hcDownload, /register_shutdown_function/, 'HelpCenter locks are released on shutdown/error paths');
-assert.match(hcDownload, /SELECT m\.attachment_path,m\.session_hash,t\.status,t\.assigned_agent_id,t\.closed_by_agent_id/, 'HelpCenter re-reads current ticket authority immediately before response');
+assert.match(hcDownload, /SELECT m\.attachment_path,m\.session_hash,m\.sender_type,t\.status,t\.assigned_agent_id,t\.closed_by_agent_id/, 'HelpCenter re-reads attachment visibility and current ticket authority immediately before response');
 assert.match(hcDownload, /self::release_attachment_operation_lock\(\$message_id\)/, 'HelpCenter holds the lock until response output completes');
 assert.match(hcDownload, /hash_equals\(\(string\)\$row->session_hash, substr\(\$viewer, 2\)\)/, 'visitor URL is bound to the stored ticket session');
-assert.match(hcDownload, /\(int\)\$row->assigned_agent_id === \$viewer_id/, 'agent download requires current assignment');
-assert.match(hcDownload, /\(string\)\$row->status === 'closed'[\s\S]*closed_by_agent_id/, 'closed-ticket access is restricted to the closing agent or supervisor');
+assert.match(hcAgentAccess, /assigned_agent_id\?\?0/, 'agent download requires current ticket assignment unless an administrator or supervisor read override applies');
+assert.match(hcAgentAccess, /closed_by_agent_id\?\?0/, 'closed-ticket access is restricted to the closing agent or supervisor');
 assert.match(hcDownload, /!is_string\(\$r2_bytes\) \|\| \$r2_bytes === ''/, 'empty HelpCenter R2 objects are not served');
 assert.match(hcDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0[\s\S]*?\$expected_size > 0[\s\S]*?\(int\)\$content_length !== \$expected_size/, 'HelpCenter rejects empty and size-mismatched local or R2 files');
 assert.match(hcDownload, /Cache-Control: private, no-store, no-cache/, 'HelpCenter attachment responses are private and not cached');
@@ -96,5 +97,29 @@ assert.match(hcDownload, /header\('Referrer-Policy: no-referrer'\)/, 'HelpCenter
 assert.match(hcDownload, /header\('X-Content-Type-Options: nosniff'\)/, 'HelpCenter downloads prevent MIME sniffing');
 assert.match(section(hcLive, 'public static function cleanup_attachments()', 'public static function manual_cleanup_attachments()'), /self::acquire_attachment_operation_lock\(\$message_id\)/, 'HelpCenter retention skips messages with active downloads');
 assert.match(section(hcLive, 'public static function cleanup_attachments()', 'public static function manual_cleanup_attachments()'), /t\.status IN \('closed','archived'\)[\s\S]*?finally[\s\S]*?self::release_attachment_operation_lock/, 'HelpCenter retention rechecks eligibility under the shared lock and always releases it');
+
+
+const hcAgentAccess = section(hcLive, 'private static function can_view_signed_agent_attachment(', 'private static function verify_preview_signature(');
+const hcInternalMessage = section(hcLive, 'private static function attachment_message_is_internal(', 'private static function can_view_signed_agent_attachment(');
+assert.match(hcAgentAccess, /HC_Agent_Portal::user_has_helpcenter_access\(\$viewer_id,false\)/,
+  'signed agent URLs require current HelpCenter staff eligibility, not a stale assignee ID alone');
+assert.match(hcAgentAccess, /HC_Agent_Portal::agent_is_forced_logged_out\(\$viewer_id\)/,
+  'signed agent URLs reject a durable forced-logout marker even for an in-flight request');
+assert.match(hcAgentAccess, /hck_is_supervisor_user\(\$viewer_id\)/,
+  'current supervisors retain read-only access to HelpCenter attachment previews');
+assert.match(hcInternalMessage, /internal_note/,
+  'signed visitor URLs cannot be used to download internal-note attachments');
+assert.match(hcDownload, /self::attachment_message_is_internal\(\$row\)/,
+  'HelpCenter visitor authorization rejects internal notes before storage is read');
+assert.match(hcDownload, /self::attachment_message_is_internal\(\$latest\)/,
+  'HelpCenter visitor authorization rechecks internal-note state immediately before response');
+assert.match(hcDownload, /m\.sender_type,t\.status,t\.assigned_agent_id,t\.closed_by_agent_id/,
+  'HelpCenter latest authorization read includes the message visibility classification');
+assert.match(hcDownload, /self::can_view_signed_agent_attachment\(\$viewer_id,\$row\)/,
+  'HelpCenter initial agent preview uses the current product-specific access policy');
+assert.match(hcDownload, /self::can_view_signed_agent_attachment\(\$latest_viewer_id,\$latest\)/,
+  'HelpCenter rechecks current role, assignment and forced logout after storage I/O');
+assert.match(hcPortal, /public static function agent_is_forced_logged_out\(\$user_id\)/,
+  'the shared Agent Portal exposes fail-closed forced-logout state to signed-download endpoints');
 
 console.log('PASS: HCK/HelpCenter attachment authorization, R2 local recovery, byte integrity and download headers');

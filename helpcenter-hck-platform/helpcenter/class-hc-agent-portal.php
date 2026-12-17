@@ -196,6 +196,27 @@ class HC_Agent_Portal {
         return (bool)array_intersect($allowed_roles,(array)$user->roles);
     }
 
+    /**
+     * Read the durable forced-logout marker for non-portal endpoints such as
+     * signed attachment delivery. A database error is treated as blocked.
+     */
+    public static function agent_is_forced_logged_out($user_id) {
+        $user_id=absint($user_id);
+        if (!$user_id) return true;
+        global $wpdb;
+        $presence_table=$wpdb->prefix.'hc_ai_support_presence';
+        $wpdb->last_error='';
+        $forced=$wpdb->get_var($wpdb->prepare(
+            "SELECT force_logged_out FROM {$presence_table} WHERE user_id=%d",
+            $user_id
+        ));
+        if ($forced===null && !empty($wpdb->last_error)) {
+            error_log('[Support Attachment Access] Could not verify forced-logout state for agent '.$user_id.'.');
+            return true;
+        }
+        return (int)$forced===1;
+    }
+
     private static function agent() {
         return self::user_has_helpcenter_access(get_current_user_id(),false);
     }

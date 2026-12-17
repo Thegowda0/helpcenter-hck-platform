@@ -1,3 +1,11 @@
+## 0.1.136 — Ticket transcript and attachment authorization parity
+
+- Add one HCK staff-read policy for supervisors and explicit browse-only `hck_view_tickets` accounts. Apply it consistently to attachment downloads, live transcript polling and older transcript pagination, while keeping reply, upload, reassignment and other write actions on their existing handler checks.
+- Recheck HCK attachment access against the canonical ticket visibility policy before streaming; read-only staff can retrieve attachments from tickets they are authorized to view, while customers remain restricted to their own public-message attachments and verified guests remain ticket-cookie scoped.
+- Harden HelpCenter signed attachment previews: visitor signatures cannot retrieve internal-note attachments, and agent/supervisor preview requests recheck current HelpCenter eligibility, ticket assignment/supervisor status and the durable forced-logout marker both before storage I/O and immediately before sending bytes.
+- Make staff transcript visibility ticket-specific. Customer ownership still grants the customer-facing transcript, but cannot be used by an account that also has a support role to open the internal staff view unless that account is currently assigned, a supervisor, or explicitly browse-only staff. A customer can only fetch its own not-yet-linked staged attachment, not another user's staged file on the same ticket.
+- Require ticket-specific staff visibility for private-note edit/delete as well as transcript/attachment reads. Add regression coverage for mixed customer/staff identities, staged uploader ownership, customer internal-note exclusion, stale agent access and forced-logout invalidation. Existing R2 byte-integrity, private-path containment, lock and retention checks remain enabled in both CI workflows.
+
 ## 0.1.135 — Product-specific access revocation and ticket authorization
 
 - Unify HelpCenter Agent Desk, image staging, login, announcements, bug-report and browser-push eligibility around the configured current-site staff allow-list plus active support roles/capabilities. Dispatch no longer assigns new HelpCenter work to a downgraded or deleted account merely because its old numeric ID remains in settings.

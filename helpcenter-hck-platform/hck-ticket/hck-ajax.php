@@ -470,7 +470,7 @@ function hck_ajax_poll_new_messages() {
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket || !empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Ticket not found.'),404);
     $uid = (int)get_current_user_id();
-    $is_staff = $uid > 0 && function_exists('hck_is_agent') && hck_is_agent();
+    $is_staff = $uid > 0 && function_exists('hck_user_can_view_staff_ticket') && hck_user_can_view_staff_ticket($ticket,$uid);
     if ($is_staff) {
         if (!function_exists('hck_user_can_access_ticket') || !hck_user_can_access_ticket($ticket,$uid)) wp_send_json_error(array('message'=>'You cannot view this ticket.'),403);
         $source_hc_ticket_id = absint($_POST['source_hc_ticket_id'] ?? 0);
@@ -480,7 +480,9 @@ function hck_ajax_poll_new_messages() {
             if (!$source) wp_send_json_error(array('message'=>'The linked HelpCenter conversation is unavailable.'),404);
             $source_access = ((int)$source->assigned_agent_id === $uid)
                 || ((string)$source->status === 'closed' && (int)$source->closed_by_agent_id === $uid)
-                || (current_user_can('hck_view_tickets') && !current_user_can('hc_agent_portal_access')) || current_user_can('manage_options') || current_user_can('manage_woocommerce');
+                || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user($uid))
+                || (current_user_can('hck_view_tickets') && !current_user_can('hc_agent_portal_access'))
+                || current_user_can('manage_options') || current_user_can('manage_woocommerce');
             $links_table = $wpdb->prefix . 'hck_hc_links';
             $verified_link = $wpdb->get_var($wpdb->prepare(
                 "SELECT id FROM {$links_table} WHERE hc_ticket_id=%d AND hck_ticket_id=%d LIMIT 1",
@@ -715,7 +717,7 @@ function hck_render_admin_message_markup($msg, $attachments = array()) {
 }
 
 function hck_ajax_load_older_messages() {
-    if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'), 403);
+    $viewer_id=(int)get_current_user_id();
     check_ajax_referer('hck_nonce', 'nonce');
 
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
@@ -723,8 +725,9 @@ function hck_ajax_load_older_messages() {
     if (!$ticket_id || !$before_id) wp_send_json_error(array('message' => 'Invalid conversation cursor.'), 400);
 
     $ticket = hck_get_ticket($ticket_id);
-    if (!$ticket) wp_send_json_error(array('message' => 'Ticket not found.'), 404);
-    if (!hck_user_can_access_ticket($ticket)) wp_send_json_error(array('message' => 'You cannot view this ticket.'), 403);
+    if (!$ticket || !function_exists('hck_user_can_view_staff_ticket') || !hck_user_can_view_staff_ticket($ticket,$viewer_id)) {
+        wp_send_json_error(array('message' => 'You cannot view this staff transcript.'), 403);
+    }
 
     $page = hck_get_messages_page($ticket_id, true, $before_id, 50);
     $messages = $page['messages'];
@@ -792,7 +795,10 @@ function hck_publish_saved_message_realtime($ticket_id, $message_id) {
 function hck_internal_note_authorized($ticket, $message) {
     $uid = get_current_user_id();
     if (!$uid || !$ticket || !empty($ticket->merged_into) || !$message || empty($message->is_internal) || !empty($message->is_system) || !empty($message->is_deleted)) return false;
-    if (!function_exists('hck_user_can_access_ticket') || !hck_user_can_access_ticket($ticket)) return false;
+    // General access includes customer ownership. Private-note controls need
+    // a current ticket-specific staff grant, not merely ownership of the ticket.
+    if (!function_exists('hck_user_can_view_staff_ticket')
+        || !hck_user_can_view_staff_ticket($ticket,$uid)) return false;
     $name = (string)($message->sender_name ?? '');
     if (in_array($name,array('HelpCenter Handoff Brief','AI Ticket Summary'),true)) return false;
     $supervisor = function_exists('hck_is_supervisor_user') ? hck_is_supervisor_user($uid) : current_user_can('manage_options');

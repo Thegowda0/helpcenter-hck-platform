@@ -2,14 +2,14 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.135
+ * Version: 0.1.136
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.135: Reconcile product-specific role revocation and enforce current HCK ticket permissions.
-// Release validation follows the unified HelpCenter/HCK access policy and stale-assignee guard.
+// v0.1.136: Complete HCK/HelpCenter ticket transcript and attachment authorization checks.
+
 // v0.1.132: Align shared presence checks, heartbeat routing and locked HelpCenter claims.
 // v0.1.131: Make automatic HCK dispatcher assignment/history atomic and rotate equal-workload tie-breaks.
 // v0.1.130: Enforce HCK capacity on status re-entry and harden customer/agent reopen admission.
@@ -192,7 +192,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.135');
+    define('HC_PLATFORM_VERSION', '0.1.136');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

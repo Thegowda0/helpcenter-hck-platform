@@ -83,4 +83,23 @@ assert.match(ticketHandler, /hck_get_ticket_agent_id\(\$ticket\)===\$user_id/,
 assert.match(ticketAccess, /if \(hck_get_ticket_user_id\(\$ticket\)===\$user_id\) return true;/,
   'a user who is the customer owner retains customer access independently of staff permissions');
 
-console.log('PASS: HCK ticket authorization, merged-ticket immutability and independent reopen capacity');
+
+const staffRead = body(core, 'hck_user_can_view_staff_tickets');
+assert.match(staffRead, /hck_is_supervisor_user\(\$user_id\)/, 'staff read helper includes supervisors');
+assert.match(staffRead, /user_can\(\$user_id,'hck_view_tickets'\) && !user_can\(\$user_id,'hc_agent_portal_access'\)/, 'staff read helper includes only browse-only users, not ordinary HelpCenter agents');
+assert.match(body(core, 'hck_user_can_view_staff_ticket'), /hck_user_can_view_staff_tickets\(\$user_id\)/, 'ticket-specific staff visibility starts with the global staff reader grant');
+assert.doesNotMatch(body(core, 'hck_user_can_handle_ticket'), /hck_user_can_view_staff_tickets/,
+  'browse-only ticket visibility cannot grant reply/handling permission');
+
+const staffTicketRead = body(core, 'hck_user_can_view_staff_ticket');
+assert.match(staffTicketRead, /hck_user_can_view_staff_tickets\(\$user_id\)/, 'ticket-specific internal visibility requires a staff-read grant');
+assert.match(staffTicketRead, /hck_get_ticket_agent_id\(\$ticket\)===$user_id/, 'ordinary agents need the current ticket assignment to read the staff transcript');
+assert.doesNotMatch(staffTicketRead, /hck_get_ticket_user_id/, 'customer ownership alone is not a staff-view grant');
+
+const internalNoteAuthorization = body(ajax, 'hck_internal_note_authorized');
+assert.match(internalNoteAuthorization, /hck_user_can_view_staff_ticket\(\$ticket,\$uid\)/,
+  'private-note edit/delete requires ticket-specific staff visibility, not customer ownership');
+assert.doesNotMatch(internalNoteAuthorization, /hck_user_can_access_ticket\(\$ticket\)/,
+  'customer ownership alone cannot reopen private-note edit/delete controls');
+
+console.log('PASS: HCK ticket authorization, merged-ticket immutability, read-only access and independent reopen capacity');

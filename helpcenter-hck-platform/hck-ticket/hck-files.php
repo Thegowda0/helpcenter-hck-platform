@@ -144,7 +144,7 @@ function hck_serve_attachment($att_id) {
     $ticket_id = (int) $att->ticket_id;
     $message_id = (int) $att->message_id;
     $allowed = false;
-    $is_staff = $user_id > 0 && hck_is_agent();
+    $is_staff = false;
 
     if ($ticket_id === 0) {
         // Unattached/pre-uploaded files belong only to their uploader. A
@@ -156,6 +156,9 @@ function hck_serve_attachment($att_id) {
     } else {
         $ticket = hck_get_ticket($ticket_id);
         if ($ticket) {
+            $is_staff = $user_id > 0
+                && function_exists('hck_user_can_view_staff_ticket')
+                && hck_user_can_view_staff_ticket($ticket,$user_id);
             if ($is_staff) {
                 // Do not let a shared agent capability bypass the same ticket
                 // ownership/assignment policy enforced by ticket APIs.
@@ -173,6 +176,11 @@ function hck_serve_attachment($att_id) {
                 );
 
                 $allowed = $is_owner || $is_verified_guest;
+                // A staged (message_id=0) upload belongs to the uploader, not
+                // every customer who can access the parent ticket.
+                if ($allowed && $message_id === 0 && (int)$att->uploaded_by !== $user_id) {
+                    $allowed = false;
+                }
             }
 
             if ($allowed && $message_id > 0) {
@@ -242,7 +250,7 @@ function hck_serve_attachment($att_id) {
     $latest_ticket_id = (int) $latest_att->ticket_id;
     $latest_message_id = (int) $latest_att->message_id;
     $still_allowed = false;
-    $latest_is_staff = $user_id > 0 && hck_is_agent();
+    $latest_is_staff = false;
 
     if ($latest_ticket_id === 0) {
         $still_allowed = $latest_message_id === 0 && (
@@ -252,6 +260,9 @@ function hck_serve_attachment($att_id) {
     } else {
         $latest_ticket = hck_get_ticket($latest_ticket_id);
         if ($latest_ticket) {
+            $latest_is_staff = $user_id > 0
+                && function_exists('hck_user_can_view_staff_ticket')
+                && hck_user_can_view_staff_ticket($latest_ticket,$user_id);
             if ($latest_is_staff) {
                 $still_allowed = function_exists('hck_user_can_access_ticket')
                     && hck_user_can_access_ticket($latest_ticket, $user_id);
@@ -260,6 +271,9 @@ function hck_serve_attachment($att_id) {
                     ($user_id > 0 && (int) hck_get_ticket_user_id($latest_ticket) === $user_id) ||
                     ($user_id === 0 && (int) hck_guest_session_ticket_id($latest_ticket_id) === $latest_ticket_id)
                 );
+                if ($still_allowed && $latest_message_id === 0 && (int)$latest_att->uploaded_by !== $user_id) {
+                    $still_allowed = false;
+                }
             }
 
             if ($still_allowed && $latest_message_id > 0) {

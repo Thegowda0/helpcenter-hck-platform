@@ -365,6 +365,33 @@ function hck_is_supervisor_user($user_id = 0) {
         && !user_can($user_id, 'hc_agent_portal_access');
 }
 
+/**
+ * Whether an authenticated account has staff-side, read-only-capable ticket
+ * visibility. This includes agents, supervisors and explicit browse-only staff;
+ * it does not grant reply, assignment or mutation permission.
+ */
+function hck_user_can_view_staff_tickets($user_id = 0) {
+    $user_id=$user_id?absint($user_id):absint(get_current_user_id());
+    if (!$user_id || !get_userdata($user_id)) return false;
+    return hck_user_is_agent($user_id)
+        || hck_is_supervisor_user($user_id)
+        || (user_can($user_id,'hck_view_tickets') && !user_can($user_id,'hc_agent_portal_access'));
+}
+
+/**
+ * Ticket-specific staff visibility. Unlike the general access helper, this
+ * deliberately does not treat customer ownership as permission to use the
+ * internal staff transcript or staff-only attachment path.
+ */
+function hck_user_can_view_staff_ticket($ticket, $user_id = 0) {
+    if (!$ticket) return false;
+    $user_id=$user_id?absint($user_id):absint(get_current_user_id());
+    if (!$user_id || !get_userdata($user_id) || !hck_user_can_view_staff_tickets($user_id)) return false;
+    if (hck_is_supervisor_user($user_id)) return true;
+    if (user_can($user_id,'hck_view_tickets') && !user_can($user_id,'hc_agent_portal_access')) return true;
+    return hck_user_is_agent($user_id) && hck_get_ticket_agent_id($ticket)===$user_id;
+}
+
 function hck_user_can_access_ticket($ticket, $user_id = 0) {
     if (!$ticket) return false;
     $user_id=$user_id?absint($user_id):absint(get_current_user_id());
