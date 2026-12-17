@@ -1528,6 +1528,26 @@ function hck_ajax_save_settings() {
         }
     }
 
+    // Validate the effective Automation values before writing any setting.
+    // This endpoint previously checked reminder/auto-close ordering after the
+    // writes, which returned an error while leaving the invalid combination saved.
+    $automation_submitted = isset($_POST['hck_auto_close_enabled']) || isset($_POST['hck_auto_close_days']) || isset($_POST['hck_reminder_days']);
+    if ($automation_submitted) {
+        $current_auto_close = (string) hck_get_setting('hck_auto_close_enabled', '1') === '1';
+        $auto_close_enabled = isset($_POST['hck_auto_close_enabled'])
+            ? ((string) wp_unslash($_POST['hck_auto_close_enabled']) === '1')
+            : $current_auto_close;
+        $close_days = isset($_POST['hck_auto_close_days'])
+            ? max(1, min(90, absint(wp_unslash($_POST['hck_auto_close_days']))))
+            : max(1, min(90, absint(hck_get_setting('hck_auto_close_days', '7'))));
+        $reminder_days = isset($_POST['hck_reminder_days'])
+            ? max(1, min(30, absint(wp_unslash($_POST['hck_reminder_days']))))
+            : max(1, min(30, absint(hck_get_setting('hck_reminder_days', '3'))));
+        if ($auto_close_enabled && $reminder_days >= $close_days) {
+            wp_send_json_error(array('message' => 'The reminder should be sent before the auto-close day (reminder: ' . $reminder_days . ', auto-close: ' . $close_days . '). No settings were changed.'));
+        }
+    }
+
     foreach ($allowed as $key) {
         if (!isset($_POST[$key])) continue;
         $raw = wp_unslash($_POST[$key]);
@@ -1590,17 +1610,7 @@ function hck_ajax_save_settings() {
         if(!hck_regenerate_all_ticket_numbers()) $errors[]='Ticket numbering settings were saved, but existing ticket numbers could not all be updated. Please retry and check the database log.';
     }
 
-    // Reminder must come before auto-close, otherwise the reminder could never fire.
-    // Run this cross-field validation only when the Automation section is saved.
-    $automation_submitted = isset($_POST['hck_auto_close_enabled']) || isset($_POST['hck_auto_close_days']) || isset($_POST['hck_reminder_days']);
-    if ($automation_submitted) {
-        $all    = hck_get_all_settings();
-        $close  = isset($all['hck_auto_close_days']) ? (int) $all['hck_auto_close_days'] : 7;
-        $remind = isset($all['hck_reminder_days']) ? (int) $all['hck_reminder_days'] : 3;
-        if (!empty($all['hck_auto_close_enabled']) && $all['hck_auto_close_enabled'] === '1' && $remind >= $close) {
-            $errors[] = 'The reminder should be sent before the auto-close day (reminder: ' . $remind . ', auto-close: ' . $close . ')';
-        }
-    }
+
 
     if (!empty($errors)) {
         wp_send_json_error(array('message' => 'Saved with warnings: ' . implode('; ', $errors)));

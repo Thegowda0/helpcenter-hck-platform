@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.112)
+
+- Confirmed a data-integrity bug in `hck_ajax_save_settings()`: the reminder-before-auto-close rule ran after the setting loop. The handler could return an error while leaving the invalid automation values saved.
+- Moved cross-field validation before all writes. It evaluates values from the current request together with existing saved values for any omitted fields, preserving partial-form saves.
+- Rejected combinations now return an explicit message that no settings were changed. Added `test-hck-settings-validation.php` to prevent the post-write validation regression.
+- No live HCK settings or production database rows were changed.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.111)
 
 - A stale compatibility block in `HC_Ajax::save_settings()` copied `hc_ai_support_agent_capacity_json` entries into `hck_agent_capacity` user meta. This contradicted the separate capacity readers: HelpCenter uses its dedicated JSON map, while HCK uses its own per-agent user-meta value.

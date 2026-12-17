@@ -1,3 +1,10 @@
+## 0.1.112 — Validate HCK lifecycle settings before persistence
+
+- Move the reminder-before-auto-close cross-field validation to the start of the HCK settings save handler, before any settings are written.
+- Calculate the effective configuration using submitted values plus currently saved values for fields omitted by partial forms.
+- Reject invalid combinations with an explicit message confirming that no settings were changed.
+- Add a regression test and include it in both CI validation and release packaging tests.
+
 ## 0.1.111 — Preserve independent HelpCenter and HCK agent capacity limits
 
 - Remove the legacy mirror that copied HelpCenter's per-agent capacity JSON into HCK's `hck_agent_capacity` user meta whenever HelpCenter settings were saved.
