@@ -247,27 +247,76 @@ class HC_Ajax {
         }
         set_transient($dedup_key, 1, 30);
 
+        // Prevent public mail flooding even when a sender changes the subject
+        // or message on every request. Store only a keyed digest of REMOTE_ADDR.
+        $contact_ip = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
+        $contact_rate_identity = $contact_ip !== '' ? $contact_ip : 'unknown';
+        $contact_rate_key = 'hc_contact_rate_' . substr(hash_hmac('sha256', $contact_rate_identity, wp_salt('auth')), 0, 40);
+        $contact_rate_count = (int) get_transient($contact_rate_key);
+        if ($contact_rate_count >= 6) {
+            wp_send_json_error(array('message' => 'Too many contact requests from this connection. Please try again in 10 minutes.'), 429);
+        }
+        set_transient($contact_rate_key, $contact_rate_count + 1, 10 * MINUTE_IN_SECONDS);
+
         // Attachment
         $attachment_path = '';
         $attachment_url  = '';
-        if (!empty($_FILES['attachment']['name']) && $_FILES['attachment']['error'] === UPLOAD_ERR_OK) {
-            $max_mb   = (int) HC_Core::get_setting('hc_contact_max_mb', 5);
-            $max_size = $max_mb * 1024 * 1024;
-            $allowed  = array('image/jpeg', 'image/png', 'application/pdf');
-
-            if ($_FILES['attachment']['size'] > $max_size) {
-                wp_send_json_error(array('message' => 'File exceeds ' . $max_mb . 'MB limit'));
+        if (!empty($_FILES['attachment']['name'])) {
+            $upload_error = (int) ($_FILES['attachment']['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($upload_error !== UPLOAD_ERR_OK) {
+                wp_send_json_error(array('message' => 'The attachment upload failed. Please choose the file again.'), 400);
             }
-            if (!in_array($_FILES['attachment']['type'], $allowed)) {
-                wp_send_json_error(array('message' => 'Only JPG, PNG, PDF allowed'));
+
+            $max_mb = max(1, min(20, (int) HC_Core::get_setting('hc_contact_max_mb', 5)));
+            $max_size = $max_mb * 1024 * 1024;
+            $file = $_FILES['attachment'];
+            $allowed_mimes = array(
+                'jpg|jpeg' => 'image/jpeg',
+                'png' => 'image/png',
+                'pdf' => 'application/pdf',
+            );
+
+            if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+                wp_send_json_error(array('message' => 'The attachment is not a valid uploaded file.'), 400);
+            }
+            if ((int) ($file['size'] ?? 0) <= 0 || (int) $file['size'] > $max_size) {
+                wp_send_json_error(array('message' => 'Attachment must be between 1 byte and ' . $max_mb . 'MB.'), 400);
             }
 
             require_once ABSPATH . 'wp-admin/includes/file.php';
-            $upload = wp_handle_upload($_FILES['attachment'], array('test_form' => false));
-            if ($upload && !isset($upload['error'])) {
-                $attachment_url  = $upload['url'];
-                $attachment_path = $upload['file'];
+            $checked = wp_check_filetype_and_ext($file['tmp_name'], $file['name'], $allowed_mimes);
+            $mime = (string) ($checked['type'] ?? '');
+            $extension = strtolower((string) ($checked['ext'] ?? ''));
+            if (!$mime || !in_array($mime, array('image/jpeg', 'image/png', 'application/pdf'), true)
+                || !in_array($extension, array('jpg', 'jpeg', 'png', 'pdf'), true)) {
+                wp_send_json_error(array('message' => 'Only valid JPG, PNG and PDF files are allowed.'), 400);
             }
+
+            if (strpos($mime, 'image/') === 0) {
+                $image_info = @getimagesize($file['tmp_name']);
+                if (!$image_info || empty($image_info['mime']) || $image_info['mime'] !== $mime) {
+                    wp_send_json_error(array('message' => 'The image content does not match its file extension.'), 400);
+                }
+            } else {
+                $handle = @fopen($file['tmp_name'], 'rb');
+                $signature = $handle ? fread($handle, 5) : '';
+                if ($handle) fclose($handle);
+                if ($signature !== '%PDF-') {
+                    wp_send_json_error(array('message' => 'The PDF file content is invalid.'), 400);
+                }
+            }
+
+            $upload = wp_handle_upload($file, array(
+                'test_form' => false,
+                'test_type' => true,
+                'mimes' => $allowed_mimes,
+            ));
+            if (!$upload || isset($upload['error']) || empty($upload['file']) || empty($upload['url'])) {
+                $reason = is_array($upload) && !empty($upload['error']) ? sanitize_text_field($upload['error']) : 'The attachment could not be saved.';
+                wp_send_json_error(array('message' => $reason), 500);
+            }
+            $attachment_url = $upload['url'];
+            $attachment_path = $upload['file'];
         }
 
         // Admin email — prefer ticket system, fallback to HC setting
