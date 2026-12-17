@@ -1,3 +1,12 @@
+## 0.1.97 — HelpCenter attachment retention and R2 migration integrity
+
+- Make retention clear an attachment row only when its stored path still matches the exact local/R2 object that the cleanup pass removed. A concurrent migration can no longer replace the path and then have retention erase the newer R2 reference.
+- Skip the local orphan-file sweep when the database query used to build its referenced-file set fails; a database outage must never look like an empty reference list.
+- Make HelpCenter R2 migration use a unique object key per message, compare-and-set the original attachment path, remove only an unreferenced R2 object when a concurrent retention update wins, and refresh the hc_message Cloudflare mirror after a successful migration.
+- Refresh the hck_attachment Cloudflare mirror after HCK attachment migration updates MySQL.
+- Add regression coverage for signed download authorization, assigned-agent/session upload ownership, retention/migration races, fail-closed orphan cleanup and both Cloudflare mirror updates.
+- No chatbot markup, customer bot theme, saved Bot Customization, ticket schema, transcript format or production setting is changed.
+
 ## 0.1.96 — Consolidated HCK attachment cleanup and R2 integrity
 
 - Route the daily HCK orphan cleanup and administrator-triggered cleanup through the same lease-protected batch helper. This closes a race where scheduled maintenance could delete a staged upload while it was being linked to a message.

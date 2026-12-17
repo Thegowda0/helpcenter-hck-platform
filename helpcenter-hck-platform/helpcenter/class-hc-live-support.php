@@ -3250,24 +3250,49 @@ class HC_Live_Support {
         $rows = $wpdb->get_results($wpdb->prepare("SELECT m.id,m.attachment_path FROM {$table} m LEFT JOIN {$ticket_table} t ON t.id=m.ticket_id WHERE m.attachment_path IS NOT NULL AND m.attachment_path<>'' AND m.created_at<%s AND (t.id IS NULL OR t.status IN ('closed','archived')) ORDER BY m.id ASC LIMIT 1000", $cutoff));
         $deleted = 0;
         foreach ((array)$rows as $row) {
-            $path = self::attachment_absolute_path($row->attachment_path);
+            $stored_reference = (string) $row->attachment_path;
+            $path = self::attachment_absolute_path($stored_reference);
             $removed = false;
-            if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) { $removed = !is_wp_error(hck_r2_delete_object(substr($path, 5))); }
-            elseif ($path && is_file($path)) { $removed = @unlink($path); }
-            if ($removed) {
-                $deleted++;
-                $attachment_updated = $wpdb->update($table, array('attachment_path'=>null, 'attachment_deleted_at'=>current_time('mysql')), array('id'=>(int)$row->id), array('%s','%s'), array('%d'));
-                if ($attachment_updated !== false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_message', (int)$row->id);
+            if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
+                $removed = !is_wp_error(hck_r2_delete_object(substr($path, 5)));
+            } elseif ($path && is_file($path)) {
+                $removed = @unlink($path);
+            }
+            if (!$removed) continue;
+
+            // R2 migration can replace attachment_path while this retention
+            // batch is deleting the local original. Clear only the exact
+            // reference that was physically removed; never erase a newer R2
+            // reference written by a concurrent migration.
+            $deleted++;
+            $attachment_updated = $wpdb->update(
+                $table,
+                array('attachment_path'=>null, 'attachment_deleted_at'=>current_time('mysql')),
+                array('id'=>(int)$row->id, 'attachment_path'=>$stored_reference),
+                array('%s','%s'),
+                array('%d','%s')
+            );
+            if ($attachment_updated === 1 && function_exists('hck_cf_live_enqueue_record')) {
+                hck_cf_live_enqueue_record('hc_message', (int)$row->id);
+            } elseif ($attachment_updated === false) {
+                error_log('[HelpCenter Attachments] Storage was removed but the retention marker could not be saved for message '.$row->id.': '.$wpdb->last_error);
             }
         }
         // Remove orphaned old binaries that no longer have a message record.
-        $referenced = $wpdb->get_col("SELECT attachment_path FROM {$table} WHERE attachment_path IS NOT NULL AND attachment_path<>''");
-        $referenced = array_fill_keys(array_map('basename', (array)$referenced), true);
-        $base = self::attachment_storage_dir();
-        if ($base) foreach (glob(trailingslashit($base) . '*') ?: array() as $file) {
-            $name = basename($file);
-            if (!is_file($file) || in_array($name, array('index.php','.htaccess','web.config'), true) || isset($referenced[$name]) || filemtime($file) >= time() - ($days * DAY_IN_SECONDS)) continue;
-            if (@unlink($file)) $deleted++;
+        // A failed reference query must never be treated as an empty result:
+        // doing so would make the sweep unlink every old private upload.
+        $wpdb->last_error = '';
+        $referenced_rows = $wpdb->get_col("SELECT attachment_path FROM {$table} WHERE attachment_path IS NOT NULL AND attachment_path<>''");
+        if (!empty($wpdb->last_error) || !is_array($referenced_rows)) {
+            error_log('[HelpCenter Attachments] Skipped the local orphan sweep because the attachment reference query failed: ' . $wpdb->last_error);
+        } else {
+            $referenced = array_fill_keys(array_map('basename', $referenced_rows), true);
+            $base = self::attachment_storage_dir();
+            if ($base) foreach (glob(trailingslashit($base) . '*') ?: array() as $file) {
+                $name = basename($file);
+                if (!is_file($file) || in_array($name, array('index.php','.htaccess','web.config'), true) || isset($referenced[$name]) || filemtime($file) >= time() - ($days * DAY_IN_SECONDS)) continue;
+                if (@unlink($file)) $deleted++;
+            }
         }
         // Expired staged uploads have no message row; remove them independently.
         $staged = self::attachment_storage_dir('staged');
