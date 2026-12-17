@@ -123,6 +123,10 @@ jobs:
           node tests/test-ai-rate-limit-cloudflare.mjs
           node tests/test-hck-attachment-cleanup.mjs
           node tests/test-hck-attachment-authorization.mjs
+          node tests/test-hck-ticket-create-transaction.mjs
+          node tests/test-hck-upload-rate-limit.mjs
+          node tests/test-cloudflare-credential-fallback.mjs
+          node tests/test-cloudflare-outbox-recovery.mjs
           node tests/test-hck-poll-rate-limit.mjs
           node tests/test-hck-otp-rate-limit.mjs
           node tests/test-hck-attachment-path-boundary.mjs
