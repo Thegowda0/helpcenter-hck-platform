@@ -2628,9 +2628,9 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
     supportUploadProgress(true,0,'Uploading '+file.name+'…');xhr.open('POST',root.dataset.ajax,true);xhr.withCredentials=true;xhr.timeout=120000;
     xhr.upload.onprogress=function(e){if(e.lengthComputable){var pct=Math.round(e.loaded/e.total*100);supportUploadProgress(true,pct,'Uploading '+file.name+' · '+pct+'%');}};
     function retrySameUpload(message){
-     if(attempt<2&&supportUploadBusy){
+     if(attempt<8&&supportUploadBusy){
       supportUploadProgress(true,0,message||'Checking the previous upload…');
-      window.setTimeout(function(){if(supportUploadBusy)uploadOne(item,attempt+1);},900*(attempt+1));
+      window.setTimeout(function(){if(supportUploadBusy)uploadOne(item,attempt+1);},Math.min(5000,900*(attempt+1)));
       return true;
      }
      return false;
