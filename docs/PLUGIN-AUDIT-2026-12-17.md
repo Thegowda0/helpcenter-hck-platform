@@ -160,3 +160,12 @@ Automated tests do not simulate the production WordPress database, live browser 
 ## Current status
 
 The code and regression fixes are committed to the `development` branch under plugin version `0.1.85`. Release readiness is conditional on the latest corrected GitHub Actions validation/release runs and the staging/production verification above. The plugin has **not** been installed or changed on the live WordPress site by this audit.
+
+
+## Follow-up 0.1.86 — Search abuse control and contact attachment privacy
+
+- The public live-search action now applies a 60-requests-per-minute per-browser limit using a random HttpOnly/SameSite=Lax cookie, plus a 1,200-requests-per-minute network ceiling. Both transient identities are keyed; the browser token and visitor IP are not stored in plain text in transient names.
+- The network ceiling is intentionally high because multiple legitimate visitors may share Cloudflare/NAT egress. This is an application-level mitigation, not a substitute for Cloudflare WAF/bot controls.
+- Contact form uploads are validated before being moved to a site-specific directory under the system temporary root, which is rejected when it resolves inside the web root. Directory/file permissions are restricted on POSIX systems. The file is attached to the admin notification and deleted after mail attempts, with shutdown cleanup as a fallback.
+- Customer and admin email content no longer receives a public attachment URL. Custom `{attachment_link}` placeholders now render a receipt/attachment notice rather than a direct link.
+- These changes are source-level fixes. They still require the development-branch CI and production mail/browser checks; no live WordPress server or mail transport was modified.
