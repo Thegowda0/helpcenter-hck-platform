@@ -65,7 +65,7 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     $pending_reopen=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t}hck_ticket_reopen_requests WHERE ticket_id IN (%d,%d) AND status='pending'",$source_id,$target_id));
     if ($pending_reopen) return new WP_Error('pending_reopen','A ticket with a pending reopen request cannot be merged. Review the reopen request first.');
     $merge_transaction_tables = array($t.'hck_tickets',$t.'hck_ticket_messages',$t.'hck_ticket_attachments',$t.'hck_ticket_logs',$t.'hck_ticket_reopen_requests');
-    $merge_transaction_tables = hck_notification_transaction_tables($merge_transaction_tables);
+    $merge_transaction_tables = hck_notification_transaction_tables($merge_transaction_tables, hck_get_ticket_user_id($target) <= 0);
     if ($merge_transaction_tables === false || !function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($merge_transaction_tables)) {
         return new WP_Error('transaction_storage_unavailable','Ticket merge is unavailable because ticket, transcript, attachment, reopen or audit storage is not transaction-ready. No changes were made.');
     }
@@ -241,7 +241,7 @@ function hck_ajax_phase2_request_reopen() {
     $table=$wpdb->prefix.'hck_ticket_reopen_requests';
     $ticket_table=$wpdb->prefix.'hck_tickets';
     $logs_table=$wpdb->prefix.'hck_ticket_logs';
-    $reopen_transaction_tables = hck_notification_transaction_tables(array($ticket_table,$table,$logs_table));
+    $reopen_transaction_tables = hck_notification_transaction_tables(array($ticket_table,$table,$logs_table), $guest_ok);
     if ($reopen_transaction_tables === false || !hck_phase2_tables_are_transactional($reopen_transaction_tables)) {
         wp_send_json_error(array('message'=>'Reopen requests are temporarily unavailable because ticket audit storage is not transaction-ready. Please contact support.'),503);
     }
@@ -345,7 +345,7 @@ function hck_ajax_phase2_review_reopen() {
     $reopen_agent_id = $decision === 'approve' ? hck_get_ticket_agent_id($ticket) : 0;
     $transaction_tables = array($wpdb->prefix.'hck_tickets',$table,$wpdb->prefix.'hck_ticket_logs');
     if ($decision === 'approve') $transaction_tables[] = $wpdb->prefix.'hck_ticket_messages';
-    $transaction_tables = hck_notification_transaction_tables($transaction_tables);
+    $transaction_tables = hck_notification_transaction_tables($transaction_tables, hck_get_ticket_user_id($ticket) <= 0);
     if ($transaction_tables === false || !hck_phase2_tables_are_transactional($transaction_tables)) {
         wp_send_json_error(array('message'=>'Reopen review is temporarily unavailable because ticket, message or audit storage is not transaction-ready.'),503);
     }

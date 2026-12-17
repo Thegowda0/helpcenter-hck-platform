@@ -90,7 +90,7 @@ function hck_run_maintenance() {
 
             // Ticket, system message, audit log and any active notification outboxes
             // must participate in the same transaction.
-            $auto_close_tables = hck_notification_transaction_tables(array($t, $message_table, $logs_table));
+            $auto_close_tables = hck_notification_transaction_tables(array($t, $message_table, $logs_table), true);
             if ($auto_close_tables === false) {
                 error_log('[HCK Maintenance] Auto-close skipped because notification storage is not transaction-ready.');
                 $auto_close_transaction_ready = false;

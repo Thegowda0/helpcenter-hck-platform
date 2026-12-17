@@ -118,7 +118,7 @@ function hck_email_outbox_table_ready() {
  * Add the durable notification tables to the caller's lifecycle transaction.
  * A false result means the operation must fail before it mutates ticket state.
  */
-function hck_notification_transaction_tables($tables=array()) {
+function hck_notification_transaction_tables($tables=array(),$require_guest_access=false) {
     global $wpdb;
     $tables=array_values(array_unique(array_filter(array_map('strval',(array)$tables))));
     $required=array();
@@ -131,6 +131,15 @@ function hck_notification_transaction_tables($tables=array()) {
     }
     if (class_exists('HC_Web_Push') && method_exists('HC_Web_Push','outbox_table')) {
         $required[]=HC_Web_Push::outbox_table();
+    }
+    if ($require_guest_access) {
+        $guest_table=$wpdb->prefix.'hck_guest_access_tokens';
+        $guest_found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($guest_table)));
+        if ($guest_found !== $guest_table) {
+            error_log('[HCK Notification Outbox] Guest lifecycle notification blocked because the guest access token table is missing.');
+            return false;
+        }
+        $required[]=$guest_table;
     }
     foreach (array_unique($required) as $table) {
         $status=$wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$table));

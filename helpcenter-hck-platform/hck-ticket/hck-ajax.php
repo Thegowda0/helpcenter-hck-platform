@@ -1438,7 +1438,7 @@ function hck_ajax_admin_change_status() {
     $logs_table   = $wpdb->prefix . 'hck_ticket_logs';
 
     // Ticket changes, audit history and durable notification intents commit together.
-    $status_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table));
+    $status_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table), hck_get_ticket_user_id($ticket) <= 0);
     if ($status_transaction_tables === false) {
         wp_send_json_error(array('message' => 'Status changes are temporarily unavailable because notification storage is not transaction-ready.'), 503);
     }
@@ -1731,7 +1731,7 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
 
     // Ticket, audit and notification outboxes must all be transactional. Cache
     // the verified list for bulk assignment batches on this request.
-    $notification_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table));
+    $notification_transaction_tables = hck_notification_transaction_tables(array($ticket_table, $logs_table), hck_get_ticket_user_id($initial_ticket) <= 0);
     if ($notification_transaction_tables === false) {
         return $abort_assignment('Ticket reassignment is temporarily unavailable because notification storage is not transaction-ready. Please contact an administrator.', 503);
     }
