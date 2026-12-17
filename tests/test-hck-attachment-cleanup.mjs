@@ -58,5 +58,8 @@ assert.match(r2, /\$key = hck_r2_normalize_object_key\(\$key\)/, 'all signed R2 
 assert.match(r2, /hck_attachment_path\(\$row\)/, 'HCK migration uses the canonical protected local path resolver');
 assert.match(r2, /cleanup_status='ready' ORDER BY id ASC LIMIT %d/, 'R2 migration skips attachments under cleanup');
 assert.match(r2, /'cleanup_status'=>'ready'/, 'R2 migration rechecks cleanup state when switching the row');
+assert.match(r2, /\$key='hck-tickets\/'\.basename\(\$local\)/, 'HCK R2 migration derives the object key from its verified local file');
+assert.doesNotMatch(r2.slice(r2.indexOf('function hck_r2_migrate_batch(')), /\$key='hck-tickets\/'\.\$base/, 'HCK R2 migration does not use the removed, untrusted basename variable');
+assert.match(r2, /is_file\(\$candidate\)\s*&&\s*is_readable\(\$candidate\)/, 'HelpCenter migration only uploads regular files');
 
 console.log('PASS: HCK attachment authorization, lease cleanup, scheduled cleanup and R2 integrity guards');
