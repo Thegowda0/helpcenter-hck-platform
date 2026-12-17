@@ -168,6 +168,7 @@ function hck_phase2_notify_merge($source, $target) {
             (string)($target->updated_at ?? ''));
     }
     if (!$email || !is_email($email)) return;
+    if (hck_email_outbox_has_key('hck:merge:'.$source_id.':'.$target_id)) return;
     $tags = hck_email_build_tags($target, $user);
     $tags['{customer_name}'] = $target->customer_name ?: ($user ? hck_get_user_display($user->ID) : 'Customer');
     $tags['{source_ticket_number}'] = hck_get_ticket_number($source);
@@ -177,7 +178,7 @@ function hck_phase2_notify_merge($source, $target) {
         $guest_url=HCK_HelpCenter_Integration::create_guest_access_link($target_id,$email,$target->customer_name ?: 'Customer');
         if ($guest_url) $tags['{ticket_url}']=$guest_url;
     }
-    hck_send_template_mail($email, 'email_ticket_merge_customer', $tags, 'Your support tickets have been consolidated');
+    hck_queue_template_mail($email, 'email_ticket_merge_customer', $tags, 'Your support tickets have been consolidated', 'hck:merge:'.$source_id.':'.$target_id, 'ticket_merge_customer');
 }
 function hck_phase2_notify_reopen_request($ticket, $request_id=0) {
     if (!$ticket) return;
@@ -193,9 +194,10 @@ function hck_phase2_notify_reopen_request($ticket, $request_id=0) {
     $email=$agent?$agent->user_email:get_option('admin_email');
     if (!$email || !is_email($email)) return;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
+    if (hck_email_outbox_has_key('hck:reopen-request:'.(int)$ticket->id.':'.absint($request_id))) return;
     $tags = hck_email_build_tags($ticket, $user);
     $tags['{reason}'] = 'The customer requested that this ticket be reopened.';
-    hck_send_template_mail($email, 'email_reopen_request_admin', $tags, 'Customer reopen request: '.hck_get_ticket_number($ticket));
+    hck_queue_template_mail($email, 'email_reopen_request_admin', $tags, 'Customer reopen request: '.hck_get_ticket_number($ticket), 'hck:reopen-request:'.(int)$ticket->id.':'.absint($request_id), 'reopen_request');
 }
 
 function hck_ajax_phase2_merge_ticket() {
@@ -312,14 +314,15 @@ function hck_phase2_notify_reopen_decision($ticket, $approved, $note='', $reques
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     if (!$email && $user) $email=sanitize_email($user->user_email);
     if (!$email || !is_email($email)) return;
+    if (hck_email_outbox_has_key('hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected'))) return;
     $tags = hck_email_build_tags($ticket, $user);
     $tags['{reason}'] = $note ?: 'If you still need assistance, please create a new support ticket.';
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url=HCK_HelpCenter_Integration::create_guest_access_link($ticket_id,$email,$ticket->customer_name ?: 'Customer');
         if ($guest_url) $tags['{ticket_url}']=$guest_url;
     }
-    if ($approved) hck_send_template_mail($email, 'email_reopen_approved_customer', $tags);
-    else hck_send_template_mail($email, 'email_reopen_rejected_customer', $tags);
+    if ($approved) hck_queue_template_mail($email, 'email_reopen_approved_customer', $tags, '', 'hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected'), 'reopen_approved');
+    else hck_queue_template_mail($email, 'email_reopen_rejected_customer', $tags, '', 'hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected'), 'reopen_rejected');
 }
 
 function hck_ajax_phase2_review_reopen() {
