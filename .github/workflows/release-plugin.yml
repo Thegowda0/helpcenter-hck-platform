@@ -270,13 +270,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || 'v0.1.85 — Security and reliability audit fixes for AI history/idempotency, HCK attachment authorization/storage, public form abuse controls and release validation.' }}"
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || '' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
           PACKAGE="dist/helpcenter-hck-platform-$RELEASE_VERSION.zip"
           NOTES_FILE="dist/release-notes.md"
-          printf '%s\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"
+          if [ -n "$RELEASE_NOTES_INPUT" ]; then
+            printf '%s\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"
+          else
+            awk -v version="$RELEASE_VERSION" '
+              $0 ~ "^## " version "([[:space:]]|$)" { found=1; next }
+              found && /^## / { exit }
+              found { print }
+            ' helpcenter-hck-platform/CHANGELOG.md > "$NOTES_FILE"
+          fi
+          if [ ! -s "$NOTES_FILE" ]; then
+            echo "No changelog release notes found for $RELEASE_VERSION."
+            exit 1
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$PACKAGE" "$PACKAGE.sha256" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" --notes-file "$NOTES_FILE" --latest
