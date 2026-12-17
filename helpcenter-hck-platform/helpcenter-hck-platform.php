@@ -9,7 +9,8 @@
  */
 
 // v0.1.97: Make HelpCenter retention fail closed and synchronize R2 migration with mirror records.
-// v0.1.96: Unify lease-safe attachment cleanup and harden R2 object-key/migration integrity.\n// v0.1.95: Enforce merged-ticket immutability and independent HCK reopen capacity.
+// v0.1.96: Unify lease-safe attachment cleanup and harden R2 object-key/migration integrity.
+// v0.1.95: Enforce merged-ticket immutability and independent HCK reopen capacity.
 // v0.1.92: Keep files referenced by durable rows when a COMMIT response is ambiguous.
 // v0.1.91: Remove new local/R2 uploads when ticket or reply transactions roll back.
 // v0.1.90: Make HCK ticket creation atomic, strictly link uploads, and fail closed on invalid Cloudflare credentials.
