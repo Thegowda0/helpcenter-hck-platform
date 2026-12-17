@@ -1,3 +1,16 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.98)
+
+- Found that HelpCenter's legacy attachment resolver discarded the stored directory and returned the first matching basename. When two legacy storage roots contained the same filename, downloads and retention could select the wrong file, while R2 migration used a different root precedence.
+- Added one canonical resolver for current private uploads, plugin-era storage and theme-era storage. Full filesystem paths are accepted only when contained in a real private root; filename-only references are accepted only when exactly one root contains that filename. Ambiguous references remain untouched and are reported rather than guessed.
+- Reused that resolver in R2 migration so migration, download, retention and email identify the same local source.
+- Found that failed R2 migration table/read/count queries could be treated as empty results and set the completion marker incorrectly. Required SQL reads now fail closed, retain the existing completion state, record an error, release the migration lock and schedule a retry.
+- Hardened email attachment temp-file lifecycle: failed writes remove partial files, and R2 temp copies are removed in a `finally` block even when a mail hook throws.
+- Added `tests/test-hc-attachment-reconciliation.mjs` to both validation and release workflows.
+
+**Scope:** source changes and automated regression coverage only. No production WordPress site, live database, private upload directory, R2 bucket, Cloudflare Worker, Nginx configuration, email transport, customer chatbot markup or Bot Customization setting was modified or live-tested.
+
+---
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.97)
 
 - The HelpCenter attachment retention job previously cleared attachment_path using only the message ID after deleting the old binary. If the R2 migration replaced that path between the initial SELECT and the retention UPDATE, the retention job could erase the newer R2 reference. It now uses a compare-and-set update on both message ID and the exact path deleted.
