@@ -1,3 +1,16 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.96)
+
+- Found a second, legacy orphan-attachment cleanup path inside daily HCK maintenance. It deleted attachment rows even when R2 deletion failed and did not use the same cleanup lease as staged-upload linking.
+- Consolidated the daily maintenance and administrator cleanup actions onto one bounded, lease-protected batch helper. Both now use conditional row claims, stale-lease recovery, shared-file reference checks, safe local path resolution, durable-row preservation on storage errors and D1 tombstones.
+- Large cleanup backlogs continue in bounded scheduled batches. Rows with invalid or unresolved local paths remain available for diagnosis rather than being silently discarded.
+- Validated S3-compatible R2 object keys before URL signing, rejecting absolute paths, dot-segment traversal, control characters and overlong keys.
+- R2 migration now resolves HCK local files through the canonical private storage path helper and skips/rechecks rows under cleanup.
+- Existing HCK ticket-level download authorization, guest-session checks, internal-note restrictions, staged uploader ownership, message-to-ticket validation, and bot customization/frontend remain unchanged.
+
+**Scope:** source changes and regression coverage only. No production WordPress site, live ticket database, local uploads, R2 bucket, Cloudflare Worker, or Nginx configuration was modified or live-tested by this pass.
+
+---
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.95)
 
 - Made orphan attachment cleanup concurrency-safe with a database-backed cleanup state, unique claim token and five-minute recovery lease. Staged upload linking now requires `cleanup_status='ready'`, while protected downloads reject rows being cleaned.
