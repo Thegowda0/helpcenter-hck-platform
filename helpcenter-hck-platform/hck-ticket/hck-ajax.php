@@ -2053,13 +2053,25 @@ function hck_ajax_create_ticket_on_behalf() {
     $subject_len=function_exists('mb_strlen')?mb_strlen($subject):strlen($subject);
     $message_len=function_exists('mb_strlen')?mb_strlen(trim(wp_strip_all_tags($message))):strlen(trim(wp_strip_all_tags($message)));
     if (!is_email($email) || $name==='' || $subject_len<5 || $subject_len>200 || $message_len<10) wp_send_json_error(array('message'=>'Enter a valid customer email, name, subject and issue description.'),400);
-    $categories=hck_get_ticket_categories(); if(!isset($categories[$category])) wp_send_json_error(array('message'=>'Choose a valid ticket category.'),400);
-    if(!in_array($priority,hck_valid_priorities(),true))$priority='normal';
-    $actor=get_current_user_id(); $supervisor=hck_is_supervisor_user();
+    $categories=hck_get_ticket_categories();
+    if (!isset($categories[$category])) wp_send_json_error(array('message'=>'Choose a valid ticket category.'),400);
+    if (!in_array($priority,hck_valid_priorities(),true)) $priority='normal';
+
+    $actor=get_current_user_id();
+    $supervisor=hck_is_supervisor_user();
     $requested_agent=absint($_POST['agent_id']??0);
     $agent_id=$supervisor?$requested_agent:$actor;
-    if($agent_id){$a=get_userdata($agent_id);$eligible=$a&&(array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$a->roles)||user_can($agent_id,'hck_reply_tickets')||user_can($agent_id,'hc_manage_ai_escalations'));if(!$eligible)wp_send_json_error(array('message'=>'The selected assignee is not an eligible support agent.'),400);}
-    $has_capacity_lock = false;
+    if ($agent_id) {
+        $candidate=get_userdata($agent_id);
+        $eligible=$candidate && (
+            array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$candidate->roles)
+            || user_can($agent_id,'hck_reply_tickets')
+            || user_can($agent_id,'hc_manage_ai_escalations')
+        );
+        if (!$eligible) wp_send_json_error(array('message'=>'The selected assignee is not an eligible support agent.'),400);
+    }
+
+    $has_capacity_lock=false;
     if ($agent_id) {
         if (!function_exists('hck_acquire_agent_capacity_lock')
             || !function_exists('hck_release_agent_capacity_lock')
@@ -2067,55 +2079,121 @@ function hck_ajax_create_ticket_on_behalf() {
             || !function_exists('hck_get_agent_ticket_capacity')) {
             wp_send_json_error(array('message'=>'HCK ticket capacity could not be verified. The ticket was not created.'),503);
         }
-        if (!hck_acquire_agent_capacity_lock($agent_id, 3)) {
+        if (!hck_acquire_agent_capacity_lock($agent_id,3)) {
             wp_send_json_error(array('message'=>'The selected agent HCK workload is being updated. Please retry shortly.'),409);
         }
-        $has_capacity_lock = true;
-        $ticket_load = (int) hck_get_agent_ticket_workload_count($agent_id);
-        $ticket_capacity = max(1, (int) hck_get_agent_ticket_capacity($agent_id));
-        if ($ticket_load >= PHP_INT_MAX) {
+        $has_capacity_lock=true;
+        $ticket_load=(int)hck_get_agent_ticket_workload_count($agent_id);
+        $ticket_capacity=max(1,(int)hck_get_agent_ticket_capacity($agent_id));
+        if ($ticket_load>=PHP_INT_MAX) {
             hck_release_agent_capacity_lock($agent_id);
             wp_send_json_error(array('message'=>'The selected agent HCK workload could not be verified. Please retry.'),503);
         }
         if ($ticket_load >= $ticket_capacity) {
             hck_release_agent_capacity_lock($agent_id);
-            wp_send_json_error(array('message'=>'The selected agent has reached their HCK ticket capacity (' . $ticket_capacity . ').'),409);
+            wp_send_json_error(array('message'=>'The selected agent has reached their HCK ticket capacity ('.$ticket_capacity.').'),409);
         }
     }
-    $customer=get_user_by('email',$email); $customer_id=$customer?(int)$customer->ID:0;
-    if($customer_id && $name==='')$name=$customer->display_name?:$customer->user_login;
-    $year=0;$sequence=0;$number=hck_generate_ticket_number('tc',$sequence,$year);$now=current_time('mysql');
-    $row=array('ticket_number'=>$number,'ticket_type'=>'tc','ticket_sequence'=>$sequence,'user_id'=>$customer_id,'customer_id'=>$customer_id?:null,'subject'=>$subject,'category'=>$category,'priority'=>$priority,'status'=>'open','agent_id'=>$agent_id?:null,'assigned_to'=>$agent_id?:null,'customer_email'=>$email,'customer_name'=>$name,'source'=>'agent_created','created_at'=>$now,'updated_at'=>$now);
-    $inserted=$wpdb->insert($wpdb->prefix.'hck_tickets',$row);
-    if(!$inserted){
+
+    $customer=get_user_by('email',$email);
+    $customer_id=$customer?(int)$customer->ID:0;
+    if ($customer_id && $name==='') $name=$customer->display_name?:$customer->user_login;
+    $tickets_table=$wpdb->prefix.'hck_tickets';
+    $messages_table=$wpdb->prefix.'hck_ticket_messages';
+    $logs_table=$wpdb->prefix.'hck_ticket_logs';
+    $notification_tables=hck_notification_transaction_tables(
+        array($tickets_table,$messages_table,$logs_table),
+        $customer_id<=0
+    );
+    if ($notification_tables===false) {
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-        error_log('[HCK] Create-on-behalf ticket insert failed: '.$wpdb->last_error);
+        wp_send_json_error(array('message'=>'Ticket creation is temporarily unavailable because notification or guest-access storage is not transaction-ready.'),503);
+    }
+    foreach (array_unique(array_merge(array($tickets_table,$messages_table,$logs_table),$notification_tables)) as $transaction_table) {
+        $table_status=$wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+        if (!$table_status || strtolower((string)($table_status->Engine??''))!=='innodb') {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            error_log('[HCK] Create-on-behalf transaction blocked because '.$transaction_table.' is missing or not InnoDB.');
+            wp_send_json_error(array('message'=>'Ticket creation is temporarily unavailable because ticket, audit or notification storage is not transaction-ready.'),503);
+        }
+    }
+
+    $year=0; $sequence=0;
+    $number=hck_generate_ticket_number('tc',$sequence,$year);
+    $now=current_time('mysql');
+    $row=array(
+        'ticket_number'=>$number,'ticket_type'=>'tc','ticket_sequence'=>$sequence,
+        'user_id'=>$customer_id,'customer_id'=>$customer_id?:null,
+        'subject'=>$subject,'category'=>$category,'priority'=>$priority,'status'=>'open',
+        'agent_id'=>$agent_id?:null,'assigned_to'=>$agent_id?:null,
+        'customer_email'=>$email,'customer_name'=>$name,'source'=>'agent_created',
+        'created_at'=>$now,'updated_at'=>$now
+    );
+    if ($wpdb->query('START TRANSACTION')===false) {
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        wp_send_json_error(array('message'=>'The database could not start a safe ticket creation. Please retry.'),503);
+    }
+    $inserted=$wpdb->insert($tickets_table,$row);
+    if ($inserted!==1 || (int)$wpdb->insert_id<=0) {
+        $error=(string)$wpdb->last_error;
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        error_log('[HCK] Create-on-behalf ticket insert failed: '.$error);
         wp_send_json_error(array('message'=>'Ticket could not be created. Please try again or contact an administrator.'),500);
     }
     $ticket_id=(int)$wpdb->insert_id;
-    $message_saved=$wpdb->insert($wpdb->prefix.'hck_ticket_messages',array('ticket_id'=>$ticket_id,'user_id'=>$customer_id,'message'=>$message,'is_admin'=>0,'is_internal'=>0,'is_system'=>0,'sender_name'=>$name,'sender_type'=>'customer','created_at'=>$now));
-    if(!$message_saved){
-        $wpdb->delete($wpdb->prefix.'hck_tickets',array('id'=>$ticket_id));
+    $message_saved=$wpdb->insert($messages_table,array(
+        'ticket_id'=>$ticket_id,'user_id'=>$customer_id,'message'=>$message,
+        'is_admin'=>0,'is_internal'=>0,'is_system'=>0,'sender_name'=>$name,
+        'sender_type'=>'customer','created_at'=>$now
+    ));
+    $message_id=$message_saved===1?(int)$wpdb->insert_id:0;
+    if (!$message_saved || !$message_id) {
+        $error=(string)$wpdb->last_error;
+        $wpdb->query('ROLLBACK');
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        error_log('[HCK] Create-on-behalf opening message failed: '.$error);
         wp_send_json_error(array('message'=>'Ticket was not created because its opening message could not be saved.'),500);
     }
-    if (function_exists('hck_cf_live_enqueue_record')) {
-        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-        hck_cf_live_enqueue_record('hck_message', (int)$wpdb->insert_id);
+    if (function_exists('hck_sla_initialize_ticket')) hck_sla_initialize_ticket($ticket_id);
+
+    // Ticket, first transcript row and all notification intents commit as one unit.
+    if (function_exists('hck_notify_new_ticket_customer')) hck_notify_new_ticket_customer($ticket_id,true);
+    if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($ticket_id,true);
+    if ($agent_id && function_exists('hck_notify_agent_ticket_assigned')) {
+        hck_notify_agent_ticket_assigned($ticket_id,$agent_id,0,true);
+    }
+
+    $commit_result=$wpdb->query('COMMIT');
+    if ($commit_result===false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error='';
+        $verified_ticket=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$tickets_table} WHERE id=%d",$ticket_id));
+        $ticket_error=(string)$wpdb->last_error;
+        $wpdb->last_error='';
+        $verified_message=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$messages_table} WHERE id=%d AND ticket_id=%d",$message_id,$ticket_id));
+        $message_error=(string)$wpdb->last_error;
+        if ($ticket_error!=='' || $message_error!=='' || (int)$verified_ticket!==$ticket_id || (int)$verified_message!==$message_id) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            wp_send_json_error(array('message'=>'The database could not confirm whether the ticket and opening message were created. Refresh the ticket list before retrying.'),503);
+        }
     }
     if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-    if(function_exists('hck_sla_initialize_ticket'))hck_sla_initialize_ticket($ticket_id);
-    hck_add_log($ticket_id,$actor,'created_on_behalf','Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.');
-    if (!$agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'agent_created_ticket');
-    if(function_exists('hck_notify_new_ticket_customer'))hck_notify_new_ticket_customer($ticket_id);
-    if(function_exists('hck_notify_new_ticket_admin'))hck_notify_new_ticket_admin($ticket_id);
-    if($agent_id && function_exists('hck_notify_agent_ticket_assigned'))hck_notify_agent_ticket_assigned($ticket_id,$agent_id);
-    wp_send_json_success(array('message'=>'Ticket created successfully.','ticket_id'=>$ticket_id,'ticket_number'=>$number,'redirect'=>hck_admin_url('view/'.$ticket_id.'/')));
-}
 
-// =============================================
-// ADMIN - CHANGE PRIORITY
-// =============================================
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
+        hck_cf_live_enqueue_record('hck_message',$message_id);
+    }
+    hck_add_log($ticket_id,$actor,'created_on_behalf','Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.');
+    if (!$agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20,'agent_created_ticket');
+
+    wp_send_json_success(array(
+        'message'=>'Ticket created successfully.',
+        'ticket_id'=>$ticket_id,
+        'ticket_number'=>$number,
+        'redirect'=>hck_admin_url('view/'.$ticket_id.'/')
+    ));
+}
 function hck_ajax_admin_change_priority() {
     if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'));
     check_ajax_referer('hck_nonce', 'nonce');
