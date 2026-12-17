@@ -15,7 +15,7 @@ assert.ok(cleanupStart >= 0 && createStart > cleanupStart, 'HCK orphan cleanup h
 const cleanup = ajax.slice(cleanupStart, createStart);
 
 assert.match(database, /cleanup_status VARCHAR\(16\) NOT NULL DEFAULT 'ready'/, 'attachment schema has a cleanup state');
-assert.match(database, /cleanup_token VARCHAR(64) NOT NULL DEFAULT ''/, 'attachment cleanup uses a per-claim token');
+assert.match(database, /cleanup_token VARCHAR\(64\) NOT NULL DEFAULT ''/, 'attachment cleanup uses a per-claim token');
 assert.match(cleanup, /SET cleanup_status='deleting',cleanup_token=%s,cleanup_started_at=%s/, 'cleanup atomically claims stale uploads');
 assert.match(cleanup, /AND message_id=0 AND created_at < %s/, 'cleanup only claims aged unlinked attachments');
 assert.match(cleanup, /cleanup_started_at IS NULL OR cleanup_started_at < %s/, 'abandoned cleanup leases can be recovered');
