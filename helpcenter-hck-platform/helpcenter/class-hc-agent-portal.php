@@ -3375,7 +3375,18 @@ window.addEventListener('popstate',()=>{
    setAgentMessageState(entry.clientId,'Saved',false);delete agentPendingSends[entry.clientId];
    // Catch up every committed message without trusting the POST response as a cursor.
    requestTicketRefresh();return r;
-  }).catch(error=>{entry.error=error;setAgentMessageState(entry.clientId,'Save failed · retry',true,'Retry saving');console.error('[HelpCenter] Agent reply could not be saved. The database remains authoritative; retry will reuse the same idempotency key.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});return null;}).finally(()=>{entry.saving=false;entry.savingPromise=null;finishAgentSaveCount();});
+  }).catch(error=>{
+   entry.error=error;setAgentMessageState(entry.clientId,'Save failed · retry',true,'Retry saving');
+   if(!entry.text&&entry.stagedFiles&&entry.stagedFiles.length){
+    let known=new Set(stagedAgentFiles.map(file=>file.token));
+    entry.stagedFiles.forEach(file=>{if(!known.has(file.token)){stagedAgentFiles.push(file);known.add(file.token);}});
+    renderAgentStaged();
+    delete agentPendingSends[entry.clientId];
+    alert('Attachment send was not confirmed. Your files are back in the composer; press Send to retry safely.');
+   }
+   console.error('[HelpCenter] Agent reply could not be saved. The database remains authoritative; retry will reuse the same idempotency key.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});
+   return null;
+  }).finally(()=>{entry.saving=false;entry.savingPromise=null;finishAgentSaveCount();});
   entry.savingPromise=task;return task;
  }
  function retryAgentSave(clientId){let entry=agentPendingSends[String(clientId)];if(!entry||entry.saving)return;setAgentMessageState(entry.clientId,'Retrying save…',false);saveAgentMessage(entry);}
@@ -3399,7 +3410,7 @@ window.addEventListener('popstate',()=>{
   $('#replyText').value='';$('#replyText').style.height='auto';
   if(text)appendUnique([{client_message_id:clientId,sender_type:'agent',sender_name:HCAG.agentName||'You',content:text,created_at:'',_hc_pending:true}],false);
   // No pre-save Ably publish: the committed PHP save handler emits the event.
-  let entry={ticketId:ticketId,clientId:clientId,text:text,ids:ids.slice(),saving:false,savingPromise:null,error:null};agentPendingSends[clientId]=entry;
+  let entry={ticketId:ticketId,clientId:clientId,text:text,ids:ids.slice(),stagedFiles:stagedAgentFiles.slice(),saving:false,savingPromise:null,error:null};agentPendingSends[clientId]=entry;
   if(ids.length){agentAttachmentSendBusy=true;stagedAgentFiles=[];renderAgentStaged();}
   // Keep the composer ready for the next text while this message is being
   // published/saved. Each message owns its own promise and idempotency key.
