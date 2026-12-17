@@ -157,7 +157,7 @@ function hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notifica
         error_log('[HCK Email Outbox] Could not persist '.$notification_type.' notification: '.$wpdb->last_error);
         return false;
     }
-    $scheduled = wp_schedule_single_event(time()+1,'hck_email_outbox_flush_now');
+    $scheduled = wp_schedule_single_event(time(),'hck_email_outbox_flush_now');
     if ($scheduled === false || is_wp_error($scheduled)) {
         error_log('[HCK Email Outbox] Immediate scheduling failed for row '.(int)$wpdb->insert_id.'; recurring recovery remains enabled.');
     } elseif (!(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) && function_exists('spawn_cron')) {
@@ -184,9 +184,21 @@ add_action('hck_email_outbox_flush','hck_email_outbox_flush',10,0);
 function hck_email_outbox_flush($limit=20) {
     global $wpdb;
     if (!hck_email_outbox_table_ready()) return array('processed'=>0,'sent'=>0,'failed'=>0);
+    // Pending lifecycle mail respects the current global preference. Re-enabling
+    // mail resumes the same durable rows through the minute recovery schedule.
+    if (!hck_emails_enabled()) return array('processed'=>0,'sent'=>0,'failed'=>0,'paused'=>true);
     $table = hck_email_outbox_table();
     $limit = max(1,min(50,absint($limit)));
     $now = current_time('mysql');
+    // A worker that repeatedly dies after claiming must not strand a row
+    // forever in "sending" once its bounded attempt budget is consumed.
+    $exhausted = $wpdb->query($wpdb->prepare(
+        "UPDATE {$table} SET status='failed',locked_until=NULL,claim_token=NULL,
+         last_error_code='worker_retry_limit',last_error='Worker lease expired after the maximum number of attempts.',updated_at=%s
+         WHERE status='sending' AND attempts>=12 AND (locked_until IS NULL OR locked_until<=%s)",
+        $now,$now
+    ));
+    if ($exhausted === false) error_log('[HCK Email Outbox] Could not finalize expired rows at the retry limit: '.$wpdb->last_error);
     $ids = $wpdb->get_col($wpdb->prepare(
         "SELECT id FROM {$table} WHERE next_attempt_at<=%s
          AND (status='pending' OR (status='sending' AND (locked_until IS NULL OR locked_until<=%s)))
@@ -283,6 +295,7 @@ function hck_email_outbox_diagnostics() {
     if (!is_array($summary) || !empty($wpdb->last_error)) return $empty;
     foreach (array('pending_count','ready_count','leased_count','failed_count','sent_last_24h') as $key) $summary[$key]=(int)($summary[$key]??0);
     $summary['available']=true;
+    $summary['cron_scheduled']=(bool)wp_next_scheduled('hck_email_outbox_flush');
     $summary['next_retry_at']=sanitize_text_field((string)($summary['next_retry_at']??''));
     $rows=$wpdb->get_results("SELECT id,notification_type,recipient,attempts,last_attempt_at,last_error_code,updated_at FROM {$table} WHERE status='failed' ORDER BY updated_at DESC,id DESC LIMIT 8",ARRAY_A);
     $summary['failed_items_available']=is_array($rows)&&empty($wpdb->last_error);
@@ -322,7 +335,7 @@ function hck_email_outbox_retry_failed_ajax() {
         elseif ($updated===false) error_log('[HCK Email Outbox] Failed to requeue row '.absint($id).': '.$wpdb->last_error);
     }
     if ($requeued) {
-        wp_schedule_single_event(time()+1,'hck_email_outbox_flush_now');
+        wp_schedule_single_event(time(),'hck_email_outbox_flush_now');
         if (!(defined('DISABLE_WP_CRON')&&DISABLE_WP_CRON)&&function_exists('spawn_cron')) spawn_cron(time());
     }
     wp_send_json_success(array('requeued'=>$requeued,'message'=>$requeued?'Requeued '.$requeued.' failed HCK email(s).':'There are no failed HCK emails to retry.'));
