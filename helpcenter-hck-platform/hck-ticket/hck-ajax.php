@@ -270,6 +270,20 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
     function hck_cleanup_failed_agent_upload_file($stored_path) {
         $stored_path = (string) $stored_path;
         if ($stored_path === '') return;
+
+        // A failed COMMIT response can be ambiguous if the connection drops
+        // after MySQL committed. Never delete an object if a durable attachment
+        // row still references it; preserve the file for a retry/read instead.
+        global $wpdb;
+        $attachments_table = $wpdb->prefix . 'hck_ticket_attachments';
+        $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $attachments_table));
+        if ($table_exists === $attachments_table) {
+            $references = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s",
+                $stored_path
+            ));
+            if ($references > 0) return;
+        }
         if (strpos($stored_path, 'r2://') === 0) {
             if (function_exists('hck_r2_delete_object')) {
                 $deleted = hck_r2_delete_object(substr($stored_path, 5));
