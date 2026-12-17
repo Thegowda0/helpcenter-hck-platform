@@ -12,7 +12,9 @@ const handler = source.slice(start, end);
 
 assert.match(handler, /hc_contact_rate_/,'contact submission has an IP-scoped rate key');
 assert.match(handler, /hash_hmac\('sha256',\s*\$contact_rate_identity,\s*wp_salt\('auth'\)\)/,'the raw visitor IP is not stored in the rate key');
-assert.match(handler, /\$contact_rate_count\s*>=\s*6/,'contact requests have a bounded hourly-window count');
+assert.match(handler, /\$contact_rate_count\s*>=\s*120/,'shared-network limit is tolerant of Cloudflare/NAT visitor aggregation');
+assert.match(handler, /\$contact_email_count\s*>=\s*6/,'per-email limit protects the contact destination');
+assert.match(handler, /hc_contact_email_rate_/,'per-email rate keys are keyed and do not store raw email addresses');
 assert.match(handler, /10\s*\*\s*MINUTE_IN_SECONDS/,'contact request rate limit expires after ten minutes');
 assert.match(handler, /wp_check_filetype_and_ext\(\$file\['tmp_name'\],\s*\$file\['name'\],\s*\$allowed_mimes\)/,'attachment MIME is checked server-side');
 assert.match(handler, /getimagesize\(\$file\['tmp_name'\]\)/,'image bytes are verified');
