@@ -46,12 +46,14 @@
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="contact_customer_subject" value="<?php echo esc_attr($values['contact_customer_subject']); ?>"></label>
      <label class="hc-template-field"><span>HTML email body</span><textarea class="large-text" rows="8" name="contact_customer_body"><?php echo esc_textarea($values['contact_customer_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{name}</code><code>{email}</code><code>{subject}</code><code>{message}</code><code>{site_name}</code><code>{helpcenter_url}</code><code>{attachment_link}</code><code>{year}</code></div>
+     <p class="hcops-contact-attachment-note">Use {attachment_link} as a standalone item in the email body. It now renders a secure attachment receipt notice, not a public download URL. The uploaded file is attached only to the support-team notification.</p>
     </details>
     <details class="hcops-email-template-editor">
      <summary><strong>Contact form · admin notification</strong><span>Internal inquiry notification sent to the configured support email.</span></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="contact_admin_subject" value="<?php echo esc_attr($values['contact_admin_subject']); ?>"></label>
      <label class="hc-template-field"><span>HTML email body</span><textarea class="large-text" rows="8" name="contact_admin_body"><?php echo esc_textarea($values['contact_admin_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{name}</code><code>{email}</code><code>{subject}</code><code>{message}</code><code>{site_name}</code><code>{attachment_link}</code><code>{admin_email}</code><code>{submitted_at}</code></div>
+     <p class="hcops-contact-attachment-note">Use {attachment_link} as a standalone item in the email body. It now renders a secure attachment receipt notice, not a public download URL. The uploaded file is attached to this support-team notification email.</p>
     </details>
    </section>
    <div class="hc-template-save"><span><i class="fa-solid fa-circle-info"></i> Changes apply to future emails. Agent account messages and support notifications use the saved templates; no general-purpose agent email sender is provided.</span><button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Save all HelpCenter templates</button></div>
@@ -167,6 +169,7 @@
 .hcops-template-tokens{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .hcops-template-tokens b{flex:0 0 100%;color:#69758a;font-size:9px}
 .hcops-template-tokens code{padding:4px 6px;border:1px solid #e6e9f1;border-radius:6px;background:#f7f8fb;color:#5452a1;font-size:9px}
+.hcops-contact-attachment-note{margin:5px 0 0;color:#68758a;font-size:10px;line-height:1.55}
 .hcops-contact-template-toggle{padding:12px;border:1px solid #e3e6f2;border-radius:10px;background:#f7f8ff}
 .hcops-contact-template-toggle label{display:flex;align-items:flex-start;gap:8px;color:#39465a;font-size:11px;font-weight:700;line-height:1.5}
 .hcops-contact-template-toggle input{margin:2px 0 0;flex:0 0 auto}
@@ -195,7 +198,7 @@
   name:'Alex Morgan',email:'alex@example.com',subject:'Help with my recent order',
   site_name:'<?php echo esc_js(get_bloginfo('name')); ?>',
   helpcenter_url:'<?php echo esc_js(home_url('/helpcenter/')); ?>',
-  attachment_link:'https://example.com/sample-attachment.pdf',year:String(new Date().getFullYear()),
+  attachment_link:'Attachment received securely. No public download link is generated.',year:String(new Date().getFullYear()),
   admin_email:'<?php echo esc_js(get_option('admin_email')); ?>',
   submitted_at:'<?php echo esc_js(current_time('M j, Y g:i a')); ?>'
  };
