@@ -99,7 +99,7 @@ hck_email_outbox_assert(
     'diagnostics expose aggregate delivery state and safe failure metadata, not notification contents'
 );
 hck_email_outbox_assert(
-    strpos($diagnostics, "substr($email,0,1).'***'") !== false
+    strpos($diagnostics, 'substr($email,0,1).\'***\'') !== false
     && strpos($diagnostics, "wp_next_scheduled('hck_email_outbox_flush')") !== false,
     'diagnostics mask the recipient and show whether the recurring recovery schedule exists'
 );
@@ -167,11 +167,11 @@ $request_handler = hck_email_outbox_method($phase, 'hck_ajax_phase2_request_reop
 $review_handler = hck_email_outbox_method($phase, 'hck_ajax_phase2_review_reopen');
 $merge_handler = hck_email_outbox_method($phase, 'hck_ajax_phase2_merge_ticket');
 hck_email_outbox_assert(
-    strpos($status, "$wpdb->query('COMMIT')") < strpos($status, 'hck_notify_ticket_resolved($ticket_id)')
-    && strpos($status, "$wpdb->query('COMMIT')") < strpos($status, 'hck_notify_ticket_closed($ticket_id)')
-    && strpos($assign, "$wpdb->query('COMMIT')") < strpos($assign, 'hck_notify_agent_ticket_assigned($ticket_id, $agent_id)')
-    && strpos($request_handler, "$wpdb->query('COMMIT')") < strpos($request_handler, 'hck_phase2_notify_reopen_request($ticket,$request_id)')
-    && strpos($review_handler, "$wpdb->query('COMMIT')") < strpos($review_handler, 'hck_phase2_notify_reopen_decision(')
+    strpos($status, '$wpdb->query(\'COMMIT\')') < strpos($status, 'hck_notify_ticket_resolved($ticket_id)')
+    && strpos($status, '$wpdb->query(\'COMMIT\')') < strpos($status, 'hck_notify_ticket_closed($ticket_id)')
+    && strpos($assign, '$wpdb->query(\'COMMIT\')') < strpos($assign, 'hck_notify_agent_ticket_assigned($ticket_id, $agent_id)')
+    && strpos($request_handler, '$wpdb->query(\'COMMIT\')') < strpos($request_handler, 'hck_phase2_notify_reopen_request($ticket,$request_id)')
+    && strpos($review_handler, '$wpdb->query(\'COMMIT\')') < strpos($review_handler, 'hck_phase2_notify_reopen_decision(')
     && strpos($merge_handler, 'hck_phase2_merge_tickets($source,$target') < strpos($merge_handler, 'hck_phase2_notify_merge('),
     'status, assignment, reopen and merge emails are enqueued only after their data changes are committed'
 );
