@@ -1,3 +1,12 @@
+## 0.1.129 — Atomic HCK agent reassignment and bulk assignment
+
+- Route single-ticket and supervisor bulk reassignment through one shared per-ticket transaction.
+- Hold the target agent's HCK-only capacity lock until ownership and the transfer audit row commit; recheck ticket status and HCK capacity under a row lock.
+- Reject stale transfer requests when another request has already changed the ticket's assignee; keep merged tickets read-only and revalidate non-supervisor permissions.
+- Require InnoDB for ticket and audit tables, verify durable markers after ambiguous commits, and perform Cloudflare mirroring, notifications and linked HelpCenter summary invalidation only after commit.
+- Preserve bulk partial-success semantics while reporting capacity skips separately from database/concurrency failures.
+- Add regression coverage to both validation and release workflows.
+
 ## 0.1.128 — Atomic HCK customer rating and reopen request
 
 - Serialize customer feedback by locking the HCK ticket row and rechecking ticket ownership, terminal status, rating state and reopen window.

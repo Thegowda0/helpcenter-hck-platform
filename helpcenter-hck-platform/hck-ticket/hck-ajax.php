@@ -1500,75 +1500,291 @@ function hck_ajax_admin_change_status() {
 }
 
 // =============================================
+// ATOMIC HCK AGENT ASSIGNMENT WRITER
+// =============================================
+/**
+ * Persist one HCK ticket reassignment and its audit row as one transaction.
+ *
+ * Capacity locks are per HCK agent and remain held until the ownership change
+ * and audit row have committed. The ticket row is then re-read under FOR UPDATE
+ * so stale browser selections cannot overwrite a newer assignment.
+ */
+function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_current_handler = false, $bulk_assignment = false) {
+    global $wpdb;
+
+    $ticket_id = absint($ticket_id);
+    $agent_id = absint($agent_id);
+    $actor_id = absint($actor_id);
+    if (!$ticket_id) {
+        return array('status' => 'error', 'message' => 'Invalid ticket.', 'http_status' => 400);
+    }
+
+    $ticket_table = $wpdb->prefix . 'hck_tickets';
+    $logs_table = $wpdb->prefix . 'hck_ticket_logs';
+
+    $wpdb->last_error = '';
+    $initial_ticket = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$ticket_table} WHERE id = %d",
+        $ticket_id
+    ));
+    if (!$initial_ticket) {
+        if (!empty($wpdb->last_error)) {
+            error_log('[HCK assignment] Initial ticket read failed: ' . $wpdb->last_error);
+            return array('status' => 'error', 'message' => 'The ticket could not be read safely. Please retry.', 'http_status' => 503);
+        }
+        return array('status' => 'skipped', 'message' => 'Ticket no longer exists.');
+    }
+    if (!empty($initial_ticket->merged_into)) {
+        return array('status' => 'skipped', 'message' => 'Merged tickets are read-only.');
+    }
+    $initial_agent_id = (int) hck_get_ticket_agent_id($initial_ticket);
+
+    // Serialize all writes targeting this agent. The locked ticket status is
+    // checked again below, so a status change during lock acquisition cannot
+    // bypass the HCK-only capacity check.
+    $capacity_lock_acquired = false;
+    if ($agent_id) {
+        if (!function_exists('hck_acquire_agent_capacity_lock') || !function_exists('hck_release_agent_capacity_lock')) {
+            return array('status' => 'error', 'message' => 'HCK agent capacity locking is unavailable. No assignment was made.', 'http_status' => 503);
+        }
+        if (!hck_acquire_agent_capacity_lock($agent_id, 3)) {
+            return array('status' => 'error', 'message' => 'The selected agent HCK workload is being updated. Please retry shortly.', 'http_status' => 409);
+        }
+        $capacity_lock_acquired = true;
+    }
+
+    $transaction_started = false;
+    $release_capacity_lock = function () use (&$capacity_lock_acquired, $agent_id) {
+        if ($capacity_lock_acquired) {
+            hck_release_agent_capacity_lock($agent_id);
+            $capacity_lock_acquired = false;
+        }
+    };
+    $abort_assignment = function ($message, $status_code = 500, $result_status = 'error') use (&$transaction_started, $wpdb, $release_capacity_lock) {
+        if ($transaction_started) {
+            $wpdb->query('ROLLBACK');
+            $transaction_started = false;
+        }
+        $release_capacity_lock();
+        return array('status' => $result_status, 'message' => $message, 'http_status' => (int) $status_code);
+    };
+
+    // A ticket ownership write and its audit row must be rollback-compatible.
+    foreach (array($ticket_table, $logs_table) as $transaction_table) {
+        $table_status = $wpdb->get_row($wpdb->prepare(
+            'SHOW TABLE STATUS WHERE Name = %s',
+            $transaction_table
+        ));
+        if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
+            error_log('[HCK assignment] Transaction storage is unavailable for table ' . $transaction_table . '.');
+            return $abort_assignment('Ticket reassignment is temporarily unavailable because ticket/audit storage is not transaction-ready. Please contact an administrator.', 503);
+        }
+    }
+
+    if ($wpdb->query('START TRANSACTION') === false) {
+        return $abort_assignment('Could not start a safe ticket reassignment. Please retry.', 503);
+    }
+    $transaction_started = true;
+
+    $locked_ticket = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$ticket_table} WHERE id = %d FOR UPDATE",
+        $ticket_id
+    ));
+    if (!$locked_ticket) {
+        return $abort_assignment('The ticket changed or could not be locked. Refresh and retry.', 409, 'conflict');
+    }
+    if (!empty($locked_ticket->merged_into)) {
+        return $abort_assignment('Merged tickets are read-only.', 409, 'skipped');
+    }
+
+    $old_agent_id = (int) hck_get_ticket_agent_id($locked_ticket);
+    if ($old_agent_id !== $initial_agent_id) {
+        return $abort_assignment('This ticket was reassigned by another request. Refresh it before making another transfer.', 409, 'conflict');
+    }
+    if ($require_current_handler && !hck_user_can_handle_ticket($locked_ticket)) {
+        return $abort_assignment('Only the currently assigned agent or a supervisor can transfer this ticket.', 403);
+    }
+
+    // Revalidate the target against current WordPress roles/capabilities.
+    $new_agent = false;
+    if ($agent_id) {
+        $new_agent = get_userdata($agent_id);
+        $staff_roles = array('administrator', 'shop_manager', 'hc_support_agent');
+        $target_eligible = $new_agent && (
+            array_intersect($staff_roles, (array) $new_agent->roles)
+            || user_can($agent_id, 'manage_options')
+            || user_can($agent_id, 'hc_manage_ai_escalations')
+            || user_can($agent_id, 'hck_reply_tickets')
+        );
+        if (!$target_eligible) {
+            return $abort_assignment('That user cannot be assigned as an agent.', 400);
+        }
+    }
+
+    if ($old_agent_id === $agent_id) {
+        $wpdb->query('ROLLBACK');
+        $transaction_started = false;
+        $release_capacity_lock();
+        return array('status' => 'unchanged', 'message' => 'Ticket is already assigned to that agent.');
+    }
+
+    $ticket_status = (string) ($locked_ticket->status ?? '');
+    $ticket_requires_capacity = in_array($ticket_status, array('open', 'in_progress'), true);
+    $ticket_is_active = in_array($ticket_status, array('open', 'in_progress', 'awaiting_reply'), true);
+
+    if ($agent_id && $ticket_requires_capacity) {
+        if (!function_exists('hck_get_agent_ticket_workload_count') || !function_exists('hck_get_agent_ticket_capacity')) {
+            return $abort_assignment('HCK ticket capacity could not be verified. No assignment was made.', 503);
+        }
+        $ticket_load = (int) hck_get_agent_ticket_workload_count($agent_id, $ticket_id);
+        $ticket_capacity = max(1, (int) hck_get_agent_ticket_capacity($agent_id));
+        if ($ticket_load >= PHP_INT_MAX) {
+            return $abort_assignment('The selected agent HCK workload could not be verified. Please retry.', 503);
+        }
+        if ($ticket_load >= $ticket_capacity) {
+            return $abort_assignment(
+                'That agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Choose another agent.',
+                409,
+                'capacity'
+            );
+        }
+    }
+
+    $old_user = $old_agent_id ? get_userdata($old_agent_id) : false;
+    $actor_user = $actor_id ? get_userdata($actor_id) : false;
+    $old_name = $old_user ? ($old_user->display_name ?: $old_user->user_login) : 'Unassigned';
+    $new_name = $new_agent ? ($new_agent->display_name ?: $new_agent->user_login) : 'Unassigned';
+    $actor_name = $actor_user ? ($actor_user->display_name ?: $actor_user->user_login) : 'Support staff';
+    $now = current_time('mysql');
+
+    $updated = $wpdb->update(
+        $ticket_table,
+        array(
+            'agent_id' => $agent_id ? $agent_id : null,
+            'assigned_to' => $agent_id ? $agent_id : null,
+            'updated_at' => $now,
+        ),
+        array('id' => $ticket_id)
+    );
+    if ($updated !== 1) {
+        return $abort_assignment('Ticket reassignment failed. No assignment was committed.', 500);
+    }
+
+    $details = $bulk_assignment
+        ? sprintf('Bulk assignment changed from %s to %s by %s.', $old_name, $new_name, $actor_name)
+        : sprintf('Ticket transferred from %s to %s by %s.', $old_name, $new_name, $actor_name);
+    $log_saved = $wpdb->insert($logs_table, array(
+        'ticket_id' => $ticket_id,
+        'user_id' => $actor_id,
+        'action' => 'agent_transferred',
+        'details' => $details,
+        'created_at' => $now,
+    ));
+    $log_id = $log_saved === 1 ? (int) $wpdb->insert_id : 0;
+    if (!$log_id) {
+        return $abort_assignment('The transfer audit entry could not be saved. No reassignment was committed.', 500);
+    }
+
+    $commit_result = $wpdb->query('COMMIT');
+    if ($commit_result === false) {
+        // COMMIT can be ambiguous after a dropped connection; verify both durable markers.
+        $wpdb->query('ROLLBACK');
+        $transaction_started = false;
+        $verified_ticket = $wpdb->get_row($wpdb->prepare(
+            "SELECT agent_id, assigned_to FROM {$ticket_table} WHERE id = %d",
+            $ticket_id
+        ));
+        $verified_log = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$logs_table} WHERE id = %d AND ticket_id = %d AND action = %s",
+            $log_id,
+            $ticket_id,
+            'agent_transferred'
+        ));
+        if (!$verified_ticket || (int) hck_get_ticket_agent_id($verified_ticket) !== $agent_id || !$verified_log) {
+            return $abort_assignment('The reassignment could not be confirmed as committed. Refresh the ticket before retrying.', 503);
+        }
+    }
+    $transaction_started = false;
+    $release_capacity_lock();
+
+    // Realtime mirroring, notifications, linked HelpCenter summary invalidation
+    // and dispatcher recovery are all post-commit side effects.
+    if ($ticket_is_active && function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+    }
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_log', $log_id);
+    }
+    if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) {
+        hck_notify_agent_ticket_assigned($ticket_id, $agent_id);
+    }
+    delete_option('hck_ticket_ai_summary_' . $ticket_id);
+
+    $links_table = $wpdb->prefix . 'hck_hc_links';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $links_table)) === $links_table) {
+        $linked_hc_id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT hc_ticket_id FROM {$links_table} WHERE hck_ticket_id = %d LIMIT 1",
+            $ticket_id
+        ));
+        if ($linked_hc_id) {
+            $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $hc_table)) === $hc_table) {
+                $wpdb->update(
+                    $hc_table,
+                    array('ai_summary' => '', 'ai_summary_at' => null),
+                    array('id' => $linked_hc_id),
+                    array('%s', '%s'),
+                    array('%d')
+                );
+            }
+        }
+    }
+
+    return array(
+        'status' => 'updated',
+        'message' => 'Ticket transferred to ' . $new_name . '.',
+        'ticket_id' => $ticket_id,
+        'agent_id' => $agent_id,
+        'log_id' => $log_id,
+        'old_agent_id' => $old_agent_id,
+        'ticket_status' => $ticket_status,
+        'ticket_is_active' => $ticket_is_active,
+    );
+}
+
+
+// =============================================
 // ADMIN - CHANGE AGENT
 // =============================================
 function hck_ajax_admin_change_agent() {
     if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'));
     check_ajax_referer('hck_nonce', 'nonce');
 
-    $ticket_id = intval($_POST['ticket_id'] ?? 0);
-    $agent_id  = intval($_POST['agent_id'] ?? 0);
-    $current_ticket = $ticket_id ? hck_get_ticket($ticket_id) : null;
-    if (!$current_ticket || !empty($current_ticket->merged_into)) wp_send_json_error(array('message' => 'Invalid or merged ticket'));
+    $ticket_id = absint($_POST['ticket_id'] ?? 0);
+    $agent_id = absint($_POST['agent_id'] ?? 0);
     $is_supervisor = hck_is_supervisor_user();
-    if (!$is_supervisor && !hck_user_can_handle_ticket($current_ticket)) {
-        wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can transfer this ticket.'),403);
+
+    $result = hck_commit_agent_assignment(
+        $ticket_id,
+        $agent_id,
+        get_current_user_id(),
+        !$is_supervisor,
+        false
+    );
+
+    if ($result['status'] === 'error' || $result['status'] === 'conflict' || $result['status'] === 'skipped') {
+        wp_send_json_error(array('message' => $result['message']), (int) ($result['http_status'] ?? 409));
+    }
+    if ($result['status'] === 'unchanged') {
+        wp_send_json_success(array('message' => $result['message']));
     }
 
-    // The target must be an eligible support staff member (or 0 = unassigned).
-    if ($agent_id) {
-        $agent_user = get_userdata($agent_id);
-        $staff_roles = array('administrator', 'shop_manager', 'hc_support_agent');
-        if (!$agent_user || !(array_intersect($staff_roles, (array) $agent_user->roles) || user_can($agent_id, 'manage_options') || user_can($agent_id, 'hc_manage_ai_escalations') || user_can($agent_id, 'hck_reply_tickets'))) {
-            wp_send_json_error(array('message' => 'That user cannot be assigned as an agent'));
-        }
+    if (function_exists('hck_request_support_assignment_recovery')) {
+        hck_request_support_assignment_recovery(2);
     }
-
-    global $wpdb;
-    $old_agent_id = hck_get_ticket_agent_id($current_ticket);
-    if ($old_agent_id === $agent_id) wp_send_json_success(array('message' => 'Ticket is already assigned to that agent.'));
-
-    $ticket_is_active = in_array((string) $current_ticket->status, array('open','in_progress','awaiting_reply'), true);
-    $ticket_requires_capacity = in_array((string) $current_ticket->status, array('open','in_progress'), true);
-    $has_capacity_lock = $agent_id && $ticket_requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
-    if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) {
-        wp_send_json_error(array('message' => 'The selected agent HCK workload is being updated. Please retry shortly.'), 409);
-    }
-    if ($agent_id && $ticket_requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
-        $ticket_load = hck_get_agent_ticket_workload_count($agent_id, $ticket_id);
-        $ticket_capacity = hck_get_agent_ticket_capacity($agent_id);
-        if ($ticket_load >= $ticket_capacity) {
-            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-            wp_send_json_error(array('message' => 'That agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Choose another agent.'), 409);
-        }
-    }
-
-    $old_agent = $old_agent_id ? get_userdata($old_agent_id) : false;
-    $new_agent = $agent_id ? get_userdata($agent_id) : false;
-    $old_name = $old_agent ? $old_agent->display_name : 'Unassigned';
-    $new_name = $new_agent ? $new_agent->display_name : 'Unassigned';
-    $changed = $wpdb->update($wpdb->prefix . 'hck_tickets', array(
-        'agent_id'   => $agent_id ? $agent_id : null,
-        'assigned_to'=> $agent_id ? $agent_id : null,
-        'updated_at' => current_time('mysql'),
-    ), array('id' => $ticket_id));
-    if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-    if ($changed === false) wp_send_json_error(array('message' => 'Ticket reassignment failed. Please retry.'), 500);
-    if (function_exists('hck_cf_live_enqueue_record') && $ticket_is_active) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-
-    hck_add_log($ticket_id, get_current_user_id(), 'agent_transferred', sprintf('Ticket transferred from %s to %s by %s.', $old_name, $new_name, wp_get_current_user()->display_name));
-    if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($ticket_id,$agent_id);
-    delete_option('hck_ticket_ai_summary_'.$ticket_id);
-    $links_table=$wpdb->prefix.'hck_hc_links';
-    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$links_table))===$links_table) {
-        $linked_hc_id=(int)$wpdb->get_var($wpdb->prepare("SELECT hc_ticket_id FROM {$links_table} WHERE hck_ticket_id=%d LIMIT 1",$ticket_id));
-        if ($linked_hc_id) {
-            $hc_table=$wpdb->prefix.'hc_ai_escalations';
-            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table))===$hc_table) $wpdb->update($hc_table,array('ai_summary'=>'','ai_summary_at'=>null),array('id'=>$linked_hc_id),array('%s','%s'),array('%d'));
-        }
-    }
-    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
-    wp_send_json_success(array('message' => 'Ticket transferred to ' . $new_name . '. The previous AI summary was cleared and will be regenerated after the next resolution.'));
+    wp_send_json_success(array(
+        'message' => $result['message'] . ' The previous AI summary was cleared and will be regenerated after the next resolution.'
+    ));
 }
 
 
@@ -1576,51 +1792,75 @@ function hck_ajax_admin_change_agent() {
 // SUPERVISOR - BULK ASSIGN / UNASSIGN TICKETS
 // =============================================
 function hck_ajax_bulk_assign_tickets() {
-    if (!function_exists('hck_is_supervisor_user') || !hck_is_supervisor_user()) wp_send_json_error(array('message'=>'Supervisor access required.'),403);
-    check_ajax_referer('hck_nonce','nonce');
-    global $wpdb;
-    $ids = isset($_POST['ticket_ids']) ? (array)wp_unslash($_POST['ticket_ids']) : array();
-    $ids = array_values(array_unique(array_filter(array_map('absint',$ids))));
-    if (!$ids || count($ids)>200) wp_send_json_error(array('message'=>'Select between 1 and 200 tickets.'),400);
+    if (!function_exists('hck_is_supervisor_user') || !hck_is_supervisor_user()) {
+        wp_send_json_error(array('message' => 'Supervisor access required.'), 403);
+    }
+    check_ajax_referer('hck_nonce', 'nonce');
+
+    $ids = isset($_POST['ticket_ids']) ? (array) wp_unslash($_POST['ticket_ids']) : array();
+    $ids = array_values(array_unique(array_filter(array_map('absint', $ids))));
+    if (!$ids || count($ids) > 200) {
+        wp_send_json_error(array('message' => 'Select between 1 and 200 tickets.'), 400);
+    }
+
     $agent_id = absint($_POST['agent_id'] ?? 0);
     if ($agent_id) {
         $agent = get_userdata($agent_id);
-        $eligible = $agent && (array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$agent->roles) || user_can($agent_id,'hck_reply_tickets') || user_can($agent_id,'hc_manage_ai_escalations'));
-        if (!$eligible) wp_send_json_error(array('message'=>'Choose a valid support agent.'),400);
-    }
-    $table=$wpdb->prefix.'hck_tickets'; $changed=0; $skipped=0; $capacity_skipped=0; $actor=get_current_user_id();
-    foreach($ids as $id) {
-        $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d",$id));
-        if (!$ticket || !empty($ticket->merged_into)) { $skipped++; continue; }
-        $old=hck_get_ticket_agent_id($ticket); if ($old===$agent_id) { $skipped++; continue; }
-
-        $ticket_is_active = in_array((string) $ticket->status, array('open','in_progress','awaiting_reply'), true);
-        $ticket_requires_capacity = in_array((string) $ticket->status, array('open','in_progress'), true);
-        $has_capacity_lock = $agent_id && $ticket_requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
-        if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 2)) { $capacity_skipped++; $skipped++; continue; }
-        if ($agent_id && $ticket_requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
-            $ticket_load = hck_get_agent_ticket_workload_count($agent_id, $id);
-            $ticket_capacity = hck_get_agent_ticket_capacity($agent_id);
-            if ($ticket_load >= $ticket_capacity) {
-                if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-                $capacity_skipped++; $skipped++; continue;
-            }
+        $eligible = $agent && (
+            array_intersect(array('administrator', 'shop_manager', 'hc_support_agent'), (array) $agent->roles)
+            || user_can($agent_id, 'manage_options')
+            || user_can($agent_id, 'hck_reply_tickets')
+            || user_can($agent_id, 'hc_manage_ai_escalations')
+        );
+        if (!$eligible) {
+            wp_send_json_error(array('message' => 'Choose a valid support agent.'), 400);
         }
-
-        $ok=$wpdb->update($table,array('agent_id'=>$agent_id?:null,'assigned_to'=>$agent_id?:null,'updated_at'=>current_time('mysql')),array('id'=>$id));
-        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-        if ($ok===false) { $skipped++; continue; }
-        if ($ticket_is_active && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $id);
-        $old_user=$old?get_userdata($old):false; $new_user=$agent_id?get_userdata($agent_id):false;
-        hck_add_log($id,$actor,'agent_transferred',sprintf('Bulk assignment changed from %s to %s by %s.', $old_user?($old_user->display_name?:$old_user->user_login):'Unassigned', $new_user?($new_user->display_name?:$new_user->user_login):'Unassigned', wp_get_current_user()->display_name));
-        if ($new_user && function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($id,$agent_id);
-        delete_option('hck_ticket_ai_summary_'.$id); $changed++;
     }
-    if ($changed > 0 && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
-    $message=sprintf('%d ticket(s) updated. %d skipped.',$changed,$skipped);
-    if ($capacity_skipped) $message .= ' ' . $capacity_skipped . ' skipped because the selected agent reached their HCK ticket capacity.';
-    wp_send_json_success(array('message'=>$message,'updated'=>$changed,'skipped'=>$skipped,'capacity_skipped'=>$capacity_skipped));
+
+    $updated = 0;
+    $skipped = 0;
+    $capacity_skipped = 0;
+    $failed = 0;
+    $actor_id = get_current_user_id();
+
+    // Bulk operations intentionally retain per-ticket commit semantics: one
+    // bad/locked ticket does not roll back earlier successful transfers.
+    foreach ($ids as $id) {
+        $result = hck_commit_agent_assignment($id, $agent_id, $actor_id, false, true);
+        if ($result['status'] === 'updated') {
+            $updated++;
+        } elseif ($result['status'] === 'capacity') {
+            $capacity_skipped++;
+            $skipped++;
+        } elseif ($result['status'] === 'unchanged' || $result['status'] === 'skipped') {
+            $skipped++;
+        } else {
+            $failed++;
+            $skipped++;
+        }
+    }
+
+    if ($updated > 0 && function_exists('hck_request_support_assignment_recovery')) {
+        hck_request_support_assignment_recovery(2);
+    }
+
+    $message = sprintf('%d ticket(s) updated. %d skipped.', $updated, $skipped);
+    if ($capacity_skipped) {
+        $message .= ' ' . $capacity_skipped . ' skipped because the selected agent reached their HCK ticket capacity.';
+    }
+    if ($failed) {
+        $message .= ' ' . $failed . ' could not be saved because of a concurrent change or database error.';
+    }
+
+    wp_send_json_success(array(
+        'message' => $message,
+        'updated' => $updated,
+        'skipped' => $skipped,
+        'capacity_skipped' => $capacity_skipped,
+        'failed' => $failed,
+    ));
 }
+
 
 // =============================================
 // AGENT / ADMIN - CREATE A TICKET ON BEHALF OF A CUSTOMER

@@ -1,3 +1,11 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.129)
+
+- The single-ticket HCK transfer path released the target agent's named capacity lock immediately after the ticket update, before confirming the transfer audit row. Ticket ownership and the HCK transfer log were separate autocommit writes, so an audit failure could leave a successful-looking transfer without history.
+- The supervisor bulk path repeated the same unsafe sequence for every selected ticket and did not separately report persistence/concurrency failures.
+- Added a shared per-ticket writer for both routes. It holds the target HCK capacity lock through commit, requires InnoDB for both tables, locks/rechecks the ticket row, rejects stale assignee snapshots, revalidates ordinary-agent authorization, checks the HCK-only capacity after locking, and commits the assignee columns with the transfer log.
+- Cloudflare mirror enqueue, agent notification, AI summary invalidation, linked HelpCenter summary invalidation and dispatcher recovery occur after commit. Bulk keeps per-ticket partial-success behavior and now exposes failed counts separately from capacity skips.
+- Added a Node source-contract regression to both workflows. No live tickets or production database rows were changed; this is source/CI validation, not a live-site concurrency test.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.125)
 
 - v0.1.124 CI exposed an older human-handoff test that matched the exact former two-argument `claim_queued_ticket()` signature. The production method now has an optional third `$manual_claim=true` argument, so existing two-argument callers remain valid but the exact-string test was obsolete.
