@@ -3119,6 +3119,13 @@ class HC_Live_Support {
                 }
                 $put=hck_r2_put_file($r2key,$record['path'],$record['mime']);
                 if(is_wp_error($put)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);}
+                $verify=hck_r2_get_object($r2key);
+                $source_size=@filesize($record['path']);
+                $source_hash=@hash_file('sha256',$record['path']);
+                if(is_wp_error($verify)||$source_size===false||!is_string($source_hash)||strlen((string)$verify)!==(int)$source_size||!hash_equals($source_hash,hash('sha256',(string)$verify))){
+                    if($text==='')$release_wait_slot();
+                    wp_send_json_error(array('message'=>'The uploaded R2 file failed read-back verification. Please retry.'),503);
+                }
                 $stored_path='r2://'.$r2key;
             }
             else { if(!@rename($record['path'],$final)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'Could not move a staged file into the ticket. The staged file remains available to retry.'),500);} }
@@ -3321,6 +3328,12 @@ class HC_Live_Support {
             }
             $put=hck_r2_put_file($r2key,$file['tmp_name'],$mime);
             if(is_wp_error($put)) wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);
+            $verify=hck_r2_get_object($r2key);
+            $source_size=@filesize($file['tmp_name']);
+            $source_hash=@hash_file('sha256',$file['tmp_name']);
+            if(is_wp_error($verify)||$source_size===false||!is_string($source_hash)||strlen((string)$verify)!==(int)$source_size||!hash_equals($source_hash,hash('sha256',(string)$verify))){
+                wp_send_json_error(array('message'=>'The uploaded R2 file failed read-back verification. The object remains registered for safe cleanup.'),503);
+            }
             $stored_reference='r2://'.$r2key;
         } elseif (!move_uploaded_file($file['tmp_name'], $path)) {
             wp_send_json_error(array('message'=>'The uploaded file could not be saved.'),500);
