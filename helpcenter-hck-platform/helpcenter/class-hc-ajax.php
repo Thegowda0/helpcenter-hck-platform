@@ -265,10 +265,20 @@ class HC_Ajax {
         $contact_rate_identity = $contact_ip !== '' ? $contact_ip : 'unknown';
         $contact_rate_key = 'hc_contact_rate_' . substr(hash_hmac('sha256', $contact_rate_identity, wp_salt('auth')), 0, 40);
         $contact_rate_count = (int) get_transient($contact_rate_key);
-        if ($contact_rate_count >= 6) {
-            wp_send_json_error(array('message' => 'Too many contact requests from this connection. Please try again in 10 minutes.'), 429);
+        // Cloudflare/NAT can make many legitimate visitors share REMOTE_ADDR.
+        // Keep the network-wide ceiling generous and enforce the stricter limit
+        // against the destination email using a separate keyed digest.
+        if ($contact_rate_count >= 120) {
+            wp_send_json_error(array('message' => 'Too many contact requests from this network. Please try again in 10 minutes.'), 429);
         }
         set_transient($contact_rate_key, $contact_rate_count + 1, 10 * MINUTE_IN_SECONDS);
+
+        $contact_email_key = 'hc_contact_email_rate_' . substr(hash_hmac('sha256', strtolower(trim($email)), wp_salt('auth')), 0, 40);
+        $contact_email_count = (int) get_transient($contact_email_key);
+        if ($contact_email_count >= 6) {
+            wp_send_json_error(array('message' => 'Too many contact requests for this email address. Please try again in 10 minutes.'), 429);
+        }
+        set_transient($contact_email_key, $contact_email_count + 1, 10 * MINUTE_IN_SECONDS);
 
         // Attachment
         $attachment_path = '';
