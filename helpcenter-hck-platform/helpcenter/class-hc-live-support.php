@@ -3945,6 +3945,7 @@ class HC_Live_Support {
         nocache_headers();
         header('Content-Type: ' . $mime);
         $r2_bytes = null;
+        $expected_size = absint($row->attachment_size ?? 0);
         if (strpos((string)$path, 'r2://') === 0) {
             if (!function_exists('hck_r2_get_object')) wp_die('R2 storage is unavailable.', '', array('response'=>503));
             $r2_bytes = hck_r2_get_object(substr($path, 5));
@@ -3955,7 +3956,9 @@ class HC_Live_Support {
             if (!is_file($path) || !is_readable($path)) wp_die('Attachment is unavailable.', '', array('response'=>404));
             $content_length = @filesize($path);
         }
-        if (!is_numeric($content_length) || (int)$content_length <= 0) wp_die('The stored attachment is empty or unavailable.', '', array('response'=>404));
+        if (!is_numeric($content_length) || (int)$content_length <= 0 || ($expected_size > 0 && (int)$content_length !== $expected_size)) {
+            wp_die('The stored attachment failed its integrity check.', '', array('response'=>404));
+        }
         header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
         header('Referrer-Policy: no-referrer');
         header('Content-Length: ' . (int)$content_length);
