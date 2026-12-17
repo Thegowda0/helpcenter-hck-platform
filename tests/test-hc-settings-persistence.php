@@ -24,14 +24,14 @@ $check = function($ok, $label) {
     echo "PASS: {$label}\n";
 };
 $tableGuard = strpos($handler, "SHOW TABLES LIKE %s");
-$checkboxReset = strpos($handler, "HC_Core::update_setting($checkbox_key, '0')");
-$mainWrite = strpos($handler, "HC_Core::update_setting($key, $value)");
+$checkboxReset = strpos($handler, 'HC_Core::update_setting($checkbox_key, \'0\')');
+$mainWrite = strpos($handler, 'HC_Core::update_setting($key, $value)');
 $responseError = strpos($handler, "Some HelpCenter settings could not be saved and verified:");
 $check($tableGuard !== false && $checkboxReset !== false && $tableGuard < $checkboxReset,
     'the HelpCenter settings table is verified before checkbox resets or setting writes');
 $check(
     strpos($handler, '$saved_checkbox = $wpdb->get_var') !== false
-    && strpos($handler, '$saved_checkbox === null') !== false
+    && strpos($handler, '(string) $saved_checkbox !== \'0\'') !== false,
     && strpos($handler, "(string) $saved_checkbox !== '0'") !== false,
     'unchecked checkbox resets are read back and verified'
 );

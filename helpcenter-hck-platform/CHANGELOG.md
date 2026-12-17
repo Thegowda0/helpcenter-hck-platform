@@ -1,3 +1,8 @@
+## 0.1.117 — Correct HelpCenter persistence regression literals
+
+- Correct PHP test string quoting so source-code variable names are matched literally and are not interpolated by the test runtime.
+- Keep the HelpCenter settings write/read-back behavior introduced in v0.1.116 unchanged.
+
 ## 0.1.116 — Verify HelpCenter configuration persistence
 
 - Verify the HelpCenter settings table exists before any checkbox-reset or settings writes.

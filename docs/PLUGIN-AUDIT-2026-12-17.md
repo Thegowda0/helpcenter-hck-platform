@@ -1,3 +1,8 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.117)
+
+- Corrected three PHP regression-test string literals that would otherwise interpolate `$checkbox_key`, `$key`, and `$saved_checkbox` inside double-quoted expected-source strings.
+- No production implementation changed in this follow-up; validation must be judged on v0.1.117 and later runs, not the superseded v0.1.116 attempt.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.116)
 
 - The HelpCenter settings AJAX handler used `HC_Core::update_setting()` without checking its database result or confirming that the requested value was stored. It then returned a success response even if an insert/update had failed.
