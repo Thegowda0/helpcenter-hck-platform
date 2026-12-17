@@ -59,7 +59,7 @@ assert.match(adopt, /GET_LOCK\(%s, 5\)/, 'legacy transient adoption shares the r
 assert.match(adopt, /RELEASE_LOCK\(%s\)/, 'legacy adoption releases its lock in finally');
 assert.match(adopt, /!empty\(\$record\['registry_version'\]\)/, 'expired v0.1.100 transients cannot be re-adopted');
 assert.match(adopt, /client_message_id=%s LIMIT 1/, 'already-committed legacy attachment retries are not counted again');
-assert.match(adopt, /\(int\)\$active_count >= \$maximum/, 'legacy adoption cannot exceed a newly reduced configured maximum');
+assert.match(adopt, /for \(\$slot=0; \$slot<3; \$slot\+\+\)/, 'legacy staged files are preserved within the historical three-file hard cap');
 assert.match(adopt, /WHERE token=%s AND ticket_id=%d AND owner_hash=%s/, 'adoption verifies token ownership, not token alone');
 
 // New upload requests reserve a DB slot before bytes are written and can return
@@ -76,6 +76,7 @@ assert.match(stage, /\$reservation\['kind'\] \?\? ''\) === 'existing'/, 'a retry
 assert.match(send, /staged_registry_get\(\$token,\(int\)\$ticket->id,\$owner\)/, 'send resolves the scoped durable registry row');
 assert.match(send, /if\(\$registry\)\$record=self::staged_registry_record\(\$registry,\$owner\)/, 'database metadata overrides a stale transient');
 assert.match(send, /staged_registry_claim_send\(\$registry\)/, 'only one request can claim a staged file for sending');
+assert.match(send, /if\(count\(\$tokens\)>3\)/, 'previously staged files can still be sent after the configured upload cap is reduced');
 assert.match(send, /register_shutdown_function[\s\S]*staged_registry_release_send/, 'an interrupted send releases unfinished claims');
 assert.match(send, /if\(\$already_finalized\)/, 'lost-response retries detect their already committed attachment');
 assert.match(send, /\$stage_send_finished=true[\s\S]*send_json_success_fast/, 'successful sends do not have shutdown release their completed state');
