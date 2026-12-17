@@ -20,7 +20,7 @@ function section(source, startText, endText) {
 const hckDownload = section(hckFiles, 'function hck_serve_attachment(', '\n}\n\n\n/**');
 const hckMirror = section(hckCore, 'function hck_attachment_local_mirror_path(', '\n}');
 const hckPath = section(hckCore, 'function hck_attachment_path(', '\n}');
-const hckMigration = section(hckR2, 'function hck_r2_migrate_batch(', '\nfunction ');
+const hckMigration = section(hckR2, 'function hck_r2_migrate_batch(', '\nadd_action(');
 const hcDownload = section(hcLive, 'public static function download_attachment()', '\n    public static function cleanup_attachments()');
 const hcVerify = section(hcLive, 'private static function verify_preview_signature(', '\n    private static function staged_upload_context()');
 
