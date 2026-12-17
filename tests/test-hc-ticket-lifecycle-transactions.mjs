@@ -42,7 +42,7 @@ assert.doesNotMatch(capacity, /hck_get_agent_ticket_workload_count|hck_get_agent
 for (const [name, body] of [['restore', restore], ['transfer', transfer]]) {
   assert.match(body, /acquire_helpcenter_admission_lock\(\$target_id\)/, name + ' reserves HelpCenter capacity');
   assert.match(body, /'agent_connected_at'=>null/, name + ' clears stale connected state');
-  assert.match(body, /'accepted_at'=>\$target \? \$now : null/, name + ' resets accepted timestamp on queue return');
+  assert.ok(body.includes("'accepted_at'=>$target?$now:null"), name + ' sets accepted time only when restoring directly to an assigned agent');
   assert.ok(body.indexOf('persist_ticket_lifecycle_transition') < body.lastIndexOf('hck_release_agent_capacity_lock($target_id)'), name + ' holds capacity lock through commit');
 }
 
