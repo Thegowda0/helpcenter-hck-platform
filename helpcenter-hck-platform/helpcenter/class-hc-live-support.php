@@ -2962,46 +2962,78 @@ class HC_Live_Support {
         $scope = self::staged_registry_scope_hash($ticket_id, $owner);
         $owner_hash = self::staged_registry_owner_hash($owner);
         $client_hash = hash('sha256', $scope . '|' . (string)$client_upload_id);
-        $wpdb->last_error = '';
-        $existing = $wpdb->get_row($wpdb->prepare(
-            "SELECT * FROM {$table} WHERE scope_hash=%s AND client_upload_hash=%s LIMIT 1",
-            $scope, $client_hash
-        ));
-        if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The existing upload could not be checked safely. Please retry.');
-        if ($existing) {
-            if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) return array('kind'=>'existing','row'=>$existing);
-            return new WP_Error('hc_stage_busy', 'This file upload is already being processed. Please retry in a moment.');
-        }
         $maximum = max(1, min(3, (int)$maximum));
-        $token = bin2hex(random_bytes(18));
-        $stored = time() . '-' . $token . '.' . strtolower(pathinfo((string)$name, PATHINFO_EXTENSION));
-        $now = current_time('mysql');
-        $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
-        $lease = wp_date('Y-m-d H:i:s', time() + 5 * MINUTE_IN_SECONDS);
-        for ($slot = 0; $slot < $maximum; $slot++) {
-            $wpdb->last_error = '';
-            $inserted = $wpdb->insert($table, array(
-                'token'=>$token, 'scope_hash'=>$scope, 'scope_slot'=>$slot, 'client_upload_hash'=>$client_hash,
-                'ticket_id'=>(int)$ticket_id, 'owner_hash'=>$owner_hash, 'sender'=>$sender, 'status'=>'uploading',
-                'stored_path'=>'', 'stored_name'=>$stored, 'original_name'=>$name, 'mime_type'=>$mime,
-                'file_size'=>(int)$size, 'file_kind'=>$kind, 'created_at'=>$now, 'expires_at'=>$expires, 'lease_until'=>$lease
-            ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s','%s'));
-            if ($inserted === 1 && empty($wpdb->last_error)) {
-                return array('kind'=>'reserved','token'=>$token,'stored'=>$stored,'scope_hash'=>$scope,'owner_hash'=>$owner_hash,'client_upload_hash'=>$client_hash,'slot'=>$slot);
-            }
-            // A simultaneous retry of the same client upload may have won the unique scope/client key.
+
+        // GET_LOCK serializes only the tiny reservation window for this ticket
+        // and owner. The lock is never held while bytes are written to disk/R2.
+        $lock_name = 'hc_stage_' . substr($scope, 0, 48);
+        $wpdb->last_error = '';
+        $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 5)', $lock_name));
+        if (!empty($wpdb->last_error) || (string)$locked !== '1') {
+            return new WP_Error('hc_stage_lock', 'Another file upload is reserving a slot. Please retry in a moment.');
+        }
+        try {
             $wpdb->last_error = '';
             $existing = $wpdb->get_row($wpdb->prepare(
                 "SELECT * FROM {$table} WHERE scope_hash=%s AND client_upload_hash=%s LIMIT 1",
                 $scope, $client_hash
             ));
-            if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The upload reservation could not be verified. Please retry.');
+            if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The existing upload could not be checked safely. Please retry.');
             if ($existing) {
-                if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) return array('kind'=>'existing','row'=>$existing);
+                if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) {
+                    return array('kind'=>'existing','row'=>$existing);
+                }
                 return new WP_Error('hc_stage_busy', 'This file upload is already being processed. Please retry in a moment.');
             }
+
+            $now = current_time('mysql');
+            $wpdb->last_error = '';
+            $active_count = $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$table} WHERE scope_hash=%s AND expires_at >= %s",
+                $scope, $now
+            ));
+            if (!empty($wpdb->last_error) || !is_numeric($active_count)) {
+                return new WP_Error('hc_stage_registry', 'The active upload limit could not be verified safely. Please retry.');
+            }
+            if ((int)$active_count >= $maximum) {
+                return new WP_Error('hc_stage_limit', 'You can stage up to ' . $maximum . ' files for one message. Remove an existing file before adding another.');
+            }
+
+            $token = bin2hex(random_bytes(18));
+            $stored = time() . '-' . $token . '.' . strtolower(pathinfo((string)$name, PATHINFO_EXTENSION));
+            $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+            $lease = wp_date('Y-m-d H:i:s', time() + 5 * MINUTE_IN_SECONDS);
+            // Three physical slots remain available even when the setting is
+            // lowered after older rows were allocated to higher slot numbers.
+            for ($slot = 0; $slot < 3; $slot++) {
+                $wpdb->last_error = '';
+                $inserted = $wpdb->insert($table, array(
+                    'token'=>$token, 'scope_hash'=>$scope, 'scope_slot'=>$slot, 'client_upload_hash'=>$client_hash,
+                    'ticket_id'=>(int)$ticket_id, 'owner_hash'=>$owner_hash, 'sender'=>$sender, 'status'=>'uploading',
+                    'stored_path'=>'', 'stored_name'=>$stored, 'original_name'=>$name, 'mime_type'=>$mime,
+                    'file_size'=>(int)$size, 'file_kind'=>$kind, 'created_at'=>$now, 'expires_at'=>$expires, 'lease_until'=>$lease
+                ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s','%s'));
+                if ($inserted === 1 && empty($wpdb->last_error)) {
+                    return array('kind'=>'reserved','token'=>$token,'stored'=>$stored,'scope_hash'=>$scope,'owner_hash'=>$owner_hash,'client_upload_hash'=>$client_hash,'slot'=>$slot);
+                }
+                // A simultaneous retry of the same client upload may have won the unique scope/client key.
+                $wpdb->last_error = '';
+                $existing = $wpdb->get_row($wpdb->prepare(
+                    "SELECT * FROM {$table} WHERE scope_hash=%s AND client_upload_hash=%s LIMIT 1",
+                    $scope, $client_hash
+                ));
+                if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The upload reservation could not be verified. Please retry.');
+                if ($existing) {
+                    if ($existing->status === 'ready' && strtotime((string)$existing->expires_at) > time() && !empty($existing->stored_path)) {
+                        return array('kind'=>'existing','row'=>$existing);
+                    }
+                    return new WP_Error('hc_stage_busy', 'This file upload is already being processed. Please retry in a moment.');
+                }
+            }
+            return new WP_Error('hc_stage_registry', 'A file-upload slot could not be reserved. Please retry.');
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
         }
-        return new WP_Error('hc_stage_limit', 'You can stage up to ' . $maximum . ' files for one message. Remove an existing file before adding another.');
     }
 
     /**
