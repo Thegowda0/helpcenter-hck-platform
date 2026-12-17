@@ -234,7 +234,7 @@ hck_email_outbox_assert(
     && strpos($settings, 'pending_count') !== false
     && strpos($settings, 'failed_count') !== false
     && strpos($settings, 'hck_email_outbox_retry_failed') !== false
-    && strpos($settings, 'failed[\\'recipient\\']') !== false,
+    && strpos($settings, "failed['recipient']") !== false,
     'HCK email settings screen displays outbox health, masked failures and an administrator retry action'
 );
 hck_email_outbox_assert(
