@@ -70,7 +70,7 @@ hck_email_outbox_assert(
     'worker uses an expiring claim lease and token-fenced row ownership before mail delivery'
 );
 hck_email_outbox_assert(
-    strpos($flush, "array('id'=>$id,'status'=>'sending','claim_token'=>$token)") !== false
+    strpos($flush, "array('id'=>\$id,'status'=>'sending','claim_token'=>\$token)") !== false
     && strpos($flush, '$attempts >= 12') !== false
     && strpos($flush, 'min(3600,15*') !== false
     && strpos($flush, "status='failed'") !== false,
