@@ -3004,6 +3004,61 @@ class HC_Live_Support {
         return new WP_Error('hc_stage_limit', 'You can stage up to ' . $maximum . ' files for one message. Remove an existing file before adding another.');
     }
 
+    /**
+     * Adopt still-live pre-registry transients on upgrade. This keeps an upload
+     * already staged on v0.1.99 counted against the v0.1.100 atomic slot limit.
+     */
+    private static function staged_registry_adopt_legacy($ticket_id, $sender, $owner, $maximum) {
+        global $wpdb;
+        if (!self::staged_registry_install()) return false;
+        $index_key = self::staged_index_key($ticket_id, $owner);
+        $tokens = get_transient($index_key);
+        if (!is_array($tokens) || !$tokens) return true;
+        $table = self::staged_registry_table();
+        $scope = self::staged_registry_scope_hash($ticket_id, $owner);
+        $owner_hash = self::staged_registry_owner_hash($owner);
+        $maximum = max(1, min(3, (int)$maximum));
+        foreach (array_values(array_unique($tokens)) as $token) {
+            if (!preg_match('/^[a-f0-9]{36}$/', (string)$token)) continue;
+            $record = get_transient('hc_ai_stage_' . $token);
+            if (!is_array($record) || (int)($record['ticket_id']??0)!==(int)$ticket_id || ($record['owner']??'')!==$owner || empty($record['path'])) continue;
+            $wpdb->last_error = '';
+            $existing = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE token=%s", (string)$token));
+            if (!empty($wpdb->last_error)) return false;
+            if ($existing) {
+                $record['registry_version']=1;
+                set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
+                continue;
+            }
+            $client_hash = hash('sha256', $scope . '|legacy:' . $token);
+            $now = current_time('mysql');
+            $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+            $inserted = false;
+            for ($slot=0; $slot<$maximum; $slot++) {
+                $wpdb->last_error = '';
+                $result = $wpdb->insert($table, array(
+                    'token'=>(string)$token,'scope_hash'=>$scope,'scope_slot'=>$slot,'client_upload_hash'=>$client_hash,
+                    'ticket_id'=>(int)$ticket_id,'owner_hash'=>$owner_hash,'sender'=>$sender,'status'=>'ready',
+                    'stored_path'=>(string)$record['path'],'stored_name'=>(string)($record['stored']??basename((string)$record['path'])),
+                    'original_name'=>(string)($record['name']??'attachment'),'mime_type'=>(string)($record['mime']??'application/octet-stream'),
+                    'file_size'=>(int)($record['size']??0),'file_kind'=>(string)($record['kind']??'file'),
+                    'created_at'=>$now,'expires_at'=>$expires,'lease_until'=>null
+                ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s'));
+                if ($result===1 && empty($wpdb->last_error)) { $inserted=true; break; }
+                $wpdb->last_error = '';
+                $check = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE token=%s", (string)$token));
+                if (!empty($wpdb->last_error)) return false;
+                if ($check) { $inserted=true; break; }
+            }
+            if ($inserted) {
+                $record['registry_version']=1;
+                set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
+            }
+        }
+        self::staged_index_rebuild($ticket_id,$owner);
+        return true;
+    }
+
     private static function staged_registry_record($row, $owner) {
         if (!$row || !is_object($row)) return array();
         return array(
@@ -3195,6 +3250,9 @@ class HC_Live_Support {
             wp_send_json_error(array('message'=>'Invalid upload request identifier. Please select the file again.'),400);
         }
         $maximum = max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
+        if (!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner,$maximum)) {
+            wp_send_json_error(array('message'=>'Existing staged uploads could not be reconciled safely. Please refresh the conversation and retry.'),503);
+        }
         $reservation = self::staged_registry_reserve((int)$ticket->id,$sender,$owner,$client_upload_id,$maximum,$original,$mime,(int)$file['size'],$kind);
         if (is_wp_error($reservation)) {
             $code = $reservation->get_error_code();
@@ -3586,6 +3644,7 @@ class HC_Live_Support {
 
     public static function cleanup_staged_attachments() {
         update_option('hc_ai_support_stage_cleanup_last_run', current_time('mysql'), false);
+        self::staged_registry_cleanup_expired();
         if(function_exists('hck_r2_cleanup_staged'))hck_r2_cleanup_staged();
         $dir=self::attachment_storage_dir('staged');if(!is_dir($dir))return;$cutoff=time()-2*HOUR_IN_SECONDS;
         foreach(glob($dir.'/*')?:array() as $file){
