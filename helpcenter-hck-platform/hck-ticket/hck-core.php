@@ -559,6 +559,36 @@ function hck_attachment_path($att) {
     return $real;
 }
 
+/**
+ * Resolve the local copy retained by the R2 migration.
+ *
+ * Only the exact key shape used by HCK uploads/migration is eligible; never
+ * treat an arbitrary R2 key as a local filesystem path. The candidate must
+ * be a regular readable file inside the canonical private ticket directory.
+ */
+function hck_attachment_local_mirror_path($r2_key) {
+    $key = function_exists('hck_r2_normalize_object_key')
+        ? hck_r2_normalize_object_key($r2_key)
+        : (string) $r2_key;
+    if (is_wp_error($key) || strpos((string)$key, 'hck-tickets/') !== 0) return '';
+
+    $filename = substr((string)$key, strlen('hck-tickets/'));
+    if ($filename === '' || basename($filename) !== $filename || sanitize_file_name($filename) !== $filename) return '';
+
+    $upload = wp_upload_dir();
+    if (!empty($upload['error']) || empty($upload['basedir'])) return '';
+    $dir = trailingslashit($upload['basedir']) . 'hck-tickets';
+    $real_dir = realpath($dir);
+    $candidate = trailingslashit($dir) . $filename;
+    if (!$real_dir || is_link($candidate)) return '';
+
+    $real = realpath($candidate);
+    if (!$real || !is_file($real) || !is_readable($real)) return '';
+    $prefix = trailingslashit(wp_normalize_path($real_dir));
+    if (strpos(wp_normalize_path($real), $prefix) !== 0) return '';
+    return $real;
+}
+
 // =============================================
 // LOGGING
 // =============================================
