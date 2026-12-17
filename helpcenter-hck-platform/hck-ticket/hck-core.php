@@ -441,6 +441,46 @@ function hck_upload_dir() {
     return $dir;
 }
 
+/**
+ * Per-viewer HCK upload quota. This is applied in the common file handler,
+ * so both pre-uploaded files and direct message attachments share one limit.
+ */
+function hck_upload_rate_check($ticket_id = 0) {
+    $user_id = (int) get_current_user_id();
+    if ($user_id > 0) {
+        $identity = 'user:' . $user_id;
+    } else {
+        $ticket_id = absint($ticket_id);
+        if (!$ticket_id || !function_exists('hck_guest_session_ticket_id') || (int)hck_guest_session_ticket_id($ticket_id) !== $ticket_id) {
+            return new WP_Error('hck_upload_access', 'Please verify your ticket access before uploading.');
+        }
+        $cookie_name = 'hck_guest_ticket_' . $ticket_id;
+        $token = !empty($_COOKIE[$cookie_name])
+            ? sanitize_text_field(wp_unslash($_COOKIE[$cookie_name]))
+            : (!empty($_COOKIE['hck_guest_ticket']) ? sanitize_text_field(wp_unslash($_COOKIE['hck_guest_ticket'])) : '');
+        if (!preg_match('/^[A-Fa-f0-9]{64}$/', $token)) {
+            return new WP_Error('hck_upload_access', 'Please verify your ticket access before uploading.');
+        }
+        $identity = 'guest:' . hash('sha256', $token);
+    }
+
+    $rate_key = 'hck_upload_viewer_rate_' . substr(
+        hash_hmac('sha256', $identity, wp_salt('auth')),
+        0,
+        40
+    );
+    $count = (int) get_transient($rate_key);
+    if ($count >= 20) {
+        return new WP_Error(
+            'hck_upload_rate_limited',
+            'You have uploaded several files recently. Please wait a few minutes before uploading more.',
+            array('status' => 429)
+        );
+    }
+    set_transient($rate_key, $count + 1, 10 * MINUTE_IN_SECONDS);
+    return true;
+}
+
 function hck_handle_upload($file) {
     $max_mb   = max(1, intval(hck_get_setting('hck_max_attachment_size', '10')));
     $max_size = $max_mb * 1024 * 1024;
@@ -467,6 +507,15 @@ function hck_handle_upload($file) {
     if (in_array($ext, array('jpg', 'jpeg', 'png', 'gif', 'webp'), true)) {
         $info = @getimagesize($file['tmp_name']);
         if (!$info) return array('error' => 'The image file is not valid');
+    }
+
+    $quota = hck_upload_rate_check(absint($_POST['ticket_id'] ?? 0));
+    if (is_wp_error($quota)) {
+        $quota_data = $quota->get_error_data();
+        return array(
+            'error' => $quota->get_error_message(),
+            'status' => is_array($quota_data) && !empty($quota_data['status']) ? absint($quota_data['status']) : 429,
+        );
     }
 
     $dir      = hck_upload_dir();
