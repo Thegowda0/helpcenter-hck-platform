@@ -1,3 +1,9 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.121)
+
+- The HelpCenter Claim/Reopen click handler issued an asynchronous request without disabling the button, catching transport exceptions or restoring the server-authoritative state after failure. The HCK equivalent already used a guarded request flow.
+- The HelpCenter action now disables immediately, catches errors, refreshes the currently selected ticket on failure, and re-enables only when the refreshed button remains visible and claimable for the same ticket.
+- Extended `test-v0166-agent-controls-audit.php`. No ticket ownership rules or data were changed.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.120)
 
 - Closed-ticket reopen previously updated assignment/status in autocommit mode, released the capacity lock, and only afterward inserted the system audit message. If message insertion failed, the ticket remained reopened without its audit event.

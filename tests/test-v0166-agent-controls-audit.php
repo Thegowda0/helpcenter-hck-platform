@@ -97,4 +97,12 @@ hc_v0166_check(
     && strpos($claim, 'last_message_id=GREATEST(last_message_id,%d)') !== false,
     'reopening a closed ticket and writing its system audit message use one checked transaction'
 );
+
+hc_v0166_check(
+    strpos($script, "claimButton.disabled=true;claimButton.dataset.canClaim='0';try{let r=await post('hc_agent_claim'") !== false
+    && strpos($script, "catch(error){alert(error.message||'Could not claim ticket. Please retry.')") !== false
+    && strpos($script, "finally{if(claimButton.isConnected&&Number(claimButton.dataset.ticketId)===ticketId)") !== false
+    && strpos($script, "await openTicket(ticketId,false)") !== false,
+    'HelpCenter claim/reopen action disables during submission, catches failures and reloads authoritative ticket state'
+);
 echo "All current release Support Agent audit checks passed.\n";

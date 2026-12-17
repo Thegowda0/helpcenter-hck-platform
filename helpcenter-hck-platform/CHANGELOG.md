@@ -1,3 +1,10 @@
+## 0.1.121 — Harden HelpCenter agent claim/reopen interaction
+
+- Disable the HelpCenter Claim/Reopen action immediately while its request is in flight, matching the HCK action's duplicate-submission guard.
+- Catch failed requests, show the server/network error, and reload the selected ticket from the server so the button reflects current ownership/status.
+- Restore the button's disabled state from its refreshed visibility and `data-can-claim` state, without re-enabling a button for a ticket the agent has switched away from.
+- Extend the current agent controls regression to enforce this request lifecycle.
+
 ## 0.1.120 — Make closed-ticket reopen and audit-message write atomic
 
 - Wrap the closed-ticket claim/reopen path in a database transaction and re-lock/re-check the ticket before changing ownership.
