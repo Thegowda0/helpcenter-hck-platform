@@ -58,8 +58,8 @@ const selectorHandler = adminJs.slice(selectorStart, selectorEnd < 0 ? adminJs.l
 assert.ok(selectorHandler.includes('select.disabled = true'), 'status selector disables duplicate submissions');
 assert.ok(selectorHandler.includes('select.value = previousStatus'), 'failed status request restores the prior selection');
 assert.ok(selectorHandler.includes('select.disabled = false'), 'failed status request re-enables the selector');
-const headerVersion = plugin.match(/^\\s*\\* Version: ([0-9.]+)/m)?.[1];
-const runtimeVersion = plugin.match(/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/)?.[1];
+const headerVersion = plugin.match(/^\s*\* Version: ([0-9.]+)/m)?.[1];
+const runtimeVersion = plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)?.[1];
 assert.ok(headerVersion && headerVersion === runtimeVersion,
   'plugin header and runtime version stay aligned');
 
