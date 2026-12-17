@@ -1185,6 +1185,7 @@ class HC_Live_Support {
         if (!$ticket) { $wpdb->update(self::messages_table(), array('email_status'=>'failed','email_error'=>'Support ticket record was not found.'), array('id'=>(int)$message_id), array('%s','%s'), array('%d')); return false; }
         $attempt = (int)$row->email_attempts;
         $attachments = array();
+        $temporary_attachments = array();
         $ticket_id = (int) $row->ticket_id;
         $customer_name = (string) ($ticket->visitor_name ?: 'there');
         $subject_template = (string) get_option('hc_escalation_pending_reply_subject', 'New reply to your Help Center support request #{ticket_id}');
@@ -1196,8 +1197,19 @@ class HC_Live_Support {
             $path = self::attachment_absolute_path($row->attachment_path);
             if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_get_object')) {
                 $bytes = hck_r2_get_object(substr($path, 5));
-                if (!is_wp_error($bytes)) { $tmp = wp_tempnam($row->attachment_name ?: 'hc-attachment'); if ($tmp && file_put_contents($tmp, $bytes) !== false) $path = $tmp; else $path = false; }
-                else $path = false;
+                if (!is_wp_error($bytes)) {
+                    $tmp = wp_tempnam($row->attachment_name ?: 'hc-attachment');
+                    if ($tmp && file_put_contents($tmp, $bytes) !== false) {
+                        $path = $tmp;
+                        $temporary_attachments[] = $tmp;
+                    } else {
+                        // wp_tempnam() creates the file before its contents are written.
+                        if ($tmp && is_file($tmp)) @unlink($tmp);
+                        $path = false;
+                    }
+                } else {
+                    $path = false;
+                }
             }
             if ($path && is_file($path)) {
                 $attachments[] = $path;
@@ -1214,8 +1226,20 @@ class HC_Live_Support {
                 $body .= "\n\nAttachment " . (string)$row->attachment_name . " is currently unavailable. Please contact our support team if you need it resent.";
             }
         }
-        $sent = $ticket && is_email($ticket->visitor_email) ? wp_mail($ticket->visitor_email, $subject, $body, array(), $attachments) : false;
-        foreach ($attachments as $attachment_file) { if (strpos((string)$attachment_file, get_temp_dir()) === 0 && is_file($attachment_file)) @unlink($attachment_file); }
+        $sent = false;
+        try {
+            $sent = $ticket && is_email($ticket->visitor_email)
+                ? wp_mail($ticket->visitor_email, $subject, $body, array(), $attachments)
+                : false;
+        } catch (Throwable $exception) {
+            error_log('[HelpCenter email] Attachment email delivery threw an exception for message ' . (int)$message_id . ': ' . $exception->getMessage());
+            $sent = false;
+        } finally {
+            // Always remove private R2 copies, even when a mail hook throws.
+            foreach ($temporary_attachments as $temporary_file) {
+                if (is_file($temporary_file)) @unlink($temporary_file);
+            }
+        }
         if ($sent) {
             $wpdb->update(self::messages_table(), array('email_status'=>'sent','email_sent_at'=>current_time('mysql'),'email_error'=>null), array('id'=>(int)$message_id), array('%s','%s','%s'), array('%d'));
             return true;
@@ -2697,26 +2721,81 @@ class HC_Live_Support {
         return $dir;
     }
 
-    private static function attachment_absolute_path($stored) {
-        $stored = (string)$stored;
-        if (strpos($stored, 'r2://') === 0) return $stored;
-        $stored = basename($stored);
-        if ($stored === '' || $stored === '.' || $stored === '..') return false;
-
+    /**
+     * Resolve allowed private storage roots. Canonical real paths prevent
+     * symlinks from escaping the current or either legacy attachment folder.
+     */
+    private static function attachment_storage_roots() {
         $uploads = wp_upload_dir();
         $candidates = array(
-            self::attachment_storage_dir(),
-            defined('HC_PATH') ? HC_PATH . 'storage/attachments' : '',
-            trailingslashit(get_stylesheet_directory()) . 'helpcenter/storage/attachments'
+            empty($uploads['error']) && !empty($uploads['basedir'])
+                ? trailingslashit($uploads['basedir']) . 'helpcenter-private'
+                : '',
+            defined('HC_PATH') ? trailingslashit(HC_PATH) . 'storage/attachments' : '',
+            function_exists('get_stylesheet_directory')
+                ? trailingslashit(get_stylesheet_directory()) . 'helpcenter/storage/attachments'
+                : ''
         );
+        $roots = array();
         foreach ($candidates as $candidate) {
             if (!$candidate) continue;
-            $base = realpath($candidate);
-            if (!$base) continue;
-            $path = realpath($base . DIRECTORY_SEPARATOR . $stored);
-            if ($path && strpos($path, $base . DIRECTORY_SEPARATOR) === 0 && is_file($path)) return $path;
+            $real = realpath($candidate);
+            if (!$real || !is_dir($real)) continue;
+            $roots[wp_normalize_path($real)] = $real;
         }
-        return false;
+        return array_values($roots);
+    }
+
+    private static function attachment_absolute_path($stored) {
+        $stored = (string) $stored;
+        if (strpos($stored, 'r2://') === 0) {
+            $key = substr($stored, 5);
+            if ($key === '') return false;
+            if (function_exists('hck_r2_normalize_object_key')) {
+                $normalized_key = hck_r2_normalize_object_key($key);
+                if (is_wp_error($normalized_key)) return false;
+                return 'r2://' . $normalized_key;
+            }
+            return $stored;
+        }
+
+        $roots = self::attachment_storage_roots();
+        if (!$roots) return false;
+        $raw_path = $stored;
+        $url_path = wp_parse_url($stored, PHP_URL_PATH);
+        if (is_string($url_path) && $url_path !== '' && preg_match('~^[a-z][a-z0-9+.-]*://~i', $stored)) {
+            $raw_path = rawurldecode($url_path);
+        }
+
+        // Prefer an exact stored filesystem path when it is inside a known root.
+        $direct = realpath($raw_path);
+        if ($direct && is_file($direct) && is_readable($direct)) {
+            $normalized_direct = wp_normalize_path($direct);
+            foreach ($roots as $root) {
+                $prefix = trailingslashit(wp_normalize_path($root));
+                if (strpos($normalized_direct, $prefix) === 0) return $direct;
+            }
+        }
+
+        // Filename-only legacy records are safe to resolve only when exactly
+        // one storage root contains that name. Never guess between customers.
+        $filename = basename($raw_path);
+        if ($filename === '' || $filename === '.' || $filename === '..' || strpos($filename, "\0") !== false) return false;
+        $matches = array();
+        foreach ($roots as $root) {
+            $candidate = realpath(trailingslashit($root) . $filename);
+            if (!$candidate || !is_file($candidate) || !is_readable($candidate)) continue;
+            $normalized_candidate = wp_normalize_path($candidate);
+            $prefix = trailingslashit(wp_normalize_path($root));
+            if (strpos($normalized_candidate, $prefix) === 0) $matches[$normalized_candidate] = $candidate;
+        }
+        if (count($matches) !== 1) return false;
+        return reset($matches);
+    }
+
+    /** Share the same resolver with the sibling R2 migration routine. */
+    public static function resolve_attachment_storage_reference($stored) {
+        return self::attachment_absolute_path($stored);
     }
 
     public static function attachment_preview_url($ticket_id, $message_id, $session_id = '') {
