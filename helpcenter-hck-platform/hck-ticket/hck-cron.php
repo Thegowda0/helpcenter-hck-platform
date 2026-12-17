@@ -88,8 +88,14 @@ function hck_run_maintenance() {
             $logs_table = $wpdb->prefix . 'hck_ticket_logs';
             $auto_close_transaction_ready = true;
 
-            // Ticket, system message and audit log must participate in the same transaction.
-            foreach (array($t, $message_table, $logs_table) as $transaction_table) {
+            // Ticket, system message, audit log and any active notification outboxes
+            // must participate in the same transaction.
+            $auto_close_tables = hck_notification_transaction_tables(array($t, $message_table, $logs_table));
+            if ($auto_close_tables === false) {
+                error_log('[HCK Maintenance] Auto-close skipped because notification storage is not transaction-ready.');
+                $auto_close_transaction_ready = false;
+            }
+            foreach ((array)$auto_close_tables as $transaction_table) {
                 $table_status = $wpdb->get_row($wpdb->prepare(
                     'SHOW TABLE STATUS WHERE Name = %s',
                     $transaction_table
@@ -177,6 +183,10 @@ function hck_run_maintenance() {
                     }
                     $log_id = (int) $wpdb->insert_id;
 
+                    // Persist customer email/push intent in the same transaction
+                    // as the automatic close and its system/audit records.
+                    if (function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($tid, $log_id, true);
+
                     $commit_result = $wpdb->query('COMMIT');
                     if ($commit_result === false) {
                         // Roll back any still-open transaction, then verify durable markers.
@@ -208,7 +218,6 @@ function hck_run_maintenance() {
                         hck_cf_live_enqueue_record('hck_message', $message_id);
                         hck_cf_live_enqueue_record('hck_log', $log_id);
                     }
-                    if (function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($tid);
                     if (class_exists('HCK_HelpCenter_Integration')) {
                         HCK_HelpCenter_Integration::sync_helpcenter_status($tid, 'closed');
                     }
