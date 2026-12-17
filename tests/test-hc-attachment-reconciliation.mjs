@@ -40,6 +40,7 @@ assert.match(resolve, /is_file\(\$candidate\) && is_readable\(\$candidate\)/, 'u
 assert.match(publicResolver, /return self::attachment_absolute_path\(\$stored\)/, 'migration can use the same resolver as downloads and retention');
 
 assert.match(migration, /HC_Live_Support::resolve_attachment_storage_reference\(\$source_path\)/, 'R2 migration reuses HelpCenter canonical path resolution');
+assert.match(migration, /is_file\(\$candidate\) && is_readable\(\$candidate\)/, 'R2 migration independently verifies the resolved file');
 assert.doesNotMatch(migration, /\$bases\s*=\s*array\(/, 'R2 migration no longer maintains a conflicting legacy-root order');
 assert.match(migration, /\$abort = function\(\$context\)[\s\S]*?remaining'=>-1[\s\S]*?delete_transient\('hck_r2_migration_lock'\)/, 'migration SQL failure aborts, records an error and releases its lock');
 assert.match(migration, /!empty\(\$wpdb->last_error\)\s*\|\|\s*!is_array\(\$hck_rows\)/, 'failed HCK batch reads cannot look like empty results');
