@@ -1,3 +1,16 @@
+## 0.1.99 — HelpCenter staged upload and orphan R2 lifecycle safety
+
+- Replace the shared R2 staged-object option array with a durable per-object database tracker using a unique object hash, eliminating concurrent read/modify/write loss between simultaneous uploads.
+- Register R2 stage objects before PUT, final attachment objects before finalization, and migration-created attachment objects before migration PUT. Process crashes cannot leave these new R2 writes untracked.
+- Lease staged objects while a send is in progress. After a message commit, the committed HelpCenter/HCK row becomes authoritative; the cleaner checks both attachment tables and never deletes a referenced object.
+- Fail closed when the reference query fails, retry stale cleanup claims after process crashes, and retain tracker rows when R2 deletion fails. HTTP 404 remains an idempotent successful delete.
+- Use delete-then-untrack semantics for cancel/retry/success paths. Final R2 objects are untracked only after the message transaction commits; failed sends retain cleanup tracking.
+- Apply the same tracking lifecycle to the legacy one-step HelpCenter upload endpoint and verify finalized R2 copies with read-back size/hash checks.
+- Extend local staged-file mtimes during send so the scheduled two-hour sweep does not remove an actively processed upload.
+- Import existing `hck_r2_staged_objects` option entries into the new table before retiring the old list; verify the physical tracker table even when its schema marker is already present, and preserve active leases on duplicate unleased registrations.
+- Add a regression suite for concurrent-safe tracking, upload-before-track ordering, leases, reference-protected cleanup, retryable deletes and both staged/legacy send paths.
+- No chatbot markup, customer bot theme, saved Bot Customization, ticket schema, transcript format or production setting is changed.
+
 ## 0.1.98 — HelpCenter legacy attachment reconciliation and migration safety
 
 - Make HelpCenter downloads, retention and R2 migration use one canonical private-storage resolver for current uploads, plugin-era storage and theme-era storage.

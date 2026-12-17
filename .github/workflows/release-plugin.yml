@@ -184,6 +184,7 @@ jobs:
           node tests/test-hck-attachment-cleanup.mjs
           node tests/test-hc-attachment-storage-retention.mjs
           node tests/test-hc-attachment-reconciliation.mjs
+          node tests/test-hc-staged-r2-lifecycle.mjs
           node tests/test-hck-attachment-authorization.mjs
           node tests/test-hck-ticket-permissions.mjs
           node tests/test-hck-ticket-create-transaction.mjs

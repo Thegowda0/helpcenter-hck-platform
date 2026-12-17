@@ -2497,6 +2497,10 @@ class HC_Live_Support {
         if ($ticket->status === 'closed') wp_send_json_error(array('message' => 'This ticket is closed.'));
         if ((int) $ticket->assigned_agent_id !== get_current_user_id()) wp_send_json_error(array('message' => 'Claim this ticket before replying. Only the assigned agent can send replies.'));
         $user = wp_get_current_user();
+        if (strpos($stored_reference,'r2://')===0 && function_exists('hck_r2_untrack_staged')) {
+            // The message row has been inserted successfully; it now owns the object.
+            hck_r2_untrack_staged(substr($stored_reference,5));
+        }
         $email_mode = $ticket->status === 'pending_email';
         $insert_duplicate = false;
         $realtime_delivered = !empty($_POST['realtime_delivered']);
@@ -2880,6 +2884,21 @@ class HC_Live_Support {
         else delete_transient($key);
     }
 
+    /**
+     * Check whether a staged/final R2 object is referenced by a committed
+     * HelpCenter message. Null means the query failed and cleanup must stop.
+     */
+    private static function staged_attachment_reference_state($stored_path) {
+        global $wpdb;
+        $wpdb->last_error = '';
+        $found = $wpdb->get_var($wpdb->prepare(
+            'SELECT id FROM ' . self::messages_table() . ' WHERE attachment_path=%s LIMIT 1',
+            (string) $stored_path
+        ));
+        if (!empty($wpdb->last_error)) return null;
+        return !empty($found);
+    }
+
     public static function stage_attachment() {
         list($ticket,$sender,$owner,$session) = self::staged_upload_context();
         $upload_error = isset($_FILES['file']['error']) ? (int)$_FILES['file']['error'] : UPLOAD_ERR_NO_FILE;
@@ -2921,7 +2940,17 @@ class HC_Live_Support {
             foreach(array('index.php'=>"<?php // no direct access\n",'.htaccess'=>"Deny from all\n<IfModule mod_authz_core.c>Require all denied</IfModule>\n") as $name=>$body){if(!file_exists($dir.'/'.$name))@file_put_contents($dir.'/'.$name,$body);}
         }
         $token=function_exists('random_bytes')?bin2hex(random_bytes(18)):wp_generate_password(36,false,false);$token=strtolower(preg_replace('/[^a-f0-9]/i','',$token));$stored=time().'-'.$token.'.'.$ext;$path=$use_r2?'':trailingslashit($dir).$stored;
-        if ($use_r2) { $stage_key='helpcenter/staged/'.$stored; $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime); if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503); if(function_exists('hck_r2_track_staged'))hck_r2_track_staged($stage_key); $path='r2://'.$stage_key; }
+        if ($use_r2) {
+            $stage_key='helpcenter/staged/'.$stored;
+            // Persist the cleanup record before PUT. A process crash after the
+            // remote write can therefore never create an untracked R2 object.
+            if (!function_exists('hck_r2_track_staged') || !hck_r2_track_staged($stage_key)) {
+                wp_send_json_error(array('message'=>'The staged upload could not be registered safely. Please retry.'),503);
+            }
+            $put=hck_r2_put_file($stage_key,$file['tmp_name'],$mime);
+            if(is_wp_error($put))wp_send_json_error(array('message'=>'The file could not be staged in R2: '.$put->get_error_message()),503);
+            $path='r2://'.$stage_key;
+        }
         elseif(!$path || !move_uploaded_file($file['tmp_name'],$path))wp_send_json_error(array('message'=>'The file could not be staged on the server. Check WordPress uploads permissions and free disk space.'),500);
         $record=array('ticket_id'=>(int)$ticket->id,'owner'=>$owner,'sender'=>$sender,'path'=>$path,'stored'=>$stored,'name'=>$original,'mime'=>$mime,'size'=>(int)$file['size'],'kind'=>$kind,'created'=>time());
         set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
@@ -2936,7 +2965,16 @@ class HC_Live_Support {
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
         $key='hc_ai_stage_'.$token;$record=get_transient($key);
         if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner)wp_send_json_error(array('message'=>'This staged file has expired or belongs to another conversation.'),404);
-        if(!empty($record['path'])&&strpos((string)$record['path'],'r2://')===0){hck_r2_delete_object(substr($record['path'],5));if(function_exists('hck_r2_untrack_staged'))hck_r2_untrack_staged(substr($record['path'],5));}elseif(!empty($record['path'])&&is_file($record['path']))@unlink($record['path']);delete_transient($key);self::staged_index_remove((int)$ticket->id,$owner,$token);
+        if(!empty($record['path'])&&strpos((string)$record['path'],'r2://')===0){
+            $removed=function_exists('hck_r2_delete_staged_object')
+                ? hck_r2_delete_staged_object(substr($record['path'],5))
+                : hck_r2_delete_object(substr($record['path'],5));
+            if(is_wp_error($removed))wp_send_json_error(array('message'=>'R2 could not remove this staged file. It remains queued for safe cleanup; please retry.'),503);
+        } elseif(!empty($record['path'])&&is_file($record['path'])&&!@unlink($record['path'])) {
+            wp_send_json_error(array('message'=>'The staged file could not be removed. Please retry.'),503);
+        }
+        delete_transient($key);
+        self::staged_index_remove((int)$ticket->id,$owner,$token);
         wp_send_json_success(array('message'=>'Staged file removed.'));
     }
 
@@ -2964,7 +3002,18 @@ class HC_Live_Support {
             $attachment_client='hcfile-'.substr($token,0,24);
             $already_finalized=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$attachment_client));
             if($already_finalized)$has_prior_finalized_attachment=true;
-            if(!$already_finalized&&!is_file($record['path'])&&strpos((string)$record['path'],'r2://')!==0)wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+            if(!$already_finalized) {
+                if(strpos((string)$record['path'],'r2://')===0) {
+                    $stage_key=substr((string)$record['path'],5);
+                    if(!function_exists('hck_r2_refresh_staged_lease')||!hck_r2_refresh_staged_lease($stage_key,2*HOUR_IN_SECONDS)) {
+                        wp_send_json_error(array('message'=>'The staged R2 file is being cleaned or could not be protected for delivery. Please upload it again.'),409);
+                    }
+                } else {
+                    if(!is_file($record['path'])) wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+                    // Refresh local mtime before the scheduled two-hour sweep.
+                    if(!@touch($record['path'])) wp_send_json_error(array('message'=>'The staged file could not be protected for delivery. Please upload it again.'),503);
+                }
+            }
             $staged[]=array($token,$record);
         }
         $prejoin_visitor=$sender==='visitor'&&in_array($ticket->status,array('queued','active','waiting_agent'),true)&&empty($ticket->agent_connected_at);
@@ -2977,7 +3026,13 @@ class HC_Live_Support {
         $release_wait_slot=function() use (&$reserved_wait_slot,$wpdb,$ticket){if($reserved_wait_slot){$wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET queued_extra_messages=GREATEST(queued_extra_messages-1,0) WHERE id=%d',(int)$ticket->id));$reserved_wait_slot=false;}};
         $restore_staged_file=static function($stored_path,$final,$record){
             if(strpos((string)$stored_path,'r2://')===0){
-                if(function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($stored_path,5));
+                if(function_exists('hck_r2_delete_staged_object')) {
+                    $removed=hck_r2_delete_staged_object(substr($stored_path,5));
+                    if(is_wp_error($removed)) error_log('[HelpCenter staged upload] Final R2 object retained for cleanup: '.$removed->get_error_message());
+                } elseif(function_exists('hck_r2_delete_object')) {
+                    $removed=hck_r2_delete_object(substr($stored_path,5));
+                    if(!is_wp_error($removed)&&function_exists('hck_r2_untrack_staged')) hck_r2_untrack_staged(substr($stored_path,5));
+                }
             } elseif($final&&is_file($final)) {
                 @rename($final,(string)$record['path']);
             }
@@ -3029,13 +3084,50 @@ class HC_Live_Support {
                     }
                 }
                 $created[]=self::format_message($existing_attachment,$sender==='visitor'?$session:'');
-                if(strpos((string)$record['path'],'r2://')===0){hck_r2_delete_object(substr($record['path'],5));if(function_exists('hck_r2_untrack_staged'))hck_r2_untrack_staged(substr($record['path'],5));}
+                if(strpos((string)$record['path'],'r2://')===0){if(function_exists('hck_r2_delete_staged_object'))hck_r2_delete_staged_object(substr($record['path'],5));}
                 elseif(is_file($record['path']))@unlink($record['path']);
                 delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
             }
             $final=$private_base?trailingslashit($private_base).'sent-'.$record['stored']:'';$stored_path='sent-'.$record['stored'];
-            if (strpos((string)$record['path'],'r2://')===0) { $stage_key=substr($record['path'],5); $bytes=hck_r2_get_object($stage_key); if(is_wp_error($bytes)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The staged R2 file could not be read. Please upload it again.'),503);} $r2key='helpcenter/'.$stored_path; $put=hck_r2_request('PUT',$r2key,$bytes,$record['mime']); if(is_wp_error($put)||wp_remote_retrieve_response_code($put)<200||wp_remote_retrieve_response_code($put)>=300){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be finalized in R2. The staged file remains available to retry.'),503);} $stored_path='r2://'.$r2key; }
-            elseif (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') { $r2key='helpcenter/'.$stored_path; $put=hck_r2_put_file($r2key,$record['path'],$record['mime']); if(is_wp_error($put)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);} $stored_path='r2://'.$r2key; }
+            if (strpos((string)$record['path'],'r2://')===0) {
+                $stage_key=substr((string)$record['path'],5);
+                $bytes=hck_r2_get_object($stage_key);
+                if(is_wp_error($bytes)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The staged R2 file could not be read. Please upload it again.'),503);}
+                $r2key='helpcenter/'.$stored_path;
+                // Track the final key before PUT. A crash before MySQL commit
+                // leaves an expiring tracker instead of an invisible orphan.
+                if(!function_exists('hck_r2_track_staged')||!hck_r2_track_staged($r2key,2*HOUR_IN_SECONDS)){
+                    if($text==='')$release_wait_slot();
+                    wp_send_json_error(array('message'=>'The final R2 object could not be registered safely. Please retry.'),503);
+                }
+                $put=hck_r2_request('PUT',$r2key,$bytes,$record['mime']);
+                if(is_wp_error($put)||wp_remote_retrieve_response_code($put)<200||wp_remote_retrieve_response_code($put)>=300){
+                    if($text==='')$release_wait_slot();
+                    wp_send_json_error(array('message'=>'The file could not be finalized in R2. It remains registered for safe cleanup; please retry.'),503);
+                }
+                $verify=hck_r2_get_object($r2key);
+                if(is_wp_error($verify)||strlen((string)$verify)!==strlen((string)$bytes)||!hash_equals(hash('sha256',(string)$bytes),hash('sha256',(string)$verify))){
+                    if($text==='')$release_wait_slot();
+                    wp_send_json_error(array('message'=>'The finalized R2 file failed read-back verification. Please retry.'),503);
+                }
+                $stored_path='r2://'.$r2key;
+            } elseif (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') {
+                $r2key='helpcenter/'.$stored_path;
+                if(!function_exists('hck_r2_track_staged')||!hck_r2_track_staged($r2key,2*HOUR_IN_SECONDS)){
+                    if($text==='')$release_wait_slot();
+                    wp_send_json_error(array('message'=>'The final R2 object could not be registered safely. Please retry.'),503);
+                }
+                $put=hck_r2_put_file($r2key,$record['path'],$record['mime']);
+                if(is_wp_error($put)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);}
+                $verify=hck_r2_get_object($r2key);
+                $source_size=@filesize($record['path']);
+                $source_hash=@hash_file('sha256',$record['path']);
+                if(is_wp_error($verify)||$source_size===false||!is_string($source_hash)||strlen((string)$verify)!==(int)$source_size||!hash_equals($source_hash,hash('sha256',(string)$verify))){
+                    if($text==='')$release_wait_slot();
+                    wp_send_json_error(array('message'=>'The uploaded R2 file failed read-back verification. Please retry.'),503);
+                }
+                $stored_path='r2://'.$r2key;
+            }
             else { if(!@rename($record['path'],$final)){if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'Could not move a staged file into the ticket. The staged file remains available to retry.'),500);} }
             if($wpdb->query('START TRANSACTION')===false){
                 $restore_staged_file($stored_path,$final,$record);
@@ -3054,8 +3146,9 @@ class HC_Live_Support {
                 // Otherwise an old assignee could still retrieve an earlier
                 // attachment by retrying its staged token after a transfer.
                 if($ownership_conflict) {
-                    $referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
-                    if(!$referenced) $restore_staged_file($stored_path,$final,$record);
+                    $referenced=self::staged_attachment_reference_state($stored_path);
+                    if($referenced===false) $restore_staged_file($stored_path,$final,$record);
+                    elseif($referenced===null) error_log('[HelpCenter staged upload] Could not verify attachment reference after a failed send; storage object retained.');
                     if($text==='')$release_wait_slot();
                     $message=$text!==''?'The text reply was sent, but the ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.':'This ticket was transferred before the attachment could be committed. The staged file remains available; refresh the Agent Desk.';
                     wp_send_json_error(array('message'=>$message),409);
@@ -3063,14 +3156,15 @@ class HC_Live_Support {
                 $committed=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$client));
                 if($committed){
                     $created[]=self::format_message($committed,$sender==='visitor'?$session:'');
-                    if(strpos((string)$record['path'],'r2://')===0){hck_r2_delete_object(substr($record['path'],5));if(function_exists('hck_r2_untrack_staged'))hck_r2_untrack_staged(substr($record['path'],5));}
+                    if(strpos((string)$record['path'],'r2://')===0){if(function_exists('hck_r2_delete_staged_object'))hck_r2_delete_staged_object(substr($record['path'],5));}
                     elseif(is_file($record['path']))@unlink($record['path']);
                     delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
                 } else {
                     // Never remove a storage object while any committed row
                     // references it. Restore staged input only when safe.
-                    $referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
-                    if(!$referenced) $restore_staged_file($stored_path,$final,$record);
+                    $referenced=self::staged_attachment_reference_state($stored_path);
+                    if($referenced===false) $restore_staged_file($stored_path,$final,$record);
+                    elseif($referenced===null) error_log('[HelpCenter staged upload] Could not verify attachment reference after a failed send; storage object retained.');
                     if($text==='')$release_wait_slot();
                     wp_send_json_error(array('message'=>'A file could not be attached to the ticket. The staged upload remains available for a safe retry.'),500);
                 }
@@ -3086,15 +3180,18 @@ class HC_Live_Support {
             if($ticket_update!==false && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_conversation', (int)$ticket->id);
             if($ticket_update===false||!class_exists('HC_Realtime')||!HC_Realtime::enqueue_ticket_event((int)$ticket->id,'message.attachment',$mid)){
                 $wpdb->query('ROLLBACK');
-                $referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
-                if(!$referenced){if(strpos($stored_path,'r2://')===0)hck_r2_delete_object(substr($stored_path,5));else @rename($final,$record['path']);}
+                $referenced=self::staged_attachment_reference_state($stored_path);
+                if($referenced===false) $restore_staged_file($stored_path,$final,$record);
+                elseif($referenced===null) error_log('[HelpCenter staged upload] Could not verify the stored path after realtime failure; object retained.');
                 if($text==='')$release_wait_slot();
                 wp_send_json_error(array('message'=>'The attachment could not be committed safely. Please retry the staged upload.'),500);
             }
             if(class_exists('HC_Web_Push')) { if($sender==='visitor' && (int)$ticket->assigned_agent_id>0) HC_Web_Push::send('agent',(int)$ticket->assigned_agent_id,'New customer attachment','A customer sent an attachment.',home_url('/support-agent/?tab=assigned&ticket='.(int)$ticket->id),'hc-agent-attachment-'.$ticket->id.'-'.$mid,(int)$ticket->id,$now); elseif($sender==='agent') HC_Web_Push::send('customer',(int)$ticket->id,'New support attachment','Your support specialist sent an attachment.',home_url('/helpcenter/?hc_support_ticket='.(int)$ticket->id),'hc-customer-attachment-'.$ticket->id.'-'.$mid,(int)$ticket->id,$now); }
             if($wpdb->query('COMMIT')===false){
-                $wpdb->query('ROLLBACK');$referenced=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE attachment_path=%s LIMIT 1',$stored_path));
-                if(!$referenced){if(strpos($stored_path,'r2://')===0)hck_r2_delete_object(substr($stored_path,5));else @rename($final,$record['path']);}
+                $wpdb->query('ROLLBACK');
+                $referenced=self::staged_attachment_reference_state($stored_path);
+                if($referenced===false) $restore_staged_file($stored_path,$final,$record);
+                elseif($referenced===null) error_log('[HelpCenter staged upload] Could not verify the stored path after commit failure; object retained.');
                 if($text==='')$release_wait_slot();wp_send_json_error(array('message'=>'The attachment could not be committed. Please retry.'),500);
             }
             if(class_exists('HC_Realtime'))HC_Realtime::schedule_outbox_flush();
@@ -3110,7 +3207,19 @@ class HC_Live_Support {
                 $formatted['attachment_size']=(int)$record['size'];
                 $formatted['attachment_kind']=$record['kind'];
             }
-            $created[]=$formatted;if(strpos((string)$record['path'],'r2://')===0){hck_r2_delete_object(substr($record['path'],5));if(function_exists('hck_r2_untrack_staged'))hck_r2_untrack_staged(substr($record['path'],5));}elseif(is_file($record['path']))@unlink($record['path']);delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);
+            $created[]=$formatted;
+            if(strpos((string)$record['path'],'r2://')===0&&function_exists('hck_r2_delete_staged_object')) {
+                // A failed source-stage delete remains tracked for the cleaner.
+                hck_r2_delete_staged_object(substr($record['path'],5));
+            } elseif(is_file($record['path'])) {
+                @unlink($record['path']);
+            }
+            if(strpos((string)$stored_path,'r2://')===0&&function_exists('hck_r2_untrack_staged')) {
+                // This transaction committed: the message row now owns the final R2 key.
+                hck_r2_untrack_staged(substr($stored_path,5));
+            }
+            delete_transient('hc_ai_stage_'.$token);
+            self::staged_index_remove((int)$ticket->id,$owner,$token);
         }
         $next_status=$ticket->status==='queued'?'queued':($sender==='agent'?'waiting_customer':'waiting_agent');
         $ticket_update=array('last_activity'=>$now,'status'=>$next_status,'visitor_typing_at'=>$sender==='visitor'?null:$ticket->visitor_typing_at,'agent_typing_at'=>$sender==='agent'?null:$ticket->agent_typing_at);
@@ -3133,7 +3242,11 @@ class HC_Live_Support {
         update_option('hc_ai_support_stage_cleanup_last_run', current_time('mysql'), false);
         if(function_exists('hck_r2_cleanup_staged'))hck_r2_cleanup_staged();
         $dir=self::attachment_storage_dir('staged');if(!is_dir($dir))return;$cutoff=time()-2*HOUR_IN_SECONDS;
-        foreach(glob($dir.'/*')?:array() as $file){if(!is_file($file)||in_array(basename($file),array('index.php','.htaccess'),true))continue;if(filemtime($file)<$cutoff)@unlink($file);}
+        foreach(glob($dir.'/*')?:array() as $file){
+            if(!is_file($file)||in_array(basename($file),array('index.php','.htaccess'),true))continue;
+            $modified=@filemtime($file);
+            if($modified!==false&&$modified<$cutoff)@unlink($file);
+        }
     }
 
     public static function upload_attachment() {
@@ -3200,16 +3313,31 @@ class HC_Live_Support {
         $default_limit = ($kind === 'video' || $kind === 'zip') ? '20' : (($kind === 'file') ? '10' : (($kind === 'text') ? '2' : '5'));
         $limit = max(1, min(100, absint(HC_Core::get_setting('hc_ai_support_' . $kind . '_max_mb', $default_limit))));
         if ((int)$file['size'] > $limit * MB_IN_BYTES) wp_send_json_error(array('message'=>'This file exceeds the ' . $limit . ' MB limit for ' . $kind . ' files.'));
-        $dir = self::attachment_storage_dir();
-        if (!$dir) wp_send_json_error(array('message'=>'The private HelpCenter attachment directory could not be created. Check folder permissions.'),500);
+        $use_r2 = function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2';
+        $dir = $use_r2 ? '' : self::attachment_storage_dir();
+        if (!$use_r2 && !$dir) wp_send_json_error(array('message'=>'The private HelpCenter attachment directory could not be created. Check folder permissions.'),500);
         $stored = wp_generate_password(28, false, false) . '.' . $ext;
-        $path = trailingslashit($dir) . $stored;
+        $path = $dir ? trailingslashit($dir) . $stored : '';
         $stored_reference = $stored;
-        if (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') {
-            $r2key='helpcenter/'.$stored; $put=hck_r2_put_file($r2key,$file['tmp_name'],$mime);
+        if ($use_r2) {
+            $r2key='helpcenter/'.$stored;
+            // Register before remote PUT so a failed request/crash leaves a
+            // cleanup record that can be reconciled safely.
+            if(!function_exists('hck_r2_track_staged')||!hck_r2_track_staged($r2key,2*HOUR_IN_SECONDS)) {
+                wp_send_json_error(array('message'=>'The R2 upload could not be registered safely. Please retry.'),503);
+            }
+            $put=hck_r2_put_file($r2key,$file['tmp_name'],$mime);
             if(is_wp_error($put)) wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);
+            $verify=hck_r2_get_object($r2key);
+            $source_size=@filesize($file['tmp_name']);
+            $source_hash=@hash_file('sha256',$file['tmp_name']);
+            if(is_wp_error($verify)||$source_size===false||!is_string($source_hash)||strlen((string)$verify)!==(int)$source_size||!hash_equals($source_hash,hash('sha256',(string)$verify))){
+                wp_send_json_error(array('message'=>'The uploaded R2 file failed read-back verification. The object remains registered for safe cleanup.'),503);
+            }
             $stored_reference='r2://'.$r2key;
-        } elseif (!move_uploaded_file($file['tmp_name'], $path)) wp_send_json_error(array('message'=>'The uploaded file could not be saved.'),500);
+        } elseif (!move_uploaded_file($file['tmp_name'], $path)) {
+            wp_send_json_error(array('message'=>'The uploaded file could not be saved.'),500);
+        }
         $sender_type = $is_admin ? 'agent' : 'visitor';
         $sender_id = $is_admin ? get_current_user_id() : (int)$ticket->user_id;
         $sender_user = $is_admin ? wp_get_current_user() : null;
@@ -3225,7 +3353,18 @@ class HC_Live_Support {
             $expected_agent_id,$ownership_conflict
         );
         if (!$message_id || $was_duplicate) {
-            if (strpos($stored_reference,'r2://')===0) hck_r2_delete_object(substr($stored_reference,5)); else @unlink($path);
+            if (strpos($stored_reference,'r2://')===0) {
+                $reference_state=self::staged_attachment_reference_state($stored_reference);
+                if($reference_state===false&&function_exists('hck_r2_delete_staged_object')) {
+                    hck_r2_delete_staged_object(substr($stored_reference,5));
+                } elseif($reference_state===true&&function_exists('hck_r2_untrack_staged')) {
+                    hck_r2_untrack_staged(substr($stored_reference,5));
+                } elseif($reference_state===null) {
+                    error_log('[HelpCenter upload] Could not verify a failed upload reference; R2 object retained for safe cleanup.');
+                }
+            } else {
+                @unlink($path);
+            }
             if($ownership_conflict) wp_send_json_error(array('message'=>'This conversation was transferred before the attachment could be saved. Refresh the Agent Desk and try again.'),409);
             // A simultaneous retry with the same id may have won the insert race.
             $existing_id = $client_id !== '' ? (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM " . self::messages_table() . " WHERE ticket_id=%d AND client_message_id=%s LIMIT 1", $ticket_id, $client_id)) : 0;

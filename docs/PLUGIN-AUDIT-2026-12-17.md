@@ -1,3 +1,18 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.99)
+
+- Found that R2 staged tracking used a single WordPress option array updated by read/modify/write. Two concurrent uploads could overwrite each other's tracker entry. Replaced it with one database row per object, keyed by SHA-256 of the object key, with indexes for expiry and lease checks. Existing option-array records are imported before the legacy option is retired.
+- Found that the R2 staged cleaner deleted expired keys without checking whether a committed message row now referenced the key. It now checks both HelpCenter message attachments and HCK ticket attachments. A referenced object is untracked but never deleted; a database error fails closed and releases the claim for retry.
+- Added a per-object cleanup lease and recoverable `deleting` claim. Stage sends extend the lease; crashed cleanup workers are retried after a stale claim window. Failed R2 deletes retain their tracker rows, and 404 remains an idempotent successful delete. Large expired backlogs continue in bounded scheduled batches, and the tracker installer verifies the real table rather than trusting a stored schema marker.
+- Stage objects are registered before their R2 PUT. Final R2 objects and migration-created R2 objects are registered before their PUT and remain tracked until the MySQL reference update/transaction commits. If a process crashes after R2 but before MySQL, the cleaner can reclaim the unreferenced object; if commit succeeded but untracking did not, the database reference protects it.
+- Reworked cancellation, duplicate retry, rollback and success paths to delete then untrack. Failed deletes remain in the tracker. Reference lookup failures never coerce to zero references or trigger destructive cleanup.
+- Brought the legacy one-step HelpCenter upload endpoint under the same pre-PUT tracking and post-commit ownership handoff. It no longer requires a local private directory when R2 storage is active.
+- Added final-object read-back size/hash verification and refreshes local staged-file mtimes during send so the scheduled local sweep does not remove an actively processed upload.
+- Added `tests/test-hc-staged-r2-lifecycle.mjs` to both validation and release workflows.
+
+**Scope:** source changes and automated regression coverage only. No production WordPress site, live database, staged uploads, R2 bucket, Cloudflare Worker, Nginx configuration, customer chatbot markup or Bot Customization setting was modified or live-tested.
+
+---
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.98)
 
 - Found that HelpCenter's legacy attachment resolver discarded the stored directory and returned the first matching basename. When two legacy storage roots contained the same filename, downloads and retention could select the wrong file, while R2 migration used a different root precedence.
