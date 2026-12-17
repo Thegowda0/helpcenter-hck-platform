@@ -70,9 +70,15 @@ function hck_r2_staged_table() {
 /** Install a per-object tracker; unlike one shared option, concurrent uploads cannot overwrite each other's entries. */
 function hck_r2_staged_table_install() {
     global $wpdb;
-    if (get_option('hck_r2_staged_schema_version', '') === '1') return true;
-    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     $table = hck_r2_staged_table();
+    if (get_option('hck_r2_staged_schema_version', '') === '1') {
+        // Do not trust the schema marker alone: an operator or failed restore
+        // may have removed the tracker table after the option was written.
+        $wpdb->last_error = '';
+        $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        if (empty($wpdb->last_error) && $exists === $table) return true;
+    }
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     $charset = $wpdb->get_charset_collate();
     $sql = "CREATE TABLE {$table} (
         id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -117,7 +123,7 @@ function hck_r2_track_staged($key, $lease_seconds = 0, $created_timestamp = 0) {
              VALUES (%s,%s,'staged',%s,NULL,NULL,NULL)
              ON DUPLICATE KEY UPDATE
                object_key=VALUES(object_key),
-               lease_until=IF(status='staged',NULL,lease_until),
+               lease_until=IF(status='staged' AND lease_until IS NULL,NULL,lease_until),
                last_error=IF(status='staged',NULL,last_error)",
             $hash, $key, $created
         );
@@ -338,6 +344,11 @@ function hck_r2_migrate_batch($limit = 25) {
         $local=function_exists('hck_attachment_path') ? hck_attachment_path($row) : '';
         if(!$local||!is_readable($local)||!is_file($local)) { $errors[]='HCK attachment '.$row->id.': local source missing or unsafe'; continue; }
         $key='hck-tickets/'.basename($local);
+        // Migration-created objects use the same orphan tracker as staged uploads.
+        if(!hck_r2_track_staged($key,2*HOUR_IN_SECONDS)) {
+            $errors[]='HCK attachment '.$row->id.': could not register the R2 object for safe cleanup';
+            continue;
+        }
         $put=hck_r2_put_file($key,$local,'application/octet-stream');
         if(is_wp_error($put)) { $errors[]='HCK attachment '.$row->id.': '.$put->get_error_message(); continue; }
         $bytes=hck_r2_get_object($key);
@@ -348,6 +359,7 @@ function hck_r2_migrate_batch($limit = 25) {
         if($changed===1) {
             $migrated++;
             if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_attachment',(int)$row->id);
+            hck_r2_untrack_staged($key);
         } elseif($changed===false) {
             $errors[]='HCK attachment '.$row->id.': database path update failed: '.$wpdb->last_error;
         }
@@ -389,6 +401,10 @@ function hck_r2_migrate_batch($limit = 25) {
                 continue;
             }
             $key='helpcenter/messages/'.(int)$row->id.'/attachment';
+            if(!hck_r2_track_staged($key,2*HOUR_IN_SECONDS)) {
+                $errors[]='HelpCenter attachment '.$row->id.': could not register the R2 object for safe cleanup';
+                continue;
+            }
             $put=hck_r2_put_file($key,$local,'application/octet-stream');
             if(is_wp_error($put)) { $errors[]='HelpCenter attachment '.$row->id.': '.$put->get_error_message(); continue; }
             $bytes=hck_r2_get_object($key);
@@ -404,6 +420,7 @@ function hck_r2_migrate_batch($limit = 25) {
             if($changed===1) {
                 $migrated++;
                 if(function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_message',(int)$row->id);
+                hck_r2_untrack_staged($key);
             } else {
                 $wpdb->last_error='';
                 $references_value=$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$hc_table} WHERE attachment_path=%s",'r2://'.$key));
