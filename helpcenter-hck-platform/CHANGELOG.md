@@ -1,3 +1,12 @@
+## 0.1.93 — HCK permission boundaries and independent reopen capacity
+
+- Keep merged HCK tickets immutable across status changes, customer-level notes, and internal-note edits/deletes.
+- Use the canonical supervisor policy when authorizing customer-level internal notes, including HelpCenter support managers.
+- Keep generic status changes assigned-agent-only; terminal tickets continue to use the explicit customer reopen-request review workflow.
+- Evaluate an approved HCK reopen against HCK ticket workload/capacity only, rather than incorrectly including HelpCenter conversations.
+- Report failed priority writes accurately and avoid recording audit/mirror events for no-op priority updates.
+- Add HCK permission, merged-ticket, reopen-capacity and write-failure regression coverage to both validation and release workflows.
+
 ## 0.1.92 — Safe cleanup after ambiguous database commits
 
 - Check the attachment table before deleting a newly-created local/R2 upload on rollback; if a durable row still references the file, preserve the object rather than risk breaking a committed attachment.
