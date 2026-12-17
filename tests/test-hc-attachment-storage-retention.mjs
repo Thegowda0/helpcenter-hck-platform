@@ -29,7 +29,11 @@ assert.match(signedVerify, /\$expires < time\(\)/, 'signed attachment links expi
 assert.match(signedVerify, /hash_hmac\('sha256',[\s\S]*?wp_salt\('auth'\)/, 'signed links use an HMAC tied to the site auth salt');
 assert.match(signedVerify, /\^v:\[a-f0-9\]\{32,64\}\$/, 'visitor links require a valid session-hash format');
 assert.match(download, /hash_equals\(\(string\)\$row->session_hash, substr\(\$viewer, 2\)\)/, 'visitor downloads are bound to the ticket session');
-assert.match(download, /\(int\)\$row->assigned_agent_id === \$viewer_id/, 'agent downloads require current ticket assignment');
+const agentAttachmentAccess = method(support, 'can_view_signed_agent_attachment');
+assert.match(agentAttachmentAccess, /assigned_agent_id\?\?0\)===\$viewer_id/,
+  'agent downloads require current ticket assignment through the shared attachment-access policy');
+assert.match(agentAttachmentAccess, /closed_by_agent_id\?\?0\)===\$viewer_id/,
+  'closed-ticket downloads require the closing agent or a current supervisor');
 assert.match(stageContext, /HC_AI_Platform::session_hash\(\$session\) !== \$ticket->session_hash/, 'staged customer uploads require the correct ticket session');
 assert.match(stageContext, /\(int\)\$ticket->assigned_agent_id !== get_current_user_id\(\)/, 'staged agent uploads require current assignment');
 
