@@ -7,23 +7,35 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const ajax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
 const files = read('helpcenter-hck-platform/hck-ticket/hck-files.php');
+const cron = read('helpcenter-hck-platform/hck-ticket/hck-cron.php');
+const r2 = read('helpcenter-hck-platform/hck-ticket/hck-r2-storage.php');
 const database = read('helpcenter-hck-platform/hck-ticket/hck-database.php');
 
-const cleanupStart = ajax.indexOf('function hck_ajax_cleanup_orphan_attachments()');
-const createStart = ajax.indexOf('// CREATE TICKET (customer)', cleanupStart);
-assert.ok(cleanupStart >= 0 && createStart > cleanupStart, 'HCK orphan cleanup handler exists');
-const cleanup = ajax.slice(cleanupStart, createStart);
+const cleanupStart = files.indexOf('function hck_cleanup_orphan_attachment_batch(');
+const cleanupEnd = files.indexOf('/** Continue large daily cleanups', cleanupStart);
+assert.ok(cleanupStart >= 0 && cleanupEnd > cleanupStart, 'shared HCK orphan cleanup helper exists');
+const cleanup = files.slice(cleanupStart, cleanupEnd);
 
 assert.match(database, /cleanup_status VARCHAR\(16\) NOT NULL DEFAULT 'ready'/, 'attachment schema has a cleanup state');
 assert.match(database, /cleanup_token VARCHAR\(64\) NOT NULL DEFAULT ''/, 'attachment cleanup uses a per-claim token');
 assert.match(cleanup, /SET cleanup_status='deleting',cleanup_token=%s,cleanup_started_at=%s/, 'cleanup atomically claims stale uploads');
-assert.match(cleanup, /AND message_id=0 AND created_at < %s/, 'cleanup only claims aged unlinked attachments');
+assert.match(cleanup, /message_id=0 AND created_at < %s/, 'cleanup only claims aged unlinked attachments');
 assert.match(cleanup, /cleanup_started_at IS NULL OR cleanup_started_at < %s/, 'abandoned cleanup leases can be recovered');
 assert.match(cleanup, /cleanup_status='deleting' AND cleanup_token=%s/, 'final row deletion uses the exact claim token');
-assert.match(cleanup, /hck_cf_live_enqueue_tombstone\('hck_attachment'/, 'removed MySQL rows create D1 tombstones');
 assert.match(cleanup, /if \(\$references === 0\)/, 'shared files are retained while another row references them');
-assert.match(cleanup, /hck_r2_delete_object\(substr\(\(string\)\$row->file_path, 5\)\)/, 'R2 objects are removed before orphan rows');
-assert.match(files, /cleanup_status.*!== 'ready'/, 'downloads are blocked while cleanup is in progress');
+assert.match(cleanup, /hck_r2_delete_object\(substr\(\(string\) \$row->file_path, 5\)\)/, 'R2 objects are removed before orphan rows');
+assert.match(cleanup, /if \(is_wp_error\(\$r2_deleted\)\)[\s\S]*?hck_release_attachment_cleanup_claim/, 'R2 deletion failure releases the claim and preserves the row');
+assert.match(cleanup, /Refused unresolved local attachment path/, 'invalid or unresolved local paths are retained for diagnosis');
+assert.match(cleanup, /hck_cf_live_enqueue_tombstone\('hck_attachment'/, 'removed MySQL rows create D1 tombstones');
+
+const ajaxStart = ajax.indexOf('function hck_ajax_cleanup_orphan_attachments()');
+const ajaxEnd = ajax.indexOf('// CREATE TICKET (customer)', ajaxStart);
+assert.ok(ajaxStart >= 0 && ajaxEnd > ajaxStart, 'administrator cleanup handler exists');
+const ajaxCleanup = ajax.slice(ajaxStart, ajaxEnd);
+assert.match(ajaxCleanup, /hck_cleanup_orphan_attachment_batch\(500, \$cutoff\)/, 'administrator cleanup uses the shared lease-safe batch');
+assert.match(cron, /hck_cleanup_orphan_attachment_batch\(500\)/, 'daily cleanup uses the same safe batch');
+assert.doesNotMatch(cron, /\$wpdb->delete\(\$wpdb->prefix \. 'hck_ticket_attachments'/, 'daily cleanup must not bypass cleanup leases');
+assert.doesNotMatch(cron, /@unlink\(\$path\)/, 'daily cleanup must not unlink files through the old unsafe path');
 
 const linkStart = ajax.indexOf('function hck_attach_uploads(');
 const linkEnd = ajax.indexOf('// =============================================', linkStart);
@@ -38,4 +50,13 @@ const upload = ajax.slice(uploadStart, uploadEnd);
 assert.match(upload, /This ticket was merged and is read-only/, 'merged tickets reject staged uploads');
 assert.match(upload, /!\$is_staff_upload && in_array\(\(string\)\$ticket->status, array\('closed', 'resolved'\), true\)/, 'customers cannot stage uploads for closed or resolved tickets');
 
-console.log('PASS: HCK attachment cleanup is race-safe, recoverable, and mirrored with tombstones');
+assert.match(files, /cleanup_status.*!== 'ready'/, 'downloads are blocked while cleanup is in progress');
+assert.match(r2, /function hck_r2_normalize_object_key\(\$key\)/, 'R2 object keys are centrally validated');
+assert.match(r2, /strlen\(\$key\) > 1024/, 'R2 object keys respect the S3 key-size limit');
+assert.match(r2, /\$segment === '\.\.'/, 'R2 object keys reject traversal segments');
+assert.match(r2, /\$key = hck_r2_normalize_object_key\(\$key\)/, 'all signed R2 requests validate their object key');
+assert.match(r2, /hck_attachment_path\(\$row\)/, 'HCK migration uses the canonical protected local path resolver');
+assert.match(r2, /cleanup_status='ready' ORDER BY id ASC LIMIT %d/, 'R2 migration skips attachments under cleanup');
+assert.match(r2, /'cleanup_status'=>'ready'/, 'R2 migration rechecks cleanup state when switching the row');
+
+console.log('PASS: HCK attachment authorization, lease cleanup, scheduled cleanup and R2 integrity guards');
