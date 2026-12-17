@@ -14,7 +14,7 @@ This package moves the HelpCenter and HCK Ticket system out of the Elessi child 
 ## Important migration notes
 
 1. Do not activate this plugin while the old HelpCenter/HCK code is still being loaded from the child-theme `functions.php`. Use the supplied cleaned `functions.php` once, or remove the support-only loader/integration blocks identified in `MIGRATION.md`.
-2. Your current Nginx server must deny direct HTTP access to `/wp-content/uploads/helpcenter-private/` before new HelpCenter attachments are saved there. Add the location block shown in `MIGRATION.md`, then run `nginx -t` and reload Nginx. Apache protection files are generated automatically; Nginx does not read `.htaccess`.
+2. Your current Nginx server must deny direct HTTP access to both `/wp-content/uploads/helpcenter-private/` and `/wp-content/uploads/hck-tickets/` before attachments are served. Add the location blocks from `MIGRATION.md` or `docs/nginx-private-attachments.conf`, then run `nginx -t` and reload Nginx. Apache protection files are generated automatically; Nginx does not read `.htaccess`.
 3. Keep the old theme `helpcenter/` and `hck-ticket/` folders backed up until the new plugin has passed live tests. The plugin retains fallback reads for old HelpCenter attachment files in the former theme folder and existing uploads-private storage.
 4. Activate the plugin after the theme support loaders are removed. Activation registers the existing rewrite routes and flushes rewrite rules.
 5. Deactivation does not delete support tables, ticket transcripts, articles, settings, or attachment data.
