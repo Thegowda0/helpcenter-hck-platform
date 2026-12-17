@@ -173,26 +173,26 @@ $merge_transaction = hck_email_outbox_method($phase, 'hck_phase2_merge_tickets')
 $auto_close = hck_email_outbox_method($cron, 'hck_run_maintenance');
 
 hck_email_outbox_assert(
-    strpos($status, 'hck_notify_ticket_resolved($ticket_id, $status_log_id, true)') < strpos($status, "$wpdb->query('COMMIT')")
-    && strpos($status, 'hck_notify_ticket_closed($ticket_id, $status_log_id, true)') < strpos($status, "$wpdb->query('COMMIT')")
-    && strpos($assign, 'hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true)') < strpos($assign, "$wpdb->query('COMMIT')")
-    && strpos($create, 'hck_notify_new_ticket_customer($ticket_id, true)') < strpos($create, "$wpdb->query('COMMIT')")
-    && strpos($create, 'hck_notify_new_ticket_admin($ticket_id, true)') < strpos($create, "$wpdb->query('COMMIT')"),
+    strpos($status, 'hck_notify_ticket_resolved($ticket_id, $status_log_id, true)') < strpos($status, "\$wpdb->query('COMMIT')")
+    && strpos($status, 'hck_notify_ticket_closed($ticket_id, $status_log_id, true)') < strpos($status, "\$wpdb->query('COMMIT')")
+    && strpos($assign, 'hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true)') < strpos($assign, "\$wpdb->query('COMMIT')")
+    && strpos($create, 'hck_notify_new_ticket_customer($ticket_id, true)') < strpos($create, "\$wpdb->query('COMMIT')")
+    && strpos($create, 'hck_notify_new_ticket_admin($ticket_id, true)') < strpos($create, "\$wpdb->query('COMMIT')"),
     'status, assignment and customer ticket notification rows are inserted before the business COMMIT'
 );
 hck_email_outbox_assert(
     strpos($create_on_behalf, "START TRANSACTION") !== false
     && strpos($create_on_behalf, 'hck_notification_transaction_tables(') !== false
-    && strpos($create_on_behalf, 'hck_notify_new_ticket_customer($ticket_id,true)') < strpos($create_on_behalf, "$wpdb->query('COMMIT')")
-    && strpos($create_on_behalf, 'hck_notify_new_ticket_admin($ticket_id,true)') < strpos($create_on_behalf, "$wpdb->query('COMMIT')")
-    && strpos($create_on_behalf, 'hck_notify_agent_ticket_assigned($ticket_id,$agent_id,0,true)') < strpos($create_on_behalf, "$wpdb->query('COMMIT')"),
+    && strpos($create_on_behalf, 'hck_notify_new_ticket_customer($ticket_id,true)') < strpos($create_on_behalf, "\$wpdb->query('COMMIT')")
+    && strpos($create_on_behalf, 'hck_notify_new_ticket_admin($ticket_id,true)') < strpos($create_on_behalf, "\$wpdb->query('COMMIT')")
+    && strpos($create_on_behalf, 'hck_notify_agent_ticket_assigned($ticket_id,$agent_id,0,true)') < strpos($create_on_behalf, "\$wpdb->query('COMMIT')"),
     'agent-created-on-behalf tickets persist the opening message and notification intents in one transaction'
 );
 hck_email_outbox_assert(
-    strpos($merge_transaction, "hck_phase2_notify_merge($source,$target,$target_log_id,true)") < strpos($merge_transaction, "$wpdb->query('COMMIT')")
-    && strpos($request_handler, 'hck_phase2_notify_reopen_request($ticket,$request_id,true)') < strpos($request_handler, "$wpdb->query('COMMIT')")
-    && strpos($review_handler, "hck_phase2_notify_reopen_decision($ticket,$decision==='approve',$note,$id,true)") < strpos($review_handler, "$wpdb->query('COMMIT')")
-    && strpos($auto_close, 'hck_notify_ticket_closed($tid, $log_id, true)') < strpos($auto_close, "$wpdb->query('COMMIT')"),
+    strpos($merge_transaction, "hck_phase2_notify_merge(\$source,\$target,\$target_log_id,true)") < strpos($merge_transaction, "\$wpdb->query('COMMIT')")
+    && strpos($request_handler, 'hck_phase2_notify_reopen_request($ticket,$request_id,true)') < strpos($request_handler, "\$wpdb->query('COMMIT')")
+    && strpos($review_handler, "hck_phase2_notify_reopen_decision(\$ticket,\$decision==='approve',\$note,\$id,true)") < strpos($review_handler, "\$wpdb->query('COMMIT')")
+    && strpos($auto_close, 'hck_notify_ticket_closed($tid, $log_id, true)') < strpos($auto_close, "\$wpdb->query('COMMIT')"),
     'merge, reopen request/decision and automatic closure persist notifications before their transactions commit'
 );
 hck_email_outbox_assert(
@@ -206,24 +206,24 @@ hck_email_outbox_assert(
     strpos($push, 'private static $deferred_shutdown_registered = false') !== false
     && strpos($push, "register_shutdown_function(array(__CLASS__,'dispatch_outbox_after_commit'))") !== false
     && strpos($push, 'public static function dispatch_outbox_after_commit()') !== false
-    && strpos($push, "if ($defer_dispatch)") !== false
-    && strpos($push, "if (!$defer_dispatch)") !== false,
+    && strpos($push, "if (\$defer_dispatch)") !== false
+    && strpos($push, "if (!\$defer_dispatch)") !== false,
     'deferred browser push uses a post-commit dispatch callback; ordinary non-transactional push keeps its existing fast path'
 );
 hck_email_outbox_assert(
-    strpos($push, "SELECT id FROM {$table} WHERE notification_key=%s") !== false
+    strpos($push, "SELECT id FROM {\$table} WHERE notification_key=%s") !== false
     && strpos($push, '$duplicate = (int)$wpdb->get_var') !== false,
     'concurrent browser-push inserts tolerate the same unique event key without losing the already queued row'
 );
 hck_email_outbox_assert(
-    strpos($emails, "if ($require_guest_access)") !== false
-    && strpos($emails, "$wpdb->prefix.'hck_guest_access_tokens'") !== false
-    && strpos($emails, "strtolower((string)($status->Engine ?? ''))!=='innodb'") !== false
+    strpos($emails, "if (\$require_guest_access)") !== false
+    && strpos($emails, "\$wpdb->prefix.'hck_guest_access_tokens'") !== false
+    && strpos($emails, "strtolower((string)(\$status->Engine ?? ''))!=='innodb'") !== false
     && strpos($integration, 'CREATE TABLE {$p}hck_guest_access_tokens') !== false,
     'guest-token generation is included in the same InnoDB transaction as guest lifecycle email intents'
 );
 hck_email_outbox_assert(
-    strpos($emails, "'log-' . absint($event_id)") !== false
+    strpos($emails, "'log-' . absint(\$event_id)") !== false
     && strpos($emails, '$assignment_event') !== false
     && strpos($emails, '$event_identity') !== false,
     'status and assignment idempotency keys use committed audit event IDs instead of second-resolution timestamps'
