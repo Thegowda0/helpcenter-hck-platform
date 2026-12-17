@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.116)
+
+- The HelpCenter settings AJAX handler used `HC_Core::update_setting()` without checking its database result or confirming that the requested value was stored. It then returned a success response even if an insert/update had failed.
+- Added an early `hc_settings` existence check. After normal settings writes and automatic unchecked-checkbox resets, the handler now reads the values back directly from MySQL and tracks any write/read-back failures. The response reports the affected setting keys rather than claiming success.
+- The special Ably key encryption path remains unchanged and still uses `HC_Realtime::save_api_key()`.
+- Added `test-hc-settings-persistence.php`; production settings and database rows were not touched.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.115)
 
 - The HCK settings handler previously ignored `$wpdb->update()` and `$wpdb->insert()` results and did not read settings back. A database error could therefore be reported as `Settings saved`.

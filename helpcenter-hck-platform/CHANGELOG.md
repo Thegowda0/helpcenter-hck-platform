@@ -1,3 +1,10 @@
+## 0.1.116 — Verify HelpCenter configuration persistence
+
+- Verify the HelpCenter settings table exists before any checkbox-reset or settings writes.
+- Read back unchecked-checkbox resets and all ordinary settings after `HC_Core::update_setting()`; report affected keys through the AJAX error response if persistence cannot be confirmed.
+- Keep the dedicated Ably key encryption/save handler unchanged.
+- Add HelpCenter settings persistence regression checks and include them in validation and release workflows.
+
 ## 0.1.115 — Verify HCK configuration persistence
 
 - Check that the HCK settings table exists before processing a settings save.

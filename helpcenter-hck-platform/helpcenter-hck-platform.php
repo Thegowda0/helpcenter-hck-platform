@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.115
+ * Version: 0.1.116
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.116: Verify HelpCenter settings table availability, checkbox resets and persisted values.
 // v0.1.115: Verify HCK settings table availability, database writes and persisted values.
 // v0.1.114: Deep-link legacy HCK lifecycle/email settings into the HCK inner tab.
 // v0.1.113: Restore HCK automation controls in the Support Operations lifecycle tab.
@@ -173,7 +174,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.115');
+    define('HC_PLATFORM_VERSION', '0.1.116');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

@@ -1278,6 +1278,14 @@ class HC_Ajax {
     // =============================================
     public static function save_settings() {
         self::check_admin();
+        global $wpdb;
+        $hc_settings_table = $wpdb->prefix . 'hc_settings';
+        $hc_settings_table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($hc_settings_table)));
+        if ($hc_settings_table_exists !== $hc_settings_table) {
+            error_log('[HelpCenter Settings] Settings table is unavailable: ' . $hc_settings_table . '. ' . $wpdb->last_error);
+            wp_send_json_error(array('message' => 'HelpCenter settings could not be saved because the settings table is unavailable. No settings were changed.'), 503);
+        }
+        $settings_write_errors = array();
 
         // An all-disabled form can legitimately submit no checked checkbox values.
         // Treat a missing settings payload as an empty array so unchecked features are saved as off.
@@ -1352,7 +1360,19 @@ class HC_Ajax {
         );
         if (!isset($scope_keys[$scope])) wp_send_json_error(array('message' => 'Invalid settings section. Reload the page and try again.'));
         foreach (($checkbox_by_scope[$scope] ?? array()) as $checkbox_key) {
-            if (!isset($_POST['settings'][$checkbox_key])) HC_Core::update_setting($checkbox_key, '0');
+            if (!isset($_POST['settings'][$checkbox_key])) {
+                HC_Core::update_setting($checkbox_key, '0');
+                $write_error = (string) $wpdb->last_error;
+                $saved_checkbox = $wpdb->get_var($wpdb->prepare(
+                    "SELECT setting_value FROM {$hc_settings_table} WHERE setting_key=%s LIMIT 1",
+                    $checkbox_key
+                ));
+                $read_error = (string) $wpdb->last_error;
+                if ($write_error !== '' || $read_error !== '' || $saved_checkbox === null || (string) $saved_checkbox !== '0') {
+                    error_log('[HelpCenter Settings] Could not verify unchecked setting ' . sanitize_key($checkbox_key) . ': ' . ($write_error !== '' ? $write_error : $read_error));
+                    $settings_write_errors[] = sanitize_key($checkbox_key);
+                }
+            }
         }
         foreach ($_POST['settings'] as $key => $raw_value) {
             // FIX: Unwrap WordPress magic-quote backslashes on every value
@@ -1486,6 +1506,16 @@ class HC_Ajax {
             }
 
             HC_Core::update_setting($key, $value);
+            $write_error = (string) $wpdb->last_error;
+            $saved_value = $wpdb->get_var($wpdb->prepare(
+                "SELECT setting_value FROM {$hc_settings_table} WHERE setting_key=%s LIMIT 1",
+                $key
+            ));
+            $read_error = (string) $wpdb->last_error;
+            if ($write_error !== '' || $read_error !== '' || $saved_value === null || (string) $saved_value !== (string) $value) {
+                error_log('[HelpCenter Settings] Could not verify setting ' . sanitize_key($key) . ' after save: ' . ($write_error !== '' ? $write_error : $read_error));
+                $settings_write_errors[] = sanitize_key($key);
+            }
             // HelpCenter per-agent capacity is stored only in its own JSON settings map.
             // HCK capacity remains in hck_agent_capacity and is never overwritten by this form.
         }
@@ -1494,7 +1524,11 @@ class HC_Ajax {
         delete_transient('hc_search_vocabulary_v1');
         wp_cache_flush();
 
-        wp_send_json_success(array('message' => 'Settings saved'));
+        if (!empty($settings_write_errors)) {
+            $settings_write_errors = array_values(array_unique($settings_write_errors));
+            wp_send_json_error(array('message' => 'Some HelpCenter settings could not be saved and verified: ' . implode(', ', $settings_write_errors) . '. Reload and retry the affected settings.'), 500);
+        }
+        wp_send_json_success(array('message' => 'Settings saved and verified.'));
     }
 
     // =============================================
