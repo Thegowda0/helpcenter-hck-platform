@@ -24,4 +24,14 @@ assert.match(attach,/json_decode\(\$uploaded_ids_raw,\s*true\)/,'staged attachme
 assert.match(attach,/array_is_list\(\$ids\)/,'staged attachment input must be a JSON list');
 assert.match(attach,/\$attached\s*===\s*1/,'each selected staged attachment must be claimed successfully');
 assert.match(attach,/if\s*\(\$strict\)\s*return\s*\$upload_failure/,'strict attachment failures abort the enclosing transaction');
+assert.match(attach,/&\$rollback_paths\s*=\s*null/,'helper exposes newly-created physical files to its transaction caller for rollback cleanup');
+const createRollback= create.slice(0,create.indexOf("if ($wpdb->query('COMMIT') === false)"));
+assert.match(createRollback,/\$new_upload_paths\s*=\s*array\(\)/,'new ticket tracks files created in the current transaction');
+assert.match(create, /foreach \(\$new_upload_paths as \$new_upload_path\)/, 'new-ticket COMMIT failure removes newly created local/R2 objects');
+const replyStart=source.indexOf('function hck_ajax_send_reply()');
+const replyEnd=source.indexOf('function hck_ajax_rate_ticket()',replyStart);
+const reply=source.slice(replyStart,replyEnd);
+assert.match(reply,/\$new_upload_paths\s*=\s*array\(\)/,'reply transaction tracks newly created file objects');
+assert.match(reply,/ticket_updated === false[\s\S]{0,500}foreach \(\$new_upload_paths as \$new_upload_path\)/,'status-update rollback cleans newly created file objects');
+assert.match(reply,/COMMIT'\) === false[\s\S]{0,300}foreach \(\$new_upload_paths as \$new_upload_path\)/,'COMMIT rollback cleans newly created file objects');
 console.log('PASS: HCK ticket creation is atomic and all selected attachments must link successfully');
