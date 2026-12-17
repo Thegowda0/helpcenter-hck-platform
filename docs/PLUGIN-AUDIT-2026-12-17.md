@@ -184,3 +184,11 @@ The code and regression fixes are committed to the `development` branch under pl
 - Added a per-viewer/per-ticket ceiling of 120 polls per minute, evaluated after access checks and before message-table reads. This is above the current 1.8-second fallback poll cadence and allows several simultaneously open tabs.
 - The rate key is an HMAC digest and does not expose the guest token or account identifier. This mitigates abusive repeated polling from a single authorized session; it is not a global infrastructure-level DDoS control.
 - Added an automated regression test and included it in both validation and release pipelines.
+
+
+## Follow-up 0.1.89 — HCK OTP delivery abuse protection
+
+- The customer OTP sign-in form already used a one-minute cooldown keyed to email/IP and a five-guess limit for each generated code. The email/IP key is now a keyed HMAC digest.
+- Added a second ceiling of six code-send attempts per email address in ten minutes, regardless of source IP. This reduces distributed OTP-email spam while keeping the response neutral and checking the limit before account lookup.
+- The existing six-digit code expiry, password-hashed storage, one-use behaviour, and five failed verification-attempt limit remain unchanged.
+- Added an automated regression check to both CI workflows.
