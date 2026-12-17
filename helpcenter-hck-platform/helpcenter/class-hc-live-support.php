@@ -3021,9 +3021,9 @@ class HC_Live_Support {
         foreach (array_values(array_unique($tokens)) as $token) {
             if (!preg_match('/^[a-f0-9]{36}$/', (string)$token)) continue;
             $record = get_transient('hc_ai_stage_' . $token);
-            if (!is_array($record) || (int)($record['ticket_id']??0)!==(int)$ticket_id || ($record['owner']??'')!==$owner || empty($record['path'])) continue;
+            if (!is_array($record) || !empty($record['registry_version']) || (int)($record['ticket_id']??0)!==(int)$ticket_id || ($record['owner']??'')!==$owner || empty($record['path'])) continue;
             $wpdb->last_error = '';
-            $existing = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE token=%s", (string)$token));
+            $existing = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s", (string)$token, (int)$ticket_id, $owner_hash));
             if (!empty($wpdb->last_error)) return false;
             if ($existing) {
                 $record['registry_version']=1;
@@ -3042,7 +3042,7 @@ class HC_Live_Support {
                     'stored_path'=>(string)$record['path'],'stored_name'=>(string)($record['stored']??basename((string)$record['path'])),
                     'original_name'=>(string)($record['name']??'attachment'),'mime_type'=>(string)($record['mime']??'application/octet-stream'),
                     'file_size'=>(int)($record['size']??0),'file_kind'=>(string)($record['kind']??'file'),
-                    'created_at'=>$now,'expires_at'=>$expires,'lease_until'=>null
+                    'created_at'=>$now,'expires_at'=>$expires
                 ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s'));
                 if ($result===1 && empty($wpdb->last_error)) { $inserted=true; break; }
                 $wpdb->last_error = '';
