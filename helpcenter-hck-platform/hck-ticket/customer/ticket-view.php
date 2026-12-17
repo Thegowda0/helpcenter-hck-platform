@@ -17,35 +17,118 @@ if ($owner_id !== $user_id) {
     return;
 }
 
+$close_error = '';
 if (isset($_POST['hck_close_ticket'], $_POST['hck_close_nonce'])
-    && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hck_close_nonce'])), 'hck_close_ticket_' . $ticket_id)
-    && !in_array($ticket->status, array('closed', 'resolved'), true)) {
-    global $wpdb;
-    $wpdb->update($wpdb->prefix . 'hck_tickets', array(
-        'status' => 'closed',
-        'closed_at' => current_time('mysql'),
-        'updated_at' => current_time('mysql'),
-    ), array('id' => $ticket_id));
+    && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['hck_close_nonce'])), 'hck_close_ticket_' . $ticket_id)) {
+    $tickets_table = $wpdb->prefix . 'hck_tickets';
+    $messages_table = $wpdb->prefix . 'hck_ticket_messages';
+    $logs_table = $wpdb->prefix . 'hck_ticket_logs';
 
-    $wpdb->insert($wpdb->prefix . 'hck_ticket_messages', array(
-        'ticket_id' => $ticket_id,
-        'user_id' => $user_id,
-        'message' => 'Ticket closed by customer.',
-        'is_admin' => 0,
-        'is_system' => 1,
-        'created_at' => current_time('mysql'),
-    ));
-    hck_add_log($ticket_id, $user_id, 'closed', 'Closed by customer');
+    if ($wpdb->query('START TRANSACTION') === false) {
+        $close_error = 'The ticket could not be closed safely. Please retry.';
+    } else {
+        try {
+            $locked_ticket = $wpdb->get_row($wpdb->prepare(
+                "SELECT * FROM {$tickets_table} WHERE id=%d FOR UPDATE",
+                $ticket_id
+            ));
+            $locked_owner_id = $locked_ticket ? (int)hck_get_ticket_user_id($locked_ticket) : -1;
+            $guest_access_valid = $user_id > 0
+                || (function_exists('hck_guest_session_ticket_id')
+                    && (int)hck_guest_session_ticket_id($ticket_id) === $ticket_id);
 
-    wp_safe_redirect(hck_customer_url('view/' . $ticket_id . '/'));
-    exit;
+            if (!$locked_ticket
+                || $locked_owner_id !== $user_id
+                || !$guest_access_valid
+                || !empty($locked_ticket->merged_into)
+                || in_array((string)$locked_ticket->status, array('closed','resolved','converted','archived'), true)) {
+                throw new RuntimeException('This ticket is no longer available to close.');
+            }
+
+            $now = current_time('mysql');
+            $updated = $wpdb->query($wpdb->prepare(
+                "UPDATE {$tickets_table}
+                 SET status='closed',closed_at=%s,updated_at=%s
+                 WHERE id=%d
+                   AND status=%s
+                   AND (merged_into IS NULL OR merged_into=0)",
+                $now,$now,$ticket_id,(string)$locked_ticket->status
+            ));
+            if ($updated !== 1) {
+                throw new RuntimeException('The ticket changed before it could be closed. Refresh and retry.');
+            }
+
+            $message_saved = $wpdb->insert($messages_table, array(
+                'ticket_id'=>$ticket_id,
+                'user_id'=>$user_id,
+                'message'=>'Ticket closed by customer.',
+                'is_admin'=>0,
+                'is_system'=>1,
+                'created_at'=>$now,
+            ));
+            if ($message_saved !== 1) {
+                throw new RuntimeException('The customer close event could not be recorded.');
+            }
+            $close_message_id = (int)$wpdb->insert_id;
+
+            $log_saved = $wpdb->insert($logs_table, array(
+                'ticket_id'=>$ticket_id,
+                'user_id'=>$user_id,
+                'action'=>'closed',
+                'details'=>'Closed by customer',
+                'created_at'=>$now,
+            ));
+            if ($log_saved !== 1) {
+                throw new RuntimeException('The ticket close audit event could not be recorded.');
+            }
+            $close_log_id = (int)$wpdb->insert_id;
+
+            if (function_exists('hck_cf_live_enqueue_record')) {
+                hck_cf_live_enqueue_record('hck_message',$close_message_id);
+                hck_cf_live_enqueue_record('hck_log',$close_log_id);
+                hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
+            }
+
+            if ($wpdb->query('COMMIT') === false) {
+                $wpdb->query('ROLLBACK');
+                // A lost COMMIT acknowledgement is not proof of rollback.
+                $verified_ticket = $wpdb->get_row($wpdb->prepare(
+                    "SELECT status,merged_into FROM {$tickets_table} WHERE id=%d",
+                    $ticket_id
+                ));
+                $verified_message = $wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$messages_table} WHERE id=%d AND ticket_id=%d",
+                    $close_message_id,$ticket_id
+                ));
+                $verified_log = $wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$logs_table} WHERE id=%d AND ticket_id=%d",
+                    $close_log_id,$ticket_id
+                ));
+                if (!$verified_ticket
+                    || (string)$verified_ticket->status !== 'closed'
+                    || !empty($verified_ticket->merged_into)
+                    || (int)$verified_message !== $close_message_id
+                    || (int)$verified_log !== $close_log_id) {
+                    throw new RuntimeException('The ticket close could not be confirmed. Refresh before retrying.');
+                }
+            }
+        } catch (Throwable $error) {
+            $wpdb->query('ROLLBACK');
+            $close_error = $error->getMessage();
+        }
+    }
+
+    if ($close_error === '') {
+        wp_safe_redirect(hck_customer_url('view/' . $ticket_id . '/'));
+        exit;
+    }
 }
 
 $messages = hck_get_messages($ticket_id, false);
 $hck_last_message_id = 0; foreach ((array)$messages as $loaded_message) $hck_last_message_id = max($hck_last_message_id, (int)$loaded_message->id);
 $hck_attachments_by_message = function_exists('hck_get_attachments_for_messages') ? hck_get_attachments_for_messages(wp_list_pluck($messages, 'id')) : array();
 $can_reply = !in_array($ticket->status, array('closed','resolved'), true) && empty($ticket->merged_into);
-$can_close = !in_array($ticket->status, array('closed', 'resolved'));
+$can_close = empty($ticket->merged_into) && !in_array((string)$ticket->status, array('closed','resolved','converted','archived'), true);
 $reopen_request = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}hck_ticket_reopen_requests WHERE ticket_id=%d ORDER BY id DESC LIMIT 1", $ticket_id));
 $can_rate  = in_array($ticket->status, array('resolved', 'closed')) && empty($ticket->rated_at) && empty($ticket->merged_into) && (!$reopen_request || $reopen_request->status !== 'pending');
 $reopen_days = max(1,min(90,(int)get_option('hck_reopen_window_days',14)));
@@ -61,6 +144,8 @@ if (!empty($related) && function_exists('wc_get_order')) {
     }
 }
 ?>
+
+<?php if ($close_error !== ''): ?><div class="hck-alert hck-alert-error" role="alert"><?php echo esc_html($close_error); ?></div><?php endif; ?>
 
 <div class="hck-ticket-hero">
     <div class="hck-ticket-hero-top">

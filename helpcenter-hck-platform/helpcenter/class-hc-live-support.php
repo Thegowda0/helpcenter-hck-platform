@@ -3000,6 +3000,9 @@ class HC_Live_Support {
             && $current_user
             && class_exists('HC_Agent_Portal')
             && HC_Agent_Portal::user_has_helpcenter_access((int)$current_user->ID,false);
+        if ($is_agent && HC_Agent_Portal::agent_is_forced_logged_out((int)$current_user->ID)) {
+            wp_send_json_error(array('message'=>'Your support access was ended by a supervisor. Sign in again to restore access.'),403);
+        }
         $is_admin = $is_agent; // Existing ownership checks below use this as the agent flag.
         if ($is_agent) {
             if (!wp_verify_nonce($_POST['nonce'] ?? '', 'hc_agent_portal')) wp_send_json_error(array('message'=>'Agent session expired. Please refresh the Agent Desk.'),403);
@@ -3965,7 +3968,14 @@ class HC_Live_Support {
     }
 
     public static function upload_attachment() {
-        $is_agent = is_user_logged_in() && current_user_can('hc_agent_portal_access');
+        $legacy_user = is_user_logged_in() ? wp_get_current_user() : false;
+        $is_agent = is_user_logged_in()
+            && $legacy_user
+            && class_exists('HC_Agent_Portal')
+            && HC_Agent_Portal::user_has_helpcenter_access((int)$legacy_user->ID,false);
+        if ($is_agent && HC_Agent_Portal::agent_is_forced_logged_out((int)$legacy_user->ID)) {
+            wp_send_json_error(array('message'=>'Your support access was ended by a supervisor. Sign in again to restore access.'),403);
+        }
         // Preserve the legacy wp-admin upload flow only when its own admin nonce is
         // actually supplied. A logged-in administrator using the public widget must
         // still be treated as a visitor and validated with hc_ai_public.

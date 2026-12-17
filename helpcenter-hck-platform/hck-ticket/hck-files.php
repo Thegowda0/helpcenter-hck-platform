@@ -133,13 +133,6 @@ function hck_serve_attachment($att_id) {
 
     if (!$att || (isset($att->cleanup_status) && (string)$att->cleanup_status !== 'ready')) hck_file_error(404, 'File not found');
 
-    $hck_storage_lock_name = hck_attachment_storage_operation_lock_name($att);
-    if ($hck_storage_lock_name === '') hck_file_error(404, 'File not found');
-    if (!hck_acquire_attachment_storage_operation_lock($hck_storage_lock_name)) {
-        hck_file_error(503, 'This attachment is being updated. Please retry in a moment.');
-    }
-    $hck_storage_lock_held = true;
-
     $user_id = (int) get_current_user_id();
     $ticket_id = (int) $att->ticket_id;
     $message_id = (int) $att->message_id;
@@ -164,6 +157,12 @@ function hck_serve_attachment($att_id) {
                 // ownership/assignment policy enforced by ticket APIs.
                 $allowed = function_exists('hck_user_can_access_ticket')
                     && hck_user_can_access_ticket($ticket, $user_id);
+                // An attachment not yet linked to a message is a private draft.
+                // Staff visibility of the parent ticket does not grant access to
+                // another user's unsent upload staged on that ticket.
+                if ($allowed && $message_id === 0 && (int)$att->uploaded_by !== $user_id) {
+                    $allowed = false;
+                }
             } else {
                 $is_owner = (
                     $user_id > 0 &&
@@ -205,6 +204,15 @@ function hck_serve_attachment($att_id) {
     if (!$allowed) {
         hck_file_error(403, 'You do not have access to this file');
     }
+
+    // Unauthorized attachment-ID requests must not contend with a valid
+    // download or cleanup of the same underlying local file/R2 object.
+    $hck_storage_lock_name = hck_attachment_storage_operation_lock_name($att);
+    if ($hck_storage_lock_name === '') hck_file_error(404, 'File not found');
+    if (!hck_acquire_attachment_storage_operation_lock($hck_storage_lock_name)) {
+        hck_file_error(503, 'This attachment is being updated. Please retry in a moment.');
+    }
+    $hck_storage_lock_held = true;
 
     $path = hck_attachment_path($att);
     $r2_object = strpos((string)$path, 'r2://') === 0;
@@ -266,6 +274,9 @@ function hck_serve_attachment($att_id) {
             if ($latest_is_staff) {
                 $still_allowed = function_exists('hck_user_can_access_ticket')
                     && hck_user_can_access_ticket($latest_ticket, $user_id);
+                if ($still_allowed && $latest_message_id === 0 && (int)$latest_att->uploaded_by !== $user_id) {
+                    $still_allowed = false;
+                }
             } else {
                 $still_allowed = (
                     ($user_id > 0 && (int) hck_get_ticket_user_id($latest_ticket) === $user_id) ||

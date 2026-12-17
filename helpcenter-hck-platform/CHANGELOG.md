@@ -1,3 +1,11 @@
+## 0.1.137 — Attachment draft privacy and customer ticket close hardening
+
+- Restrict HCK not-yet-linked staged attachments to their original uploader for agents, browse-only staff, supervisors and customers. Recheck uploader ownership after storage I/O immediately before streaming, while preserving normal ticket/message attachment access.
+- Acquire the shared HCK physical-file/R2-object lock only after ticket, uploader, message relationship and internal-note authorization succeeds, preventing unauthorized attachment-ID requests from contending with legitimate downloads and cleanup.
+- Harden the customer ticket-close POST: lock and re-read the ticket, revalidate ownership and merged/terminal state, compare-and-set the status, and commit the close transcript and audit rows together. Hide the close control for merged, converted, archived and terminal tickets.
+- Reject HelpCenter staged and legacy attachment uploads from a currently forced-logged-out agent even when an older Agent Desk nonce remains valid.
+- Add regression coverage for staged uploader ownership across both authorization passes, storage-lock ordering, customer merged-ticket close protection and customer transcript internal-note exclusion. Preserve existing private attachment roots, R2 fallback/integrity, guest sessions, ticket schemas and customer-facing bot configuration.
+
 ## 0.1.136 — Ticket transcript and attachment authorization parity
 
 - Add one HCK staff-read policy for supervisors and explicit browse-only `hck_view_tickets` accounts. Apply it consistently to attachment downloads, live transcript polling and older transcript pagination, while keeping reply, upload, reassignment and other write actions on their existing handler checks.
