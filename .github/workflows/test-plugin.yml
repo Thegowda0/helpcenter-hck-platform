@@ -141,35 +141,10 @@ jobs:
       - name: Reject runtime customer uploads in the source tree
         run: |
           set -euo pipefail
-          leaked="$(git ls-files 'helpcenter-hck-platform/helpcenter/storage/attachments/*' | grep -vE '/(\\.htaccess|index\\.php|web\\.config)        id: package
-        if: success()
-        run: |
-          set -euo pipefail
-          PLUGIN_FILE="helpcenter-hck-platform/helpcenter-hck-platform.php"
-          test -f "$PLUGIN_FILE"
-          version="$(grep -m1 -F '* Version:' "$PLUGIN_FILE" | sed 's/.*Version: //')"
-          runtime_version="$(sed -n "s/.*define('HC_PLATFORM_VERSION', '\([^']*\)').*/\1/p" "$PLUGIN_FILE" | head -n1)"
-          test -n "$version"
-          test "$runtime_version" = "$version"
-          mkdir -p dist
-          PACKAGE="dist/helpcenter-hck-platform-v${version}.zip"
-          zip -qr "$PACKAGE" helpcenter-hck-platform \
-            -x 'helpcenter-hck-platform/.git/*' '*/.DS_Store' '*/.cache/*'
-          unzip -l "$PACKAGE" | grep -q 'helpcenter-hck-platform/helpcenter-hck-platform.php'
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Upload installable plugin ZIP
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: helpcenter-hck-platform-v${{ steps.package.outputs.version }}
-          path: dist/helpcenter-hck-platform-v${{ steps.package.outputs.version }}.zip
-          if-no-files-found: error
-          retention-days: 30
- || true)"
+          leaked="$(git ls-files 'helpcenter-hck-platform/helpcenter/storage/attachments/*' | grep -vE '/(\.htaccess|index\.php|web\.config)$' || true)"
           if [ -n "$leaked" ]; then
             echo "Runtime HelpCenter uploads must not be committed:"
-            printf '%s\\n' "$leaked"
+            printf '%s\n' "$leaked"
             exit 1
           fi
 
