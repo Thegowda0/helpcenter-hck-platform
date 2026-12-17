@@ -35,7 +35,7 @@ assert.match(resolve, /\$direct = realpath\(\$raw_path\)/, 'full legacy filesyst
 assert.match(resolve, /strpos\(\$normalized_direct, \$prefix\) === 0/, 'direct paths must remain inside a private root');
 assert.match(resolve, /realpath\(trailingslashit\(\$root\) \. \$filename\)/, 'filename-only records are searched only within known private roots');
 assert.match(resolve, /count\(\$matches\) !== 1/, 'duplicate basenames fail closed instead of selecting the first match');
-assert.match(resolve, /is_file\(\$candidate\) \|\| !is_readable\(\$candidate\)/, 'unreadable or non-file candidates are rejected');
+assert.match(resolve, /is_file\(\$candidate\) && is_readable\(\$candidate\)/, 'unreadable or non-file candidates are rejected');
 assert.match(publicResolver, /return self::attachment_absolute_path\(\$stored\)/, 'migration can use the same resolver as downloads and retention');
 
 assert.match(migration, /HC_Live_Support::resolve_attachment_storage_reference\(\$source_path\)/, 'R2 migration reuses HelpCenter canonical path resolution');
