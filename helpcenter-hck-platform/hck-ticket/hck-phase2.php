@@ -65,7 +65,8 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     $pending_reopen=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t}hck_ticket_reopen_requests WHERE ticket_id IN (%d,%d) AND status='pending'",$source_id,$target_id));
     if ($pending_reopen) return new WP_Error('pending_reopen','A ticket with a pending reopen request cannot be merged. Review the reopen request first.');
     $merge_transaction_tables = array($t.'hck_tickets',$t.'hck_ticket_messages',$t.'hck_ticket_attachments',$t.'hck_ticket_logs',$t.'hck_ticket_reopen_requests');
-    if (!function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($merge_transaction_tables)) {
+    $merge_transaction_tables = hck_notification_transaction_tables($merge_transaction_tables);
+    if ($merge_transaction_tables === false || !function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($merge_transaction_tables)) {
         return new WP_Error('transaction_storage_unavailable','Ticket merge is unavailable because ticket, transcript, attachment, reopen or audit storage is not transaction-ready. No changes were made.');
     }
     $wpdb->last_error = '';
@@ -118,6 +119,8 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     $target_log=$wpdb->insert($t.'hck_ticket_logs', array('ticket_id'=>$target_id,'user_id'=>$actor_id,'action'=>'ticket_merge_received','details'=>'Received history from '.hck_get_ticket_number($source).'.','created_at'=>$now));
     $target_log_id=$target_log===1?(int)$wpdb->insert_id:0;
     if (!$source_log_id || !$target_log_id) { $wpdb->query('ROLLBACK'); return new WP_Error('merge_failed', 'Merge audit history could not be saved. No merge was committed.'); }
+    // Persist customer email and browser-push intent in the same transaction as both merge audit rows.
+    hck_phase2_notify_merge($source,$target,$target_log_id,true);
     $wpdb->last_error = '';
     $commit_result = $wpdb->query('COMMIT');
     if ($commit_result === false) {
@@ -154,7 +157,7 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     return true;
 }
 
-function hck_phase2_notify_merge($source, $target) {
+function hck_phase2_notify_merge($source, $target, $event_id=0, $defer_dispatch=false) {
     if (!$source || !$target) return;
     $source_id=(int)$source->id; $target_id=(int)$target->id;
     $user = get_userdata(hck_get_ticket_user_id($target));
@@ -164,11 +167,11 @@ function hck_phase2_notify_merge($source, $target) {
         HC_Web_Push::send('customer',$target_id,'Your support tickets were combined',
             'Ticket #'.hck_get_ticket_number($source).' was combined with ticket #'.hck_get_ticket_number($target).'. Continue in the consolidated ticket.',
             hck_customer_url('view/'.$target_id.'/'),
-            'hck-customer-merge-'.$source_id.'-'.$target_id,$target_id,
-            (string)($target->updated_at ?? ''));
+            'hck-customer-merge-'.$source_id.'-'.$target_id.'-'.(absint($event_id) ?: 'legacy'),$target_id,
+            (string)($target->updated_at ?? ''),$defer_dispatch);
     }
     if (!$email || !is_email($email)) return;
-    if (hck_email_outbox_has_key('hck:merge:'.$source_id.':'.$target_id)) return;
+    if (hck_email_outbox_has_key('hck:merge:'.$source_id.':'.$target_id.':'.(absint($event_id) ?: 'legacy'))) return;
     $tags = hck_email_build_tags($target, $user);
     $tags['{customer_name}'] = $target->customer_name ?: ($user ? hck_get_user_display($user->ID) : 'Customer');
     $tags['{source_ticket_number}'] = hck_get_ticket_number($source);
@@ -176,11 +179,12 @@ function hck_phase2_notify_merge($source, $target) {
     $tags['{ticket_url}'] = hck_customer_url('view/'.$target_id.'/');
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url=HCK_HelpCenter_Integration::create_guest_access_link($target_id,$email,$target->customer_name ?: 'Customer');
-        if ($guest_url) $tags['{ticket_url}']=$guest_url;
+        if (!$guest_url) return false;
+        $tags['{ticket_url}']=$guest_url;
     }
-    hck_queue_template_mail($email, 'email_ticket_merge_customer', $tags, 'Your support tickets have been consolidated', 'hck:merge:'.$source_id.':'.$target_id, 'ticket_merge_customer');
+    hck_queue_template_mail($email, 'email_ticket_merge_customer', $tags, 'Your support tickets have been consolidated', 'hck:merge:'.$source_id.':'.$target_id.':'.(absint($event_id) ?: 'legacy'), 'ticket_merge_customer',$defer_dispatch);
 }
-function hck_phase2_notify_reopen_request($ticket, $request_id=0) {
+function hck_phase2_notify_reopen_request($ticket, $request_id=0, $defer_dispatch=false) {
     if (!$ticket) return;
     $agent_id=hck_get_ticket_agent_id($ticket); $agent=$agent_id?get_userdata($agent_id):false;
     if ($agent_id && $agent && class_exists('HC_Web_Push')) {
@@ -189,7 +193,7 @@ function hck_phase2_notify_reopen_request($ticket, $request_id=0) {
             'A customer requested that HCK ticket #'.(int)$ticket->id.' be reopened. Review the request.',
             hck_admin_url('view/'.(int)$ticket->id.'/'),
             'hck-agent-reopen-request-'.(int)$ticket->id.'-'.$request_key,(int)$ticket->id,
-            (string)($ticket->updated_at ?? ''));
+            (string)($ticket->updated_at ?? ''),$defer_dispatch);
     }
     $email=$agent?$agent->user_email:get_option('admin_email');
     if (!$email || !is_email($email)) return;
@@ -197,7 +201,7 @@ function hck_phase2_notify_reopen_request($ticket, $request_id=0) {
     if (hck_email_outbox_has_key('hck:reopen-request:'.(int)$ticket->id.':'.absint($request_id))) return;
     $tags = hck_email_build_tags($ticket, $user);
     $tags['{reason}'] = 'The customer requested that this ticket be reopened.';
-    hck_queue_template_mail($email, 'email_reopen_request_admin', $tags, 'Customer reopen request: '.hck_get_ticket_number($ticket), 'hck:reopen-request:'.(int)$ticket->id.':'.absint($request_id), 'reopen_request');
+    hck_queue_template_mail($email, 'email_reopen_request_admin', $tags, 'Customer reopen request: '.hck_get_ticket_number($ticket), 'hck:reopen-request:'.(int)$ticket->id.':'.absint($request_id), 'reopen_request',$defer_dispatch);
 }
 
 function hck_ajax_phase2_merge_ticket() {
@@ -206,7 +210,6 @@ function hck_ajax_phase2_merge_ticket() {
     $source = absint($_POST['source_ticket_id'] ?? 0); $target = absint($_POST['target_ticket_id'] ?? 0);
     $result = hck_phase2_merge_tickets($source,$target,get_current_user_id());
     if (is_wp_error($result)) wp_send_json_error(array('message'=>$result->get_error_message()));
-    hck_phase2_notify_merge(hck_get_ticket($source),hck_get_ticket($target));
     wp_send_json_success(array('message'=>'Ticket history merged successfully. The original ticket remains read-only.','redirect'=>hck_admin_url('view/'.$target.'/')));
 }
 add_action('wp_ajax_hck_phase2_merge_ticket','hck_ajax_phase2_merge_ticket');
@@ -238,7 +241,8 @@ function hck_ajax_phase2_request_reopen() {
     $table=$wpdb->prefix.'hck_ticket_reopen_requests';
     $ticket_table=$wpdb->prefix.'hck_tickets';
     $logs_table=$wpdb->prefix.'hck_ticket_logs';
-    if (!hck_phase2_tables_are_transactional(array($ticket_table,$table,$logs_table))) {
+    $reopen_transaction_tables = hck_notification_transaction_tables(array($ticket_table,$table,$logs_table));
+    if ($reopen_transaction_tables === false || !hck_phase2_tables_are_transactional($reopen_transaction_tables)) {
         wp_send_json_error(array('message'=>'Reopen requests are temporarily unavailable because ticket audit storage is not transaction-ready. Please contact support.'),503);
     }
     $wpdb->last_error = '';
@@ -274,6 +278,8 @@ function hck_ajax_phase2_request_reopen() {
         $wpdb->query('ROLLBACK');
         wp_send_json_error(array('message'=>'The reopen request audit entry could not be saved. No request was submitted.'),500);
     }
+    // Reopen request and agent notification intent commit atomically.
+    hck_phase2_notify_reopen_request($ticket,$request_id,true);
     $wpdb->last_error = '';
     $commit_result = $wpdb->query('COMMIT');
     if ($commit_result === false) {
@@ -290,13 +296,12 @@ function hck_ajax_phase2_request_reopen() {
         }
     }
     if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_log',$request_log_id);
-    hck_phase2_notify_reopen_request($ticket,$request_id);
     wp_send_json_success(array('message'=>'Your reopen request has been sent to our support team.'));
 }
 add_action('wp_ajax_hck_phase2_request_reopen','hck_ajax_phase2_request_reopen');
 add_action('wp_ajax_nopriv_hck_phase2_request_reopen','hck_ajax_phase2_request_reopen');
 
-function hck_phase2_notify_reopen_decision($ticket, $approved, $note='', $request_id=0) {
+function hck_phase2_notify_reopen_decision($ticket, $approved, $note='', $request_id=0, $defer_dispatch=false) {
     if (!$ticket) return;
     $ticket_id=(int)$ticket->id;
     $event_key=absint($request_id) ?: substr(hash('sha256',$ticket_id.'|'.(string)($ticket->updated_at ?? '').'|reopen-decision|'.($approved?'approved':'rejected')),0,12);
@@ -308,7 +313,7 @@ function hck_phase2_notify_reopen_decision($ticket, $approved, $note='', $reques
         HC_Web_Push::send('customer',$ticket_id,$title,$body,
             hck_customer_url('view/'.$ticket_id.'/'),
             'hck-customer-reopen-'.$ticket_id.'-'.$event_key.'-'.($approved?'approved':'rejected'),
-            $ticket_id,(string)($ticket->updated_at ?? ''));
+            $ticket_id,(string)($ticket->updated_at ?? ''),$defer_dispatch);
     }
     $email = sanitize_email($ticket->customer_email ?? '');
     $user = get_userdata(hck_get_ticket_user_id($ticket));
@@ -319,10 +324,11 @@ function hck_phase2_notify_reopen_decision($ticket, $approved, $note='', $reques
     $tags['{reason}'] = $note ?: 'If you still need assistance, please create a new support ticket.';
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url=HCK_HelpCenter_Integration::create_guest_access_link($ticket_id,$email,$ticket->customer_name ?: 'Customer');
-        if ($guest_url) $tags['{ticket_url}']=$guest_url;
+        if (!$guest_url) return false;
+        $tags['{ticket_url}']=$guest_url;
     }
-    if ($approved) hck_queue_template_mail($email, 'email_reopen_approved_customer', $tags, '', 'hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected'), 'reopen_approved');
-    else hck_queue_template_mail($email, 'email_reopen_rejected_customer', $tags, '', 'hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected'), 'reopen_rejected');
+    if ($approved) hck_queue_template_mail($email, 'email_reopen_approved_customer', $tags, '', 'hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected'), 'reopen_approved',$defer_dispatch);
+    else hck_queue_template_mail($email, 'email_reopen_rejected_customer', $tags, '', 'hck:reopen-decision:'.$ticket_id.':'.absint($request_id).':'.($approved?'approved':'rejected'), 'reopen_rejected',$defer_dispatch);
 }
 
 function hck_ajax_phase2_review_reopen() {
@@ -339,7 +345,8 @@ function hck_ajax_phase2_review_reopen() {
     $reopen_agent_id = $decision === 'approve' ? hck_get_ticket_agent_id($ticket) : 0;
     $transaction_tables = array($wpdb->prefix.'hck_tickets',$table,$wpdb->prefix.'hck_ticket_logs');
     if ($decision === 'approve') $transaction_tables[] = $wpdb->prefix.'hck_ticket_messages';
-    if (!hck_phase2_tables_are_transactional($transaction_tables)) {
+    $transaction_tables = hck_notification_transaction_tables($transaction_tables);
+    if ($transaction_tables === false || !hck_phase2_tables_are_transactional($transaction_tables)) {
         wp_send_json_error(array('message'=>'Reopen review is temporarily unavailable because ticket, message or audit storage is not transaction-ready.'),503);
     }
 
@@ -455,6 +462,8 @@ function hck_ajax_phase2_review_reopen() {
         wp_send_json_error(array('message'=>'The reopen decision audit record could not be saved. No changes were committed.'),500);
     }
     $new_request_status = $decision==='approve' ? 'approved' : 'rejected';
+    // Customer email and browser-push intent share the decision transaction.
+    hck_phase2_notify_reopen_decision($ticket,$decision==='approve',$note,$id,true);
     $wpdb->last_error = '';
     $commit_result = $wpdb->query('COMMIT');
     if ($commit_result === false) {
@@ -500,7 +509,6 @@ function hck_ajax_phase2_review_reopen() {
         }
         if (class_exists('HCK_HelpCenter_Integration')) HCK_HelpCenter_Integration::sync_helpcenter_status((int)$ticket->id,'in_progress',get_current_user_id());
     }
-    hck_phase2_notify_reopen_decision($ticket,$decision==='approve',$note,$id);
     wp_send_json_success(array('message'=>$decision==='approve'?'Ticket reopened.':'Reopen request rejected.'));
 }
 add_action('wp_ajax_hck_phase2_review_reopen','hck_ajax_phase2_review_reopen');
