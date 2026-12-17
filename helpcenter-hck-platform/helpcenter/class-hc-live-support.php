@@ -3411,7 +3411,6 @@ class HC_Live_Support {
         global $wpdb;
         $token=sanitize_text_field(wp_unslash($_POST['staged_id']??''));
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
-        $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
         if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
         $key='hc_ai_stage_'.$token;
         $record=get_transient($key);
@@ -3468,8 +3467,7 @@ class HC_Live_Support {
         $text=trim(sanitize_textarea_field(wp_unslash($_POST['message']??'')));
         if(mb_strlen($text)>5000)wp_send_json_error(array('message'=>'Message text must be 5,000 characters or fewer.'),400);
         $raw=wp_unslash($_POST['staged_ids']??array());$tokens=is_array($raw)?$raw:array($raw);$tokens=array_values(array_unique(array_filter(array_map('sanitize_text_field',$tokens))));
-        $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
-        if(count($tokens)>$maximum)wp_send_json_error(array('message'=>'You can send up to '.$maximum.' files in one message.'),400);
+        if(count($tokens)>3)wp_send_json_error(array('message'=>'You can send up to 3 files in one message.'),400);
         if($text===''&&!$tokens)wp_send_json_error(array('message'=>'Write a message or attach at least one file.'),400);
         if(!$sender||(!$ticket->assigned_agent_id&&$ticket->status!=='queued'))wp_send_json_error(array('message'=>'File and message delivery is not available for this conversation state.'),403);
         if($sender==='visitor'&&in_array($ticket->status,array('pending_email','converted'),true))wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation is read-only. Please continue in the ticket portal.':'This conversation has moved to email follow-up.'),403);
