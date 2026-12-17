@@ -279,9 +279,23 @@ function hck_r2_cleanup_staged($limit = 100) {
         }
         $deleted++;
     }
+
+    // Continue large expired-object backlogs in bounded follow-up batches.
+    $wpdb->last_error = '';
+    $remaining = $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(*) FROM {$table}
+         WHERE (status='staged' AND created_at < %s AND (lease_until IS NULL OR lease_until < %s))
+            OR (status='deleting' AND (claim_started_at IS NULL OR claim_started_at < %s))",
+        $cutoff, $lease_now, $claim_cutoff
+    ));
+    if (!empty($wpdb->last_error)) {
+        error_log('[HCK R2] Could not count remaining staged objects: ' . $wpdb->last_error);
+    } elseif ((int)$remaining > 0 && !wp_next_scheduled('hck_r2_cleanup_staged_event')) {
+        wp_schedule_single_event(time() + 60, 'hck_r2_cleanup_staged_event');
+    }
     return $deleted;
 }
-
+add_action('hck_r2_cleanup_staged_event', 'hck_r2_cleanup_staged');
 
 add_action('admin_post_hck_r2_save',function(){ if(!current_user_can('manage_options'))wp_die('Unauthorized',403);check_admin_referer('hck_r2_save');$old=get_option('hck_r2_config',array());$secret=trim((string)wp_unslash($_POST['secret_key']??''));$enc=$secret!==''?hck_r2_encrypt($secret):($old['secret_enc']??'');if(is_wp_error($enc))wp_die(esc_html($enc->get_error_message()));$cfg=array('account_id'=>sanitize_text_field(wp_unslash($_POST['account_id']??'')),'bucket'=>sanitize_text_field(wp_unslash($_POST['bucket']??'')),'access_key'=>sanitize_text_field(wp_unslash($_POST['access_key']??'')),'secret_enc'=>$enc);update_option('hck_r2_config',$cfg,false);delete_option('hck_r2_tested_at');wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2');exit;});
 add_action('wp_ajax_hck_r2_test',function(){if(!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Unauthorized'),403);check_ajax_referer('hck_nonce','nonce');$r=hck_r2_test_connection();if(is_wp_error($r))wp_send_json_error(array('message'=>$r->get_error_message()),503);wp_send_json_success(array('message'=>'R2 upload, read-back and delete tests passed.'));});
