@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
+const ajax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
+const phase2 = read('helpcenter-hck-platform/hck-ticket/hck-phase2.php');
+const core = read('helpcenter-hck-platform/hck-ticket/hck-core.php');
+
+function body(source, name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `${name} exists`);
+  const next = source.indexOf('\nfunction ', start + 10);
+  return source.slice(start, next < 0 ? source.length : next);
+}
+
+const status = body(ajax, 'hck_ajax_admin_change_status');
+assert.ok(
+  status.indexOf("!empty($ticket->merged_into)") >= 0
+    && status.indexOf("!empty($ticket->merged_into)") < status.indexOf('hck_user_can_handle_ticket($ticket)')
+    && status.indexOf("!empty($ticket->merged_into)") < status.indexOf("$wpdb->update("),
+  'status mutations reject merged tickets before authorization or writes'
+);
+assert.match(status, /hck_user_can_handle_ticket\(\$ticket\)/, 'generic status changes remain limited to the assigned handler');
+assert.match(core, /in_array\(\(string\)\(\$ticket->status\?\?'\'\),\s*array\('resolved','closed'\),\s*true\)/,
+  'generic ticket handling still rejects terminal tickets so reopen approval cannot be bypassed');
+
+const internalNoteAuth = body(ajax, 'hck_internal_note_authorized');
+assert.match(internalNoteAuth, /!empty\(\$ticket->merged_into\)/, 'internal-note edit/delete authorization rejects merged tickets');
+
+const customerNote = body(ajax, 'hck_ajax_add_customer_note');
+assert.match(customerNote, /!empty\(\$ticket->merged_into\)/, 'customer-level note writes reject merged tickets');
+assert.match(customerNote, /hck_is_supervisor_user\(\)/, 'customer-level note authorization uses the canonical supervisor policy');
+
+const priority = body(ajax, 'hck_ajax_admin_change_priority');
+assert.match(priority, /if\s*\(\$priority_updated\s*===\s*false\)[\s\S]*?wp_send_json_error/, 'priority database failures are returned as errors');
+assert.ok(
+  priority.indexOf('$priority_updated === false') < priority.indexOf("hck_add_log(")
+    && priority.includes('$priority_updated > 0'),
+  'priority changes are logged and mirrored only when a row actually changes'
+);
+
+const reopen = body(phase2, 'hck_ajax_phase2_review_reopen');
+assert.match(reopen, /hck_get_agent_ticket_workload_count\(\$reopen_agent_id,\s*\(int\)\$ticket->id\)/,
+  'approved HCK reopen excludes the current ticket from HCK-only workload');
+assert.match(reopen, /hck_get_agent_ticket_capacity\(\$reopen_agent_id\)/, 'approved HCK reopen uses the HCK ticket capacity');
+assert.doesNotMatch(reopen, /hck_get_agent_combined_workload_count|shared HelpCenter \+ HCK workload/,
+  'approved HCK reopen does not consume HelpCenter capacity');
+assert.match(reopen, /hck_is_supervisor\(\)\s*\|\|\s*\$is_assigned_agent/,
+  'reopen decisions remain restricted to supervisors or the assigned agent');
+assert.match(reopen, /array\('id'=>\$id,'status'=>'pending'\)/,
+  'reopen decisions retain the pending-state compare-and-set guard');
+
+const transfer = body(ajax, 'hck_ajax_admin_change_agent');
+assert.match(transfer, /!\$is_supervisor\s*&&\s*!hck_user_can_handle_ticket\(\$current_ticket\)/,
+  'ordinary agents can transfer only tickets they currently handle');
+assert.match(transfer, /!empty\(\$current_ticket->merged_into\)/, 'ticket transfer rejects merged records');
+
+const bulk = body(ajax, 'hck_ajax_bulk_assign_tickets');
+assert.match(bulk, /hck_is_supervisor_user\(\)/, 'bulk assignment remains supervisor-only');
+assert.match(bulk, /!empty\(\$ticket->merged_into\)/, 'bulk assignment skips merged records');
+
+console.log('PASS: HCK ticket authorization, merged-ticket immutability and independent reopen capacity');
