@@ -1,3 +1,11 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.131)
+
+- The automatic HCK dispatcher used a conditional UPDATE and the shared per-agent capacity lock, but released the lock immediately after the ticket update and wrote the auto_assigned history row afterwards through hck_add_log(). A failed history insert could therefore leave a durable assignment without its matching audit event.
+- The dispatcher now checks the ticket and audit table engines once per run, locks each queue ticket with FOR UPDATE, rechecks that it remains unmerged/unassigned/actionable, refreshes online presence and HCK workload under the agent lock, and commits ticket ownership plus the auto_assigned log in one transaction.
+- The named capacity lock is retained until commit confirmation. When COMMIT returns an ambiguous failure, both ticket assignee columns and the exact audit marker are verified before the dispatcher reports the assignment or queues mirrors/notifications. Uncertain persistence errors stop the current run safely.
+- Exact workload ties previously fell through to a fixed ascending agent-ID order. They now use a per-ticket rotation rank after existing workload/capacity/performance policy comparisons; the primary routing strategy and HCK-only capacity remain unchanged.
+- Added source-contract regression coverage for lock/transaction ordering, stale queue-row rejection, atomic audit persistence, ambiguous-commit verification, post-commit side effects and fair tie-breaking. No live tickets or production rows were changed; this is source/CI validation, not a live-site concurrency test.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.130)
 
 - The generic HCK status handler only reserved HCK capacity when the original status was resolved or closed. Since awaiting_reply is intentionally excluded from workload, an agent could return a waiting ticket to open/in_progress without a capacity admission check. Admission now applies to every transition from a non-consuming state into an actionable state.

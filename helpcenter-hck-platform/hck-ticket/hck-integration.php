@@ -386,6 +386,10 @@ function hck_compare_support_routing_candidates($a, $b) {
         }
     }
 
+    $fairness_a = isset($a['fairness_rank']) ? max(0, (int) $a['fairness_rank']) : PHP_INT_MAX;
+    $fairness_b = isset($b['fairness_rank']) ? max(0, (int) $b['fairness_rank']) : PHP_INT_MAX;
+    if ($fairness_a !== $fairness_b) return $fairness_a <=> $fairness_b;
+
     return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
 }
 
@@ -515,12 +519,44 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
             $capacities[$agent_id] = hck_get_agent_ticket_capacity($agent_id);
         }
 
+        // Assignment ownership and its audit row must commit together.
+        // Check both engines once per dispatch run rather than once per ticket.
+        foreach (array($table, $wpdb->prefix . 'hck_ticket_logs') as $transaction_table) {
+            $wpdb->last_error = '';
+            $table_status = $wpdb->get_row($wpdb->prepare(
+                'SHOW TABLE STATUS WHERE Name = %s',
+                $transaction_table
+            ));
+            if (!$table_status || strtolower((string) ($table_status->Engine ?? '')) !== 'innodb') {
+                $stats['database_write_errors']++;
+                $stats['error_type'] = 'transaction_storage_unavailable';
+                error_log('[HCK assignment] Dispatcher requires InnoDB for ' . $transaction_table . '.');
+                $finish('database_write_failed', 'transaction_storage_unavailable');
+                return 0;
+            }
+        }
+
+        $stop_dispatch = false;
         foreach ($ticket_ids as $ticket_id) {
             $stats['tickets_examined']++;
             $online = (array) hck_get_online_support_agents();
             if (!$online) {
                 if ($stats['online_agents'] > 0) $stats['presence_rechecks_failed']++;
                 break;
+            }
+
+            // Rotate exact workload ties by ticket ID. This prevents repeated
+            // dispatch invocations from always favoring the lowest agent ID.
+            $online_ids = array_values(array_filter(array_map('absint', array_keys($online))));
+            sort($online_ids, SORT_NUMERIC);
+            $online_count = count($online_ids);
+            $fairness_ranks = array();
+            if ($online_count > 0) {
+                $rotation_offset = (absint($ticket_id) - 1) % $online_count;
+                for ($rank = 0; $rank < $online_count; $rank++) {
+                    $rotated_id = $online_ids[($rotation_offset + $rank) % $online_count];
+                    $fairness_ranks[$rotated_id] = $rank;
+                }
             }
 
             $candidates = array();
@@ -551,12 +587,14 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                     'seen' => (string) $last_seen,
                     'response_samples' => (int) ($performance['samples'] ?? 0),
                     'avg_response_seconds' => $performance['avg_response_seconds'] ?? null,
+                    'fairness_rank' => $fairness_ranks[$agent_id] ?? PHP_INT_MAX,
                 );
             }
             usort($candidates, 'hck_compare_support_routing_candidates');
             if (!$candidates) break;
 
             $did_assign = false;
+            $ticket_no_longer_assignable = false;
             foreach ($candidates as $candidate) {
                 $agent_id = (int) $candidate['id'];
                 if (!hck_acquire_agent_capacity_lock($agent_id, 2)) {
@@ -564,12 +602,45 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                     continue;
                 }
 
-                $updated = false;
+                $transaction_started = false;
+                $log_id = 0;
                 $load = PHP_INT_MAX;
                 $capacity = max(1, (int) ($candidate['capacity'] ?? 1));
                 try {
-                    // Recheck presence and HCK-only workload under the same
-                    // lock used by HelpCenter assignment admission.
+                    if ($wpdb->query('START TRANSACTION') === false) {
+                        $stats['database_write_errors']++;
+                        $stats['error_type'] = 'transaction_start_failed';
+                        $stop_dispatch = true;
+                        continue;
+                    }
+                    $transaction_started = true;
+
+                    // Lock the queued ticket before checking it again. This
+                    // prevents another worker/status action changing it between
+                    // candidate selection and the assignment/audit transaction.
+                    $wpdb->last_error = '';
+                    $locked_ticket = $wpdb->get_row($wpdb->prepare(
+                        "SELECT * FROM {$table} WHERE id = %d FOR UPDATE",
+                        $ticket_id
+                    ));
+                    if (!empty($wpdb->last_error)) {
+                        $stats['database_write_errors']++;
+                        $stats['error_type'] = 'ticket_lock_failed';
+                        $stop_dispatch = true;
+                        continue;
+                    }
+                    if (!$locked_ticket
+                        || !empty($locked_ticket->merged_into)
+                        || !in_array((string) ($locked_ticket->status ?? ''), array('open', 'in_progress'), true)
+                        || !empty($locked_ticket->agent_id)
+                        || !empty($locked_ticket->assigned_to)) {
+                        $stats['conditional_write_conflicts']++;
+                        $ticket_no_longer_assignable = true;
+                        continue;
+                    }
+
+                    // Presence, HCK workload and capacity are all refreshed
+                    // while the shared HelpCenter/HCK agent lock is held.
                     $fresh_online = (array) hck_get_online_support_agents();
                     if (!isset($fresh_online[$agent_id])) {
                         $stats['presence_rechecks_failed']++;
@@ -600,33 +671,98 @@ function hck_dispatch_unassigned_tickets($limit = 20, $trigger = 'event') {
                     ));
                     if ($updated === false) {
                         $stats['database_write_errors']++;
-                        $stats['error_type'] = 'wpdb_query_error';
+                        $stats['error_type'] = 'ticket_assignment_write_failed';
+                        $stop_dispatch = true;
                         continue;
                     }
-                    if ($updated < 1) {
+                    if ($updated !== 1) {
                         $stats['conditional_write_conflicts']++;
+                        $ticket_no_longer_assignable = true;
                         continue;
                     }
+
+                    $agent = get_userdata($agent_id);
+                    $agent_name = $agent ? (string) ($agent->display_name ?: $agent->user_login) : 'Support agent';
+                    $log_saved = $wpdb->insert($wpdb->prefix . 'hck_ticket_logs', array(
+                        'ticket_id' => $ticket_id,
+                        'user_id' => 0,
+                        'action' => 'auto_assigned',
+                        'details' => 'Automatically assigned to ' . $agent_name . ' by the HCK workload router.',
+                        'created_at' => $now,
+                    ));
+                    $log_id = $log_saved === 1 ? (int) $wpdb->insert_id : 0;
+                    if (!$log_id) {
+                        $stats['database_write_errors']++;
+                        $stats['error_type'] = 'assignment_audit_write_failed';
+                        $stop_dispatch = true;
+                        continue;
+                    }
+
+                    $commit_result = $wpdb->query('COMMIT');
+                    if ($commit_result === false) {
+                        // A lost COMMIT response is ambiguous. Confirm both
+                        // durable markers before reporting an assignment.
+                        $wpdb->query('ROLLBACK');
+                        $transaction_started = false;
+                        $wpdb->last_error = '';
+                        $verify_ticket = $wpdb->get_row($wpdb->prepare(
+                            "SELECT agent_id,assigned_to FROM {$table} WHERE id=%d",
+                            $ticket_id
+                        ));
+                        $ticket_read_error = (string) $wpdb->last_error;
+                        $wpdb->last_error = '';
+                        $verify_log = $wpdb->get_var($wpdb->prepare(
+                            "SELECT id FROM {$wpdb->prefix}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s",
+                            $log_id,
+                            $ticket_id,
+                            'auto_assigned'
+                        ));
+                        $log_read_error = (string) $wpdb->last_error;
+                        if ($ticket_read_error !== '' || !$verify_ticket
+                            || (int) $verify_ticket->agent_id !== $agent_id
+                            || (int) $verify_ticket->assigned_to !== $agent_id
+                            || $log_read_error !== '' || (int) $verify_log !== $log_id) {
+                            $stats['database_write_errors']++;
+                            $stats['error_type'] = 'assignment_commit_unconfirmed';
+                            $stop_dispatch = true;
+                            continue;
+                        }
+                    }
+
+                    $transaction_started = false;
                     $loads[$agent_id] = $load + 1;
                     $capacities[$agent_id] = $capacity;
                     $stats['assigned_count']++;
                     $assigned++;
                     $did_assign = true;
+                } catch (Throwable $error) {
+                    if ($transaction_started) {
+                        $wpdb->query('ROLLBACK');
+                        $transaction_started = false;
+                    }
+                    $stats['database_write_errors']++;
+                    $stats['error_type'] = 'dispatcher_assignment_exception';
+                    $stop_dispatch = true;
+                    error_log('[HCK assignment] Dispatcher assignment transaction failed; ticket=' . (int) $ticket_id . '; agent=' . (int) $agent_id . '; exception=' . get_class($error));
                 } finally {
+                    if ($transaction_started) $wpdb->query('ROLLBACK');
                     hck_release_agent_capacity_lock($agent_id);
                 }
 
                 if ($did_assign) {
-                    $agent = get_userdata($agent_id);
-                    $agent_name = $agent ? (string) ($agent->display_name ?: $agent->user_login) : 'Support agent';
-                    if (function_exists('hck_add_log')) hck_add_log($ticket_id, 0, 'auto_assigned', 'Automatically assigned to ' . $agent_name . ' by the HCK workload router.');
-                    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-                    if (function_exists('hck_notify_agent_ticket_assigned')) hck_notify_agent_ticket_assigned($ticket_id, $agent_id);
+                    if (function_exists('hck_cf_live_enqueue_record')) {
+                        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+                        hck_cf_live_enqueue_record('hck_log', $log_id);
+                    }
+                    if (function_exists('hck_notify_agent_ticket_assigned')) {
+                        hck_notify_agent_ticket_assigned($ticket_id, $agent_id);
+                    }
                     break;
                 }
+                if ($stop_dispatch || $ticket_no_longer_assignable) break;
             }
+            if ($stop_dispatch) break;
         }
-
         $queue_after = $queue_count();
         if ($queue_after !== null) $stats['queue_after'] = $queue_after;
         if ($stats['assigned_count'] > 0) {

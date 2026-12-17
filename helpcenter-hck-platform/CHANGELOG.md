@@ -1,3 +1,13 @@
+## 0.1.131 — Atomic automatic HCK assignment and fair tie-breaking
+
+- Commit each automatic HCK ticket assignment and its auto_assigned audit row in one InnoDB transaction while holding the shared per-agent capacity lock.
+- Lock and revalidate the queue ticket row before admission; retain the conditional unassigned/actionable write to protect against competing dispatchers and manual operations.
+- Confirm ticket and audit markers after an ambiguous commit; only then update dispatch counters and enqueue Cloudflare mirrors/agent notifications.
+- Stop the current dispatch run on transaction-start, assignment-write or audit-write failures instead of continuing after an uncertain persistence state.
+- Preserve per-agent fresh presence and HCK-only workload/capacity rechecks under the shared lock.
+- Rotate exact workload ties by ticket ID so equal candidates do not always resolve to the lowest agent ID.
+- Add automatic-dispatch transaction and fairness regression coverage to both CI workflows.
+
 ## 0.1.130 — HCK status re-entry and reopen capacity guards
 
 - Reserve HCK-only capacity for every transition from a non-actionable state into open or in-progress, including awaiting_reply returning to active work.
