@@ -22,6 +22,7 @@ const hckMirror = section(hckCore, 'function hck_attachment_local_mirror_path(',
 const hckPath = section(hckCore, 'function hck_attachment_path(', '\n}');
 const hckMigration = section(hckR2, 'function hck_r2_migrate_batch(', '\nadd_action(');
 const hcDownload = section(hcLive, 'public static function download_attachment()', '\n    public static function cleanup_attachments()');
+const hcCleanup = section(hcLive, 'public static function cleanup_attachments()', '\n    public static function manual_cleanup_attachments()');
 const hcVerify = section(hcLive, 'private static function verify_preview_signature(', '\n    private static function staged_upload_context()');
 
 // HCK attachment IDs are not public file paths: every fetch rechecks the ticket,
@@ -69,6 +70,13 @@ assert.match(hcVerify, /\$expires < time\(\)/, 'HelpCenter signed URLs expire');
 assert.match(hcVerify, /hash_hmac\('sha256',[\s\S]*?wp_salt\('auth'\)/, 'HelpCenter signatures use the site auth salt');
 assert.match(hcDownload, /verify_preview_signature\(\$ticket_id, \$message_id\)/, 'HelpCenter verifies signature before looking up the attachment');
 assert.match(hcDownload, /self::acquire_attachment_operation_lock\(\$message_id\)/, 'HelpCenter downloads share a per-message named lock with retention');
+assert.match(hcDownload, /self::acquire_attachment_storage_operation_lock\(\$storage_lock_path\)/, 'HelpCenter downloads also lock the canonical storage object');
+assert.match(hcDownload, /self::release_attachment_storage_operation_lock\(\$storage_lock_path\)/, 'HelpCenter download releases the storage lock after output and on shutdown');
+assert.match(hcCleanup, /self::acquire_attachment_storage_operation_lock\(\$storage_lock_path\)/, 'retention shares the same storage-object lock with downloads');
+assert.match(hcCleanup, /finally[\s\S]*?self::release_attachment_storage_operation_lock\(\$storage_lock_path\)/, 'retention releases the storage-object lock on every branch');
+assert.match(hcCleanup, /realpath\(\$file\)[\s\S]*?self::acquire_attachment_storage_operation_lock\(\$real_file\)/, 'orphan sweep locks the canonical file even when its message row is gone');
+assert.match(hcCleanup, /self::release_attachment_storage_operation_lock\(\$real_file\)/, 'orphan sweep releases its file lock');
+assert.match(hcCleanup, /is_link\(\$file\)/, 'orphan sweep refuses symlink entries outside its canonical storage root');
 assert.match(hcDownload, /register_shutdown_function/, 'HelpCenter locks are released on shutdown/error paths');
 assert.match(hcDownload, /SELECT m\.attachment_path,m\.session_hash,t\.status,t\.assigned_agent_id,t\.closed_by_agent_id/, 'HelpCenter re-reads current ticket authority immediately before response');
 assert.match(hcDownload, /self::release_attachment_operation_lock\(\$message_id\)/, 'HelpCenter holds the lock until response output completes');

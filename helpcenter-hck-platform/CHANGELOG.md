@@ -1,3 +1,11 @@
+## 0.1.103 — Coordinate HelpCenter attachment reads with orphan cleanup
+
+- Add a storage-reference advisory lock alongside the existing message lock. Downloads and retention now coordinate on the actual local path or R2 object key.
+- Make the HelpCenter orphan sweep acquire that same lock before deleting a local file, including files whose message row has already disappeared.
+- Canonicalize orphan candidates under the private storage root and reject symlinks before unlinking; a missing message row can no longer bypass the download lock.
+- Extend attachment integrity regressions for download, retention and orphan-sweep lock sharing.
+- Preserve attachment URLs, storage configuration, transcript records, customer chat UI and retention settings.
+
 ## 0.1.102 — Serialize attachment downloads against cleanup and revalidate access
 
 - Add a shared per-attachment MySQL named lock to HCK downloads and orphan cleanup. Cleanup skips an attachment while an authorized download is reading or streaming it; every cleanup branch releases its lock.

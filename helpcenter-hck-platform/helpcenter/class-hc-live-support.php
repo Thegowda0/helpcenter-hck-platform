@@ -3929,6 +3929,30 @@ class HC_Live_Support {
         $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
     }
 
+    /**
+     * Lock the actual storage reference as well as its message row. The orphan
+     * sweep may encounter a local file after the message row has disappeared.
+     * Keep names below MySQL's 64-character advisory-lock limit.
+     */
+    private static function attachment_storage_operation_lock_name($path) {
+        return 'hc_attachment_file_' . substr(hash('sha256', (string) $path), 0, 40);
+    }
+
+    private static function acquire_attachment_storage_operation_lock($path) {
+        global $wpdb;
+        $path = (string) $path;
+        if ($path === '') return false;
+        $name = self::attachment_storage_operation_lock_name($path);
+        $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $name));
+        return (string) $locked === '1';
+    }
+
+    private static function release_attachment_storage_operation_lock($path) {
+        global $wpdb;
+        $name = self::attachment_storage_operation_lock_name($path);
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
+    }
+
     public static function download_attachment() {
         global $wpdb;
         $ticket_id = absint($_GET['ticket_id'] ?? 0); $message_id = absint($_GET['message_id'] ?? 0);
@@ -3937,7 +3961,13 @@ class HC_Live_Support {
             wp_die('This attachment is being updated. Please retry in a moment.', 'Attachment busy', array('response'=>503));
         }
         $attachment_lock_held = true;
-        register_shutdown_function(static function () use ($message_id, &$attachment_lock_held) {
+        $storage_lock_path = '';
+        $storage_lock_held = false;
+        register_shutdown_function(static function () use ($message_id, &$attachment_lock_held, &$storage_lock_path, &$storage_lock_held) {
+            if ($storage_lock_held) {
+                self::release_attachment_storage_operation_lock($storage_lock_path);
+                $storage_lock_held = false;
+            }
             if ($attachment_lock_held) {
                 self::release_attachment_operation_lock($message_id);
                 $attachment_lock_held = false;
@@ -3961,6 +3991,12 @@ class HC_Live_Support {
         if (empty($row->attachment_path)) wp_die('This attachment has expired under the configured retention policy.', 'Attachment expired', array('response'=>410));
         $path = self::attachment_absolute_path($row->attachment_path);
         if (!$path) wp_die('Attachment is unavailable.', '', array('response'=>404));
+        $storage_lock_path = (string) $path;
+        if (!self::acquire_attachment_storage_operation_lock($storage_lock_path)) {
+            $storage_lock_path = '';
+            wp_die('This attachment is being updated. Please retry in a moment.', 'Attachment busy', array('response'=>503));
+        }
+        $storage_lock_held = true;
         $mime = sanitize_mime_type((string)($row->attachment_mime ?: ''));
         if ($mime === '' || $mime === 'application/octet-stream') {
             $detected_type = wp_check_filetype((string)$row->attachment_name);
@@ -4024,6 +4060,8 @@ class HC_Live_Support {
         if (strpos($mime, 'image/') !== 0) header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; media-src \'self\';');
         header('Content-Disposition: ' . (!empty($_GET['download']) ? 'attachment' : 'inline') . '; filename="' . rawurlencode($row->attachment_name ?: 'preview') . '"');
         if ($r2_bytes !== null) echo $r2_bytes; else readfile($path);
+        self::release_attachment_storage_operation_lock($storage_lock_path);
+        $storage_lock_held = false;
         self::release_attachment_operation_lock($message_id);
         $attachment_lock_held = false;
         exit;
@@ -4066,6 +4104,12 @@ class HC_Live_Support {
                 }
                 $stored_reference = (string) $current->attachment_path;
                 $path = self::attachment_absolute_path($stored_reference);
+                $storage_lock_path = is_string($path) ? $path : '';
+                $storage_lock_held = false;
+                if ($storage_lock_path !== '') {
+                    if (!self::acquire_attachment_storage_operation_lock($storage_lock_path)) continue;
+                    $storage_lock_held = true;
+                }
                 $removed = false;
                 if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
                     $removed = !is_wp_error(hck_r2_delete_object(substr($path, 5)));
@@ -4092,6 +4136,9 @@ class HC_Live_Support {
                     error_log('[HelpCenter Attachments] Storage was removed but the retention marker could not be saved for message '.$message_id.': '.$wpdb->last_error);
                 }
             } finally {
+                if ($storage_lock_held) {
+                    self::release_attachment_storage_operation_lock($storage_lock_path);
+                }
                 self::release_attachment_operation_lock($message_id);
             }
         }
@@ -4105,10 +4152,26 @@ class HC_Live_Support {
         } else {
             $referenced = array_fill_keys(array_map('basename', $referenced_rows), true);
             $base = self::attachment_storage_dir();
-            if ($base) foreach (glob(trailingslashit($base) . '*') ?: array() as $file) {
-                $name = basename($file);
-                if (!is_file($file) || in_array($name, array('index.php','.htaccess','web.config'), true) || isset($referenced[$name]) || filemtime($file) >= time() - ($days * DAY_IN_SECONDS)) continue;
-                if (@unlink($file)) $deleted++;
+            $base_real = $base ? realpath($base) : false;
+            if ($base_real) {
+                $base_prefix = trailingslashit(wp_normalize_path($base_real));
+                foreach (glob(trailingslashit($base_real) . '*') ?: array() as $file) {
+                    $name = basename($file);
+                    if (in_array($name, array('index.php','.htaccess','web.config'), true) || isset($referenced[$name])) continue;
+                    clearstatcache(true, $file);
+                    if (!is_file($file) || is_link($file)) continue;
+                    $real_file = realpath($file);
+                    if (!$real_file || strpos(wp_normalize_path($real_file), $base_prefix) !== 0) continue;
+                    if (!self::acquire_attachment_storage_operation_lock($real_file)) continue;
+                    try {
+                        clearstatcache(true, $real_file);
+                        $mtime = @filemtime($real_file);
+                        if (!is_file($real_file) || is_link($file) || isset($referenced[$name]) || !is_numeric($mtime) || $mtime >= time() - ($days * DAY_IN_SECONDS)) continue;
+                        if (@unlink($real_file)) $deleted++;
+                    } finally {
+                        self::release_attachment_storage_operation_lock($real_file);
+                    }
+                }
             }
         }
         // Expired staged uploads have no message row; remove them independently.
