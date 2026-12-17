@@ -53,10 +53,13 @@ hc_v0166_check(
 
 hc_v0166_check(
     strpos($script, 'isNonceFailure(r,xhr.responseText)') !== false
-    && strpos($script, 'uploadOne(file,true)') !== false
+    && strpos($script, 'uploadOne(file,true,uploadId,attempt)') !== false
+    && strpos($script, "fd.append('client_upload_id',uploadId)") !== false
+    && strpos($script, 'xhr.upload.onprogress=e=>{if(e.lengthComputable&&run===agentUploadSequence)') !== false
+    && strpos($script, 'if(run!==agentUploadSequence||!agentUploading)return;') !== false
     && strpos($script, 'agentUploadSequence++') !== false
     && strpos($script, 'cancelAgentUpload.onclick=()=>{agentUploadSequence++;') !== false,
-    'file uploads retain progress and retry a stale nonce once without restarting after cancellation'
+    'file uploads retain progress, reuse the same request ID after one nonce refresh, and do not restart after cancellation'
 );
 
 hc_v0166_check(
