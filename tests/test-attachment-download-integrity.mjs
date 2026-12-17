@@ -28,6 +28,9 @@ const hcVerify = section(hcLive, 'private static function verify_preview_signatu
 // HCK attachment IDs are not public file paths: every fetch rechecks the ticket,
 // uploader ownership, message/ticket relationship and internal-note visibility.
 assert.match(hckDownload, /hck_acquire_attachment_operation_lock\(\$att_id\)/, 'downloads take the same per-attachment named lock as cleanup');
+assert.match(hckDownload, /hck_attachment_storage_operation_lock_name\(\$att\)/, 'downloads also lock the underlying shared file or R2 object');
+assert.match(hckDownload, /hck_acquire_attachment_storage_operation_lock\(\$hck_storage_lock_name\)/, 'downloads serialize against cleanup of another row sharing the same object');
+assert.match(hckDownload, /hck_release_attachment_storage_operation_lock\(\$hck_storage_lock_name\)/, 'download storage locks are released on normal and shutdown paths');
 assert.match(hckDownload, /register_shutdown_function/, 'HCK download locks are released on fatal/wp_die shutdown paths');
 assert.match(hckDownload, /hck_release_attachment_operation_lock\(\$att_id\)/, 'HCK download releases its lock after the response stream');
 assert.match(hckDownload, /cleanup_status[^\n]*!== 'ready'/, 'attachments under cleanup cannot be downloaded');

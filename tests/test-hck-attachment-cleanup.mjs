@@ -23,6 +23,12 @@ assert.match(cleanup, /message_id=0 AND created_at < %s/, 'cleanup only claims a
 assert.match(cleanup, /cleanup_started_at IS NULL OR cleanup_started_at < %s/, 'abandoned cleanup leases can be recovered');
 assert.match(cleanup, /cleanup_status='deleting' AND cleanup_token=%s/, 'final row deletion uses the exact claim token');
 assert.match(cleanup, /if \(\$references === 0\)/, 'shared files are retained while another row references them');
+assert.match(files, /function hck_attachment_storage_operation_lock_name\(\$att\)/, 'shared physical paths and R2 keys have a deterministic lock identity');
+assert.match(files, /hck_object_' \. substr\(hash\('sha256', \$identity\), 0, 48\)/, 'object lock names stay within MySQL named-lock length limits');
+assert.match(cleanup, /hck_acquire_attachment_storage_operation_lock\(\$storage_lock_name\)/, 'orphan cleanup serializes different attachment rows that share one object');
+assert.match(cleanup, /finally \{[\s\S]*?hck_release_attachment_storage_operation_lock\(\$storage_lock_name\)/, 'the physical-object lock is released on every cleanup branch');
+assert.match(cleanup, /SUBSTRING_INDEX\(SUBSTRING_INDEX\(SUBSTRING_INDEX\(file_path,'\?',1\),'#',1\),'/',-1\)/, 'local reference checks compare resolved filenames rather than only stored URLs');
+assert.match(cleanup, /BINARY file_path = BINARY %s/, 'R2 reference checks preserve case-sensitive object-key identity');
 assert.match(cleanup, /hck_r2_delete_object\(substr\(\(string\) \$row->file_path, 5\)\)/, 'R2 objects are removed before orphan rows');
 assert.match(cleanup, /if \(is_wp_error\(\$r2_deleted\)\)[\s\S]*?hck_release_attachment_cleanup_claim/, 'R2 deletion failure releases the claim and preserves the row');
 assert.match(cleanup, /Refused unresolved local attachment path/, 'invalid or unresolved local paths are retained for diagnosis');

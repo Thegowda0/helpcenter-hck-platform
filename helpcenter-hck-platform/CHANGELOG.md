@@ -1,3 +1,11 @@
+## 0.1.106 — Serialize HCK cleanup by shared physical attachment object
+
+- Add a deterministic advisory lock keyed to the canonical local file path or validated R2 object key, in addition to the existing per-attachment lock.
+- Hold the shared-object lock across physical reference checks, storage deletion and attachment-row deletion so concurrent cleaners cannot both retain/delete based on stale cross-row counts.
+- Make local reference checks compare normalized filenames across URL/host/query variants, and keep R2 key comparisons case-sensitive.
+- Apply the same physical-object lock to attachment downloads and release it on normal and shutdown/error paths.
+- Extend HCK attachment concurrency and download-integrity regression tests; preserve ticket permissions, attachment URLs, local mirror recovery, transcripts and customer bot UI.
+
 ## 0.1.105 — Protect active local staged uploads during cleanup
 
 - Replace both age-only local staged-file sweeps with one durable-registry-aware cleanup routine.
