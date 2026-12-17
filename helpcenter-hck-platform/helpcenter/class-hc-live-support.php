@@ -2762,10 +2762,12 @@ class HC_Live_Support {
         $roots = self::attachment_storage_roots();
         if (!$roots) return false;
         $raw_path = $stored;
+        $is_url = preg_match('~^[a-z][a-z0-9+.-]*://~i', $stored) === 1;
         $url_path = wp_parse_url($stored, PHP_URL_PATH);
-        if (is_string($url_path) && $url_path !== '' && preg_match('~^[a-z][a-z0-9+.-]*://~i', $stored)) {
+        if ($is_url && is_string($url_path) && $url_path !== '') {
             $raw_path = rawurldecode($url_path);
         }
+        $is_explicit_path = $is_url || (isset($raw_path[0]) && ($raw_path[0] === '/' || preg_match('/^[A-Za-z]:[\\\\\\/]/', $raw_path)));
 
         // Prefer an exact stored filesystem path when it is inside a known root.
         $direct = realpath($raw_path);
@@ -2776,6 +2778,9 @@ class HC_Live_Support {
                 if (strpos($normalized_direct, $prefix) === 0) return $direct;
             }
         }
+        // Never turn a missing or out-of-root absolute path/URL into a different
+        // attachment merely because another private directory has the same basename.
+        if ($is_explicit_path) return false;
 
         // Filename-only legacy records are safe to resolve only when exactly
         // one storage root contains that name. Never guess between customers.
