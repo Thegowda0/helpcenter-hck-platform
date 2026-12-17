@@ -8,10 +8,18 @@ if (!defined('ABSPATH')) exit;
 /** Resolve credentials from WordPress admin options first. No credential is localized to frontend JavaScript. */
 function hck_cf_get_worker_url() {
     $saved = (string) get_option('hck_cf_worker_url', '');
-    if ($saved !== '') return esc_url_raw($saved);
-    // Legacy fallback only; the admin editor can override it by saving an option.
-    if (defined('HCK_CF_WORKER_URL') && HCK_CF_WORKER_URL) return esc_url_raw(HCK_CF_WORKER_URL);
-    return '';
+    $candidate = $saved !== ''
+        ? $saved
+        : ((defined('HCK_CF_WORKER_URL') && HCK_CF_WORKER_URL) ? (string) HCK_CF_WORKER_URL : '');
+    if ($candidate === '') return '';
+
+    $candidate = esc_url_raw(trim($candidate));
+    // Revalidate saved/migrated options too: only HTTPS public endpoints are
+    // valid for the authenticated Worker bridge.
+    if (!$candidate || !preg_match('#^https://#i', $candidate) || !wp_http_validate_url($candidate)) {
+        return '';
+    }
+    return $candidate;
 }
 
 function hck_cf_secret_key() {
@@ -20,17 +28,20 @@ function hck_cf_secret_key() {
 
 function hck_cf_get_api_secret() {
     $stored = (string) get_option('hck_cf_api_secret_enc', '');
-    if (!$stored || !function_exists('openssl_decrypt')) return '';
-    if (strpos($stored, 'gcm2:') !== 0) return '';
+    // A code-defined secret is a legacy fallback only when no admin-saved
+    // credential exists. Never mask a corrupt or undecryptable saved secret
+    // with a stale constant: fail closed and require the admin to resave it.
+    if ($stored === '') {
+        return (defined('HCK_CF_API_SECRET') && HCK_CF_API_SECRET) ? (string) HCK_CF_API_SECRET : '';
+    }
+    if (!function_exists('openssl_decrypt') || strpos($stored, 'gcm2:') !== 0) return '';
     $raw = base64_decode(substr($stored, 5), true);
     if ($raw === false || strlen($raw) < 29) return '';
     $iv = substr($raw, 0, 12);
     $tag = substr($raw, 12, 16);
     $cipher = substr($raw, 28);
     $plain = openssl_decrypt($cipher, 'aes-256-gcm', hck_cf_secret_key(), OPENSSL_RAW_DATA, $iv, $tag);
-    if (is_string($plain) && $plain !== '') return $plain;
-    // Legacy fallback only when no admin-saved secret exists.
-    return (defined('HCK_CF_API_SECRET') && HCK_CF_API_SECRET) ? (string) HCK_CF_API_SECRET : '';
+    return (is_string($plain) && $plain !== '') ? $plain : '';
 }
 
 function hck_cf_encrypt_api_secret($secret) {
