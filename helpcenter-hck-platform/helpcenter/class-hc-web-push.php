@@ -11,6 +11,7 @@ final class HC_Web_Push {
     const PRESENCE_SUFFIX = 'hc_web_push_presence';
     private static $queued_sends = array();
     private static $send_shutdown_registered = false;
+    private static $deferred_shutdown_registered = false;
     private static $last_delivery_data = array();
 
     public static function register() {
@@ -570,22 +571,45 @@ HC_PUSH_RENEWAL_JS;
         $existing=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE notification_key=%s",$key));
         if (!$existing) {
             $inserted=$wpdb->insert($table,array('notification_key'=>$key,'payload'=>wp_json_encode($item),'status'=>'pending','attempts'=>0,'next_attempt_at'=>$now,'locked_until'=>null,'created_at'=>$now,'updated_at'=>$now),array('%s','%s','%s','%d','%s','%s','%s','%s'));
-            if (!$inserted) { error_log('[HelpCenter Web Push] Could not persist notification outbox item: '.$wpdb->last_error); return false; }
+            if (!$inserted) {
+                $duplicate = (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE notification_key=%s",$key));
+                if (!$duplicate) {
+                    error_log('[HelpCenter Web Push] Could not persist notification outbox item: '.$wpdb->last_error);
+                    return false;
+                }
+            }
         }
         // In a lifecycle transaction, do not let another request consume an
         // uncommitted notification. The shutdown fallback runs after commit; the
         // recurring worker recovers if the PHP process is terminated abruptly.
-        if (!$defer_dispatch) {
+        if ($defer_dispatch) {
+            if (!self::$deferred_shutdown_registered) {
+                self::$deferred_shutdown_registered=true;
+                register_shutdown_function(array(__CLASS__,'dispatch_outbox_after_commit'));
+            }
+        } else {
             wp_schedule_single_event(time(), 'hc_web_push_flush_outbox');
             if (function_exists('spawn_cron')) {
                 spawn_cron(time());
             }
-        }
-        if (!self::$send_shutdown_registered) {
-            self::$send_shutdown_registered=true;
-            register_shutdown_function(array(__CLASS__,'flush_outbox'));
+            // Keep a shutdown fallback for non-transactional sends on hosts
+            // where loopback cron is unavailable.
+            if (!self::$send_shutdown_registered) {
+                self::$send_shutdown_registered=true;
+                register_shutdown_function(array(__CLASS__,'flush_outbox'));
+            }
         }
         return true;
+    }
+
+    /** Start a non-blocking delivery pass after the caller's transaction committed. */
+    public static function dispatch_outbox_after_commit() {
+        wp_schedule_single_event(time(), 'hc_web_push_flush_outbox');
+        if (!(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) && function_exists('spawn_cron')) {
+            spawn_cron(time());
+        } elseif (defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) {
+            error_log('[HelpCenter Web Push] Deferred lifecycle delivery is waiting for the configured system cron.');
+        }
     }
 
     /** Compatibility hook: process one durable outbox batch. */

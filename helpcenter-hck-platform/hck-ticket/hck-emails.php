@@ -162,6 +162,16 @@ function hck_email_outbox_headers() {
 }
 
 /** Persist rendered intent; an existing key is treated as already enqueued. */
+/** Schedule email delivery after the surrounding lifecycle transaction commits. */
+function hck_email_outbox_dispatch_after_commit() {
+    $scheduled = wp_schedule_single_event(time(),'hck_email_outbox_flush_now');
+    if ($scheduled === false || is_wp_error($scheduled)) {
+        error_log('[HCK Email Outbox] Post-commit dispatch scheduling failed; the recurring recovery worker remains enabled.');
+    } elseif (!(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) && function_exists('spawn_cron')) {
+        spawn_cron(time());
+    }
+}
+
 function hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type,$defer_dispatch=false) {
     global $wpdb;
     $to = sanitize_email($to);
@@ -198,7 +208,7 @@ function hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notifica
         static $shutdown_registered = false;
         if (!$shutdown_registered) {
             $shutdown_registered = true;
-            register_shutdown_function('hck_email_outbox_flush');
+            register_shutdown_function('hck_email_outbox_dispatch_after_commit');
         }
     } else {
         $scheduled = wp_schedule_single_event(time(),'hck_email_outbox_flush_now');
