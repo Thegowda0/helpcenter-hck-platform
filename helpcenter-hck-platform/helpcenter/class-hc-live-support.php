@@ -3054,7 +3054,7 @@ class HC_Live_Support {
      */
     private static function staged_registry_adopt_legacy($ticket_id, $sender, $owner) {
         global $wpdb;
-        if (!self::staged_registry_install()) return false;
+        if (!self::staged_registry_install() || !self::staged_registry_cleanup_expired()) return false;
         $index_key = self::staged_index_key($ticket_id, $owner);
         $tokens = get_transient($index_key);
         if (!is_array($tokens) || !$tokens) return true;
@@ -3068,7 +3068,6 @@ class HC_Live_Support {
         if (!empty($wpdb->last_error) || (string)$locked !== '1') return false;
 
         try {
-            if (!self::staged_registry_cleanup_expired()) return false;
             foreach (array_values(array_unique($tokens)) as $token) {
                 if (!preg_match('/^[a-f0-9]{36}$/', (string)$token)) continue;
                 $record = get_transient('hc_ai_stage_' . $token);
