@@ -1305,26 +1305,38 @@ function hck_ajax_admin_change_status() {
 
     $initial_status = (string) $ticket->status;
     $initial_agent_id = (int) hck_get_ticket_agent_id($ticket);
+    $initial_requires_capacity = in_array($initial_status, array('open', 'in_progress'), true);
+    $target_requires_capacity = in_array($status, array('open', 'in_progress'), true);
     $hck_reopening = in_array($initial_status, array('resolved', 'closed'), true)
         && in_array($status, array('open', 'in_progress', 'awaiting_reply'), true);
 
     // The generic status endpoint remains subject to hck_user_can_handle_ticket().
     // Dedicated reopen approval continues to own terminal-ticket reopen decisions.
-    $hck_reopening_requires_capacity = $hck_reopening && in_array($status, array('open', 'in_progress'), true);
+    // Awaiting-reply tickets do not consume an HCK slot; returning one to an
+    // actionable status must reserve a slot exactly like an approved reopen.
+    $hck_reopening_requires_capacity = $target_requires_capacity && !$initial_requires_capacity;
     $reopen_agent_id = $hck_reopening_requires_capacity ? $initial_agent_id : 0;
     $capacity_lock_acquired = false;
-    if ($reopen_agent_id && function_exists('hck_acquire_agent_capacity_lock')) {
+    if ($reopen_agent_id) {
+        if (!function_exists('hck_acquire_agent_capacity_lock')
+            || !function_exists('hck_release_agent_capacity_lock')
+            || !function_exists('hck_get_agent_ticket_workload_count')
+            || !function_exists('hck_get_agent_ticket_capacity')) {
+            wp_send_json_error(array('message' => 'HCK ticket capacity could not be verified. This status change was not made.'), 503);
+        }
         if (!hck_acquire_agent_capacity_lock($reopen_agent_id, 3)) {
-            wp_send_json_error(array('message' => 'The assigned agent workload is being updated. Please retry the reopen shortly.'), 409);
+            wp_send_json_error(array('message' => 'The assigned agent HCK workload is being updated. Please retry shortly.'), 409);
         }
         $capacity_lock_acquired = true;
-    }
-    if ($reopen_agent_id && function_exists('hck_get_agent_ticket_workload_count')) {
-        $ticket_load = hck_get_agent_ticket_workload_count($reopen_agent_id, $ticket_id);
-        $ticket_capacity = hck_get_agent_ticket_capacity($reopen_agent_id);
+        $ticket_load = (int) hck_get_agent_ticket_workload_count($reopen_agent_id, $ticket_id);
+        $ticket_capacity = max(1, (int) hck_get_agent_ticket_capacity($reopen_agent_id));
+        if ($ticket_load >= PHP_INT_MAX) {
+            hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message' => 'The assigned agent HCK workload could not be verified. This status change was not made.'), 503);
+        }
         if ($ticket_load >= $ticket_capacity) {
-            if ($capacity_lock_acquired) hck_release_agent_capacity_lock($reopen_agent_id);
-            wp_send_json_error(array('message' => 'This ticket cannot be reopened because its assigned agent has reached their HCK ticket capacity (' . $ticket_capacity . '). Transfer it to another agent or unassign it first.'), 409);
+            hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message' => 'This status change would exceed the assigned agent HCK ticket capacity (' . $ticket_capacity . '). Transfer the ticket or adjust the agent capacity first.'), 409);
         }
     }
 
@@ -1894,13 +1906,26 @@ function hck_ajax_create_ticket_on_behalf() {
     $requested_agent=absint($_POST['agent_id']??0);
     $agent_id=$supervisor?$requested_agent:$actor;
     if($agent_id){$a=get_userdata($agent_id);$eligible=$a&&(array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$a->roles)||user_can($agent_id,'hck_reply_tickets')||user_can($agent_id,'hc_manage_ai_escalations'));if(!$eligible)wp_send_json_error(array('message'=>'The selected assignee is not an eligible support agent.'),400);}
-    $has_capacity_lock = $agent_id && function_exists('hck_acquire_agent_capacity_lock');
-    if ($has_capacity_lock && !hck_acquire_agent_capacity_lock($agent_id, 3)) wp_send_json_error(array('message'=>'The selected agent workload is being updated. Please retry shortly.'),409);
-    if ($agent_id && function_exists('hck_get_agent_ticket_workload_count')) {
-        $ticket_load = hck_get_agent_ticket_workload_count($agent_id);
-        $ticket_capacity = hck_get_agent_ticket_capacity($agent_id);
+    $has_capacity_lock = false;
+    if ($agent_id) {
+        if (!function_exists('hck_acquire_agent_capacity_lock')
+            || !function_exists('hck_release_agent_capacity_lock')
+            || !function_exists('hck_get_agent_ticket_workload_count')
+            || !function_exists('hck_get_agent_ticket_capacity')) {
+            wp_send_json_error(array('message'=>'HCK ticket capacity could not be verified. The ticket was not created.'),503);
+        }
+        if (!hck_acquire_agent_capacity_lock($agent_id, 3)) {
+            wp_send_json_error(array('message'=>'The selected agent HCK workload is being updated. Please retry shortly.'),409);
+        }
+        $has_capacity_lock = true;
+        $ticket_load = (int) hck_get_agent_ticket_workload_count($agent_id);
+        $ticket_capacity = max(1, (int) hck_get_agent_ticket_capacity($agent_id));
+        if ($ticket_load >= PHP_INT_MAX) {
+            hck_release_agent_capacity_lock($agent_id);
+            wp_send_json_error(array('message'=>'The selected agent HCK workload could not be verified. Please retry.'),503);
+        }
         if ($ticket_load >= $ticket_capacity) {
-            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            hck_release_agent_capacity_lock($agent_id);
             wp_send_json_error(array('message'=>'The selected agent has reached their HCK ticket capacity (' . $ticket_capacity . ').'),409);
         }
     }
