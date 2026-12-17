@@ -600,16 +600,24 @@ HC_PUSH_RENEWAL_JS;
         global $wpdb;
         $table=self::outbox_table();
         $now=current_time('mysql',true);
-        // Push requests can take longer than a normal AJAX request; use a generous
-        // lease and a unique fencing token for every claim.
+        // A UUID fence prevents an expired worker from overwriting a newer claim.
         $lock_until=gmdate('Y-m-d H:i:s',time()+300);
+        $wpdb->last_error = '';
         $rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE status='pending' AND next_attempt_at<=%s AND (locked_until IS NULL OR locked_until<%s) ORDER BY id ASC LIMIT 20",$now,$now));
+        if ($rows === null && !empty($wpdb->last_error)) {
+            error_log('[HelpCenter Web Push] Could not read pending notification outbox rows: ' . $wpdb->last_error);
+            return;
+        }
         foreach((array)$rows as $row){
             $claim_token=wp_generate_uuid4();
             $claimed=$wpdb->query($wpdb->prepare(
                 "UPDATE {$table} SET locked_until=%s,claim_token=%s,last_attempt_at=%s,updated_at=%s WHERE id=%d AND status='pending' AND (locked_until IS NULL OR locked_until<%s)",
                 $lock_until,$claim_token,$now,$now,(int)$row->id,$now
             ));
+            if($claimed===false){
+                error_log('[HelpCenter Web Push] Could not claim notification outbox row '.(int)$row->id.': '.$wpdb->last_error);
+                continue;
+            }
             if($claimed!==1)continue;
             $item=json_decode((string)$row->payload,true);
             self::$last_delivery_data = array();
@@ -618,22 +626,12 @@ HC_PUSH_RENEWAL_JS;
             if(is_wp_error($result)){
                 $attempts=(int)$row->attempts+1;
                 $error_data=$result->get_error_data();
-                // A partial flush reports only endpoints that failed. Persist that
-                // subset only while this worker still owns the row.
-                if(is_array($error_data)&&!empty($error_data['failed_endpoint_hashes'])&&is_array($item)){
-                    $item['retry_endpoint_hashes']=array_values(array_unique(array_filter(array_map('sanitize_text_field',$error_data['failed_endpoint_hashes']))));
-                    if(!$item['retry_endpoint_hashes']){
-                        $wpdb->update($table,array('status'=>'sent','locked_until'=>null,'claim_token'=>null,'updated_at'=>$now),$where,array('%s','%s','%s','%s'),array('%d','%s'));
-                        continue;
-                    }
-                    $wpdb->update($table,array('payload'=>wp_json_encode($item)),$where,array('%s'),array('%d','%s'));
-                }
                 $delivery_stats = is_array($error_data) ? $error_data : array();
                 $failure_update = array(
                     'attempts' => $attempts,
                     'last_attempt_at' => $now,
                     'last_successful_at' => !empty($delivery_stats['sent']) ? $now : ($row->last_successful_at ?? null),
-                    'last_error_code' => is_wp_error($result) ? sanitize_key($result->get_error_code()) : 'unknown',
+                    'last_error_code' => sanitize_key($result->get_error_code()),
                     'last_attempted' => max(0, (int) ($delivery_stats['attempted'] ?? 0)),
                     'last_sent' => max(0, (int) ($delivery_stats['sent'] ?? 0)),
                     'last_failed' => max(0, (int) ($delivery_stats['failed'] ?? 0)),
@@ -643,14 +641,40 @@ HC_PUSH_RENEWAL_JS;
                     'claim_token' => null,
                     'updated_at' => $now,
                 );
-                if($attempts>=12){
-                    $failure_update['status'] = 'failed';
-                } else {
-                    $failure_update['status'] = 'pending';
-                    $delay=min(3600,15*(2**min(7,$attempts-1)));
-                    $failure_update['next_attempt_at'] = gmdate('Y-m-d H:i:s',time()+$delay);
+                // A partial push may already have reached some devices. Put the
+                // failed-endpoint subset and retry state in one SQL UPDATE: if
+                // persistence of the subset fails, do not automatically replay
+                // to devices which already accepted the original notification.
+                if(is_array($error_data)&&!empty($error_data['failed_endpoint_hashes'])&&is_array($item)){
+                    $item['retry_endpoint_hashes']=array_values(array_unique(array_filter(array_map('sanitize_text_field',$error_data['failed_endpoint_hashes']))));
+                    if($item['retry_endpoint_hashes']){
+                        $retry_payload=wp_json_encode($item);
+                        if(is_string($retry_payload)){
+                            $failure_update['payload']=$retry_payload;
+                        } else {
+                            $failure_update['status']='failed';
+                            $failure_update['last_error_code']='partial_retry_payload_invalid';
+                        }
+                    } else {
+                        $failure_update['status']='sent';
+                        $failure_update['last_error_code']='';
+                    }
                 }
-                $wpdb->update($table,$failure_update,$where);
+                if(!isset($failure_update['status'])){
+                    if($attempts>=12){
+                        $failure_update['status']='failed';
+                    } else {
+                        $failure_update['status']='pending';
+                        $delay=min(3600,15*(2**min(7,$attempts-1)));
+                        $failure_update['next_attempt_at']=gmdate('Y-m-d H:i:s',time()+$delay);
+                    }
+                } elseif($failure_update['status']==='pending'){
+                    $delay=min(3600,15*(2**min(7,$attempts-1)));
+                    $failure_update['next_attempt_at']=gmdate('Y-m-d H:i:s',time()+$delay);
+                }
+                $updated=$wpdb->update($table,$failure_update,$where);
+                if($updated===false) error_log('[HelpCenter Web Push] Could not persist failed notification retry state for row '.(int)$row->id.': '.$wpdb->last_error);
+                elseif($updated===0) error_log('[HelpCenter Web Push] Notification retry state was not updated because row '.(int)$row->id.' is no longer owned by this worker.');
                 continue;
             }
             $delivery = self::$last_delivery_data;
@@ -673,10 +697,11 @@ HC_PUSH_RENEWAL_JS;
                 'claim_token' => null,
                 'updated_at' => $now,
             );
-            $wpdb->update($table,$success_update,$where);
+            $updated=$wpdb->update($table,$success_update,$where);
+            if($updated===false) error_log('[HelpCenter Web Push] Could not mark delivered notification row '.(int)$row->id.': '.$wpdb->last_error);
+            elseif($updated===0) error_log('[HelpCenter Web Push] Delivered notification row '.(int)$row->id.' was no longer owned by this worker when success was persisted.');
         }
     }
-
     /**
      * Return aggregate outbox health without exposing notification payloads,
      * endpoint URLs, customer data or device credentials to the admin page.

@@ -22,10 +22,56 @@ function hck_send_reply_notification_job($ticket_id, $message_id, $is_admin) {
     $existing_lock = (int) get_option($lock_key, 0);
     if ($existing_lock && (time() - $existing_lock) > 300) delete_option($lock_key);
     if (!add_option($lock_key, time(), '', false)) return;
-    $sent = $is_admin ? hck_notify_customer_on_reply($ticket_id) : hck_notify_admin_on_reply($ticket_id, $message_id);
-    if ($sent) update_option($done_key, 1, false);
-    delete_option($lock_key);
-    if (!$sent) error_log('[HCK EMAIL] Reply notification failed for ticket '.$ticket_id.', message '.$message_id.', direction='.((int)$is_admin ? 'agent-to-customer' : 'customer-to-assigned-agent').'. Check SMTP/provider logs and HCK email settings.');
+    try {
+        // Recheck after winning the per-message lease; duplicate cron events must
+        // not send a second email after the first worker has completed.
+        if (get_option($done_key, false)) return;
+        if (!function_exists('hck_emails_enabled') || !hck_emails_enabled()) {
+            // Browser push for customer replies is an independent channel from
+            // HCK email preferences. Queue it once even when email is disabled.
+            if (!(int)$is_admin && function_exists('hck_notify_admin_on_reply')) {
+                hck_notify_admin_on_reply($ticket_id, $message_id);
+            }
+            update_option($done_key, 'email_disabled', false);
+            delete_option('hck_reply_notice_attempts_' . $message_id);
+            return;
+        }
+        try {
+            $sent = $is_admin ? hck_notify_customer_on_reply($ticket_id) : hck_notify_admin_on_reply($ticket_id, $message_id);
+        } catch (Throwable $error) {
+            $sent = false;
+            error_log('[HCK EMAIL] Reply notification threw for ticket '.$ticket_id.', message '.$message_id.': '.substr(preg_replace('/[\\r\\n\\t]+/',' ',(string)$error->getMessage()),0,300));
+        }
+        if ($sent) {
+            update_option($done_key, 1, false);
+            delete_option('hck_reply_notice_attempts_' . $message_id);
+            delete_option('hck_reply_notice_failed_' . $message_id);
+            return;
+        }
+        $attempts_key = 'hck_reply_notice_attempts_' . $message_id;
+        $attempts = min(12, max(0, (int)get_option($attempts_key, 0)) + 1);
+        update_option($attempts_key, $attempts, false);
+        if ($attempts < 12) {
+            $delay = min(3600, 15 * (2 ** min(8, $attempts - 1)));
+            $args = array($ticket_id, $message_id, (int)$is_admin);
+            if (function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hck_send_reply_notification', $args);
+            $scheduled = function_exists('wp_schedule_single_event')
+                ? wp_schedule_single_event(time() + $delay, 'hck_send_reply_notification', $args, true)
+                : false;
+            if ($scheduled === true) {
+                if (!(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) && function_exists('spawn_cron')) spawn_cron(time());
+            } else {
+                $schedule_error = is_wp_error($scheduled) ? $scheduled->get_error_message() : 'WordPress did not accept the retry event.';
+                error_log('[HCK EMAIL] Could not schedule reply notification retry for message '.$message_id.': '.$schedule_error);
+            }
+            error_log('[HCK EMAIL] Reply notification attempt '.$attempts.' failed for ticket '.$ticket_id.', message '.$message_id.', direction='.((int)$is_admin ? 'agent-to-customer' : 'customer-to-assigned-agent').'. Retry scheduled after '.$delay.' seconds.');
+        } else {
+            update_option('hck_reply_notice_failed_' . $message_id, array('attempts'=>$attempts,'failed_at'=>current_time('mysql')), false);
+            error_log('[HCK EMAIL] Reply notification reached the retry limit for ticket '.$ticket_id.', message '.$message_id.'. Check SMTP/provider logs and HCK email settings.');
+        }
+    } finally {
+        delete_option($lock_key);
+    }
 }
 
 function hck_register_ajax() {

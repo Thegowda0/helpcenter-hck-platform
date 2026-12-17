@@ -1,3 +1,10 @@
+## 0.1.139 — Reliable notification outboxes and HCK reply retry
+
+- Ably events now enter the durable retry outbox even when API credentials are missing; stable message event keys prevent duplicate retry rows.
+- Extend the HelpCenter realtime outbox claim lease beyond the maximum serialized batch timeout and check claim, read, delete and retry writes before proceeding.
+- Save Web Push failed-endpoint subsets and retry state in one fenced database update so partial delivery cannot accidentally replay already-accepted devices.
+- HCK reply emails now retry transient mail failures with bounded exponential backoff and a per-message lease; disabled email preferences are treated as intentional suppression while customer-reply browser push remains independent.
+
 ## 0.1.138 — HelpCenter + HCK ticket lifecycle and queue-state hardening
 
 - HCK customer close now verifies InnoDB for ticket, transcript, audit and enabled Cloudflare outbox tables before opening a transaction; lock errors and ambiguous-commit reads fail closed.

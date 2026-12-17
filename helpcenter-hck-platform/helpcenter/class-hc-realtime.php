@@ -382,9 +382,50 @@ class HC_Realtime {
         }
     }
 
+    private static function queue_outbox_message($channel, $event, $payload) {
+        global $wpdb;
+        $encoded = wp_json_encode($payload);
+        if (!is_string($encoded)) {
+            error_log('[HelpCenter Realtime] Could not encode an Ably outbox payload for channel ' . substr((string)$channel, 0, 120));
+            return false;
+        }
+        $message_id = absint($payload['message_id'] ?? ($payload['message']['id'] ?? 0));
+        $context_id = absint($payload['ticket_id'] ?? ($payload['conversation_id'] ?? 0));
+        $event_key = $message_id > 0
+            ? hash('sha256', (string)$channel . '|' . (string)$event . '|' . $context_id . '|' . $message_id)
+            : null;
+        $now = current_time('mysql', true);
+        $inserted = $wpdb->insert(self::outbox_table(), array(
+            'channel_name'=>(string)$channel,
+            'event_name'=>(string)$event,
+            'payload'=>$encoded,
+            'event_key'=>$event_key,
+            'attempts'=>0,
+            'next_attempt_at'=>$now,
+            'created_at'=>$now,
+        ), array('%s','%s','%s','%s','%d','%s','%s'));
+        if (!$inserted && $event_key) {
+            $wpdb->last_error = '';
+            $existing = $wpdb->get_var($wpdb->prepare('SELECT id FROM ' . self::outbox_table() . ' WHERE event_key=%s', $event_key));
+            if ($existing && empty($wpdb->last_error)) {
+                self::schedule_outbox_flush();
+                return true;
+            }
+        }
+        if (!$inserted) {
+            error_log('[HelpCenter Realtime] Failed to persist Ably retry for channel ' . substr((string)$channel, 0, 120) . ': ' . (string)$wpdb->last_error);
+            return false;
+        }
+        self::schedule_outbox_flush();
+        return true;
+    }
+
     private static function publish_channel($channel, $event, $payload, $queue_on_failure = true) {
         list($key_name, $secret) = self::api_credentials();
-        if (!$key_name || !$secret) return false;
+        if (!$key_name || !$secret) {
+            if ($queue_on_failure) self::queue_outbox_message($channel, $event, $payload);
+            return false;
+        }
         $url = 'https://main.realtime.ably.net/channels/' . rawurlencode($channel) . '/messages';
         $response = wp_remote_post($url, array(
             'timeout' => 2.5,
@@ -394,12 +435,7 @@ class HC_Realtime {
             'body' => wp_json_encode(array(array('name' => $event, 'data' => $payload))),
         ));
         if (!is_wp_error($response) && (int)wp_remote_retrieve_response_code($response) >= 200 && (int)wp_remote_retrieve_response_code($response) < 300) return true;
-        if ($queue_on_failure) {
-            global $wpdb;
-            $inserted = $wpdb->insert(self::outbox_table(), array('channel_name'=>$channel,'event_name'=>$event,'payload'=>wp_json_encode($payload),'attempts'=>0,'next_attempt_at'=>current_time('mysql', true),'created_at'=>current_time('mysql', true)), array('%s','%s','%s','%d','%s','%s'));
-            if ($inserted) self::schedule_outbox_flush();
-            else error_log('[HelpCenter Realtime] Failed to persist Ably retry for channel '.substr((string)$channel,0,120).': '.(string)$wpdb->last_error);
-        }
+        if ($queue_on_failure) self::queue_outbox_message($channel, $event, $payload);
         return false;
     }
 
@@ -635,7 +671,9 @@ class HC_Realtime {
     }
 
     private static function publish_ticket_event_now($ticket_id, $event = 'ticket.updated', $message_id = 0, $extra = array()) {
-        if (!self::is_configured()) return false;
+        // Keep building and enqueueing event destinations even when Ably is not
+        // configured. publish_ticket_batch() persists each failed destination;
+        // credentials can be added later without losing the original event.
         global $wpdb;
         $table = $wpdb->prefix . 'hc_ai_escalations';
         $ticket = $wpdb->get_row($wpdb->prepare("SELECT id,session_hash,status,assigned_agent_id,priority,last_message_id FROM {$table} WHERE id=%d", (int)$ticket_id));
@@ -668,7 +706,7 @@ class HC_Realtime {
     }
 
     public static function publish_agent_event($agent_id, $event, $extra = array()) {
-        if (!$agent_id || !self::is_configured()) return;
+        if (!$agent_id) return;
         // Generic staff event only; agents refresh their authorized queue through WordPress.
         $payload = array('event'=>$event,'occurred_at'=>time());
         if (isset($extra['available'])) $payload['available'] = (bool)$extra['available'];
@@ -702,7 +740,10 @@ class HC_Realtime {
         global $wpdb;
         $table = self::outbox_table();
         $now = current_time('mysql', true);
-        $claim_until = gmdate('Y-m-d H:i:s', time() + 30);
+        // Up to 15 destinations are processed sequentially; each REST call has
+        // a 2.5s timeout. A 90s lease leaves margin for the full batch and avoids
+        // a second worker reclaiming later rows while this worker is still sending.
+        $claim_until = gmdate('Y-m-d H:i:s', time() + 90);
         $token = function_exists('wp_generate_uuid4') ? wp_generate_uuid4() : sprintf('%08x-%04x-%04x-%04x-%012x', mt_rand(), mt_rand(0,65535), mt_rand(0,65535), mt_rand(0,65535), mt_rand());
 
         // Claim a small batch with a short conditional UPDATE. No database lock
@@ -716,46 +757,66 @@ class HC_Realtime {
         // preserving their database-ID order, then use the remaining batch
         // slots for secondary invalidation channels so they cannot starve.
         $recipient_channel_sql = "(channel_name LIKE 'hc-agent-reply-%' OR channel_name LIKE 'hc-customer-msg-%' OR channel_name LIKE 'hck-agent-%' OR channel_name LIKE 'hck-customer-%')";
+        $wpdb->last_error = '';
         $priority_ids = $wpdb->get_col($wpdb->prepare(
             "SELECT id FROM {$table} WHERE next_attempt_at<=%s AND (claimed_until IS NULL OR claimed_until<%s) AND {$recipient_channel_sql} ORDER BY id ASC LIMIT 10",
             $now, $now
         ));
+        if ($priority_ids === null && !empty($wpdb->last_error)) {
+            error_log('[HelpCenter Realtime] Could not read priority outbox rows: ' . $wpdb->last_error);
+            return;
+        }
         $priority_ids = array_values(array_filter(array_map('absint', (array)$priority_ids)));
         $secondary_limit = max(0, 15 - count($priority_ids));
         $secondary_ids = array();
         if ($secondary_limit > 0) {
+            $wpdb->last_error = '';
             $secondary_ids = $wpdb->get_col($wpdb->prepare(
                 "SELECT id FROM {$table} WHERE next_attempt_at<=%s AND (claimed_until IS NULL OR claimed_until<%s) AND NOT {$recipient_channel_sql} ORDER BY id ASC LIMIT %d",
                 $now, $now, $secondary_limit
             ));
+            if ($secondary_ids === null && !empty($wpdb->last_error)) {
+                error_log('[HelpCenter Realtime] Could not read secondary outbox rows: ' . $wpdb->last_error);
+                return;
+            }
             $secondary_ids = array_values(array_filter(array_map('absint', (array)$secondary_ids)));
         }
         $ids = array_values(array_unique(array_merge($priority_ids, $secondary_ids)));
         if (!$ids) return;
         $id_sql = implode(',', $ids);
-        $wpdb->query($wpdb->prepare(
+        $claimed = $wpdb->query($wpdb->prepare(
             "UPDATE {$table} SET claimed_until=%s,claim_token=%s WHERE id IN ({$id_sql}) AND (claimed_until IS NULL OR claimed_until<%s)",
             $claim_until, $token, $now
         ));
+        if ($claimed === false) {
+            error_log('[HelpCenter Realtime] Could not claim Ably outbox rows: ' . $wpdb->last_error);
+            return;
+        }
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT * FROM {$table} WHERE claim_token=%s ORDER BY CASE WHEN {$recipient_channel_sql} THEN 0 ELSE 1 END, id ASC",
             $token
         ));
+        if ($rows === null && !empty($wpdb->last_error)) {
+            error_log('[HelpCenter Realtime] Could not read claimed Ably outbox rows: ' . $wpdb->last_error);
+            return;
+        }
         foreach ((array)$rows as $row) {
             $payload = json_decode((string)$row->payload, true);
             $ok = is_array($payload) && self::publish_channel((string)$row->channel_name, (string)$row->event_name, $payload, false);
             if ($ok) {
-                $wpdb->delete($table, array('id'=>(int)$row->id, 'claim_token'=>$token), array('%d','%s'));
+                $deleted = $wpdb->delete($table, array('id'=>(int)$row->id, 'claim_token'=>$token), array('%d','%s'));
+                if ($deleted === false) error_log('[HelpCenter Realtime] Could not remove delivered outbox row ' . (int)$row->id . ': ' . $wpdb->last_error);
                 continue;
             }
             $attempts = min(65535, (int)$row->attempts + 1);
             $delay = min(3600, 15 * (2 ** min(8, max(0, $attempts - 1))));
-            $wpdb->update($table, array(
+            $updated = $wpdb->update($table, array(
                 'attempts' => $attempts,
                 'next_attempt_at' => gmdate('Y-m-d H:i:s', time() + $delay),
                 'claimed_until' => null,
                 'claim_token' => null,
             ), array('id'=>(int)$row->id, 'claim_token'=>$token), array('%d','%s','%s','%s'), array('%d','%s'));
+            if ($updated === false) error_log('[HelpCenter Realtime] Could not release failed Ably outbox row ' . (int)$row->id . ' for retry: ' . $wpdb->last_error);
         }
     }
 
