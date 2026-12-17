@@ -1,3 +1,11 @@
+## 0.1.86 — Public search and contact attachment privacy
+
+- Add per-browser throttling to public HelpCenter live search and retain a high shared-network ceiling for Cloudflare/NAT visitors.
+- Store a random, HttpOnly, SameSite=Lax visitor token; only keyed digests are used in transient rate-limit keys.
+- Keep contact-form attachments in a site-specific private system-temp directory outside the web root, with restrictive directory/file permissions and shutdown cleanup.
+- Attach validated contact uploads directly to the admin notification email and remove public WordPress uploads URLs from customer/admin email templates.
+- Add regression coverage for search throttling and private contact attachment handling.
+
 ## 0.1.85 — Security and reliability audit fixes
 
 - Repair the truncated combined-plugin bootstrap and keep the plugin header and runtime version aligned.
