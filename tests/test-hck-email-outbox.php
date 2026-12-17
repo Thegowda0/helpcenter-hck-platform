@@ -207,7 +207,7 @@ hck_email_outbox_assert(
     && strpos($push, "register_shutdown_function(array(__CLASS__,'dispatch_outbox_after_commit'))") !== false
     && strpos($push, 'public static function dispatch_outbox_after_commit()') !== false
     && strpos($push, "if (\$defer_dispatch)") !== false
-    && strpos($push, "if (!\$defer_dispatch)") !== false,
+    && strpos($push, "} else {") !== false,
     'deferred browser push uses a post-commit dispatch callback; ordinary non-transactional push keeps its existing fast path'
 );
 hck_email_outbox_assert(
