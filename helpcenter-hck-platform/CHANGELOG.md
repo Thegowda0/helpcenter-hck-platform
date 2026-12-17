@@ -8,6 +8,11 @@
 - Throttle public contact submissions and search-click analytics; validate contact attachments using server-side file type checks and image/PDF signatures.
 - Remove runtime attachment images from the current source tree, ignore all runtime attachment contents, and make CI reject future customer uploads in the repository.
 - Run the new AI, HCK attachment, contact-form and analytics regression tests in both validation and release workflows.
+- Retire the unbound legacy HCK upload action while preserving ticket-bound customer and Agent Desk upload flows.
+- Serialize helpful votes, store keyed visitor digests for new votes, and retain legacy duplicate checks during transition.
+- Serialize identical contact-form submissions to prevent duplicate mail under concurrent requests.
+- Scope strict chatbot rate limits to visitor identity and make the network-wide ceiling tolerant of shared Cloudflare/NAT egress.
+- Ensure the release workflow runs whenever test files change.
 - Preserve the existing customer bot design/customization, ticket tables, transcripts, agent assignment rules, Cloudflare/Ably integrations and existing customer-facing UI.
 
 ## 0.1.84 — Release sync and bootstrap hardening
