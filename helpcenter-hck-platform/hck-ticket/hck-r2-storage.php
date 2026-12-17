@@ -85,7 +85,7 @@ function hck_r2_migrate_batch($limit = 25) {
         // a file outside the private HCK upload directory into R2.
         $local=function_exists('hck_attachment_path') ? hck_attachment_path($row) : '';
         if(!$local||!is_readable($local)||!is_file($local)){$errors[]='HCK attachment '.$row->id.': local source missing or unsafe';continue;}
-        $key='hck-tickets/'.$base; $put=hck_r2_put_file($key,$local,'application/octet-stream');
+        $key='hck-tickets/'.basename($local); $put=hck_r2_put_file($key,$local,'application/octet-stream');
         if(is_wp_error($put)){$errors[]='HCK attachment '.$row->id.': '.$put->get_error_message();continue;}
         $bytes=hck_r2_get_object($key); if(is_wp_error($bytes)||strlen($bytes)!=(int)filesize($local)||!hash_equals(hash_file('sha256',$local),hash('sha256',(string)$bytes))){$errors[]='HCK attachment '.$row->id.': R2 verification failed';continue;}
         $changed=$wpdb->update($hck_table,array('file_path'=>'r2://'.$key),array('id'=>(int)$row->id,'file_path'=>$row->file_path,'cleanup_status'=>'ready'),array('%s'),array('%d','%s','%s'));
@@ -96,7 +96,7 @@ function hck_r2_migrate_batch($limit = 25) {
     if($remaining_hck < $limit && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table))===$hc_table){
         $room=$limit-$migrated; $hc_rows=$wpdb->get_results($wpdb->prepare("SELECT id,attachment_path FROM {$hc_table} WHERE attachment_path IS NOT NULL AND attachment_path<>'' AND attachment_path NOT LIKE 'r2://%%' ORDER BY id ASC LIMIT %d",max(1,$room)));
         $uploads=wp_upload_dir(); $legacy_theme_hc=trailingslashit(get_stylesheet_directory()).'helpcenter/storage/attachments'; $plugin_hc=defined('HC_PATH')?HC_PATH.'storage/attachments':''; $bases=array($legacy_theme_hc,$plugin_hc,trailingslashit($uploads['basedir']).'helpcenter-private');
-        foreach((array)$hc_rows as $row){$base=basename((string)$row->attachment_path);$local=false;foreach($bases as $dir){$candidate=realpath(trailingslashit($dir).$base);$real=realpath($dir);if($candidate&&$real&&strpos($candidate,$real.DIRECTORY_SEPARATOR)===0&&is_readable($candidate)){$local=$candidate;break;}}
+        foreach((array)$hc_rows as $row){$base=basename((string)$row->attachment_path);$local=false;foreach($bases as $dir){$candidate=realpath(trailingslashit($dir).$base);$real=realpath($dir);if($candidate&&$real&&strpos($candidate,$real.DIRECTORY_SEPARATOR)===0&&is_file($candidate)&&is_readable($candidate)){$local=$candidate;break;}}
             if(!$local){$errors[]='HelpCenter attachment '.$row->id.': local source missing';continue;}
             $key='helpcenter/'.$base;$put=hck_r2_put_file($key,$local,'application/octet-stream');if(is_wp_error($put)){$errors[]='HelpCenter attachment '.$row->id.': '.$put->get_error_message();continue;}
             $bytes=hck_r2_get_object($key);if(is_wp_error($bytes)||strlen($bytes)!=(int)filesize($local)||!hash_equals(hash_file('sha256',$local),hash('sha256',(string)$bytes))){$errors[]='HelpCenter attachment '.$row->id.': R2 verification failed';continue;}
