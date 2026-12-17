@@ -21,9 +21,28 @@ function hck_r2_config() {
     $c['endpoint']='https://'.$c['account_id'].'.r2.cloudflarestorage.com'; return $c;
 }
 function hck_r2_is_configured() { $c=hck_r2_config(); return $c['account_id']!==''&&$c['bucket']!==''&&$c['access_key']!==''&&$c['secret_key']!==''; }
+/**
+ * Validate an S3-compatible object key before it is embedded in a signed URL.
+ * Keys are relative object names, never filesystem or URL paths.
+ */
+function hck_r2_normalize_object_key($key) {
+    $key = (string) $key;
+    if ($key === '' || strlen($key) > 1024 || $key[0] === '/' || preg_match('/[\\x00-\\x1F\\x7F\\\\\\\\]/', $key)) {
+        return new WP_Error('r2_invalid_key', 'The R2 object key is invalid.');
+    }
+    foreach (explode('/', $key) as $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..') {
+            return new WP_Error('r2_invalid_key', 'The R2 object key is invalid.');
+        }
+    }
+    return $key;
+}
+
 function hck_r2_request($method,$key,$body=null,$content_type='application/octet-stream') {
     $c=hck_r2_config(); if (!hck_r2_is_configured()) return new WP_Error('r2_unconfigured','Configure and test the R2 connection first.');
-    $key=ltrim((string)$key,'/'); $path='/'.rawurlencode($c['bucket']).'/'.implode('/',array_map('rawurlencode',explode('/',$key)));
+    $key = hck_r2_normalize_object_key($key);
+    if (is_wp_error($key)) return $key;
+    $path='/'.rawurlencode($c['bucket']).'/'.implode('/',array_map('rawurlencode',explode('/',$key)));
     $url=$c['endpoint'].$path; $host=parse_url($c['endpoint'],PHP_URL_HOST); $region='auto'; $service='s3'; $amz=gmdate('Ymd\THis\Z'); $date=gmdate('Ymd');
     $payload_hash=hash('sha256',$body===null?'':$body); $headers=array('host'=>$host,'x-amz-content-sha256'=>$payload_hash,'x-amz-date'=>$amz);
     if ($body!==null) $headers['content-type']=$content_type;
@@ -60,17 +79,19 @@ function hck_r2_migrate_batch($limit = 25) {
     $limit=max(1,min(50,(int)$limit)); $migrated=0; $errors=array();
     $hck_table=$wpdb->prefix.'hck_ticket_attachments';
     $hck_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hck_table))===$hck_table;
-    $hck_rows=$hck_exists ? $wpdb->get_results($wpdb->prepare("SELECT id,file_path,filename FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%%' ORDER BY id ASC LIMIT %d",$limit)) : array();
+    $hck_rows=$hck_exists ? $wpdb->get_results($wpdb->prepare("SELECT id,file_path,filename FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%%' AND cleanup_status='ready' ORDER BY id ASC LIMIT %d",$limit)) : array();
     foreach((array)$hck_rows as $row){
-        $base=basename((string)wp_parse_url($row->file_path,PHP_URL_PATH)); $local=trailingslashit(wp_upload_dir()['basedir']).'hck-tickets/'.$base;
-        if(!$base||!is_readable($local)){$errors[]='HCK attachment '.$row->id.': local source missing';continue;}
+        // Reuse the protected local path resolver; never migrate a symlink or
+        // a file outside the private HCK upload directory into R2.
+        $local=function_exists('hck_attachment_path') ? hck_attachment_path($row) : '';
+        if(!$local||!is_readable($local)||!is_file($local)){$errors[]='HCK attachment '.$row->id.': local source missing or unsafe';continue;}
         $key='hck-tickets/'.$base; $put=hck_r2_put_file($key,$local,'application/octet-stream');
         if(is_wp_error($put)){$errors[]='HCK attachment '.$row->id.': '.$put->get_error_message();continue;}
         $bytes=hck_r2_get_object($key); if(is_wp_error($bytes)||strlen($bytes)!=(int)filesize($local)||!hash_equals(hash_file('sha256',$local),hash('sha256',(string)$bytes))){$errors[]='HCK attachment '.$row->id.': R2 verification failed';continue;}
-        $changed=$wpdb->update($hck_table,array('file_path'=>'r2://'.$key),array('id'=>(int)$row->id,'file_path'=>$row->file_path),array('%s'),array('%d','%s'));
-        if($changed!==false)$migrated++;
+        $changed=$wpdb->update($hck_table,array('file_path'=>'r2://'.$key),array('id'=>(int)$row->id,'file_path'=>$row->file_path,'cleanup_status'=>'ready'),array('%s'),array('%d','%s','%s'));
+        if($changed===1)$migrated++;
     }
-    $remaining_hck=$hck_exists?(int)$wpdb->get_var("SELECT COUNT(*) FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%'"):0;
+    $remaining_hck=$hck_exists?(int)$wpdb->get_var("SELECT COUNT(*) FROM {$hck_table} WHERE file_path NOT LIKE 'r2://%' AND cleanup_status='ready'"):0;
     $hc_table=$wpdb->prefix.'hc_ai_escalation_messages';
     if($remaining_hck < $limit && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_table))===$hc_table){
         $room=$limit-$migrated; $hc_rows=$wpdb->get_results($wpdb->prepare("SELECT id,attachment_path FROM {$hc_table} WHERE attachment_path IS NOT NULL AND attachment_path<>'' AND attachment_path NOT LIKE 'r2://%%' ORDER BY id ASC LIMIT %d",max(1,$room)));
