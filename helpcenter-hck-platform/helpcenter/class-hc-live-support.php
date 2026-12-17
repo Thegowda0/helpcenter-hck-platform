@@ -3272,27 +3272,44 @@ class HC_Live_Support {
         if(!$sender||(!$ticket->assigned_agent_id&&$ticket->status!=='queued'))wp_send_json_error(array('message'=>'File and message delivery is not available for this conversation state.'),403);
         if($sender==='visitor'&&in_array($ticket->status,array('pending_email','converted'),true))wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation is read-only. Please continue in the ticket portal.':'This conversation has moved to email follow-up.'),403);
         $staged=array();$has_prior_finalized_attachment=false;
+        $claimed_registry_tokens=array();$stage_send_finished=false;
+        register_shutdown_function(static function() use (&$claimed_registry_tokens,&$stage_send_finished) {
+            if (!$stage_send_finished && $claimed_registry_tokens) self::staged_registry_release_send($claimed_registry_tokens);
+        });
         foreach($tokens as $token){
             if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'One of the staged file tokens is invalid.'),400);
             $record=get_transient('hc_ai_stage_'.$token);
-            if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner||empty($record['path']))wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+            $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
+            // A prior plugin version may have left a valid transient before the
+            // durable registry existed. New registry-backed records can be
+            // reconstructed from SQL if the transient cache expires or is lost.
+            if(!is_array($record)&&$registry)$record=self::staged_registry_record($registry,$owner);
             // A previous request may have committed this attachment and then
-            // lost its HTTP response before deleting the staging transient.
-            // In that case the staged local file has already been moved; the
-            // committed attachment row is the idempotent source of truth.
+            // lost its HTTP response before deleting the stage record.
             $attachment_client='hcfile-'.substr($token,0,24);
             $already_finalized=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::messages_table().' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',(int)$ticket->id,$attachment_client));
             if($already_finalized)$has_prior_finalized_attachment=true;
+            if(!is_array($record)||(int)($record['ticket_id']??0)!==(int)$ticket->id||($record['owner']??'')!==$owner) {
+                if(!$already_finalized)wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+                $record=array('ticket_id'=>(int)$ticket->id,'owner'=>$owner,'path'=>'','stored'=>'','name'=>'','mime'=>'application/octet-stream','size'=>0,'kind'=>'file','registry_version'=>1);
+            }
+            if(!empty($record['registry_version'])&&!$already_finalized) {
+                if(!$registry)wp_send_json_error(array('message'=>'This staged upload expired. Please upload the file again.'),409);
+                if($registry->status==='uploading'||$registry->status==='deleting')wp_send_json_error(array('message'=>'This file upload is still being prepared. Please retry in a moment.'),409);
+                if(!in_array((string)$registry->status,array('ready','sending'),true))wp_send_json_error(array('message'=>'This staged upload is no longer available. Please upload it again.'),409);
+                if(!self::staged_registry_claim_send($registry))wp_send_json_error(array('message'=>'This file is already being sent. Please wait and retry if it does not appear.'),409);
+                $claimed_registry_tokens[]=$token;
+            }
             if(!$already_finalized) {
+                if(empty($record['path']))wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
                 if(strpos((string)$record['path'],'r2://')===0) {
                     $stage_key=substr((string)$record['path'],5);
                     if(!function_exists('hck_r2_refresh_staged_lease')||!hck_r2_refresh_staged_lease($stage_key,2*HOUR_IN_SECONDS)) {
                         wp_send_json_error(array('message'=>'The staged R2 file is being cleaned or could not be protected for delivery. Please upload it again.'),409);
                     }
                 } else {
-                    if(!is_file($record['path'])) wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
-                    // Refresh local mtime before the scheduled two-hour sweep.
-                    if(!@touch($record['path'])) wp_send_json_error(array('message'=>'The staged file could not be protected for delivery. Please upload it again.'),503);
+                    if(!is_file($record['path']))wp_send_json_error(array('message'=>'A staged file has expired. Please upload it again.'),409);
+                    if(!@touch($record['path']))wp_send_json_error(array('message'=>'The staged file could not be protected for delivery. Please upload it again.'),503);
                 }
             }
             $staged[]=array($token,$record);
@@ -3367,7 +3384,9 @@ class HC_Live_Support {
                 $created[]=self::format_message($existing_attachment,$sender==='visitor'?$session:'');
                 if(strpos((string)$record['path'],'r2://')===0){if(function_exists('hck_r2_delete_staged_object'))hck_r2_delete_staged_object(substr($record['path'],5));}
                 elseif(is_file($record['path']))@unlink($record['path']);
-                delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
+                delete_transient('hc_ai_stage_'.$token);
+                self::staged_registry_delete($token,(int)$ticket->id,$owner);
+                self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
             }
             $final=$private_base?trailingslashit($private_base).'sent-'.$record['stored']:'';$stored_path='sent-'.$record['stored'];
             if (strpos((string)$record['path'],'r2://')===0) {
@@ -3439,7 +3458,9 @@ class HC_Live_Support {
                     $created[]=self::format_message($committed,$sender==='visitor'?$session:'');
                     if(strpos((string)$record['path'],'r2://')===0){if(function_exists('hck_r2_delete_staged_object'))hck_r2_delete_staged_object(substr($record['path'],5));}
                     elseif(is_file($record['path']))@unlink($record['path']);
-                    delete_transient('hc_ai_stage_'.$token);self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
+                    delete_transient('hc_ai_stage_'.$token);
+                self::staged_registry_delete($token,(int)$ticket->id,$owner);
+                self::staged_index_remove((int)$ticket->id,$owner,$token);continue;
                 } else {
                     // Never remove a storage object while any committed row
                     // references it. Restore staged input only when safe.
@@ -3500,6 +3521,7 @@ class HC_Live_Support {
                 hck_r2_untrack_staged(substr($stored_path,5));
             }
             delete_transient('hc_ai_stage_'.$token);
+            self::staged_registry_delete($token,(int)$ticket->id,$owner);
             self::staged_index_remove((int)$ticket->id,$owner,$token);
         }
         $next_status=$ticket->status==='queued'?'queued':($sender==='agent'?'waiting_customer':'waiting_agent');
@@ -3516,6 +3538,7 @@ class HC_Live_Support {
         } else {
             $wpdb->update(self::table(),$ticket_update,array('id'=>(int)$ticket->id));
         }
+        $stage_send_finished=true;
         self::send_json_success_fast(array('messages'=>$created,'message'=>'Message delivered.'), $send_started_at);
     }
 
