@@ -32,7 +32,6 @@ $check($tableGuard !== false && $checkboxReset !== false && $tableGuard < $check
 $check(
     strpos($handler, '$saved_checkbox = $wpdb->get_var') !== false
     && strpos($handler, '(string) $saved_checkbox !== \'0\'') !== false,
-    && strpos($handler, "(string) $saved_checkbox !== '0'") !== false,
     'unchecked checkbox resets are read back and verified'
 );
 $check(

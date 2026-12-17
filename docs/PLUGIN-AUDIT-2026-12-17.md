@@ -1,3 +1,9 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.118)
+
+- Corrected the v0.1.117 regression fix after its CI run identified a duplicated malformed assertion line in `test-hc-settings-persistence.php`.
+- This release changes only the test file and version/changelog metadata; the settings persistence implementation remains the v0.1.116 change.
+- Awaiting the v0.1.118 validation and packaging result before calling the HelpCenter persistence work release-ready.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.117)
 
 - Corrected three PHP regression-test string literals that would otherwise interpolate `$checkbox_key`, `$key`, and `$saved_checkbox` inside double-quoted expected-source strings.

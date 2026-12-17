@@ -1,3 +1,8 @@
+## 0.1.118 — Repair HelpCenter settings regression assertion
+
+- Remove a duplicated, malformed assertion line from `test-hc-settings-persistence.php` so the persistence regression parses and runs correctly.
+- No plugin runtime implementation changed in this test-only follow-up.
+
 ## 0.1.117 — Correct HelpCenter persistence regression literals
 
 - Correct PHP test string quoting so source-code variable names are matched literally and are not interpolated by the test runtime.
