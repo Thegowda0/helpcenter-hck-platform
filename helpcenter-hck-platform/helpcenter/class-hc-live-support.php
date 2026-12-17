@@ -3912,10 +3912,37 @@ class HC_Live_Support {
         wp_send_json_success(array('message'=>$formatted,'message_id'=>$message_id,'email_mode'=>$email_mode,'email_sent'=>$email_sent));
     }
 
+    private static function attachment_operation_lock_name($message_id) {
+        return 'hc_attachment_' . absint($message_id);
+    }
+
+    private static function acquire_attachment_operation_lock($message_id) {
+        global $wpdb;
+        $name = self::attachment_operation_lock_name($message_id);
+        $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $name));
+        return (string) $locked === '1';
+    }
+
+    private static function release_attachment_operation_lock($message_id) {
+        global $wpdb;
+        $name = self::attachment_operation_lock_name($message_id);
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
+    }
+
     public static function download_attachment() {
         global $wpdb;
         $ticket_id = absint($_GET['ticket_id'] ?? 0); $message_id = absint($_GET['message_id'] ?? 0);
         if (!self::verify_preview_signature($ticket_id, $message_id)) wp_die('This preview link is invalid or has expired. Reopen the conversation to generate a fresh preview.', 'Preview expired', array('response'=>403));
+        if (!self::acquire_attachment_operation_lock($message_id)) {
+            wp_die('This attachment is being updated. Please retry in a moment.', 'Attachment busy', array('response'=>503));
+        }
+        $attachment_lock_held = true;
+        register_shutdown_function(static function () use ($message_id, &$attachment_lock_held) {
+            if ($attachment_lock_held) {
+                self::release_attachment_operation_lock($message_id);
+                $attachment_lock_held = false;
+            }
+        });
         $row = $wpdb->get_row($wpdb->prepare("SELECT m.*,t.session_hash,t.status,t.assigned_agent_id,t.closed_by_agent_id FROM " . self::messages_table() . " m INNER JOIN " . self::table() . " t ON t.id=m.ticket_id WHERE m.id=%d AND m.ticket_id=%d", $message_id, $ticket_id));
         if (!$row) wp_die('Attachment record not found.', '', array('response'=>404));
         $viewer = sanitize_text_field(wp_unslash($_GET['viewer'] ?? ''));
@@ -3959,6 +3986,36 @@ class HC_Live_Support {
         if (!is_numeric($content_length) || (int)$content_length <= 0 || ($expected_size > 0 && (int)$content_length !== $expected_size)) {
             wp_die('The stored attachment failed its integrity check.', '', array('response'=>404));
         }
+
+        // Recheck the ticket relationship and current agent/session authority
+        // after storage I/O. A transfer or closure during a slow R2 read must
+        // not leave the previous assignee with a newly-started response.
+        $latest = $wpdb->get_row($wpdb->prepare(
+            "SELECT m.attachment_path,m.session_hash,t.status,t.assigned_agent_id,t.closed_by_agent_id
+             FROM " . self::messages_table() . " m
+             INNER JOIN " . self::table() . " t ON t.id=m.ticket_id
+             WHERE m.id=%d AND m.ticket_id=%d",
+            $message_id,
+            $ticket_id
+        ));
+        if (!$latest || empty($latest->attachment_path) || (string)$latest->attachment_path !== (string)$row->attachment_path) {
+            wp_die('This attachment is no longer available.', '', array('response'=>404));
+        }
+        if (strpos($viewer, 'v:') === 0) {
+            if (!hash_equals((string)$latest->session_hash, substr($viewer, 2))) {
+                wp_die('Access denied.', '', array('response'=>403));
+            }
+        } else {
+            $latest_viewer_id = get_current_user_id();
+            $still_authorized = is_user_logged_in() && (
+                (int)$latest->assigned_agent_id === $latest_viewer_id
+                || ((string)$latest->status === 'closed' && (int)$latest->closed_by_agent_id === $latest_viewer_id)
+                || current_user_can('manage_options')
+                || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())
+            );
+            if (!$still_authorized) wp_die('Access denied.', '', array('response'=>403));
+        }
+
         header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
         header('Referrer-Policy: no-referrer');
         header('Content-Length: ' . (int)$content_length);
@@ -3966,7 +4023,10 @@ class HC_Live_Support {
         // CSP sandbox is useful for document previews, but should not be sent on image bytes.
         if (strpos($mime, 'image/') !== 0) header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; media-src \'self\';');
         header('Content-Disposition: ' . (!empty($_GET['download']) ? 'attachment' : 'inline') . '; filename="' . rawurlencode($row->attachment_name ?: 'preview') . '"');
-        if ($r2_bytes !== null) echo $r2_bytes; else readfile($path); exit;
+        if ($r2_bytes !== null) echo $r2_bytes; else readfile($path);
+        self::release_attachment_operation_lock($message_id);
+        $attachment_lock_held = false;
+        exit;
     }
 
     /** Remove attachment binaries after the administrator-defined retention period.
@@ -3983,8 +4043,29 @@ class HC_Live_Support {
         $rows = $wpdb->get_results($wpdb->prepare("SELECT m.id,m.attachment_path FROM {$table} m LEFT JOIN {$ticket_table} t ON t.id=m.ticket_id WHERE m.attachment_path IS NOT NULL AND m.attachment_path<>'' AND m.created_at<%s AND (t.id IS NULL OR t.status IN ('closed','archived')) ORDER BY m.id ASC LIMIT 1000", $cutoff));
         $deleted = 0;
         foreach ((array)$rows as $row) {
-            $stored_reference = (string) $row->attachment_path;
-            $path = self::attachment_absolute_path($stored_reference);
+            $message_id = (int) $row->id;
+            if (!self::acquire_attachment_operation_lock($message_id)) {
+                // A viewer is already opening/streaming this file. Retry it in
+                // the next retention run instead of deleting bytes mid-response.
+                continue;
+            }
+            try {
+                $current = $wpdb->get_row($wpdb->prepare(
+                    "SELECT m.id,m.attachment_path,m.created_at,t.id AS ticket_exists,t.status
+                     FROM {$table} m
+                     LEFT JOIN {$ticket_table} t ON t.id=m.ticket_id
+                     WHERE m.id=%d AND m.attachment_path IS NOT NULL AND m.attachment_path<>''
+                       AND m.created_at<%s
+                       AND (t.id IS NULL OR t.status IN ('closed','archived'))",
+                    $message_id,
+                    $cutoff
+                ));
+                if (!$current) {
+                    if (!empty($wpdb->last_error)) error_log('[HelpCenter Attachments] Could not recheck retention eligibility for message '.$message_id.': '.$wpdb->last_error);
+                    continue;
+                }
+                $stored_reference = (string) $current->attachment_path;
+                $path = self::attachment_absolute_path($stored_reference);
             $removed = false;
             if (is_string($path) && strpos($path, 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
                 $removed = !is_wp_error(hck_r2_delete_object(substr($path, 5)));
@@ -4008,7 +4089,10 @@ class HC_Live_Support {
             if ($attachment_updated === 1 && function_exists('hck_cf_live_enqueue_record')) {
                 hck_cf_live_enqueue_record('hc_message', (int)$row->id);
             } elseif ($attachment_updated === false) {
-                error_log('[HelpCenter Attachments] Storage was removed but the retention marker could not be saved for message '.$row->id.': '.$wpdb->last_error);
+                error_log('[HelpCenter Attachments] Storage was removed but the retention marker could not be saved for message '.$message_id.': '.$wpdb->last_error);
+            }
+            } finally {
+                self::release_attachment_operation_lock($message_id);
             }
         }
         // Remove orphaned old binaries that no longer have a message record.
