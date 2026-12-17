@@ -1,3 +1,15 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.97)
+
+- The HelpCenter attachment retention job previously cleared attachment_path using only the message ID after deleting the old binary. If the R2 migration replaced that path between the initial SELECT and the retention UPDATE, the retention job could erase the newer R2 reference. It now uses a compare-and-set update on both message ID and the exact path deleted.
+- The local orphan sweep previously treated a failed database reference query like an empty reference list. It now skips the filesystem sweep and logs the query failure instead of risking deletion of still-referenced uploads.
+- HelpCenter R2 migration now uses a per-message object key to avoid basename collisions, compares the exact original path before switching the row, removes the copied object only when it is confirmed unreferenced after a concurrent change, and enqueues an hc_message mirror update after success.
+- HCK attachment migration now enqueues the corresponding hck_attachment mirror update after its MySQL path update.
+- Added tests/test-hc-attachment-storage-retention.mjs to both validation and release workflows. It guards signed-download authorization, customer/agent upload ownership, retention compare-and-set behaviour, fail-closed orphan cleanup and mirror parity.
+
+**Scope:** source changes and automated regression coverage only. No production WordPress site, live ticket database, local attachment store, R2 bucket, Cloudflare Worker, Nginx configuration, customer chatbot markup or Bot Customization setting was modified or live-tested.
+
+---
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.96)
 
 - Found a second, legacy orphan-attachment cleanup path inside daily HCK maintenance. It deleted attachment rows even when R2 deletion failed and did not use the same cleanup lease as staged-upload linking.
