@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+const hckFiles = read('helpcenter-hck-platform/hck-ticket/hck-files.php');
+const hckCore = read('helpcenter-hck-platform/hck-ticket/hck-core.php');
+const hckR2 = read('helpcenter-hck-platform/hck-ticket/hck-r2-storage.php');
+const hcLive = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
+
+function section(source, startText, endText) {
+  const start = source.indexOf(startText);
+  const end = start < 0 ? -1 : source.indexOf(endText, start + startText.length);
+  assert.ok(start >= 0 && end > start, 'source section exists: ' + startText);
+  return source.slice(start, end);
+}
+
+const hckDownload = section(hckFiles, 'function hck_serve_attachment(', '\n}\n\n\n/**');
+const hckMirror = section(hckCore, 'function hck_attachment_local_mirror_path(', '\n}');
+const hckPath = section(hckCore, 'function hck_attachment_path(', '\n}');
+const hckMigration = section(hckR2, 'function hck_r2_migrate_batch(', '\nfunction ');
+const hcDownload = section(hcLive, 'public static function download_attachment()', '\n    public static function cleanup_attachments()');
+const hcVerify = section(hcLive, 'private static function verify_preview_signature(', '\n    private static function staged_upload_context()');
+
+// HCK attachment IDs are not public file paths: every fetch rechecks the ticket,
+// uploader ownership, message/ticket relationship and internal-note visibility.
+assert.match(hckDownload, /cleanup_status[^\n]*!== 'ready'/, 'attachments under cleanup cannot be downloaded');
+assert.match(hckDownload, /hck_user_can_access_ticket\(\$ticket, \$user_id\)/, 'agents must satisfy current ticket access policy');
+assert.match(hckDownload, /hck_guest_session_ticket_id\(\$ticket_id\)/, 'guest downloads require a valid ticket-scoped guest session');
+assert.match(hckDownload, /uploaded_by\s*===\s*\$user_id/, 'unattached files are restricted to uploader or supervisor');
+assert.match(hckDownload, /\$message &&[\s\S]*?\(\$is_staff \|\| \(int\) \$message->is_internal === 0\)/, 'customers cannot download internal-note attachments');
+assert.match(hckDownload, /\(int\) \$message->ticket_id === \$ticket_id/, 'attachment message must belong to the same ticket');
+assert.match(hckDownload, /hck_attachment_local_mirror_path\(\$r2_key\)/, 'failed R2 reads attempt the retained local mirror');
+assert.match(hckDownload, /if \(is_wp_error\(\$file_bytes\)\)[\s\S]*?hck_file_error\(404/, 'R2 failures fail closed when no safe local mirror exists');
+assert.match(hckDownload, /!is_string\(\$file_bytes\) \|\| \$file_bytes === ''/, 'empty R2 objects are not served as successful downloads');
+assert.match(hckDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0/, 'zero or invalid file lengths are rejected');
+assert.match(hckDownload, /header\('Referrer-Policy: no-referrer'\)/, 'HCK file URLs are not exposed as referrers');
+assert.match(hckDownload, /header\('X-Content-Type-Options: nosniff'\)/, 'HCK downloads prevent MIME sniffing');
+assert.match(hckDownload, /nocache_headers\(\)/, 'HCK downloads are not cached by browsers or intermediaries');
+
+// The fallback can only map a simple object under hck-tickets/ to a private
+// regular file, with canonical root-boundary and symlink checks.
+assert.match(hckMirror, /hck-tickets\//, 'only HCK migration/upload keys are eligible for a local mirror');
+assert.match(hckMirror, /basename\(\$filename\) !== \$filename/, 'nested/traversal R2 key segments are rejected');
+assert.match(hckMirror, /sanitize_file_name\(\$filename\) !== \$filename/, 'unsafe local filenames are rejected');
+assert.match(hckMirror, /realpath\(\$dir\)/, 'fallback canonicalizes the private HCK directory');
+assert.match(hckMirror, /is_link\(\$candidate\)/, 'fallback refuses symlink candidates');
+assert.match(hckMirror, /realpath\(\$candidate\)/, 'fallback canonicalizes the local candidate');
+assert.match(hckMirror, /is_file\(\$real\) \|\| !is_readable\(\$real\)/, 'fallback requires a readable regular file');
+assert.match(hckMirror, /strpos\(wp_normalize_path\(\$real\), \$prefix\) !== 0/, 'fallback refuses files outside the private directory');
+assert.match(hckPath, /rtrim\(\$real_dir, DIRECTORY_SEPARATOR\) \. DIRECTORY_SEPARATOR/, 'normal HCK local paths retain separator-aware containment');
+assert.match(hckMigration, /\$key='hck-tickets\/'\.basename\(\$local\)/, 'migration creates the exact key shape accepted by fallback');
+assert.doesNotMatch(hckMigration, /unlink\(\$local\)|@unlink\(\$local\)/, 'migration retains its verified local copy for recovery');
+
+// HelpCenter signed URLs remain scoped to the ticket/message/viewer and the
+// download response is private, non-cacheable and fails closed for empty files.
+assert.match(hcVerify, /\$expires < time\(\)/, 'HelpCenter signed URLs expire');
+assert.match(hcVerify, /hash_hmac\('sha256',[\s\S]*?wp_salt\('auth'\)/, 'HelpCenter signatures use the site auth salt');
+assert.match(hcDownload, /verify_preview_signature\(\$ticket_id, \$message_id\)/, 'HelpCenter verifies signature before looking up the attachment');
+assert.match(hcDownload, /hash_equals\(\(string\)\$row->session_hash, substr\(\$viewer, 2\)\)/, 'visitor URL is bound to the stored ticket session');
+assert.match(hcDownload, /\(int\)\$row->assigned_agent_id === \$viewer_id/, 'agent download requires current assignment');
+assert.match(hcDownload, /\(string\)\$row->status === 'closed'[\s\S]*closed_by_agent_id/, 'closed-ticket access is restricted to the closing agent or supervisor');
+assert.match(hcDownload, /!is_string\(\$r2_bytes\) \|\| \$r2_bytes === ''/, 'empty HelpCenter R2 objects are not served');
+assert.match(hcDownload, /is_numeric\(\$content_length\)[\s\S]*?\(int\)\$content_length <= 0/, 'HelpCenter rejects invalid or empty local files');
+assert.match(hcDownload, /Cache-Control: private, no-store, no-cache/, 'HelpCenter attachment responses are private and not cached');
+assert.match(hcDownload, /header\('Referrer-Policy: no-referrer'\)/, 'HelpCenter signed URLs are not exposed as referrers');
+assert.match(hcDownload, /header\('X-Content-Type-Options: nosniff'\)/, 'HelpCenter downloads prevent MIME sniffing');
+
+console.log('PASS: HCK/HelpCenter attachment authorization, R2 local recovery, byte integrity and download headers');
