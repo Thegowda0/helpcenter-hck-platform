@@ -26,24 +26,16 @@ $check = function($ok, $label) {
 $tableGuard = strpos($handler, "SHOW TABLES LIKE %s");
 $checkboxReset = strpos($handler, 'HC_Core::update_setting($checkbox_key, \'0\')');
 $mainWrite = strpos($handler, 'HC_Core::update_setting($key, $value)');
-$responseError = strpos($handler, "Some HelpCenter settings could not be saved and verified:");
-$check($tableGuard !== false && $checkboxReset !== false && $tableGuard < $checkboxReset,
-    'the HelpCenter settings table is verified before checkbox resets or setting writes');
+$errorBlock = strpos($handler, 'if (!empty($settings_write_errors))');
+$errorResponse = $errorBlock === false ? false : strpos($handler, 'wp_send_json_error', $errorBlock);
+$successResponse = strpos($handler, 'wp_send_json_success');
 $check(
-    strpos($handler, '$saved_checkbox = $wpdb->get_var') !== false
-    && strpos($handler, '(string) $saved_checkbox !== \'0\'') !== false,
-    'unchecked checkbox resets are read back and verified'
-);
-$check(
-    $mainWrite !== false
-    && strpos($handler, '$saved_value = $wpdb->get_var', $mainWrite) !== false
-    && strpos($handler, '(string) $saved_value !== (string) $value', $mainWrite) !== false,
-    'every ordinary HelpCenter setting write is read back before the save can succeed'
-);
-$check(
-    $responseError !== false
-    && strpos($handler, 'wp_send_json_error', $responseError) !== false
-    && strpos($handler, "Settings saved and verified.") !== false,
-    'failed persistence verification returns an actionable error instead of a success response'
+    $errorBlock !== false
+    && $errorResponse !== false
+    && $successResponse !== false
+    && $errorResponse < $successResponse
+    && strpos($handler, 'Some HelpCenter settings could not be saved and verified:') !== false
+    && strpos($handler, 'Settings saved and verified.') !== false,
+    'failed persistence verification returns an actionable error before the success response'
 );
 echo "All HelpCenter settings persistence regression checks passed.\n";

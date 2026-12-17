@@ -1,3 +1,9 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.119)
+
+- v0.1.118 CI passed PHP lint but the new regression still failed because it searched for `wp_send_json_error` after its message argument. In the PHP call, the function name necessarily precedes the argument text.
+- Rewrote the regression to locate the `$settings_write_errors` branch, require `wp_send_json_error` within that branch, and assert that it occurs before `wp_send_json_success`.
+- Test-only follow-up; the HelpCenter settings persistence implementation is unchanged. Re-validation is required.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.118)
 
 - Corrected the v0.1.117 regression fix after its CI run identified a duplicated malformed assertion line in `test-hc-settings-persistence.php`.

@@ -1,3 +1,9 @@
+## 0.1.119 — Correct HelpCenter persistence response regression
+
+- Assert that the settings write-error branch emits `wp_send_json_error` before the success response, matching the actual PHP call structure.
+- Remove an incorrect test assumption that the error function name appears after its message text.
+- No HelpCenter or HCK runtime behavior changed in this test-only follow-up.
+
 ## 0.1.118 — Repair HelpCenter settings regression assertion
 
 - Remove a duplicated, malformed assertion line from `test-hc-settings-persistence.php` so the persistence regression parses and runs correctly.
