@@ -2497,6 +2497,10 @@ class HC_Live_Support {
         if ($ticket->status === 'closed') wp_send_json_error(array('message' => 'This ticket is closed.'));
         if ((int) $ticket->assigned_agent_id !== get_current_user_id()) wp_send_json_error(array('message' => 'Claim this ticket before replying. Only the assigned agent can send replies.'));
         $user = wp_get_current_user();
+        if (strpos($stored_reference,'r2://')===0 && function_exists('hck_r2_untrack_staged')) {
+            // The message row has been inserted successfully; it now owns the object.
+            hck_r2_untrack_staged(substr($stored_reference,5));
+        }
         $email_mode = $ticket->status === 'pending_email';
         $insert_duplicate = false;
         $realtime_delivered = !empty($_POST['realtime_delivered']);
@@ -3231,7 +3235,11 @@ class HC_Live_Support {
         update_option('hc_ai_support_stage_cleanup_last_run', current_time('mysql'), false);
         if(function_exists('hck_r2_cleanup_staged'))hck_r2_cleanup_staged();
         $dir=self::attachment_storage_dir('staged');if(!is_dir($dir))return;$cutoff=time()-2*HOUR_IN_SECONDS;
-        foreach(glob($dir.'/*')?:array() as $file){if(!is_file($file)||in_array(basename($file),array('index.php','.htaccess'),true))continue;if(filemtime($file)<$cutoff)@unlink($file);}
+        foreach(glob($dir.'/*')?:array() as $file){
+            if(!is_file($file)||in_array(basename($file),array('index.php','.htaccess'),true))continue;
+            $modified=@filemtime($file);
+            if($modified!==false&&$modified<$cutoff)@unlink($file);
+        }
     }
 
     public static function upload_attachment() {
@@ -3298,16 +3306,25 @@ class HC_Live_Support {
         $default_limit = ($kind === 'video' || $kind === 'zip') ? '20' : (($kind === 'file') ? '10' : (($kind === 'text') ? '2' : '5'));
         $limit = max(1, min(100, absint(HC_Core::get_setting('hc_ai_support_' . $kind . '_max_mb', $default_limit))));
         if ((int)$file['size'] > $limit * MB_IN_BYTES) wp_send_json_error(array('message'=>'This file exceeds the ' . $limit . ' MB limit for ' . $kind . ' files.'));
-        $dir = self::attachment_storage_dir();
-        if (!$dir) wp_send_json_error(array('message'=>'The private HelpCenter attachment directory could not be created. Check folder permissions.'),500);
+        $use_r2 = function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2';
+        $dir = $use_r2 ? '' : self::attachment_storage_dir();
+        if (!$use_r2 && !$dir) wp_send_json_error(array('message'=>'The private HelpCenter attachment directory could not be created. Check folder permissions.'),500);
         $stored = wp_generate_password(28, false, false) . '.' . $ext;
-        $path = trailingslashit($dir) . $stored;
+        $path = $dir ? trailingslashit($dir) . $stored : '';
         $stored_reference = $stored;
-        if (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') {
-            $r2key='helpcenter/'.$stored; $put=hck_r2_put_file($r2key,$file['tmp_name'],$mime);
+        if ($use_r2) {
+            $r2key='helpcenter/'.$stored;
+            // Register before remote PUT so a failed request/crash leaves a
+            // cleanup record that can be reconciled safely.
+            if(!function_exists('hck_r2_track_staged')||!hck_r2_track_staged($r2key,2*HOUR_IN_SECONDS)) {
+                wp_send_json_error(array('message'=>'The R2 upload could not be registered safely. Please retry.'),503);
+            }
+            $put=hck_r2_put_file($r2key,$file['tmp_name'],$mime);
             if(is_wp_error($put)) wp_send_json_error(array('message'=>'The file could not be saved to R2: '.$put->get_error_message()),503);
             $stored_reference='r2://'.$r2key;
-        } elseif (!move_uploaded_file($file['tmp_name'], $path)) wp_send_json_error(array('message'=>'The uploaded file could not be saved.'),500);
+        } elseif (!move_uploaded_file($file['tmp_name'], $path)) {
+            wp_send_json_error(array('message'=>'The uploaded file could not be saved.'),500);
+        }
         $sender_type = $is_admin ? 'agent' : 'visitor';
         $sender_id = $is_admin ? get_current_user_id() : (int)$ticket->user_id;
         $sender_user = $is_admin ? wp_get_current_user() : null;
@@ -3323,7 +3340,18 @@ class HC_Live_Support {
             $expected_agent_id,$ownership_conflict
         );
         if (!$message_id || $was_duplicate) {
-            if (strpos($stored_reference,'r2://')===0) hck_r2_delete_object(substr($stored_reference,5)); else @unlink($path);
+            if (strpos($stored_reference,'r2://')===0) {
+                $reference_state=self::staged_attachment_reference_state($stored_reference);
+                if($reference_state===false&&function_exists('hck_r2_delete_staged_object')) {
+                    hck_r2_delete_staged_object(substr($stored_reference,5));
+                } elseif($reference_state===true&&function_exists('hck_r2_untrack_staged')) {
+                    hck_r2_untrack_staged(substr($stored_reference,5));
+                } elseif($reference_state===null) {
+                    error_log('[HelpCenter upload] Could not verify a failed upload reference; R2 object retained for safe cleanup.');
+                }
+            } else {
+                @unlink($path);
+            }
             if($ownership_conflict) wp_send_json_error(array('message'=>'This conversation was transferred before the attachment could be saved. Refresh the Agent Desk and try again.'),409);
             // A simultaneous retry with the same id may have won the insert race.
             $existing_id = $client_id !== '' ? (int)$wpdb->get_var($wpdb->prepare("SELECT id FROM " . self::messages_table() . " WHERE ticket_id=%d AND client_message_id=%s LIMIT 1", $ticket_id, $client_id)) : 0;
