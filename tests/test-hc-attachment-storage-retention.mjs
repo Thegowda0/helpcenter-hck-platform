@@ -39,7 +39,7 @@ assert.match(cleanup, /if \(!empty\(\$wpdb->last_error\) \|\| !is_array\(\$refer
 assert.match(cleanup, /Skipped the local orphan sweep because the attachment reference query failed/, 'database errors skip filesystem orphan deletion');
 assert.match(cleanup, /else \{[\s\S]*?foreach \(glob\(trailingslashit\(\$base\)/, 'local orphan deletion runs only after a successful reference query');
 
-assert.match(migration, /\$key='helpcenter\/messages\/'\.\(int\)\$row->id\.\/'attachment'/, 'HelpCenter migration uses a unique per-message R2 object key');
+assert.match(migration, /\$key='helpcenter\/messages\/'\.\(int\)\$row->id\.'\/attachment'/, 'HelpCenter migration uses a unique per-message R2 object key');
 assert.match(migration, /array\('id'=>\(int\)\$row->id,'attachment_path'=>\$source_path\)/, 'HelpCenter migration compares the exact source path before updating');
 assert.match(migration, /if\(\$changed===1\)[\s\S]*?hck_cf_live_enqueue_record\('hc_message'/, 'HelpCenter R2 migration refreshes the hc_message Cloudflare mirror');
 assert.match(migration, /SELECT COUNT\(\*\) FROM \{\$hc_table\} WHERE attachment_path=%s/, 'failed compare-and-set checks whether the new R2 object is referenced');
