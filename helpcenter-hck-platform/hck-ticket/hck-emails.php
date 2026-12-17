@@ -32,6 +32,318 @@ function hck_send_mail($to, $subject, $body) {
 }
 
 /**
+ * Durable HCK lifecycle email outbox. The worker is at-least-once: wp_mail()
+ * acceptance is not proof of final inbox delivery and an ambiguous transport
+ * response can result in a duplicate after a lease expires.
+ */
+if (!defined('HCK_EMAIL_OUTBOX_SCHEMA_VERSION')) define('HCK_EMAIL_OUTBOX_SCHEMA_VERSION', '1');
+
+function hck_email_outbox_table() {
+    global $wpdb;
+    return $wpdb->prefix . 'hck_email_outbox';
+}
+
+function hck_email_outbox_cron_schedules($schedules) {
+    $schedules['hck_email_outbox_minute'] = array('interval'=>60,'display'=>'Every minute (HCK email recovery)');
+    return $schedules;
+}
+add_filter('cron_schedules', 'hck_email_outbox_cron_schedules');
+
+function hck_email_outbox_schedule() {
+    if (!wp_next_scheduled('hck_email_outbox_flush')) {
+        wp_schedule_event(time()+60, 'hck_email_outbox_minute', 'hck_email_outbox_flush');
+    }
+}
+
+function hck_email_outbox_install() {
+    global $wpdb;
+    $table = hck_email_outbox_table();
+    $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+    if ($found !== $table || get_option('hck_email_outbox_schema_version') !== HCK_EMAIL_OUTBOX_SCHEMA_VERSION) {
+        if (!function_exists('dbDelta')) require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $charset = $wpdb->get_charset_collate();
+        $sql = "CREATE TABLE {$table} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            notification_key char(64) NOT NULL,
+            notification_type varchar(64) NOT NULL DEFAULT '',
+            recipient varchar(320) NOT NULL,
+            subject text NOT NULL,
+            body longtext NOT NULL,
+            headers longtext NOT NULL,
+            status varchar(16) NOT NULL DEFAULT 'pending',
+            attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+            next_attempt_at datetime NOT NULL,
+            locked_until datetime NULL,
+            claim_token varchar(64) NULL,
+            last_attempt_at datetime NULL,
+            last_error_code varchar(100) NOT NULL DEFAULT '',
+            last_error text NULL,
+            created_at datetime NOT NULL,
+            updated_at datetime NOT NULL,
+            sent_at datetime NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY notification_key (notification_key),
+            KEY due_work (status,next_attempt_at,id),
+            KEY lease_lookup (status,locked_until,id),
+            KEY terminal_cleanup (status,updated_at)
+        ) ENGINE=InnoDB {$charset};";
+        dbDelta($sql);
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+        $status = $found === $table ? $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$table)) : null;
+        if ($status && strtolower((string)($status->Engine ?? '')) === 'innodb') {
+            update_option('hck_email_outbox_schema_version',HCK_EMAIL_OUTBOX_SCHEMA_VERSION,false);
+        } else {
+            error_log('[HCK Email Outbox] Table install failed or storage is not InnoDB: '.$table.'. '.$wpdb->last_error);
+        }
+    }
+    hck_email_outbox_schedule();
+}
+add_action('init','hck_email_outbox_install',8);
+
+function hck_email_outbox_table_ready() {
+    global $wpdb;
+    $table = hck_email_outbox_table();
+    $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+    return $found === $table && get_option('hck_email_outbox_schema_version') === HCK_EMAIL_OUTBOX_SCHEMA_VERSION;
+}
+
+function hck_email_outbox_headers() {
+    $site_name = hck_get_setting('hck_site_title',get_bloginfo('name'));
+    $from_email = hck_get_setting('hck_support_email',get_option('admin_email'));
+    if (!is_email($from_email)) $from_email = get_option('admin_email');
+    return array(
+        'Content-Type: text/html; charset=UTF-8',
+        'From: '.sanitize_text_field($site_name).' <'.sanitize_email($from_email).'>',
+    );
+}
+
+/** Persist rendered intent; an existing key is treated as already enqueued. */
+function hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type) {
+    global $wpdb;
+    $to = sanitize_email($to);
+    $subject = sanitize_text_field($subject);
+    $body = (string)$body;
+    if (!is_email($to) || $subject === '' || trim($body) === '' || (string)$notification_key === '') return false;
+    if (!hck_email_outbox_table_ready()) {
+        hck_email_outbox_install();
+        if (!hck_email_outbox_table_ready()) return false;
+    }
+    $table = hck_email_outbox_table();
+    $now = current_time('mysql');
+    $key_hash = hash('sha256',(string)$notification_key);
+    $saved = $wpdb->insert($table,array(
+        'notification_key'=>$key_hash,
+        'notification_type'=>substr(sanitize_key($notification_type ?: 'lifecycle'),0,64),
+        'recipient'=>$to,
+        'subject'=>$subject,
+        'body'=>$body,
+        'headers'=>wp_json_encode(hck_email_outbox_headers()),
+        'status'=>'pending',
+        'attempts'=>0,
+        'next_attempt_at'=>$now,
+        'created_at'=>$now,
+        'updated_at'=>$now,
+    ));
+    if ($saved !== 1) {
+        $existing = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE notification_key=%s LIMIT 1",$key_hash));
+        if ($existing) return true;
+        error_log('[HCK Email Outbox] Could not persist '.$notification_type.' notification: '.$wpdb->last_error);
+        return false;
+    }
+    $scheduled = wp_schedule_single_event(time()+1,'hck_email_outbox_flush_now');
+    if ($scheduled === false || is_wp_error($scheduled)) {
+        error_log('[HCK Email Outbox] Immediate scheduling failed for row '.(int)$wpdb->insert_id.'; recurring recovery remains enabled.');
+    } elseif (!(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) && function_exists('spawn_cron')) {
+        spawn_cron(time());
+    }
+    return true;
+}
+
+function hck_queue_template_mail($to,$key,$tags=array(),$fallback_subject='',$notification_key='',$notification_type='') {
+    $essential = in_array((string)$key,array('email_account_password_reset','email_guest_account_password'),true);
+    if ((!hck_emails_enabled() && !$essential) || !is_email($to)) return false;
+    $subject_template = hck_get_email_subject($key);
+    if ($subject_template === '') $subject_template = $fallback_subject;
+    $subject = hck_replace_email_tags($subject_template,$tags);
+    $body = hck_replace_email_tags(hck_get_email_template($key),$tags);
+    if ($body === '' || $notification_key === '') return false;
+    return hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type ?: $key);
+}
+
+add_action('hck_email_outbox_flush_now','hck_email_outbox_flush',10,0);
+add_action('hck_email_outbox_flush','hck_email_outbox_flush',10,0);
+
+/** Lease and process a bounded batch; an expired lease is recoverable. */
+function hck_email_outbox_flush($limit=20) {
+    global $wpdb;
+    if (!hck_email_outbox_table_ready()) return array('processed'=>0,'sent'=>0,'failed'=>0);
+    $table = hck_email_outbox_table();
+    $limit = max(1,min(50,absint($limit)));
+    $now = current_time('mysql');
+    $ids = $wpdb->get_col($wpdb->prepare(
+        "SELECT id FROM {$table} WHERE next_attempt_at<=%s
+         AND (status='pending' OR (status='sending' AND (locked_until IS NULL OR locked_until<=%s)))
+         ORDER BY id ASC LIMIT %d",$now,$now,$limit
+    ));
+    if (!empty($wpdb->last_error)) {
+        error_log('[HCK Email Outbox] Due-row read failed: '.$wpdb->last_error);
+        return array('processed'=>0,'sent'=>0,'failed'=>0);
+    }
+    $stats = array('processed'=>0,'sent'=>0,'failed'=>0,'claim_lost'=>0);
+    foreach ((array)$ids as $raw_id) {
+        $id = absint($raw_id);
+        if (!$id) continue;
+        $token = function_exists('wp_generate_uuid4') ? wp_generate_uuid4() : md5(uniqid((string)$id,true));
+        $lease = wp_date('Y-m-d H:i:s',time()+300);
+        $claim = $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET status='sending',attempts=attempts+1,locked_until=%s,claim_token=%s,last_attempt_at=%s,updated_at=%s
+             WHERE id=%d AND next_attempt_at<=%s
+             AND (status='pending' OR (status='sending' AND (locked_until IS NULL OR locked_until<=%s)))",
+            $lease,$token,$now,$now,$id,$now,$now
+        ));
+        if ($claim === false) { error_log('[HCK Email Outbox] Row claim failed '.$id.': '.$wpdb->last_error); continue; }
+        if ($claim !== 1) { $stats['claim_lost']++; continue; }
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d AND status='sending' AND claim_token=%s",$id,$token));
+        if (!$row) { error_log('[HCK Email Outbox] Claimed row could not be read: '.$id); continue; }
+        $stats['processed']++;
+        $headers = json_decode((string)$row->headers,true);
+        if (!is_array($headers) || !$headers) $headers = hck_email_outbox_headers();
+        $error_code = '';
+        $error_text = '';
+        $capture = function($error) use (&$error_code,&$error_text) {
+            if (is_wp_error($error)) {
+                $codes = $error->get_error_codes();
+                $error_code = sanitize_key((string)($codes[0] ?? 'wp_mail_failed')) ?: 'wp_mail_failed';
+                $error_text = sanitize_text_field(substr((string)$error->get_error_message(),0,400));
+            }
+        };
+        add_action('wp_mail_failed',$capture,10,1);
+        try {
+            $sent = wp_mail((string)$row->recipient,(string)$row->subject,(string)$row->body,$headers);
+        } catch (Throwable $error) {
+            $sent = false;
+            $error_code = 'exception';
+            $error_text = sanitize_text_field(substr((string)$error->getMessage(),0,400));
+        } finally {
+            remove_action('wp_mail_failed',$capture,10);
+        }
+        $attempts = (int)$row->attempts;
+        if ($sent) {
+            $updated = $wpdb->update($table,array(
+                'status'=>'sent','sent_at'=>current_time('mysql'),'locked_until'=>null,'claim_token'=>null,
+                'last_error_code'=>'','last_error'=>null,'updated_at'=>current_time('mysql'),
+            ),array('id'=>$id,'status'=>'sending','claim_token'=>$token));
+            if ($updated === 1) $stats['sent']++;
+            elseif ($updated === false) error_log('[HCK Email Outbox] Sent-state update failed '.$id.': '.$wpdb->last_error);
+            else error_log('[HCK Email Outbox] Sent-state lease was lost for row '.$id.'; at-least-once retry remains possible.');
+            continue;
+        }
+        $terminal = $attempts >= 12;
+        $delay = min(3600,15*(2 ** min(8,max(0,$attempts-1))));
+        $updated = $wpdb->update($table,array(
+            'status'=>$terminal?'failed':'pending',
+            'next_attempt_at'=>$terminal?$now:wp_date('Y-m-d H:i:s',time()+$delay),
+            'locked_until'=>null,'claim_token'=>null,
+            'last_error_code'=>$error_code ?: 'mail_failed',
+            'last_error'=>$error_text ?: 'The configured mail transport did not accept the message.',
+            'updated_at'=>current_time('mysql'),
+        ),array('id'=>$id,'status'=>'sending','claim_token'=>$token));
+        if ($updated === 1) {
+            if ($terminal) $stats['failed']++;
+            error_log('[HCK Email Outbox] '.($terminal?'Retry limit reached':'Retry scheduled').' for row '.$id.', type='.$row->notification_type.', attempt='.$attempts.'.');
+        } elseif ($updated === false) error_log('[HCK Email Outbox] Retry-state update failed '.$id.': '.$wpdb->last_error);
+        else error_log('[HCK Email Outbox] Stale failure update rejected for row '.$id.'.');
+    }
+    return $stats;
+}
+
+/** Safe aggregate diagnostics; no message body, subject, or full recipient is returned. */
+function hck_email_outbox_diagnostics() {
+    global $wpdb;
+    $empty = array('available'=>false,'pending_count'=>0,'ready_count'=>0,'leased_count'=>0,'failed_count'=>0,'sent_last_24h'=>0,'next_retry_at'=>'','failed_items'=>array());
+    if (!hck_email_outbox_table_ready()) return $empty;
+    $table = hck_email_outbox_table();
+    $now = current_time('mysql');
+    $summary = $wpdb->get_row($wpdb->prepare(
+        "SELECT COALESCE(SUM(status='pending'),0) pending_count,
+         COALESCE(SUM(status='pending' AND next_attempt_at<=%s),0) ready_count,
+         COALESCE(SUM(status='sending' AND locked_until>%s),0) leased_count,
+         COALESCE(SUM(status='failed'),0) failed_count,
+         COALESCE(SUM(status='sent' AND sent_at>=%s),0) sent_last_24h,
+         MIN(CASE WHEN status='pending' THEN next_attempt_at ELSE NULL END) next_retry_at
+         FROM {$table}",$now,$now,wp_date('Y-m-d H:i:s',time()-DAY_IN_SECONDS)
+    ),ARRAY_A);
+    if (!is_array($summary) || !empty($wpdb->last_error)) return $empty;
+    foreach (array('pending_count','ready_count','leased_count','failed_count','sent_last_24h') as $key) $summary[$key]=(int)($summary[$key]??0);
+    $summary['available']=true;
+    $summary['next_retry_at']=sanitize_text_field((string)($summary['next_retry_at']??''));
+    $rows=$wpdb->get_results("SELECT id,notification_type,recipient,attempts,last_attempt_at,last_error_code,updated_at FROM {$table} WHERE status='failed' ORDER BY updated_at DESC,id DESC LIMIT 8",ARRAY_A);
+    $summary['failed_items_available']=is_array($rows)&&empty($wpdb->last_error);
+    $summary['failed_items']=array();
+    foreach ((array)$rows as $row) {
+        $email=sanitize_email((string)($row['recipient']??''));
+        $at=strpos($email,'@');
+        $summary['failed_items'][]=array(
+            'id'=>(int)$row['id'],
+            'type'=>sanitize_key((string)$row['notification_type']),
+            'recipient'=>$at===false?'':substr($email,0,1).'***'.substr($email,$at),
+            'attempts'=>(int)$row['attempts'],
+            'last_attempt_at'=>sanitize_text_field((string)($row['last_attempt_at']??'')),
+            'error_code'=>sanitize_key((string)($row['last_error_code']??'')),
+            'updated_at'=>sanitize_text_field((string)($row['updated_at']??'')),
+        );
+    }
+    return $summary;
+}
+
+function hck_email_outbox_retry_failed_ajax() {
+    if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Unauthorized.'),403);
+    check_ajax_referer('hck_nonce','nonce');
+    global $wpdb;
+    if (!hck_email_outbox_table_ready()) wp_send_json_error(array('message'=>'The HCK email outbox is not available.'),503);
+    $table=hck_email_outbox_table();
+    $ids=$wpdb->get_col("SELECT id FROM {$table} WHERE status='failed' ORDER BY updated_at ASC,id ASC LIMIT 50");
+    if (!empty($wpdb->last_error)) wp_send_json_error(array('message'=>'Failed email records could not be read. Check the database error log.'),500);
+    $requeued=0;
+    $now=current_time('mysql');
+    foreach ((array)$ids as $id) {
+        $updated=$wpdb->update($table,array(
+            'status'=>'pending','attempts'=>0,'next_attempt_at'=>$now,'locked_until'=>null,'claim_token'=>null,
+            'last_error_code'=>'','last_error'=>null,'updated_at'=>$now,
+        ),array('id'=>absint($id),'status'=>'failed'));
+        if ($updated===1) $requeued++;
+        elseif ($updated===false) error_log('[HCK Email Outbox] Failed to requeue row '.absint($id).': '.$wpdb->last_error);
+    }
+    if ($requeued) {
+        wp_schedule_single_event(time()+1,'hck_email_outbox_flush_now');
+        if (!(defined('DISABLE_WP_CRON')&&DISABLE_WP_CRON)&&function_exists('spawn_cron')) spawn_cron(time());
+    }
+    wp_send_json_success(array('requeued'=>$requeued,'message'=>$requeued?'Requeued '.$requeued.' failed HCK email(s).':'There are no failed HCK emails to retry.'));
+}
+add_action('wp_ajax_hck_email_outbox_retry_failed','hck_email_outbox_retry_failed_ajax');
+
+function hck_email_outbox_cleanup() {
+    global $wpdb;
+    if (!hck_email_outbox_table_ready()) return;
+    $table=hck_email_outbox_table();
+    $sent_cutoff=wp_date('Y-m-d H:i:s',time()-30*DAY_IN_SECONDS);
+    $failed_cutoff=wp_date('Y-m-d H:i:s',time()-90*DAY_IN_SECONDS);
+    $deleted=$wpdb->query($wpdb->prepare(
+        "DELETE FROM {$table} WHERE (status='sent' AND updated_at<%s)
+         OR (status='failed' AND updated_at<%s AND (locked_until IS NULL OR locked_until<%s))",
+        $sent_cutoff,$failed_cutoff,current_time('mysql')
+    ));
+    if ($deleted===false) error_log('[HCK Email Outbox] Retention cleanup failed: '.$wpdb->last_error);
+}
+add_action('hck_email_outbox_cleanup','hck_email_outbox_cleanup');
+add_action('hck_daily_maintenance','hck_email_outbox_cleanup');
+
+function hck_queue_mail($to,$subject,$body,$notification_key,$notification_type) {
+    if (!hck_emails_enabled()) return false;
+    return hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type);
+}
+
+/**
  * Base HTML email template (fallback wrapper for legacy use)
  */
 function hck_email_template($heading, $heading_color, $content_html) {
