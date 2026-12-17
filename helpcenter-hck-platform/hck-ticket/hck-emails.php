@@ -606,15 +606,32 @@ function hck_notify_admin_on_reply($ticket_id, $message_id = 0) {
 // NOTIFICATION: TICKET RESOLVED
 // =============================================
 function hck_notify_ticket_resolved($ticket_id) {
-    if (!hck_emails_enabled()) return false;
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) return false;
+    $event_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->resolved_at ?: $ticket->updated_at ?: $ticket->created_at));
+    if ($event_stamp === '') $event_stamp = substr(hash('sha256', (int)$ticket_id . '|resolved'), 0, 12);
+    if (class_exists('HC_Web_Push')) {
+        HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was resolved',
+            'Support has marked ticket #'.(int)$ticket_id.' as resolved. Open the ticket to review the update.',
+            hck_customer_url('view/'.(int)$ticket_id.'/'),
+            'hck-customer-status-'.(int)$ticket_id.'-resolved-'.$event_stamp,(int)$ticket_id,
+            (string)($ticket->resolved_at ?: $ticket->updated_at ?: ''));
+    }
+    if (!hck_emails_enabled()) return false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
-    if (!$user) return false;
     $email = hck_ticket_notification_email($ticket, $user);
     if (!$email) return false;
     $tags = hck_email_build_tags($ticket, $user);
+    if (!$user && class_exists('HCK_HelpCenter_Integration')) {
+        $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
+        if (!$guest_url) return false;
+        $tags['{ticket_url}'] = $guest_url;
+    }
     $body = hck_replace_email_tags(hck_get_email_template('email_ticket_resolved'), $tags);
+    if (!$user && !empty($guest_url)) {
+        if (strpos($body, esc_url($guest_url)) === false) $body .= hck_email_button('Open your support ticket',$guest_url);
+        $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
+    }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_resolved'), $tags);
     return hck_send_mail($email, $subject, $body);
 }
@@ -623,15 +640,32 @@ function hck_notify_ticket_resolved($ticket_id) {
 // NOTIFICATION: TICKET CLOSED
 // =============================================
 function hck_notify_ticket_closed($ticket_id) {
-    if (!hck_emails_enabled()) return false;
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket) return false;
+    $event_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->closed_at ?: $ticket->updated_at ?: $ticket->created_at));
+    if ($event_stamp === '') $event_stamp = substr(hash('sha256', (int)$ticket_id . '|closed'), 0, 12);
+    if (class_exists('HC_Web_Push')) {
+        HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was closed',
+            'Support has closed ticket #'.(int)$ticket_id.'. Open the ticket to review its history or request reopening.',
+            hck_customer_url('view/'.(int)$ticket_id.'/'),
+            'hck-customer-status-'.(int)$ticket_id.'-closed-'.$event_stamp,(int)$ticket_id,
+            (string)($ticket->closed_at ?: $ticket->updated_at ?: ''));
+    }
+    if (!hck_emails_enabled()) return false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
-    if (!$user) return false;
     $email = hck_ticket_notification_email($ticket, $user);
     if (!$email) return false;
     $tags = hck_email_build_tags($ticket, $user);
+    if (!$user && class_exists('HCK_HelpCenter_Integration')) {
+        $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
+        if (!$guest_url) return false;
+        $tags['{ticket_url}'] = $guest_url;
+    }
     $body = hck_replace_email_tags(hck_get_email_template('email_ticket_closed'), $tags);
+    if (!$user && !empty($guest_url)) {
+        if (strpos($body, esc_url($guest_url)) === false) $body .= hck_email_button('Open your support ticket',$guest_url);
+        $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
+    }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_closed'), $tags);
     return hck_send_mail($email, $subject, $body);
 }
