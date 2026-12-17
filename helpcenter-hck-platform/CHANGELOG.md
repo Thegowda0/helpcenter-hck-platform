@@ -2,6 +2,7 @@
 
 - HCK customer close now verifies InnoDB for ticket, transcript, audit and enabled Cloudflare outbox tables before opening a transaction; lock errors and ambiguous-commit reads fail closed.
 - HCK merge now preflights every transactional participant, including attachments and pending reopen requests, and verifies source/destination audit rows after an ambiguous commit.
+- HCK replies now lock and revalidate ticket assignment, customer/guest ownership and merged state before inserting a message; parallel client retries are checked under the lock and ambiguous commits no longer trigger premature attachment-file cleanup.
 - HelpCenter-to-HCK conversion now verifies both products' ticket/transcript/link/audit tables, checks all conversion-critical writes and commit outcome, and preserves copied attachment files when the commit cannot be confirmed.
 - Close, archive, restore and transfer now share an InnoDB-checked, ticket-row-locked transaction that commits state, system transcript and message cursor together. Lost COMMIT acknowledgements are verified against both durable rows.
 - Restore and transfer fail closed when shared-lock or HelpCenter-only workload/capacity checks are unavailable. The shared per-agent lock remains common; HelpCenter and HCK workload counters remain independent.

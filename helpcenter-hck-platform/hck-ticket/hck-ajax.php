@@ -896,11 +896,80 @@ function hck_ajax_send_reply() {
         }
     }
 
-    // Message, attachment rows and ticket status are committed together.
-    // Realtime/email notification work is performed only after this commit.
+    // Message, attachment rows, ticket state and durable outboxes must share
+    // transactional storage. Install the optional Cloudflare outbox before
+    // opening the transaction because its schema upgrade may issue DDL.
+    $reply_transaction_tables = array($wpdb->prefix.'hck_tickets',$wpdb->prefix.'hck_ticket_messages',$wpdb->prefix.'hck_ticket_attachments');
+    if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && function_exists('hck_cf_live_install')) {
+        hck_cf_live_install();
+        if (function_exists('hck_cf_live_outbox_table')) $reply_transaction_tables[] = hck_cf_live_outbox_table();
+    }
+    if (class_exists('HC_Realtime') && method_exists('HC_Realtime','publish_hck_message')) $reply_transaction_tables[] = $wpdb->prefix.'hc_realtime_outbox';
+    if (!function_exists('hck_phase2_tables_are_transactional') || !hck_phase2_tables_are_transactional($reply_transaction_tables)) {
+        wp_send_json_error(array('message'=>'Ticket, message, attachment and delivery storage is not transaction-ready. No reply was saved.'),503);
+    }
     if ($wpdb->query('START TRANSACTION') === false) {
         wp_send_json_error(array('message'=>'The reply could not be started. Please retry.'),503);
     }
+    // Serialize replies against merge, close, reassignment and status changes.
+    $wpdb->last_error = '';
+    $locked_ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}hck_tickets WHERE id=%d FOR UPDATE",$ticket_id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The ticket could not be locked safely. Please retry.'),503);
+    }
+    if (!$locked_ticket) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Ticket not found.'),404);
+    }
+    $locked_is_admin = hck_is_agent() ? 1 : 0;
+    $locked_guest_ticket_id = $user_id ? 0 : hck_guest_session_ticket_id($ticket_id);
+    $locked_is_guest = !$user_id && $locked_guest_ticket_id === $ticket_id;
+    $locked_owner_id = (int)hck_get_ticket_user_id($locked_ticket);
+    if (!empty($locked_ticket->merged_into)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'This ticket was merged and is read-only. Please use the consolidated ticket.'),409);
+    }
+    if ($locked_is_admin) {
+        if (!hck_user_can_handle_ticket($locked_ticket,$user_id)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is no longer assigned to you or your HCK handling access changed.'),403);
+        }
+    } elseif (!$locked_is_guest && $locked_owner_id !== $user_id) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Access denied.'),403);
+    } elseif (!$user_id && !$locked_is_guest) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Please verify your ticket email access first.'),403);
+    }
+    if (!$locked_is_admin && in_array((string)$locked_ticket->status,array('closed','resolved'),true)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'This ticket is closed or resolved. Please request reopening from the ticket page.'),409);
+    }
+    $ticket = $locked_ticket;
+    $is_admin = $locked_is_admin;
+    $is_guest = $locked_is_guest;
+    if ($internal && !$is_admin) $internal = 0;
+
+    // Recheck idempotency under the same ticket lock so parallel retries cannot
+    // insert the same client message twice.
+    if ($client_message_id !== '') {
+        $wpdb->last_error = '';
+        $existing_row = $wpdb->get_row($wpdb->prepare(
+            "SELECT id,is_internal,created_at FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d AND client_message_id=%s LIMIT 1",
+            $ticket_id, $client_message_id
+        ));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The existing reply could not be checked safely. Please retry.'),503);
+        }
+        if ($existing_row) {
+            $wpdb->query('ROLLBACK');
+            if (empty($existing_row->is_internal)) hck_publish_saved_message_realtime($ticket_id, (int)$existing_row->id);
+            wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>(int)$existing_row->id,'created_at'=>(string)($existing_row->created_at ?? ''),'duplicate'=>true));
+        }
+    }
+
     // 1. The message
     $reply_user = $user_id ? get_userdata($user_id) : false;
     $reply_name = $is_admin ? ($reply_user ? ($reply_user->display_name ?: $reply_user->user_login) : 'Support') : ($is_guest ? ($ticket->customer_name ?: 'Customer') : ($reply_user ? hck_get_user_display($user_id) : 'Customer'));
@@ -975,19 +1044,34 @@ function hck_ajax_send_reply() {
     }
     // The Cloudflare mirror intent is part of the same MySQL transaction as
     // the message and status update. No network request runs in this request.
-    if (function_exists('hck_cf_live_enqueue_record')) {
-        hck_cf_live_enqueue_record('hck_message', $msg_id);
-        hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
+    if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && function_exists('hck_cf_live_enqueue_record')) {
+        if (hck_cf_live_enqueue_record('hck_message', $msg_id) === false || hck_cf_live_enqueue_record('hck_ticket', $ticket_id) === false) {
+            $wpdb->query('ROLLBACK');
+            foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
+            wp_send_json_error(array('message'=>'The reply could not be queued for ticket synchronisation. No reply was committed.'),503);
+        }
     }
     // Queue the committed-message event while the ticket transaction is still
     // open. The outbox row commits or rolls back with the message and status.
     if(!$internal && function_exists('hck_publish_saved_message_realtime'))hck_publish_saved_message_realtime($ticket_id,$msg_id);
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
-        foreach ($new_upload_paths as $new_upload_path) {
-            hck_cleanup_failed_agent_upload_file($new_upload_path);
+        $wpdb->last_error = '';
+        $persisted_message = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$wpdb->prefix}hck_ticket_messages WHERE id=%d AND ticket_id=%d",
+            $msg_id,$ticket_id
+        ));
+        $message_verify_error = (string)$wpdb->last_error;
+        if ($message_verify_error !== '') {
+            // A failed verification read cannot distinguish a lost COMMIT
+            // acknowledgement from a rollback. Keep files intact; the retry
+            // path will detect the idempotency key if the row did commit.
+            wp_send_json_error(array('message'=>'The database could not confirm whether the reply was committed. Refresh the ticket before retrying.'),503);
         }
-        wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500);
+        if ((int)$persisted_message !== $msg_id) {
+            foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
+            wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500);
+        }
     }
     if (!$internal && (string)$ticket->status==='resolved') {
         // Customer reply reopens a resolved ticket; remove the previous resolution summary immediately.

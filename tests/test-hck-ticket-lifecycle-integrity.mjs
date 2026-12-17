@@ -8,6 +8,7 @@ const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const customerClose = read('helpcenter-hck-platform/hck-ticket/customer/ticket-view.php');
 const integration = read('helpcenter-hck-platform/hck-ticket/hck-integration.php');
 const phase2 = read('helpcenter-hck-platform/hck-ticket/hck-phase2.php');
+const hckAjax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
 
 const closeStart = customerClose.indexOf('$close_error =');
 const closeEnd = customerClose.indexOf('$messages = hck_get_messages', closeStart);
@@ -34,4 +35,16 @@ assert.ok(conversion.includes("if ($wpdb->query('COMMIT') === false)") && conver
 assert.ok(conversion.includes('$preserve_copied_files') && conversion.includes('if (!$preserve_copied_files)'), 'conversion never deletes copied attachment files when commit outcome cannot be verified');
 assert.ok(conversion.includes("hck_cf_live_enqueue_record('hck_log', $conversion_log_id)"), 'conversion mirrors its checked HCK audit row after commit');
 
-console.log('PASS: HCK customer close, merge and HelpCenter follow-up conversion transaction guards');
+const replyStart = hckAjax.indexOf('function hck_ajax_send_reply(');
+const replyEnd = hckAjax.indexOf('\\nfunction ', replyStart + 20);
+const reply = hckAjax.slice(replyStart, replyEnd < 0 ? hckAjax.length : replyEnd);
+const replyTxn = reply.indexOf("if ($wpdb->query('START TRANSACTION') === false)");
+const replyLock = reply.indexOf('FOR UPDATE', replyTxn);
+const replyDuplicateCheck = reply.indexOf('Recheck idempotency under the same ticket lock', replyLock);
+const replyInsert = reply.indexOf('$message_inserted = $wpdb->insert', replyLock);
+assert.ok(reply.includes('hck_phase2_tables_are_transactional') && reply.includes('hck_ticket_attachments') && reply.includes('hc_realtime_outbox'), 'HCK reply preflights ticket, message, attachment, Cloudflare and realtime delivery storage');
+assert.ok(replyTxn >= 0 && replyLock > replyTxn && replyDuplicateCheck > replyLock && replyInsert > replyDuplicateCheck, 'reply locks the ticket and rechecks idempotency before inserting a message');
+assert.ok(reply.includes('hck_user_can_handle_ticket($locked_ticket,$user_id)') && reply.includes('hck_get_ticket_user_id($locked_ticket)') && reply.includes('merged_into'), 'reply revalidates staff assignment, customer ownership and merged status inside the transaction');
+assert.ok(reply.includes('$message_verify_error') && reply.includes('$persisted_message'), 'ambiguous reply commits verify the durable message before deciding whether uploaded files can be removed');
+
+console.log('PASS: HCK customer close, merge, follow-up conversion and reply transaction guards');
