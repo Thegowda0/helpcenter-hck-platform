@@ -1,3 +1,10 @@
+## 0.1.122 — Make live queue claim and audit event atomic
+
+- Hold the shared capacity lock through the assignment transaction and re-check online/cooldown state before committing.
+- Lock and revalidate the unassigned queue row, update ownership, insert the system claim message inside the same transaction, and update `last_message_id` before commit.
+- Roll back assignment and message sequence when the audit insert, cursor link or commit fails; publish the ticket-assigned realtime event and send push only after commit.
+- Extend the agent controls audit regression to verify the transaction, row lock, audit message ordering and capacity-lock release.
+
 ## 0.1.121 — Harden HelpCenter agent claim/reopen interaction
 
 - Disable the HelpCenter Claim/Reopen action immediately while its request is in flight, matching the HCK action's duplicate-submission guard.

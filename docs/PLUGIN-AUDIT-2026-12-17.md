@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.122)
+
+- `HC_Live_Support::claim_queued_ticket()` previously updated the unassigned ticket and released the shared capacity lock before calling `insert_message()` in a separate transaction. It did not check the message ID, so a failed audit-message insert could still return a successful claim and publish `ticket.assigned` with message ID 0.
+- The claim now starts a transaction after capacity admission, re-locks/revalidates the queue row, rechecks agent presence/cooldown, conditionally assigns the ticket, inserts the system audit message with `update_ticket=false` and `publish_event=false`, updates the ticket cursor, and commits.
+- All failure paths roll back and release the capacity lock. Realtime publication and push notification occur only after the transaction commits.
+- Extended `test-v0166-agent-controls-audit.php`. No production queues, tickets, agent limits or database rows were touched.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.121)
 
 - The HelpCenter Claim/Reopen click handler issued an asynchronous request without disabling the button, catching transport exceptions or restoring the server-authoritative state after failure. The HCK equivalent already used a guarded request flow.

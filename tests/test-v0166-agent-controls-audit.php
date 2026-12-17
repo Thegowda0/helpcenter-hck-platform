@@ -105,4 +105,27 @@ hc_v0166_check(
     && strpos($script, "await openTicket(ticketId,false)") !== false,
     'HelpCenter claim/reopen action disables during submission, catches failures and reloads authoritative ticket state'
 );
+
+$queue_claim_start = strpos($live, 'public static function claim_queued_ticket(');
+$queue_claim_end = $queue_claim_start === false ? false : strpos($live, 'private static function auto_assign_waiting_tickets', $queue_claim_start);
+$queue_claim = ($queue_claim_start !== false && $queue_claim_end !== false) ? substr($live, $queue_claim_start, $queue_claim_end - $queue_claim_start) : '';
+$queue_update = strpos($queue_claim, 'SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE');
+$queue_insert = strpos($queue_claim, 'self::insert_message(');
+$queue_commit = strpos($queue_claim, "\$wpdb->query('COMMIT')");
+hc_v0166_check(
+    $queue_claim !== ''
+    && strpos($queue_claim, "\$wpdb->query('START TRANSACTION')") !== false
+    && strpos($queue_claim, 'FOR UPDATE') !== false
+    && $queue_update !== false
+    && $queue_insert !== false
+    && strpos($queue_claim, "'not_required',") !== false
+    && strpos($queue_claim, 'false,\n            false') !== false
+    && strpos($queue_claim, "\$wpdb->query('ROLLBACK')") !== false
+    && $queue_commit !== false
+    && $queue_update < $queue_insert
+    && $queue_insert < $queue_commit
+    && strpos($queue_claim, 'last_message_id=GREATEST(last_message_id,%d)') !== false
+    && strpos($queue_claim, 'hck_release_agent_capacity_lock($agent_id)') > $queue_commit,
+    'unassigned queue claim, audit message and ticket cursor commit together while the shared capacity lock is held'
+);
 echo "All current release Support Agent audit checks passed.\n";

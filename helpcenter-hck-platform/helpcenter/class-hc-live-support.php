@@ -413,25 +413,81 @@ class HC_Live_Support {
         }
 
         $now = current_time('mysql');
-        $changed = $wpdb->query($wpdb->prepare(
-            "UPDATE " . self::table() . " SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END,accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
-            $agent_id, ($user->display_name ?: $user->user_login), $now, $now, $ticket_id
+        $agent_name = $user->display_name ?: $user->user_login;
+        $ticket_table = self::table();
+        $message_id = 0;
+        if ($wpdb->query('START TRANSACTION') === false) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_transaction', 'The conversation claim could not be started safely. Please retry.');
+        }
+
+        // Re-read and lock the queue row after capacity admission. The owner
+        // change and its system audit message must commit as one operation.
+        $locked_ticket = $wpdb->get_row($wpdb->prepare(
+            "SELECT id,conversation_id,status,assigned_agent_id FROM {$ticket_table} WHERE id=%d FOR UPDATE",
+            $ticket_id
         ));
-        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        if (!$locked_ticket
+            || (int) $locked_ticket->assigned_agent_id !== 0
+            || !in_array((string) $locked_ticket->status, array('queued','active','waiting_agent','waiting_customer','pending_email'), true)) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_race', 'Another agent or the automatic dispatcher claimed this conversation first. Refresh the queue.');
+        }
+        if (!self::agent_is_online($agent_id) || self::agent_in_cooldown($agent_id)) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_unavailable', 'Your availability changed before the conversation could be claimed. Refresh and try again.');
+        }
+
+        $changed = $wpdb->query($wpdb->prepare(
+            "UPDATE {$ticket_table} SET assigned_agent_id=%d,assigned_agent_name=%s,status=CASE WHEN status IN ('pending_email','waiting_customer') THEN status ELSE 'active' END,accepted_at=%s,last_activity=%s,last_agent_seen_at=NULL WHERE id=%d AND assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')",
+            $agent_id, $agent_name, $now, $now, $ticket_id
+        ));
         if ($changed !== 1) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
             return new WP_Error('hc_queue_claim_race', 'Another agent or the automatic dispatcher claimed this conversation first. Refresh the queue.');
         }
 
-        wp_clear_scheduled_hook('hc_ai_escalation_timeout', array($ticket_id));
-        $agent_name = $user->display_name ?: $user->user_login;
+        // update_ticket=false keeps the message insert inside this transaction;
+        // its sequence counter and message row will roll back with the assignment.
+        $was_duplicate = false;
         $message_id = self::insert_message(
             $ticket_id,
-            (int) $ticket->conversation_id,
+            (int) $locked_ticket->conversation_id,
             'system',
             0,
             'System',
-            $agent_name . ' has claimed this support conversation and will join shortly.'
+            $agent_name . ' has claimed this support conversation and will join shortly.',
+            '',
+            $was_duplicate,
+            'not_required',
+            false,
+            false
         );
+        if (!$message_id) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_audit', 'The claim audit message could not be saved. No changes were committed; please retry.');
+        }
+        $cursor_updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$ticket_table} SET last_message_id=GREATEST(last_message_id,%d),last_activity=GREATEST(COALESCE(last_activity,%s),%s) WHERE id=%d AND assigned_agent_id=%d",
+            (int) $message_id, $now, $now, $ticket_id, $agent_id
+        ));
+        if ($cursor_updated === false || $cursor_updated === 0) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_audit_link', 'The claim audit message could not be linked to the conversation. No changes were committed.');
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_commit', 'The conversation claim could not be committed. Please refresh and retry.');
+        }
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+
+        wp_clear_scheduled_hook('hc_ai_escalation_timeout', array($ticket_id));
         if (class_exists('HC_Realtime')) {
             HC_Realtime::publish_ticket_event($ticket_id, 'ticket.assigned', (int) $message_id);
         }
