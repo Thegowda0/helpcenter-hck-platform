@@ -3052,7 +3052,7 @@ class HC_Live_Support {
      * Adopt still-live pre-registry transients on upgrade. This keeps an upload
      * already staged on v0.1.99 counted against the v0.1.100 atomic slot limit.
      */
-    private static function staged_registry_adopt_legacy($ticket_id, $sender, $owner, $maximum) {
+    private static function staged_registry_adopt_legacy($ticket_id, $sender, $owner) {
         global $wpdb;
         if (!self::staged_registry_install()) return false;
         $index_key = self::staged_index_key($ticket_id, $owner);
@@ -3062,7 +3062,6 @@ class HC_Live_Support {
         $table = self::staged_registry_table();
         $scope = self::staged_registry_scope_hash($ticket_id, $owner);
         $owner_hash = self::staged_registry_owner_hash($owner);
-        $maximum = max(1, min(3, (int)$maximum));
         $lock_name = 'hc_stage_' . substr($scope, 0, 48);
         $wpdb->last_error = '';
         $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 5)', $lock_name));
@@ -3104,17 +3103,10 @@ class HC_Live_Support {
                     continue;
                 }
 
-                // Count existing reservations while holding the same named
-                // lock as new uploads; adoption cannot race a fresh reservation.
+                // Preserve already-staged files across a settings decrease.
+                // The historical hard cap is three; new reservations still
+                // count every imported row and enforce the current lower limit.
                 $now = current_time('mysql');
-                $wpdb->last_error = '';
-                $active_count = $wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(*) FROM {$table} WHERE scope_hash=%s AND expires_at >= %s",
-                    $scope, $now
-                ));
-                if (!empty($wpdb->last_error) || !is_numeric($active_count)) return false;
-                if ((int)$active_count >= $maximum) return false;
-
                 $client_hash = hash('sha256', $scope . '|legacy:' . $token);
                 $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
                 $inserted = false;
@@ -3339,7 +3331,7 @@ class HC_Live_Support {
             wp_send_json_error(array('message'=>'Invalid upload request identifier. Please select the file again.'),400);
         }
         $maximum = max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
-        if (!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner,$maximum)) {
+        if (!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner)) {
             wp_send_json_error(array('message'=>'Existing staged uploads could not be reconciled safely. Please refresh the conversation and retry.'),503);
         }
         $reservation = self::staged_registry_reserve((int)$ticket->id,$sender,$owner,$client_upload_id,$maximum,$original,$mime,(int)$file['size'],$kind);
@@ -3420,7 +3412,7 @@ class HC_Live_Support {
         $token=sanitize_text_field(wp_unslash($_POST['staged_id']??''));
         if(!preg_match('/^[a-f0-9]{36}$/',$token))wp_send_json_error(array('message'=>'Invalid staged upload token.'),400);
         $maximum=max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))));
-        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner,$maximum))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
+        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
         $key='hc_ai_stage_'.$token;
         $record=get_transient($key);
         $registry=self::staged_registry_get($token,(int)$ticket->id,$owner);
@@ -3481,7 +3473,7 @@ class HC_Live_Support {
         if($text===''&&!$tokens)wp_send_json_error(array('message'=>'Write a message or attach at least one file.'),400);
         if(!$sender||(!$ticket->assigned_agent_id&&$ticket->status!=='queued'))wp_send_json_error(array('message'=>'File and message delivery is not available for this conversation state.'),403);
         if($sender==='visitor'&&in_array($ticket->status,array('pending_email','converted'),true))wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation is read-only. Please continue in the ticket portal.':'This conversation has moved to email follow-up.'),403);
-        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner,$maximum))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
+        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
         $staged=array();$has_prior_finalized_attachment=false;
         $claimed_registry_tokens=array();$stage_send_finished=false;
         register_shutdown_function(static function() use (&$claimed_registry_tokens,&$stage_send_finished) {
