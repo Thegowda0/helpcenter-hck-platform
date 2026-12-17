@@ -142,7 +142,7 @@ This review focused on access, reliability, data integrity and regressions that 
 
 The two GitHub Actions workflows each run the same 53 test scripts and also perform PHP syntax checks, JavaScript syntax checks, Cloudflare Worker TOML validation, a runtime-upload source-tree guard and a package build.
 
-At the time this report was authored, the most recent AI-rate-limit test run exposed a brittle test locator that assumed whitespace in the PHP method declaration. The locator was corrected to search the method name independently of brace formatting. The final corrected validation and release runs must be checked before treating the new source snapshot as release-ready.
+**Final CI result (17 December 2026): PASS.** The corrected validation workflow completed successfully as run `49940688243`, and the release workflow completed successfully as run `49940688193`, both on commit `d84795cb836e3a69c9706cd3770c07e78444bd3c`. The release workflow rebuilt and published the `v0.1.85` ZIP and SHA-256 asset. An earlier failure was caused by a brittle test locator that assumed a particular method-brace layout and by a backward method boundary; both test-only defects were corrected before the successful final run.
 
 Automated tests do not simulate the production WordPress database, live browser permissions, SMTP, Ably connectivity, Pinecone model compatibility, R2 credentials or Cloudflare Worker responses.
 
