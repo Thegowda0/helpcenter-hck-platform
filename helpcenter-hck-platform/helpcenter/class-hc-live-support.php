@@ -3046,59 +3046,93 @@ class HC_Live_Support {
         $index_key = self::staged_index_key($ticket_id, $owner);
         $tokens = get_transient($index_key);
         if (!is_array($tokens) || !$tokens) return true;
+
         $table = self::staged_registry_table();
         $scope = self::staged_registry_scope_hash($ticket_id, $owner);
         $owner_hash = self::staged_registry_owner_hash($owner);
         $maximum = max(1, min(3, (int)$maximum));
-        foreach (array_values(array_unique($tokens)) as $token) {
-            if (!preg_match('/^[a-f0-9]{36}$/', (string)$token)) continue;
-            $record = get_transient('hc_ai_stage_' . $token);
-            if (!is_array($record) || !empty($record['registry_version']) || (int)($record['ticket_id']??0)!==(int)$ticket_id || ($record['owner']??'')!==$owner || empty($record['path'])) continue;
-            $wpdb->last_error = '';
-            $committed = $wpdb->get_var($wpdb->prepare(
-                'SELECT id FROM ' . self::messages_table() . ' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',
-                (int)$ticket_id, 'hcfile-' . substr((string)$token,0,24)
-            ));
-            if (!empty($wpdb->last_error)) return false;
-            if ($committed) {
-                delete_transient('hc_ai_stage_' . $token);
-                continue;
-            }
-            $wpdb->last_error = '';
-            $existing = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s", (string)$token, (int)$ticket_id, $owner_hash));
-            if (!empty($wpdb->last_error)) return false;
-            if ($existing) {
-                $record['registry_version']=1;
-                set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
-                continue;
-            }
-            $client_hash = hash('sha256', $scope . '|legacy:' . $token);
-            $now = current_time('mysql');
-            $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
-            $inserted = false;
-            for ($slot=0; $slot<$maximum; $slot++) {
+        $lock_name = 'hc_stage_' . substr($scope, 0, 48);
+        $wpdb->last_error = '';
+        $locked = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 5)', $lock_name));
+        if (!empty($wpdb->last_error) || (string)$locked !== '1') return false;
+
+        try {
+            foreach (array_values(array_unique($tokens)) as $token) {
+                if (!preg_match('/^[a-f0-9]{36}$/', (string)$token)) continue;
+                $record = get_transient('hc_ai_stage_' . $token);
+                if (!is_array($record) || !empty($record['registry_version']) || (int)($record['ticket_id']??0)!==(int)$ticket_id || ($record['owner']??'')!==$owner || empty($record['path'])) continue;
+                if (strpos((string)$record['path'],'r2://')!==0 && !is_file((string)$record['path'])) {
+                    delete_transient('hc_ai_stage_' . $token);
+                    continue;
+                }
+
+                // A committed old token is already idempotent; don't resurrect
+                // it as an active staged upload during an upgrade.
                 $wpdb->last_error = '';
-                $result = $wpdb->insert($table, array(
-                    'token'=>(string)$token,'scope_hash'=>$scope,'scope_slot'=>$slot,'client_upload_hash'=>$client_hash,
-                    'ticket_id'=>(int)$ticket_id,'owner_hash'=>$owner_hash,'sender'=>$sender,'status'=>'ready',
-                    'stored_path'=>(string)$record['path'],'stored_name'=>(string)($record['stored']??basename((string)$record['path'])),
-                    'original_name'=>(string)($record['name']??'attachment'),'mime_type'=>(string)($record['mime']??'application/octet-stream'),
-                    'file_size'=>(int)($record['size']??0),'file_kind'=>(string)($record['kind']??'file'),
-                    'created_at'=>$now,'expires_at'=>$expires
-                ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s'));
-                if ($result===1 && empty($wpdb->last_error)) { $inserted=true; break; }
-                $wpdb->last_error = '';
-                $check = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE token=%s", (string)$token));
+                $committed = $wpdb->get_var($wpdb->prepare(
+                    'SELECT id FROM ' . self::messages_table() . ' WHERE ticket_id=%d AND client_message_id=%s LIMIT 1',
+                    (int)$ticket_id, 'hcfile-' . substr((string)$token,0,24)
+                ));
                 if (!empty($wpdb->last_error)) return false;
-                if ($check) { $inserted=true; break; }
-            }
-            if ($inserted) {
+                if ($committed) {
+                    delete_transient('hc_ai_stage_' . $token);
+                    continue;
+                }
+
+                $wpdb->last_error = '';
+                $existing = $wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s",
+                    (string)$token, (int)$ticket_id, $owner_hash
+                ));
+                if (!empty($wpdb->last_error)) return false;
+                if ($existing) {
+                    $record['registry_version']=1;
+                    set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
+                    continue;
+                }
+
+                // Count existing reservations while holding the same named
+                // lock as new uploads; adoption cannot race a fresh reservation.
+                $now = current_time('mysql');
+                $wpdb->last_error = '';
+                $active_count = $wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$table} WHERE scope_hash=%s AND expires_at >= %s",
+                    $scope, $now
+                ));
+                if (!empty($wpdb->last_error) || !is_numeric($active_count)) return false;
+                if ((int)$active_count >= $maximum) return false;
+
+                $client_hash = hash('sha256', $scope . '|legacy:' . $token);
+                $expires = wp_date('Y-m-d H:i:s', time() + HOUR_IN_SECONDS);
+                $inserted = false;
+                for ($slot=0; $slot<3; $slot++) {
+                    $wpdb->last_error = '';
+                    $result = $wpdb->insert($table, array(
+                        'token'=>(string)$token,'scope_hash'=>$scope,'scope_slot'=>$slot,'client_upload_hash'=>$client_hash,
+                        'ticket_id'=>(int)$ticket_id,'owner_hash'=>$owner_hash,'sender'=>$sender,'status'=>'ready',
+                        'stored_path'=>(string)$record['path'],'stored_name'=>(string)($record['stored']??basename((string)$record['path'])),
+                        'original_name'=>(string)($record['name']??'attachment'),'mime_type'=>(string)($record['mime']??'application/octet-stream'),
+                        'file_size'=>(int)($record['size']??0),'file_kind'=>(string)($record['kind']??'file'),
+                        'created_at'=>$now,'expires_at'=>$expires
+                    ), array('%s','%s','%d','%s','%d','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s'));
+                    if ($result===1 && empty($wpdb->last_error)) { $inserted=true; break; }
+                    $wpdb->last_error = '';
+                    $check = $wpdb->get_var($wpdb->prepare(
+                        "SELECT id FROM {$table} WHERE token=%s AND ticket_id=%d AND owner_hash=%s",
+                        (string)$token, (int)$ticket_id, $owner_hash
+                    ));
+                    if (!empty($wpdb->last_error)) return false;
+                    if ($check) { $inserted=true; break; }
+                }
+                if (!$inserted) return false;
                 $record['registry_version']=1;
                 set_transient('hc_ai_stage_'.$token,$record,HOUR_IN_SECONDS);
             }
+            self::staged_index_rebuild($ticket_id,$owner);
+            return true;
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
         }
-        self::staged_index_rebuild($ticket_id,$owner);
-        return true;
     }
 
     private static function staged_registry_record($row, $owner) {
