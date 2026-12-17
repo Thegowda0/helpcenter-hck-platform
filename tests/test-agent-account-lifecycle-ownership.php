@@ -93,6 +93,6 @@ hc_account_lifecycle_check(
 
 $header=(preg_match('/^\s*\* Version:\s*([^\s]+)/m',$plugin,$m)?$m[1]:'');
 $runtime=(preg_match("/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/",$plugin,$m)?$m[1]:'');
-hc_account_lifecycle_check($header==='0.1.135'&&$runtime===$header,'plugin header and runtime updater version match the lifecycle audit release');
+hc_account_lifecycle_check($header==='0.1.136'&&$runtime===$header,'plugin header and runtime updater version match the lifecycle audit release');
 
 echo "All agent account lifecycle and ownership checks passed.\n";
