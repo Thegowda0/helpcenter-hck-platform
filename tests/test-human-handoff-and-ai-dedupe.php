@@ -53,7 +53,7 @@ hc_handoff_check(strpos($live, "get_users(array('capability' => 'hc_agent_portal
 $claim_service_start = strpos($live, 'public static function claim_queued_ticket($ticket_id, $agent_id, $manual_claim = true)');
 $claim_service = $claim_service_start === false ? '' : substr($live, $claim_service_start, 1400);
 hc_handoff_check(strpos($claim_service, "array('queued', 'active', 'waiting_agent', 'waiting_customer', 'pending_email')") !== false, 'claim service accepts the same waiting states as the queue UI and assignment update');
-hc_handoff_check(strpos($portal, 'user_can($u,\'hc_agent_portal_access\')') !== false && strpos($portal, 'user_can($u,\'hc_manage_ai_escalations\')') !== false, 'assignment eligibility mirrors the agent portal account-access rules');
+hc_handoff_check(strpos($portal, 'public static function user_has_helpcenter_access(') !== false && strpos($portal, 'user_has_helpcenter_access(get_current_user_id(),false)') !== false, 'assignment eligibility mirrors the agent portal account-access rules through the common allow-list and capability policy');
 hc_handoff_check(strpos($live, 'Attempt assignment immediately after the ticket transaction commits.') !== false && strpos($live, 'self::dispatch_queue();') !== false, 'new handoffs attempt assignment immediately without depending on WP-Cron');
 hc_handoff_check(strpos($portal, '$waiting_id=$wpdb->get_var') !== false && strpos($portal, 'if($waiting_id) HC_Live_Support::dispatch_queue();') !== false, 'available-agent heartbeats retry missed queue dispatches without scanning an empty queue');
 hc_handoff_check(
