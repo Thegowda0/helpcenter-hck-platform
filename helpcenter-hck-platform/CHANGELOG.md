@@ -1,3 +1,12 @@
+## 0.1.95 — Race-safe attachment cleanup and durable mirror recovery
+
+- Add a per-attachment cleanup state/token/lease so old unlinked uploads are atomically claimed before physical deletion; new-ticket and existing-ticket upload linking cannot claim a row during cleanup.
+- Recover abandoned cleanup leases after a process crash, preserve shared objects, keep failed deletions retryable, and block downloads while an orphan is being removed.
+- Enqueue a D1 tombstone after an attachment row is deleted from MySQL; treat an already-missing R2 object as an idempotent successful delete.
+- Disable D1 reads when a durable mirror snapshot/tombstone cannot be enqueued, convert a missing source row to a tombstone and force MySQL fallback when outbox-state queries fail.
+- Retry outbox reads/mark-sent failures rather than reporting a false empty queue or silently losing retry scheduling.
+- Keep cleanup tokens and lease fields out of Cloudflare attachment payloads; expand attachment and outbox regression checks.
+
 ## 0.1.94 — Safe HCK merge and reopen transaction boundaries
 
 - Fail closed when HCK merge/reopen transactions cannot start or required database reads fail; never treat a failed query as an empty ticket history or an absent reopen request.

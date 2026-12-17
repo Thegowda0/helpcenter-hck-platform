@@ -5,23 +5,35 @@ import {fileURLToPath} from 'node:url';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const live=fs.readFileSync(path.join(root,'helpcenter-hck-platform/hck-ticket/hck-cloudflare-live.php'),'utf8');
-const start=live.indexOf('function hck_cf_live_flush_outbox(');
-const end=live.indexOf('function hck_cf_live_worker_status()',start);
-assert.ok(start>=0&&end>start,'Cloudflare live outbox flush exists');
-const flush=live.slice(start,end);
+function body(name,nextName) {
+  const start=live.indexOf('function '+name+'(');
+  assert.ok(start>=0,name+' exists');
+  const end=live.indexOf('function '+nextName+'(',start+10);
+  assert.ok(end>start,'next function boundary for '+name);
+  return live.slice(start,end);
+}
+const flush=body('hck_cf_live_flush_outbox','hck_cf_live_worker_status');
 assert.match(flush,/attempts=attempts\+1/,'failed mirror batches retain attempt diagnostics');
-assert.match(flush,/wp_schedule_single_event\(time\(\)\s*\+\s*120,\s*'hck_cf_live_flush_outbox'\)/,'failed mirror batches schedule a retry');
-assert.match(flush,/SET status='sent'/,'outbox rows are marked sent only after the upsert and delete phases both succeed');
+assert.match(flush,/wp_schedule_single_event\(time\(\) \+ max\(15, \(int\)\$delay\)/,'failed outbox reads/writes schedule a retry');
+assert.match(flush,/SET status='sent'/,'outbox rows are marked sent only after both Worker phases succeed');
+assert.match(flush,/hck_cf_live_outbox_read_failed/,'failed outbox SELECTs return an error rather than a false empty result');
+assert.match(flush,/hck_cf_live_outbox_mark_failed/,'failed local status updates schedule idempotent replay');
 
-const enqueueStart=live.indexOf('function hck_cf_live_enqueue_record(');
-const enqueueEnd=live.indexOf('function hck_cf_live_enqueue_tombstone(',enqueueStart);
-assert.ok(enqueueStart>=0&&enqueueEnd>enqueueStart,'durable mirror enqueue exists');
-const enqueue=live.slice(enqueueStart,enqueueEnd);
-assert.match(enqueue,/update_option\('hck_cf_live_reads_enabled',\s*'0'/,'failed durable enqueue disables D1 reads to avoid stale transcript reads');
+const enqueue=body('hck_cf_live_enqueue_record','hck_cf_live_enqueue_tombstone');
+assert.match(enqueue,/hck_cf_live_disable_reads_after_enqueue_failure/,'source snapshot and outbox failures disable D1 reads');
+assert.match(enqueue,/Source row could not be read/,'database read errors are distinguished from missing rows');
+assert.match(enqueue,/hck_cf_live_enqueue_tombstone\(\$type, \$record_id/,'missing source rows become mirror tombstones');
+
+const tombstone=body('hck_cf_live_enqueue_tombstone','hck_cf_live_bookmark_transient_key');
+assert.match(tombstone,/hck_cf_live_disable_reads_after_enqueue_failure/,'tombstone insert failures disable D1 reads');
+assert.match(tombstone,/Durable outbox table is missing/,'a missing outbox table disables D1 reads');
 
 const readStart=live.indexOf('function hck_cf_live_get_records(');
 const readEnd=live.indexOf('function hck_cf_live_source_counts(',readStart);
 assert.ok(readStart>=0&&readEnd>readStart,'Cloudflare mirror reads exist');
 const read=live.slice(readStart,readEnd);
-assert.match(read,/status IN \('pending','failed'\)/,'pending or invalid mirror events force the authoritative MySQL fallback');
-console.log('PASS: Cloudflare outbox retry and MySQL fallback safeguards remain intact');
+assert.match(read,/status IN \('pending','failed'\)/,'pending or failed events force the MySQL read path');
+assert.match(read,/hck_cf_live_outbox_read_failed/,'failed outbox-state queries force MySQL fallback');
+assert.match(live,/unset\(\$payload\['cleanup_status'\], \$payload\['cleanup_token'\], \$payload\['cleanup_started_at'\]\)/,'attachment cleanup tokens are excluded from D1 payloads');
+
+console.log('PASS: Cloudflare outbox failures fail closed and remain retryable');

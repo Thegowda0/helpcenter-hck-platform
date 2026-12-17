@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) exit;
 // =============================================
 // CONSTANTS
 // =============================================
-if (!defined('HCK_VERSION')) define('HCK_VERSION',   '3.0.8');
+if (!defined('HCK_VERSION')) define('HCK_VERSION',   '3.0.9');
 if (!defined('HCK_REWRITE_VERSION')) define('HCK_REWRITE_VERSION', '3.0.9-proxy-login-route');
 if (!defined('HCK_PATH')) define('HCK_PATH', trailingslashit(__DIR__));
 if (!defined('HCK_URL')) define('HCK_URL', trailingslashit(plugin_dir_url(__FILE__)));

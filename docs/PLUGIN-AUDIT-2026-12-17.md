@@ -1,3 +1,16 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.95)
+
+- Made orphan attachment cleanup concurrency-safe with a database-backed cleanup state, unique claim token and five-minute recovery lease. Staged upload linking now requires `cleanup_status='ready'`, while protected downloads reject rows being cleaned.
+- Cleanup checks file-reference queries before touching storage, preserves shared objects, leaves failed R2/local deletion rows retryable, and emits a D1 attachment tombstone after a successful MySQL row deletion.
+- R2 DELETE now treats HTTP 404 as already deleted, allowing recovery after a process exits between object deletion and database-row deletion.
+- Cloudflare mirror enqueue now disables D1 reads if a source snapshot, outbox table, payload or tombstone cannot be durably enqueued. A source row missing during snapshot is treated as a delete event instead of a silent no-op.
+- D1 transcript reads fall back to MySQL when outbox-state queries fail; outbox SELECT/count/mark-sent failures are surfaced and retried. Attachment cleanup lease internals are excluded from D1 payloads.
+- Updated the HCK database schema to v3.0.9 and expanded attachment cleanup/outbox regression coverage.
+
+**Scope:** source changes and automated CI only. No production WordPress site, live ticket database, live attachment store, Cloudflare Worker, or R2 bucket was modified or live-tested by this pass.
+
+---
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.94)
 
 - Hardened the HCK ticket merge and reopen-request workflows against failed transaction starts, failed SELECTs that could otherwise look like empty results, and ambiguous COMMIT responses.

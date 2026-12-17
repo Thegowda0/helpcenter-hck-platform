@@ -73,51 +73,131 @@ function hck_ajax_cleanup_orphan_attachments() {
     if (!current_user_can('manage_options')) wp_send_json_error(array('message'=>'Only a supervisor can clean up abandoned uploads.'),403);
     check_ajax_referer('hck_nonce','nonce');
     global $wpdb;
+
     $table = $wpdb->prefix . 'hck_ticket_attachments';
     $cutoff = wp_date('Y-m-d H:i:s', time() - DAY_IN_SECONDS);
+    $lease_cutoff = wp_date('Y-m-d H:i:s', time() - 5 * MINUTE_IN_SECONDS);
+    $now = current_time('mysql');
     $mode = sanitize_key(wp_unslash($_POST['mode'] ?? 'scan'));
-    $count = (int)$wpdb->get_var($wpdb->prepare(
-        "SELECT COUNT(*) FROM {$table} WHERE message_id=0 AND created_at < %s", $cutoff
-    ));
-    if ($mode !== 'cleanup') wp_send_json_success(array('count'=>$count,'message'=>$count.' abandoned upload(s) older than 24 hours can be safely removed.'));
-    $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT * FROM {$table} WHERE message_id=0 AND created_at < %s ORDER BY id ASC LIMIT 500", $cutoff
-    ));
+    $eligible = "message_id=0 AND created_at < %s AND (cleanup_status='ready' OR (cleanup_status='deleting' AND (cleanup_started_at IS NULL OR cleanup_started_at < %s)))";
+
+    $wpdb->last_error = '';
+    $count = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE {$eligible}", $cutoff, $lease_cutoff));
+    if (!empty($wpdb->last_error)) wp_send_json_error(array('message'=>'Abandoned attachment records could not be scanned. No files were removed.'),503);
+    if ($mode !== 'cleanup') wp_send_json_success(array('count'=>$count,'message'=>$count.' abandoned upload(s) older than 24 hours are eligible for cleanup.'));
+
+    $wpdb->last_error = '';
+    $rows = $wpdb->get_results($wpdb->prepare("SELECT id FROM {$table} WHERE {$eligible} ORDER BY id ASC LIMIT 500", $cutoff, $lease_cutoff));
+    if (!empty($wpdb->last_error)) wp_send_json_error(array('message'=>'Abandoned attachment records could not be loaded. No files were removed.'),503);
+
     $deleted = 0; $files = 0; $failed = 0;
-    foreach ((array)$rows as $row) {
-        $path = hck_attachment_path($row);
-        // Delete only if this exact file path is not referenced by another row.
-        $references = (int)$wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM {$table} WHERE file_path=%s AND id<>%d", (string)$row->file_path, (int)$row->id
+    foreach ((array)$rows as $candidate) {
+        $id = (int)$candidate->id;
+        $token = wp_generate_uuid4();
+
+        // Upload linking requires cleanup_status='ready'. This atomic claim
+        // prevents a concurrent reply from claiming a file during deletion.
+        $wpdb->last_error = '';
+        $claimed = $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET cleanup_status='deleting',cleanup_token=%s,cleanup_started_at=%s
+             WHERE id=%d AND message_id=0 AND created_at < %s
+               AND (cleanup_status='ready' OR (cleanup_status='deleting' AND (cleanup_started_at IS NULL OR cleanup_started_at < %s)))",
+            $token, $now, $id, $cutoff, $lease_cutoff
         ));
+        if ($claimed !== 1) {
+            if ($claimed === false) { $failed++; error_log('[HCK Attachments] Could not claim orphan attachment '.$id.': '.$wpdb->last_error); }
+            continue;
+        }
+
+        $wpdb->last_error = '';
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d AND cleanup_status='deleting' AND cleanup_token=%s", $id, $token));
+        if (!empty($wpdb->last_error) || !$row) { $failed++; continue; }
+
+        $wpdb->last_error = '';
+        $references = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE file_path=%s AND id<>%d", (string)$row->file_path, $id));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query($wpdb->prepare("UPDATE {$table} SET cleanup_status='ready',cleanup_token='',cleanup_started_at=NULL WHERE id=%d AND cleanup_token=%s", $id, $token));
+            $failed++;
+            error_log('[HCK Attachments] Could not check shared-file references for row '.$id);
+            continue;
+        }
+
         if ($references === 0) {
-            // Local and R2 attachments must both be removed before their database
-            // row is deleted. Removing only an R2 row would orphan the object.
             if (strpos((string)$row->file_path, 'r2://') === 0) {
                 if (!function_exists('hck_r2_delete_object')) {
+                    $wpdb->query($wpdb->prepare("UPDATE {$table} SET cleanup_status='ready',cleanup_token='',cleanup_started_at=NULL WHERE id=%d AND cleanup_token=%s", $id, $token));
                     $failed++;
-                    error_log('[HCK Attachments] R2 delete helper is unavailable for orphan attachment ' . (int)$row->id);
+                    error_log('[HCK Attachments] R2 delete helper is unavailable for orphan attachment '.$id);
                     continue;
                 }
                 $r2_deleted = hck_r2_delete_object(substr((string)$row->file_path, 5));
                 if (is_wp_error($r2_deleted)) {
+                    $wpdb->query($wpdb->prepare("UPDATE {$table} SET cleanup_status='ready',cleanup_token='',cleanup_started_at=NULL WHERE id=%d AND cleanup_token=%s", $id, $token));
                     $failed++;
-                    error_log('[HCK Attachments] Could not delete R2 orphan attachment ' . (int)$row->id . ': ' . $r2_deleted->get_error_message());
+                    error_log('[HCK Attachments] Could not delete R2 orphan attachment '.$id.': '.$r2_deleted->get_error_message());
                     continue;
                 }
                 $files++;
-            } elseif ($path !== '' && is_file($path)) {
-                if (@unlink($path)) $files++;
-                else { $failed++; continue; }
+            } else {
+                $path = hck_attachment_path($row);
+                if ($path !== '') {
+                    if (is_file($path)) {
+                        if (!@unlink($path)) {
+                            $wpdb->query($wpdb->prepare("UPDATE {$table} SET cleanup_status='ready',cleanup_token='',cleanup_started_at=NULL WHERE id=%d AND cleanup_token=%s", $id, $token));
+                            $failed++;
+                            error_log('[HCK Attachments] Could not remove local orphan attachment '.$id);
+                            continue;
+                        }
+                        $files++;
+                    } elseif (file_exists($path)) {
+                        $wpdb->query($wpdb->prepare("UPDATE {$table} SET cleanup_status='ready',cleanup_token='',cleanup_started_at=NULL WHERE id=%d AND cleanup_token=%s", $id, $token));
+                        $failed++;
+                        error_log('[HCK Attachments] Local orphan path is not a regular file: '.$id);
+                        continue;
+                    }
+                } else {
+                    $uploads = wp_upload_dir();
+                    $url_path = wp_parse_url((string)$row->file_path, PHP_URL_PATH);
+                    $filename = sanitize_file_name(basename((string)($url_path ?: $row->file_path)));
+                    $candidate_path = !empty($uploads['basedir']) && $filename !== '' ? trailingslashit($uploads['basedir']).'hck-tickets/'.$filename : '';
+                    if ($candidate_path === '' || is_link($candidate_path) || file_exists($candidate_path)) {
+                        $wpdb->query($wpdb->prepare("UPDATE {$table} SET cleanup_status='ready',cleanup_token='',cleanup_started_at=NULL WHERE id=%d AND cleanup_token=%s", $id, $token));
+                        $failed++;
+                        error_log('[HCK Attachments] Refused invalid local attachment path for row '.$id);
+                        continue;
+                    }
+                }
             }
         }
-        if ($wpdb->delete($table, array('id'=>(int)$row->id), array('%d'))) $deleted++;
-        else $failed++;
+
+        $wpdb->last_error = '';
+        $row_deleted = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$table} WHERE id=%d AND message_id=0 AND cleanup_status='deleting' AND cleanup_token=%s",
+            $id, $token
+        ));
+        if ($row_deleted !== 1) {
+            $failed++;
+            error_log('[HCK Attachments] Could not delete claimed orphan row '.$id.': '.$wpdb->last_error);
+            continue;
+        }
+
+        $deleted++;
+        if (function_exists('hck_cf_live_enqueue_tombstone')) {
+            $tombstone = hck_cf_live_enqueue_tombstone('hck_attachment', $id, (string)$row->ticket_id, $id);
+            if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && !$tombstone) $failed++;
+        }
     }
-    wp_send_json_success(array('deleted'=>$deleted,'files_deleted'=>$files,'failed'=>$failed,'remaining'=>max(0,$count-$deleted),'message'=>'Removed '.$deleted.' abandoned upload record(s) and '.$files.' file(s). '.max(0,$count-$deleted).' older record(s) remain for the next cleanup.'));
+
+    $wpdb->last_error = '';
+    $remaining = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE {$eligible}", $cutoff, $lease_cutoff));
+    if (!empty($wpdb->last_error)) { $failed++; $remaining = max(0, $count - $deleted); }
+    wp_send_json_success(array(
+        'deleted'=>$deleted,'files_deleted'=>$files,'failed'=>$failed,'remaining'=>$remaining,
+        'message'=>'Removed '.$deleted.' abandoned upload record(s) and '.$files.' file(s). '.$remaining.' older record(s) remain for retry.'
+    ));
 }
 
-// =============================================
+
 // CREATE TICKET (customer)
 // =============================================
 function hck_ajax_create_ticket() {
@@ -364,7 +444,8 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                          WHERE id = %d
                            AND uploaded_by = %d
                            AND ticket_id = 0
-                           AND message_id = 0",
+                           AND message_id = 0
+                           AND cleanup_status = 'ready'",
                         $ticket_id, $message_id, $att_id, $user_id
                     ));
                 } elseif (!$is_new_ticket && $ticket_id > 0) {
@@ -375,7 +456,8 @@ function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = 
                          WHERE id = %d
                            AND uploaded_by = %d
                            AND ticket_id = %d
-                           AND message_id = 0",
+                           AND message_id = 0
+                           AND cleanup_status = 'ready'",
                         $message_id, $att_id, $user_id, $ticket_id
                     ));
                 }

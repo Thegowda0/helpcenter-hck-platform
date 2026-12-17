@@ -28,7 +28,7 @@ function hck_serve_attachment($att_id) {
         $att_id
     ));
 
-    if (!$att) hck_file_error(404, 'File not found');
+    if (!$att || (isset($att->cleanup_status) && (string)$att->cleanup_status !== 'ready')) hck_file_error(404, 'File not found');
 
     $user_id = (int) get_current_user_id();
     $ticket_id = (int) $att->ticket_id;

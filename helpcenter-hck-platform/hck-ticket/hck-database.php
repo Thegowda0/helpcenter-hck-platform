@@ -106,10 +106,14 @@ function hck_install_database() {
         file_size BIGINT(20) DEFAULT 0,
         file_type VARCHAR(100) DEFAULT NULL,
         uploaded_by BIGINT(20) UNSIGNED NOT NULL,
+        cleanup_status VARCHAR(16) NOT NULL DEFAULT 'ready',
+        cleanup_token VARCHAR(64) NOT NULL DEFAULT '',
+        cleanup_started_at DATETIME DEFAULT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY  (id),
         KEY ticket_id (ticket_id),
-        KEY message_id (message_id)
+        KEY message_id (message_id),
+        KEY cleanup_status_created (cleanup_status,created_at)
     ) $charset;";
     dbDelta($sql);
     
@@ -232,6 +236,9 @@ function hck_ensure_columns($p) {
             'file_size'   => "BIGINT(20) DEFAULT 0",
             'file_type'   => "VARCHAR(100) DEFAULT NULL",
             'uploaded_by' => "BIGINT(20) UNSIGNED NOT NULL DEFAULT 0",
+            'cleanup_status' => "VARCHAR(16) NOT NULL DEFAULT 'ready'",
+            'cleanup_token' => "VARCHAR(64) NOT NULL DEFAULT ''",
+            'cleanup_started_at' => "DATETIME DEFAULT NULL",
         ),
     );
     

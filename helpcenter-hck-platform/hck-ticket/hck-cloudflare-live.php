@@ -115,6 +115,9 @@ function hck_cf_live_record_from_row($type, $row, $revision = 0) {
     $sort = isset($map['sort']) && isset($row->{$map['sort']}) ? absint($row->{$map['sort']}) : absint($row->id);
     $updated = isset($map['updated']) && !empty($row->{$map['updated']}) ? (string) $row->{$map['updated']} : (string) ($row->created_at ?? '');
     $payload = get_object_vars($row);
+    if ($type === 'hck_attachment') {
+        unset($payload['cleanup_status'], $payload['cleanup_token'], $payload['cleanup_started_at']);
+    }
     if ($type === 'hc_article') {
         // Article-category membership is a composite-key relation table. Store
         // its IDs in the article snapshot so D1 receives one complete article
@@ -141,6 +144,13 @@ function hck_cf_live_record_from_row($type, $row, $revision = 0) {
     );
 }
 
+function hck_cf_live_disable_reads_after_enqueue_failure($type, $record_id, $reason) {
+    update_option('hck_cf_live_reads_enabled', '0', false);
+    $reason = sanitize_text_field((string)$reason);
+    error_log('[HCK Cloudflare live] Durable outbox enqueue failed for ' . sanitize_key($type) . ' #' . absint($record_id) . ': ' . substr($reason, 0, 500) . '. D1 reads have been disabled.');
+    return false;
+}
+
 /**
  * Add the current persisted row to the outbox. Call this after the row's main
  * INSERT/UPDATE, and before COMMIT when the caller already owns a transaction.
@@ -148,37 +158,44 @@ function hck_cf_live_record_from_row($type, $row, $revision = 0) {
 function hck_cf_live_enqueue_record($type, $record_id) {
     global $wpdb;
     if (!hck_cf_live_is_enabled()) return false;
-    $entities = hck_cf_live_entities();
-    if (!isset($entities[$type])) return false;
+    $type = sanitize_key($type);
     $record_id = absint($record_id);
-    if (!$record_id) return false;
-    $table = $entities[$type]['table'];
-    if (!hck_cf_live_table_exists($table)) return false;
-    $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d", $record_id));
-    if (!$row) return false;
-    $record = hck_cf_live_record_from_row($type, $row, 0);
-    if (!$record) return false;
+    $entities = hck_cf_live_entities();
+    if (!$type || !isset($entities[$type]) || !$record_id) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Invalid mirror record type or ID');
+
+    hck_cf_live_install();
+    $source_table = $entities[$type]['table'];
     $outbox = hck_cf_live_outbox_table();
-    $saved = $wpdb->insert($outbox, array(
-        'record_type' => $record['type'],
-        'record_id' => $record['id'],
-        'parent_id' => $record['parent_id'],
-        'payload_json' => wp_json_encode($record['payload']),
-        'status' => 'pending',
-        'created_at' => current_time('mysql'),
-    ), array('%s','%s','%s','%s','%s','%s'));
-    if (!$saved) {
-        // Fail closed: the source write must still complete, but D1 must not
-        // serve transcripts while a committed write could not be mirrored.
-        update_option('hck_cf_live_reads_enabled', '0', false);
-        error_log('[HCK Cloudflare live] Could not enqueue ' . $type . ' #' . $record_id . ': ' . $wpdb->last_error . ' D1 reads have been disabled.');
-        return false;
+    $wpdb->last_error = '';
+    $source_exists = hck_cf_live_table_exists($source_table);
+    if (!empty($wpdb->last_error) || !$source_exists) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,!empty($wpdb->last_error)?$wpdb->last_error:'Source table is missing');
+
+    $wpdb->last_error = '';
+    $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$source_table} WHERE id=%d",$record_id));
+    if (!empty($wpdb->last_error)) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Source row could not be read: '.$wpdb->last_error);
+    if (!$row) {
+        hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Source row disappeared before its mirror snapshot');
+        return hck_cf_live_enqueue_tombstone($type,$record_id,'',$record_id);
     }
-    if (!wp_next_scheduled('hck_cf_live_flush_outbox')) {
-        wp_schedule_single_event(time() + 15, 'hck_cf_live_flush_outbox');
-    }
-    return (int) $wpdb->insert_id;
+
+    $record = hck_cf_live_record_from_row($type,$row,0);
+    if (!$record) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Source row could not be converted to a mirror record');
+    $payload_json = wp_json_encode($record['payload']);
+    if (!is_string($payload_json)) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Source payload could not be encoded');
+
+    $wpdb->last_error = '';
+    $outbox_exists = hck_cf_live_table_exists($outbox);
+    if (!empty($wpdb->last_error) || !$outbox_exists) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,!empty($wpdb->last_error)?$wpdb->last_error:'Durable outbox table is missing');
+
+    $saved = $wpdb->insert($outbox,array(
+        'record_type'=>$record['type'],'record_id'=>$record['id'],'parent_id'=>$record['parent_id'],
+        'payload_json'=>$payload_json,'status'=>'pending','created_at'=>current_time('mysql')
+    ),array('%s','%s','%s','%s','%s','%s'));
+    if (!$saved) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Outbox insert failed: '.$wpdb->last_error);
+    if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time()+15,'hck_cf_live_flush_outbox');
+    return (int)$wpdb->insert_id;
 }
+
 
 /**
  * Queue a physical D1 delete after a source record is permanently removed.
@@ -188,26 +205,27 @@ function hck_cf_live_enqueue_record($type, $record_id) {
 function hck_cf_live_enqueue_tombstone($type, $record_id, $parent_id = '', $sort_order = 0) {
     global $wpdb;
     if (!hck_cf_live_is_enabled()) return false;
-    if (!isset(hck_cf_live_entities()[$type])) return false;
+    $type = sanitize_key($type);
     $record_id = absint($record_id);
-    if (!$record_id) return false;
+    $parent_id = (string)$parent_id;
+    if (!$type || !isset(hck_cf_live_entities()[$type]) || !$record_id || ($parent_id !== '' && !preg_match('/^[A-Za-z0-9._:-]{1,160}$/',$parent_id))) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Invalid mirror tombstone identifiers');
+
+    hck_cf_live_install();
     $outbox = hck_cf_live_outbox_table();
-    $saved = $wpdb->insert($outbox, array(
-        'record_type' => $type,
-        'record_id' => (string)$record_id,
-        'parent_id' => (string)$parent_id,
-        'payload_json' => wp_json_encode(array('__cf_operation'=>'delete','sort_order'=>absint($sort_order))),
-        'status' => 'pending',
-        'created_at' => current_time('mysql'),
-    ), array('%s','%s','%s','%s','%s','%s'));
-    if (!$saved) {
-        update_option('hck_cf_live_reads_enabled', '0', false);
-        error_log('[HCK Cloudflare live] Could not enqueue delete tombstone for ' . $type . ' #' . $record_id . ': ' . $wpdb->last_error . ' D1 reads have been disabled.');
-        return false;
-    }
-    if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 15, 'hck_cf_live_flush_outbox');
+    $payload_json = wp_json_encode(array('__cf_operation'=>'delete','sort_order'=>absint($sort_order)));
+    if (!is_string($payload_json)) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Tombstone payload could not be encoded');
+    $wpdb->last_error = '';
+    $outbox_exists = hck_cf_live_table_exists($outbox);
+    if (!empty($wpdb->last_error) || !$outbox_exists) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,!empty($wpdb->last_error)?$wpdb->last_error:'Durable outbox table is missing for a tombstone');
+    $saved = $wpdb->insert($outbox,array(
+        'record_type'=>$type,'record_id'=>(string)$record_id,'parent_id'=>$parent_id,
+        'payload_json'=>$payload_json,'status'=>'pending','created_at'=>current_time('mysql')
+    ),array('%s','%s','%s','%s','%s','%s'));
+    if (!$saved) return hck_cf_live_disable_reads_after_enqueue_failure($type,$record_id,'Tombstone outbox insert failed: '.$wpdb->last_error);
+    if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time()+15,'hck_cf_live_flush_outbox');
     return (int)$wpdb->insert_id;
 }
+
 
 function hck_cf_live_bookmark_transient_key($type = '', $parent_id = '') {
     // D1 bookmarks describe a database-wide point in the write history, not a
@@ -341,84 +359,99 @@ function hck_cf_live_send_deletes($records, $source = 'wordpress') {
 /** Flush an oldest-first batch of durable MySQL outbox events to D1. */
 function hck_cf_live_flush_outbox($limit = 50) {
     global $wpdb;
-    if (!hck_cf_live_is_enabled()) return new WP_Error('hck_cf_live_disabled', 'Enable Cloudflare live sync after the Worker is provisioned.');
+    if (!hck_cf_live_is_enabled()) return new WP_Error('hck_cf_live_disabled','Enable Cloudflare live sync after the Worker is provisioned.');
     hck_cf_live_install();
-    $table = hck_cf_live_outbox_table();
-    $limit = max(1, min(50, absint($limit) ?: 50));
-    $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE status='pending' ORDER BY id ASC LIMIT %d", $limit));
-    if (!$rows) return array('sent'=>0,'deleted'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
+    $table=hck_cf_live_outbox_table();
+    $limit=max(1,min(50,absint($limit)?:50));
+    $retry_later=static function($delay=120){if(!wp_next_scheduled('hck_cf_live_flush_outbox'))wp_schedule_single_event(time()+max(15,(int)$delay),'hck_cf_live_flush_outbox');};
 
-    $records = array();
-    $deletes = array();
-    $sent_ids = array();
-    foreach ($rows as $row) {
-        $payload = json_decode((string)$row->payload_json, true);
-        if (!is_array($payload)) {
-            $wpdb->update($table, array('status'=>'failed','last_error'=>'Outbox JSON payload is invalid.'), array('id'=>(int)$row->id), array('%s','%s'), array('%d'));
+    $wpdb->last_error='';
+    $rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE status='pending' ORDER BY id ASC LIMIT %d",$limit));
+    if(!empty($wpdb->last_error)){
+        error_log('[HCK Cloudflare live] Could not read durable outbox: '.$wpdb->last_error);
+        $retry_later();
+        return new WP_Error('hck_cf_live_outbox_read_failed','The durable Cloudflare outbox could not be read. A retry has been scheduled.');
+    }
+    if(!$rows){
+        $wpdb->last_error='';
+        $pending=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'");
+        if(!empty($wpdb->last_error)){
+            error_log('[HCK Cloudflare live] Could not count pending outbox rows: '.$wpdb->last_error);
+            $retry_later();
+            return new WP_Error('hck_cf_live_outbox_count_failed','Pending Cloudflare outbox rows could not be counted. A retry has been scheduled.');
+        }
+        return array('sent'=>0,'deleted'=>0,'pending'=>$pending);
+    }
+
+    $records=array(); $deletes=array(); $sent_ids=array();
+    foreach($rows as $row){
+        $payload=json_decode((string)$row->payload_json,true);
+        if(!is_array($payload)){
+            $invalid=$wpdb->update($table,array('status'=>'failed','last_error'=>'Outbox JSON payload is invalid.'),array('id'=>(int)$row->id),array('%s','%s'),array('%d'));
+            if($invalid===false){
+                error_log('[HCK Cloudflare live] Could not quarantine invalid outbox row '.(int)$row->id.': '.$wpdb->last_error);
+                $retry_later();
+                return new WP_Error('hck_cf_live_outbox_invalid_update','An invalid outbox row could not be quarantined. A retry has been scheduled.');
+            }
             continue;
         }
-        $revision = (int)$row->id;
-        if (($payload['__cf_operation'] ?? '') === 'delete') {
-            $deletes[] = array(
-                'type'=>(string)$row->record_type,
-                'id'=>(string)$row->record_id,
-                'parent_id'=>(string)$row->parent_id,
-                'revision'=>$revision,
-            );
-        } else {
-            $records[] = array(
-                'type'=>(string)$row->record_type,
-                'id'=>(string)$row->record_id,
-                'parent_id'=>(string)$row->parent_id,
-                'sort_order'=>absint($payload['ticket_sequence'] ?? $payload['conversation_sequence'] ?? $payload['sort_order'] ?? $row->record_id),
-                'revision'=>$revision,
-                'updated_at'=>(string)($payload['updated_at'] ?? $payload['last_activity'] ?? $payload['created_at'] ?? ''),
-                'payload'=>$payload,
-            );
-        }
-        $sent_ids[] = $revision;
-    }
-    if (!$records && !$deletes) {
-        return array('sent'=>0,'deleted'=>0,'pending'=>(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'"));
+        $revision=(int)$row->id;
+        if(($payload['__cf_operation']??'')==='delete') $deletes[]=array('type'=>(string)$row->record_type,'id'=>(string)$row->record_id,'parent_id'=>(string)$row->parent_id,'revision'=>$revision);
+        else $records[]=array(
+            'type'=>(string)$row->record_type,'id'=>(string)$row->record_id,'parent_id'=>(string)$row->parent_id,
+            'sort_order'=>absint($payload['ticket_sequence']??$payload['conversation_sequence']??$payload['sort_order']??$row->record_id),
+            'revision'=>$revision,'updated_at'=>(string)($payload['updated_at']??$payload['last_activity']??$payload['created_at']??''),
+            'payload'=>$payload
+        );
+        $sent_ids[]=$revision;
     }
 
-    // An upsert batch and a delete batch are separate Worker transactions. If
-    // the second fails, replaying the first is safe because revisions are monotonic.
-    $upsert_result = $records ? hck_cf_live_send_records($records, 'wordpress-outbox') : array('accepted'=>0,'rows_written'=>0);
-    if (is_wp_error($upsert_result)) {
-        foreach ($rows as $row) {
-            $wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'", $upsert_result->get_error_message(), (int)$row->id));
-        }
-        error_log('[HCK Cloudflare live] Outbox upsert flush failed: ' . $upsert_result->get_error_message());
-        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 120, 'hck_cf_live_flush_outbox');
+    if(!$records&&!$deletes){
+        $wpdb->last_error='';
+        $pending=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'");
+        if(!empty($wpdb->last_error)){ $retry_later(); return new WP_Error('hck_cf_live_outbox_count_failed','Pending Cloudflare outbox rows could not be counted. A retry has been scheduled.'); }
+        return array('sent'=>0,'deleted'=>0,'pending'=>$pending);
+    }
+
+    $upsert_result=$records?hck_cf_live_send_records($records,'wordpress-outbox'):array('accepted'=>0,'rows_written'=>0);
+    if(is_wp_error($upsert_result)){
+        foreach($rows as $row)$wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'",$upsert_result->get_error_message(),(int)$row->id));
+        error_log('[HCK Cloudflare live] Outbox upsert flush failed: '.$upsert_result->get_error_message());
+        $retry_later();
         return $upsert_result;
     }
 
-    $delete_result = $deletes ? hck_cf_live_send_deletes($deletes, 'wordpress-outbox') : array('accepted'=>0,'rows_deleted'=>0);
-    if (is_wp_error($delete_result)) {
-        foreach ($rows as $row) {
-            $wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'", $delete_result->get_error_message(), (int)$row->id));
-        }
-        error_log('[HCK Cloudflare live] Outbox delete flush failed: ' . $delete_result->get_error_message());
-        if (!wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 120, 'hck_cf_live_flush_outbox');
+    $delete_result=$deletes?hck_cf_live_send_deletes($deletes,'wordpress-outbox'):array('accepted'=>0,'rows_deleted'=>0);
+    if(is_wp_error($delete_result)){
+        foreach($rows as $row)$wpdb->query($wpdb->prepare("UPDATE {$table} SET attempts=attempts+1,last_error=%s WHERE id=%d AND status='pending'",$delete_result->get_error_message(),(int)$row->id));
+        error_log('[HCK Cloudflare live] Outbox delete flush failed: '.$delete_result->get_error_message());
+        $retry_later();
         return $delete_result;
     }
 
-    $ids = array_values(array_filter(array_map('absint', $sent_ids)));
-    if ($ids) {
-        $marks = implode(',', array_fill(0, count($ids), '%d'));
-        $wpdb->query($wpdb->prepare("UPDATE {$table} SET status='sent',sent_at=%s,last_error=NULL WHERE id IN ({$marks})", array_merge(array(current_time('mysql')), $ids)));
+    $ids=array_values(array_filter(array_map('absint',$sent_ids)));
+    if($ids){
+        $marks=implode(',',array_fill(0,count($ids),'%d'));
+        $wpdb->last_error='';
+        $marked=$wpdb->query($wpdb->prepare("UPDATE {$table} SET status='sent',sent_at=%s,last_error=NULL WHERE id IN ({$marks}) AND status='pending'",array_merge(array(current_time('mysql')),$ids)));
+        if($marked===false||!empty($wpdb->last_error)){
+            error_log('[HCK Cloudflare live] Worker accepted the batch but local outbox status update failed: '.$wpdb->last_error);
+            $retry_later();
+            return new WP_Error('hck_cf_live_outbox_mark_failed','Cloudflare accepted the data, but local outbox status could not be updated. An idempotent retry has been scheduled.');
+        }
     }
-    $pending = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'");
-    if ($pending > 0 && !wp_next_scheduled('hck_cf_live_flush_outbox')) wp_schedule_single_event(time() + 30, 'hck_cf_live_flush_outbox');
-    return array(
-        'sent'=>count($records),
-        'deleted'=>count($deletes),
-        'pending'=>$pending,
-        'upsert_worker'=>$upsert_result,
-        'delete_worker'=>$delete_result
-    );
+
+    $wpdb->last_error='';
+    $pending=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE status='pending'");
+    if(!empty($wpdb->last_error)){
+        error_log('[HCK Cloudflare live] Could not count pending rows after flush: '.$wpdb->last_error);
+        $retry_later();
+        return new WP_Error('hck_cf_live_outbox_count_failed','The mirror write completed, but pending rows could not be counted. A retry has been scheduled.');
+    }
+    if($pending>0)$retry_later(30);
+    return array('sent'=>count($records),'deleted'=>count($deletes),'pending'=>$pending,'upsert_worker'=>$upsert_result,'delete_worker'=>$delete_result);
 }
+
 
 function hck_cf_live_worker_status() {
     return hck_cf_live_worker_request('GET', 'v1/live/status', null, 8);
@@ -445,14 +478,20 @@ function hck_cf_live_get_records($type, $parent_id, $args = array()) {
     // Do not serve a potentially stale D1 transcript while a committed MySQL
     // change for this ticket is still waiting to be replicated.
     $outbox = hck_cf_live_outbox_table();
-    if (!hck_cf_live_table_exists($outbox)) {
-        return new WP_Error('hck_cf_live_outbox_missing', 'Cloudflare outbox is unavailable; use the MySQL read path.');
-    }
     global $wpdb;
+    $wpdb->last_error = '';
+    $outbox_exists = hck_cf_live_table_exists($outbox);
+    if (!empty($wpdb->last_error) || !$outbox_exists) {
+        return new WP_Error('hck_cf_live_outbox_missing', 'Cloudflare outbox is unavailable or could not be checked; use the MySQL read path.');
+    }
+    $wpdb->last_error = '';
     $pending_for_parent = (int) $wpdb->get_var($wpdb->prepare(
         "SELECT COUNT(*) FROM {$outbox} WHERE record_type=%s AND parent_id=%s AND status IN ('pending','failed')",
         $type, $parent_id
     ));
+    if (!empty($wpdb->last_error)) {
+        return new WP_Error('hck_cf_live_outbox_read_failed', 'Cloudflare outbox state could not be verified; use the MySQL read path.');
+    }
     if ($pending_for_parent > 0) {
         return new WP_Error('hck_cf_live_pending_write', 'A recent support update is waiting to replicate; use the MySQL read path for this request.');
     }
