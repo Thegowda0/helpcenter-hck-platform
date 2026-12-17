@@ -68,7 +68,7 @@ function hck_run_maintenance() {
                 $sent = function_exists('hck_notify_reminder') ? hck_notify_reminder($tid, $remind_days, $close_days - $remind_days) : false;
                 if ($sent === true) {
                     $wpdb->update($t, array('reminder_sent_at' => current_time('mysql')), array('id' => $tid));
-                    hck_add_log($tid, 0, 'reminder_sent', 'Reminder accepted by the configured mail transport after ' . $remind_days . ' day(s) without a reply');
+                    hck_add_log($tid, 0, 'reminder_sent', 'Reminder saved to the durable email outbox after ' . $remind_days . ' day(s) without a reply; delivery worker will retry transient failures.');
                 } else {
                     hck_add_log($tid, 0, 'reminder_failed', 'Reminder was not confirmed by the configured mail transport; it remains eligible for retry.');
                 }

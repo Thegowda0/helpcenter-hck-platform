@@ -247,6 +247,75 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
     </div>
 </div>
 
+<?php
+$email_outbox = function_exists('hck_email_outbox_diagnostics') ? hck_email_outbox_diagnostics() : array('available'=>false);
+?>
+<div class="hck-admin-card" id="hck-email-outbox-health">
+    <div class="hck-admin-card-head"><h2><i class="fas fa-paper-plane"></i> Lifecycle email delivery</h2></div>
+    <div class="hck-admin-card-body">
+        <p class="hck-muted" style="margin:0 0 14px">Ticket creation, assignment, resolution, closure, reopen, merge and reminder emails are saved before delivery. Failed sends retry automatically with backoff. A sent state means the configured mail transport accepted the message, not confirmed inbox delivery.</p>
+        <?php if (empty($email_outbox['available'])): ?>
+            <div class="hck-email-outbox-warning"><strong>Outbox unavailable.</strong> The database table is missing or not ready. Check the PHP/database error log and reload this page after the schema repair.</div>
+        <?php else: ?>
+            <div class="hck-email-outbox-metrics">
+                <?php foreach (array('pending_count'=>'Pending','ready_count'=>'Ready now','leased_count'=>'In progress','failed_count'=>'Failed','sent_last_24h'=>'Transport accepted · 24h') as $metric=>$label): ?>
+                    <div><small><?php echo esc_html($label); ?></small><strong><?php echo (int)($email_outbox[$metric] ?? 0); ?></strong></div>
+                <?php endforeach; ?>
+            </div>
+            <p class="hck-muted" style="font-size:12px;margin:10px 0">Next retry: <?php echo !empty($email_outbox['next_retry_at']) ? esc_html($email_outbox['next_retry_at']) : 'No pending retry'; ?>. <?php echo (defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) ? 'WordPress Cron is disabled; configure a real system cron to call wp-cron.php.' : 'WordPress Cron recovery is scheduled once per minute.'; ?></p>
+            <?php if (!empty($email_outbox['failed_items'])): ?>
+                <div style="overflow-x:auto">
+                    <table class="widefat striped hck-email-outbox-table">
+                        <thead><tr><th>Event</th><th>Recipient</th><th>Attempts</th><th>Last error</th><th>Last attempt</th></tr></thead>
+                        <tbody><?php foreach ($email_outbox['failed_items'] as $failed): ?>
+                            <tr><td><?php echo esc_html($failed['type']); ?> <small>#<?php echo (int)$failed['id']; ?></small></td><td><?php echo esc_html($failed['recipient']); ?></td><td><?php echo (int)$failed['attempts']; ?>/12</td><td><?php echo esc_html($failed['error_code'] ?: 'mail_failed'); ?></td><td><?php echo esc_html($failed['last_attempt_at']); ?></td></tr>
+                        <?php endforeach; ?></tbody>
+                    </table>
+                </div>
+            <?php elseif (!empty($email_outbox['failed_count'])): ?>
+                <p class="hck-muted">There are failed rows, but their diagnostic summary could not be read.</p>
+            <?php else: ?>
+                <p class="hck-muted">No terminal lifecycle email failures are recorded.</p>
+            <?php endif; ?>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px">
+                <button type="button" class="hck-admin-btn hck-admin-btn-outline" id="hckRetryFailedEmails" <?php disabled(empty($email_outbox['failed_count'])); ?>><i class="fas fa-rotate"></i> Retry failed emails (up to 50)</button>
+                <span id="hckEmailOutboxMessage" role="status" aria-live="polite" class="hck-muted"></span>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<script>
+(function(){
+    var button=document.getElementById('hckRetryFailedEmails');
+    var status=document.getElementById('hckEmailOutboxMessage');
+    if(!button||!status)return;
+    button.addEventListener('click',function(){
+        if(button.disabled)return;
+        button.disabled=true;
+        var original=button.innerHTML;
+        button.innerHTML='<i class="fas fa-spinner fa-spin"></i> Requeueing…';
+        var fd=new FormData();
+        fd.append('action','hck_email_outbox_retry_failed');
+        fd.append('nonce',window.hckData&&window.hckData.nonce?window.hckData.nonce:'');
+        fetch(window.hckData&&window.hckData.ajaxUrl?window.hckData.ajaxUrl:'/wp-admin/admin-ajax.php',{method:'POST',credentials:'same-origin',body:fd})
+            .then(function(response){return response.json();})
+            .then(function(result){
+                if(!result||!result.success)throw new Error(result&&result.data&&result.data.message?result.data.message:'Retry request failed.');
+                status.textContent=result.data.message||'Failed emails queued again.';
+                status.style.color='#067647';
+                window.setTimeout(function(){window.location.reload();},900);
+            })
+            .catch(function(error){
+                status.textContent=error.message||'Retry request failed.';
+                status.style.color='#B42318';
+                button.disabled=false;
+                button.innerHTML=original;
+            });
+    });
+})();
+</script>
+
 <script>
 (function(){
     var form = document.getElementById('hckEmailSettingsForm');
