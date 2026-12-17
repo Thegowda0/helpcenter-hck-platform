@@ -130,10 +130,12 @@ hc_v0173_check(
 // Agent lifecycle must never strand HCK or HelpCenter tickets.
 hc_v0173_check(
     strpos($portal, 'private static function release_agent_work_to_queue(') !== false
+    && strpos($portal, 'public static function force_logout_agent_account(') !== false
     && strpos($portal, "status IN ('queued','active','waiting_agent','waiting_customer','pending_email')") !== false
     && strpos($portal, "SET agent_id=0,assigned_to=0") !== false
-    && strpos($portal, "self::release_agent_work_to_queue(\$id,get_current_user_id()") !== false,
-    'forced logout and account deletion release actionable HelpCenter and HCK assignments before removing access'
+    && substr_count($portal, 'self::force_logout_agent_account(') >= 2
+    && strpos($portal, 'self::release_agent_work_to_queue(') !== false,
+    'forced logout and account deletion share the session-first operation that releases actionable HelpCenter and HCK assignments'
 );
 hc_v0173_check(
     strpos($portal, "if(\$id===\$actor_id)") !== false
