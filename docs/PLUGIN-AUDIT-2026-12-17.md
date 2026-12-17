@@ -1,3 +1,10 @@
+## Follow-up audit update — 17 December 2026 (plugin 0.1.108)
+
+- The Support Operations workload-policy save wrote `hc_ai_support_assignment_interval_minutes` (agent cooldown) but did not read it back before reporting success. It now verifies that value alongside routing strategy, queue aging, auto-assignment, handoff wait and default capacity.
+- The handler also now checks whether MySQL accepted `START TRANSACTION` and `COMMIT`. Failures return explicit errors and are logged server-side, rather than continuing with an unconfirmed save.
+- Extended `test-assignment-policies.php` to guard both conditions. The HelpCenter and HCK setting keys remain independent.
+- Source-level change only; no production database or customer-facing UI was modified or live-tested.
+
 ## Follow-up audit update — 17 December 2026 (plugin 0.1.107)
 
 - Stage 1 review found an unguarded HCK SLA template include. The rest of Support Operations intentionally treats HCK-only editors as optional, but this panel could still attempt to include HCK_ADMIN . sla.php without verifying that the path and file exist. It now renders a visible warning when the HCK SLA editor is unavailable instead of generating a PHP include warning.

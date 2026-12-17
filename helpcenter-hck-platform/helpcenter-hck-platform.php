@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.107
+ * Version: 0.1.108
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.108: Verify cooldown persistence and explicit transaction start/commit outcomes in Operations saves.
 // v0.1.107: Guard the optional HCK SLA editor and keep Operations responsive CSS inside the document.
 // v0.1.106: Serialize HCK cleanup by shared physical attachment object.
 // v0.1.105: Protect active local staged uploads from age-only cleanup.
@@ -165,7 +166,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.107');
+    define('HC_PLATFORM_VERSION', '0.1.108');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

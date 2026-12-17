@@ -1,3 +1,10 @@
+## 0.1.108 — Verify complete Support Operations workload-policy saves
+
+- Add the missing read-back check for the HelpCenter agent cooldown value. A save can no longer report success when the cooldown setting failed to persist.
+- Check the SQL results for both transaction start and commit, log database errors server-side, and return visible actionable errors instead of proceeding as though the transaction succeeded.
+- Extend assignment-policy regression coverage for cooldown verification and transaction-control failures.
+- Keep HelpCenter and HCK assignment settings separate; no queue records, customer UI or Bot Customization settings changed.
+
 ## 0.1.107 — Harden Support Operations optional HCK panel and document structure
 
 - Guard the HCK SLA editor include by checking both the HCK admin path and the actual sla.php file. When it is unavailable, show an inline warning rather than attempting an invalid include; the rest of HelpCenter Operations remains available.

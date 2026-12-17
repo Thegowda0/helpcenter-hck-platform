@@ -124,6 +124,16 @@ assignment_policy_check(
     'both assignment settings are validated and read back before save is accepted'
 );
 assignment_policy_check(
+    strpos($ops, "'hc_ai_support_assignment_interval_minutes'") !== false
+    && strpos($ops, '$hc_cooldown_verify !== (string)$cooldown') !== false,
+    'the saved agent cooldown is read back and verified before the assignment transaction commits'
+);
+assignment_policy_check(
+    strpos($ops, "if (\$wpdb->query('START TRANSACTION') === false)") !== false
+    && strpos($ops, "if (\$wpdb->query('COMMIT') === false)") !== false,
+    'assignment policy saves fail visibly when the database cannot start or confirm its transaction'
+);
+assignment_policy_check(
     strpos($hck_core, 'function hck_update_setting($key, $value)') !== false
     && strpos($hck_core, "wp_cache_delete('hck_setting_' . \$key, 'hck')") !== false,
     'HCK setting writes invalidate their existing object-cache entry'

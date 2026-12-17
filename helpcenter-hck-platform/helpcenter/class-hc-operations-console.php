@@ -1274,7 +1274,10 @@ final class HC_Operations_Console {
             wp_send_json_error(array('message'=>'The HelpCenter and HCK settings stores must both be available before saving assignment policies.'),503);
         }
 
-        $wpdb->query('START TRANSACTION');
+        if ($wpdb->query('START TRANSACTION') === false) {
+            error_log('[Support Operations] Could not start the assignment policy transaction: ' . $wpdb->last_error);
+            wp_send_json_error(array('message'=>'The assignment policy save could not start a database transaction. No settings were changed.'),503);
+        }
         HC_Core::update_setting('hc_ai_support_assignment_strategy',$strategy);
         HC_Core::update_setting('hc_ai_support_queue_aging_enabled',$queue_aging_enabled);
         HC_Core::update_setting('hc_ai_support_queue_aging_interval_minutes',(string)$queue_aging_interval);
@@ -1304,6 +1307,10 @@ final class HC_Operations_Console {
             "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
             'hc_ai_support_handoff_timeout_minutes'
         ));
+        $hc_cooldown_verify = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
+            'hc_ai_support_assignment_interval_minutes'
+        ));
         $hc_capacity_verify = (string) $wpdb->get_var($wpdb->prepare(
             "SELECT setting_value FROM {$hc_table} WHERE setting_key=%s LIMIT 1",
             'hc_ai_support_default_workload_capacity'
@@ -1316,11 +1323,16 @@ final class HC_Operations_Console {
             || $hc_queue_interval_verify !== (string)$queue_aging_interval
             || $hc_verify !== $hc_auto || $hck_verify !== $hck_auto
             || $hc_timeout_verify !== (string)$handoff_timeout
+            || $hc_cooldown_verify !== (string)$cooldown
             || $hc_capacity_verify !== (string)$default_capacity) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The assignment policies could not be verified. No policy change was accepted; retry after checking the database connection.'),500);
         }
-        $wpdb->query('COMMIT');
+        if ($wpdb->query('COMMIT') === false) {
+            error_log('[Support Operations] Could not confirm the assignment policy transaction commit: ' . $wpdb->last_error);
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The assignment policy save could not be confirmed by the database. Reload the page and verify the saved values before retrying.'),500);
+        }
         wp_send_json_success(array(
             'message'=>'HelpCenter and HCK assignment policies saved independently.',
             'routing_strategy'=>$strategy,
