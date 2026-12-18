@@ -47,7 +47,7 @@ hc_v0164_check(
     && strpos($portal, "const canTakeTicket=agentCanTakeHckTicket(d)") !== false
     && strpos($portal, "assigned=['assigned_agent_id','agent_id','assigned_to'].some(field=>Number(ticket[field]||0)>0)") !== false
     && strpos($portal, "hck_commit_agent_assignment(\$hck_id, \$uid, \$uid, false, false, true, false)") !== false
-    && strpos($hck_ajax, "if ($require_unassigned && $old_agent_id !== 0)") !== false,
+    && strpos($hck_ajax, "if (\$require_unassigned && \$old_agent_id !== 0)") !== false,
     'the HCK Claim control is hidden for assigned tickets and the server rechecks unassigned ownership inside the shared locked writer'
 );
 hc_v0164_check(
