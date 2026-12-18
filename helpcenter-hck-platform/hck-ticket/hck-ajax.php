@@ -502,7 +502,12 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
             if ($references > 0) return;
         }
         if (strpos($stored_path, 'r2://') === 0) {
-            if (function_exists('hck_r2_delete_object')) {
+            if (function_exists('hck_r2_delete_staged_object')) {
+                $deleted = hck_r2_delete_staged_object(substr($stored_path, 5));
+                if (is_wp_error($deleted)) {
+                    error_log('[HCK Attachments] Could not remove rolled-back R2 upload: ' . $deleted->get_error_message());
+                }
+            } elseif (function_exists('hck_r2_delete_object')) {
                 $deleted = hck_r2_delete_object(substr($stored_path, 5));
                 if (is_wp_error($deleted)) {
                     error_log('[HCK Attachments] Could not remove rolled-back R2 upload: ' . $deleted->get_error_message());
@@ -3195,6 +3200,13 @@ function hck_ajax_upload_temp() {
             }
         }
         wp_send_json_error(array('message' => 'The file was uploaded but could not be registered. Please retry.'));
+    }
+
+    // The attachment row is now a durable owner of the R2 object. Retire
+    // its temporary-orphan record; if this fails, the cleanup job will observe
+    // the committed attachment reference and remove only the tracker row.
+    if (strpos((string)$up['file_path'], 'r2://') === 0 && function_exists('hck_r2_untrack_staged')) {
+        hck_r2_untrack_staged(substr((string)$up['file_path'], 5));
     }
 
     // Return only the upload metadata required by the customer composer.
