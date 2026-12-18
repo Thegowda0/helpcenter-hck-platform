@@ -41,7 +41,10 @@ assert.match(track, /VALUES \(%s,%s,'staged',%s,NULL,NULL,NULL\)/, 'unleased tra
 assert.match(track, /SELECT status FROM \{\$table\}/, 'tracking confirms the row was not already claimed for deletion');
 assert.match(refresh, /lease_until/ , 'active staged sends extend an explicit cleanup lease');
 assert.match(untrack, /\$wpdb->delete\(hck_r2_staged_table\(\)/, 'untracking removes one object row without a shared-array read/modify/write');
-assert.match(deleteStaged, /if \(is_wp_error\(\$result\)\) return \$result;[\s\S]*hck_r2_untrack_staged\(\$key\)/, 'R2 tracker is removed only after object deletion succeeds');
+assert.match(deleteStaged, /hck_r2_staged_reference_state\(\$key\)/, 'direct staged-object deletion verifies committed references first');
+assert.match(deleteStaged, /\$reference_state === null[\s\S]*new WP_Error/, 'uncertain reference checks retain the staged object');
+assert.match(deleteStaged, /\$reference_state === true[\s\S]*hck_r2_untrack_staged\(\$key\)[\s\S]*return true/, 'committed objects are untracked but never physically deleted');
+assert.match(deleteStaged, /\$reference_state === false[\s\S]*hck_r2_delete_object\(\$key\)[\s\S]*hck_r2_untrack_staged\(\$key\)/, 'only verified-unreferenced staged objects are deleted before untracking');
 assert.match(referenceState, /hc_ai_escalation_messages[\s\S]*hck_ticket_attachments/, 'cleanup checks both HelpCenter and HCK committed references');
 assert.match(referenceState, /if \(!empty\(\$wpdb->last_error\)\) return null/, 'reference-query errors fail closed');
 assert.match(cleanup, /get_option\('hck_r2_staged_objects', null\)/, 'pre-v0.1.99 legacy option entries are imported');
