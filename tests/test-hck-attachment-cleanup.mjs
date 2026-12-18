@@ -36,6 +36,15 @@ assert.match(cleanup, /if \(is_wp_error\(\$r2_deleted\)\)[\s\S]*?hck_release_att
 assert.match(cleanup, /Refused unresolved local attachment path/, 'invalid or unresolved local paths are retained for diagnosis');
 assert.match(cleanup, /hck_cf_live_enqueue_tombstone\('hck_attachment'/, 'removed MySQL rows create D1 tombstones');
 
+const failedUploadStart = ajax.indexOf('function hck_cleanup_failed_agent_upload_file(');
+const failedUploadEnd = ajax.indexOf('\n    }\n}', failedUploadStart) + 6;
+assert.ok(failedUploadStart >= 0 && failedUploadEnd > failedUploadStart, 'failed-upload cleanup helper exists');
+const failedUploadCleanup = ajax.slice(failedUploadStart, failedUploadEnd);
+assert.match(failedUploadCleanup, /!empty\(\$wpdb->last_error\)[\s\S]*storage object retained/, 'attachment-table lookup errors fail closed');
+assert.match(failedUploadCleanup, /\$references === null[\s\S]*storage object retained/, 'attachment-reference query errors fail closed');
+assert.match(failedUploadCleanup, /!function_exists\('hck_r2_delete_staged_object'\)[\s\S]*object retained/, 'R2 cleanup never falls back to an unguarded physical delete');
+assert.match(failedUploadCleanup, /hck_r2_delete_staged_object\(substr\(\$stored_path, 5\)\)/, 'R2 rollback cleanup uses the committed-reference-aware staged helper');
+
 const ajaxStart = ajax.indexOf('function hck_ajax_cleanup_orphan_attachments()');
 const ajaxEnd = ajax.indexOf('// CREATE TICKET (customer)', ajaxStart);
 assert.ok(ajaxStart >= 0 && ajaxEnd > ajaxStart, 'administrator cleanup handler exists');
