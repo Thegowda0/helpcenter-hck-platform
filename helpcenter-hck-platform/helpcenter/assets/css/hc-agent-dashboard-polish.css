@@ -429,3 +429,41 @@ body .layout .btn{display:inline-flex!important;align-items:center!important;jus
 body .layout .side .icon-btn,body .details .hc-context-icon,body .details .hc-right-section>summary>i:first-child,body .details .hc-live-support-info-icon,.hc-agent-system-toast .toast-icon,.hc-agent-toast .toast-icon{display:grid!important;place-items:center!important;line-height:1!important;flex-shrink:0!important}
 body .layout .btn>i[class*="fa-"],body .layout .icon-btn>i[class*="fa-"],body .details .hc-context-icon>i[class*="fa-"],body button>svg,body a>svg{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;line-height:1!important;vertical-align:middle!important;color:inherit}
 body .layout .btn:disabled{transform:none!important;cursor:not-allowed!important}
+
+
+/* v0.1.185 — give the customer profile dialog its own clear, calm form rhythm. */
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog{
+ display:flex!important;flex-direction:column!important;gap:0!important;
+ width:min(540px,100%)!important;max-height:min(88dvh,720px)!important;
+ overflow:auto!important;padding:0!important;border:1px solid #e3e8f1!important;
+ border-radius:19px!important;background:#fff!important;
+ box-shadow:0 28px 90px rgba(11,24,47,.32)!important;
+}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ gap:16px!important;padding:22px 24px 18px!important;border-bottom:1px solid #edf0f5!important;
+}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header>div{min-width:0!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header small{display:block!important;color:#6573bd!important;font-size:9px!important;font-weight:850!important;letter-spacing:.12em!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header h3{margin:5px 0 0!important;color:#202d43!important;font-size:19px!important;line-height:1.25!important;font-weight:800!important;letter-spacing:-.035em!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header .icon-btn{width:36px!important;height:36px!important;flex:0 0 36px!important;border:1px solid #e2e7f0!important;border-radius:10px!important;background:#fff!important;color:#64728a!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>p{margin:17px 24px 20px!important;padding:11px 13px!important;border:1px solid #e8edf4!important;border-radius:10px!important;background:#f8faff!important;color:#78869a!important;font-size:11px!important;line-height:1.55!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>label{display:block!important;margin:0 24px 7px!important;color:#35445b!important;font-size:11px!important;font-weight:750!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>input{display:block!important;width:calc(100% - 48px)!important;height:44px!important;box-sizing:border-box!important;margin:0 24px 17px!important;padding:10px 12px!important;border:1px solid #dce3ed!important;border-radius:10px!important;background:#fff!important;color:#25364d!important;font:13px/1.4 Inter,system-ui,sans-serif!important;box-shadow:none!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>input::placeholder{color:#a1aaba!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>input:focus{outline:none!important;border-color:#7885d2!important;box-shadow:0 0 0 3px rgba(89,103,196,.12)!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:9px!important;margin:2px 0 0!important;padding:15px 24px 19px!important;border-top:1px solid #edf0f5!important;background:#fbfcfe!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer button{min-height:39px!important;padding:0 15px!important;border-radius:9px!important;font-size:11px!important;font-weight:750!important;cursor:pointer!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer button.btn{border:1px solid #dce3ed!important;background:#fff!important;color:#5f6d82!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer button.primary{border:1px solid #4e5fbd!important;background:#4e5fbd!important;color:#fff!important;box-shadow:0 4px 12px rgba(78,95,189,.17)!important}
+body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer button:focus-visible,body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header .icon-btn:focus-visible{outline:3px solid rgba(92,106,202,.25)!important;outline-offset:2px!important}
+@media(max-width:600px){
+ body>.hc-crm-modal#hcCustomerModal{align-items:end!important;padding:10px!important}
+ body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog{width:100%!important;max-height:min(86dvh,680px)!important;border-radius:17px 17px 12px 12px!important}
+ body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header{padding:18px 17px 15px!important}
+ body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>p{margin:14px 17px 17px!important}
+ body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>label{margin-right:17px!important;margin-left:17px!important}
+ body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>input{width:calc(100% - 34px)!important;margin-right:17px!important;margin-left:17px!important}
+ body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer{padding:13px 17px max(15px,env(safe-area-inset-bottom))!important}
+ body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer button{flex:1 1 0!important}
+}

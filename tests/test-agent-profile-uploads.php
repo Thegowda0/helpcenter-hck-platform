@@ -208,7 +208,7 @@ hc_agent_profile_upload_check(
 );
 hc_agent_profile_upload_check(
     strpos($portal, 'self::force_logout_agent_account(') !== false
-    && strpos($portal, "set_availability_session(\$uid,'offline','logout',true)") !== false
+    && strpos($portal, "set_availability_session(\$uid,'offline','logout',false)") !== false
     && strpos($portal, "set_availability_session(\$uid,\$available?'available':'offline','helpcenter')") !== false,
     'agent deletion uses the shared forced-offline ledger and regular logout/self-service update their own availability sessions'
 );

@@ -21,6 +21,23 @@ assert.ok(inlineScript.trimEnd().endsWith('})();'), 'Expected the portal script 
 
 new vm.Script(inlineScript, { filename: 'helpcenter-agent-portal.inline.js' });
 
+// The brand link is a real route to the Support Agent homepage. Do not
+// cancel the browser navigation and replace it with an in-memory view reset.
+assert.ok(phpSource.includes('id="agentHomeLink" href="<?php echo esc_url(home_url(\'/support-agent/\')); ?>"'),
+  'Support Agent brand link must keep its canonical homepage href');
+assert.ok(!inlineScript.includes("$('#agentHomeLink')?.addEventListener('click'"),
+  'Support Agent homepage navigation must not be intercepted by goHome()');
+
+// The customer profile modal should have an intentional visual hierarchy.
+const polishCss = fs.readFileSync(new URL('../helpcenter-hck-platform/helpcenter/assets/css/hc-agent-dashboard-polish.css', import.meta.url), 'utf8');
+assert.ok(polishCss.includes('body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>header'),
+  'customer profile dialog has a separately styled header');
+assert.ok(polishCss.includes('body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>input'),
+  'customer profile fields have consistent sizing and spacing');
+assert.ok(polishCss.includes('body>.hc-crm-modal#hcCustomerModal .hc-crm-dialog>footer'),
+  'customer profile actions have a distinct footer');
+
+
 // A lexical let declared below an earlier reference can remain in the
 // temporal dead zone if initialization code dispatches an event synchronously.
 // Require composer state to be initialized before any handler can read it.
