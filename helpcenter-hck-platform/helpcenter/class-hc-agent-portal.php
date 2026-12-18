@@ -3788,6 +3788,12 @@ async function openHckPreviousTicket(ticketId,incremental=false){
   if(Number(activeHck)!==Number(ticketId)){hckAfterId=0;closeHckAgentRealtime();}
   activeHck=requestedTicketId;
   $('#claim').hidden=true;$('#claim').disabled=true;$('#claim').dataset.canClaim='0';$('#claim').dataset.ticketId=String(requestedTicketId);
+  // The shared composer may belong to the previous HelpCenter/HCK ticket.
+  // Fail closed until this HCK ticket's server-side can_handle permission is known.
+  $('#composer').classList.add('hidden');
+  $('#replyText').disabled=true;
+  $('#send').disabled=true;
+  $('#attach').disabled=true;
   setComposerMode('reply');
   connectHckAgentRealtime(activeHck);
   if(hckPreviousTimer)clearInterval(hckPreviousTimer);
@@ -3835,6 +3841,8 @@ async function openHckPreviousTicket(ticketId,incremental=false){
    $('#ticketStatusSelect').value=t.status||'open';
   }
   const canHandle=!!d.can_handle;
+  $('#replyText').disabled=!canHandle;
+  $('#send').disabled=!canHandle;
   ['prioritySelect','ticketStatusSelect','saveTicketMeta'].forEach(id=>{let el=$('#'+id);if(el)el.disabled=!canHandle;});
   ['subStatusSelect','ticketTagsInput','assignTicket','assignAgent','assignAgentSearch','editCustomer','editCustomerInline','composeEmail','openInternalNoteModal','newSideConversation'].forEach(id=>{let el=$('#'+id);if(el)el.disabled=true;});
   const canTakeTicket=agentCanTakeHckTicket(d);
@@ -3879,7 +3887,7 @@ async function openHckPreviousTicket(ticketId,incremental=false){
   if(incremental&&!wasBottom)box.scrollTop=oldScroll;else if(incremental&&box.scrollHeight>oldScroll)box.scrollTop=box.scrollHeight;else box.scrollTop=box.scrollHeight;
   if(!incremental)configureHckPreviousFallback();
   return true;
- }catch(e){if(requestGeneration!==hckPreviousRequestSeq||Number(activeHck)!==requestedTicketId)return false;$('#claim').hidden=true;$('#claim').disabled=true;$('#claim').dataset.canClaim='0';if(!incremental)box.innerHTML='<div class="empty">'+esc(e.message||'Could not open previous ticket.')+'</div>';return false;}
+ }catch(e){if(requestGeneration!==hckPreviousRequestSeq||Number(activeHck)!==requestedTicketId)return false;if(incremental)return false;$('#claim').hidden=true;$('#claim').disabled=true;$('#claim').dataset.canClaim='0';$('#replyText').disabled=true;$('#send').disabled=true;$('#attach').disabled=true;$('#composer').classList.add('hidden');box.innerHTML='<div class="empty">'+esc(e.message||'Could not open previous ticket.')+'</div>';return false;}
 }
 $('#customerHistory')?.addEventListener('click',e=>{let b=e.target.closest('[data-hck-ticket]');if(b)openHckPreviousTicket(Number(b.dataset.hckTicket));});
 function renderPrivateNotes(){const box=$('#privateNotesList');if(!box)return;$('#privateNoteCount').textContent=String(crmPrivateNotes.length);if(!crmPrivateNotes.length){box.innerHTML='<div class="hc-private-empty">No private notes yet. Add investigation details or handover context for other agents.</div>';return;}box.innerHTML=crmPrivateNotes.map(n=>{if(Number(n.is_deleted))return `<article class="hc-private-note is-deleted"><div class="hc-note-audit"><i class="fa-solid fa-trash"></i> Note deleted by ${esc(n.deleted_by_name||'support agent')} · ${esc(n.deleted_at||'')}</div></article>`;let actions=n.can_edit?`<div class="hc-note-actions"><button type="button" data-note-edit="${Number(n.id)}"><i class="fa-solid fa-pen"></i> Edit</button><button type="button" data-note-delete="${Number(n.id)}"><i class="fa-solid fa-trash"></i> Delete</button></div>`:'';let audit=n.updated_at?`<div class="hc-note-audit"><i class="fa-solid fa-pen"></i> Edited by ${esc(n.updated_by_name||'support agent')} · ${esc(n.updated_at)}</div>`:'';return `<article class="hc-private-note" data-note-id="${Number(n.id)}"><header><span><i class="fa-solid fa-lock"></i> ${esc(n.author_name||'Support agent')}</span><time>${esc(n.created_at||'')}</time></header><p>${esc(n.note||'')}</p>${audit}${actions}</article>`}).join('');}
