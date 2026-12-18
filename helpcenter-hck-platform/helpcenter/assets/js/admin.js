@@ -808,11 +808,21 @@ var data = window.hcAdmin || {};
                     fd.append('orderby', new URLSearchParams(window.location.search).get('orderby') || '');
                     if (catSelect) fd.append('cat', catSelect.value || '0');
 
-                    fetch(data.ajaxUrl, { method: 'POST', body: fd })
-                        .then(function(r) { return r.json(); })
+                    fetch(data.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+                        .then(function(response) {
+                            return response.text().then(function(raw) {
+                                var payload = null;
+                                try { payload = JSON.parse(raw); }
+                                catch (error) { throw new Error('The search endpoint returned an invalid response (HTTP ' + response.status + ').'); }
+                                if (!response.ok) throw new Error((payload && payload.data && payload.data.message) || ('Search request failed (HTTP ' + response.status + ').'));
+                                return payload;
+                            });
+                        })
                         .then(function(res) {
-                            if (requestId !== searchRequestId || !res.success) return;
-                            var rows = res.data.rows || [];
+                            if (requestId !== searchRequestId) return;
+                            if (!res || !res.success) throw new Error((res && res.data && res.data.message) || 'Search results could not be loaded.');
+                            if (!res.data || !Array.isArray(res.data.rows)) throw new Error('Search endpoint returned an unexpected results format.');
+                            var rows = res.data.rows;
                             if (countEl) countEl.textContent = (typeof res.data.total === 'number' ? res.data.total : rows.length) + ' results';
                             tbody.innerHTML = '';
                             if (rows.length === 0) {
@@ -823,7 +833,10 @@ var data = window.hcAdmin || {};
                                 tbody.appendChild(renderRow(cfg.wrap.replace('.', ''), row));
                             });
                         })
-                        .catch(function() {})
+                        .catch(function(error) {
+                            if (requestId !== searchRequestId) return;
+                            toast(error && error.message ? error.message : 'Could not load search results. Please try again.', 'error');
+                        })
                         .finally(function() { if (requestId === searchRequestId && spinner) spinner.style.display = 'none'; });
                 }, 300);
             });
