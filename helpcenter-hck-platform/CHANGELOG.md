@@ -1,3 +1,12 @@
+## 0.1.170 — Make customer HCK ticket creation fully transactional
+
+- Require InnoDB for ticket, message, attachment, audit, eligible notification/guest and enabled Cloudflare mirror-outbox tables before creation starts.
+- Commit the customer ticket, first transcript message, strict attachment links, notification intents and `created` audit row together.
+- Roll back the entire creation when the audit entry cannot be written.
+- Verify ticket, message, audit and attachment markers after an ambiguous COMMIT response; preserve physical uploads while the outcome is uncertain.
+- Keep Cloudflare as an additive mirror and queue its creation audit after MySQL commit confirmation.
+- Add regression coverage for storage preflight, commit order, rollback and ambiguous-commit handling.
+
 ## 0.1.169 — Make HCK create-on-behalf audit atomic
 
 - Insert the `created_on_behalf` audit row inside the same transaction as the new HCK ticket and opening transcript message.
