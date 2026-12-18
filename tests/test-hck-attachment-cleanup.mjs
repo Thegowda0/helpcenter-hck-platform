@@ -29,6 +29,7 @@ assert.match(cleanup, /hck_acquire_attachment_storage_operation_lock\(\$storage_
 assert.match(cleanup, /finally \{[\s\S]*?hck_release_attachment_storage_operation_lock\(\$storage_lock_name\)/, 'the physical-object lock is released on every cleanup branch');
 assert.match(cleanup, /SUBSTRING_INDEX\(SUBSTRING_INDEX\(SUBSTRING_INDEX\(file_path,'\?',1\),'#',1\),'\/',-1\)/, 'local reference checks compare resolved filenames rather than only stored URLs');
 assert.match(cleanup, /BINARY file_path = BINARY %s/, 'R2 reference checks preserve case-sensitive object-key identity');
+assert.match(cleanup, /!empty\(\$wpdb->last_error\) \|\| !is_numeric\(\$references_value\)/, 'orphan cleanup retains rows when a shared-reference count is non-numeric or unavailable');
 assert.match(cleanup, /\$r2_key\s*=\s*substr\(\(string\) \$row->file_path, 5\)/, 'the claimed orphan row resolves its R2 object key');
 assert.match(cleanup, /\$r2_deleted\s*=\s*hck_r2_delete_object\(\$r2_key\)/, 'R2 objects are removed before orphan rows');
 assert.ok(cleanup.indexOf('hck_r2_untrack_staged($r2_key)') > cleanup.indexOf('hck_r2_delete_object($r2_key)'), 'R2 tracker rows are retired only after physical object deletion succeeds');
