@@ -1,3 +1,10 @@
+## 0.1.159 — Fail closed on Agent Desk metadata read errors
+
+- Verify the existing per-ticket CRM metadata row can be read before preserving tags and applying customer-detail changes.
+- Roll back the entire workspace update when the metadata query fails, instead of treating a failed read as an empty tag list.
+- Keep the unique per-ticket metadata primary key and transactional detail/tag update.
+- Add a regression check for schema uniqueness and error handling before tag decoding or replacement.
+
 ## 0.1.158 — Make HCK reply realtime delivery transaction-safe
 
 - Require the HCK realtime service for public replies and verify that the durable outbox event was successfully persisted before committing the message.
