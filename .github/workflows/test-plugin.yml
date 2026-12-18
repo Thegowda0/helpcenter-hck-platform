@@ -136,6 +136,7 @@ jobs:
           node tests/test-v0219-agent-desk-no-blocking-alerts.mjs
           node tests/test-v0220-hck-customer-create-upload-timeouts.mjs
           node tests/test-v0221-hck-customer-reply-abort-recovery.mjs
+          node tests/test-v0222-hck-upload-config-sync.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
