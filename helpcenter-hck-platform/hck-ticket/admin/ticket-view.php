@@ -221,7 +221,7 @@ if (is_array($related) && function_exists('wc_get_order')) {
             <div class="hck-admin-reply-controls">
                 <label class="hck-admin-btn hck-admin-btn-outline hck-admin-btn-sm hck-attach-label">
                     <i class="fas fa-paperclip"></i> Attach Files
-                    <input type="file" name="attachments[]" id="hckAdminReplyInput" multiple style="display:none" onchange="hckAdminAddFiles(this)">
+                    <input type="file" name="attachments[]" id="hckAdminReplyInput" multiple accept="<?php echo esc_attr($hck_upload_accept); ?>" style="display:none" onchange="hckAdminAddFiles(this)">
                 </label>
                 <label class="hck-admin-checkbox">
                     <input type="checkbox" name="internal" value="1">
