@@ -2,21 +2,27 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const wrapper = fs.readFileSync('helpcenter-hck-platform/helpcenter/templates/wrapper.php', 'utf8');
-const mobileBlock = wrapper.match(/@media \(max-width: 768px\) \{([\s\S]*?)\n\}/);
+const marker = '/* HC_MOBILE_HEADER_COMPACT_SEARCH_V1: logo, search and Contact share one row. */';
+const compactHeaderStart = wrapper.indexOf(marker);
+assert.ok(compactHeaderStart >= 0, 'HelpCenter shell contains the authoritative compact mobile header rules');
+const compactHeader = wrapper.slice(compactHeaderStart, wrapper.indexOf('</style>', compactHeaderStart));
 
-assert.ok(mobileBlock, 'HelpCenter shell contains its mobile header layout block');
-assert.match(mobileBlock[1], /\.hc-header-inner\s*\{[\s\S]*?display:\s*grid\s*!important/,
-  'mobile HelpCenter header uses grid so the following row/column assignments work');
-assert.match(mobileBlock[1], /grid-template-columns:\s*minmax\(0,1fr\) auto\s*!important/,
-  'mobile header reserves a compact first row for the logo and navigation');
-assert.match(mobileBlock[1], /\.hc-header-search\s*\{[^}]*grid-column:\s*1\s*\/\s*-1[^}]*grid-row:\s*2/s,
-  'header search spans the second row instead of competing with navigation');
-assert.match(mobileBlock[1], /\.hc-header-nav\s*\{[^}]*grid-column:\s*2[^}]*grid-row:\s*1/s,
-  'header navigation remains on the first row at mobile widths');
-assert.doesNotMatch(mobileBlock[1], /\.hc-header-inner\s*\{[^}]*display:\s*flex\s*!important/,
-  'mobile header does not override the grid with a flex layout');
+assert.match(wrapper, /hc-has-header-search/,
+  'the body identifies pages where the header search is actually rendered');
+assert.match(compactHeader, /grid-template-columns:\s*40px\s+minmax\(0,1fr\)\s+auto\s*!important/,
+  'mobile header reserves left logo, flexible middle search and right Contact columns');
+assert.match(compactHeader, /\.hc-header-search\{grid-column:2!important;grid-row:1!important;[^}]*min-width:0!important/s,
+  'mobile header search stays in the middle column without forcing overflow');
+assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:first-child\{display:none!important\}/,
+  'the redundant Home navigation link is hidden because the logo already links home');
+assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child\{display:inline-flex!important/,
+  'the Contact control remains visible at the right of the mobile header');
+assert.match(compactHeader, /\.hc-search-input-wrap input\{width:100%!important;min-width:0!important;max-width:100%!important/s,
+  'the search field can shrink to the available mobile column width');
+assert.match(compactHeader, /body\.hc-search-active \.hc-header\{[\s\S]*?backdrop-filter:none!important/,
+  'active header removes its own glass blur so the query and suggestions remain crisp');
 assert.match(wrapper, /aria-label="Help Center home"/,
-  'icon-forward Home link retains a clear accessible name');
+  'the logo retains a clear accessible Home name');
 assert.match(wrapper, /aria-label="Contact support"/,
-  'icon-forward Contact link retains a clear accessible name');
-console.log('PASS: HelpCenter customer header keeps its search, navigation and logo in the intended responsive rows.');
+  'the Contact button retains a clear accessible name');
+console.log('PASS: HelpCenter mobile header keeps logo, search and Contact on one row and preserves crisp search content.');
