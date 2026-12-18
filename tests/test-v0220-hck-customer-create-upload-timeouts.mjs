@@ -40,7 +40,7 @@ assert.match(upload, /xhr\.timeout\s*=\s*60000/,
   'attachment uploads have a bounded timeout');
 assert.match(upload, /function failUpload\(message\)/,
   'all upload failure paths share one idempotent failure transition');
-assert.match(upload, /if\(uploadSettled\)return/,
+assert.match(upload, /if\s*\(uploadSettled\)\s*return/,
   'late or duplicate XHR callbacks cannot overwrite a settled upload');
 assert.match(upload, /xhr\.status\s*<\s*200\s*\|\|\s*xhr\.status\s*>=\s*300/,
   'non-success HTTP upload responses become failed file chips');
@@ -60,7 +60,7 @@ const create = sliceBetween(
 );
 assert.match(create, /var createSubmitting\s*=\s*false/,
   'create ticket form has a request-level duplicate-submit latch');
-assert.match(create, /if\(createSubmitting\)[\s\S]*already being submitted/,
+assert.match(create, /if\s*\(createSubmitting\)[\s\S]*already being submitted/,
   'repeated submits are rejected while the first request remains pending');
 assert.match(create, /createSubmitting\s*=\s*true;[\s\S]*btn\.disabled\s*=\s*true;/,
   'the latch and disabled state are set together before the request');
