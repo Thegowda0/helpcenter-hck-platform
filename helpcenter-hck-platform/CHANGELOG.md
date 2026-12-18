@@ -1,3 +1,12 @@
+## 0.1.164 — Harden legacy HelpCenter supervisor replies and notes
+
+- Require transactional InnoDB ticket/transcript storage and a ready realtime outbox before supervisor replies or private notes begin.
+- Lock and recheck ticket status/authority before inserting a supervisor reply; commit message, status, cursor and durable message-created event together.
+- Preserve duplicate client-message retry behavior and pending-email retry scheduling.
+- Commit internal notes and ticket cursor/activity together; publish only metadata-only ticket-updated invalidation rather than a customer-facing message-created event.
+- Roll back message, ticket and event changes when any required persistence step fails; schedule delivery after commit.
+- Add regression tests for both supervisor endpoints and the internal-note event privacy boundary.
+
 ## 0.1.163 — Make legacy HelpCenter priority updates transactional
 
 - Recheck ticket existence, editable status and assigned-agent permission after locking the ticket row.
