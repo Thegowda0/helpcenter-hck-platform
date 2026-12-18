@@ -1180,7 +1180,11 @@ class HCK_HelpCenter_Integration {
         $logs=$wpdb->prefix.'hck_ticket_logs';
         $links=$wpdb->prefix.'hck_hc_links';
         $hc_tickets=$wpdb->prefix.'hc_ai_escalations';
-        foreach (array($tickets,$tokens,$sessions,$logs,$links,$hc_tickets) as $table) {
+        // Guest-only sessions do not depend on the optional HelpCenter link
+        // tables. Account claims verify those tables only when links exist.
+        $required_tables=array($tickets,$tokens,$sessions,$logs);
+        if ($user) $required_tables[]=$links;
+        foreach ($required_tables as $table) {
             $wpdb->last_error='';
             $exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
             if (!empty($wpdb->last_error)||$exists!==$table) {
@@ -1277,6 +1281,18 @@ class HCK_HelpCenter_Integration {
                 $wpdb->query('ROLLBACK');
                 return new WP_Error('guest_claim_links_read','Linked HelpCenter conversations could not be verified. No account link was committed.');
             }
+            if ($linked_ids) {
+                $wpdb->last_error='';
+                $hc_exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($hc_tickets)));
+                $hc_status=$hc_exists===$hc_tickets
+                    ? $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$hc_tickets))
+                    : null;
+                if (!empty($wpdb->last_error)||$hc_exists!==$hc_tickets||!$hc_status
+                    ||strtolower((string)($hc_status->Engine??''))!=='innodb') {
+                    $wpdb->query('ROLLBACK');
+                    return new WP_Error('guest_claim_linked_storage','A linked HelpCenter conversation is not transaction-ready. No account changes were committed.');
+                }
+            }
             foreach ((array)$linked_ids as $linked_id) {
                 $linked_id=absint($linked_id);
                 if (!$linked_id) continue;
@@ -1304,7 +1320,13 @@ class HCK_HelpCenter_Integration {
             $log_action='guest_ticket_claimed';
             $log_details='Ticket linked to account after email OTP verification.';
         } else {
-            $session_token=bin2hex(random_bytes(32));
+            try {
+                $session_token=bin2hex(random_bytes(32));
+            } catch (Throwable $error) {
+                $wpdb->query('ROLLBACK');
+                error_log('[HCK guest access] Secure session token generation failed for ticket '.$ticket_id.': '.$error->getMessage());
+                return new WP_Error('guest_claim_session_token','A secure ticket session could not be created. Please retry.');
+            }
             $session_saved=$wpdb->insert($sessions,array(
                 'ticket_id'=>$ticket_id,'email'=>(string)$locked_claim->email,
                 'token_hash'=>hash('sha256',$session_token),
