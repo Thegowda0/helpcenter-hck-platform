@@ -488,35 +488,40 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
         $stored_path = (string) $stored_path;
         if ($stored_path === '') return;
 
-        // A failed COMMIT response can be ambiguous if the connection drops
-        // after MySQL committed. Never delete an object if a durable attachment
-        // row still references it; preserve the file for a retry/read instead.
+        // A failed COMMIT response can be ambiguous. Never delete unless the
+        // database successfully proves that no durable attachment row owns it.
         global $wpdb;
         $attachments_table = $wpdb->prefix . 'hck_ticket_attachments';
-        $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $attachments_table));
-        if ($table_exists === $attachments_table) {
-            $references = (int) $wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s",
-                $stored_path
-            ));
-            if ($references > 0) return;
+        $wpdb->last_error = '';
+        $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($attachments_table)));
+        if (!empty($wpdb->last_error) || $table_exists !== $attachments_table) {
+            error_log('[HCK Attachments] Could not verify attachment table before failed-upload cleanup; storage object retained.');
+            return;
         }
+
+        $wpdb->last_error = '';
+        $references = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s",
+            $stored_path
+        ));
+        if (!empty($wpdb->last_error) || $references === null) {
+            error_log('[HCK Attachments] Could not verify attachment references before failed-upload cleanup; storage object retained.');
+            return;
+        }
+        if ((int) $references > 0) return;
+
         if (strpos($stored_path, 'r2://') === 0) {
-            if (function_exists('hck_r2_delete_staged_object')) {
-                $deleted = hck_r2_delete_staged_object(substr($stored_path, 5));
-                if (is_wp_error($deleted)) {
-                    error_log('[HCK Attachments] Could not remove rolled-back R2 upload: ' . $deleted->get_error_message());
-                }
-            } elseif (function_exists('hck_r2_delete_object')) {
-                $deleted = hck_r2_delete_object(substr($stored_path, 5));
-                if (is_wp_error($deleted)) {
-                    error_log('[HCK Attachments] Could not remove rolled-back R2 upload: ' . $deleted->get_error_message());
-                }
-            } else {
-                error_log('[HCK Attachments] R2 delete helper is unavailable for rolled-back upload.');
+            if (!function_exists('hck_r2_delete_staged_object')) {
+                error_log('[HCK Attachments] Safe R2 staged-delete helper is unavailable; object retained.');
+                return;
+            }
+            $deleted = hck_r2_delete_staged_object(substr($stored_path, 5));
+            if (is_wp_error($deleted)) {
+                error_log('[HCK Attachments] Could not safely remove rolled-back R2 upload: ' . $deleted->get_error_message());
             }
             return;
         }
+
         $candidate = $stored_path;
         if (!is_file($candidate)) {
             $url_path = wp_parse_url($stored_path, PHP_URL_PATH);
@@ -534,7 +539,7 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
             error_log('[HCK Attachments] Could not remove rolled-back local upload: ' . basename($real));
         }
     }
-}
+}}
 
 function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false, &$rollback_paths = null) {
     global $wpdb;
