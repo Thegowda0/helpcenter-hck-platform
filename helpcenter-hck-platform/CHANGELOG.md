@@ -1,3 +1,11 @@
+## 0.1.169 — Make HCK create-on-behalf audit atomic
+
+- Insert the `created_on_behalf` audit row inside the same transaction as the new HCK ticket and opening transcript message.
+- Roll back ticket, message and notification intents if the creation audit cannot be saved.
+- Verify the exact audit row and read result after an ambiguous COMMIT response before reporting success.
+- Mirror the ticket, message and exact audit row to Cloudflare only after MySQL commit confirmation.
+- Add regression coverage for table preflight, write ordering, rollback, ambiguous commit verification and post-commit mirroring.
+
 ## 0.1.168 — Refresh Agent Desk on metadata-only ticket invalidations
 
 - Handle `ticket.updated` in the Agent Desk realtime listener using the existing forced transcript reconciliation path.
