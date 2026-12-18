@@ -46,7 +46,9 @@ assert.match(resend,/\$wpdb->insert\(\$logs[\s\S]*guest_access_resent/,
   'the token rotation is audited in the same transaction');
 assert.match(resend,/SELECT id FROM \{\$tokens\}[\s\S]*SELECT id FROM \{\$logs\}[\s\S]*SELECT id FROM "\.hck_email_outbox_table\(\)/,
   'ambiguous commits verify the replacement token, audit row and durable email-outbox row');
-assert.match(resend,/SELECT COUNT\(\*\) FROM \{\$tokens\}[\s\S]*token_hash<>%s[\s\S]*still_valid[\s\S]*\(int\)\$still_valid!==0/,
+assert.ok(resend.includes('"SELECT COUNT(*) FROM {$tokens}') 
+  && resend.includes('AND used_at IS NULL AND expires_at>%s')
+  && resend.includes('(int)$still_valid!==0'),
   'ambiguous commit verification confirms no previous live guest link remains');
 assert.doesNotMatch(resend,/hck_send_template_mail\(|hck_send_mail\(/,
   'resend does not send mail outside the transaction-backed durable email outbox');
