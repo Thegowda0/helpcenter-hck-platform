@@ -504,6 +504,6 @@ hc_ops_check(
     strpos($ops, 'private static function agent_followup_counts($cutoff)') !== false
     && strpos($ops, '$followup_counts = self::agent_followup_counts($cutoff);') !== false
     && strpos($ops, 'SELECT COUNT(*) FROM {$followup_links} l') === false
-    && strpos($ops, "'followups_created' => \$followups_created") !== false,
+    && strpos($ops, "'followups_created_30d' => \$followups_created") !== false,
     'HCK follow-up counts are aggregated once while unavailable link data remains distinguishable from zero'
 );
