@@ -1,8 +1,8 @@
 ## 0.1.177 — Repair Support Operations blank tabs and mobile layout
 
-- Remove four extra closing `div` tags from the Bot Customization, Knowledge Indexing, AI Training and AI Analytics workspace containers. The malformed markup prematurely closed the main dashboard/root element, leaving later tab panels outside the root searched by the tab controller.
+- Remove five extra/misplaced closing tags: four AI workspace containers and the Overview panel's Assignment readiness card. These malformed closures prematurely closed the dashboard root, leaving ticket and later panels outside the root searched by the tab controller.
 - Keep every top-level Operations panel inside the `.hcops-app` root and main workspace so navigation event handlers can find and activate the selected panel.
-- Make the tab controller report a visible toast when a requested panel is missing, and expose the active navigation item with `aria-current`.
+- Make the tab controller report a visible toast when a requested panel is missing without hiding the currently open panel; expose the active item with `aria-current` and scroll it into view on mobile.
 - Add a final responsive layout layer for phone and tablet widths: horizontally scrollable touch navigation, full-width main content, single-column operational cards/forms, compact KPIs and scrollable nested workspace tabs.
 - Add a regression that strips PHP/script/style blocks, verifies balanced `div` nesting, confirms every nav tab has a matching panel inside `<main>`, and checks mobile layout rules.
 
