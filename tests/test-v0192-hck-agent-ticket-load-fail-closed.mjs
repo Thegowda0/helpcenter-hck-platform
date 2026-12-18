@@ -18,6 +18,8 @@ const fetchStart = fn.indexOf("post('hc_agent_hck_ticket'");
 assert.ok(loadStart >= 0 && hideComposer > loadStart && disableReply > hideComposer
   && disableSend > disableReply && disableAttach > disableSend && fetchStart > disableAttach,
   'the shared composer and message/file controls are disabled before an HCK ticket fetch starts');
+assert.doesNotMatch(fn, /if\(incremental\)\{\$\('#claim'\)\.disabled=true;\$\('#claim'\)\.dataset\.canClaim='0';\}/,
+  'background refresh does not prematurely disable or clear the existing Take ticket permission');
 
 const canHandleAt = fn.indexOf('const canHandle=!!d.can_handle;');
 const enableReplyAt = fn.indexOf("$('#replyText').disabled=!canHandle;", canHandleAt);
