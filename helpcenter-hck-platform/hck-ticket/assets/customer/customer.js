@@ -482,6 +482,10 @@
                 entry.saving = false;
                 setReplyState(entry, 'Timed out · retry', true);
             };
+            xhr.onabort = function () {
+                entry.saving = false;
+                setReplyState(entry, 'Cancelled · retry', true);
+            };
             // Persist immediately and independently. The Ably publish started
             // above continues in parallel; never make the customer wait for the
             // token handshake or publish acknowledgement before saving the row.
