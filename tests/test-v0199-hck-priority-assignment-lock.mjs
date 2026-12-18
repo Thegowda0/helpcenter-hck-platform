@@ -10,9 +10,12 @@ const fn = source.slice(start,end);
 assert.ok(fn.indexOf("if (!hck_is_agent())") >= 0 && fn.indexOf("check_ajax_referer('hck_nonce', 'nonce')") > fn.indexOf("if (!hck_is_agent())"),
   'priority mutation requires support-staff access and the HCK nonce');
 assert.match(fn, /hck_valid_priorities\(\)/, 'priority is constrained to the approved HCK values');
-assert.match(fn, /\\$ticket_table = \\$wpdb->prefix \\. 'hck_tickets';[\\s\\S]*\\$logs_table = \\$wpdb->prefix \\. 'hck_ticket_logs';/,
+assert.ok(fn.includes("$ticket_table = $wpdb->prefix . 'hck_tickets';")
+  && fn.includes("$logs_table = $wpdb->prefix . 'hck_ticket_logs';"),
   'priority transaction targets the HCK ticket and audit tables');
-assert.match(fn, /foreach \\(array\\(\\$ticket_table,\\$logs_table\\) as \\$transaction_table\\)[\\s\\S]*SHOW TABLE STATUS WHERE Name = %s[\\s\\S]*Engine[\\s\\S]*innodb/i,
+assert.ok(fn.includes('foreach (array($ticket_table,$logs_table) as $transaction_table)')
+  && fn.includes('SHOW TABLE STATUS WHERE Name = %s')
+  && fn.includes("strtolower((string) ($table_status->Engine ?? '')) !== 'innodb'"),
   'ticket and audit tables must both support transactions');
 const begin = fn.indexOf("$wpdb->query('START TRANSACTION')");
 const rowLock = fn.indexOf('SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE');
