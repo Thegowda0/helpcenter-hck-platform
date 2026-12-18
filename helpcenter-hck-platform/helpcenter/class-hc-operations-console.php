@@ -184,6 +184,7 @@ final class HC_Operations_Console {
         if (self::table_exists($hck_table)) {
             $agent_expression = 'COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))';
             $resolved_at = 'COALESCE(t.resolved_at,t.closed_at,t.updated_at)';
+            $resolution_timestamp = 'COALESCE(t.resolved_at,t.closed_at)';
             $now = current_time('mysql');
             $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
             $has_messages = self::table_exists($hck_messages);
@@ -206,8 +207,8 @@ final class HC_Operations_Console {
                                          OR (t.sla_resolution_due_at IS NOT NULL AND t.sla_resolution_due_at<%s))
                                     THEN 1 ELSE 0 END) AS overdue,
                            {$reply_metric} AS avg_response_minutes,
-                           AVG(CASE WHEN t.status IN ('resolved','closed') AND {$resolved_at}>=%s AND {$resolved_at}>t.created_at
-                                    THEN TIMESTAMPDIFF(SECOND,t.created_at,{$resolved_at}) END)/60 AS avg_resolution_minutes
+                           AVG(CASE WHEN t.status IN ('resolved','closed') AND {$resolution_timestamp}>=%s AND {$resolution_timestamp}>t.created_at
+                                    THEN TIMESTAMPDIFF(SECOND,t.created_at,{$resolution_timestamp}) END)/60 AS avg_resolution_minutes
                     FROM {$hck_table} t
                     {$reply_join}
                     WHERE {$agent_expression}>0 AND (t.merged_into IS NULL OR t.merged_into=0)
