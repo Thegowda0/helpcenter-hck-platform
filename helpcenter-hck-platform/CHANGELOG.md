@@ -1,3 +1,10 @@
+## 0.1.152 — Make agent ticket loading fail safely
+
+- Preserve the already-open HelpCenter conversation when an incremental/background refresh fails; do not replace its transcript with a full-page load error.
+- Hide and disable the reply composer during a fresh ticket load.
+- Keep the composer hidden and disabled when the initial ticket fetch or response processing fails, until the agent retries and the ticket loads successfully.
+- Retain the existing retry action and server-side assignment/ownership checks.
+
 ## 0.1.151 — Repair HCK supervisor access to legacy settings redirects
 
 - Allow HCK supervisors to reach the legacy Settings and SLA route handlers that redirect to Support Operations.
