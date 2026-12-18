@@ -8,17 +8,17 @@ const articles = read('helpcenter-hck-platform/helpcenter/admin/articles-list.ph
 const categories = read('helpcenter-hck-platform/helpcenter/admin/categories-list.php');
 const faqs = read('helpcenter-hck-platform/helpcenter/admin/faqs-list.php');
 
-const styleMatch = wrapper.match(/<style id="hc-inline-table-fix">([\\s\\S]*?)<\\/style>/);
+const styleMatch = wrapper.match(/<style id="hc-inline-table-fix">([\s\S]*?)<\/style>/);
 assert.ok(styleMatch, 'HelpCenter wrapper retains the dashboard summary table style layer');
 const tableStyles = styleMatch[1];
 
-assert.match(tableStyles, /table\\.hc-admin-table\\.hc-dashboard-summary-table\\s*\\{/,
+assert.match(tableStyles, /table\.hc-admin-table\.hc-dashboard-summary-table\s*\{/,
   'fixed dashboard column sizing is scoped to dashboard summary tables');
-assert.doesNotMatch(tableStyles, /\\.hc-admin-card-body\\.hc-flush table\\.hc-admin-table\\s*\\{/,
+assert.doesNotMatch(tableStyles, /\.hc-admin-card-body\.hc-flush table\.hc-admin-table\s*\{/,
   'no generic flush-table selector can affect Article, Category or FAQ lists');
 assert.match(tableStyles, /hc-dashboard-summary-table-two-col/,
   'the two-column Top Searches summary has its own column layout');
-assert.match(tableStyles, /@media \\(max-width: 767px\\)/,
+assert.match(tableStyles, /@media \(max-width: 767px\)/,
   'dashboard summary cell padding is reduced on mobile');
 assert.match(tableStyles, /min-width: 0 !important/,
   'dashboard summary tables are exempt from the wide content-table minimum');
