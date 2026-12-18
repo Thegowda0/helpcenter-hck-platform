@@ -163,6 +163,52 @@ hck_email_outbox_assert(
     'retries do not mint new unused guest access tokens when the same lifecycle email is already queued'
 );
 
+
+$strict_helpers = array(
+    'hck_notify_new_ticket_customer' => 'new_ticket_customer',
+    'hck_notify_new_ticket_admin' => 'new_ticket_admin',
+    'hck_notify_agent_ticket_assigned' => 'agent_assigned',
+    'hck_notify_ticket_resolved' => 'ticket_resolved',
+    'hck_notify_ticket_closed' => 'ticket_closed',
+);
+foreach ($strict_helpers as $name => $event) {
+    $body = hck_email_outbox_method($emails, $name);
+    hck_email_outbox_assert(
+        strpos($body, '$strict_enqueue=null') !== false
+        && strpos($body, '$strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch') !== false
+        && strpos($body, 'hck_notification_enqueue_error(') !== false,
+        $name . ' has explicit strict/deferred lifecycle persistence handling'
+    );
+}
+$phase_strict_helpers = array(
+    'hck_phase2_notify_merge' => 'ticket_merge_customer',
+    'hck_phase2_notify_reopen_request' => 'reopen_request',
+    'hck_phase2_notify_reopen_decision' => 'reopen_decision',
+);
+foreach ($phase_strict_helpers as $name => $event) {
+    $body = hck_email_outbox_method($phase, $name);
+    hck_email_outbox_assert(
+        strpos($body, '$strict_enqueue=null') !== false
+        && strpos($body, 'hck_notification_enqueue_error(') !== false,
+        $name . ' distinguishes notification skips from eligible outbox failures'
+    );
+}
+$resolved_notice = hck_email_outbox_method($emails, 'hck_notify_ticket_resolved');
+$assigned_notice = hck_email_outbox_method($emails, 'hck_notify_agent_ticket_assigned');
+hck_email_outbox_assert(
+    strpos($resolved_notice, '$push_queued = HC_Web_Push::send') !== false
+    && strpos($resolved_notice, '$strict_enqueue && $push_queued !== true') !== false
+    && strpos($assigned_notice, '$strict_enqueue && $push_queued !== true') !== false,
+    'strict status and assignment notifications fail closed when browser-push outbox persistence fails'
+);
+hck_email_outbox_assert(
+    strpos($resolved_notice, 'if (!hck_emails_enabled()) return $strict_enqueue ? true : false;') !== false
+    && strpos($resolved_notice, 'if (!$email) return $strict_enqueue ? true : false;') !== false
+    && strpos($assigned_notice, 'if (!hck_emails_enabled() || !is_email($agent->user_email)) return $strict_enqueue ? true : false;') !== false,
+    'disabled email and absent recipient addresses remain intentional skips instead of blocking ticket actions'
+);
+
+
 $status = hck_email_outbox_method($ajax, 'hck_ajax_admin_change_status');
 $assign = hck_email_outbox_method($ajax, 'hck_commit_agent_assignment');
 $create = hck_email_outbox_method($ajax, 'hck_ajax_create_ticket');
@@ -195,6 +241,30 @@ hck_email_outbox_assert(
     && strpos($auto_close, 'hck_notify_ticket_closed($tid, $log_id, true)') < strpos($auto_close, "\$wpdb->query('COMMIT')"),
     'merge, reopen request/decision and automatic closure persist notifications before their transactions commit'
 );
+
+$commit_marker = "\$wpdb->query('COMMIT')";
+hck_email_outbox_assert(
+    strpos($create, 'is_wp_error($customer_notice)') < strpos($create, $commit_marker)
+    && strpos($create, '$wpdb->query(\'ROLLBACK\')') !== false
+    && strpos($create_on_behalf, 'is_wp_error($agent_notice)') < strpos($create_on_behalf, $commit_marker),
+    'customer and agent-created tickets roll back when any eligible creation/assignment notification intent fails'
+);
+hck_email_outbox_assert(
+    strpos($status, 'is_wp_error($notification_result)') < strpos($status, $commit_marker)
+    && strpos($status, '$abort_status_change(') !== false
+    && strpos($assign, 'is_wp_error($notification_result)') < strpos($assign, $commit_marker)
+    && strpos($assign, '$abort_assignment(') !== false,
+    'status and assignment handlers abort their transactions on notification persistence errors'
+);
+hck_email_outbox_assert(
+    strpos($merge_transaction, 'is_wp_error($notification_result)') < strpos($merge_transaction, $commit_marker)
+    && strpos($request_handler, 'is_wp_error($notification_result)') < strpos($request_handler, $commit_marker)
+    && strpos($review_handler, 'is_wp_error($notification_result)') < strpos($review_handler, $commit_marker)
+    && strpos($auto_close, 'is_wp_error($notification_result)') < strpos($auto_close, $commit_marker),
+    'merge, reopen request/decision and auto-close roll back if an eligible notification intent cannot be stored'
+);
+
+
 hck_email_outbox_assert(
     strpos($emails, 'hck_email_outbox_dispatch_after_commit') !== false
     && strpos($emails, "register_shutdown_function('hck_email_outbox_dispatch_after_commit')") !== false
@@ -251,8 +321,8 @@ hck_email_outbox_assert(
 );
 
 hck_email_outbox_assert(
-    strpos($plugin, '* Version: 0.1.142') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.142')") !== false,
+    strpos($plugin, '* Version: 0.1.143') !== false
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.143')") !== false,
     'plugin header and runtime updater versions remain aligned'
 );
 echo "All HCK lifecycle email outbox regression checks passed.\\n";

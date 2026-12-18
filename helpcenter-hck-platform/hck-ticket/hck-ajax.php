@@ -285,10 +285,24 @@ function hck_ajax_create_ticket() {
         hck_cf_live_enqueue_record('hck_message', $message_id);
     }
 
-    // The notification rows are part of this transaction. The deferred
-    // shutdown worker cannot see them until the commit has completed.
-    if (function_exists('hck_notify_new_ticket_customer')) hck_notify_new_ticket_customer($ticket_id, true);
-    if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($ticket_id, true);
+    // Required notification intents are part of the ticket transaction. In
+    // deferred mode, eligible outbox failures must abort creation; disabled
+    // email or a missing recipient is treated as an intentional skip.
+    $customer_notice = function_exists('hck_notify_new_ticket_customer')
+        ? hck_notify_new_ticket_customer($ticket_id, true)
+        : true;
+    $admin_notice = function_exists('hck_notify_new_ticket_admin')
+        ? hck_notify_new_ticket_admin($ticket_id, true)
+        : true;
+    if (is_wp_error($customer_notice) || is_wp_error($admin_notice)) {
+        $notification_error = is_wp_error($customer_notice) ? $customer_notice : $admin_notice;
+        $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) {
+            hck_cleanup_failed_agent_upload_file($new_upload_path);
+        }
+        error_log('[HCK Ticket Create] Notification intent failed: ' . $notification_error->get_error_message());
+        wp_send_json_error(array('message' => 'Ticket notifications could not be saved. No ticket was created. Please retry.'), 503);
+    }
 
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
@@ -1580,10 +1594,17 @@ function hck_ajax_admin_change_status() {
         }
     }
 
-    // Persist status email/push intents before COMMIT. Deferred workers run at
-    // shutdown after commit; the recurring outbox workers recover abrupt exits.
-    if ($status === 'resolved' && function_exists('hck_notify_ticket_resolved')) hck_notify_ticket_resolved($ticket_id, $status_log_id, true);
-    if ($status === 'closed' && function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($ticket_id, $status_log_id, true);
+    // Persist status email/push intents before COMMIT. An eligible channel
+    // failure aborts the status transition; disabled email/no recipient skips.
+    $notification_result = true;
+    if ($status === 'resolved' && function_exists('hck_notify_ticket_resolved')) {
+        $notification_result = hck_notify_ticket_resolved($ticket_id, $status_log_id, true);
+    } elseif ($status === 'closed' && function_exists('hck_notify_ticket_closed')) {
+        $notification_result = hck_notify_ticket_closed($ticket_id, $status_log_id, true);
+    }
+    if (is_wp_error($notification_result)) {
+        $abort_status_change('The required status notification could not be saved. No status change was committed. Please retry.', 503);
+    }
 
     $commit_result = $wpdb->query('COMMIT');
     if ($commit_result === false) {
@@ -1860,7 +1881,10 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
 
     // Store this assignment event's push/email intent beside the durable audit ID.
     if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) {
-        hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true);
+        $notification_result = hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true);
+        if (is_wp_error($notification_result)) {
+            return $abort_assignment('The assignment notification could not be saved. No reassignment was committed. Please retry.', 503);
+        }
     }
 
     $commit_result = $wpdb->query('COMMIT');
@@ -2157,11 +2181,23 @@ function hck_ajax_create_ticket_on_behalf() {
     }
     if (function_exists('hck_sla_initialize_ticket')) hck_sla_initialize_ticket($ticket_id);
 
-    // Ticket, first transcript row and all notification intents commit as one unit.
-    if (function_exists('hck_notify_new_ticket_customer')) hck_notify_new_ticket_customer($ticket_id,true);
-    if (function_exists('hck_notify_new_ticket_admin')) hck_notify_new_ticket_admin($ticket_id,true);
-    if ($agent_id && function_exists('hck_notify_agent_ticket_assigned')) {
-        hck_notify_agent_ticket_assigned($ticket_id,$agent_id,0,true);
+    // Ticket, first transcript row and every eligible notification intent
+    // commit as one unit. An outbox persistence failure rolls back the ticket.
+    $customer_notice = function_exists('hck_notify_new_ticket_customer')
+        ? hck_notify_new_ticket_customer($ticket_id,true)
+        : true;
+    $admin_notice = function_exists('hck_notify_new_ticket_admin')
+        ? hck_notify_new_ticket_admin($ticket_id,true)
+        : true;
+    $agent_notice = ($agent_id && function_exists('hck_notify_agent_ticket_assigned'))
+        ? hck_notify_agent_ticket_assigned($ticket_id,$agent_id,0,true)
+        : true;
+    if (is_wp_error($customer_notice) || is_wp_error($admin_notice) || is_wp_error($agent_notice)) {
+        $notification_error = is_wp_error($customer_notice) ? $customer_notice : (is_wp_error($admin_notice) ? $admin_notice : $agent_notice);
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        error_log('[HCK Create On Behalf] Notification intent failed: ' . $notification_error->get_error_message());
+        wp_send_json_error(array('message'=>'Ticket notifications could not be saved. No ticket was created. Please retry.'),503);
     }
 
     $commit_result=$wpdb->query('COMMIT');

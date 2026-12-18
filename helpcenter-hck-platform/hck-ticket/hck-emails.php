@@ -418,6 +418,19 @@ function hck_queue_mail($to,$subject,$body,$notification_key,$notification_type,
     return hck_email_outbox_enqueue($to,$subject,$body,$notification_key,$notification_type,$defer_dispatch);
 }
 
+if (!function_exists('hck_notification_enqueue_error')) {
+    function hck_notification_enqueue_error($channel, $event) {
+        $channel = sanitize_key($channel ?: 'notification');
+        $event = sanitize_key($event ?: 'lifecycle');
+        error_log('[HCK Notification Outbox] Could not persist ' . $channel . ' intent for ' . $event . '.');
+        return new WP_Error(
+            'hck_notification_enqueue_failed',
+            'The required ticket notification could not be saved. No ticket change was committed.',
+            array('channel' => $channel, 'event' => $event)
+        );
+    }
+}
+
 /**
  * Base HTML email template (fallback wrapper for legacy use)
  */
@@ -848,50 +861,51 @@ function hck_email_build_tags($ticket, $user) {
 // =============================================
 // NOTIFICATION: NEW TICKET (CUSTOMER)
 // =============================================
-function hck_notify_new_ticket_customer($ticket_id,$defer_dispatch=false) {
-    if (!hck_emails_enabled()) return false;
+function hck_notify_new_ticket_customer($ticket_id,$defer_dispatch=false,$strict_enqueue=null) {
+    $strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch : (bool)$strict_enqueue;
+    if (!hck_emails_enabled()) return $strict_enqueue ? true : false;
     $ticket = hck_get_ticket($ticket_id);
-    if (!$ticket) return false;
+    if (!$ticket) return $strict_enqueue ? hck_notification_enqueue_error('email','new_ticket_customer') : false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
-    if (!$email) return false;
+    // A missing customer address is a legitimate no-recipient case, not an
+    // outbox persistence failure; the ticket itself can still be created.
+    if (!$email) return $strict_enqueue ? true : false;
     if (hck_email_outbox_has_key('hck:new-ticket:'.$ticket_id.':customer')) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
-        if (!$guest_url) return false;
+        if (!$guest_url) return $strict_enqueue ? hck_notification_enqueue_error('guest_access','new_ticket_customer') : false;
         $tags['{ticket_url}'] = $guest_url;
         $tags['{customer_name}'] = $ticket->customer_name ?: 'Customer';
     }
     $body = hck_replace_email_tags(hck_get_email_template('email_new_ticket_customer'), $tags);
     if (!$user) { if (strpos($body, esc_url($guest_url)) === false) $body .= hck_email_button('Open your support ticket',$guest_url); $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">For guest access, open this unique link and enter the one-time code sent to this email address. You can choose to create a website account or continue without one. Please send all replies through the ticket portal; email replies are not added to the ticket.</p>'; }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_new_ticket_customer'), $tags);
-    return hck_queue_mail($email,$subject,$body,'hck:new-ticket:'.$ticket_id.':customer','new_ticket_customer',$defer_dispatch);
+    $queued = hck_queue_mail($email,$subject,$body,'hck:new-ticket:'.$ticket_id.':customer','new_ticket_customer',$defer_dispatch);
+    if ($strict_enqueue && $queued !== true) return hck_notification_enqueue_error('email','new_ticket_customer');
+    return $queued;
 }
-
-// =============================================
-// NOTIFICATION: NEW TICKET (ADMIN)
-// =============================================
-function hck_notify_new_ticket_admin($ticket_id,$defer_dispatch=false) {
-    if (!hck_emails_enabled()) return false;
+function hck_notify_new_ticket_admin($ticket_id,$defer_dispatch=false,$strict_enqueue=null) {
+    $strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch : (bool)$strict_enqueue;
+    if (!hck_emails_enabled()) return $strict_enqueue ? true : false;
     $ticket = hck_get_ticket($ticket_id);
-    if (!$ticket) return false;
+    if (!$ticket) return $strict_enqueue ? hck_notification_enqueue_error('email','new_ticket_admin') : false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $admin_email = hck_get_setting('hck_support_email', get_option('admin_email'));
-    if (!is_email($admin_email)) return false;
+    if (!is_email($admin_email)) return $strict_enqueue ? true : false;
     $tags = hck_email_build_tags($ticket, $user);
     $body = hck_replace_email_tags(hck_get_email_template('email_new_ticket_admin'), $tags);
     $subject = hck_replace_email_tags(hck_get_email_subject('email_new_ticket_admin'), $tags);
-    return hck_queue_mail($admin_email,$subject,$body,'hck:new-ticket:'.$ticket_id.':admin','new_ticket_admin',$defer_dispatch);
+    $queued = hck_queue_mail($admin_email,$subject,$body,'hck:new-ticket:'.$ticket_id.':admin','new_ticket_admin',$defer_dispatch);
+    if ($strict_enqueue && $queued !== true) return hck_notification_enqueue_error('email','new_ticket_admin');
+    return $queued;
 }
-
-// =============================================
-// NOTIFICATION: TICKET ASSIGNED TO AGENT
-// =============================================
-function hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $event_id=0, $defer_dispatch=false) {
+function hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $event_id=0, $defer_dispatch=false, $strict_enqueue=null) {
+    $strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch : (bool)$strict_enqueue;
     $ticket = hck_get_ticket($ticket_id);
     $agent = get_userdata(absint($agent_id));
-    if (!$ticket || !$agent) return false;
+    if (!$ticket || !$agent) return $strict_enqueue ? hck_notification_enqueue_error('assignment','agent_assigned') : false;
 
     // The assignment stamp identifies this persisted owner change for both
     // browser-push and durable email idempotency.
@@ -899,11 +913,11 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $event_id=0, $d
     if ($assignment_stamp === '') $assignment_stamp = (string)current_time('timestamp');
     $assignment_event = absint($event_id) ? 'log-' . absint($event_id) : $assignment_stamp;
 
-    // Browser push is a separate channel from email preferences. The HelpCenter
-    // service worker is shared by the agent portal, but HCK ticket records remain
-    // in HCK and are linked only by the notification URL/context ID.
+    // Browser push is independent from email preferences. In strict/deferred
+    // lifecycle mode, failure to store either enabled channel aborts the ticket
+    // transaction rather than silently losing the notification intent.
     if (class_exists('HC_Web_Push')) {
-        HC_Web_Push::send(
+        $push_queued = HC_Web_Push::send(
             'agent',
             (int)$agent_id,
             'HCK ticket assigned',
@@ -914,21 +928,20 @@ function hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $event_id=0, $d
             (string)($ticket->updated_at ?? ''),
             $defer_dispatch
         );
+        if ($strict_enqueue && $push_queued !== true) return hck_notification_enqueue_error('push','agent_assigned');
     }
 
-    if (!hck_emails_enabled() || !is_email($agent->user_email)) return false;
+    if (!hck_emails_enabled() || !is_email($agent->user_email)) return $strict_enqueue ? true : false;
     $customer=get_userdata(hck_get_ticket_user_id($ticket));
     $tags=hck_email_build_tags($ticket,$customer);
     $tags['{agent_name}']=$agent->display_name?:$agent->user_login;
     if (hck_email_outbox_has_key('hck:assignment:'.$ticket_id.':'.$agent_id.':'.$assignment_event)) return true;
     $body=hck_replace_email_tags(hck_get_email_template('email_agent_ticket_assigned'),$tags);
     $subject=hck_replace_email_tags(hck_get_email_subject('email_agent_ticket_assigned'),$tags);
-    return hck_queue_mail($agent->user_email,$subject,$body,'hck:assignment:'.$ticket_id.':'.$agent_id.':'.$assignment_event,'agent_assigned',$defer_dispatch);
+    $queued = hck_queue_mail($agent->user_email,$subject,$body,'hck:assignment:'.$ticket_id.':'.$agent_id.':'.$assignment_event,'agent_assigned',$defer_dispatch);
+    if ($strict_enqueue && $queued !== true) return hck_notification_enqueue_error('email','agent_assigned');
+    return $queued;
 }
-
-// =============================================
-// NOTIFICATION: ADMIN REPLY (CUSTOMER)
-// =============================================
 function hck_notify_customer_on_reply($ticket_id) {
     if (!hck_emails_enabled()) return false;
     $ticket = hck_get_ticket($ticket_id);
@@ -999,28 +1012,30 @@ function hck_notify_admin_on_reply($ticket_id, $message_id = 0) {
 // =============================================
 // NOTIFICATION: TICKET RESOLVED
 // =============================================
-function hck_notify_ticket_resolved($ticket_id,$event_id=0,$defer_dispatch=false) {
+function hck_notify_ticket_resolved($ticket_id,$event_id=0,$defer_dispatch=false,$strict_enqueue=null) {
+    $strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch : (bool)$strict_enqueue;
     $ticket = hck_get_ticket($ticket_id);
-    if (!$ticket) return false;
+    if (!$ticket) return $strict_enqueue ? hck_notification_enqueue_error('ticket','ticket_resolved') : false;
     $event_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->resolved_at ?: $ticket->updated_at ?: $ticket->created_at));
     if ($event_stamp === '') $event_stamp = substr(hash('sha256', (int)$ticket_id . '|resolved'), 0, 12);
     $event_identity = absint($event_id) ? 'log-' . absint($event_id) : $event_stamp;
     if (class_exists('HC_Web_Push')) {
-        HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was resolved',
+        $push_queued = HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was resolved',
             'Support has marked ticket #'.(int)$ticket_id.' as resolved. Open the ticket to review the update.',
             hck_customer_url('view/'.(int)$ticket_id.'/'),
             'hck-customer-status-'.(int)$ticket_id.'-resolved-'.$event_identity,(int)$ticket_id,
             (string)($ticket->resolved_at ?: $ticket->updated_at ?: ''),$defer_dispatch);
+        if ($strict_enqueue && $push_queued !== true) return hck_notification_enqueue_error('push','ticket_resolved');
     }
-    if (!hck_emails_enabled()) return false;
+    if (!hck_emails_enabled()) return $strict_enqueue ? true : false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
-    if (!$email) return false;
+    if (!$email) return $strict_enqueue ? true : false;
     if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':resolved:'.$event_identity)) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
-        if (!$guest_url) return false;
+        if (!$guest_url) return $strict_enqueue ? hck_notification_enqueue_error('guest_access','ticket_resolved') : false;
         $tags['{ticket_url}'] = $guest_url;
     }
     $body = hck_replace_email_tags(hck_get_email_template('email_ticket_resolved'), $tags);
@@ -1029,34 +1044,34 @@ function hck_notify_ticket_resolved($ticket_id,$event_id=0,$defer_dispatch=false
         $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
     }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_resolved'), $tags);
-    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':resolved:'.$event_identity,'ticket_resolved',$defer_dispatch);
+    $queued = hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':resolved:'.$event_identity,'ticket_resolved',$defer_dispatch);
+    if ($strict_enqueue && $queued !== true) return hck_notification_enqueue_error('email','ticket_resolved');
+    return $queued;
 }
-
-// =============================================
-// NOTIFICATION: TICKET CLOSED
-// =============================================
-function hck_notify_ticket_closed($ticket_id,$event_id=0,$defer_dispatch=false) {
+function hck_notify_ticket_closed($ticket_id,$event_id=0,$defer_dispatch=false,$strict_enqueue=null) {
+    $strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch : (bool)$strict_enqueue;
     $ticket = hck_get_ticket($ticket_id);
-    if (!$ticket) return false;
+    if (!$ticket) return $strict_enqueue ? hck_notification_enqueue_error('ticket','ticket_closed') : false;
     $event_stamp = preg_replace('/[^0-9]/', '', (string)($ticket->closed_at ?: $ticket->updated_at ?: $ticket->created_at));
     if ($event_stamp === '') $event_stamp = substr(hash('sha256', (int)$ticket_id . '|closed'), 0, 12);
     $event_identity = absint($event_id) ? 'log-' . absint($event_id) : $event_stamp;
     if (class_exists('HC_Web_Push')) {
-        HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was closed',
+        $push_queued = HC_Web_Push::send('customer',(int)$ticket_id,'Your support ticket was closed',
             'Support has closed ticket #'.(int)$ticket_id.'. Open the ticket to review its history or request reopening.',
             hck_customer_url('view/'.(int)$ticket_id.'/'),
             'hck-customer-status-'.(int)$ticket_id.'-closed-'.$event_identity,(int)$ticket_id,
             (string)($ticket->closed_at ?: $ticket->updated_at ?: ''),$defer_dispatch);
+        if ($strict_enqueue && $push_queued !== true) return hck_notification_enqueue_error('push','ticket_closed');
     }
-    if (!hck_emails_enabled()) return false;
+    if (!hck_emails_enabled()) return $strict_enqueue ? true : false;
     $user = get_userdata(hck_get_ticket_user_id($ticket));
     $email = hck_ticket_notification_email($ticket, $user);
-    if (!$email) return false;
+    if (!$email) return $strict_enqueue ? true : false;
     if (hck_email_outbox_has_key('hck:status:'.$ticket_id.':closed:'.$event_identity)) return true;
     $tags = hck_email_build_tags($ticket, $user);
     if (!$user && class_exists('HCK_HelpCenter_Integration')) {
         $guest_url = HCK_HelpCenter_Integration::create_guest_access_link($ticket_id, $email, $ticket->customer_name ?: 'Customer');
-        if (!$guest_url) return false;
+        if (!$guest_url) return $strict_enqueue ? hck_notification_enqueue_error('guest_access','ticket_closed') : false;
         $tags['{ticket_url}'] = $guest_url;
     }
     $body = hck_replace_email_tags(hck_get_email_template('email_ticket_closed'), $tags);
@@ -1065,12 +1080,10 @@ function hck_notify_ticket_closed($ticket_id,$event_id=0,$defer_dispatch=false) 
         $body .= '<p style="font-size:12px;color:#64748B;line-height:1.6">Use this unique link and the one-time code sent to your email to securely view your guest ticket.</p>';
     }
     $subject = hck_replace_email_tags(hck_get_email_subject('email_ticket_closed'), $tags);
-    return hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':closed:'.$event_identity,'ticket_closed',$defer_dispatch);
+    $queued = hck_queue_mail($email,$subject,$body,'hck:status:'.$ticket_id.':closed:'.$event_identity,'ticket_closed',$defer_dispatch);
+    if ($strict_enqueue && $queued !== true) return hck_notification_enqueue_error('email','ticket_closed');
+    return $queued;
 }
-
-// =============================================
-// NOTIFICATION: REMINDER (waiting on customer)
-// =============================================
 function hck_notify_reminder($ticket_id, $days_inactive, $days_remaining) {
     if (!hck_emails_enabled()) return false;
     $ticket = hck_get_ticket($ticket_id);

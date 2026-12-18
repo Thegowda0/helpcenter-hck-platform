@@ -1,3 +1,10 @@
+## 0.1.143 — Fail-closed HCK lifecycle notification persistence
+
+- Make deferred lifecycle notification helpers distinguish intentional skips (email disabled or no valid recipient) from outbox persistence failures.
+- Abort and roll back ticket creation, agent-created ticket creation, assignment, status changes, merge, reopen request/decision and scheduled auto-close when an eligible email or browser-push intent cannot be persisted.
+- Keep non-transactional reply/reminder delivery behavior unchanged; workers still dispatch only after the business transaction commits.
+- Add regression assertions covering enqueue failure handling and rollback guards across every transactional lifecycle path.
+
 ## 0.1.142 — Atomic HCK lifecycle notification intents and post-commit dispatch
 
 - Persist lifecycle email and browser-push intents in the same InnoDB transaction as HCK ticket creation, assignment, status changes, merge, reopen requests/decisions and automatic close.

@@ -184,8 +184,17 @@ function hck_run_maintenance() {
                     $log_id = (int) $wpdb->insert_id;
 
                     // Persist customer email/push intent in the same transaction
-                    // as the automatic close and its system/audit records.
-                    if (function_exists('hck_notify_ticket_closed')) hck_notify_ticket_closed($tid, $log_id, true);
+                    // as the automatic close and its system/audit records. A
+                    // failed eligible enqueue leaves the ticket eligible for
+                    // a later maintenance retry instead of closing silently.
+                    $notification_result = function_exists('hck_notify_ticket_closed')
+                        ? hck_notify_ticket_closed($tid, $log_id, true)
+                        : true;
+                    if (is_wp_error($notification_result)) {
+                        $wpdb->query('ROLLBACK');
+                        error_log('[HCK Maintenance] Auto-close notification intent failed for #' . $tid . ': ' . $notification_result->get_error_message());
+                        continue;
+                    }
 
                     $commit_result = $wpdb->query('COMMIT');
                     if ($commit_result === false) {
