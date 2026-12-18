@@ -8,10 +8,8 @@ $can_upload  = HC_Core::get_setting('hc_contact_upload', '1') === '1';
 $max_mb      = (int) HC_Core::get_setting('hc_contact_max_mb', 5);
 $faqs        = HC_Core::get_faqs('contact');
 $show_faqs   = HC_Core::get_setting('hc_show_faqs', '1') === '1';
-$show_tickets = HC_Core::get_setting('hc_enable_tickets', '1') === '1';
-
-// Ticket system
-$tickets_on  = HC_Core::get_setting('hc_enable_tickets', '0') === '1';
+// Keep the contact page aligned with the Admin feature toggle's enabled-by-default state.
+$tickets_on = HC_Core::get_setting('hc_enable_tickets', '1') === '1';
 $ticket_url  = home_url('/ticket/');
 $ticket_new  = home_url('/ticket/new/');  // fallback if no /ticket/new/, the JS will redirect to /ticket/
 
