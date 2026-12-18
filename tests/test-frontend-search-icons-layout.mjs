@@ -31,7 +31,7 @@ has(wrapper,
   'grid-template-columns:40px minmax(0,1fr) auto!important;',
   'mobile header allocates a flexible middle search column between logo and Contact');
 has(wrapper,
-  'body.hc-has-header-search .hc-header-search{grid-column:2!important;grid-row:1!important;',
+  'body.hc-has-header-search .hc-header-search{display:block!important;grid-column:2!important;grid-row:1!important;',
   'mobile header search remains on the single row between logo and navigation');
 has(wrapper,
   'body.hc-has-header-search .hc-header-nav .hc-nav-link:first-child{display:none!important}',
