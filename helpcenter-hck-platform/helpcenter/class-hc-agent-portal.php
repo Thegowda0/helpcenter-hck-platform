@@ -3632,7 +3632,32 @@ window.addEventListener('popstate',()=>{
 
  $('#replyText').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,94)+'px';renderQuickReplySuggestions();});$('#replyText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('#send').disabled)$('#send').click()}});
  $('#close').onclick=async()=>{let id=activeSupportTicketId();if(!id||$('#close').disabled||!confirm('Close this ticket?'))return;$('#close').disabled=true;try{let r=await post('hc_agent_close',{ticket_id:id});if(r.success){goHome();}else alert(r.data?.message||'Could not close ticket')}catch(e){alert(e.message||'Could not close ticket. Please retry.')}finally{$('#close').disabled=false}};$('#claim').onclick=async()=>{if(activeHck){let b=$('#claim'),ticketId=Number(activeHck);if(b.hidden||b.disabled||b.dataset.canClaim!=='1'||Number(b.dataset.ticketId)!==ticketId)return;b.disabled=true;b.dataset.canClaim='0';try{let r=await post('hc_agent_hck_claim',{ticket_id:ticketId,current_hc_ticket_id:Number(active||activeLive||0)});if(!r.success)throw new Error(r.data?.message||'Could not take ticket.');if(Number(activeHck)===ticketId){closeHckAgentRealtime();await openHckPreviousTicket(ticketId,false);}}catch(e){alert(e.message||'Could not take ticket.');if(Number(activeHck)===ticketId)await openHckPreviousTicket(ticketId,false);}finally{if(Number(activeHck)===ticketId&&b.isConnected&&Number(b.dataset.ticketId)===ticketId)b.disabled=b.dataset.canClaim!=='1';}return;}let ticketId=activeSupportTicketId(),claimButton=$('#claim');if(!ticketId||claimButton.hidden||claimButton.disabled||claimButton.dataset.canClaim!=='1'||Number(claimButton.dataset.ticketId)!==ticketId)return;claimButton.disabled=true;claimButton.dataset.canClaim='0';try{let r=await post('hc_agent_claim',{ticket_id:ticketId});if(!r.success)throw new Error(r.data?.message||'Could not claim ticket.');if(Number(activeSupportTicketId())===ticketId){if(active)await openTicket(ticketId,false);else if(activeLive)await openLiveTicket(ticketId);}await loadList();}catch(error){alert(error.message||'Could not claim ticket. Please retry.');if(Number(activeSupportTicketId())===ticketId)await openTicket(ticketId,false);}finally{if(claimButton.isConnected&&Number(claimButton.dataset.ticketId)===ticketId)claimButton.disabled=claimButton.hidden||claimButton.dataset.canClaim!=='1';}};
- document.querySelectorAll('[data-assist]').forEach(b=>b.onclick=async()=>{let ticketId=activeSupportTicketId(),text=$('#replyText').value.trim();if(!ticketId)return alert('Open an assigned conversation first.');if(!text)return alert('Type a draft first.');b.disabled=true;try{let r=await post('hc_agent_text_assist',{mode:b.dataset.assist,text,ticket_id:ticketId});if(r.success)$('#replyText').value=r.data.text;else alert(r.data?.message||'Text assistance unavailable')}finally{b.disabled=false}});
+ document.querySelectorAll('[data-assist]').forEach(button=>button.onclick=async()=>{
+  const ticketId=Number(activeSupportTicketId())||0,replyBox=$('#replyText'),draft=String(replyBox?.value||'').trim();
+  if(!ticketId)return alert('Open an assigned conversation first.');
+  if(!draft)return alert('Type a draft first.');
+  button.disabled=true;
+  try{
+   const response=await post('hc_agent_text_assist',{mode:button.dataset.assist,text:draft,ticket_id:ticketId});
+   const resultText=response&&response.data&&response.data.text;
+   if(!response||!response.success||typeof resultText!=='string'){
+    showAgentSystemToast('error','Text assistance unavailable',response?.data?.message||'The support server returned no usable suggestion.','text-assist-invalid:'+ticketId);
+    return;
+   }
+   // An AI response may arrive after the agent changes ticket or edits the
+   // composer. Never write an old response into a different conversation/draft.
+   if(Number(activeSupportTicketId())!==ticketId||!replyBox||String(replyBox.value||'').trim()!==draft){
+    showAgentSystemToast('info','Text suggestion not applied','The conversation or draft changed while the suggestion was being prepared. Your current draft was left untouched.','text-assist-stale:'+ticketId+':'+draft.slice(0,100));
+    return;
+   }
+   replyBox.value=resultText;
+   replyBox.dispatchEvent(new Event('input',{bubbles:true}));
+  }catch(error){
+   // post() already reports transport and API failures through the Agent Desk toast system.
+  }finally{
+   if(button.isConnected)button.disabled=false;
+  }
+ });
  const titleEditModal=$('#hcTitleEditModal'),titleEditForm=$('#hcTitleEditForm'),titleEditInput=$('#hcTitleEditInput'),titleEditError=$('#hcTitleEditError'),titleEditSave=$('#hcTitleEditSave');
  let titleEditReturnFocus=null;
  function closeTitleEditModal(){if(!titleEditModal||titleEditModal.hidden)return;titleEditModal.hidden=true;document.body.classList.remove('hc-title-modal-open');if(titleEditReturnFocus&&titleEditReturnFocus.isConnected)titleEditReturnFocus.focus();}
