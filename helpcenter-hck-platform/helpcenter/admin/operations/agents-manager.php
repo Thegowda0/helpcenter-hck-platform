@@ -587,6 +587,7 @@ async function load(){if(status)status.textContent='Loading agent directory…';
 <script>
 (function(){
  var root=document.getElementById('hc-agents-admin');if(!root)return;
+ function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}
  var ajaxUrl=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>;
  var nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
  var form=root.querySelector('#hc-create-agent'),login=root.querySelector('#hc-agent-login-id'),nameField=form&&form.querySelector('[name=name]'),emailField=form&&form.querySelector('[name=email]'),manual=root.querySelector('#hc-agent-manual-password'),mode=root.querySelector('#hc-agent-password-mode');
