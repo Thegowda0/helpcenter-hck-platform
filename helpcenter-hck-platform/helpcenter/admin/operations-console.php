@@ -1003,6 +1003,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  if(historyMatch){var historyButton=root.querySelector('[data-history-view="'+historyMatch[1]+'"]');if(historyButton)historyButton.click();}
 
  function showOpsToast(message,type){var el=document.getElementById('hcops-global-toast');if(!el)return;el.textContent=String(message||'Support Operation request failed.');var state=type==='success'?'is-success':(type==='warning'?'is-warning':'is-error');el.className='hcops-global-toast is-visible '+state;el.setAttribute('role',type==='error'?'alert':'status');window.clearTimeout(el._hideTimer);el._hideTimer=window.setTimeout(function(){el.classList.remove('is-visible')},6500)}
+ window.hcOpsToast=showOpsToast;
  function renderSourceHealth(health){
   var host=document.getElementById('hcops-health-report');if(!host)return;
   var warnings=health&&Array.isArray(health.warnings)?health.warnings:[];
