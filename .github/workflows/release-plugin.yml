@@ -213,6 +213,7 @@ jobs:
           node tests/test-v0202-helpcenter-supervisor-reply-note-transaction.mjs
           node tests/test-v0203-hck-upload-response-private-path.mjs
           node tests/test-v0204-agent-workspace-private-note-realtime-privacy.mjs
+          node tests/test-v0205-agent-workspace-update-transactional-realtime.mjs
           node tests/test-support-operations-document-structure.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
