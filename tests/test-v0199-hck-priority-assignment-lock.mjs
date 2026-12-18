@@ -15,7 +15,7 @@ assert.ok(fn.includes("$ticket_table = $wpdb->prefix . 'hck_tickets';")
   'priority transaction targets the HCK ticket and audit tables');
 assert.ok(fn.includes('foreach (array($ticket_table,$logs_table) as $transaction_table)')
   && fn.includes('SHOW TABLE STATUS WHERE Name = %s')
-  && fn.includes("strtolower((string) ($table_status->Engine ?? '')) !== 'innodb'"),
+  && fn.includes("strtolower((string)($table_status->Engine ?? '')) !== 'innodb'"),
   'ticket and audit tables must both support transactions');
 const begin = fn.indexOf("$wpdb->query('START TRANSACTION')");
 const rowLock = fn.indexOf('SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE');
