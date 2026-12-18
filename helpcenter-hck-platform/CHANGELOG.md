@@ -1,3 +1,13 @@
+## 0.1.184 — Fix mobile HelpCenter search and harden attachment cleanup
+
+- Keep the mobile HelpCenter header in a strict logo | flexible search | Contact layout, preserving the full logo icon width on narrow phones and allowing only the search track to shrink.
+- Treat header search, hero search and the portaled results dropdown as one shared interaction surface so clicks in one search cannot close the other search's overlay; allow touch and wheel interaction inside both search surfaces.
+- Use the shared ownership-checking cleanup path when a customer attachment INSERT result is ambiguous for either local or R2 storage, preventing deletion of a file/object that may already have a committed row.
+- Remove unguarded R2 deletion fallbacks from HelpCenter-to-HCK conversion rollback and attachment-copy failure paths; retain tracked objects for retry when the safe helper is unavailable.
+- Recheck both HelpCenter and HCK attachment references before deleting R2 objects after a migration compare-and-set race; require numeric reference counts so unexpected database results never look like zero references.
+- Reject symlink candidates during local rollback cleanup and retain the object/file when reference checks or path validation are uncertain.
+- Add regression coverage for the mobile search overlay/layout, ambiguous attachment inserts, conversion/migration rollback safety, numeric reference checks and symlink refusal.
+
 ## 0.1.183 — Secure HCK agent attachment previews
 
 - Render attachment filenames in both HCK agent preview paths through DOM text nodes and `textContent`, preventing crafted filenames from being interpreted as markup.
