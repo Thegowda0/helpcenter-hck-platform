@@ -1,3 +1,12 @@
+## 0.1.163 — Make legacy HelpCenter priority updates transactional
+
+- Recheck ticket existence, editable status and assigned-agent permission after locking the ticket row.
+- Require InnoDB ticket/transcript tables and a transaction-ready realtime outbox before changing priority.
+- Commit the priority change, system transcript event, latest-message cursor and durable realtime events together.
+- Roll back the entire change when the transcript message, cursor update or realtime event cannot be persisted.
+- Skip duplicate system messages when the priority is unchanged and schedule realtime delivery only after commit.
+- Add regression coverage for permission order and transaction boundaries.
+
 ## 0.1.162 — Make HCK staff-note mutations assignment-safe
 
 - Lock the HCK ticket and private-note rows before rechecking whether the current user still has staff visibility and note-author/supervisor authority.
