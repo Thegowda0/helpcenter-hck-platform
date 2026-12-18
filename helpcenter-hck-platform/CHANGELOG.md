@@ -1,3 +1,10 @@
+## 0.1.153 — Make HCK Agent Desk ticket loading fail safely
+
+- Hide the shared reply composer and disable message/file controls while an HCK ticket is loading, before the server confirms `can_handle`.
+- Enable or disable the reply textarea and send control from the loaded ticket's server-side `can_handle` result.
+- Preserve the existing Take ticket action when an incremental/background HCK refresh fails.
+- On an initial HCK load failure, keep message and file controls disabled and the composer hidden while showing the load error.
+
 ## 0.1.152 — Make agent ticket loading fail safely
 
 - Preserve the already-open HelpCenter conversation when an incremental/background refresh fails; do not replace its transcript with a full-page load error.
