@@ -43,7 +43,7 @@ assert.match(hckWrapper, /event\.shiftKey && \(document\.activeElement === first
 assert.match(hckWrapper, /toggle\.focus\(\)/,
   'HCK drawer returns focus to the menu button after closing');
 assert.doesNotMatch(hckWrapper, /toggle\.addEventListener\('touchend'/,
-  'HCK menu toggle uses one activation event and cannot double-toggle after a touch-generated click');
+  'HCK navigation avoids separate touchend and click activation handlers');
 
 const inlineScripts = [...hckWrapper.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.ok(inlineScripts.length > 0, 'HCK admin shell contains its expected inline setup scripts');
