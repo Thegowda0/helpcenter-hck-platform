@@ -7082,7 +7082,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             }
         }
         if($sub!==null||$tags!==null) {
+            $wpdb->last_error = '';
             $existing=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t['meta']} WHERE ticket_id=%d FOR UPDATE",$ticket_id),ARRAY_A);
+            if ($existing === false || !empty($wpdb->last_error)) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'Existing ticket metadata could not be read safely. No customer details or tags were changed.'),503);
+            }
             $old_tags=json_decode($existing['tags']??'[]',true); if(!is_array($old_tags)) $old_tags=array();
             $stored_tags=$tags!==null?$tags:$old_tags;
             $values=array(
