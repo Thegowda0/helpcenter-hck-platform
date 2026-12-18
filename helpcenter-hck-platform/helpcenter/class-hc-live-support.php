@@ -460,6 +460,13 @@ class HC_Live_Support {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
             return new WP_Error('hc_queue_claim_agent_missing', 'Your agent account could not be verified. Please sign in again.');
         }
+        if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime', 'enqueue_ticket_event')
+            || !method_exists('HC_Realtime', 'schedule_outbox_flush')
+            || !HC_Realtime::outbox_storage_ready()) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_realtime_unavailable', 'The HelpCenter realtime audit queue is not transaction-ready. No assignment was made; please retry shortly.');
+        }
+
 
         $now = current_time('mysql');
         $agent_name = $user->display_name ?: $user->user_login;
@@ -545,17 +552,22 @@ class HC_Live_Support {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
             return new WP_Error('hc_queue_claim_audit_link', 'The claim audit message could not be linked to the conversation. No changes were committed.');
         }
+
+        if (!HC_Realtime::enqueue_ticket_event($ticket_id, 'ticket.assigned', (int)$message_id)
+            || ($manual_claim && !HC_Realtime::enqueue_ticket_event($ticket_id, 'ticket.claimed', 0))) {
+            $wpdb->query('ROLLBACK');
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+            return new WP_Error('hc_queue_claim_realtime_queue', 'The claim realtime event could not be saved. No assignment was committed; please retry.');
+        }
         if ($wpdb->query('COMMIT') === false) {
             $wpdb->query('ROLLBACK');
             if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
             return new WP_Error('hc_queue_claim_commit', 'The conversation claim could not be committed. Please refresh and retry.');
         }
         if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        HC_Realtime::schedule_outbox_flush();
 
         wp_clear_scheduled_hook('hc_ai_escalation_timeout', array($ticket_id));
-        if (class_exists('HC_Realtime')) {
-            HC_Realtime::publish_ticket_event($ticket_id, 'ticket.assigned', (int) $message_id);
-        }
         if (class_exists('HC_Web_Push')) {
             if ($manual_claim) {
                 HC_Web_Push::send('agent', $agent_id, 'Support conversation claimed', 'You have claimed a new customer conversation.', home_url('/support-agent/?tab=assigned&ticket=' . $ticket_id), 'hc-agent-claim-' . $ticket_id . '-' . $agent_id . '-' . sanitize_key(str_replace(array(' ', ':', '-'), '', $now)), $ticket_id, $now);
@@ -2574,9 +2586,7 @@ class HC_Live_Support {
             wp_send_json_error(array('message' => 'The conversation could not be claimed. Refresh the queue and retry.'), 500);
         }
 
-        // Keep the legacy event name for older Agent Desk listeners. The common
-        // transactional writer also publishes the newer ticket.assigned event.
-        if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id, 'ticket.claimed', 0);
+        // ticket.assigned and legacy ticket.claimed were queued atomically by the shared claim writer.
         wp_send_json_success(array('message' => 'Ticket assigned to you. Human support now owns this conversation.'));
     }
 
@@ -2599,13 +2609,12 @@ class HC_Live_Support {
             'assigned_agent_id'=>$target?(int)$target->ID:0,'assigned_agent_name'=>$new_name,'status'=>$new_status,
             'agent_typing_at'=>null,'visitor_typing_at'=>null,'agent_connected_at'=>null,'last_agent_seen_at'=>null,
             'accepted_at'=>$target?$now:null,'last_activity'=>$now,'queue_started_at'=>(string)($ticket->queue_started_at?:$ticket->created_at)
-        ),static function($locked_ticket)use($new_name){$old=trim((string)($locked_ticket->assigned_agent_name??''))?:'Unassigned';return 'Ticket ownership changed from '.$old.' to '.$new_name.'.';},(int)$ticket->assigned_agent_id);
+        ),static function($locked_ticket)use($new_name){$old=trim((string)($locked_ticket->assigned_agent_name??''))?:'Unassigned';return 'Ticket ownership changed from '.$old.' to '.$new_name.'.';},(int)$ticket->assigned_agent_id,'ticket.transferred');
         if($capacity_lock_held)hck_release_agent_capacity_lock($target_id);
         if(is_wp_error($result)){$meta=$result->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):500;wp_send_json_error(array('message'=>$result->get_error_message()),$http);}
         if($target)wp_clear_scheduled_hook('hc_ai_escalation_timeout',array((int)$id));
         if($target&&class_exists('HC_Web_Push'))HC_Web_Push::send('agent',$target_id,'Support ticket assigned','A customer conversation has been transferred to you.',home_url('/support-agent/?tab=assigned&ticket='.(int)$id),'hc-agent-transfer-'.$id.'-'.$now,$id,$now);
         if(function_exists('hck_request_support_assignment_recovery'))hck_request_support_assignment_recovery(2);
-        if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$id,'ticket.transferred',(int)$result['message_id']);
         wp_send_json_success(array('message'=>'Ticket reassigned to '.$new_name.'.'));
     }
 
@@ -2782,9 +2791,8 @@ class HC_Live_Support {
         if((string)$ticket->status==='archived')wp_send_json_success(array('message'=>'Ticket is already archived.'));
         if((string)$ticket->status!=='closed')wp_send_json_error(array('message'=>'Close the ticket before archiving it. Active conversations cannot be archived.'),409);
         $now=current_time('mysql');$user=wp_get_current_user();$name=$user?(string)($user->display_name?:$user->user_login):'a support supervisor';
-        $result=self::persist_ticket_lifecycle_transition($id,'closed',array('closed'),array('archived_from_status'=>'closed','archived_at'=>$now,'status'=>'archived','last_activity'=>$now),'Ticket archived by '.$name.'. The full transcript and attachments have been preserved.',(int)$ticket->assigned_agent_id);
+        $result=self::persist_ticket_lifecycle_transition($id,'closed',array('closed'),array('archived_from_status'=>'closed','archived_at'=>$now,'status'=>'archived','last_activity'=>$now),'Ticket archived by '.$name.'. The full transcript and attachments have been preserved.',(int)$ticket->assigned_agent_id,'ticket.archived');
         if(is_wp_error($result)){$meta=$result->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):500;wp_send_json_error(array('message'=>$result->get_error_message()),$http);}
-        if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$id,'ticket.archived',(int)$result['message_id']);
         wp_send_json_success(array('message'=>'Ticket archived. Its transcript and attachments have been preserved.'));
     }
 
@@ -2805,16 +2813,15 @@ class HC_Live_Support {
             'status'=>$target?'active':'queued','assigned_agent_id'=>$target?(int)$target->ID:0,'assigned_agent_name'=>$name,
             'archived_from_status'=>'','archived_at'=>null,'queue_started_at'=>(string)($ticket->queue_started_at?:$ticket->created_at),
             'accepted_at'=>$target?$now:null,'agent_connected_at'=>null,'last_agent_seen_at'=>null,'agent_typing_at'=>null,'visitor_typing_at'=>null,'last_activity'=>$now
-        ),$target?('Archived ticket restored and assigned to '.$name.'.'):'Archived ticket restored to the unassigned support queue.',(int)$ticket->assigned_agent_id);
+        ),$target?('Archived ticket restored and assigned to '.$name.'.'):'Archived ticket restored to the unassigned support queue.',(int)$ticket->assigned_agent_id,'ticket.restored');
         if($capacity_lock_held)hck_release_agent_capacity_lock($target_id);
         if(is_wp_error($result)){$meta=$result->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):500;wp_send_json_error(array('message'=>$result->get_error_message()),$http);}
         if(!$target)self::assign_available_agent($id);
-        if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$id,'ticket.restored',(int)$result['message_id']);
         wp_send_json_success(array('message'=>$target?'Ticket restored and assigned to '.$name.'.':'Ticket restored to the unassigned queue.'));
     }
 
 
-    private static function persist_ticket_lifecycle_transition($ticket_id, $expected_status, $allowed_statuses, $data, $message_content, $expected_assigned_agent_id = null) {
+    private static function persist_ticket_lifecycle_transition($ticket_id, $expected_status, $allowed_statuses, $data, $message_content, $expected_assigned_agent_id = null, $realtime_event = '') {
         global $wpdb;
         $ticket_id=absint($ticket_id);$ticket_table=self::table();$message_table=self::messages_table();
         $allowed_statuses=array_values(array_unique(array_map('strval',(array)$allowed_statuses)));
@@ -2823,6 +2830,14 @@ class HC_Live_Support {
             $wpdb->last_error='';$table_status=$wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
             if(!empty($wpdb->last_error)||!$table_status||strtolower((string)($table_status->Engine??''))!=='innodb')return new WP_Error('hc_lifecycle_storage_unavailable','Ticket history storage is not transaction-ready. No change was made.',array('status'=>503));
         }
+        $realtime_event=sanitize_key((string)$realtime_event);
+        if($realtime_event!=='') {
+            if(!class_exists('HC_Realtime')||!method_exists('HC_Realtime','enqueue_ticket_event')
+                ||!method_exists('HC_Realtime','schedule_outbox_flush')
+                ||!HC_Realtime::outbox_storage_ready())
+                return new WP_Error('hc_lifecycle_realtime_unavailable','The realtime audit queue is not transaction-ready. No ticket change was made.',array('status'=>503));
+        }
+
         if($wpdb->query('START TRANSACTION')===false)return new WP_Error('hc_lifecycle_transaction_start','The ticket change could not start safely. Please retry.',array('status'=>503));
         try{
             $wpdb->last_error='';$locked_ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE",$ticket_id));
@@ -2844,6 +2859,11 @@ class HC_Live_Support {
             $now=(string)($data['last_activity']??current_time('mysql'));
             $cursor_updated=$wpdb->query($wpdb->prepare("UPDATE {$ticket_table} SET last_message_id=GREATEST(last_message_id,%d),last_activity=GREATEST(COALESCE(last_activity,%s),%s) WHERE id=%d AND status=%s",(int)$message_id,$now,$now,$ticket_id,(string)$data['status']));
             if($cursor_updated===false||$cursor_updated===0){$wpdb->query('ROLLBACK');return new WP_Error('hc_lifecycle_cursor_failed','The ticket history cursor could not be updated. No state change was committed.',array('status'=>500));}
+            if($realtime_event!==''&&!HC_Realtime::enqueue_ticket_event($ticket_id,$realtime_event,(int)$message_id)) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('hc_lifecycle_realtime_queue_failed','The ticket realtime audit event could not be saved. No state change was committed.',array('status'=>503));
+            }
+
             if($wpdb->query('COMMIT')===false){
                 $wpdb->query('ROLLBACK');$wpdb->last_error='';
                 $persisted_ticket=$wpdb->get_row($wpdb->prepare("SELECT status,assigned_agent_id,last_message_id FROM {$ticket_table} WHERE id=%d",$ticket_id));
@@ -2855,6 +2875,7 @@ class HC_Live_Support {
                 if($ticket_error!==''||$message_error!==''||!$persisted_ticket||(string)$persisted_ticket->status!==(string)$data['status']||(int)$persisted_ticket->assigned_agent_id!==$expected_agent_id||(int)$persisted_ticket->last_message_id<(int)$message_id||!$persisted_message||(int)$persisted_message->ticket_id!==$ticket_id||(string)$persisted_message->sender_type!=='system'||(string)$persisted_message->content!==$expected_content)
                     return new WP_Error('hc_lifecycle_commit_unconfirmed','The database could not confirm whether the ticket action completed. Refresh before retrying.',array('status'=>503));
             }
+            if($realtime_event!=='') HC_Realtime::schedule_outbox_flush();
             return array('ticket'=>$locked_ticket,'message_id'=>(int)$message_id,'status'=>(string)$data['status']);
         }catch(Throwable $error){
             $wpdb->query('ROLLBACK');error_log('[HelpCenter lifecycle] Transition failed for ticket '.$ticket_id.': '.substr(preg_replace('/[\r\n\t]+/',' ',(string)$error->getMessage()),0,350));
@@ -2883,7 +2904,7 @@ class HC_Live_Support {
         $now=current_time('mysql');$user=wp_get_current_user();$name=$user?(string)($user->display_name?:$user->user_login):'a support supervisor';
         $result=self::persist_ticket_lifecycle_transition($id,(string)$ticket->status,array('queued','active','waiting_agent','waiting_customer','pending_email'),
             array('status'=>'closed','closed_at'=>$now,'closed_by_agent_id'=>get_current_user_id(),'last_activity'=>$now,'visitor_typing_at'=>null,'agent_typing_at'=>null),
-            'Support ticket closed by '.$name.'. The AI assistant can now resume.',(int)$ticket->assigned_agent_id);
+            'Support ticket closed by '.$name.'. The AI assistant can now resume.',(int)$ticket->assigned_agent_id,'ticket.closed');
         if(is_wp_error($result)){
             $meta=$result->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):500;
             if($http===409){$latest=$wpdb->get_row($wpdb->prepare("SELECT status FROM ".self::table()." WHERE id=%d",$id));if($latest&&(string)$latest->status==='closed')wp_send_json_success(array('message'=>'Ticket is already closed.'));}
@@ -2892,7 +2913,6 @@ class HC_Live_Support {
         $agent_id=(int)($result['ticket']->assigned_agent_id??0);$cooldown=max(0,min(240,absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7'))));
         if($agent_id>0&&$cooldown>0){$until=wp_date('Y-m-d H:i:s',time()+($cooldown*MINUTE_IN_SECONDS));$saved=$wpdb->update(self::presence_table(),array('cooldown_until'=>$until),array('user_id'=>$agent_id),array('%s'),array('%d'));if($saved===false)error_log('[HelpCenter lifecycle] Ticket '.$id.' closed, but cooldown could not be saved for agent '.$agent_id.': '.$wpdb->last_error);}
         self::auto_assign_waiting_tickets();if(function_exists('hck_request_support_assignment_recovery'))hck_request_support_assignment_recovery(2);
-        if(class_exists('HC_Realtime'))HC_Realtime::publish_ticket_event((int)$id,'ticket.closed',(int)$result['message_id']);
         wp_send_json_success(array('message'=>'Ticket closed. The AI assistant can now resume in this conversation.'));
     }
 
