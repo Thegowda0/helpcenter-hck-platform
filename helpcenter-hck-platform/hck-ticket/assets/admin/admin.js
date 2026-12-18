@@ -248,7 +248,7 @@
         if (!window.confirm('Send a new secure ticket access link to the customer email saved on this ticket? The previous link will stop working.')) return;
         button.disabled = true;
         ajax('hck_resend_guest_access', { ticket_id: button.getAttribute('data-ticket-id') }, function() {
-            button.innerHTML = '<i class="fas fa-check"></i> Access link sent';
+            button.innerHTML = '<i class="fas fa-check"></i> Access email queued';
         }, function() { button.disabled = false; });
     });
 
