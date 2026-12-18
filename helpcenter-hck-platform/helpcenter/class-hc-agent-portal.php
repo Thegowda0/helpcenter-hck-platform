@@ -6700,6 +6700,25 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         return $side && ((int)$side->created_by === $uid || (int)$side->recipient_id === $uid || current_user_can('manage_options'));
     }
 
+    private static function workspace_transaction_storage_ready($tables, $require_realtime = false) {
+        global $wpdb;
+        foreach (array_unique((array)$tables) as $table_name) {
+            if (!is_string($table_name) || $table_name === '') return false;
+            $wpdb->last_error = '';
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $table_name));
+            if (!empty($wpdb->last_error) || !$status
+                || strtolower((string)($status->Engine ?? '')) !== 'innodb') {
+                return false;
+            }
+        }
+        if (!$require_realtime) return true;
+        return class_exists('HC_Realtime')
+            && method_exists('HC_Realtime','outbox_storage_ready')
+            && method_exists('HC_Realtime','enqueue_ticket_event')
+            && method_exists('HC_Realtime','schedule_outbox_flush')
+            && HC_Realtime::outbox_storage_ready();
+    }
+
     public static function workspace_data() {
         self::agent_guard();
         global $wpdb;
@@ -6733,6 +6752,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $note=trim(sanitize_textarea_field(wp_unslash($_POST['note']??'')));
         if($note===''||mb_strlen($note)>5000) wp_send_json_error(array('message'=>'Enter an internal note up to 5,000 characters.'),400);
         $u=wp_get_current_user(); $t=self::workspace_table_names(); $now=current_time('mysql'); $uid=(int)$u->ID; $supervisor=self::workspace_note_supervisor();
+        if (!self::workspace_transaction_storage_ready(array($ticket_table,$message_table,$t['notes']),true)) {
+            wp_send_json_error(array('message'=>'Private notes are unavailable because ticket, note, transcript or realtime storage is not transaction-ready. No note was saved.'),503);
+        }
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
             "SELECT id,conversation_id,assigned_agent_id,status FROM {$ticket_table} WHERE id=%d FOR UPDATE",
@@ -6776,11 +6798,17 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be linked to its conversation entry. Nothing was saved; please retry.'),500);
         }
+        // Private-note changes invalidate the workspace without publishing a
+        // message event or message ID to the visitor-facing realtime channel.
+        if (!HC_Realtime::enqueue_ticket_event($ticket_id,'ticket.updated',0)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private-note update event could not be saved. No note was committed.'),503);
+        }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'Private note could not be committed. Please retry.'),500);
         }
-        if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'message.created',(int)$message_id);
+        HC_Realtime::schedule_outbox_flush();
         wp_send_json_success(array(
             'id'=>$note_id,'author_name'=>$u->display_name?:$u->user_login,'note'=>$note,
             'created_at'=>$now,'message'=>'Private note saved for support agents.',
@@ -6804,7 +6832,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             "SELECT id FROM {$table}
              WHERE ticket_id=%d AND sender_type='internal_note' AND sender_user_id=%d AND content=%s
                AND created_at BETWEEN DATE_SUB(%s, INTERVAL 2 SECOND) AND DATE_ADD(%s, INTERVAL 2 SECOND)
-             ORDER BY (created_at=%s) DESC,ABS(TIMESTAMPDIFF(SECOND,created_at,%s)) ASC,id DESC LIMIT 1",
+             ORDER BY (created_at=%s) DESC,ABS(TIMESTAMPDIFF(SECOND,created_at,%s)) ASC,id DESC LIMIT 1 FOR UPDATE",
             (int)$ticket_id,(int)$row->author_id,(string)$row->note,
             (string)$row->created_at,(string)$row->created_at,(string)$row->created_at,(string)$row->created_at
         )));
@@ -6818,6 +6846,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $note=trim(sanitize_textarea_field(wp_unslash($_POST['note']??'')));
         if(!$note_id||$note===''||mb_strlen($note)>5000) wp_send_json_error(array('message'=>'Enter a private note up to 5,000 characters.'),400);
         $t=self::workspace_table_names(); $uid=get_current_user_id(); $supervisor=self::workspace_note_supervisor();
+        $ticket_table=$wpdb->prefix.'hc_ai_escalations';
+        $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
+        if (!self::workspace_transaction_storage_ready(array($ticket_table,$message_table,$t['notes']),true)) {
+            wp_send_json_error(array('message'=>'Private note updates are unavailable because ticket, note, transcript or realtime storage is not transaction-ready. No change was made.'),503);
+        }
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note update could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
             "SELECT id,assigned_agent_id,status,closed_by_agent_id FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE",
@@ -6842,7 +6875,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($message_id) {
             $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
             $message_exists=$wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note'",
+                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note' FOR UPDATE",
                 $message_id,$ticket_id
             ));
             if(!$message_exists) {
@@ -6863,11 +6896,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be updated.'),500);
         }
+        if (!HC_Realtime::enqueue_ticket_event($ticket_id,'ticket.updated',0)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private-note update event could not be saved. No change was committed.'),503);
+        }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note update could not be committed. Please retry.'),500);
         }
-        if($message_id && class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'message.updated',$message_id);
+        HC_Realtime::schedule_outbox_flush();
         $user=wp_get_current_user();
         wp_send_json_success(array('message'=>'Private note updated.','note'=>array(
             'id'=>$note_id,'note'=>$note,'message_id'=>$message_id,'updated_at'=>$now,'updated_by_name'=>$user->display_name?:$user->user_login
@@ -6881,6 +6918,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $note_id=absint($_POST['note_id']??0);
         if(!$note_id) wp_send_json_error(array('message'=>'Invalid private note.'),400);
         $t=self::workspace_table_names(); $uid=get_current_user_id(); $supervisor=self::workspace_note_supervisor();
+        $ticket_table=$wpdb->prefix.'hc_ai_escalations';
+        $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
+        if (!self::workspace_transaction_storage_ready(array($ticket_table,$message_table,$t['notes']),true)) {
+            wp_send_json_error(array('message'=>'Private note deletion is unavailable because ticket, note, transcript or realtime storage is not transaction-ready. No change was made.'),503);
+        }
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Private note deletion could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
             "SELECT id,assigned_agent_id,status,closed_by_agent_id FROM {$wpdb->prefix}hc_ai_escalations WHERE id=%d FOR UPDATE",
@@ -6905,7 +6947,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($message_id) {
             $message_table=$wpdb->prefix.'hc_ai_escalation_messages';
             $message_exists=$wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note'",
+                "SELECT id FROM {$message_table} WHERE id=%d AND ticket_id=%d AND sender_type='internal_note' FOR UPDATE",
                 $message_id,$ticket_id
             ));
             if(!$message_exists) {
@@ -6926,11 +6968,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note could not be deleted.'),500);
         }
+        if (!HC_Realtime::enqueue_ticket_event($ticket_id,'ticket.updated',0)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The private-note update event could not be saved. No deletion was committed.'),503);
+        }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The private note deletion could not be committed. Please retry.'),500);
         }
-        if($message_id && class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($ticket_id,'message.updated',$message_id);
+        HC_Realtime::schedule_outbox_flush();
         $user=wp_get_current_user();
         wp_send_json_success(array('message'=>'Private note deleted.','message_id'=>$message_id,'deleted_by_name'=>$user->display_name?:$user->user_login,'deleted_at'=>$now));
     }
