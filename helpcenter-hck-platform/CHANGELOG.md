@@ -1,3 +1,12 @@
+## 0.1.162 — Make HCK staff-note mutations assignment-safe
+
+- Lock the HCK ticket and private-note rows before rechecking whether the current user still has staff visibility and note-author/supervisor authority.
+- Commit private-note edits/deletions and their audit log rows together; roll back on audit failures and verify note plus audit state after ambiguous commits.
+- Return a success response when an edit contains unchanged note text rather than treating a zero-row update as a failure.
+- Lock and re-authorize the ticket before adding a customer-level note, preventing a former assignee from writing customer notes after a concurrent transfer.
+- Require InnoDB for all ticket/note/audit tables involved and mirror changed records to Cloudflare only after commit.
+- Add regression coverage for ownership lock ordering, note author checks and transactional audit persistence.
+
 ## 0.1.161 — Make HCK priority updates race-safe
 
 - Lock the HCK ticket row before rechecking whether the current agent is still authorized to handle it.
