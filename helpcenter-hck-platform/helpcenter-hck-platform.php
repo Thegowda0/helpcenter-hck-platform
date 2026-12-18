@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.164
+ * Version: 0.1.165
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.165: Keep internal HCK attachment storage paths and private R2 keys out of upload responses.
 // v0.1.164: Make legacy supervisor replies and private notes transactional; keep internal-note events metadata-only.
 // v0.1.163: Make legacy HelpCenter priority changes lock-safe and atomic with transcript/realtime audit.
 // v0.1.162: Recheck HCK private-note and customer-note authorization under ticket locks and commit audit history atomically.
@@ -215,7 +216,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.164');
+    define('HC_PLATFORM_VERSION', '0.1.165');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
