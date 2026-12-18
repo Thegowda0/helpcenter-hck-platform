@@ -42,7 +42,7 @@ const failedUploadEnd = ajax.indexOf('\n    }\n}', failedUploadStart) + 6;
 assert.ok(failedUploadStart >= 0 && failedUploadEnd > failedUploadStart, 'failed-upload cleanup helper exists');
 const failedUploadCleanup = ajax.slice(failedUploadStart, failedUploadEnd);
 assert.match(failedUploadCleanup, /!empty\(\$wpdb->last_error\)[\s\S]*storage object retained/, 'attachment-table lookup errors fail closed');
-assert.match(failedUploadCleanup, /\$references === null[\s\S]*storage object retained/, 'attachment-reference query errors fail closed');
+assert.match(failedUploadCleanup, /!empty\(\$wpdb->last_error\) \|\| !is_numeric\(\$references\)[\s\S]*storage object retained/, 'attachment-reference query errors and non-numeric counts fail closed');
 assert.match(failedUploadCleanup, /!function_exists\('hck_r2_delete_staged_object'\)[\s\S]*object retained/, 'R2 cleanup never falls back to an unguarded physical delete');
 assert.match(failedUploadCleanup, /hck_r2_delete_staged_object\(substr\(\$stored_path, 5\)\)/, 'R2 rollback cleanup uses the committed-reference-aware staged helper');
 
