@@ -2888,10 +2888,11 @@ function hck_ajax_upload_temp() {
         wp_send_json_error(array('message' => 'The file was uploaded but could not be registered. Please retry.'));
     }
 
+    // Return only the upload metadata required by the customer composer.
+    // The storage path (local path or private R2 key) stays server-side.
     wp_send_json_success(array(
         'attachment_id' => (int) $wpdb->insert_id,
         'filename'      => $up['filename'],
-        'file_path'     => $up['file_path'],
         'file_size'     => $up['file_size'],
         'file_type'     => $up['file_type'],
     ));
