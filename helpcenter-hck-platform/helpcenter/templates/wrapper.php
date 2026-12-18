@@ -191,10 +191,51 @@ body.hc-home-page .hc-header-nav{grid-column:2!important;justify-self:end!import
  .hc-search-dropdown{max-height:55vh!important}
  body.hc-search-active .hc-hero-search.hc-hero-search-portal{left:8px!important;width:calc(100vw - 16px)!important}
 }
+
+/* HC_MOBILE_HEADER_COMPACT_SEARCH_V1: logo, search and Contact share one row. */
+@media(max-width:850px){
+ body.hc-has-header-search .hc-header-inner{
+  width:100%!important;max-width:100%!important;
+  grid-template-columns:40px minmax(0,1fr) auto!important;
+  grid-template-rows:minmax(44px,auto)!important;
+  padding:10px 12px!important;gap:8px!important;
+  height:auto!important;min-height:64px!important;align-items:center!important;
+ }
+ body.hc-has-header-search .hc-logo{grid-column:1!important;grid-row:1!important;min-width:36px!important;justify-self:start!important}
+ body.hc-has-header-search .hc-logo span{display:none!important}
+ body.hc-has-header-search .hc-header-search{grid-column:2!important;grid-row:1!important;width:100%!important;max-width:none!important;min-width:0!important;justify-self:stretch!important}
+ body.hc-has-header-search .hc-header-nav{grid-column:3!important;grid-row:1!important;justify-self:end!important;min-width:0!important;width:auto!important;gap:0!important}
+ body.hc-has-header-search .hc-header-nav .hc-nav-link:first-child{display:none!important}
+ body.hc-has-header-search .hc-header-nav .hc-nav-link:last-child{display:inline-flex!important;padding:8px 10px!important;min-height:40px!important;font-size:12px!important;white-space:nowrap!important}
+ body.hc-has-header-search .hc-search-input-wrap{width:100%!important;min-width:0!important}
+ body.hc-has-header-search .hc-search-input-wrap input{width:100%!important;min-width:0!important;max-width:100%!important;min-height:40px!important;padding:9px 10px 9px 34px!important;font-size:13px!important;box-sizing:border-box!important}
+ body.hc-has-header-search .hc-search-input-wrap>i{left:12px!important}
+ body.hc-has-header-search .hc-search-dropdown{max-height:55vh!important}
+ body:not(.hc-has-header-search) .hc-header-inner{grid-template-columns:minmax(0,1fr) auto!important;grid-template-rows:minmax(44px,auto)!important;padding:10px 12px!important;gap:8px!important}
+ body:not(.hc-has-header-search) .hc-logo{grid-column:1!important;grid-row:1!important}
+ body:not(.hc-has-header-search) .hc-header-nav{grid-column:2!important;grid-row:1!important}
+}
+@media(max-width:360px){
+ body.hc-has-header-search .hc-header-inner{padding-inline:8px!important;gap:6px!important;grid-template-columns:36px minmax(0,1fr) auto!important}
+ body.hc-has-header-search .hc-header-nav .hc-nav-link:last-child{padding-inline:7px!important;font-size:11px!important}
+ body.hc-has-header-search .hc-search-input-wrap input{padding-right:7px!important;font-size:12px!important}
+}
+/* The header's own glass blur creates a second compositing layer over its live results. */
+body.hc-search-active .hc-header{
+ background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ filter:none!important;-webkit-filter:none!important;isolation:isolate!important;
+}
+body.hc-search-active .hc-header-search,
+body.hc-search-active .hc-header-search *,
+body.hc-search-active .hc-search-dropdown,
+body.hc-search-active .hc-search-dropdown *{
+ filter:none!important;-webkit-filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ opacity:1!important;text-shadow:none!important;
+}
 </style>
 
 </head>
-<body class="hc-body <?php echo $hc_page === 'home' ? 'hc-home-page' : ''; ?>">
+<body class="hc-body <?php echo $hc_page === 'home' ? 'hc-home-page' : ''; ?> <?php echo ($hc_page !== 'home' && $show_search) ? 'hc-has-header-search' : ''; ?>">
 
 <header class="hc-header">
     <!-- HC_HEADER_CLEAN -->
