@@ -132,7 +132,12 @@
         var icons  = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle' };
         var el = document.createElement('div');
         el.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);padding:14px 24px;background:' + (colors[type] || colors.info) + ';color:#fff;border-radius:12px;font-size:14px;font-weight:600;z-index:99999;box-shadow:0 10px 30px rgba(0,0,0,0.25);display:flex;gap:8px;align-items:center;max-width:90%;';
-        el.innerHTML = '<i class="fas fa-' + (icons[type] || 'info-circle') + '"></i> ' + msg;
+        var icon = document.createElement('i');
+        icon.className = 'fas fa-' + (icons[type] || 'info-circle');
+        var message = document.createElement('span');
+        message.textContent = String(msg == null ? '' : msg);
+        el.appendChild(icon);
+        el.appendChild(message);
         document.body.appendChild(el);
         setTimeout(function() {
             el.style.transition = 'opacity 0.3s';
@@ -247,30 +252,52 @@
             items = createFiles;
         }
         if (!list) return;
-        list.innerHTML = '';
+        list.replaceChildren();
         for (var i = 0; i < items.length; i++) {
             (function(idx) {
                 var item = items[idx];
                 var row = document.createElement('div');
                 row.className = 'hck-reply-file-chip' + (item.status === 'error' ? ' is-error' : '');
-                var statusHtml = '';
+
+                var fileIcon = document.createElement('i');
+                fileIcon.className = 'fas fa-paperclip';
+                row.appendChild(fileIcon);
+
+                var fileName = document.createElement('span');
+                fileName.className = 'hck-reply-file-chip-name';
+                fileName.textContent = String(item.name || 'Attachment') + ' (' + (Number(item.size || 0) / 1048576).toFixed(2) + ' MB)';
+                row.appendChild(fileName);
+
                 if (item.status === 'uploading') {
-                    statusHtml = '<div class="hck-chip-progress"><div class="hck-chip-progress-fill" style="width:' + item.pct + '%"></div></div>';
+                    var progress = document.createElement('div');
+                    progress.className = 'hck-chip-progress';
+                    var fill = document.createElement('div');
+                    fill.className = 'hck-chip-progress-fill';
+                    fill.style.width = Math.max(0, Math.min(100, Number(item.pct) || 0)) + '%';
+                    progress.appendChild(fill);
+                    row.appendChild(progress);
                 } else if (item.status === 'done') {
-                    statusHtml = '<i class="fas fa-check-circle hck-chip-done"></i>';
+                    var doneIcon = document.createElement('i');
+                    doneIcon.className = 'fas fa-check-circle hck-chip-done';
+                    row.appendChild(doneIcon);
                 } else if (item.status === 'error') {
-                    statusHtml = '<i class="fas fa-exclamation-circle hck-chip-error" title="' + (item.errorMessage || 'Error') + '"></i>';
+                    var errorIcon = document.createElement('i');
+                    errorIcon.className = 'fas fa-exclamation-circle hck-chip-error';
+                    errorIcon.setAttribute('title', String(item.errorMessage || 'Error'));
+                    row.appendChild(errorIcon);
                 }
-                row.innerHTML =
-                    '<i class="fas fa-paperclip"></i>' +
-                    '<span class="hck-reply-file-chip-name">' + item.name + ' (' + (item.size / 1048576).toFixed(2) + ' MB)</span>' +
-                    statusHtml +
-                    '<button type="button" class="hck-reply-file-chip-remove" title="Remove">&times;</button>';
-                row.querySelector('.hck-reply-file-chip-remove').addEventListener('click', function(e) {
+
+                var remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'hck-reply-file-chip-remove';
+                remove.title = 'Remove';
+                remove.textContent = '×';
+                remove.addEventListener('click', function(e) {
                     e.preventDefault();
                     items.splice(idx, 1);
                     renderFiles(context);
                 });
+                row.appendChild(remove);
                 list.appendChild(row);
             })(i);
         }
