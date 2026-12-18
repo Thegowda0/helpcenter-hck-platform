@@ -1,3 +1,12 @@
+## 0.1.161 — Make HCK priority updates race-safe
+
+- Lock the HCK ticket row before rechecking whether the current agent is still authorized to handle it.
+- Reject merged tickets and stale assignees after the row lock, preventing a former assignee from changing priority following a concurrent transfer.
+- Require InnoDB for the ticket and log tables before starting the transaction.
+- Commit the priority update and its audit log together; roll back if the audit insert fails.
+- Verify both ticket priority and audit row after an ambiguous commit, then enqueue Cloudflare mirrors only after commit confirmation.
+- Add regression coverage for authorization order, transaction boundaries and mirror timing.
+
 ## 0.1.160 — Make HelpCenter lifecycle realtime events transactional
 
 - Add a reusable readiness check requiring the realtime outbox to exist and use InnoDB before ticket lifecycle transactions begin.
