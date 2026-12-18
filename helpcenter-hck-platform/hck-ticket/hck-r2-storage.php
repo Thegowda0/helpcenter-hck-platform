@@ -485,7 +485,17 @@ add_action('hck_r2_migrate_event',function(){
     update_option('hck_r2_cron_last_result',array('migrated'=>(int)($result['migrated']??0),'remaining'=>(int)($result['remaining']??0),'message'=>sanitize_text_field($result['message']??'')),false);
 });
 add_action('init',function(){
-    if(hck_r2_storage_mode()==='r2' && !get_option('hck_r2_migration_complete') && !wp_next_scheduled('hck_r2_migrate_event')) {
+    if (hck_r2_storage_mode() !== 'r2') return;
+
+    // Install/verify the orphan tracker before AJAX or admin-post handlers can
+    // open ticket transactions. Lazy DDL from inside a ticket transaction can
+    // implicitly commit that transaction on MySQL.
+    if (!hck_r2_staged_table_install()) {
+        error_log('[HCK R2] Staged-object tracker is unavailable; R2 writes will fail closed until it can be installed.');
+        return;
+    }
+
+    if(!get_option('hck_r2_migration_complete') && !wp_next_scheduled('hck_r2_migrate_event')) {
         wp_schedule_single_event(time()+30,'hck_r2_migrate_event');
     }
 },30);
