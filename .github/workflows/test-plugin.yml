@@ -141,6 +141,7 @@ jobs:
           node tests/test-v0224-hck-nginx-private-storage-warning.mjs
           node tests/test-v0225-hck-create-ticket-atomic-idempotency.mjs
           node tests/test-v0226-hck-upload-protection-repair.mjs
+          node tests/test-v0227-hck-create-rate-limit-safe-retry.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
