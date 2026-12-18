@@ -1,3 +1,12 @@
+## 0.1.160 — Make HelpCenter lifecycle realtime events transactional
+
+- Add a reusable readiness check requiring the realtime outbox to exist and use InnoDB before ticket lifecycle transactions begin.
+- Queue HelpCenter manual/automatic claim events in the same transaction as assignment and system transcript audit entries.
+- Queue transfer, archive, restore and close events in the same transaction as the lifecycle status/ownership update and transcript message.
+- Queue Agent Desk closed-ticket reopen and close events before commit; Agent Desk transfer already retains its transactional audit/outbox path and now requires the outbox preflight.
+- Roll back the ticket state change if the corresponding durable realtime event cannot be saved; schedule delivery only after commit.
+- Add order-sensitive regression coverage for lifecycle event insertion and post-commit delivery scheduling.
+
 ## 0.1.159 — Fail closed on Agent Desk metadata read errors
 
 - Verify the existing per-ticket CRM metadata row can be read before preserving tags and applying customer-detail changes.
