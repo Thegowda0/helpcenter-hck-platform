@@ -135,14 +135,21 @@ $js_v  = file_exists(HC_PATH . 'assets/js/frontend.js')  ? filemtime(HC_PATH . '
 }
 @media (max-width: 768px) {
     .hc-header-inner {
-        padding: 0 16px !important;
-        height: 60px !important;
-        display: flex !important;
-        gap: 10px !important;
+        padding: 10px 16px !important;
+        height: auto !important;
+        min-height: 60px !important;
+        display: grid !important;
+        grid-template-columns: minmax(0,1fr) auto !important;
+        grid-template-rows: auto auto;
+        align-items: center !important;
+        gap: 8px 10px !important;
     }
+    .hc-logo { grid-column: 1; grid-row: 1; min-width: 0; }
     .hc-logo span { display: none !important; }
-    .hc-nav-link { font-size: 0 !important; padding: 8px 11px !important; gap: 0 !important; }
-    .hc-nav-link i { font-size: 15px !important; }
+    .hc-header-nav { grid-column: 2; grid-row: 1; justify-self: end; gap: 4px !important; }
+    .hc-nav-link { font-size: 11px !important; padding: 8px 9px !important; gap: 5px !important; white-space: nowrap; }
+    .hc-nav-link i { display: inline-block !important; font-size: 13px !important; }
+    .hc-header-search { grid-column: 1 / -1; grid-row: 2; min-width: 0; width: 100% !important; }
     .hc-container { padding: 0 16px !important; max-width: 100% !important; }
 }
 
@@ -176,11 +183,11 @@ body.hc-home-page .hc-header{display:block!important}body.hc-home-page .hc-heade
         <?php endif; ?>
 
         <nav class="hc-header-nav">
-            <a href="<?php echo esc_url(home_url('/helpcenter/')); ?>" class="hc-nav-link <?php echo $hc_page === 'home' ? 'active' : ''; ?>">
-                <i class="fas fa-home"></i> Home
+            <a href="<?php echo esc_url(home_url('/helpcenter/')); ?>" class="hc-nav-link <?php echo $hc_page === 'home' ? 'active' : ''; ?>" aria-label="Help Center home">
+                <i class="fas fa-home" aria-hidden="true"></i> Home
             </a>
-            <a href="<?php echo esc_url(home_url('/helpcenter/contact/')); ?>" class="hc-nav-link <?php echo $hc_page === 'contact' ? 'active' : ''; ?>">
-                <i class="fas fa-headset"></i> Contact
+            <a href="<?php echo esc_url(home_url('/helpcenter/contact/')); ?>" class="hc-nav-link <?php echo $hc_page === 'contact' ? 'active' : ''; ?>" aria-label="Contact support">
+                <i class="fas fa-headset" aria-hidden="true"></i> Contact
             </a>
         </nav>
     </div>
