@@ -149,8 +149,8 @@ assignment_policy_check(
 assignment_policy_check(
     strpos($ui, 'id="hcops-helpcenter-auto-assign"') !== false
     && strpos($ui, 'id="hcops-hck-auto-assign"') !== false
-    && strpos($ui, "helpcenter_auto_assign:hcAuto&&hcAuto.checked?'1':'0'") !== false
-    && strpos($ui, "hck_auto_assign:hckAuto&&hckAuto.checked?'1':'0'") !== false,
+    && strpos($ui, "helpcenter_auto_assign:controls['hcops-helpcenter-auto-assign'].checked?'1':'0'") !== false
+    && strpos($ui, "hck_auto_assign:controls['hcops-hck-auto-assign'].checked?'1':'0'") !== false,
     'operations UI submits the two independent assignment switches'
 );
 assignment_policy_check(
