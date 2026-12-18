@@ -1317,16 +1317,45 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     explanation.textContent='HelpCenter and HCK are assessed against independent active-work counts and capacity limits. Availability, heartbeat and cooldown are shared; product-specific workload failures do not block the other queue.';
   }
  }
+ function safeOpsRender(label,callback){
+  try{callback();return true;}
+  catch(error){
+   var message=error&&error.message?error.message:String(error||'Unknown rendering error');
+   if(window.console&&typeof window.console.error==='function')window.console.error('[Support Operations] '+label+' render failed',error);
+   showOpsToast(label+' could not render: '+message,'warning');
+   return false;
+  }
+ }
  function render(){
-  if(!snapshot)return;paintKpis(snapshot.summary||{});renderAgentDetails();renderDashboardCharts(snapshot.charts||{});
+  if(!snapshot)return;
+  safeOpsRender('Source health',function(){renderSourceHealth(snapshot.source_health||{})});
   var updatedLabel=document.getElementById('hcops-last-updated');if(updatedLabel)updatedLabel.textContent='Updated '+ago(snapshot.generated_at);
-  renderSourceHealth(snapshot.source_health||{});
+  safeOpsRender('Dashboard metrics',function(){paintKpis(snapshot.summary||{})});
+  safeOpsRender('Agent details',renderAgentDetails);
+  safeOpsRender('Dashboard charts',function(){renderDashboardCharts(snapshot.charts||{})});
   var overviewRange=document.getElementById('hcops-overview-range');if(overviewRange)overviewRange.value=String(range);
-  renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
-  renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
-  renderWorkloadIntelligence();renderDispatchDiagnostics(snapshot.dispatch_diagnostics);renderLiveLists();renderActiveAgentOverview();buildStatusFilter();renderTicketList();renderPerformance();
-  if(!assignmentPolicyDirty&&snapshot.settings){var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy'),agingEnabled=document.getElementById('hcops-queue-aging-enabled'),agingInterval=document.getElementById('hcops-queue-aging-interval');if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);if(routing){var strategy=snapshot.settings.routing_strategy||'lowest_count';routing.value=['capacity_balanced','capacity_performance'].indexOf(strategy)!==-1?strategy:'lowest_count';}if(agingEnabled)agingEnabled.checked=!!snapshot.settings.queue_aging_enabled;if(agingInterval)agingInterval.value=Number(snapshot.settings.queue_aging_interval_minutes||30);var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;}
- 
+  safeOpsRender('HelpCenter overview',function(){renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[])});
+  safeOpsRender('HCK overview',function(){renderMini('hcops-overview-hck',snapshot.tickets.hck||[])});
+  safeOpsRender('Workload intelligence',renderWorkloadIntelligence);
+  safeOpsRender('Dispatch diagnostics',function(){renderDispatchDiagnostics(snapshot.dispatch_diagnostics)});
+  safeOpsRender('Live support lists',renderLiveLists);
+  safeOpsRender('Active agent overview',renderActiveAgentOverview);
+  safeOpsRender('Ticket filters',buildStatusFilter);
+  safeOpsRender('Ticket list',renderTicketList);
+  safeOpsRender('Team performance',renderPerformance);
+  safeOpsRender('Assignment settings',function(){
+   if(assignmentPolicyDirty||!snapshot.settings)return;
+   var cooldown=document.getElementById('hcops-cooldown-minutes'),handoff=document.getElementById('hcops-handoff-timeout-minutes'),defaultCapacity=document.getElementById('hcops-default-capacity'),routing=document.getElementById('hcops-assignment-strategy'),agingEnabled=document.getElementById('hcops-queue-aging-enabled'),agingInterval=document.getElementById('hcops-queue-aging-interval');
+   if(cooldown)cooldown.value=Number(snapshot.settings.cooldown_minutes||0);
+   if(handoff)handoff.value=Number(snapshot.settings.handoff_timeout_minutes||5);
+   if(defaultCapacity)defaultCapacity.value=Number(snapshot.settings.default_workload_capacity||1);
+   if(routing){var strategy=snapshot.settings.routing_strategy||'lowest_count';routing.value=['capacity_balanced','capacity_performance'].indexOf(strategy)!==-1?strategy:'lowest_count';}
+   if(agingEnabled)agingEnabled.checked=!!snapshot.settings.queue_aging_enabled;
+   if(agingInterval)agingInterval.value=Number(snapshot.settings.queue_aging_interval_minutes||30);
+   var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');
+   if(hcAuto)hcAuto.checked=!!snapshot.settings.helpcenter_auto_assign;
+   if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;
+  });
  }
  function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){var last=document.getElementById('hcops-last-updated');if(last)last.textContent='Live support data could not load: '+e.message;showOpsToast('Support Operation data could not load: '+e.message,'error')}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
  var missingDashboardControls=[];
