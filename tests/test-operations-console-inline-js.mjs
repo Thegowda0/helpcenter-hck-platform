@@ -57,7 +57,7 @@ const requiredInteractions = [
   ['if(save.isConnected){save.disabled=false;', 'ticket actions do not mutate detached buttons'],
   ['if(button.isConnected){button.disabled=false;', 'capacity actions do not mutate detached buttons'],
   ['setMobileMenu(false,true)', 'mobile navigation restores focus to its trigger when closed'],
-  ['button.setAttribute(\'aria-pressed\',item===button?\'true\':\'false\')', 'queue filter buttons expose their selected state'],
+  ['item.setAttribute(\'aria-pressed\',item===button?\'true\':\'false\')', 'queue filter buttons expose their selected state'],
 ];
 for (const [needle, description] of requiredInteractions) {
   if (!source.includes(needle)) {
