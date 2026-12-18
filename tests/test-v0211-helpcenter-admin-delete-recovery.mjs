@@ -14,9 +14,9 @@ function section(startMarker, endMarker, label) {
 }
 
 const deletes = section('function initDeletes()',
-  '// TRASH ACTIONS (restore, permanently delete, empty)', 'single-item delete');
+  'function initTrashActions()', 'single-item delete');
 const trash = section('function initTrashActions()',
-  '// BULK ACTIONS (Restored & Working)', 'trash actions');
+  'function initBulkActions()', 'trash actions');
 
 // Single-item delete must be duplicate-safe, surface both API and transport
 // errors, and restore the prior control state if the request cannot complete.
