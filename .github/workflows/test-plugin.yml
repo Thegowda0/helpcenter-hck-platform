@@ -154,6 +154,7 @@ jobs:
           node tests/test-v0205-hck-realtime-relay-assignment-lock.mjs
           node tests/test-v0206-hck-customer-login-otp-single-use-lock.mjs
           node tests/test-v0207-support-operations-panel-dom-and-mobile.mjs
+          node tests/test-mobile-admin-shell-navigation.mjs
           node tests/test-v0201-helpcenter-legacy-priority-transaction.mjs
           node tests/test-v0202-helpcenter-supervisor-reply-note-transaction.mjs
           node tests/test-v0203-hck-upload-response-private-path.mjs
