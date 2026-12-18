@@ -47,6 +47,7 @@ assert.match(deleteStaged, /\$reference_state === true[\s\S]*hck_r2_untrack_stag
 assert.match(deleteStaged, /\$reference_state === true[\s\S]*return true[\s\S]*\$result = hck_r2_delete_object\(\$key\)[\s\S]*hck_r2_untrack_staged\(\$key\)/, 'only the non-null, non-referenced state reaches physical deletion before untracking');
 assert.match(referenceState, /hc_ai_escalation_messages[\s\S]*hck_ticket_attachments/, 'cleanup checks both HelpCenter and HCK committed references');
 assert.match(referenceState, /if \(!empty\(\$wpdb->last_error\)\) return null/, 'reference-query errors fail closed');
+assert.match(referenceState, /SELECT COUNT\(\*\) FROM \{\$table\}[\s\S]*!is_numeric\(\$found\)/, 'reference checks distinguish a real zero count from invalid or missing database results');
 assert.match(cleanup, /get_option\('hck_r2_staged_objects', null\)/, 'pre-v0.1.99 legacy option entries are imported');
 assert.match(cleanup, /if \(!hck_r2_track_staged\(\(string\)\$key, 0, \(int\)\$created\)\)/, 'legacy tracker is retained when any import row fails');
 assert.match(cleanup, /delete_option\('hck_r2_staged_objects'\)/, 'legacy shared option is retired only after successful import');
