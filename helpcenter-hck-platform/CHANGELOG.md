@@ -1,3 +1,12 @@
+## 0.1.155 — Make customer-history HCK claims atomic and race-safe
+
+- Route prior-ticket claims from the HelpCenter customer-history panel through the shared HCK assignment transaction.
+- Recheck that the ticket remains unassigned after its row is locked, preventing a concurrent agent claim from being overwritten.
+- Commit the ticket ownership update and `agent_transferred` audit entry together, while retaining HCK-only capacity checks and normal assignment notification behavior.
+- Suppress redundant assignment notifications when an agent claims the ticket for themselves.
+- Keep customer identity, readable HelpCenter context, merged-ticket and non-terminal-status checks before assignment.
+- Add regression coverage for the customer-history claim path and its locked unassigned guard.
+
 ## 0.1.154 — Preserve HCK Take ticket state during background refresh
 
 - Do not disable the existing Take ticket button or clear its eligibility flag when an incremental HCK conversation refresh begins.
