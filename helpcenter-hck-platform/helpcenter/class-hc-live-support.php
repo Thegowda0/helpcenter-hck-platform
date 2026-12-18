@@ -3712,6 +3712,11 @@ class HC_Live_Support {
 
     public static function stage_attachment() {
         list($ticket,$sender,$owner,$session) = self::staged_upload_context();
+        // Converted conversations belong to HCK. Do not allow a new
+        // HelpCenter staged upload to be created after the handoff.
+        if ((string)$ticket->status === 'converted') {
+            wp_send_json_error(array('message'=>'This conversation has been converted to an HCK ticket. Add new attachments in the linked HCK ticket instead.'),409);
+        }
         $upload_error = isset($_FILES['file']['error']) ? (int)$_FILES['file']['error'] : UPLOAD_ERR_NO_FILE;
         if ($upload_error !== UPLOAD_ERR_OK || empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name'])) {
             $upload_errors = array(
