@@ -5,6 +5,29 @@
     'use strict';
 
     var data = window.hckData || {};
+    var maxAttachmentSizeMb = Math.max(1, Number(data.maxAttachmentSizeMb) || 10);
+    var maxAttachmentSizeBytes = maxAttachmentSizeMb * 1024 * 1024;
+    var allowedAttachmentTypes = Array.isArray(data.allowedAttachmentTypes)
+        ? data.allowedAttachmentTypes.map(function(ext) { return String(ext || '').trim().toLowerCase(); }).filter(function(ext) { return /^[a-z0-9]+$/.test(ext); })
+        : ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip', 'doc', 'docx'];
+    function hckCustomerCanStageFile(file) {
+        if (!file || Number(file.size) <= 0) {
+            toast('The selected file is empty.', 'error');
+            return false;
+        }
+        if (Number(file.size) > maxAttachmentSizeBytes) {
+            toast('File "' + String(file.name || 'attachment') + '" exceeds ' + maxAttachmentSizeMb + 'MB.', 'error');
+            return false;
+        }
+        var parts = String(file.name || '').toLowerCase().split('.');
+        var extension = parts.length > 1 ? parts.pop() : '';
+        if (!extension || allowedAttachmentTypes.indexOf(extension) < 0) {
+            var allowedLabel = allowedAttachmentTypes.length ? allowedAttachmentTypes.join(', ') : 'none';
+            toast('File type .' + (extension || 'unknown') + ' is not allowed. Allowed types: ' + allowedLabel + '.', 'error');
+            return false;
+        }
+        return true;
+    }
     var hckRealtimeConnection = null, hckRealtimeConnectPromise = null, hckRealtimeConnected = false;
     var hckCustomerThread = document.querySelector('.hck-admin-thread');
     var hckCustomerAfterId = hckCustomerThread ? Number(hckCustomerThread.getAttribute('data-after-id') || 0) : 0;
@@ -128,8 +151,8 @@
     // =============================================
     function toast(msg, type) {
         type = type || 'success';
-        var colors = { success: '#10B981', error: '#EF4444', info: '#3B82F6' };
-        var icons  = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle' };
+        var colors = { success: '#10B981', error: '#EF4444', info: '#3B82F6', warning: '#D97706' };
+        var icons  = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' };
         var el = document.createElement('div');
         el.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);padding:14px 24px;background:' + (colors[type] || colors.info) + ';color:#fff;border-radius:12px;font-size:14px;font-weight:600;z-index:99999;box-shadow:0 10px 30px rgba(0,0,0,0.25);display:flex;gap:8px;align-items:center;max-width:90%;';
         var icon = document.createElement('i');
@@ -146,6 +169,9 @@
         }, 3000);
     }
 
+    // Expose the same toast system to small page-local controllers.
+    window.hckCustomerToast = toast;
+
     // =============================================
     // AJAX HELPER
     // =============================================
@@ -154,27 +180,42 @@
         formData.append('action', action);
         formData.append('nonce', data.nonce);
         var xhr = new XMLHttpRequest();
+        function fail(error, ambiguous) {
+            error = error || { message: 'Request failed' };
+            if (ambiguous) error.ambiguous = true;
+            if (onError) onError(error);
+            else toast(error.message || 'Request failed', 'error');
+        }
         xhr.open('POST', data.ajaxUrl, true);
+        xhr.timeout = 60000;
         xhr.onload = function() {
+            var res = null;
             try {
-                var res = JSON.parse(xhr.responseText);
-                if (res.success) {
-                    if (onSuccess) onSuccess(res.data);
-                } else {
-                    var err = res.data || { message: 'Error' };
-                    if (onError) onError(err);
-                    else toast(err.message || 'Error', 'error');
-                }
+                res = JSON.parse(xhr.responseText);
             } catch (e) {
-                if (onError) onError({ message: 'Invalid server response' });
-                else toast('Server error', 'error');
+                fail({ message: 'The server returned an invalid response.' }, true);
+                return;
             }
+            if (xhr.status < 200 || xhr.status >= 300) {
+                // The create-ticket rate limiter explicitly rolls its transaction
+                // back before returning 429, so this response is safe to retry.
+                fail({ message: (res && res.data && res.data.message) || 'Request failed (HTTP ' + xhr.status + ').' }, xhr.status !== 429);
+                return;
+            }
+            if (res && res.success) {
+                if (onSuccess) onSuccess(res.data || {});
+                return;
+            }
+            fail((res && res.data) || { message: 'The request could not be completed.' });
         };
-        xhr.onerror = function() {
-            if (onError) onError({ message: 'Network error' });
-            else toast('Network error', 'error');
-        };
-        xhr.send(formData);
+        xhr.onerror = function() { fail({ message: 'Network error. The ticket may still have been created; check your ticket list before retrying.' }, true); };
+        xhr.ontimeout = function() { fail({ message: 'Request timed out. The ticket may still have been created; check your ticket list before retrying.' }, true); };
+        xhr.onabort = function() { fail({ message: 'The request was interrupted. The ticket may still have been created; check your ticket list before retrying.' }, true); };
+        try {
+            xhr.send(formData);
+        } catch (error) {
+            fail({ message: error && error.message ? error.message : 'The request could not be started.' });
+        }
     }
 
     // =============================================
@@ -186,7 +227,7 @@
         if (!input || !input.files) return;
         for (var i = 0; i < input.files.length; i++) {
             var f = input.files[i];
-            if (f.size > 10485760) { toast('File "' + f.name + '" exceeds 10MB', 'error'); continue; }
+            if (!hckCustomerCanStageFile(f)) continue;
             var dup = false;
             for (var j = 0; j < replyFiles.length; j++) {
                 if (replyFiles[j].name === f.name && replyFiles[j].size === f.size) { dup = true; break; }
@@ -208,8 +249,21 @@
         fd.append('file', item.file);
 
         var xhr = new XMLHttpRequest();
+        var uploadSettled = false;
+        function failUpload(message) {
+            if (uploadSettled) return;
+            uploadSettled = true;
+            item.id = null;
+            item.status = 'error';
+            item.pct = 0;
+            item.errorMessage = String(message || 'Upload failed');
+            renderFiles(context);
+            toast('Could not upload "' + String(item.name || 'attachment') + '": ' + item.errorMessage, 'error');
+        }
         xhr.open('POST', data.ajaxUrl, true);
+        xhr.timeout = 60000;
         xhr.upload.addEventListener('progress', function(ev) {
+            if (uploadSettled || item.status !== 'uploading') return;
             if (ev.lengthComputable && ev.total > 0) {
                 item.pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
             } else {
@@ -218,28 +272,36 @@
             renderFiles(context);
         });
         xhr.onload = function() {
+            if (uploadSettled) return;
+            var res = null;
             try {
-                var res = JSON.parse(xhr.responseText);
-                if (res.success && res.data && res.data.attachment_id) {
-                    item.id = res.data.attachment_id;
-                    item.status = 'done';
-                    item.pct = 100;
-                } else {
-                    item.status = 'error';
-                    item.errorMessage = (res.data && res.data.message) || 'Upload failed';
-                }
+                res = JSON.parse(xhr.responseText);
             } catch (e) {
-                item.status = 'error';
-                item.errorMessage = 'Server error';
+                failUpload('The server returned an invalid response.');
+                return;
             }
-            renderFiles(context);
+            if (xhr.status < 200 || xhr.status >= 300) {
+                failUpload((res && res.data && res.data.message) || 'Upload failed (HTTP ' + xhr.status + ').');
+                return;
+            }
+            if (res && res.success && res.data && res.data.attachment_id) {
+                uploadSettled = true;
+                item.id = res.data.attachment_id;
+                item.status = 'done';
+                item.pct = 100;
+                renderFiles(context);
+            } else {
+                failUpload((res && res.data && res.data.message) || 'Upload failed.');
+            }
         };
-        xhr.onerror = function() {
-            item.status = 'error';
-            item.errorMessage = 'Network error';
-            renderFiles(context);
-        };
-        xhr.send(fd);
+        xhr.onerror = function() { failUpload('Network error. Please check your connection.'); };
+        xhr.ontimeout = function() { failUpload('Upload timed out after 60 seconds. Please select the file again.'); };
+        xhr.onabort = function() { failUpload('Upload was cancelled. Please select the file again.'); };
+        try {
+            xhr.send(fd);
+        } catch (error) {
+            failUpload(error && error.message ? error.message : 'The upload could not be started.');
+        }
     }
 
     function renderFiles(context) {
@@ -446,6 +508,10 @@
                 entry.saving = false;
                 setReplyState(entry, 'Timed out · retry', true);
             };
+            xhr.onabort = function () {
+                entry.saving = false;
+                setReplyState(entry, 'Cancelled · retry', true);
+            };
             // Persist immediately and independently. The Ably publish started
             // above continues in parallel; never make the customer wait for the
             // token handshake or publish acknowledgement before saving the row.
@@ -531,6 +597,38 @@
     var createFiles = [];
     var createForm = document.getElementById('hckCreateForm');
     if (createForm) {
+        var createSubmitting = false;
+        var createRequestId = '';
+        var createRequestStorageKey = 'hck_create_ticket_request_v1';
+        function getCreateRequestId() {
+            if (createRequestId) return createRequestId;
+            try {
+                var stored = sessionStorage.getItem(createRequestStorageKey) || '';
+                if (/^[a-f0-9-]{16,80}$/i.test(stored)) {
+                    createRequestId = stored.toLowerCase();
+                    return createRequestId;
+                }
+            } catch (e) { /* session storage can be disabled; retain the id in memory. */ }
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                createRequestId = window.crypto.randomUUID().toLowerCase();
+            } else {
+                var random = new Uint8Array(16);
+                if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+                    window.crypto.getRandomValues(random);
+                } else {
+                    for (var ri = 0; ri < random.length; ri++) random[ri] = Math.floor(Math.random() * 256);
+                }
+                createRequestId = Array.prototype.map.call(random, function(value) {
+                    return value.toString(16).padStart(2, '0');
+                }).join('');
+            }
+            try { sessionStorage.setItem(createRequestStorageKey, createRequestId); } catch (e) {}
+            return createRequestId;
+        }
+        function clearCreateRequestId() {
+            createRequestId = '';
+            try { sessionStorage.removeItem(createRequestStorageKey); } catch (e) {}
+        }
         var selectedOrders = [];
         var fileInput = document.getElementById('hckFileInput');
         var fileList  = document.getElementById('hckFileList');
@@ -542,7 +640,7 @@
                 if (!this.files) return;
                 for (var i = 0; i < this.files.length; i++) {
                     var f = this.files[i];
-                    if (f.size > 10485760) { toast('File "' + f.name + '" exceeds 10MB', 'error'); continue; }
+                    if (!hckCustomerCanStageFile(f)) continue;
                     var dup = false;
                     for (var j = 0; j < createFiles.length; j++) {
                         if (createFiles[j].name === f.name && createFiles[j].size === f.size) { dup = true; break; }
@@ -614,6 +712,10 @@
         // Submit
         createForm.addEventListener('submit', function(e) {
             e.preventDefault();
+            if (createSubmitting) {
+                toast('Your ticket is already being submitted. Please wait for the current request.', 'info');
+                return;
+            }
             var uploading = createFiles.filter(function(f) { return f.status === 'uploading'; });
             if (uploading.length > 0) { toast('Please wait for files to finish uploading', 'info'); return; }
             var failedFiles = createFiles.filter(function(f) { return f.status === 'error'; });
@@ -622,19 +724,35 @@
             var btn = document.getElementById('hckSubmitBtn');
             if (!btn) return;
             var orig = btn.innerHTML;
+            createSubmitting = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting...';
             btn.disabled = true;
 
             var fileIds = createFiles.filter(function(f) { return f.status === 'done' && f.id; }).map(function(f) { return f.id; });
             var formData = new FormData(createForm);
             formData.set('orders', JSON.stringify(selectedOrders));
+            formData.set('client_request_id', getCreateRequestId());
             formData.append('uploaded_file_ids', JSON.stringify(fileIds));
 
             ajax('hck_create_ticket', formData, function(res) {
-                toast('Ticket created!');
-                setTimeout(function() { window.location.href = res.redirect; }, 500);
+                if (res && typeof res.redirect === 'string' && res.redirect) {
+                    clearCreateRequestId();
+                    toast('Ticket created!');
+                    setTimeout(function() { window.location.href = res.redirect; }, 500);
+                    return;
+                }
+                toast('Ticket created, but the server did not provide a destination. Open your ticket list to continue.', 'warning');
+                btn.innerHTML = 'Ticket created';
+                btn.disabled = true;
             }, function(err) {
-                toast(err.message || 'Error', 'error');
+                if (err && err.ambiguous) {
+                    btn.innerHTML = 'Submission status unknown';
+                    btn.disabled = true;
+                    toast(err.message || 'We could not confirm whether your ticket was created. Check your ticket list before retrying.', 'warning');
+                    return;
+                }
+                createSubmitting = false;
+                toast(err.message || 'The ticket could not be created. Please try again.', 'error');
                 btn.innerHTML = orig;
                 btn.disabled = false;
             });
@@ -667,6 +785,7 @@
             if (!rating || rating === '0') { toast('Please select a rating', 'error'); return; }
             var btn = this.querySelector('button[type="submit"]');
             if (!btn) return;
+            var originalLabel = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting...';
             btn.disabled = true;
             var formData = new FormData(rateForm);
@@ -675,6 +794,7 @@
                 setTimeout(function() { location.reload(); }, 800);
             }, function(err) {
                 toast(err.message || 'Error', 'error');
+                btn.innerHTML = originalLabel;
                 btn.disabled = false;
             });
         });

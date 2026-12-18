@@ -12,6 +12,17 @@ $hcstage_last = get_option('hc_ai_support_stage_cleanup_last_run', '');
 $r2cronresult = get_option('hck_r2_cron_last_result', array());
 $r2wpcron_disabled = defined('DISABLE_WP_CRON') && DISABLE_WP_CRON;
 $r2cron_url = site_url('/wp-cron.php?doing_wp_cron=1');
+
+// Local HCK attachments need a server-level deny rule on Nginx because
+// Nginx does not read the .htaccess file HCK creates in the upload directory.
+$hck_server_software = strtolower((string) ($_SERVER['SERVER_SOFTWARE'] ?? ''));
+$hck_nginx_local_warning = ($r2mode === 'local' && strpos($hck_server_software, 'nginx') !== false);
+$hck_upload_location = wp_upload_dir();
+$hck_upload_url_path = !empty($hck_upload_location['baseurl'])
+    ? wp_parse_url($hck_upload_location['baseurl'], PHP_URL_PATH)
+    : '/wp-content/uploads';
+if (!is_string($hck_upload_url_path) || $hck_upload_url_path === '') $hck_upload_url_path = '/wp-content/uploads';
+$hck_private_upload_url_path = '/' . trim($hck_upload_url_path, '/') . '/hck-tickets/';
 ?>
 <div class="hck-r2-page">
     <div class="hck-admin-card hck-r2-hero">
@@ -55,6 +66,28 @@ $r2cron_url = site_url('/wp-cron.php?doing_wp_cron=1');
                 <div class="hck-r2-actions"><button class="hck-admin-btn hck-admin-btn-primary" type="submit"><i class="fas fa-check"></i> Save storage destination</button><span class="hck-r2-subtle">Current: <strong><?php echo esc_html(strtoupper($r2mode)); ?></strong></span></div>
             </form>
             <div class="hck-r2-warning"><i class="fas fa-exclamation-circle"></i><span>Test the connection before selecting R2. Existing local attachments are not deleted; they remain available until migration is verified and any later cleanup is explicitly performed.</span></div>
+            <?php if ($hck_nginx_local_warning): ?>
+            <div class="hck-r2-warning hck-r2-warning-security" role="alert" aria-live="polite">
+                <i class="fas fa-shield-alt"></i>
+                <span><strong>Additional Nginx protection required.</strong> This server reports Nginx while HCK local file storage is active. Nginx ignores the .htaccess protection file. Confirm this deny rule exists in the HTTPS server block before accepting private ticket attachments:
+                    <pre><code>location ^~ <?php echo esc_html($hck_private_upload_url_path); ?> {
+    deny all;
+    return 404;
+}</code></pre>
+                    Without that server-level rule, direct file URLs may bypass HCK's permission-checked download route. The plugin cannot edit or reload the Nginx configuration for you.
+                </span>
+            </div>
+            <script>
+            (function() {
+                var message = 'Nginx detected with HCK local storage. Confirm the deny rule for <?php echo esc_js($hck_private_upload_url_path); ?> so direct file URLs cannot bypass ticket permissions.';
+                function announce() {
+                    if (typeof window.hcAdminToast === 'function') window.hcAdminToast(message, 'warning');
+                }
+                if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', announce, { once: true });
+                else announce();
+            })();
+            </script>
+            <?php endif; ?>
         </div>
     </div>
 

@@ -507,6 +507,7 @@
 .hc-admin-toast.show { display: block; }
 .hc-admin-toast-success { background: var(--hc-admin-success); }
 .hc-admin-toast-error   { background: var(--hc-admin-danger); }
+.hc-admin-toast-warning { background: #D97706; }
 
 /* =============================================
    FIX — Toggle switch (v1.1)
@@ -3728,3 +3729,10 @@ html body.hc-admin-body #hc-agents-admin .hc-agent-actions button{min-height:29p
 @media(max-width:1100px){html body.hc-admin-body #hcSettingsForm:has(.hc-ai-tabs)>.hc-ai-tabs{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media(max-width:850px){html body.hc-admin-body .hc-support-settings-nav{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}html body.hc-admin-body #hc-agents-admin .hc-agents-workspace-nav{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){html body.hc-admin-body #hcSettingsForm:has(.hc-ai-tabs)>.hc-ai-tabs{position:static;grid-template-columns:repeat(2,minmax(0,1fr))!important}html body.hc-admin-body #hcSettingsForm:has(.hc-ai-tabs)>.hc-ai-tabs button{justify-content:flex-start!important;text-align:left!important}html body.hc-admin-body #hcSettingsForm:has(.hc-ai-tabs) .hc-admin-card-body{padding:14px!important}html body.hc-admin-body .hc-support-page-intro{align-items:flex-start;flex-direction:column}html body.hc-admin-body .hc-support-page-tabs button{flex:1;min-width:0}html body.hc-admin-body .hc-support-settings-nav{grid-template-columns:repeat(2,minmax(0,1fr))}html body.hc-admin-body #hc-agents-admin .hc-agents-hero{align-items:flex-start;flex-direction:column;padding:16px}html body.hc-admin-body #hc-agents-admin .hc-agents-workspace-nav{grid-template-columns:1fr}html body.hc-admin-body #hc-agents-admin .hc-agent-directory-tools{align-items:stretch;flex-direction:column}}
+
+
+
+/* Platform icon baseline: keep glyphs centered, inheriting their semantic color. */
+.hc-admin-body .hc-admin-stat-icon,.hc-admin-body .hc-icon-preview,.hc-admin-body .hc-icon-custom-preview,.hc-admin-body .hc-saas-icon,.hc-admin-body .hc-icon-btn,.hc-admin-body .hc-admin-menu-toggle{display:inline-grid;place-items:center;line-height:1;flex-shrink:0}
+.hc-admin-body .hc-admin-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;max-width:100%;white-space:normal;text-align:center;line-height:1.25}
+.hc-admin-body :is(.hc-admin-btn,.hc-bulk-btn,.hc-icon-btn,.hc-nav-link,.hc-saas-icon) > i[class*="fa-"],.hc-admin-body button > svg,.hc-admin-body a > svg{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;vertical-align:middle;color:inherit}

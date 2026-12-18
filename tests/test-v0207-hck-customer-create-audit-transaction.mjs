@@ -13,8 +13,8 @@ assert.match(fn,/\$attachments_table = \$wpdb->prefix \. 'hck_ticket_attachments
   'customer creation resolves the attachment table');
 assert.match(fn,/\$logs_table = \$wpdb->prefix \. 'hck_ticket_logs';/,
   'customer creation resolves the audit table');
-assert.match(fn,/\$transaction_tables = array\(\$tickets_table,\$messages_table,\$attachments_table,\$logs_table\)/,
-  'ticket, transcript, attachment and audit tables share one storage preflight');
+assert.match(fn,/\$transaction_tables = array\(\$tickets_table,\$messages_table,\$attachments_table,\$logs_table,\$create_requests_table\)/,
+  'ticket, transcript, attachment, audit and idempotency tables share one storage preflight');
 assert.ok(fn.indexOf('hck_cf_live_install()')<fn.indexOf("START TRANSACTION")
   && fn.indexOf('hck_cf_live_outbox_table()')<fn.indexOf("START TRANSACTION"),
   'Cloudflare mirror outbox is installed/resolved before ticket transaction start when live sync is enabled');

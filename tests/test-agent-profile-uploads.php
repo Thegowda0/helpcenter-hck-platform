@@ -7,9 +7,10 @@ $root = __DIR__ . '/../helpcenter-hck-platform/';
 $portal = file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
 $live = file_get_contents($root . 'helpcenter/class-hc-live-support.php');
 $hck = file_get_contents($root . 'hck-ticket/hck-ajax.php');
+$r2 = file_get_contents($root . 'hck-ticket/hck-r2-storage.php');
 $css = file_get_contents($root . 'helpcenter/assets/css/hc-agent-workspace-redesign.css');
 $agent_dashboard = file_get_contents($root . 'hck-ticket/admin/agent-dashboard.php');
-if ($portal === false || $live === false || $hck === false || $css === false || $agent_dashboard === false) {
+if ($portal === false || $live === false || $hck === false || $r2 === false || $css === false || $agent_dashboard === false) {
     fwrite(STDERR, "FAIL: One or more agent workspace sources are missing.\n");
     exit(1);
 }
@@ -69,9 +70,13 @@ hc_agent_profile_upload_check(
     && strpos($hck, 'hck_agent_attachment_upload_failed') !== false
     && strpos($hck, 'hck_cleanup_failed_agent_upload_file') !== false
     && strpos($hck, 'SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s') !== false
-    && strpos($hck, 'hck_r2_delete_object(substr($stored_path, 5))') !== false
+    && strpos($hck, 'hck_r2_delete_staged_object(substr($stored_path, 5))') !== false
+    && strpos($r2, 'function hck_r2_delete_staged_object($key)') !== false
+    && strpos($r2, 'if ($reference_state === null)') !== false
+    && strpos($r2, 'if ($reference_state === true)') !== false
+    && strpos($r2, 'Could not verify whether the staged R2 object is referenced; the object was retained for retry.') !== false
     && strpos($hck, '$attachments_saved = hck_attach_uploads($ticket_id, $msg_id, $user_id, false, true, $new_upload_paths);') !== false,
-    'HCK agent attachment errors abort the reply transaction instead of being silently discarded'
+    'HCK agent attachment errors abort the reply transaction and failed-upload cleanup uses reference-checked staged R2 deletion'
 );
 hc_agent_profile_upload_check(
     strpos($hck, 'Write a reply or attach at least one file.') !== false

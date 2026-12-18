@@ -32,6 +32,18 @@ $user_name = $current_user->ID ? $current_user->display_name : 'Guest';
 $user_stats = is_user_logged_in() ? hck_get_user_stats(get_current_user_id()) : array();
 $awaiting_count = isset($user_stats['awaiting_reply']) ? $user_stats['awaiting_reply'] : 0;
 
+// Use the exact same configured and blocked-extension-filtered values as the
+// server upload validator. Templates and browser checks consume this config.
+$hck_upload_config = function_exists('hck_get_upload_config')
+    ? hck_get_upload_config()
+    : array('max_mb' => 10, 'allowed_extensions' => array('jpg','jpeg','png','webp','pdf','zip','doc','docx'));
+$hck_upload_accept = implode(',', array_map(static function($extension) {
+    return '.' . $extension;
+}, $hck_upload_config['allowed_extensions']));
+$hck_upload_types_label = !empty($hck_upload_config['allowed_extensions'])
+    ? implode(', ', array_map('strtoupper', $hck_upload_config['allowed_extensions']))
+    : 'No file types are currently allowed';
+
 // Load CSS / JS with cache-busting
 $css_file = HCK_PATH . 'assets/customer/customer.css';
 $js_file  = HCK_PATH . 'assets/customer/customer.js';
@@ -44,7 +56,7 @@ $js_ver   = file_exists($js_file)  ? filemtime($js_file)  : HCK_VERSION;
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title><?php echo esc_html($site_name); ?> - Support</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap">
 <link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/hc-platform-typography.css?v=' . (defined('HC_PATH') && is_file(HC_PATH . 'assets/css/hc-platform-typography.css') ? filemtime(HC_PATH . 'assets/css/hc-platform-typography.css') : (defined('HC_VERSION') ? HC_VERSION : '1'))); ?>">
 <link rel="stylesheet" href="<?php echo esc_url(HCK_ASSETS . 'customer/customer.css?v=' . $css_ver); ?>">
@@ -134,6 +146,8 @@ window.hckData = {
     homeUrl: '<?php echo esc_url(hck_customer_url()); ?>',
     userId: <?php echo (int) get_current_user_id(); ?>,
     ticketId: <?php echo $hck_page === 'view' ? (int) get_query_var('hck_ticket') : 0; ?>,
+    maxAttachmentSizeMb: <?php echo (int) $hck_upload_config['max_mb']; ?>,
+    allowedAttachmentTypes: <?php echo wp_json_encode(array_values($hck_upload_config['allowed_extensions'])); ?>,
     realtimeEnabled: <?php echo (class_exists('HC_Realtime') && HC_Realtime::is_configured()) ? 'true' : 'false'; ?>
 };
 </script>

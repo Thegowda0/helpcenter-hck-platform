@@ -524,24 +524,34 @@ var data = window.hcAdmin || {};
             var btn = e.target.closest('[data-hc-delete-article], [data-hc-delete-category], [data-hc-delete-faq]');
             if (!btn) return;
             e.preventDefault();
+            if (btn.dataset.hcActionPending === '1') return;
             if (!confirm('Are you sure you want to delete this?')) return;
 
             var action = 'hc_delete_article';
             var id = btn.getAttribute('data-hc-delete-article');
             if (!id) { action = 'hc_delete_category'; id = btn.getAttribute('data-hc-delete-category'); }
             if (!id) { action = 'hc_delete_faq'; id = btn.getAttribute('data-hc-delete-faq'); }
+            if (!id) { toast('Could not identify the item to delete.', 'error'); return; }
 
             var fd = new FormData();
             fd.append('action', action);
-            fd.append('nonce', data.nonce);
+            fd.append('nonce', data.nonce || '');
             fd.append('id', id);
+            var wasDisabled = !!btn.disabled;
+            btn.dataset.hcActionPending = '1';
+            btn.setAttribute('aria-busy', 'true');
+            btn.disabled = true;
 
             ajax(fd).then(function(res) {
-                if (res.success) {
-                    toast('Item moved to trash', 'success');
-                    window.location.reload();
-                } else {
-                    alert((res.data && res.data.message) || 'Error');
+                if (!res || !res.success) throw new Error((res && res.data && res.data.message) || 'Delete action failed.');
+                toast('Item moved to trash', 'success');
+                window.location.reload();
+            }).catch(function(error) {
+                toast(error && error.message ? error.message : 'Could not delete this item. Please retry.', 'error');
+                if (btn.isConnected) {
+                    btn.disabled = wasDisabled;
+                    delete btn.dataset.hcActionPending;
+                    btn.removeAttribute('aria-busy');
                 }
             });
         });
@@ -556,6 +566,7 @@ var data = window.hcAdmin || {};
             var btn = e.target.closest('[data-hc-restore-article], [data-hc-restore-faq], [data-hc-restore-category], [data-hc-hard-delete-article], [data-hc-hard-delete-faq], [data-hc-hard-delete-category], .hc-empty-trash-btn');
             if (!btn) return;
             e.preventDefault();
+            if (btn.dataset.hcActionPending === '1') return;
             var action = '', id = '', type = '';
             if (btn.classList.contains('hc-empty-trash-btn')) {
                 type = btn.getAttribute('data-trash-type') || 'all';
@@ -573,13 +584,24 @@ var data = window.hcAdmin || {};
                 if (!action || !id) return;
                 if (action.indexOf('hard_delete') !== -1 && !window.confirm('Permanently delete this item? This cannot be undone.')) return;
             }
+            var wasDisabled = !!btn.disabled;
+            btn.dataset.hcActionPending = '1';
+            btn.setAttribute('aria-busy', 'true');
             btn.disabled = true;
             var fd = new FormData(); fd.append('action', action); fd.append('nonce', data.nonce || '');
             if (id) fd.append('id', id); if (type && action === 'hc_empty_trash') fd.append('type', type);
             ajax(fd).then(function(res) {
-                if (res.success) { toast((res.data && res.data.message) || 'Action completed', 'success'); window.location.reload(); }
-                else { toast((res.data && res.data.message) || 'Action failed', 'error'); btn.disabled = false; }
-            }).catch(function() { toast('Network error', 'error'); btn.disabled = false; });
+                if (!res || !res.success) throw new Error((res && res.data && res.data.message) || 'Action failed.');
+                toast((res.data && res.data.message) || 'Action completed', 'success');
+                window.location.reload();
+            }).catch(function(error) {
+                toast(error && error.message ? error.message : 'Could not complete this trash action. Please retry.', 'error');
+                if (btn.isConnected) {
+                    btn.disabled = wasDisabled;
+                    delete btn.dataset.hcActionPending;
+                    btn.removeAttribute('aria-busy');
+                }
+            });
         });
     }
 
@@ -786,11 +808,21 @@ var data = window.hcAdmin || {};
                     fd.append('orderby', new URLSearchParams(window.location.search).get('orderby') || '');
                     if (catSelect) fd.append('cat', catSelect.value || '0');
 
-                    fetch(data.ajaxUrl, { method: 'POST', body: fd })
-                        .then(function(r) { return r.json(); })
+                    fetch(data.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+                        .then(function(response) {
+                            return response.text().then(function(raw) {
+                                var payload = null;
+                                try { payload = JSON.parse(raw); }
+                                catch (error) { throw new Error('The search endpoint returned an invalid response (HTTP ' + response.status + ').'); }
+                                if (!response.ok) throw new Error((payload && payload.data && payload.data.message) || ('Search request failed (HTTP ' + response.status + ').'));
+                                return payload;
+                            });
+                        })
                         .then(function(res) {
-                            if (requestId !== searchRequestId || !res.success) return;
-                            var rows = res.data.rows || [];
+                            if (requestId !== searchRequestId) return;
+                            if (!res || !res.success) throw new Error((res && res.data && res.data.message) || 'Search results could not be loaded.');
+                            if (!res.data || !Array.isArray(res.data.rows)) throw new Error('Search endpoint returned an unexpected results format.');
+                            var rows = res.data.rows;
                             if (countEl) countEl.textContent = (typeof res.data.total === 'number' ? res.data.total : rows.length) + ' results';
                             tbody.innerHTML = '';
                             if (rows.length === 0) {
@@ -801,7 +833,10 @@ var data = window.hcAdmin || {};
                                 tbody.appendChild(renderRow(cfg.wrap.replace('.', ''), row));
                             });
                         })
-                        .catch(function() {})
+                        .catch(function(error) {
+                            if (requestId !== searchRequestId) return;
+                            toast(error && error.message ? error.message : 'Could not load search results. Please try again.', 'error');
+                        })
                         .finally(function() { if (requestId === searchRequestId && spinner) spinner.style.display = 'none'; });
                 }, 300);
             });
@@ -959,6 +994,9 @@ var data = window.hcAdmin || {};
         clearTimeout(el._timer);
         el._timer = setTimeout(function() { el.classList.remove('show'); }, 4000);
     }
+    // Expose the established toast handler to server-rendered Support Operations
+    // panels that need to surface configuration warnings on page load.
+    window.hcAdminToast = toast;
 
     function escapeHtml(str) {
         var div = document.createElement('div');

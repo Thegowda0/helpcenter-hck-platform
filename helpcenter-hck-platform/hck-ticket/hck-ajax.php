@@ -189,11 +189,34 @@ function hck_ajax_create_ticket() {
     $orders_in = json_decode(wp_unslash($_POST['orders'] ?? '[]'), true);
     $orders    = hck_filter_user_orders(is_array($orders_in) ? $orders_in : array(), $user_id);
 
+    // The client keeps this key stable for one create-ticket intent across
+    // retries/reloads. Older cached clients without a key remain compatible,
+    // but new clients always send a UUID.
+    $client_request_id = isset($_POST['client_request_id'])
+        ? strtolower(sanitize_text_field(wp_unslash($_POST['client_request_id'])))
+        : '';
+    if ($client_request_id === '') $client_request_id = wp_generate_uuid4();
+    if (!preg_match('/^[a-f0-9-]{16,80}$/D', $client_request_id)) {
+        wp_send_json_error(array('message' => 'The ticket request could not be verified. Refresh the form and try again.'), 400);
+    }
+    $create_request_key = hash_hmac('sha256', $user_id . ':' . $client_request_id, wp_salt('auth'));
+    // Fingerprint the ticket intent fields. File IDs are deliberately omitted:
+    // a replay after a lost response may have re-uploaded the same files under
+    // new temporary IDs, but it must still resolve to the original ticket.
+    $create_request_fingerprint = hash('sha256', wp_json_encode(array(
+        'subject' => $subject,
+        'category' => $category,
+        'priority' => $priority,
+        'message' => $message,
+        'orders' => $orders,
+    )));
+
     global $wpdb;
     $tickets_table = $wpdb->prefix . 'hck_tickets';
     $messages_table = $wpdb->prefix . 'hck_ticket_messages';
     $attachments_table = $wpdb->prefix . 'hck_ticket_attachments';
     $logs_table = $wpdb->prefix . 'hck_ticket_logs';
+    $create_requests_table = $wpdb->prefix . 'hck_ticket_create_requests';
 
     $row = array(
         'user_id'        => $user_id,
@@ -209,23 +232,10 @@ function hck_ajax_create_ticket() {
         $row['customer_id'] = $user_id;
     }
 
-    // Keep repeated ticket creation from turning a customer account into
-    // an automated ticket-spam source. This is per account, not per IP.
-    $create_rate_key = 'hck_ticket_create_rate_' . substr(
-        hash_hmac('sha256', (string)$user_id, wp_salt('auth')),
-        0,
-        40
-    );
-    $create_rate_count = (int) get_transient($create_rate_key);
-    if ($create_rate_count >= 10) {
-        wp_send_json_error(array('message' => 'You have created several tickets recently. Please wait a few minutes before creating another.'), 429);
-    }
-    set_transient($create_rate_key, $create_rate_count + 1, 10 * MINUTE_IN_SECONDS);
-
     // Ticket, first message, attachment links, mirrors and notification intents
     // must commit together. The notification table check also prevents dbDelta
     // from running inside the ticket transaction.
-    $transaction_tables = array($tickets_table,$messages_table,$attachments_table,$logs_table);
+    $transaction_tables = array($tickets_table,$messages_table,$attachments_table,$logs_table,$create_requests_table);
 
     // Cloudflare mirroring remains additive to MySQL, but when enabled its
     // durable outbox must participate in this creation transaction too.
@@ -252,6 +262,60 @@ function hck_ajax_create_ticket() {
         wp_send_json_error(array('message' => 'The ticket could not be started. Please retry.'), 503);
     }
 
+    // Reserve the request key inside the same transaction as the ticket.
+    // InnoDB's unique index serializes concurrent replays: a second request
+    // waits for the first transaction, then either sees its completed row or
+    // proceeds after the first transaction rolls back.
+    $request_reserved = $wpdb->insert($create_requests_table, array(
+        'user_id' => $user_id,
+        'request_key' => $create_request_key,
+        'request_fingerprint' => $create_request_fingerprint,
+        'ticket_id' => 0,
+        'created_at' => current_time('mysql'),
+    ), array('%d','%s','%s','%d','%s'));
+    if (!$request_reserved) {
+        $request_insert_error = (string) $wpdb->last_error;
+        $wpdb->query('ROLLBACK');
+        if (stripos($request_insert_error, 'duplicate') !== false) {
+            $existing_request = $wpdb->get_row($wpdb->prepare(
+                "SELECT request_fingerprint,ticket_id FROM {$create_requests_table} WHERE user_id=%d AND request_key=%s LIMIT 1",
+                $user_id,
+                $create_request_key
+            ));
+            if ($existing_request) {
+                if (!hash_equals((string) $existing_request->request_fingerprint, $create_request_fingerprint)) {
+                    wp_send_json_error(array('message' => 'This ticket submission key was already used for different ticket details. Check your ticket list before starting a new request.'), 409);
+                }
+                $existing_ticket_id = absint($existing_request->ticket_id);
+                if ($existing_ticket_id > 0) {
+                    wp_send_json_success(array(
+                        'message' => 'This ticket was already created.',
+                        'ticket_id' => $existing_ticket_id,
+                        'redirect' => hck_customer_url('view/' . $existing_ticket_id . '/'),
+                        'already_created' => true,
+                    ));
+                }
+                wp_send_json_error(array('message' => 'This ticket submission is still being finalized. Refresh your ticket list before trying again.'), 409);
+            }
+        }
+        error_log('[HCK Ticket Create] Could not reserve idempotency key: ' . $request_insert_error);
+        wp_send_json_error(array('message' => 'Ticket creation is temporarily unavailable. Your request was not repeated; please refresh your ticket list before retrying.'), 503);
+    }
+
+    // Count only a new request key against the account creation limit. Replays
+    // of a completed key are returned above without consuming another slot.
+    $create_rate_key = 'hck_ticket_create_rate_' . substr(
+        hash_hmac('sha256', (string) $user_id, wp_salt('auth')),
+        0,
+        40
+    );
+    $create_rate_count = (int) get_transient($create_rate_key);
+    if ($create_rate_count >= 10) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message' => 'You have created several tickets recently. Please wait a few minutes before creating another.'), 429);
+    }
+    set_transient($create_rate_key, $create_rate_count + 1, 10 * MINUTE_IN_SECONDS);
+
     // Insert, retrying if two customers grab the same ticket number at once.
     $result = false;
     for ($try = 0; $try < 5 && !$result; $try++) {
@@ -272,6 +336,18 @@ function hck_ajax_create_ticket() {
     if ($ticket_id <= 0) {
         $wpdb->query('ROLLBACK');
         wp_send_json_error(array('message' => 'The ticket number could not be confirmed. Please retry.'), 500);
+    }
+    $request_linked = $wpdb->update(
+        $create_requests_table,
+        array('ticket_id' => $ticket_id),
+        array('user_id' => $user_id, 'request_key' => $create_request_key, 'ticket_id' => 0),
+        array('%d'),
+        array('%d','%s','%d')
+    );
+    if ($request_linked !== 1) {
+        $wpdb->query('ROLLBACK');
+        error_log('[HCK Ticket Create] Could not link idempotency key to ticket ' . $ticket_id . '.');
+        wp_send_json_error(array('message' => 'The ticket request could not be linked safely. Please retry.'), 500);
     }
     if (function_exists('hck_sla_initialize_ticket')) {
         hck_sla_initialize_ticket($ticket_id);
@@ -358,11 +434,19 @@ function hck_ajax_create_ticket() {
         $wpdb->last_error='';
         $attachment_probe=$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$attachments_table} WHERE ticket_id=%d AND message_id=%d",$ticket_id,$message_id));
         $attachment_error=(string)$wpdb->last_error;
+        $verified_request=$wpdb->get_row($wpdb->prepare(
+            "SELECT ticket_id,request_fingerprint FROM {$create_requests_table} WHERE user_id=%d AND request_key=%s",
+            $user_id,
+            $create_request_key
+        ));
+        $request_error=(string)$wpdb->last_error;
 
-        $all_committed=$ticket_error==='' && $message_error==='' && $log_error==='' && $attachment_error===''
-            && (int)$verified_ticket===$ticket_id && (int)$verified_message===$message_id && (int)$verified_log===$log_id;
-        $all_absent=$ticket_error==='' && $message_error==='' && $log_error==='' && $attachment_error===''
-            && !$verified_ticket && !$verified_message && !$verified_log && (int)$attachment_probe===0;
+        $all_committed=$ticket_error==='' && $message_error==='' && $log_error==='' && $attachment_error==='' && $request_error===''
+            && (int)$verified_ticket===$ticket_id && (int)$verified_message===$message_id && (int)$verified_log===$log_id
+            && $verified_request && (int)$verified_request->ticket_id===$ticket_id
+            && hash_equals((string)$verified_request->request_fingerprint,$create_request_fingerprint);
+        $all_absent=$ticket_error==='' && $message_error==='' && $log_error==='' && $attachment_error==='' && $request_error===''
+            && !$verified_ticket && !$verified_message && !$verified_log && (int)$attachment_probe===0 && !$verified_request;
         if (!$all_committed) {
             if ($all_absent) {
                 foreach ($new_upload_paths as $new_upload_path) {
@@ -404,30 +488,40 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
         $stored_path = (string) $stored_path;
         if ($stored_path === '') return;
 
-        // A failed COMMIT response can be ambiguous if the connection drops
-        // after MySQL committed. Never delete an object if a durable attachment
-        // row still references it; preserve the file for a retry/read instead.
+        // A failed COMMIT response can be ambiguous. Never delete unless the
+        // database successfully proves that no durable attachment row owns it.
         global $wpdb;
         $attachments_table = $wpdb->prefix . 'hck_ticket_attachments';
-        $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $attachments_table));
-        if ($table_exists === $attachments_table) {
-            $references = (int) $wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s",
-                $stored_path
-            ));
-            if ($references > 0) return;
+        $wpdb->last_error = '';
+        $table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($attachments_table)));
+        if (!empty($wpdb->last_error) || $table_exists !== $attachments_table) {
+            error_log('[HCK Attachments] Could not verify attachment table before failed-upload cleanup; storage object retained.');
+            return;
         }
+
+        $wpdb->last_error = '';
+        $references = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s",
+            $stored_path
+        ));
+        if (!empty($wpdb->last_error) || !is_numeric($references)) {
+            error_log('[HCK Attachments] Could not verify attachment references before failed-upload cleanup; storage object retained.');
+            return;
+        }
+        if ((int) $references > 0) return;
+
         if (strpos($stored_path, 'r2://') === 0) {
-            if (function_exists('hck_r2_delete_object')) {
-                $deleted = hck_r2_delete_object(substr($stored_path, 5));
-                if (is_wp_error($deleted)) {
-                    error_log('[HCK Attachments] Could not remove rolled-back R2 upload: ' . $deleted->get_error_message());
-                }
-            } else {
-                error_log('[HCK Attachments] R2 delete helper is unavailable for rolled-back upload.');
+            if (!function_exists('hck_r2_delete_staged_object')) {
+                error_log('[HCK Attachments] Safe R2 staged-delete helper is unavailable; object retained.');
+                return;
+            }
+            $deleted = hck_r2_delete_staged_object(substr($stored_path, 5));
+            if (is_wp_error($deleted)) {
+                error_log('[HCK Attachments] Could not safely remove rolled-back R2 upload: ' . $deleted->get_error_message());
             }
             return;
         }
+
         $candidate = $stored_path;
         if (!is_file($candidate)) {
             $url_path = wp_parse_url($stored_path, PHP_URL_PATH);
@@ -440,8 +534,11 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
         $upload_dir = wp_upload_dir();
         if (!empty($upload_dir['error']) || empty($upload_dir['basedir'])) return;
         $base = realpath(trailingslashit($upload_dir['basedir']) . 'hck-tickets');
+        // A symlink could resolve to another attachment inside the same
+        // private directory; never follow it during rollback deletion.
+        if (!$base || is_link($candidate)) return;
         $real = realpath($candidate);
-        if ($base && $real && strpos($real, $base . DIRECTORY_SEPARATOR) === 0 && is_file($real) && !@unlink($real)) {
+        if ($real && strpos($real, $base . DIRECTORY_SEPARATOR) === 0 && is_file($real) && !@unlink($real)) {
             error_log('[HCK Attachments] Could not remove rolled-back local upload: ' . basename($real));
         }
     }
@@ -3091,14 +3188,19 @@ function hck_ajax_upload_temp() {
     ));
 
     if (!$inserted) {
-        if (strpos((string)$up['file_path'], 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
-            $r2_deleted = hck_r2_delete_object(substr((string)$up['file_path'], 5));
-            if (is_wp_error($r2_deleted)) error_log('[HCK Attachments] Failed to roll back unregistered R2 upload: ' . $r2_deleted->get_error_message());
-        } else {
-            $stored_name = basename((string) wp_parse_url($up['file_path'], PHP_URL_PATH));
-            if ($stored_name !== '') @unlink(trailingslashit(hck_upload_dir()) . $stored_name);
-        }
+        // A failed INSERT result can be ambiguous for either storage backend.
+        // The shared cleanup helper first confirms no committed row owns the
+        // stored path, then deletes only the canonical private local file or
+        // a reference-checked staged R2 object.
+        hck_cleanup_failed_agent_upload_file((string) $up['file_path']);
         wp_send_json_error(array('message' => 'The file was uploaded but could not be registered. Please retry.'));
+    }
+
+    // The attachment row is now a durable owner of the R2 object. Retire
+    // its temporary-orphan record; if this fails, the cleanup job will observe
+    // the committed attachment reference and remove only the tracker row.
+    if (strpos((string)$up['file_path'], 'r2://') === 0 && function_exists('hck_r2_untrack_staged')) {
+        hck_r2_untrack_staged(substr((string)$up['file_path'], 5));
     }
 
     // Return only the upload metadata required by the customer composer.

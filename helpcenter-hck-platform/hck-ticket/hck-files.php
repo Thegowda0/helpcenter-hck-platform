@@ -471,13 +471,14 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
                 }
 
                 $wpdb->last_error = '';
-                $references = (int) $wpdb->get_var($wpdb->prepare($reference_sql, $reference_args));
-                if (!empty($wpdb->last_error)) {
+                $references_value = $wpdb->get_var($wpdb->prepare($reference_sql, $reference_args));
+                if (!empty($wpdb->last_error) || !is_numeric($references_value)) {
                     hck_release_attachment_cleanup_claim($table, $id, $token);
                     $failed++;
                     error_log('[HCK Attachments] Could not check shared-file references for row ' . $id);
                     continue;
                 }
+                $references = (int) $references_value;
 
                 if ($references === 0) {
                     if (strpos((string) $row->file_path, 'r2://') === 0) {
@@ -487,12 +488,21 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
                             error_log('[HCK Attachments] R2 delete helper is unavailable for orphan attachment ' . $id);
                             continue;
                         }
-                        $r2_deleted = hck_r2_delete_object(substr((string) $row->file_path, 5));
+                        // This cleanup batch has already checked for every
+                        // other row referencing the same physical object. Do not
+                        // call hck_r2_delete_staged_object() here: that helper
+                        // intentionally treats this still-present row as a live
+                        // reference and would refuse the deletion.
+                        $r2_key = substr((string) $row->file_path, 5);
+                        $r2_deleted = hck_r2_delete_object($r2_key);
                         if (is_wp_error($r2_deleted)) {
                             hck_release_attachment_cleanup_claim($table, $id, $token);
                             $failed++;
                             error_log('[HCK Attachments] Could not delete R2 orphan attachment ' . $id . ': ' . $r2_deleted->get_error_message());
                             continue;
+                        }
+                        if (function_exists('hck_r2_untrack_staged')) {
+                            hck_r2_untrack_staged($r2_key);
                         }
                         $files_deleted++;
                     } else {

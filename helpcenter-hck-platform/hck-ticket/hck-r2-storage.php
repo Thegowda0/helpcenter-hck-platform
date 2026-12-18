@@ -57,9 +57,37 @@ function hck_r2_request($method,$key,$body=null,$content_type='application/octet
 function hck_r2_put_file($key,$path,$mime='application/octet-stream') { if(!is_readable($path))return new WP_Error('r2_file_missing','Local file is not readable.'); $body=file_get_contents($path); if($body===false)return new WP_Error('r2_read','Could not read local file.'); $r=hck_r2_request('PUT',$key,$body,$mime); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); return ($code>=200&&$code<300)?true:new WP_Error('r2_put','R2 upload failed (HTTP '.$code.').'); }
 function hck_r2_get_object($key) { $r=hck_r2_request('GET',$key); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); return $code===200?wp_remote_retrieve_body($r):new WP_Error('r2_get','R2 read failed (HTTP '.$code.').'); }
 function hck_r2_delete_object($key) { $r=hck_r2_request('DELETE',$key); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); return in_array($code,array(200,204,404),true)?true:new WP_Error('r2_delete','R2 delete failed (HTTP '.$code.').'); }
-function hck_r2_test_connection() { $key='hck-system-tests/connection-'.wp_generate_password(16,false,false).'.txt'; $payload='HelpCenter R2 connection test '.gmdate('c'); $r=hck_r2_request('PUT',$key,$payload,'text/plain'); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); if($code<200||$code>=300)return new WP_Error('r2_test_put','R2 test upload failed (HTTP '.$code.').'); $read=hck_r2_get_object($key); if(is_wp_error($read)||!hash_equals($payload,(string)$read))return new WP_Error('r2_test_read','R2 read-back verification failed.'); $del=hck_r2_delete_object($key); if(is_wp_error($del))return $del; update_option('hck_r2_tested_at',current_time('mysql'),false); return true; }
+function hck_r2_test_connection() {
+    $key='hck-system-tests/connection-'.wp_generate_password(16,false,false).'.txt';
+    $payload='HelpCenter R2 connection test '.gmdate('c');
+    if (!hck_r2_track_staged($key, 2 * HOUR_IN_SECONDS)) {
+        return new WP_Error('r2_test_track','Could not register the connection test object for safe cleanup.');
+    }
+    $r=hck_r2_request('PUT',$key,$payload,'text/plain');
+    if(is_wp_error($r)) return $r;
+    $code=wp_remote_retrieve_response_code($r);
+    if($code<200||$code>=300) return new WP_Error('r2_test_put','R2 test upload failed (HTTP '.$code.').');
+    $read=hck_r2_get_object($key);
+    if(is_wp_error($read)||!hash_equals($payload,(string)$read)) return new WP_Error('r2_test_read','R2 read-back verification failed.');
+    $del=hck_r2_delete_object($key);
+    if(is_wp_error($del)) return $del;
+    hck_r2_untrack_staged($key);
+    update_option('hck_r2_tested_at',current_time('mysql'),false);
+    return true;
+}
 function hck_r2_storage_mode() { return get_option('hck_file_storage_mode','local')==='r2'&&get_option('hck_r2_tested_at','')!==''?'r2':'local'; }
-function hck_r2_store_upload($tmp,$key,$mime='application/octet-stream') { if(hck_r2_storage_mode()!=='r2')return false; $ok=hck_r2_put_file($key,$tmp,$mime); return is_wp_error($ok)?$ok:'r2://'.$key; }
+function hck_r2_store_upload($tmp,$key,$mime='application/octet-stream') {
+    if(hck_r2_storage_mode()!=='r2') return false;
+    // Record the object before the remote PUT. If PHP stops after R2 accepts
+    // the bytes but before the attachment row is committed, cleanup can still
+    // find and safely remove the unreferenced object.
+    if (!hck_r2_track_staged($key, 2 * HOUR_IN_SECONDS)) {
+        return new WP_Error('r2_upload_track','The R2 upload could not be registered for safe cleanup.');
+    }
+    $ok=hck_r2_put_file($tmp,$key,$mime);
+    if(is_wp_error($ok)) return $ok; // Keep the tracker for bounded orphan cleanup.
+    return 'r2://'.$key;
+}
 
 /** Return the durable staged-object tracking table name. */
 function hck_r2_staged_table() {
@@ -109,7 +137,15 @@ function hck_r2_staged_table_install() {
 function hck_r2_track_staged($key, $lease_seconds = 0, $created_timestamp = 0) {
     global $wpdb;
     $key = hck_r2_normalize_object_key($key);
-    if (is_wp_error($key) || !hck_r2_staged_table_install()) return false;
+    if (is_wp_error($key)) return false;
+    // On normal requests the init hook installs/verifies this table before
+    // transactional AJAX handlers run. Never run dbDelta lazily inside an
+    // open ticket transaction, because MySQL DDL may implicitly commit it.
+    if (array_key_exists('hck_r2_staged_table_ready', $GLOBALS)) {
+        if (!$GLOBALS['hck_r2_staged_table_ready']) return false;
+    } elseif (!hck_r2_staged_table_install()) {
+        return false;
+    }
     $table = hck_r2_staged_table();
     $hash = hash('sha256', $key);
     $created = $created_timestamp > 0 ? wp_date('Y-m-d H:i:s', (int) $created_timestamp) : current_time('mysql');
@@ -181,11 +217,29 @@ function hck_r2_untrack_staged($key) {
     return true;
 }
 
-/** Delete a staged object and retain its tracking row when R2 reports an error. */
+/** Delete only an unreferenced staged object; uncertain or committed objects are retained. */
 function hck_r2_delete_staged_object($key) {
+    $key = hck_r2_normalize_object_key($key);
+    if (is_wp_error($key)) return $key;
+
+    // A caller may have an ambiguous database result. The committed message
+    // or attachment row is authoritative and must win over staged cleanup.
+    $reference_state = hck_r2_staged_reference_state($key);
+    if ($reference_state === null) {
+        return new WP_Error('hck_r2_reference_check_failed', 'Could not verify whether the staged R2 object is referenced; the object was retained for retry.');
+    }
+    if ($reference_state === true) {
+        if (!hck_r2_untrack_staged($key)) {
+            return new WP_Error('hck_r2_untrack_failed', 'The R2 object is referenced by a saved attachment, but its staged tracker could not be retired.');
+        }
+        return true;
+    }
+
     $result = hck_r2_delete_object($key);
     if (is_wp_error($result)) return $result;
-    hck_r2_untrack_staged($key);
+    if (!hck_r2_untrack_staged($key)) {
+        return new WP_Error('hck_r2_untrack_failed', 'The R2 object was deleted, but its staged tracker could not be retired; cleanup will retry.');
+    }
     return true;
 }
 
@@ -204,9 +258,9 @@ function hck_r2_staged_reference_state($key) {
         if (!empty($wpdb->last_error)) return null;
         if ($exists !== $table) continue;
         $wpdb->last_error = '';
-        $found = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE {$column}=%s LIMIT 1", $reference));
-        if (!empty($wpdb->last_error)) return null;
-        if ($found) return true;
+        $found = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE {$column}=%s", $reference));
+        if (!empty($wpdb->last_error) || !is_numeric($found)) return null;
+        if ((int) $found > 0) return true;
     }
     return false;
 }
@@ -428,8 +482,10 @@ function hck_r2_migrate_batch($limit = 25) {
                 if(!empty($wpdb->last_error)||!is_numeric($references_value)) {
                     $errors[]='HelpCenter attachment '.$row->id.': could not confirm the new R2 object reference after a concurrent update';
                 } elseif($references===0) {
-                    $cleanup=hck_r2_delete_object($key);
-                    if(is_wp_error($cleanup)) $errors[]='HelpCenter attachment '.$row->id.': unreferenced R2 cleanup failed: '.$cleanup->get_error_message();
+                    // A compare-and-set loss can race another subsystem. Recheck
+                    // both HelpCenter and HCK committed references before deleting.
+                    $cleanup=hck_r2_delete_staged_object($key);
+                    if(is_wp_error($cleanup)) $errors[]='HelpCenter attachment '.$row->id.': reference-checked R2 cleanup failed: '.$cleanup->get_error_message();
                 }
                 $errors[]='HelpCenter attachment '.$row->id.': attachment path changed during migration; database reference was left untouched';
             }
@@ -457,7 +513,18 @@ add_action('hck_r2_migrate_event',function(){
     update_option('hck_r2_cron_last_result',array('migrated'=>(int)($result['migrated']??0),'remaining'=>(int)($result['remaining']??0),'message'=>sanitize_text_field($result['message']??'')),false);
 });
 add_action('init',function(){
-    if(hck_r2_storage_mode()==='r2' && !get_option('hck_r2_migration_complete') && !wp_next_scheduled('hck_r2_migrate_event')) {
+    if (hck_r2_storage_mode() !== 'r2') return;
+
+    // Install/verify the orphan tracker before AJAX or admin-post handlers can
+    // open ticket transactions. Lazy DDL from inside a ticket transaction can
+    // implicitly commit that transaction on MySQL.
+    $GLOBALS['hck_r2_staged_table_ready'] = hck_r2_staged_table_install();
+    if (!$GLOBALS['hck_r2_staged_table_ready']) {
+        error_log('[HCK R2] Staged-object tracker is unavailable; R2 writes will fail closed until it can be installed.');
+        return;
+    }
+
+    if(!get_option('hck_r2_migration_complete') && !wp_next_scheduled('hck_r2_migrate_event')) {
         wp_schedule_single_event(time()+30,'hck_r2_migrate_event');
     }
 },30);

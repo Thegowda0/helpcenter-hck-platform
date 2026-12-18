@@ -37,8 +37,10 @@ assert.match(render, /remove\.addEventListener\('click'/,
   'attachment removal remains wired');
 assert.match(render, /size\.textContent\s*=/,
   'file size metadata remains visible');
-assert.match(js, /f\.size\s*>\s*10485760/,
-  'the existing per-file 10 MB client warning remains in place');
+assert.match(js, /hckAdminMaxAttachmentBytes\s*=\s*hckAdminMaxAttachmentMb\s*\*\s*1024\s*\*\s*1024/,
+  'the agent attachment limit follows the configured server-side MB setting');
+assert.match(js, /hckAdminCanStageFile\(f\)/,
+  'the agent validates file size and extension before adding it to the submission');
 assert.match(js, /input\.files\s*=\s*adminFileData\.files/,
   'selected files continue to be submitted with the reply form');
 

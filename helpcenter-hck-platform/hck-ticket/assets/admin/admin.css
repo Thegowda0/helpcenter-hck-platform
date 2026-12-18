@@ -2312,3 +2312,15 @@ body.hck-admin-body .hck-header-alert-actions button:first-child{border-color:#d
     width:100%;
     min-width:1050px;
 }
+
+
+
+/* HCK admin icon/button normalization: prevent baseline drift and label overflow. */
+.hck-admin-body .hck-admin-stat-icon,.hck-admin-body .hck-dash-kpi-icon,.hck-admin-body .hck-aw-kpi-icon,.hck-admin-body .hck-aw-focus-icon,.hck-admin-body .hck-aw-shortcut-icon,.hck-admin-body .hck-r2-fact-icon,.hck-admin-body .hck-admin-file-chip-icon{display:grid;place-items:center;line-height:1;flex-shrink:0}
+.hck-admin-body .hck-admin-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;max-width:100%;white-space:normal;text-align:center;line-height:1.25;box-sizing:border-box}
+.hck-admin-body :is(.hck-admin-btn,.hck-aw-kpi-icon,.hck-dash-kpi-icon,.hck-admin-card-head h2,.hck-admin-card-head h3) > i[class*="fa-"],.hck-admin-body button > svg,.hck-admin-body a > svg{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;vertical-align:middle;color:inherit}
+.hck-admin-body button,.hck-admin-body a{min-width:0}
+
+
+/* Bulk operations can succeed per-ticket while some rows are skipped for capacity or concurrency. */
+.hck-admin-toast-warning{background:#D97706;color:#fff}

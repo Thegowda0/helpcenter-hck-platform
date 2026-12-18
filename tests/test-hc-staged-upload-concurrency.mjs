@@ -116,7 +116,7 @@ assert.match(agentUpload, /uploadOne\(file,true,uploadId,attempt\)/, 'Agent Desk
 assert.match(agentUpload, /uploadOne\(file,nonceRetried,uploadId,attempt\+1\)/, 'Agent Desk transport retry keeps the same request ID');
 assert.match(widgetUpload, /attempt<8/, 'customer upload retries through a longer bounded completion window');
 assert.match(widget, /stagedSupportFiles\.splice\(Math\.min\(idx,stagedSupportFiles\.length\),0,item\)[\s\S]*Could not confirm file removal/, 'customer composer restores a chip when cancellation is rejected or uncertain');
-assert.match(agent, /stagedAgentFiles\.splice\(Math\.min\(index,stagedAgentFiles\.length\),0,f\)[\s\S]*Could not confirm file removal/, 'Agent Desk restores a chip when cancellation is rejected or uncertain');
+assert.match(agent, /stagedAgentFiles\.splice\(Math\.min\(index,stagedAgentFiles\.length\),0,f\)[\s\S]*post\(\) already reports the removal failure through the toast host/, 'Agent Desk restores a chip and reports uncertain cancellation through the shared toast system');
 assert.match(agentUpload, /attempt<8/, 'Agent Desk upload retries through a longer bounded completion window');
 assert.match(widget, /var entry=\{ticketId:ticketId,clientId:clientId,message:message,tokens:tokens,stagedFiles:stagedSupportFiles\.slice\(\)/, 'customer send captures attachment chips before leaving the composer');
 assert.match(customerSend, /!entry\.message&&entry\.stagedFiles[\s\S]*stagedSupportFiles\.push\(file\)[\s\S]*stagedSupportRender\(\)/, 'attachment-only customer failures restore chips and allow a new safe retry');

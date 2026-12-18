@@ -100,8 +100,10 @@ hc_v0166_check(
 
 hc_v0166_check(
     strpos($script, "claimButton.disabled=true;claimButton.dataset.canClaim='0';try{let r=await post('hc_agent_claim'") !== false
-    && strpos($script, "catch(error){alert(error.message||'Could not claim ticket. Please retry.')") !== false
+    && strpos($script, "catch(error){if(Number(activeSupportTicketId())===ticketId)await openTicket(ticketId,false);}") !== false
     && strpos($script, "finally{if(claimButton.isConnected&&Number(claimButton.dataset.ticketId)===ticketId)") !== false
+    && strpos($script, "if(json.success===false)reportAgentApiFailure(action,json)") !== false
+    && strpos($script, "reportAgentRequestFailure(action,requestError)") !== false
     && strpos($script, "await openTicket(ticketId,false)") !== false,
     'HelpCenter claim/reopen action disables during submission, catches failures and reloads authoritative ticket state'
 );

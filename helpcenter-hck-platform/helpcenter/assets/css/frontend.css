@@ -3115,3 +3115,26 @@ body.hc-search-active .hc-hero-search-portal-placeholder {
     -webkit-overflow-scrolling: touch;
 }
 
+
+
+/* Frontend visual audit 2026-12-18: stable icon alignment and search overlay. */
+/* Search overlay: keep controls/results above the backdrop without blurring the active header. */
+.hc-search-dropdown{position:absolute!important;z-index:1303!important;top:calc(100% + 10px)!important;left:0!important;right:0!important;max-height:min(70vh,520px)!important;overflow:auto!important;background:#fff!important;color:#172033!important;opacity:1!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:1px solid rgba(226,232,240,.95)!important;border-radius:16px!important;box-shadow:0 24px 60px rgba(15,23,42,.22)!important;isolation:isolate!important}
+.hc-hero-search{position:relative!important;z-index:1301!important}
+.hc-hero-search .hc-search-dropdown{z-index:1303!important}
+body.hc-search-active:before{content:'';position:fixed;inset:0;background:rgba(15,23,42,.28);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);z-index:1200!important;pointer-events:auto!important}
+html.hc-search-active,body.hc-search-active{overflow:hidden!important;overscroll-behavior:none!important}
+body.hc-search-active .hc-header{position:sticky!important;z-index:1300!important;filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important}
+body.hc-search-active .hc-header-search,body.hc-search-active .hc-search-input-wrap{position:relative!important;z-index:1302!important;filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important}
+body.hc-search-active .hc-search-dropdown{z-index:1303!important;background:#fff!important;color:#172033!important;opacity:1!important;filter:none!important;-webkit-filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:auto!important}
+body.hc-search-active .hc-search-dropdown *{filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important}
+body.hc-search-active .hc-hero{position:relative!important;z-index:1100!important;filter:none!important;-webkit-filter:none!important;opacity:1!important}
+body.hc-search-active .hc-hero-search.hc-hero-search-portal{position:fixed!important;z-index:1301!important;isolation:isolate!important;overflow:visible!important;transform:none!important;filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important;box-sizing:border-box!important}
+body.hc-search-active .hc-hero-search.hc-hero-search-portal .hc-search-dropdown,body.hc-search-active .hc-search-dropdown-fixed{position:fixed!important;z-index:1302!important;display:block!important;max-height:min(65vh,520px)!important;overflow-y:auto!important;background:#fff!important;color:#172033!important;opacity:1!important;filter:none!important;-webkit-filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:auto!important}
+body.hc-search-active .hc-hero-search.hc-hero-search-portal .hc-search-dropdown *{filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important}
+
+
+/* HelpCenter customer icon baseline. */
+.hc-body :is(.hc-cat-card-icon,.hc-article-row-icon,.hc-contact-opt-icon,.hc-faq-icon,.hc-result-card-icon,.hc-search-empty-icon,.hc-search-cat-icon){display:grid;place-items:center;line-height:1;flex-shrink:0}
+.hc-body :is(.hc-logo,.hc-nav-link,.hc-search-input-wrap,.hc-hero-search-wrap,.hc-search-item,.hc-result-card,.hc-search-cat,.hc-contact-opt) > i[class*="fa-"]{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;vertical-align:middle;color:inherit}
+.hc-body :is(button,a) > svg{display:block;flex:0 0 auto;vertical-align:middle}

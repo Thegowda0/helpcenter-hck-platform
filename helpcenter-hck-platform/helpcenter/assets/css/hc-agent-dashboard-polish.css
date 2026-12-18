@@ -422,3 +422,10 @@ body .hc-crm-modal button.hc-title-save:hover{filter:brightness(.97)!important;t
 .hc-agent-system-toast.is-error .toast-icon{background:#ffe0dd!important;color:#c13b35!important}
 @media(max-width:760px){.hc-agent-toast-host{top:max(66px,env(safe-area-inset-top))!important;right:9px!important;width:min(370px,calc(100vw - 18px))!important}.hc-agent-toast.hc-agent-system-toast{padding:10px 11px!important}}
 
+
+
+/* Agent Desk action/icon baseline: wrap labels safely and center square controls. */
+body .layout .btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;white-space:normal!important;text-align:center!important;line-height:1.25!important}
+body .layout .side .icon-btn,body .details .hc-context-icon,body .details .hc-right-section>summary>i:first-child,body .details .hc-live-support-info-icon,.hc-agent-system-toast .toast-icon,.hc-agent-toast .toast-icon{display:grid!important;place-items:center!important;line-height:1!important;flex-shrink:0!important}
+body .layout .btn>i[class*="fa-"],body .layout .icon-btn>i[class*="fa-"],body .details .hc-context-icon>i[class*="fa-"],body button>svg,body a>svg{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;line-height:1!important;vertical-align:middle!important;color:inherit}
+body .layout .btn:disabled{transform:none!important;cursor:not-allowed!important}

@@ -123,6 +123,26 @@ jobs:
           find helpcenter-hck-platform -type f -name '*.js' -print0 |
             while IFS= read -r -d '' file; do node --check "$file"; done
           node tests/test-agent-inline-script.mjs
+          node tests/test-v0209-agent-text-assist-draft-race.mjs
+          node tests/test-v0210-hck-rating-button-recovery.mjs
+          node tests/test-v0211-helpcenter-admin-delete-recovery.mjs
+          node tests/test-v0212-hck-reopen-button-recovery.mjs
+          node tests/test-v0213-hck-bulk-assignment-ui-lock.mjs
+          node tests/test-v0214-hck-client-ajax-registration.mjs
+          node tests/test-v0215-helpcenter-admin-search-errors.mjs
+          node tests/test-v0216-agent-claim-close-toast-dedup.mjs
+          node tests/test-v0217-agent-crm-toast-outcomes.mjs
+          node tests/test-v0218-agent-upload-availability-toasts.mjs
+          node tests/test-v0219-agent-desk-no-blocking-alerts.mjs
+          node tests/test-v0220-hck-customer-create-upload-timeouts.mjs
+          node tests/test-v0221-hck-customer-reply-abort-recovery.mjs
+          node tests/test-v0222-hck-upload-config-sync.mjs
+          node tests/test-v0223-hck-admin-upload-config-sync.mjs
+          node tests/test-v0224-hck-nginx-private-storage-warning.mjs
+          node tests/test-v0225-hck-create-ticket-atomic-idempotency.mjs
+          node tests/test-v0226-hck-upload-protection-repair.mjs
+          node tests/test-v0227-hck-create-rate-limit-safe-retry.mjs
+          node tests/test-v0228-hck-r2-normal-upload-orphan-tracking.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
@@ -156,6 +176,7 @@ jobs:
           node tests/test-v0207-support-operations-panel-dom-and-mobile.mjs
           node tests/test-mobile-admin-shell-navigation.mjs
           node tests/test-helpcenter-mobile-header-layout.mjs
+          node tests/test-frontend-search-icons-layout.mjs
           node tests/test-hck-ticket-list-responsive-overflow.mjs
           node tests/test-helpcenter-admin-dashboard-table-scope.mjs
           node tests/test-hck-admin-attachment-preview-safe-dom.mjs

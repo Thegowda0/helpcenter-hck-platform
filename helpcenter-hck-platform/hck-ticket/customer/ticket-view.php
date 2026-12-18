@@ -336,7 +336,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
         <div class="hck-reply-actions">
             <label class="hck-btn hck-btn-outline hck-attach-label">
                 <i class="fas fa-paperclip"></i> Attach Files
-                <input type="file" name="attachments[]" id="hckReplyInput" multiple style="display:none" onchange="hckAddReplyFiles(this)">
+                <input type="file" name="attachments[]" id="hckReplyInput" multiple accept="<?php echo esc_attr($hck_upload_accept); ?>" style="display:none" onchange="hckAddReplyFiles(this)">
             </label>
             <button type="submit" class="hck-btn hck-btn-primary hck-send-btn" id="hckReplyBtn">
                 <i class="fas fa-paper-plane"></i> Send Reply
@@ -410,5 +410,49 @@ if (!empty($related) && function_exists('wc_get_order')) {
 </script>
 
 <script>
-(function(){var b=document.getElementById('hckRequestReopen');if(!b)return;b.addEventListener('click',function(){b.disabled=true;b.textContent='Submitting…';var fd=new FormData();fd.append('action','hck_phase2_request_reopen');fd.append('nonce',window.hckData.nonce);fd.append('ticket_id',window.hckData.ticketId);fd.append('reason',(document.getElementById('hckReopenReason')||{}).value||'');fetch(window.hckData.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd}).then(function(r){return r.json();}).then(function(r){if(!r.success)throw new Error((r.data&&r.data.message)||'Could not submit request');alert(r.data.message);location.reload();}).catch(function(e){alert(e.message);b.disabled=false;b.textContent='Request to reopen ticket';});});})();
+(function(){
+ var b=document.getElementById('hckRequestReopen');
+ if(!b)return;
+ function announce(message,type){
+  if(typeof window.hckCustomerToast==='function'){window.hckCustomerToast(message,type);return;}
+  var notice=document.createElement('div');
+  notice.textContent=String(message||'');
+  notice.setAttribute('role',type==='error'?'alert':'status');
+  notice.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,520px);padding:13px 18px;border-radius:12px;background:'+(type==='error'?'#DC2626':'#059669')+';color:#fff;font:600 14px/1.45 system-ui,sans-serif;box-shadow:0 12px 32px rgba(15,23,42,.22);z-index:100000';
+  document.body.appendChild(notice);
+  window.setTimeout(function(){notice.remove();},4500);
+ }
+ var originalLabel=b.textContent;
+ b.addEventListener('click',function(){
+  if(b.disabled||b.dataset.hckPending==='1')return;
+  var fd=new FormData();
+  fd.append('action','hck_phase2_request_reopen');
+  fd.append('nonce',window.hckData&&window.hckData.nonce||'');
+  fd.append('ticket_id',window.hckData&&window.hckData.ticketId||'');
+  fd.append('reason',(document.getElementById('hckReopenReason')||{}).value||'');
+  b.dataset.hckPending='1';
+  b.setAttribute('aria-busy','true');
+  b.disabled=true;
+  b.textContent='Submitting…';
+  fetch(window.hckData.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd})
+   .then(function(response){
+    return response.text().then(function(raw){
+     var payload;
+     try{payload=JSON.parse(raw);}catch(error){throw new Error('The server returned an invalid response while submitting the reopen request.');}
+     if(!response.ok||!payload||!payload.success)throw new Error((payload&&payload.data&&payload.data.message)||'Could not submit request (HTTP '+response.status+').');
+     return payload;
+    });
+   })
+   .then(function(payload){announce(payload.data&&payload.data.message||'Your reopen request was submitted.','success');window.setTimeout(function(){location.reload();},900);})
+   .catch(function(error){
+    announce(error&&error.message||'Could not submit the reopen request. Please try again.','error');
+    if(b.isConnected){
+     b.disabled=false;
+     b.textContent=originalLabel;
+     delete b.dataset.hckPending;
+     b.removeAttribute('aria-busy');
+    }
+   });
+ });
+})();
 </script>

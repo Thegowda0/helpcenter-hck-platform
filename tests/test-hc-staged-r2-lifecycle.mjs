@@ -41,9 +41,13 @@ assert.match(track, /VALUES \(%s,%s,'staged',%s,NULL,NULL,NULL\)/, 'unleased tra
 assert.match(track, /SELECT status FROM \{\$table\}/, 'tracking confirms the row was not already claimed for deletion');
 assert.match(refresh, /lease_until/ , 'active staged sends extend an explicit cleanup lease');
 assert.match(untrack, /\$wpdb->delete\(hck_r2_staged_table\(\)/, 'untracking removes one object row without a shared-array read/modify/write');
-assert.match(deleteStaged, /if \(is_wp_error\(\$result\)\) return \$result;[\s\S]*hck_r2_untrack_staged\(\$key\)/, 'R2 tracker is removed only after object deletion succeeds');
+assert.match(deleteStaged, /hck_r2_staged_reference_state\(\$key\)/, 'direct staged-object deletion verifies committed references first');
+assert.match(deleteStaged, /\$reference_state === null[\s\S]*new WP_Error/, 'uncertain reference checks retain the staged object');
+assert.match(deleteStaged, /\$reference_state === true[\s\S]*hck_r2_untrack_staged\(\$key\)[\s\S]*return true/, 'committed objects are untracked but never physically deleted');
+assert.match(deleteStaged, /\$reference_state === true[\s\S]*return true[\s\S]*\$result = hck_r2_delete_object\(\$key\)[\s\S]*hck_r2_untrack_staged\(\$key\)/, 'only the non-null, non-referenced state reaches physical deletion before untracking');
 assert.match(referenceState, /hc_ai_escalation_messages[\s\S]*hck_ticket_attachments/, 'cleanup checks both HelpCenter and HCK committed references');
 assert.match(referenceState, /if \(!empty\(\$wpdb->last_error\)\) return null/, 'reference-query errors fail closed');
+assert.match(referenceState, /SELECT COUNT\(\*\) FROM \{\$table\}[\s\S]*!is_numeric\(\$found\)/, 'reference checks distinguish a real zero count from invalid or missing database results');
 assert.match(cleanup, /get_option\('hck_r2_staged_objects', null\)/, 'pre-v0.1.99 legacy option entries are imported');
 assert.match(cleanup, /if \(!hck_r2_track_staged\(\(string\)\$key, 0, \(int\)\$created\)\)/, 'legacy tracker is retained when any import row fails');
 assert.match(cleanup, /delete_option\('hck_r2_staged_objects'\)/, 'legacy shared option is retired only after successful import');
@@ -56,6 +60,10 @@ assert.match(cleanup, /hck_r2_cleanup_staged_event/, 'large staged-object backlo
 assert.match(track, /lease_until=IF\(status='staged' AND lease_until IS NULL,NULL,lease_until\)/, 'an unleased duplicate registration never clears an existing active lease');
 assert.ok(migration.indexOf('hck_r2_track_staged($key,2*HOUR_IN_SECONDS)') < migration.indexOf('hck_r2_put_file($key'), 'HCK migration registers an object before PUT');
 assert.match(migration, /hck_r2_untrack_staged\(\$key\)/, 'HCK migration releases its tracker only after a successful row update');
+assert.match(migration, /\$references===0[\s\S]*hck_r2_delete_staged_object\(\$key\)/,
+  'a HelpCenter migration compare-and-set race rechecks both products before deleting the new R2 object');
+assert.doesNotMatch(migration, /hck_r2_delete_object\(\$key\)/,
+  'migration race cleanup never bypasses the shared committed-reference checker');
 assert.match(migration, /hck_r2_track_staged\(\$key,2\*HOUR_IN_SECONDS\)/, 'HelpCenter migration registers an object before PUT');
 
 assert.ok(stage.indexOf('hck_r2_track_staged($stage_key)') >= 0 &&

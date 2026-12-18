@@ -50,7 +50,10 @@ assert.match(migration, /\$key='helpcenter\/messages\/'\.\(int\)\$row->id\.'\/at
 assert.match(migration, /array\('id'=>\(int\)\$row->id,'attachment_path'=>\$source_path\)/, 'HelpCenter migration compares the exact source path before updating');
 assert.match(migration, /if\(\$changed===1\)[\s\S]*?hck_cf_live_enqueue_record\('hc_message'/, 'HelpCenter R2 migration refreshes the hc_message Cloudflare mirror');
 assert.match(migration, /SELECT COUNT\(\*\) FROM \{\$hc_table\} WHERE attachment_path=%s/, 'failed compare-and-set checks whether the new R2 object is referenced');
-assert.match(migration, /\$references===0[\s\S]*?hck_r2_delete_object\(\$key\)/, 'unreferenced R2 objects are removed after a concurrent retention change');
+assert.match(migration, /\$references===0[\s\S]*?hck_r2_delete_staged_object\(\$key\)/, 'unreferenced R2 objects are removed only after the shared staged-reference guard rechecks both products following a concurrent retention change');
+assert.doesNotMatch(migration, /hck_r2_delete_object\(\$key\)/, 'migration cleanup never bypasses the cross-product reference guard');
+const referenceState = method(r2, 'hck_r2_staged_reference_state');
+assert.match(referenceState, /hc_ai_escalation_messages[\s\S]*hck_ticket_attachments/, 'migration cleanup checks both HelpCenter and HCK attachment references');
 assert.match(migration, /if\(\$changed===1\)[\s\S]*?hck_cf_live_enqueue_record\('hck_attachment'/, 'HCK R2 migration refreshes the hck_attachment Cloudflare mirror');
 
 console.log('PASS: HelpCenter attachment authorization, retention races, fail-closed cleanup and R2 mirror parity');

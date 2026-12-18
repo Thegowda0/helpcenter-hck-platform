@@ -5,6 +5,29 @@
     'use strict';
     
     var data = window.hckData || {};
+    var hckAdminMaxAttachmentMb = Math.max(1, Number(data.maxAttachmentSizeMb) || 10);
+    var hckAdminMaxAttachmentBytes = hckAdminMaxAttachmentMb * 1024 * 1024;
+    var hckAdminAllowedAttachmentTypes = Array.isArray(data.allowedAttachmentTypes)
+        ? data.allowedAttachmentTypes.map(function(ext) { return String(ext || '').trim().toLowerCase(); }).filter(function(ext) { return /^[a-z0-9]+$/.test(ext); })
+        : ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip', 'doc', 'docx'];
+    function hckAdminCanStageFile(file) {
+        if (!file || Number(file.size) <= 0) {
+            toast('The selected file is empty.', 'error');
+            return false;
+        }
+        if (Number(file.size) > hckAdminMaxAttachmentBytes) {
+            toast('File "' + String(file.name || 'attachment') + '" exceeds ' + hckAdminMaxAttachmentMb + 'MB.', 'error');
+            return false;
+        }
+        var parts = String(file.name || '').toLowerCase().split('.');
+        var extension = parts.length > 1 ? parts.pop() : '';
+        if (!extension || hckAdminAllowedAttachmentTypes.indexOf(extension) < 0) {
+            var allowedLabel = hckAdminAllowedAttachmentTypes.length ? hckAdminAllowedAttachmentTypes.join(', ') : 'none';
+            toast('File type .' + (extension || 'unknown') + ' is not allowed. Allowed types: ' + allowedLabel + '.', 'error');
+            return false;
+        }
+        return true;
+    }
     var hckAdminRealtimeConnection = null, hckAdminRealtimeConnectPromise = null, hckAdminRealtimeConnected = false;
     var hckAdminThread = document.getElementById('hckAdminTicketThread');
     var hckAdminAfterId = hckAdminThread ? Number(hckAdminThread.getAttribute('data-after-id') || 0) : 0;
@@ -185,7 +208,53 @@
     var bulkSelectAll=document.getElementById('hckBulkSelectAll'),bulkChecks=Array.prototype.slice.call(document.querySelectorAll('.hck-bulk-ticket-check')),bulkCount=document.getElementById('hckBulkSelectedCount');
     function hckBulkRefresh(){var n=bulkChecks.filter(function(c){return c.checked;}).length;if(bulkCount)bulkCount.textContent=n+' selected';if(bulkSelectAll){bulkSelectAll.checked=!!bulkChecks.length&&n===bulkChecks.length;bulkSelectAll.indeterminate=n>0&&n<bulkChecks.length;}}
     if(bulkSelectAll){bulkSelectAll.addEventListener('change',function(){bulkChecks.forEach(function(c){c.checked=bulkSelectAll.checked;});hckBulkRefresh();});bulkChecks.forEach(function(c){c.addEventListener('change',hckBulkRefresh);});hckBulkRefresh();}
-    function hckBulkAssign(agentId){var ids=bulkChecks.filter(function(c){return c.checked;}).map(function(c){return c.value;});if(!ids.length){toast('Select at least one ticket.','error');return;}if(!confirm(agentId?'Assign '+ids.length+' selected ticket(s) to this agent?':'Remove the current agent from '+ids.length+' selected ticket(s)?'))return;var fd=new FormData();fd.append('action','hck_bulk_assign_tickets');fd.append('nonce',data.nonce||'');fd.append('agent_id',String(agentId));ids.forEach(function(id){fd.append('ticket_ids[]',id);});fetch(data.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd}).then(function(r){return r.json();}).then(function(r){if(!r||!r.success)throw new Error(r&&r.data&&r.data.message||'Bulk assignment failed.');toast(r.data.message);window.setTimeout(function(){window.location.reload();},700);}).catch(function(e){toast(e.message||'Bulk assignment failed.','error');});}
+    var bulkAssignBusy=false;
+    function hckBulkAssign(agentId){
+        if(bulkAssignBusy)return;
+        var ids=bulkChecks.filter(function(c){return c.checked;}).map(function(c){return c.value;});
+        if(!ids.length){toast('Select at least one ticket.','error');return;}
+        if(!confirm(agentId?'Assign '+ids.length+' selected ticket(s) to this agent?':'Remove the current agent from '+ids.length+' selected ticket(s)?'))return;
+        var controls=[bulkAssignBtn,bulkRemoveBtn].filter(Boolean);
+        var originals=controls.map(function(button){return {button:button,html:button.innerHTML,disabled:!!button.disabled};});
+        bulkAssignBusy=true;
+        controls.forEach(function(button){
+            button.disabled=true;
+            button.setAttribute('aria-busy','true');
+        });
+        var fd=new FormData();
+        fd.append('action','hck_bulk_assign_tickets');
+        fd.append('nonce',data.nonce||'');
+        fd.append('agent_id',String(agentId));
+        ids.forEach(function(id){fd.append('ticket_ids[]',id);});
+        var reloadQueued=false;
+        fetch(data.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd})
+            .then(function(response){
+                return response.text().then(function(raw){
+                    var payload;
+                    try{payload=JSON.parse(raw);}catch(error){throw new Error('The server returned an invalid bulk-assignment response (HTTP '+response.status+').');}
+                    if(!response.ok||!payload||!payload.success)throw new Error((payload&&payload.data&&payload.data.message)||'Bulk assignment failed (HTTP '+response.status+').');
+                    return payload;
+                });
+            })
+            .then(function(payload){
+                var resultData=payload.data||{},hasPartialFailure=Number(resultData.capacity_skipped||0)>0||Number(resultData.failed||0)>0;
+                toast(resultData.message||'Bulk assignment completed.',hasPartialFailure?'warning':'success');
+                reloadQueued=true;
+                window.setTimeout(function(){window.location.reload();},700);
+            })
+            .catch(function(error){
+                toast(error&&error.message||'Bulk assignment failed.','error');
+            })
+            .finally(function(){
+                bulkAssignBusy=false;
+                if(!reloadQueued)originals.forEach(function(item){
+                    if(!item.button.isConnected)return;
+                    item.button.disabled=item.disabled;
+                    item.button.innerHTML=item.html;
+                    item.button.removeAttribute('aria-busy');
+                });
+            });
+    }
     var bulkAssignBtn=document.getElementById('hckBulkAssignBtn'),bulkRemoveBtn=document.getElementById('hckBulkRemoveBtn'),bulkAgent=document.getElementById('hckBulkAgentSelect');
     if(bulkAssignBtn)bulkAssignBtn.addEventListener('click',function(){if(!bulkAgent||!bulkAgent.value){toast('Choose an agent first.','error');return;}hckBulkAssign(bulkAgent.value);});
     if(bulkRemoveBtn)bulkRemoveBtn.addEventListener('click',function(){hckBulkAssign(0);});
@@ -327,10 +396,7 @@
     window.hckAdminAddFiles = function(input) {
         for (var i = 0; i < input.files.length; i++) {
             var f = input.files[i];
-            if (f.size > 10485760) {
-                toast('File "' + f.name + '" exceeds 10MB', 'error');
-                continue;
-            }
+            if (!hckAdminCanStageFile(f)) continue;
             var dup = false;
             for (var j = 0; j < adminFileData.files.length; j++) {
                 if (adminFileData.files[j].name === f.name && adminFileData.files[j].size === f.size) {

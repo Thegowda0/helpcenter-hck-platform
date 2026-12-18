@@ -14,9 +14,11 @@ assert.match(helper,/\$upload_failure\s*=\s*function\(\$message,\s*\$status\s*=\
 
 const cleanup=ajax.slice(ajax.indexOf('function hck_cleanup_failed_agent_upload_file('),helperStart);
 assert.match(cleanup,/SELECT COUNT\(\*\) FROM \{\$attachments_table\} WHERE file_path=%s/,'cleanup checks that no attachment database row still references the file before deleting it');
-assert.match(cleanup,/if \(\$references > 0\) return/,'ambiguous commit outcomes preserve physical files that still have a database reference');
-assert.match(cleanup,/hck_r2_delete_object/,'R2 rollback objects are deleted');
-assert.match(cleanup,/Could not remove rolled-back R2 upload/,'failed R2 cleanup is written to the server log');
+assert.match(cleanup,/!empty\(\$wpdb->last_error\) \|\| !is_numeric\(\$references\)/,'ambiguous or non-numeric reference results retain the physical file for retry');
+assert.match(cleanup,/if \(\(int\) \$references > 0\) return/,'ambiguous commit outcomes preserve physical files that still have a database reference');
+assert.match(cleanup,/hck_r2_delete_staged_object/,'R2 rollback objects are deleted only through the cross-product reference-checked helper');
+assert.doesNotMatch(cleanup,/hck_r2_delete_object\(/,'R2 rollback never uses an unguarded object deletion');
+assert.match(cleanup,/Could not safely remove rolled-back R2 upload/,'failed R2 cleanup is written to the server log');
 assert.match(cleanup,/Could not remove rolled-back local upload/,'failed local cleanup is written to the server log');
 
 const createStart=ajax.indexOf('function hck_ajax_create_ticket()');

@@ -113,12 +113,12 @@ if (function_exists('wc_get_orders')) {
     </div>
     
     <div class="hck-form-group">
-        <label><i class="fas fa-paperclip"></i> Attachments <small>(max 10MB each)</small></label>
+        <label><i class="fas fa-paperclip"></i> Attachments <small>(max <?php echo (int) $hck_upload_config['max_mb']; ?>MB each)</small></label>
         <label class="hck-dropzone" id="hckDropzone">
             <i class="fas fa-cloud-upload-alt"></i>
             <span>Click to select files</span>
-            <small>JPG, PNG, PDF, ZIP, DOC · Max 10MB</small>
-            <input type="file" id="hckFileInput" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.zip,.doc,.docx">
+            <small><?php echo esc_html($hck_upload_types_label); ?> · Max <?php echo (int) $hck_upload_config['max_mb']; ?>MB</small>
+            <input type="file" id="hckFileInput" multiple accept="<?php echo esc_attr($hck_upload_accept); ?>">
         </label>
         <div class="hck-reply-files" id="hckFileList"></div>
     </div>
