@@ -1,3 +1,13 @@
+## 0.1.175 — Make HCK compatibility realtime relays assignment-safe
+
+- Lock the HCK ticket row before rechecking the current assigned agent, account owner or verified guest session for the compatibility realtime relay endpoint.
+- Lock the exact stored message and require its sender identity and body to match the authenticated caller before relaying.
+- Keep internal notes, closed/resolved customer tickets, merged tickets and another participant's saved messages out of the public relay channel.
+- Persist the HCK realtime outbox event inside the same transaction as the permission check, then schedule delivery only after commit.
+- Verify the deterministic outbox event key after an ambiguous commit and retain polling as the recovery path.
+- Remove duplicate-reply branches that previously invoked the relay after releasing the ticket lock; the primary reply transaction already persists the durable event.
+- Add regression coverage for assignment lock ordering, author validation, outbox commit ordering and duplicate retry behavior.
+
 ## 0.1.174 — Make HCK guest ticket claims single-use
 
 - Recheck the OTP against the token row while holding `FOR UPDATE`, then lock the parent HCK ticket before creating access.
