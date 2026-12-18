@@ -820,7 +820,7 @@ function hck_ajax_load_older_messages() {
  * Publish a saved, public HCK message only when the browser's direct Ably publish
  * was not acknowledged. Internal notes are never eligible for this channel.
  */
-function hck_publish_saved_message_realtime($ticket_id, $message_id) {
+function hck_publish_saved_message_realtime($ticket_id, $message_id, $schedule_flush = true) {
     if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime', 'publish_hck_message')) return false;
     global $wpdb;
     $row = $wpdb->get_row($wpdb->prepare(
@@ -855,7 +855,7 @@ function hck_publish_saved_message_realtime($ticket_id, $message_id) {
             'attachments' => $attachments,
         ),
     );
-    return HC_Realtime::publish_hck_message((int)$row->ticket_id, $sender_type, $payload);
+    return HC_Realtime::publish_hck_message((int)$row->ticket_id, $sender_type, $payload, (bool)$schedule_flush);
 }
 
 function hck_internal_note_authorized($ticket, $message) {
@@ -1119,7 +1119,22 @@ function hck_ajax_send_reply() {
     }
     // Queue the committed-message event while the ticket transaction is still
     // open. The outbox row commits or rolls back with the message and status.
-    if(!$internal && function_exists('hck_publish_saved_message_realtime'))hck_publish_saved_message_realtime($ticket_id,$msg_id);
+    if (!$internal) {
+        if (!function_exists('hck_publish_saved_message_realtime')
+            || !class_exists('HC_Realtime')
+            || !method_exists('HC_Realtime', 'publish_hck_message')) {
+            $wpdb->query('ROLLBACK');
+            foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
+            wp_send_json_error(array('message'=>'The realtime delivery service is unavailable. No public reply was committed; please retry shortly.'),503);
+        }
+        // Queue the durable outbox row inside this transaction, but defer
+        // launching its worker until after COMMIT to prevent a loopback race.
+        if (!hck_publish_saved_message_realtime($ticket_id, $msg_id, false)) {
+            $wpdb->query('ROLLBACK');
+            foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
+            wp_send_json_error(array('message'=>'The reply could not be queued for realtime delivery. No public reply was committed; please retry.'),503);
+        }
+    }
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
         $wpdb->last_error = '';
@@ -1138,6 +1153,10 @@ function hck_ajax_send_reply() {
             foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
             wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500);
         }
+    }
+    if (!$internal && class_exists('HC_Realtime') && method_exists('HC_Realtime', 'schedule_outbox_flush')) {
+        // The durable HCK event is now committed and can be delivered safely.
+        HC_Realtime::schedule_outbox_flush();
     }
     if (!$internal && (string)$ticket->status==='resolved') {
         // Customer reply reopens a resolved ticket; remove the previous resolution summary immediately.
