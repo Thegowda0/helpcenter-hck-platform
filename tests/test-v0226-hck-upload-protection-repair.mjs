@@ -48,6 +48,8 @@ assert.match(rollback, /realpath\(trailingslashit\(\$upload_dir\['basedir'\]\) \
   'local rollback canonicalizes the private HCK storage root');
 assert.match(rollback, /realpath\(\$candidate\)/,
   'local rollback canonicalizes the candidate before deletion');
+assert.match(rollback, /if \(!\$base \|\| is_link\(\$candidate\)\) return/,
+  'local rollback refuses symlink candidates even when they resolve inside the private directory');
 assert.match(rollback, /strpos\(\$real, \$base \. DIRECTORY_SEPARATOR\) === 0/,
   'local rollback refuses candidates outside the canonical private directory');
 assert.match(rollback, /is_file\(\$real\) && !@unlink\(\$real\)/,
