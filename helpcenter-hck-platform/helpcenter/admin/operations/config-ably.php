@@ -25,7 +25,7 @@ if (!defined('ABSPATH') || !current_user_can('manage_options')) return;
   fetch(window.hcAdmin&&window.hcAdmin.ajaxUrl?window.hcAdmin.ajaxUrl:'/wp-admin/admin-ajax.php',{method:'POST',credentials:'same-origin',body:data})
    .then(function(response){return response.json();})
    .then(function(response){if(!response||!response.success)throw new Error(response&&response.data&&response.data.message?response.data.message:'Ably settings could not be saved.');result.hidden=false;result.className='hc-admin-notice is-success';result.textContent=response.data&&response.data.message?response.data.message:'Ably settings saved.';notify(result.textContent,'success');})
-   .catch(function(error){result.hidden=false;result.className='hc-admin-notice is-error';result.textContent=error.message||'Ably settings could not be saved.';})
+   .catch(function(error){result.hidden=false;result.className='hc-admin-notice is-error';result.textContent=error.message||'Ably settings could not be saved.';notify(result.textContent,'error');})
    .finally(function(){if(button){button.disabled=false;button.innerHTML=original;}});
  });
 })();
