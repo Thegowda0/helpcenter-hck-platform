@@ -64,7 +64,9 @@ for(const rule of [
 ]){
   assert.ok(mobile.includes(rule),'mobile layout includes '+rule);
 }
-const tabController=source.slice(source.indexOf('function setTab(key,write)'),source.indexOf("root.querySelectorAll('[data-ops-tab]')",source.indexOf('function setTab(key,write)')));
+const tabControllerStart=source.indexOf('function setTab(key,write)');
+const tabControllerEnd=source.indexOf("root.querySelectorAll('[data-ops-go]')",tabControllerStart);
+const tabController=source.slice(tabControllerStart,tabControllerEnd);
 assert.ok(tabController.indexOf("root.querySelector('[data-ops-panel=\"'+key+'\"]')")>=0
   && tabController.indexOf('if(!target)')>0
   && tabController.indexOf('showOpsToast(')>tabController.indexOf('if(!target)')
