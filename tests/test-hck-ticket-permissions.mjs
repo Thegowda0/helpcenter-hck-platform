@@ -35,11 +35,11 @@ assert.match(customerNote, /!empty\(\$ticket->merged_into\)/, 'customer-level no
 assert.match(customerNote, /hck_is_supervisor_user\(\$uid\)/, 'customer-level note authorization uses the canonical supervisor policy');
 
 const priority = body(ajax, 'hck_ajax_admin_change_priority');
-assert.match(priority, /if\s*\(\$priority_updated\s*===\s*false\)[\s\S]*?wp_send_json_error/, 'priority database failures are returned as errors');
+assert.match(priority, /if \(\$updated !== 1\)[\s\S]*wp_send_json_error/, 'priority database failures are returned as errors');
 assert.ok(
-  priority.indexOf('$priority_updated === false') < priority.indexOf("hck_add_log(")
-    && priority.includes('$priority_updated > 0'),
-  'priority changes are logged and mirrored only when a row actually changes'
+  priority.indexOf("$wpdb->update(") < priority.indexOf("$wpdb->insert($logs_table")
+    && priority.indexOf("$wpdb->insert($logs_table") < priority.indexOf("$wpdb->query('COMMIT')"),
+  'priority changes and their audit rows are committed together'
 );
 
 const reopen = body(phase2, 'hck_ajax_phase2_review_reopen');
