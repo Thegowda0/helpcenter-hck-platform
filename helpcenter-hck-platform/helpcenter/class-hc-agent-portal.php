@@ -441,17 +441,50 @@ class HC_Agent_Portal {
 
     public static function agent_login_offline($login,$user) {
         if(!$user || !self::user_has_helpcenter_access((int)$user->ID,false)) return;
-        global $wpdb; $presence=$wpdb->prefix.'hc_ai_support_presence'; $now=current_time('mysql');
-        // A new login does not reset an active availability session (another device may be in use).
-        $wpdb->query($wpdb->prepare("INSERT INTO {$presence} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,0,%s,0) ON DUPLICATE KEY UPDATE last_seen=VALUES(last_seen),force_logged_out=0",(int)$user->ID,$now));
+        $user_id=(int)$user->ID;
+        $saved=self::set_availability_session($user_id,'offline','login',false);
+        if($saved===false) {
+            // Fail closed if the transactional transition is unavailable:
+            // clear the presence bit and close open intervals, but preserve an
+            // existing forced-logout marker until a verified login transition.
+            global $wpdb;
+            $presence=$wpdb->prefix.'hc_ai_support_presence';
+            $sessions=$wpdb->prefix.'support_agent_availability_sessions';
+            $now=current_time('mysql');
+            $presence_saved=$wpdb->query($wpdb->prepare(
+                "INSERT INTO {$presence} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,0,%s,0) ON DUPLICATE KEY UPDATE is_available=0,last_seen=VALUES(last_seen)",
+                $user_id,$now
+            ));
+            self::ensure_availability_session_table();
+            $sessions_closed=$wpdb->query($wpdb->prepare(
+                "UPDATE {$sessions} SET ended_at=%s WHERE user_id=%d AND ended_at IS NULL",
+                $now,$user_id
+            ));
+            if($presence_saved===false || $sessions_closed===false) {
+                error_log('[Support Availability] Login could not fully reconcile offline state for agent '.$user_id.': '.$wpdb->last_error);
+            }
+        }
+        if(class_exists('HC_Realtime')) HC_Realtime::publish_agent_event($user_id,'agent.presence',array('available'=>false));
     }
     public static function agent_logout_offline() {
         $uid=get_current_user_id(); if(!$uid) return; $u=get_userdata($uid);
         if(!$u || !self::user_has_helpcenter_access((int)$u->ID,false)) return;
         global $wpdb;
-        if (self::set_availability_session($uid,'offline','logout',true) === false) {
-            error_log('[Support Availability] Availability session could not be closed during agent logout for user '.$uid.'.');
-            $wpdb->update($wpdb->prefix.'hc_ai_support_presence',array('is_available'=>0,'last_seen'=>current_time('mysql'),'force_logged_out'=>1),array('user_id'=>$uid),array('%d','%s','%d'),array('%d'));
+        if (self::set_availability_session($uid,'offline','logout',false) === false) {
+            error_log('[Support Availability] Availability session could not be closed transactionally during agent logout for user '.$uid.'.');
+            $presence=$wpdb->prefix.'hc_ai_support_presence';
+            $sessions=$wpdb->prefix.'support_agent_availability_sessions';
+            $now=current_time('mysql');
+            // Preserve an existing forced-logout marker; ordinary logout must
+            // not manufacture one. The presence bit is still set Offline.
+            $wpdb->query($wpdb->prepare(
+                "INSERT INTO {$presence} (user_id,is_available,last_seen,force_logged_out) VALUES (%d,0,%s,0) ON DUPLICATE KEY UPDATE is_available=0,last_seen=VALUES(last_seen)",
+                $uid,$now
+            ));
+            $wpdb->query($wpdb->prepare(
+                "UPDATE {$sessions} SET ended_at=%s WHERE user_id=%d AND ended_at IS NULL",
+                $now,$uid
+            ));
         }
         if(class_exists('HC_Realtime')) HC_Realtime::publish_agent_event($uid,'agent.presence',array('available'=>false));
     }
@@ -554,9 +587,11 @@ class HC_Agent_Portal {
         // Keep the canonical presence flag and its time-accounting interval
         // in the same transaction. Admin actions and logout must not leave an
         // open "available" interval behind after setting the agent offline.
-        if ((int)$existing_forced===1 && !$force_logged_out && !($source==='admin' && $status==='available')) {
-            // Offline requests may finish safely, but must retain the forced-out
-            // marker. Only an explicit administrator re-enable or fresh login clears it.
+        $login_reset = ($source==='login' && $status==='offline');
+        if ((int)$existing_forced===1 && !$force_logged_out && !$login_reset && !($source==='admin' && $status==='available')) {
+            // Preserve forced-out state for stale portal requests and ordinary
+            // offline transitions. A fresh authenticated login may clear the
+            // marker, but its requested state is deliberately Offline.
             $force_logged_out=1;
         } else {
             $force_logged_out = $force_logged_out ? 1 : 0;
@@ -593,7 +628,7 @@ class HC_Agent_Portal {
             $active_rows=array($canonical);
         }
 
-        if (count($active_rows)===1 && (string)$active_rows[0]->status===$status) {
+        if (count($active_rows)===1 && (string)$active_rows[0]->status===$status && !($source==='login' && $status==='offline')) {
             if ($wpdb->query('COMMIT')===false) {
                 $wpdb->query('ROLLBACK');
                 error_log('[Support Availability] Could not commit an unchanged availability session.');
@@ -2561,7 +2596,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
  document.querySelectorAll('#hcContextIcons [data-context-view]').forEach(button=>button.addEventListener('click',()=>setContextView(button.dataset.contextView)));
  setContextView('profile');
  ['prioritySelect','ticketStatusSelect','subStatusSelect','ticketTagsInput'].forEach(id=>$('#'+id)?.addEventListener('change',()=>{if(activeSupportTicketId()||activeHck)$('#saveTicketMeta')?.click();}));
- $('#agentHomeLink')?.addEventListener('click',e=>{e.preventDefault();goHome();});
+ // Keep the Support Agent brand anchor's real href: native navigation must return to /support-agent/.
  let tab='assigned',homeTab='assigned',active=0,activeLive=0,activeHck=0,activeHckOriginConverted=false,hckPreviousTimer=null,hckPreviousRequestSeq=0,liveConversationTimer=null,liveConversationBusy=false,liveConversationRefreshQueued=false,liveConversationForceFullQueued=false,after=0,aiAfter=0,afterSequence=0,aiAfterSequence=0,olderBefore=0,olderAiBefore=0,hasOlderMessages=false,hasOlderAiMessages=false,loadingOlderMessages=false,tickets=[],available=!!HCAG.initialAvailable,listLoaded=false,pollBusy=false,requestSeq=0,listRequestSeq=0,listInteractiveBusy=false,known=new Set(),poller=null,assignmentAgents=[];
   // v0.1.50 used direct listeners for these static workspace controls.
   // Keep the current design and chat renderer; restore the proven control wiring.

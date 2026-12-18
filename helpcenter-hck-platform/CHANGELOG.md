@@ -1,3 +1,12 @@
+## 0.1.185 — Restore Support Operations agent profiles and offline login state
+
+- Fix the Agent Details renderer so each selected agent profile, status, contact identity, independent HelpCenter/HCK workload, response metrics and assigned work are actually written into the detail panel.
+- Keep the Support Agent brand link as native navigation to `/support-agent/`; remove the click interception that only reset the current in-memory workspace.
+- Make every fresh support-agent login start Offline and close any stale open availability interval, including after supervisor force logout. A fresh login clears the durable forced-out marker only through the transactional offline transition; it never restores Available automatically.
+- Make ordinary WordPress logout close the availability session and mark the agent Offline without manufacturing a force-logout marker. Keep heartbeat requests status-neutral.
+- Improve the customer profile dialog's spacing, input sizing, action hierarchy, keyboard focus and mobile presentation without changing its customer-record-only scope or fields.
+- Add regression checks for agent-detail rendering, native homepage navigation, login/logout availability transitions and the customer profile dialog layout.
+
 ## 0.1.184 — Fix mobile HelpCenter search and harden attachment cleanup
 
 - Keep the mobile HelpCenter header in a strict logo | flexible search | Contact layout, preserving the full logo icon width on narrow phones and allowing only the search track to shrink.

@@ -94,7 +94,21 @@ assert.match(hckReader, /force_logged_out=0/,
   'HCK presence reader retains the force-logout filter as the shared baseline');
 
 const login = method(portal, 'public static function agent_login_offline(', 'public static function agent_logout_offline(');
-assert.match(login, /ON DUPLICATE KEY UPDATE last_seen=VALUES\(last_seen\),force_logged_out=0/,
-  'login clears forced-logout marker without automatically enabling availability');
+assert.match(login, /set_availability_session\(\$user_id,'offline','login',false\)/,
+  'a fresh agent login uses the transactional Offline transition');
+assert.match(login, /is_available=0,last_seen=VALUES\(last_seen\)/,
+  'the login fallback fails closed by setting presence offline without clearing an unverified forced-logout marker');
+assert.match(login, /publish_agent_event\(\$user_id,'agent\.presence',array\('available'=>false\)\)/,
+  'a fresh login publishes the explicit Offline state to connected agent workspaces');
+
+const transition = method(portal, 'private static function set_availability_session(', 'private static function is_presence_fresh(');
+assert.match(transition, /\$login_reset = \(\$source==='login' && \$status==='offline'\)/,
+  'only the fresh-login Offline transition may clear the forced-logout marker');
+assert.match(transition, /count\(\$active_rows\)===1 && \(string\)\$active_rows\[0\]->status===\$status && !\(\$source==='login' && \$status==='offline'\)/,
+  'login still closes any stale open availability interval even when its status is already Offline');
+
+const logout = method(portal, 'public static function agent_logout_offline(', 'public static function ensure_availability_session_table(');
+assert.match(logout, /set_availability_session\(\$uid,'offline','logout',false\)/,
+  'ordinary WordPress logout marks the agent Offline without manufacturing a forced-logout marker');
 
 console.log('PASS: shared HelpCenter/HCK presence, cooldown failure, heartbeat, availability routing and locked claim consistency');

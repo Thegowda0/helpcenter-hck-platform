@@ -64,3 +64,12 @@ for (const [needle, description] of requiredInteractions) {
     throw new Error('Missing Operations interaction safeguard: ' + description);
   }
 }
+
+if (!source.includes("host.innerHTML=html;")) {
+  throw new Error('Agent detail renderer must assign the completed profile markup to its host.');
+}
+if (!source.includes('class="hcops-agent-profile-head"') ||
+    !source.includes('class="hcops-agent-detail-kpis"')) {
+  throw new Error('Agent detail profile identity and operational metrics must render.');
+}
+
