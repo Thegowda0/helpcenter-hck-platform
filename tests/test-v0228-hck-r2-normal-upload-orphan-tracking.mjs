@@ -48,8 +48,8 @@ assert.ok(temp.indexOf('$wpdb->insert(') >= 0 && temp.indexOf('hck_r2_untrack_st
   'temp-upload tracker is retired only after attachment metadata is saved');
 assert.match(temp, /hck_r2_untrack_staged\(substr\(\(string\)\$up\['file_path'\], 5\)\)/,
   'the saved R2 key is untracked after the attachment row becomes its durable owner');
-assert.match(temp, /if \(strpos\(\(string\)\$up\['file_path'\], 'r2:\/\/'\) === 0\)[\s\S]*?hck_cleanup_failed_agent_upload_file\(\(string\) \$up\['file_path'\]\)/,
-  'an ambiguous customer attachment INSERT uses reference-checked staged cleanup instead of directly deleting the R2 key');
+assert.match(temp, /if \(!\$inserted\)[\s\S]*?hck_cleanup_failed_agent_upload_file\(\(string\) \$up\['file_path'\]\)/,
+  'an ambiguous customer attachment INSERT uses shared reference-checked cleanup for R2 and canonical private-path cleanup for local storage');
 assert.doesNotMatch(temp, /hck_r2_delete_object\(substr\(\(string\)\$up\['file_path'\], 5\)\)/,
   'customer upload rollback never bypasses the committed-reference guard with a direct R2 delete');
 assert.match(temp, /if \(!\$inserted\)[\s\S]*?hck_cleanup_failed_agent_upload_file\(\(string\) \$up\['file_path'\]\)/,
