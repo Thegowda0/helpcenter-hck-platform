@@ -200,7 +200,9 @@
         var el = document.getElementById('hckAdminToast');
         if (!el) return;
         el.className = 'hck-admin-toast hck-admin-toast-' + type + ' show';
-        el.innerHTML = '<i class="fas fa-' + (type === 'success' ? 'check-circle' : 'exclamation-circle') + '"></i> ' + msg;
+        var icon = document.createElement('i');
+        icon.className = 'fas fa-' + (type === 'success' ? 'check-circle' : 'exclamation-circle');
+        el.replaceChildren(icon, document.createTextNode(' ' + String(msg == null ? '' : msg)));
         setTimeout(function() {
             el.classList.remove('show');
         }, 2500);
@@ -303,13 +305,16 @@
     // =============================================
     window.hckAdminPreviewFiles = function(input) {
         var container = document.getElementById('hckAdminReplyFiles');
-        if (!container) return;
-        container.innerHTML = '';
+        if (!container || !input || !input.files) return;
+        container.replaceChildren();
         for (var i = 0; i < input.files.length; i++) {
             var f = input.files[i];
             var row = document.createElement('div');
             row.className = 'hck-admin-file-item';
-            row.innerHTML = '<i class="fas fa-paperclip"></i> ' + f.name + ' (' + (f.size/1048576).toFixed(2) + ' MB)';
+            var icon = document.createElement('i');
+            icon.className = 'fas fa-paperclip';
+            row.appendChild(icon);
+            row.appendChild(document.createTextNode(' ' + String(f.name || 'Attachment') + ' (' + (f.size / 1048576).toFixed(2) + ' MB)'));
             container.appendChild(row);
         }
     };
@@ -341,20 +346,36 @@
     function renderAdminFiles() {
         var container = document.getElementById('hckAdminReplyFiles');
         if (!container) return;
-        container.innerHTML = '';
+        container.replaceChildren();
         for (var i = 0; i < adminFileData.files.length; i++) {
             (function(idx) {
                 var f = adminFileData.files[idx];
                 var row = document.createElement('div');
                 row.className = 'hck-admin-file-chip';
-                row.innerHTML =
-                    '<div class="hck-admin-file-chip-icon"><i class="fas fa-paperclip"></i></div>' +
-                    '<div class="hck-admin-file-chip-info">' +
-                        '<div class="hck-admin-file-chip-name">' + f.name + '</div>' +
-                        '<div class="hck-admin-file-chip-size">' + (f.size / 1048576).toFixed(2) + ' MB</div>' +
-                    '</div>' +
-                    '<button type="button" class="hck-admin-file-chip-remove" title="Remove">&times;</button>';
-                row.querySelector('.hck-admin-file-chip-remove').addEventListener('click', function(e) {
+
+                var iconWrap = document.createElement('div');
+                iconWrap.className = 'hck-admin-file-chip-icon';
+                var icon = document.createElement('i');
+                icon.className = 'fas fa-paperclip';
+                iconWrap.appendChild(icon);
+
+                var info = document.createElement('div');
+                info.className = 'hck-admin-file-chip-info';
+                var name = document.createElement('div');
+                name.className = 'hck-admin-file-chip-name';
+                name.textContent = String(f.name || 'Attachment');
+                var size = document.createElement('div');
+                size.className = 'hck-admin-file-chip-size';
+                size.textContent = (f.size / 1048576).toFixed(2) + ' MB';
+                info.appendChild(name);
+                info.appendChild(size);
+
+                var remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'hck-admin-file-chip-remove';
+                remove.title = 'Remove';
+                remove.textContent = '×';
+                remove.addEventListener('click', function(e) {
                     e.preventDefault();
                     var dt = new DataTransfer();
                     for (var k = 0; k < adminFileData.files.length; k++) {
@@ -365,6 +386,10 @@
                     if (inp) inp.files = adminFileData.files;
                     renderAdminFiles();
                 });
+
+                row.appendChild(iconWrap);
+                row.appendChild(info);
+                row.appendChild(remove);
                 container.appendChild(row);
             })(i);
         }
