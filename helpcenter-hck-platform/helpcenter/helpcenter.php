@@ -227,7 +227,16 @@ function hc_router() {
         'admin-search-log', 'admin-seo-audit', 'admin-performance-audit', 'admin-settings', 'admin-ai-platform', 'admin-human-support', 'admin-agents', 'admin-web-push',
     );
 
-    if (in_array($page, $admin_pages) && !current_user_can('manage_options') && !(class_exists('HC_Live_Support') && HC_Live_Support::can_manage() && ($page === 'admin-human-support' || ($page === 'admin-hub' && sanitize_key(get_query_var('hc_hub')) === 'support-operations')))) {
+    // Legacy Human Support links redirect to Support Operations. Match that
+    // destination's supervisor rule here instead of HC_Live_Support::can_manage(),
+    // which also includes regular agents who need live-chat conversion access.
+    $legacy_support_operations_route = $page === 'admin-human-support'
+        || ($page === 'admin-hub' && sanitize_key(get_query_var('hc_hub')) === 'support-operations');
+    $can_access_legacy_support_operations = $legacy_support_operations_route
+        && function_exists('hck_is_supervisor_user')
+        && hck_is_supervisor_user();
+
+    if (in_array($page, $admin_pages) && !current_user_can('manage_options') && !$can_access_legacy_support_operations) {
         wp_safe_redirect(home_url('/helpcenter/'));
         exit;
     }
