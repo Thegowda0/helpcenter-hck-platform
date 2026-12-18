@@ -66,10 +66,11 @@ assert.ok(orphan.indexOf('hck_r2_untrack_staged($r2_key)') > orphan.indexOf('hck
 assert.match(orphan, /reference_sql[\s\S]*?references === 0/,
   'the normal attachment expiry path still verifies there are no shared references before deleting the R2 object');
 
-const integrationCatch = integration.slice(
-  integration.indexOf('} catch (Throwable $e) {', integration.indexOf('$copied_files = array()')),
-  integration.indexOf('if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);', integration.indexOf('} catch (Throwable $e) {', integration.indexOf('$copied_files = array()')))
-);
+const integrationCatchStart = integration.indexOf('} catch (Throwable $e) {', integration.indexOf('$copied_files = array()'));
+const integrationCatchEnd = integration.indexOf("error_log('[HCK integration] Conversion failed", integrationCatchStart);
+assert.ok(integrationCatchStart >= 0 && integrationCatchEnd > integrationCatchStart,
+  'conversion rollback handler has a stable boundary after its cleanup loop');
+const integrationCatch = integration.slice(integrationCatchStart, integrationCatchEnd);
 assert.match(integrationCatch, /hck_cleanup_failed_agent_upload_file\(\$file\)/,
   'confirmed conversion rollbacks clean R2 and private upload URL paths using the shared reference-aware helper');
 assert.doesNotMatch(integrationCatch, /is_file\(\$file\)\)\s*@unlink/,
