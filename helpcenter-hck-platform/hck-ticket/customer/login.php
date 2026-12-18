@@ -1,6 +1,36 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+if (!function_exists('hck_customer_login_otp_acquire_lock')) {
+    function hck_customer_login_otp_acquire_lock($email, $timeout = 3) {
+        global $wpdb;
+        $normalized = strtolower(trim(sanitize_email((string)$email)));
+        if (!is_email($normalized)) return false;
+        // MySQL named locks are connection-scoped. The opaque name stays below
+        // the 64-character limit and never exposes the email address.
+        $lock_name = 'hck_customer_login_otp_' . substr(hash('sha256',$normalized),0,40);
+        $wpdb->last_error = '';
+        $acquired = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,%d)',$lock_name,max(0,min(5,(int)$timeout))));
+        if (!empty($wpdb->last_error) || (string)$acquired !== '1') return false;
+        return $lock_name;
+    }
+}
+
+if (!function_exists('hck_customer_login_otp_release_lock')) {
+    function hck_customer_login_otp_release_lock($lock_name) {
+        global $wpdb;
+        $lock_name = (string)$lock_name;
+        if ($lock_name === '') return false;
+        $wpdb->last_error = '';
+        $released = $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock_name));
+        if (!empty($wpdb->last_error) || (string)$released !== '1') {
+            error_log('[HCK customer login] OTP serialization lock could not be released cleanly.');
+            return false;
+        }
+        return true;
+    }
+}
+
 // This page is intentionally standalone and is rendered directly by the HCK
 // customer router, not inside the logged-in customer dashboard wrapper.
 $site_name = hck_get_setting('hck_site_title', 'Support Center');
@@ -80,52 +110,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $notice_type = 'error';
             } else {
                 $normalized_email = strtolower($email);
-                $remote_identity = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
-                $rate_key = 'hck_customer_otp_rate_' . substr(
-                    hash_hmac('sha256', $normalized_email . '|' . $remote_identity, wp_salt('auth')),
-                    0,
-                    40
-                );
-                if (get_transient($rate_key)) {
-                    $notice = 'Please wait a minute before requesting another code.';
+                $otp_lock_name = hck_customer_login_otp_acquire_lock($normalized_email,3);
+                if (!$otp_lock_name) {
+                    $notice = 'A sign-in code request is already being processed. Please wait a moment and try again.';
                     $notice_type = 'error';
                 } else {
-                    $email_rate_key = 'hck_customer_otp_email_rate_' . substr(
-                        hash_hmac('sha256', $normalized_email, wp_salt('auth')),
-                        0,
-                        40
-                    );
-                    $email_rate_count = (int) get_transient($email_rate_key);
-                    if ($email_rate_count >= 6) {
-                        $notice = 'Too many sign-in codes have been requested for this email. Please try again later.';
-                        $notice_type = 'error';
-                    } else {
-                        set_transient($rate_key, 1, 60);
-                        set_transient($email_rate_key, $email_rate_count + 1, 10 * MINUTE_IN_SECONDS);
-                        $account = get_user_by('email', $email);
-                        if ($account) {
-                            try {
-                                $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                            } catch (Throwable $error) {
-                                $code = (string) wp_rand(100000, 999999);
-                            }
-                            $record = array(
-                                'user_id' => (int) $account->ID,
-                                'email' => $normalized_email,
-                                'code_hash' => wp_hash_password($code),
-                                'attempts' => 0,
-                                'expires_at' => time() + 600,
+                    try {
+                        $remote_identity = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
+                        $rate_key = 'hck_customer_otp_rate_' . substr(
+                            hash_hmac('sha256', $normalized_email . '|' . $remote_identity, wp_salt('auth')),
+                            0,
+                            40
+                        );
+                        if (get_transient($rate_key)) {
+                            $notice = 'Please wait a minute before requesting another code.';
+                            $notice_type = 'error';
+                        } else {
+                            $email_rate_key = 'hck_customer_otp_email_rate_' . substr(
+                                hash_hmac('sha256', $normalized_email, wp_salt('auth')),
+                                0,
+                                40
                             );
-                            set_transient('hck_customer_login_otp_' . hash('sha256', $normalized_email), $record, 600);
-                            $subject = sprintf('[%s] Your sign-in code', wp_specialchars_decode($site_name, ENT_QUOTES));
-                            $body = "Your sign-in code is: {$code}\n\nThis code expires in 10 minutes and can be used once. If you did not request it, you can ignore this email.";
-                            wp_mail($account->user_email, $subject, $body);
+                            $email_rate_count = (int) get_transient($email_rate_key);
+                            if ($email_rate_count >= 6) {
+                                $notice = 'Too many sign-in codes have been requested for this email. Please try again later.';
+                                $notice_type = 'error';
+                            } else {
+                                // The per-email named lock makes both cooldown checks
+                                // and the new transient write atomic across PHP workers.
+                                set_transient($rate_key, 1, 60);
+                                set_transient($email_rate_key, $email_rate_count + 1, 10 * MINUTE_IN_SECONDS);
+                                $account = get_user_by('email', $email);
+                                if ($account) {
+                                    try {
+                                        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+                                    } catch (Throwable $error) {
+                                        $code = (string) wp_rand(100000, 999999);
+                                    }
+                                    $record = array(
+                                        'user_id' => (int) $account->ID,
+                                        'email' => $normalized_email,
+                                        'code_hash' => wp_hash_password($code),
+                                        'attempts' => 0,
+                                        'expires_at' => time() + 600,
+                                    );
+                                    set_transient('hck_customer_login_otp_' . hash('sha256', $normalized_email), $record, 600);
+                                    $subject = sprintf('[%s] Your sign-in code', wp_specialchars_decode($site_name, ENT_QUOTES));
+                                    $body = "Your sign-in code is: {$code}\n\nThis code expires in 10 minutes and can be used once. If you did not request it, you can ignore this email.";
+                                    wp_mail($account->user_email, $subject, $body);
+                                }
+                                // Keep the response neutral so the form cannot be used to
+                                // discover whether an email address has an account.
+                                $otp_sent = true;
+                                $notice = 'If an account uses that email address, a one-time sign-in code has been sent. Check your inbox and spam folder.';
+                                $notice_type = 'success';
+                            }
                         }
-                        // Keep the response neutral so the form cannot be used to
-                        // discover whether an email address has an account.
-                        $otp_sent = true;
-                        $notice = 'If an account uses that email address, a one-time sign-in code has been sent. Check your inbox and spam folder.';
-                        $notice_type = 'success';
+                    } finally {
+                        hck_customer_login_otp_release_lock($otp_lock_name);
                     }
                 }
             }
@@ -135,45 +177,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $otp_email = $email;
             $code = isset($_POST['otp_code']) ? preg_replace('/\D+/', '', (string) wp_unslash($_POST['otp_code'])) : '';
             $key = 'hck_customer_login_otp_' . hash('sha256', strtolower($email));
-            $record = is_email($email) ? get_transient($key) : false;
-            if (!is_array($record) || empty($record['user_id']) || empty($record['code_hash']) || (int) ($record['expires_at'] ?? 0) < time()) {
+            if (!is_email($email)) {
                 delete_transient($key);
                 $notice = 'That code has expired or is no longer valid. Request a new code.';
                 $notice_type = 'error';
-            } elseif (!preg_match('/^\d{6}$/', $code)) {
-                $notice = 'Enter the six-digit code from your email.';
-                $notice_type = 'error';
-                $otp_sent = true;
-            } elseif ((int) ($record['attempts'] ?? 0) >= 5) {
-                delete_transient($key);
-                $notice = 'Too many incorrect attempts. Request a new code.';
-                $notice_type = 'error';
-            } elseif (!wp_check_password($code, (string) $record['code_hash'], (int) $record['user_id'])) {
-                $record['attempts'] = (int) ($record['attempts'] ?? 0) + 1;
-                set_transient($key, $record, max(1, (int) $record['expires_at'] - time()));
-                $notice = 'That code does not match. Check the email and try again.';
-                $notice_type = 'error';
-                $otp_sent = true;
             } else {
-                $account = get_userdata((int) $record['user_id']);
-                if (!$account || strtolower((string) $account->user_email) !== strtolower($email)) {
-                    delete_transient($key);
-                    $notice = 'That code is no longer valid. Request a new code.';
+                $otp_lock_name = hck_customer_login_otp_acquire_lock($email,3);
+                if (!$otp_lock_name) {
+                    $notice = 'Another sign-in verification is being processed. Please wait a moment and try again.';
                     $notice_type = 'error';
+                    $otp_sent = true;
                 } else {
-                    delete_transient($key);
-                    wp_set_current_user((int) $account->ID);
-                    wp_set_auth_cookie((int) $account->ID, false, is_ssl());
-                    do_action('wp_login', $account->user_login, $account);
-                    if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()) {
-                        $destination = home_url('/ticket/admin/');
-                    } elseif (function_exists('hck_is_agent') && hck_is_agent()) {
-                        $destination = home_url('/ticket/agent/');
-                    } else {
-                        $destination = $redirect_to;
+                    $otp_redirect = '';
+                    try {
+                        // Read, validate, count attempts and consume the transient
+                        // while holding the same per-email lock used by send_otp.
+                        $record = get_transient($key);
+                        if (!is_array($record) || empty($record['user_id']) || empty($record['code_hash']) || (int) ($record['expires_at'] ?? 0) < time()) {
+                            delete_transient($key);
+                            $notice = 'That code has expired or is no longer valid. Request a new code.';
+                            $notice_type = 'error';
+                        } elseif (!preg_match('/^\d{6}$/', $code)) {
+                            $notice = 'Enter the six-digit code from your email.';
+                            $notice_type = 'error';
+                            $otp_sent = true;
+                        } elseif ((int) ($record['attempts'] ?? 0) >= 5) {
+                            delete_transient($key);
+                            $notice = 'Too many incorrect attempts. Request a new code.';
+                            $notice_type = 'error';
+                        } elseif (!wp_check_password($code, (string) $record['code_hash'], (int) $record['user_id'])) {
+                            $record['attempts'] = (int) ($record['attempts'] ?? 0) + 1;
+                            set_transient($key, $record, max(1, (int) $record['expires_at'] - time()));
+                            $notice = 'That code does not match. Check the email and try again.';
+                            $notice_type = 'error';
+                            $otp_sent = true;
+                        } else {
+                            $account = get_userdata((int) $record['user_id']);
+                            if (!$account || strtolower((string) $account->user_email) !== strtolower($email)) {
+                                delete_transient($key);
+                                $notice = 'That code is no longer valid. Request a new code.';
+                                $notice_type = 'error';
+                            } else {
+                                // Consume the code before creating the authenticated
+                                // session; a second request sees no live transient.
+                                delete_transient($key);
+                                wp_set_current_user((int) $account->ID);
+                                wp_set_auth_cookie((int) $account->ID, false, is_ssl());
+                                do_action('wp_login', $account->user_login, $account);
+                                if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()) {
+                                    $otp_redirect = home_url('/ticket/admin/');
+                                } elseif (function_exists('hck_is_agent') && hck_is_agent()) {
+                                    $otp_redirect = home_url('/ticket/agent/');
+                                } else {
+                                    $otp_redirect = $redirect_to;
+                                }
+                            }
+                        }
+                    } finally {
+                        hck_customer_login_otp_release_lock($otp_lock_name);
                     }
-                    wp_safe_redirect($destination);
-                    exit;
+                    // Do not exit inside try/finally: release the database lock first.
+                    if ($otp_redirect !== '') {
+                        wp_safe_redirect($otp_redirect);
+                        exit;
+                    }
                 }
             }
         } else {
