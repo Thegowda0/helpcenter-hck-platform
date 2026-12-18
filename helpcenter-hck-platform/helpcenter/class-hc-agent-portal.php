@@ -3811,7 +3811,7 @@ async function openHckPreviousTicket(ticketId,incremental=false){
   ['prioritySelect','ticketStatusSelect'].forEach(id=>$('#'+id).dataset.dirty='');
  }
  if(Number(activeHck)!==requestedTicketId)return false;
- if(incremental){$('#claim').disabled=true;$('#claim').dataset.canClaim='0';}
+
  const box=$('#messages');
  const oldScroll=box.scrollTop;
  const wasBottom=(box.scrollHeight-box.scrollTop-box.clientHeight)<70;
