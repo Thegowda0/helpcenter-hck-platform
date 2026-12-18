@@ -367,6 +367,10 @@ class HC_Ajax {
         // attached to the admin notification email and deleted after mail send.
         $attachment_path = '';
         if (!empty($_FILES['attachment']['name'])) {
+            if (HC_Core::get_setting('hc_contact_upload', '1') !== '1') {
+                wp_send_json_error(array('message' => 'Contact attachments are disabled. Remove the attachment and send your message again.'), 403);
+            }
+
             $upload_error = (int) ($_FILES['attachment']['error'] ?? UPLOAD_ERR_NO_FILE);
             if ($upload_error !== UPLOAD_ERR_OK) {
                 wp_send_json_error(array('message' => 'The attachment upload failed. Please choose the file again.'), 400);
