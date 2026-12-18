@@ -8,6 +8,7 @@ const frontendJs = read('helpcenter-hck-platform/helpcenter/assets/js/frontend.j
 const helpcenterAdminCss = read('helpcenter-hck-platform/helpcenter/assets/css/admin.css');
 const hckAdminCss = read('helpcenter-hck-platform/hck-ticket/assets/admin/admin.css');
 const hckCustomerCss = read('helpcenter-hck-platform/hck-ticket/assets/customer/customer.css');
+const agentDashboardCss = read('helpcenter-hck-platform/helpcenter/assets/css/hc-agent-dashboard-polish.css');
 const hckAdminWrapper = read('helpcenter-hck-platform/hck-ticket/admin/wrapper.php');
 const hckCustomerWrapper = read('helpcenter-hck-platform/hck-ticket/customer/wrapper.php');
 const hcAssetLoader = read('helpcenter-hck-platform/helpcenter/class-hc-assets.php');
