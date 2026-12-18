@@ -127,7 +127,7 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
  var button=document.getElementById('hc-webpush-setup'),testButton=document.getElementById('hc-webpush-test'),retryButton=document.getElementById('hc-webpush-retry-failed');
  var progress=document.getElementById('hc-webpush-progress'),result=document.getElementById('hc-webpush-result'),note=document.getElementById('hc-webpush-action-note'),device=document.getElementById('hc-webpush-device-check');
  var endpoint=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_web_push_admin')); ?>;
- function show(message,ok){result.hidden=false;result.className='hc-webpush-result '+(ok?'is-success':'is-error');result.textContent=message;}
+ function show(message,ok){result.hidden=false;result.className='hc-webpush-result '+(ok?'is-success':'is-error');result.textContent=message;if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,ok?'success':'error');}
  function refreshDevice(){
   var permission=('Notification' in window)?Notification.permission:'unsupported';if(!device)return;
   if(!('serviceWorker' in navigator)||!('PushManager' in window)){device.textContent='This browser does not support service-worker push notifications.';return;}

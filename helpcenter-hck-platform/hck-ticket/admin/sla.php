@@ -24,5 +24,54 @@ $breaches=$wpdb->get_results($wpdb->prepare("SELECT id,ticket_number,subject,pri
 <?php if($breaches): ?><div style="overflow-x:auto"><table class="hck-admin-table"><thead><tr><th>Ticket</th><th>Subject</th><th>Priority</th><th>Status</th><th>Overdue target</th></tr></thead><tbody><?php foreach($breaches as $b): ?><tr><td><a href="<?php echo esc_url(hck_admin_url('view/'.(int)$b->id.'/')); ?>"><?php echo esc_html($b->ticket_number); ?></a></td><td title="<?php echo esc_attr($b->subject); ?>"><?php echo esc_html(hck_ticket_subject_short($b->subject,50)); ?></td><td><?php echo esc_html(ucfirst($b->priority)); ?></td><td><?php echo esc_html(hck_get_status_label($b->status)); ?></td><td><?php echo empty($b->sla_first_response_breached)&&empty($b->sla_first_response_due_at) ? '' : ((!$b->sla_first_response_breached && empty($b->sla_first_responded_at))?'First response':''); ?><?php echo (!empty($b->sla_first_response_breached)||(!empty($b->sla_first_response_due_at)&&strtotime($b->sla_first_response_due_at.' UTC')<current_time('timestamp')&&empty($b->sla_first_responded_at)))?'First response ':''; ?><?php echo (!empty($b->sla_resolution_breached)||(!empty($b->sla_resolution_due_at)&&strtotime($b->sla_resolution_due_at.' UTC')<current_time('timestamp')))?'Resolution':''; ?></td></tr><?php endforeach; ?></tbody></table></div><?php else: ?><p class="hck-muted">No currently overdue tickets. The SLA scan runs every five minutes through WP-Cron.</p><?php endif; ?>
 </div></div>
 <script>
-(function(){var f=document.getElementById('hckSlaPolicyForm');if(!f)return;f.addEventListener('submit',function(e){e.preventDefault();var b=document.getElementById('hckSaveSla'),out=document.getElementById('hckSlaFeedback');b.disabled=true;out.textContent='Saving…';var fd=new FormData(f);fd.append('action','hck_save_sla_policy');fd.append('nonce',window.hckData.nonce);fetch(window.hckData.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd}).then(function(r){return r.json()}).then(function(r){out.textContent=r.success?'SLA policy saved.':((r.data&&r.data.message)||'Could not save.');}).catch(function(){out.textContent='Network error.'}).finally(function(){b.disabled=false;});});})();
+(function(){
+ var form=document.getElementById('hckSlaPolicyForm');
+ if(!form)return;
+ var button=document.getElementById('hckSaveSla');
+ var feedback=document.getElementById('hckSlaFeedback');
+ function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}
+ function show(message,type){
+  if(feedback)feedback.textContent=message;
+  notify(message,type);
+ }
+ function setBusy(busy){
+  if(!button)return;
+  button.disabled=!!busy;
+  if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
+ }
+ form.addEventListener('submit',function(event){
+  event.preventDefault();
+  if(!button||!feedback){show('SLA editor is incomplete. Refresh the page and try again.','error');return;}
+  var fields=Array.prototype.slice.call(form.querySelectorAll('input[type="number"]'));
+  if(fields.length!==8){show('SLA editor is missing one or more priority targets. No changes were submitted.','error');return;}
+  for(var i=0;i<fields.length;i++){
+   var field=fields[i],value=Number(field.value);
+   if(!Number.isInteger(value)||value<5||value>43200||value%5!==0){
+    field.focus();
+    show('Enter all first-response and resolution targets as 5-minute increments between 5 and 43,200 minutes.','warning');
+    return;
+   }
+  }
+  if(!window.hckData||!window.hckData.ajaxUrl||!window.hckData.nonce){
+   show('HCK security details are unavailable. Refresh the page and confirm your administrator session.','error');
+   return;
+  }
+  setBusy(true);feedback.textContent='Saving SLA policy…';
+  var data=new FormData(form);
+  data.append('action','hck_save_sla_policy');
+  data.append('nonce',window.hckData.nonce);
+  fetch(window.hckData.ajaxUrl,{method:'POST',credentials:'same-origin',body:data})
+   .then(function(response){
+    return response.text().then(function(raw){
+     var result;
+     try{result=JSON.parse(raw);}catch(error){throw new Error('The SLA endpoint returned an invalid response (HTTP '+response.status+'). Check the WordPress/PHP error log.');}
+     if(!response.ok||!result||!result.success)throw new Error(result&&result.data&&result.data.message||'SLA policy could not be saved (HTTP '+response.status+').');
+     return result;
+    });
+   })
+   .then(function(result){show(result.data&&result.data.message||'SLA policy saved.','success');})
+   .catch(function(error){show(error&&error.message?error.message:'SLA policy could not be saved.','error');})
+   .finally(function(){setBusy(false);});
+ });
+})();
 </script>

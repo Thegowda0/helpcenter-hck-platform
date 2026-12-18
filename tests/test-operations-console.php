@@ -24,6 +24,12 @@ $ably_module_file = $root . 'helpcenter/admin/operations/config-ably.php';
 $hck_settings_file = $root . 'hck-ticket/admin/settings.php';
 $hck_dashboard_file = $root . 'hck-ticket/admin/dashboard.php';
 $hc_ajax_file = $root . 'helpcenter/class-hc-ajax.php';
+$hck_sla_file = $root . 'hck-ticket/admin/sla.php';
+$agents_manager_file = $root . 'helpcenter/admin/operations/agents-manager.php';
+$web_push_file = $root . 'helpcenter/admin/web-push.php';
+$cloudflare_ops_file = $root . 'hck-ticket/admin/operations/config-cloudflare.php';
+$ably_ops_file = $root . 'helpcenter/admin/operations/config-ably.php';
+$helpcenter_general_ops_file = $root . 'helpcenter/admin/operations/config-helpcenter-general.php';
 
 $sources = array(
     'operations data service' => file_get_contents($ops_file),
@@ -45,6 +51,12 @@ $sources = array(
     'HCK general settings page' => file_get_contents($hck_settings_file),
     'HCK admin dashboard' => file_get_contents($hck_dashboard_file),
     'HelpCenter settings save handler' => file_get_contents($hc_ajax_file),
+    'HCK SLA editor' => file_get_contents($hck_sla_file),
+    'Operations agent manager' => file_get_contents($agents_manager_file),
+    'Operations Web Push editor' => file_get_contents($web_push_file),
+    'Operations Cloudflare editor' => file_get_contents($cloudflare_ops_file),
+    'Operations Ably editor' => file_get_contents($ably_ops_file),
+    'Operations HelpCenter general editor' => file_get_contents($helpcenter_general_ops_file),
 );
 foreach ($sources as $label => $source) {
     if ($source === false) {
@@ -80,6 +92,12 @@ $ably_module = $sources['Ably configuration module'];
 $hck_settings = $sources['HCK general settings page'];
 $hck_dashboard = $sources['HCK admin dashboard'];
 $hc_ajax = $sources['HelpCenter settings save handler'];
+$hck_sla = $sources['HCK SLA editor'];
+$agents_manager = $sources['Operations agent manager'];
+$web_push = $sources['Operations Web Push editor'];
+$cloudflare_ops = $sources['Operations Cloudflare editor'];
+$ably_ops = $sources['Operations Ably editor'];
+$helpcenter_general_ops = $sources['Operations HelpCenter general editor'];
 
 hc_ops_check(
     strpos($ops, '$wpdb->prefix . \'support_agent_availability_sessions\'') !== false
@@ -200,7 +218,7 @@ hc_ops_check(
     && strpos($ui, 'lowest_count') !== false
     && strpos($ui, 'hcops-queue-aging-enabled') !== false
     && strpos($ui, 'hcops-queue-aging-interval') !== false
-    && strpos($ui, 'queue_aging_enabled:queueAgingEnabled&&queueAgingEnabled.checked') !== false
+    && strpos($ui, "queue_aging_enabled:controls['hcops-queue-aging-enabled'].checked") !== false
     && strpos($ui, 'queue_aging_interval_minutes:queueAgingInterval') !== false,
     'workload editor exposes handoff, capacity, cooldown, agent distribution and queue aging controls'
 );
@@ -513,4 +531,129 @@ hc_ops_check(
     && strpos($ui, "safeOpsRender('Source health'") < strpos($ui, "safeOpsRender('Dashboard metrics'")
     && strpos($ui, "could not render: '+message") !== false,
     'each Operations panel renderer is isolated so one JavaScript exception cannot stop the rest of the dashboard from updating'
+);
+
+hc_ops_check(
+    strpos($ui, 'var refreshInFlight=false,refreshQueued=false') !== false
+    && strpos($ui, 'if(refreshInFlight){refreshQueued=true;return;}') !== false
+    && strpos($ui, 'if(refreshQueued){refreshQueued=false;window.setTimeout(refresh,0);}') !== false,
+    'snapshot refreshes are serialized and coalesce a follow-up request instead of racing older responses'
+);
+hc_ops_check(
+    strpos($ui, 'showOpsToast(validationMessage,\'warning\')') !== false
+    && strpos($ui, 'showOpsToast(successMessage,\'success\')') !== false
+    && strpos($ui, 'showOpsToast(errorMessage,\'error\')') !== false,
+    'quick reply validation, success and failure are surfaced through the global notification toast'
+);
+hc_ops_check(
+    strpos($ui, 'Cannot save workload policy because these controls are missing:') !== false
+    && strpos($ui, 'function rejectPolicy(message)') !== false
+    && strpos($ui, 'showOpsToast(message,\'error\')') !== false,
+    'workload policy saves check their required controls and show toast feedback for validation and save errors'
+);
+hc_ops_check(
+    strpos($ui, 'Ticket assignment controls are incomplete.') !== false
+    && strpos($ui, 'if(save.isConnected){save.disabled=false;') !== false
+    && strpos($ui, 'showOpsToast(message,\'success\');refresh();') !== false,
+    'ticket assignment validates stale or incomplete cards and safely reports action outcomes'
+);
+hc_ops_check(
+    strpos($ui, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
+    && strpos($ui, 'if(button.isConnected){button.disabled=false;') !== false
+    && strpos($ui, 'showOpsToast(message,\'error\')') !== false,
+    'agent capacity saves validate input and restore only controls that remain in the document'
+);
+hc_ops_check(
+    strpos($ui, "setMobileMenu(false,true)") !== false
+    && strpos($ui, "item.setAttribute('aria-pressed',item===button?'true':'false')") !== false,
+    'mobile navigation restores focus after a destination is selected and product filters expose their state'
+);
+
+hc_ops_check(
+    strpos($ui, 'function quickReplyAddRow(message)') !== false
+    && strpos($ui, 'showOpsToast(successMessage,\'success\')') !== false
+    && strpos($ui, 'showOpsToast(errorMessage,\'error\')') !== false,
+    'quick replies guard their row template and surface validation, save and server failures in global toasts'
+);
+hc_ops_check(
+    strpos($ui, 'if(refreshInFlight){refreshQueued=true;return;}') !== false
+    && strpos($ui, 'if(refreshQueued){refreshQueued=false;window.setTimeout(refresh,0);}') !== false,
+    'periodic, manual and post-save snapshot refreshes cannot overlap or replace newer data with an older response'
+);
+hc_ops_check(
+    strpos($ui, 'assignmentInputIds.filter(function(id){return !controls[id];})') !== false
+    && strpos($ui, 'Cannot save workload policy because these controls are missing:') !== false
+    && strpos($ui, 'showOpsToast(message,\'error\')') !== false,
+    'workload settings submission checks every required control and makes server failures visible'
+);
+hc_ops_check(
+    strpos($ui, 'var select=card.querySelector(\'[data-assign-select]\')') !== false
+    && strpos($ui, 'Ticket assignment controls are incomplete.') !== false
+    && strpos($ui, 'if(save.isConnected){save.disabled=false;') !== false,
+    'ticket assignment actions fail safely when a ticket card or assignment selector is stale'
+);
+hc_ops_check(
+    strpos($ui, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
+    && strpos($ui, 'if(button.isConnected){button.disabled=false;') !== false,
+    'agent capacity updates validate whole-number limits and avoid restoring detached controls'
+);
+hc_ops_check(
+    strpos($ui, 'aria-label="Filter unified queue by product"') !== false
+    && strpos($ui, 'data-product="all" class="is-active" aria-pressed="true"') !== false
+    && strpos($ui, 'setMobileMenu(false,true)') !== false,
+    'queue product filters expose their selected state and the mobile drawer restores keyboard focus'
+);
+
+hc_ops_check(
+    strpos($ui, 'window.hcOpsToast=showOpsToast;') !== false,
+    'embedded Operations editors have a shared toast bridge without replacing their inline status messages'
+);
+hc_ops_check(
+    strpos($hck_sla, 'Number.isInteger(value)||value<5||value>43200||value%5!==0') !== false
+    && strpos($hck_sla, 'HCK security details are unavailable.') !== false
+    && strpos($hck_sla, 'window.hcOpsToast(message,type)') !== false
+    && strpos($hck_sla, 'SLA policy could not be saved (HTTP') !== false
+    && strpos($hck_sla, "setBusy(false)") !== false,
+    'HCK SLA editor validates all eight targets, guards its nonce and AJAX config, and reports save results through global toasts'
+);
+hc_ops_check(
+    strpos($agents_manager, "window.hcOpsToast(message,type)") !== false
+    && strpos($agents_manager, "notify(e.message||'Agent directory could not be loaded.','error')") !== false
+    && strpos($agents_manager, "notify(result.message||'Agent account created.','success')") !== false
+    && strpos($agents_manager, "notify(error.message||'Agent creation failed.','error')") !== false
+    && strpos($agents_manager, "notify(r.data.message||'Selected agents deleted.','success')") !== false
+    && strpos($agents_manager, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
+    && strpos($agents_manager, 'input.dataset.savedCapacity=String(capacity)') !== false
+    && strpos($agents_manager, 'Enter a whole-number HelpCenter capacity between 1 and 500.') !== false
+    && strpos($agents_manager, "other.setAttribute('aria-pressed',active?'true':'false')") !== false
+    && strpos($agents_manager, "notify('Temporary agent credentials copied. Store them securely.','success')") !== false
+    && strpos($agents_manager, "notify('Browser blocked clipboard access. Copy the credentials manually.','error')") !== false,
+    'agent directory, access, password, account and bulk management actions surface success and failures'
+);
+hc_ops_check(
+    strpos($web_push, "window.hcOpsToast(message,ok?'success':'error')") !== false
+    && strpos($cloudflare_ops, "window.hcOpsToast(message,error?'error':'success')") !== false
+    && strpos($ably_ops, "function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}") !== false
+    && strpos($ably_ops, "notify(result.textContent,'success')") !== false
+    && strpos($ably_ops, "notify(result.textContent,'error')") !== false,
+    'Web Push, Cloudflare and Ably embedded editors report user-action results through the shared notification system'
+);
+hc_ops_check(
+    strpos($helpcenter_general_ops, 'window.alert(') === false
+    && strpos($helpcenter_general_ops, "window.hcOpsToast(message,'warning')") !== false,
+    'HelpCenter General agent-selection validation uses a visible dashboard warning instead of a blocking browser alert'
+);
+
+hc_ops_check(
+    substr_count($agents_manager, "function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}") >= 3
+    && strpos($agents_manager, "notify(result.message||'Agent account created.','success')") !== false
+    && strpos($agents_manager, "notify(error.message||'Agent creation failed.','error')") !== false,
+    'agent access, directory, and account-creation closures each define the shared toast bridge in their own scope'
+);
+hc_ops_check(
+    strpos($ai_module, "function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}") !== false
+    && strpos($ai_module, "notify(out.textContent,'success')") !== false
+    && strpos($ai_module, "notify(out.textContent,'error')") !== false
+    && strpos($ai_module, "notify(status.textContent,'warning')") !== false,
+    'AI full indexing, selected article indexing, unindexing, retrieval and training surface their outcomes in global notifications'
 );

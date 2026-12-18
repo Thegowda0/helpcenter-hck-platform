@@ -93,6 +93,15 @@ assert.ok(drawerStart>=0&&drawerEnd>drawerStart
   && drawerController.includes("event.key==='Escape'")
   && drawerController.includes("setAttribute('aria-expanded'"),
   'hamburger drawer opens, closes from the backdrop and Escape, and updates accessibility state');
+
+assert.ok(drawerController.includes("setMobileMenu(false,true)"),
+  'closing the drawer after navigation or via its close controls restores focus to the menu trigger');
+assert.match(structuralMarkup,/id="hcops-product-switch"[^>]*aria-label="Filter unified queue by product"/,
+  'product queue filters have an accessible group label');
+assert.match(structuralMarkup,/data-product="all"[^>]*aria-pressed="true"/,
+  'the default All queues filter exposes its selected state');
+assert.match(source,/item\.setAttribute\('aria-pressed',item===button\?'true':'false'\)/,
+  'product filter interaction keeps the selected state synchronized');
 const tabControllerStart=source.indexOf('function setTab(key,write)');
 const tabControllerEnd=source.indexOf("root.querySelectorAll('[data-ops-go]')",tabControllerStart);
 const tabController=source.slice(tabControllerStart,tabControllerEnd);

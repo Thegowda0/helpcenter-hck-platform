@@ -81,7 +81,7 @@ assert.match(operationsView, /function showOpsToast\(/,
   'Support Operation exposes a visible diagnostic toast helper');
 assert.ok(operationsView.includes('Support Operation returned an invalid response'),
   'invalid HTML/non-JSON AJAX responses are reported with HTTP status');
-assert.ok(operationsView.includes("showOpsToast('Support Operation data could not load: '+e.message,'error')"),
+assert.ok(operationsView.includes("showOpsToast('Support Operation data could not load: '+message,'error')"),
   'snapshot failures are surfaced in the visible toast');
 console.log('PASS: Support Operation AJAX and workspace load errors are visible');
 
