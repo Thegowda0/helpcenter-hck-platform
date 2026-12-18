@@ -30,7 +30,12 @@ const commit = mutate.indexOf("$wpdb->query('COMMIT')");
 assert.ok(begin >= 0 && ticketLock > begin && noteLock > ticketLock && authorize > noteLock
   && update > authorize && audit > update && commit > audit,
   'ticket ownership and private-note identity/author are checked under row locks before note and audit are committed');
-assert.match(mutate, /SHOW TABLE STATUS WHERE Name = %s[\s\S]*hck_tickets[\s\S]*hck_ticket_messages[\s\S]*hck_ticket_logs[\s\S]*innodb/i,
+assert.ok(mutate.includes("$tickets = $wpdb->prefix.'hck_tickets';")
+  && mutate.includes("$messages = $wpdb->prefix.'hck_ticket_messages';")
+  && mutate.includes("$logs = $wpdb->prefix.'hck_ticket_logs';")
+  && mutate.includes('foreach (array($tickets,$messages,$logs) as $transaction_table)')
+  && mutate.includes('SHOW TABLE STATUS WHERE Name = %s')
+  && mutate.includes("strtolower((string)($status->Engine ?? '')) !== 'innodb'"),
   'ticket, message and log tables must be transactional before a private-note mutation');
 assert.match(mutate, /if \(!hck_internal_note_authorized\(\$ticket,\$row\)\)[\s\S]*ROLLBACK[\s\S]*403/,
   'the current assignee or supervisor must still have note access at mutation time');
@@ -48,7 +53,11 @@ const customerLock = customer.indexOf('SELECT * FROM {$tickets} WHERE id=%d FOR 
 const customerAuthorize = customer.indexOf('hck_get_ticket_agent_id($ticket) !== $uid');
 const customerInsert = customer.indexOf('$wpdb->insert($notes');
 const customerCommit = customer.indexOf("$wpdb->query('COMMIT')");
-assert.ok(customer.indexOf('SHOW TABLE STATUS WHERE Name = %s') >= 0
+assert.ok(customer.includes("$tickets = $wpdb->prefix.'hck_tickets';")
+  && customer.includes("$notes = $wpdb->prefix.'hck_customer_notes';")
+  && customer.includes('foreach (array($tickets,$notes) as $transaction_table)')
+  && customer.includes('SHOW TABLE STATUS WHERE Name = %s')
+  && customer.includes("strtolower((string)($status->Engine ?? '')) !== 'innodb'")
   && customerBegin >= 0 && customerLock > customerBegin && customerAuthorize > customerLock
   && customerInsert > customerAuthorize && customerCommit > customerInsert,
   'customer-level notes lock the ticket and recheck the current assignee before inserting the customer note');
