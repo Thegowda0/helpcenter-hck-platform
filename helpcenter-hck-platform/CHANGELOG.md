@@ -1,3 +1,10 @@
+## 0.1.165 — Keep HCK attachment storage paths private
+
+- Stop returning internal attachment `file_path` values from the HCK temporary-upload AJAX response.
+- Continue storing the physical local path or private R2 object key in the server-side attachment row.
+- Preserve the attachment ID, filename, size and MIME type required by the customer upload composer.
+- Verify that no customer upload client depends on the removed response field and add a regression test for the public response boundary.
+
 ## 0.1.164 — Harden legacy HelpCenter supervisor replies and notes
 
 - Require transactional InnoDB ticket/transcript storage and a ready realtime outbox before supervisor replies or private notes begin.
