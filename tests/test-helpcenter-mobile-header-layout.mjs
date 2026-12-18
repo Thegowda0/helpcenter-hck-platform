@@ -5,6 +5,8 @@ const wrapper = fs.readFileSync('helpcenter-hck-platform/helpcenter/templates/wr
 const marker = '/* HC_MOBILE_HEADER_COMPACT_SEARCH_V1: logo, search and Contact share one row. */';
 const compactHeaderStart = wrapper.indexOf(marker);
 assert.ok(compactHeaderStart >= 0, 'HelpCenter shell contains the authoritative compact mobile header rules');
+assert.doesNotMatch(wrapper.slice(compactHeaderStart, wrapper.indexOf('</style>', compactHeaderStart)), /\\n/,
+  'mobile header CSS contains real line breaks rather than literal escaped newline text');
 const compactHeader = wrapper.slice(compactHeaderStart, wrapper.indexOf('</style>', compactHeaderStart));
 
 assert.match(wrapper, /hc-has-header-search/,
