@@ -1273,7 +1273,6 @@ function hck_ajax_send_reply() {
         }
         if ($existing_row) {
             $wpdb->query('ROLLBACK');
-            if (empty($existing_row->is_internal)) hck_publish_saved_message_realtime($ticket_id, (int)$existing_row->id);
             wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>(int)$existing_row->id,'created_at'=>(string)($existing_row->created_at ?? ''),'duplicate'=>true));
         }
     }
