@@ -524,24 +524,34 @@ var data = window.hcAdmin || {};
             var btn = e.target.closest('[data-hc-delete-article], [data-hc-delete-category], [data-hc-delete-faq]');
             if (!btn) return;
             e.preventDefault();
+            if (btn.dataset.hcActionPending === '1') return;
             if (!confirm('Are you sure you want to delete this?')) return;
 
             var action = 'hc_delete_article';
             var id = btn.getAttribute('data-hc-delete-article');
             if (!id) { action = 'hc_delete_category'; id = btn.getAttribute('data-hc-delete-category'); }
             if (!id) { action = 'hc_delete_faq'; id = btn.getAttribute('data-hc-delete-faq'); }
+            if (!id) { toast('Could not identify the item to delete.', 'error'); return; }
 
             var fd = new FormData();
             fd.append('action', action);
-            fd.append('nonce', data.nonce);
+            fd.append('nonce', data.nonce || '');
             fd.append('id', id);
+            var wasDisabled = !!btn.disabled;
+            btn.dataset.hcActionPending = '1';
+            btn.setAttribute('aria-busy', 'true');
+            btn.disabled = true;
 
             ajax(fd).then(function(res) {
-                if (res.success) {
-                    toast('Item moved to trash', 'success');
-                    window.location.reload();
-                } else {
-                    alert((res.data && res.data.message) || 'Error');
+                if (!res || !res.success) throw new Error((res && res.data && res.data.message) || 'Delete action failed.');
+                toast('Item moved to trash', 'success');
+                window.location.reload();
+            }).catch(function(error) {
+                toast(error && error.message ? error.message : 'Could not delete this item. Please retry.', 'error');
+                if (btn.isConnected) {
+                    btn.disabled = wasDisabled;
+                    delete btn.dataset.hcActionPending;
+                    btn.removeAttribute('aria-busy');
                 }
             });
         });
@@ -556,6 +566,7 @@ var data = window.hcAdmin || {};
             var btn = e.target.closest('[data-hc-restore-article], [data-hc-restore-faq], [data-hc-restore-category], [data-hc-hard-delete-article], [data-hc-hard-delete-faq], [data-hc-hard-delete-category], .hc-empty-trash-btn');
             if (!btn) return;
             e.preventDefault();
+            if (btn.dataset.hcActionPending === '1') return;
             var action = '', id = '', type = '';
             if (btn.classList.contains('hc-empty-trash-btn')) {
                 type = btn.getAttribute('data-trash-type') || 'all';
@@ -573,13 +584,24 @@ var data = window.hcAdmin || {};
                 if (!action || !id) return;
                 if (action.indexOf('hard_delete') !== -1 && !window.confirm('Permanently delete this item? This cannot be undone.')) return;
             }
+            var wasDisabled = !!btn.disabled;
+            btn.dataset.hcActionPending = '1';
+            btn.setAttribute('aria-busy', 'true');
             btn.disabled = true;
             var fd = new FormData(); fd.append('action', action); fd.append('nonce', data.nonce || '');
             if (id) fd.append('id', id); if (type && action === 'hc_empty_trash') fd.append('type', type);
             ajax(fd).then(function(res) {
-                if (res.success) { toast((res.data && res.data.message) || 'Action completed', 'success'); window.location.reload(); }
-                else { toast((res.data && res.data.message) || 'Action failed', 'error'); btn.disabled = false; }
-            }).catch(function() { toast('Network error', 'error'); btn.disabled = false; });
+                if (!res || !res.success) throw new Error((res && res.data && res.data.message) || 'Action failed.');
+                toast((res.data && res.data.message) || 'Action completed', 'success');
+                window.location.reload();
+            }).catch(function(error) {
+                toast(error && error.message ? error.message : 'Could not complete this trash action. Please retry.', 'error');
+                if (btn.isConnected) {
+                    btn.disabled = wasDisabled;
+                    delete btn.dataset.hcActionPending;
+                    btn.removeAttribute('aria-busy');
+                }
+            });
         });
     }
 
