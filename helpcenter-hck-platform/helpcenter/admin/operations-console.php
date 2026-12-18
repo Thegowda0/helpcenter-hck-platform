@@ -783,19 +783,19 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   <?php endif; ?>
   <section class="hcops-panel" id="hcops-bot-panel" data-ops-panel="bot">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">CHATBOT EXPERIENCE</span><h2>Bot customization</h2><p>Customize visitor-facing assistant identity, welcome flow, appearance, launcher, message styles, prompts and handoff presentation. Provider credentials stay under Configuration.</p></div>
-   <div class="hcops-ai-workspace" id="hcops-bot-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading chatbot customization controls…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Bot Customization requires a site administrator account with the WordPress manage_options capability.</span></div><?php endif; ?></div></div>
+   <div class="hcops-ai-workspace" id="hcops-bot-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading chatbot customization controls…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Bot Customization requires a site administrator account with the WordPress manage_options capability.</span></div><?php endif; ?></div>
   </section>
   <section class="hcops-panel" id="hcops-indexing-panel" data-ops-panel="indexing">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">KNOWLEDGE PIPELINE</span><h2>Knowledge indexing</h2><p>Manage published-article selection, indexing controls, source registry and retrieval test quality. Pinecone credentials remain under Configuration.</p></div>
-   <div class="hcops-ai-workspace" id="hcops-indexing-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading indexing tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Knowledge indexing requires a site administrator account.</span></div><?php endif; ?></div></div>
+   <div class="hcops-ai-workspace" id="hcops-indexing-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading indexing tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Knowledge indexing requires a site administrator account.</span></div><?php endif; ?></div>
   </section>
   <section class="hcops-panel" id="hcops-training-panel" data-ops-panel="training">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">MANUAL KNOWLEDGE</span><h2>Train AI</h2><p>Manage manually curated training material and custom knowledge separately from automatic HelpCenter article indexing.</p></div>
-   <div class="hcops-ai-workspace" id="hcops-training-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI training tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI training requires a site administrator account.</span></div><?php endif; ?></div></div>
+   <div class="hcops-ai-workspace" id="hcops-training-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI training tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI training requires a site administrator account.</span></div><?php endif; ?></div>
   </section>
   <section class="hcops-panel" id="hcops-ai-analytics-panel" data-ops-panel="ai-analytics">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">QUALITY & CUSTOMER FEEDBACK</span><h2>AI analytics & feedback</h2><p>Review visitor feedback, unanswered questions and available usage indicators from retained HelpCenter AI records.</p></div>
-   <div class="hcops-ai-workspace" id="hcops-ai-analytics-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI feedback and analytics…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI analytics and feedback require a site administrator account.</span></div><?php endif; ?></div></div>
+   <div class="hcops-ai-workspace" id="hcops-ai-analytics-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI feedback and analytics…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI analytics and feedback require a site administrator account.</span></div><?php endif; ?></div>
   </section>
   <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">UNIFIED CONVERSATION RECORDS</span><h2>Conversation history</h2><p>Review HelpCenter live support conversations and HCK tickets from one place. Their transcript storage, visibility rules and ticket workflows remain independent. AI chatbot history opens from the same workspace.</p></div>
@@ -892,7 +892,27 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
- function setTab(key,write){if(!names[key])key='overview';root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('is-active',b.dataset.opsTab===key)});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.classList.toggle('is-active',p.dataset.opsPanel===key)});if(write!==false)history.replaceState(null,'','#'+key);root.querySelector('.hcops-topbar-title h1').textContent='Support Command Center · '+names[key];}
+ function setTab(key,write){
+  if(!names[key])key='overview';
+  var target=null;
+  root.querySelectorAll('[data-ops-panel]').forEach(function(panel){
+   var active=panel.dataset.opsPanel===key;
+   panel.classList.toggle('is-active',active);
+   if(active)target=panel;
+  });
+  if(!target){
+   showOpsToast('The "'+names[key]+'" workspace panel is missing from the page. Refresh and check the Operations template.','error');
+   return;
+  }
+  root.querySelectorAll('[data-ops-tab]').forEach(function(button){
+   var active=button.dataset.opsTab===key;
+   button.classList.toggle('is-active',active);
+   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+  });
+  if(write!==false)history.replaceState(null,'','#'+key);
+  var title=root.querySelector('.hcops-topbar-title h1');
+  if(title)title.textContent='Support Command Center · '+names[key];
+ }
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
  root.querySelectorAll('[data-ops-go]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();setTab(b.dataset.opsGo,true)})});
  root.querySelectorAll('[data-analytics-view]').forEach(function(b){b.addEventListener('click',function(){var key=b.dataset.analyticsView;if(key==='helpcenter-feedback'){setTab('ai-analytics',true);return;}root.querySelectorAll('[data-analytics-view]').forEach(function(x){var active=x===b;x.classList.toggle('is-active',active);x.setAttribute('aria-selected',active?'true':'false')});root.querySelectorAll('[data-analytics-content]').forEach(function(panel){var active=panel.dataset.analyticsContent===key;panel.hidden=!active;panel.classList.toggle('is-active',active)});if(history.replaceState)history.replaceState(null,'','#performance-'+key);})});
@@ -1512,6 +1532,63 @@ window.hcAdmin = {
 #hc-agents-admin .hc-agents-workspace-nav{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin!important}
 #hc-agents-admin .hc-agents-workspace-nav a{flex:0 0 auto!important;white-space:nowrap!important}
 @media(max-width:520px){#hc-agents-admin .hc-agents-workspace-nav{gap:6px!important;padding:6px!important}#hc-agents-admin .hc-agents-workspace-nav a{padding:9px 10px!important;font-size:10px!important}}
+</style>
+<style id="hcops-mobile-layout-final">
+@media(max-width:760px){
+ html,body{width:100%;max-width:100%;overflow-x:hidden}
+ .hcops-app{display:block!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;min-width:0!important}
+ .hcops-sidebar{position:sticky!important;top:0!important;z-index:50!important;width:100%!important;height:auto!important;min-height:0!important;padding:9px 10px!important;overflow:visible!important}
+ .hcops-brand{display:flex!important;align-items:center!important;gap:9px!important;padding:2px 4px 8px!important}
+ .hcops-brand>span{display:block!important;min-width:0!important}
+ .hcops-brand strong{font-size:12px!important}
+ .hcops-brand small{font-size:9px!important}
+ .hcops-nav-label{display:none!important}
+ .hcops-nav{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:6px!important;width:100%!important;max-width:100%!important;min-height:0!important;max-height:none!important;padding:7px 0 3px!important;overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-x:contain!important;-webkit-overflow-scrolling:touch!important;scrollbar-width:thin!important}
+ .hcops-nav button{display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:flex-start!important;width:auto!important;min-width:max-content!important;max-width:none!important;min-height:38px!important;padding:8px 10px!important;white-space:nowrap!important}
+ .hcops-nav button>.hcops-nav-label-wrap{display:block!important;flex:0 0 auto!important;width:auto!important;max-width:none!important;overflow:visible!important}
+ .hcops-nav button .hcops-nav-label-text{display:inline-block!important;width:auto!important;max-width:none!important;overflow:visible!important;white-space:nowrap!important;text-overflow:clip!important;font-size:10px!important}
+ .hcops-sidebar-foot{display:flex!important;flex-wrap:wrap!important;gap:8px 14px!important;margin-top:7px!important;padding:8px 3px 2px!important}
+ .hcops-sidebar-foot a{display:inline-flex!important;flex:0 0 auto!important;font-size:9px!important}
+ .hcops-sidebar-foot span{display:inline!important}
+ .hcops-main{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;padding:0 12px 28px!important;box-sizing:border-box!important}
+ .hcops-topbar{display:flex!important;align-items:center!important;gap:8px!important;min-height:60px!important;margin:0 -12px 15px!important;padding:9px 12px!important}
+ .hcops-topbar-title{min-width:0!important;flex:1 1 auto!important}
+ .hcops-topbar-title h1{font-size:15px!important;line-height:1.25!important;overflow-wrap:anywhere}
+ .hcops-topbar-title p{display:none!important}
+ .hcops-topbar-actions{flex:0 0 auto!important}
+ .hcops-live-state{display:none!important}
+ .hcops-panel{display:none;float:none!important;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;overflow-x:hidden}
+ .hcops-panel.is-active{display:block!important}
+ .hcops-page-heading{display:flex!important;align-items:flex-start!important;flex-direction:column!important;gap:10px!important}
+ .hcops-overview-grid,.hcops-dashboard-charts,.hcops-overview-content,.hcops-link-grid,.hcops-agent-detail-grid{grid-template-columns:minmax(0,1fr)!important}
+ .hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ .hcops-kpi,.hcops-card,.hcops-ticket-card,.hcops-agent-card,.hcops-agent-detail-card{min-width:0!important;max-width:100%!important}
+ .hcops-ticket-grid,.hcops-agent-performance,.hcops-settings-grid,.hcops-assignment-tuning-grid,.hcops-agent-detail-tickets{grid-template-columns:minmax(0,1fr)!important}
+ .hcops-agent-metrics,.hcops-agent-detail-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .hcops-ticket-toolbar{align-items:stretch!important;flex-wrap:wrap!important}
+ .hcops-ticket-toolbar>*{min-width:0!important;max-width:100%!important}
+ .hcops-workspace-tabs,.hcops-history-tabs,.hcops-analytics-tabs{display:flex!important;flex-wrap:nowrap!important;max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch!important}
+ .hcops-workspace-tabs button,.hcops-history-tabs button,.hcops-analytics-tabs button{flex:0 0 auto!important;white-space:nowrap!important}
+ .hcops-config-tabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .hcops-config-content,.hcops-workspace-content,.hcops-history-content,.hcops-analytics-content{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+ .hcops-config-content input,.hcops-config-content select,.hcops-config-content textarea,.hcops-workspace-content input,.hcops-workspace-content select,.hcops-workspace-content textarea{max-width:100%!important;box-sizing:border-box!important}
+ .hcops-card-head{align-items:flex-start!important}
+ .hcops-shortcut-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+@media(max-width:480px){
+ .hcops-main{padding-right:9px!important;padding-left:9px!important}
+ .hcops-topbar{margin-right:-9px!important;margin-left:-9px!important;padding-right:9px!important;padding-left:9px!important}
+ .hcops-topbar-title h1{font-size:14px!important}
+ .hcops-nav{gap:5px!important}
+ .hcops-nav button{min-height:36px!important;padding:7px 9px!important}
+ .hcops-nav button .hcops-nav-label-text{font-size:9px!important}
+ .hcops-kpi{padding:10px!important}
+ .hcops-kpi strong{font-size:20px!important}
+ .hcops-config-tabs{grid-template-columns:minmax(0,1fr)!important}
+ .hcops-agent-metrics,.hcops-agent-detail-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .hcops-assignment-save-row{align-items:stretch!important;flex-direction:column!important}
+ .hcops-assignment-save-row button,.hcops-quick-replies-savebar button{width:100%!important}
+}
 </style>
 </body>
 </html>
