@@ -48,7 +48,7 @@ assert.match(upload, /xhr\.ontimeout\s*=/,
   'upload timeouts turn the file into a visible failed chip');
 assert.match(upload, /xhr\.onabort\s*=/,
   'cancelled uploads do not remain spinning forever');
-assert.match(upload, /toast\('Could not upload '/,
+assert.match(upload, /toast\('Could not upload "/,
   'upload failures are also surfaced as customer error toasts');
 assert.match(upload, /item\.status\s*=\s*'error'/,
   'failed uploads remain blocked from submission until resolved');
