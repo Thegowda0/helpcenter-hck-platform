@@ -596,6 +596,37 @@
     var createForm = document.getElementById('hckCreateForm');
     if (createForm) {
         var createSubmitting = false;
+        var createRequestId = '';
+        var createRequestStorageKey = 'hck_create_ticket_request_v1';
+        function getCreateRequestId() {
+            if (createRequestId) return createRequestId;
+            try {
+                var stored = sessionStorage.getItem(createRequestStorageKey) || '';
+                if (/^[a-f0-9-]{16,80}$/i.test(stored)) {
+                    createRequestId = stored.toLowerCase();
+                    return createRequestId;
+                }
+            } catch (e) { /* session storage can be disabled; retain the id in memory. */ }
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                createRequestId = window.crypto.randomUUID().toLowerCase();
+            } else {
+                var random = new Uint8Array(16);
+                if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+                    window.crypto.getRandomValues(random);
+                } else {
+                    for (var ri = 0; ri < random.length; ri++) random[ri] = Math.floor(Math.random() * 256);
+                }
+                createRequestId = Array.prototype.map.call(random, function(value) {
+                    return value.toString(16).padStart(2, '0');
+                }).join('');
+            }
+            try { sessionStorage.setItem(createRequestStorageKey, createRequestId); } catch (e) {}
+            return createRequestId;
+        }
+        function clearCreateRequestId() {
+            createRequestId = '';
+            try { sessionStorage.removeItem(createRequestStorageKey); } catch (e) {}
+        }
         var selectedOrders = [];
         var fileInput = document.getElementById('hckFileInput');
         var fileList  = document.getElementById('hckFileList');
@@ -698,10 +729,12 @@
             var fileIds = createFiles.filter(function(f) { return f.status === 'done' && f.id; }).map(function(f) { return f.id; });
             var formData = new FormData(createForm);
             formData.set('orders', JSON.stringify(selectedOrders));
+            formData.set('client_request_id', getCreateRequestId());
             formData.append('uploaded_file_ids', JSON.stringify(fileIds));
 
             ajax('hck_create_ticket', formData, function(res) {
                 if (res && typeof res.redirect === 'string' && res.redirect) {
+                    clearCreateRequestId();
                     toast('Ticket created!');
                     setTimeout(function() { window.location.href = res.redirect; }, 500);
                     return;
