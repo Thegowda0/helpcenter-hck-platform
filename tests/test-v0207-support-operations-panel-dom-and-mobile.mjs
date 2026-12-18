@@ -33,7 +33,7 @@ assert.equal(new Set(htmlIds).size,htmlIds.length,
 
 assert.ok(!source.includes('</i title='),
   'navigation icon title attributes must belong to their opening icon elements');
-assert.ok((source.match(/aria-hidden="true"><\\/i>/g)||[]).length>=16,
+assert.ok((source.match(/aria-hidden="true"><\/i>/g)||[]).length>=16,
   'navigation icons are decorative and must be hidden from assistive technology');
 
 for(const id of ['hcops-bot-content','hcops-indexing-content','hcops-training-content','hcops-ai-analytics-content']){
