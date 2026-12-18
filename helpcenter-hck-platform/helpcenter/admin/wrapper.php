@@ -124,32 +124,56 @@ if (in_array($page, array('admin-article-edit','admin-faq-edit'), true)) {
 }
 ?>
 <style id="hc-inline-table-fix">
-/* HC_INLINE_TABLE_FIX */
-.hc-admin-card-body.hc-flush table.hc-admin-table {
+/* Keep the three-column sizing fix limited to the compact dashboard summaries.
+   Article, Category and FAQ management tables have their own column layouts. */
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table {
     table-layout: fixed !important;
     width: 100% !important;
+    min-width: 0 !important;
     display: table !important;
 }
-.hc-admin-card-body.hc-flush table.hc-admin-table th,
-.hc-admin-card-body.hc-flush table.hc-admin-table td {
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table th,
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table td {
     display: table-cell !important;
     text-align: left !important;
     padding: 16px 24px !important;
 }
-.hc-admin-card-body.hc-flush table.hc-admin-table th:nth-child(1),
-.hc-admin-card-body.hc-flush table.hc-admin-table td:nth-child(1) {
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table:not(.hc-dashboard-summary-table-two-col) th:nth-child(1),
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table:not(.hc-dashboard-summary-table-two-col) td:nth-child(1) {
     width: 60% !important;
     text-align: left !important;
 }
-.hc-admin-card-body.hc-flush table.hc-admin-table th:nth-child(2),
-.hc-admin-card-body.hc-flush table.hc-admin-table td:nth-child(2) {
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table:not(.hc-dashboard-summary-table-two-col) th:nth-child(2),
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table:not(.hc-dashboard-summary-table-two-col) td:nth-child(2) {
     width: 15% !important;
     text-align: left !important;
 }
-.hc-admin-card-body.hc-flush table.hc-admin-table th:nth-child(3),
-.hc-admin-card-body.hc-flush table.hc-admin-table td:nth-child(3) {
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table:not(.hc-dashboard-summary-table-two-col) th:nth-child(3),
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table:not(.hc-dashboard-summary-table-two-col) td:nth-child(3) {
     width: 25% !important;
     text-align: right !important;
+}
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table-two-col th:first-child,
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table-two-col td:first-child {
+    width: 75% !important;
+}
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table-two-col th:last-child,
+.hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table-two-col td:last-child {
+    width: 25% !important;
+    text-align: right !important;
+}
+@media (max-width: 767px) {
+    .hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table th,
+    .hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table td {
+        padding: 10px 12px !important;
+        font-size: 11px !important;
+    }
+}
+@media (max-width: 520px) {
+    .hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table th,
+    .hc-admin-card-body.hc-flush table.hc-admin-table.hc-dashboard-summary-table td {
+        padding: 9px 8px !important;
+    }
 }
 </style>
 <?php if ($hcops_embed): ?>
