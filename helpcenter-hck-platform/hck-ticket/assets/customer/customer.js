@@ -667,6 +667,7 @@
             if (!rating || rating === '0') { toast('Please select a rating', 'error'); return; }
             var btn = this.querySelector('button[type="submit"]');
             if (!btn) return;
+            var originalLabel = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting...';
             btn.disabled = true;
             var formData = new FormData(rateForm);
@@ -675,6 +676,7 @@
                 setTimeout(function() { location.reload(); }, 800);
             }, function(err) {
                 toast(err.message || 'Error', 'error');
+                btn.innerHTML = originalLabel;
                 btn.disabled = false;
             });
         });
