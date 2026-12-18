@@ -217,9 +217,12 @@ body.hc-home-page .hc-header-nav{grid-column:2!important;justify-self:end!import
  body:not(.hc-has-header-search) .hc-header-nav{grid-column:2!important;grid-row:1!important}
 }
 @media(max-width:360px){
- body.hc-has-header-search .hc-header-inner{padding-inline:8px!important;gap:6px!important;grid-template-columns:36px minmax(0,1fr) auto!important}
- body.hc-has-header-search .hc-header-nav .hc-nav-link:last-child{padding-inline:7px!important;font-size:11px!important}
- body.hc-has-header-search .hc-search-input-wrap input{padding-right:7px!important;font-size:12px!important}
+ /* Keep the logo's 40px icon box intact; let only the middle search track shrink. */
+ body.hc-has-header-search .hc-header-inner{padding-inline:6px!important;gap:6px!important;grid-template-columns:40px minmax(0,1fr) auto!important}
+ body.hc-has-header-search .hc-logo{width:40px!important;min-width:40px!important}
+ body.hc-has-header-search .hc-header-nav .hc-nav-link:last-child{padding-inline:6px!important;font-size:11px!important}
+ body.hc-has-header-search .hc-search-input-wrap input{padding:8px 5px 8px 30px!important;font-size:12px!important;box-sizing:border-box!important}
+ body.hc-has-header-search .hc-search-input-wrap>i{left:10px!important}
 }
 /* The header's own glass blur creates a second compositing layer over its live results. */
 body.hc-search-active .hc-header{
