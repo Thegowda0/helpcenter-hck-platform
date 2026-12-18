@@ -1541,7 +1541,7 @@ window.hcAdmin = {
  #hcops-bot-panel #hcops-bot-content>.hc-admin-settings-foot.hcops-bot-save-dock button{width:100%!important}
 }
 </style>
-<style id="hcops-navigation-readable-medium-screen">
+<style id="hcops-navigation-readable-medium-screen-legacy-layer">
 @media(min-width:781px) and (max-width:1050px){
  .hcops-app{grid-template-columns:214px minmax(0,1fr)!important}
  .hcops-sidebar{position:sticky!important;top:0!important;height:100vh!important;min-height:0!important;padding:15px 10px!important;overflow:hidden!important}
