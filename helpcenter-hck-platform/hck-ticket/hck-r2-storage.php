@@ -137,7 +137,15 @@ function hck_r2_staged_table_install() {
 function hck_r2_track_staged($key, $lease_seconds = 0, $created_timestamp = 0) {
     global $wpdb;
     $key = hck_r2_normalize_object_key($key);
-    if (is_wp_error($key) || !hck_r2_staged_table_install()) return false;
+    if (is_wp_error($key)) return false;
+    // On normal requests the init hook installs/verifies this table before
+    // transactional AJAX handlers run. Never run dbDelta lazily inside an
+    // open ticket transaction, because MySQL DDL may implicitly commit it.
+    if (array_key_exists('hck_r2_staged_table_ready', $GLOBALS)) {
+        if (!$GLOBALS['hck_r2_staged_table_ready']) return false;
+    } elseif (!hck_r2_staged_table_install()) {
+        return false;
+    }
     $table = hck_r2_staged_table();
     $hash = hash('sha256', $key);
     $created = $created_timestamp > 0 ? wp_date('Y-m-d H:i:s', (int) $created_timestamp) : current_time('mysql');
@@ -490,7 +498,8 @@ add_action('init',function(){
     // Install/verify the orphan tracker before AJAX or admin-post handlers can
     // open ticket transactions. Lazy DDL from inside a ticket transaction can
     // implicitly commit that transaction on MySQL.
-    if (!hck_r2_staged_table_install()) {
+    $GLOBALS['hck_r2_staged_table_ready'] = hck_r2_staged_table_install();
+    if (!$GLOBALS['hck_r2_staged_table_ready']) {
         error_log('[HCK R2] Staged-object tracker is unavailable; R2 writes will fail closed until it can be installed.');
         return;
     }
