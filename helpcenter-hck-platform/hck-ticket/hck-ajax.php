@@ -191,6 +191,9 @@ function hck_ajax_create_ticket() {
 
     global $wpdb;
     $tickets_table = $wpdb->prefix . 'hck_tickets';
+    $messages_table = $wpdb->prefix . 'hck_ticket_messages';
+    $attachments_table = $wpdb->prefix . 'hck_ticket_attachments';
+    $logs_table = $wpdb->prefix . 'hck_ticket_logs';
 
     $row = array(
         'user_id'        => $user_id,
@@ -222,9 +225,28 @@ function hck_ajax_create_ticket() {
     // Ticket, first message, attachment links, mirrors and notification intents
     // must commit together. The notification table check also prevents dbDelta
     // from running inside the ticket transaction.
-    $ticket_notification_tables = hck_notification_transaction_tables(array($tickets_table, $wpdb->prefix . 'hck_ticket_messages'));
+    $transaction_tables = array($tickets_table,$messages_table,$attachments_table,$logs_table);
+
+    // Cloudflare mirroring remains additive to MySQL, but when enabled its
+    // durable outbox must participate in this creation transaction too.
+    if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled()) {
+        if (function_exists('hck_cf_live_install')) hck_cf_live_install();
+        if (!function_exists('hck_cf_live_outbox_table')) {
+            wp_send_json_error(array('message'=>'Ticket creation is temporarily unavailable because Cloudflare mirror storage cannot be verified.'),503);
+        }
+        $transaction_tables[] = hck_cf_live_outbox_table();
+    }
+
+    $ticket_notification_tables = hck_notification_transaction_tables($transaction_tables);
     if ($ticket_notification_tables === false) {
         wp_send_json_error(array('message' => 'Ticket creation is temporarily unavailable because notification storage is not transaction-ready.'), 503);
+    }
+    foreach ($ticket_notification_tables as $transaction_table) {
+        $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+        if (!$table_status || strtolower((string)($table_status->Engine ?? '')) !== 'innodb') {
+            error_log('[HCK Ticket Create] Transaction blocked because '.$transaction_table.' is missing or not InnoDB.');
+            wp_send_json_error(array('message'=>'Ticket creation is temporarily unavailable because ticket, transcript, attachment, audit or outbox storage is not transaction-ready.'),503);
+        }
     }
     if ($wpdb->query('START TRANSACTION') === false) {
         wp_send_json_error(array('message' => 'The ticket could not be started. Please retry.'), 503);
@@ -256,7 +278,7 @@ function hck_ajax_create_ticket() {
     }
 
     // First message must exist before any file or outbox row is linked.
-    $message_inserted = $wpdb->insert($wpdb->prefix . 'hck_ticket_messages', array(
+    $message_inserted = $wpdb->insert($messages_table, array(
         'ticket_id'  => $ticket_id,
         'user_id'    => $user_id,
         'message'    => $message,
@@ -304,15 +326,61 @@ function hck_ajax_create_ticket() {
         wp_send_json_error(array('message' => 'Ticket notifications could not be saved. No ticket was created. Please retry.'), 503);
     }
 
-    if ($wpdb->query('COMMIT') === false) {
+    // Creation audit belongs to the same MySQL transaction as the ticket,
+    // opening message, attachments and eligible notification intents.
+    $log_saved = $wpdb->insert($logs_table,array(
+        'ticket_id'=>$ticket_id,
+        'user_id'=>$user_id,
+        'action'=>'created',
+        'details'=>'Ticket created',
+        'created_at'=>current_time('mysql'),
+    ),array('%d','%d','%s','%s','%s'));
+    $log_id = $log_saved === 1 ? (int)$wpdb->insert_id : 0;
+    if (!$log_saved || $log_id <= 0) {
         $wpdb->query('ROLLBACK');
         foreach ($new_upload_paths as $new_upload_path) {
             hck_cleanup_failed_agent_upload_file($new_upload_path);
         }
-        wp_send_json_error(array('message' => 'The ticket could not be committed. Please retry.'), 500);
+        wp_send_json_error(array('message'=>'The ticket creation audit entry could not be saved. No ticket was created.'),500);
     }
 
-    hck_add_log($ticket_id, $user_id, 'created', 'Ticket created');
+    if ($wpdb->query('COMMIT') === false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error='';
+        $verified_ticket=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$tickets_table} WHERE id=%d",$ticket_id));
+        $ticket_error=(string)$wpdb->last_error;
+        $wpdb->last_error='';
+        $verified_message=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$messages_table} WHERE id=%d AND ticket_id=%d",$message_id,$ticket_id));
+        $message_error=(string)$wpdb->last_error;
+        $wpdb->last_error='';
+        $verified_log=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$logs_table} WHERE id=%d AND ticket_id=%d AND action='created'",$log_id,$ticket_id));
+        $log_error=(string)$wpdb->last_error;
+        $wpdb->last_error='';
+        $attachment_probe=$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$attachments_table} WHERE ticket_id=%d AND message_id=%d",$ticket_id,$message_id));
+        $attachment_error=(string)$wpdb->last_error;
+
+        $all_committed=$ticket_error==='' && $message_error==='' && $log_error==='' && $attachment_error===''
+            && (int)$verified_ticket===$ticket_id && (int)$verified_message===$message_id && (int)$verified_log===$log_id;
+        $all_absent=$ticket_error==='' && $message_error==='' && $log_error==='' && $attachment_error===''
+            && !$verified_ticket && !$verified_message && !$verified_log && (int)$attachment_probe===0;
+        if (!$all_committed) {
+            if ($all_absent) {
+                foreach ($new_upload_paths as $new_upload_path) {
+                    hck_cleanup_failed_agent_upload_file($new_upload_path);
+                }
+                wp_send_json_error(array('message'=>'The ticket could not be committed. Please retry.'),500);
+            }
+            // The COMMIT outcome or a subset of durable markers is ambiguous.
+            // Preserve upload objects until a later reconciliation can confirm
+            // whether a committed attachment row references each object.
+            error_log('[HCK Ticket Create] Ambiguous commit verification for ticket '.$ticket_id.'.');
+            wp_send_json_error(array('message'=>'The database could not confirm whether the ticket, opening message and audit entry were committed. Refresh your ticket list before retrying.'),503);
+        }
+    }
+
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_log',$log_id);
+    }
     if (function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'new_customer_ticket');
 
     wp_send_json_success(array(
