@@ -336,7 +336,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
         <div class="hck-reply-actions">
             <label class="hck-btn hck-btn-outline hck-attach-label">
                 <i class="fas fa-paperclip"></i> Attach Files
-                <input type="file" name="attachments[]" id="hckReplyInput" multiple style="display:none" onchange="hckAddReplyFiles(this)">
+                <input type="file" name="attachments[]" id="hckReplyInput" multiple accept="<?php echo esc_attr($hck_upload_accept); ?>" style="display:none" onchange="hckAddReplyFiles(this)">
             </label>
             <button type="submit" class="hck-btn hck-btn-primary hck-send-btn" id="hckReplyBtn">
                 <i class="fas fa-paper-plane"></i> Send Reply
