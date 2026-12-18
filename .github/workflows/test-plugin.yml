@@ -140,6 +140,7 @@ jobs:
           node tests/test-v0190-hck-legacy-settings-route-permissions.mjs
           node tests/test-v0191-agent-ticket-load-fail-closed.mjs
           node tests/test-v0192-hck-agent-ticket-load-fail-closed.mjs
+          node tests/test-v0193-hck-history-claim-atomic.mjs
           node tests/test-support-operations-document-structure.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
