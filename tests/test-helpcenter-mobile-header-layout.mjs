@@ -17,6 +17,8 @@ assert.match(compactHeader, /\.hc-header-search\{display:block!important;grid-co
   'mobile header explicitly overrides the legacy <=400px rule that hid the search entirely');
 assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child span\{display:inline!important\}/,
   'the Contact label remains visible beside its icon on small screens');
+assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child\{[^}]*width:auto!important;min-width:max-content!important/s,
+  'the Contact item overrides the legacy 38px icon-only width so its label cannot overflow');
 assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:first-child\{display:none!important\}/,
   'the redundant Home navigation link is hidden because the logo already links home');
 assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child\{display:inline-flex!important/,
