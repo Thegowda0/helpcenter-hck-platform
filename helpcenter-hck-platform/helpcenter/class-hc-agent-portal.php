@@ -2990,7 +2990,7 @@ function setAssignmentControlsEnabled(enabled){
     requestTicketRefresh();
     return;
    }
-   if(eventName==='message.updated'||eventName==='message.deleted'){requestTicketRefresh(true);return;}
+   if(eventName==='ticket.updated'||eventName==='message.updated'||eventName==='message.deleted'){requestTicketRefresh(true);return;}
    if(ev.message){
     let message=ev.message,added=appendUnique([message],false);
     if(added&&message.sender_type==='visitor')notifyAgent('New customer message','#'+id+' · '+String(message.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'ticket:'+id+':'+msgKey(message));
