@@ -589,6 +589,8 @@
             e.preventDefault();
             var uploading = createFiles.filter(function(f) { return f.status === 'uploading'; });
             if (uploading.length > 0) { toast('Please wait for files to finish uploading', 'info'); return; }
+            var failedFiles = createFiles.filter(function(f) { return f.status === 'error'; });
+            if (failedFiles.length > 0) { toast('Remove failed attachments or upload them again.', 'error'); return; }
 
             var btn = document.getElementById('hckSubmitBtn');
             if (!btn) return;
