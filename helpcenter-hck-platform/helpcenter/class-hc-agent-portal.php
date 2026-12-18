@@ -5772,6 +5772,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
             wp_send_json_error(array('message'=>'The reopen audit event could not be linked to the ticket. No changes were committed.'),500);
         }
+        if(!HC_Realtime::enqueue_ticket_event($id,'ticket.claimed',(int)$mid)) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+            wp_send_json_error(array('message'=>'The reopen realtime event could not be saved. No changes were committed.'),503);
+        }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
             if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
@@ -5982,6 +5987,10 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if($message_updated===false || $message_updated===0) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The close event could not be committed. Please retry.'),500);
+        }
+        if(!HC_Realtime::enqueue_ticket_event($id,'ticket.closed',(int)$mid)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The close realtime event could not be saved. No changes were committed.'),503);
         }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
