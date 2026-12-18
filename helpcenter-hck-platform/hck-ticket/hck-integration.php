@@ -1800,8 +1800,7 @@ class HCK_HelpCenter_Integration {
                         hck_cleanup_failed_agent_upload_file($file);
                     } elseif (strpos($file, 'r2://') === 0 && function_exists('hck_r2_delete_staged_object')) {
                         hck_r2_delete_staged_object(substr($file, 5));
-                    } elseif (strpos($file, 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
-                        hck_r2_delete_object(substr($file, 5));
+                    }
                     }
                 }
             }
@@ -2257,8 +2256,10 @@ class HCK_HelpCenter_Integration {
         $saved=$wpdb->insert($wpdb->prefix.'hck_ticket_attachments',array('ticket_id'=>$ticket_id,'message_id'=>$message_id,'filename'=>$safe,'file_path'=>$stored_path,'file_size'=>$size,'file_type'=>pathinfo($safe,PATHINFO_EXTENSION),'uploaded_by'=>$user_id,'created_at'=>current_time('mysql')));
         if (!$saved) {
             if (strpos($stored_path,'r2://')===0) {
-                if (function_exists('hck_r2_delete_staged_object')) hck_r2_delete_staged_object(substr($stored_path,5));
-                elseif (function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($stored_path,5));
+                // Without the reference-aware helper the object stays tracked for retry cleanup.
+                if (function_exists('hck_r2_delete_staged_object')) {
+                    hck_r2_delete_staged_object(substr($stored_path,5));
+                }
             } else {
                 @unlink($dest);
             }
