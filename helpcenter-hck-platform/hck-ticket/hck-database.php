@@ -133,6 +133,25 @@ function hck_install_database() {
     dbDelta($sql);
     
     // =============================================
+    // CUSTOMER TICKET-CREATION IDEMPOTENCY
+    // =============================================
+    // The reservation and resulting ticket are committed in the same InnoDB
+    // transaction. A replay of the same account/request key can therefore
+    // only observe a complete ticket or safely proceed after a rollback.
+    $sql = "CREATE TABLE {$p}hck_ticket_create_requests (
+        id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id BIGINT(20) UNSIGNED NOT NULL,
+        request_key CHAR(64) NOT NULL,
+        request_fingerprint CHAR(64) NOT NULL,
+        ticket_id BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY  (id),
+        UNIQUE KEY user_request (user_id,request_key),
+        KEY ticket_id (ticket_id)
+    ) ENGINE=InnoDB $charset;";
+    dbDelta($sql);
+
+    // =============================================
     // RATINGS TABLE
     // =============================================
     $sql = "CREATE TABLE {$p}hck_ticket_ratings (
