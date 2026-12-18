@@ -2294,3 +2294,21 @@ body.hck-admin-body .hck-header-alert-actions button:first-child{border-color:#d
  .hck-admin-body .hck-admin-thread .hck-admin-msg{max-width:94%!important}
  .hck-admin-body .hck-admin-thread .hck-admin-msg .hck-admin-msg-body{padding:10px 12px!important}
 }
+
+
+/* v0.1.180 responsive table safety: the ticket list uses a flush card body
+   around a deliberately wide data table, so this real parent must scroll. */
+.hck-admin-body .hck-admin-card-body-flush{
+    display:block;
+    width:100%;
+    max-width:100%;
+    min-width:0;
+    overflow-x:auto;
+    overflow-y:hidden;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior-inline:contain;
+}
+.hck-admin-body .hck-admin-card-body-flush>.hck-admin-table{
+    width:100%;
+    min-width:1050px;
+}
