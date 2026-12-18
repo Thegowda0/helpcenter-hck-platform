@@ -1,3 +1,8 @@
+## 0.1.146 — Align Contact page ticket availability with Admin
+
+- Use the same enabled-by-default `hc_enable_tickets` value on the customer Contact page as the HelpCenter Admin feature setting.
+- Remove the duplicate read that could hide the Submit a Ticket option on fresh installs when no explicit value had yet been saved.
+
 ## 0.1.145 — Repair HelpCenter admin support badge
 
 - Match both Support Overview badge lookup and rendering to the menu item's actual `support-command-center` ID.
