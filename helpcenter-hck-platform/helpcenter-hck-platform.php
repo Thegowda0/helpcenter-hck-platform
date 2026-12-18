@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.160
+ * Version: 0.1.161
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.161: Recheck HCK priority-change authorization under the ticket row lock and commit the audit row atomically.
 // v0.1.160: Persist HelpCenter claim, transfer, close, archive, restore and reopen realtime intents inside their ticket transactions.
 // v0.1.159: Prevent Agent Desk customer-detail saves from erasing tags after a failed metadata read.
 // v0.1.158: Require HCK public reply realtime outbox persistence before commit and launch delivery after commit.
@@ -211,7 +212,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.160');
+    define('HC_PLATFORM_VERSION', '0.1.161');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
