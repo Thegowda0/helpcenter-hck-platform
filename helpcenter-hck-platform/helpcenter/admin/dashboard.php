@@ -88,7 +88,7 @@ $link = function($a) {
         </div>
         <div class="hc-admin-card-body hc-flush">
             <?php if (!empty($recent)): ?>
-            <table class="hc-admin-table">
+            <table class="hc-admin-table hc-dashboard-summary-table">
                 <tbody>
                     <?php foreach ($recent as $a): ?>
                     <tr>
@@ -115,7 +115,7 @@ $link = function($a) {
         </div>
         <div class="hc-admin-card-body hc-flush">
             <?php if (!empty($popular)): ?>
-            <table class="hc-admin-table">
+            <table class="hc-admin-table hc-dashboard-summary-table">
                 <tbody>
                     <?php foreach ($popular as $a): ?>
                     <tr>
@@ -145,7 +145,7 @@ $link = function($a) {
     <div class="hc-admin-card">
         <div class="hc-admin-card-head"><h3>Top Searches (30d)</h3></div>
         <div class="hc-admin-card-body hc-flush">
-            <table class="hc-admin-table">
+            <table class="hc-admin-table hc-dashboard-summary-table hc-dashboard-summary-table-two-col">
                 <tbody>
                     <?php foreach ($top_searches as $s): ?>
                     <tr>
@@ -166,7 +166,7 @@ $link = function($a) {
             <span class="hc-muted" style="font-size:12px;">Content gaps to fill</span>
         </div>
         <div class="hc-admin-card-body hc-flush">
-            <table class="hc-admin-table">
+            <table class="hc-admin-table hc-dashboard-summary-table">
                 <tbody>
                     <?php foreach ($failed_searches as $s): ?>
                     <tr>
