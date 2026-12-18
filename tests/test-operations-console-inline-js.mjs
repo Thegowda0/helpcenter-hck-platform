@@ -26,7 +26,7 @@ const requiredInteractions = [
   ['showOpsToast(errorMessage,\'error\')', 'quick reply failures report an error'],
   ['Cannot save workload policy because these controls are missing:', 'missing assignment fields are reported'],
   ['rejectPolicy(\'Enter a cooldown between 0 and 240 minutes.\')', 'workload policy validation uses the common toast path'],
-  ['showOpsToast(message,\\'success\\')', 'successful workload policy saves confirm'],
+  ["showOpsToast(message,'success')", 'successful workload policy saves confirm'],
   ['refresh();', 'successful workload policy saves refresh the snapshot'],
   ['Ticket assignment controls are incomplete.', 'ticket assignment validates its card controls'],
   ['Agent HelpCenter capacity must be a whole number from 1 to 500.', 'agent capacity is validated before sending'],
