@@ -1,3 +1,8 @@
+## 0.1.145 — Repair HelpCenter admin support badge
+
+- Match both Support Overview badge lookup and rendering to the menu item's actual `support-command-center` ID.
+- Restore the queued/active/waiting support count in the HelpCenter admin sidebar without changing queue data or navigation.
+
 ## 0.1.144 — Align legacy support-route permissions
 
 - Require the same administrator or HCK supervisor authorization for legacy HelpCenter Human Support / Support Operations links that their destination already enforces.
