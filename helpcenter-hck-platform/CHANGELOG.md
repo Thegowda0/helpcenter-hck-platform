@@ -1,3 +1,11 @@
+## 0.1.172 — Block staged uploads after HelpCenter-to-HCK conversion
+
+- Reject new HelpCenter staged-file uploads when the source conversation has been converted to HCK, before any upload validation, storage write or staging-slot reservation.
+- Direct agents to add new attachments through the linked HCK ticket.
+- Keep the shared ownership-scoped cancel endpoint able to remove already-staged uploads after conversion.
+- Retain the final ticket-locked send guard so stale upload/send requests cannot create a message after handoff.
+- Add regression coverage for stage rejection and preserved cancellation behavior.
+
 ## 0.1.171 — Make HCK reply audit history transactional
 
 - Require InnoDB ticket, message, attachment and audit tables alongside the existing realtime, Cloudflare and notification storage checks before reply transactions begin.
