@@ -170,11 +170,11 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
 
 <div class="hc-admin-layout">
 
-    <aside class="hc-admin-sidebar" id="hcAdminSidebar">
+    <aside class="hc-admin-sidebar" id="hcAdminSidebar" aria-label="Help Center admin navigation">
         <div class="hc-admin-sidebar-head">
             <i class="fas fa-circle-question"></i>
             <span>Help Center</span>
-            <button type="button" class="hc-admin-sidebar-close" id="hcAdminSidebarClose">
+            <button type="button" class="hc-admin-sidebar-close" id="hcAdminSidebarClose" aria-label="Close navigation menu">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -213,7 +213,7 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
 
     <div class="hc-admin-main">
         <header class="hc-admin-topbar">
-            <button type="button" class="hc-admin-menu-toggle" id="hcAdminMenuToggle">
+            <button type="button" class="hc-admin-menu-toggle" id="hcAdminMenuToggle" aria-label="Open navigation menu" aria-controls="hcAdminSidebar" aria-expanded="false">
                 <i class="fas fa-bars"></i>
             </button>
             <h1 class="hc-admin-topbar-title"><?php echo esc_html($page_title); ?></h1>
@@ -238,7 +238,7 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
 
 </div>
 
-<div class="hc-admin-overlay" id="hcAdminOverlay"></div>
+<div class="hc-admin-overlay" id="hcAdminOverlay" aria-hidden="true"></div>
 
 
 <script>
