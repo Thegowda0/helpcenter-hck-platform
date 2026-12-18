@@ -534,8 +534,11 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
         $upload_dir = wp_upload_dir();
         if (!empty($upload_dir['error']) || empty($upload_dir['basedir'])) return;
         $base = realpath(trailingslashit($upload_dir['basedir']) . 'hck-tickets');
+        // A symlink could resolve to another attachment inside the same
+        // private directory; never follow it during rollback deletion.
+        if (!$base || is_link($candidate)) return;
         $real = realpath($candidate);
-        if ($base && $real && strpos($real, $base . DIRECTORY_SEPARATOR) === 0 && is_file($real) && !@unlink($real)) {
+        if ($real && strpos($real, $base . DIRECTORY_SEPARATOR) === 0 && is_file($real) && !@unlink($real)) {
             error_log('[HCK Attachments] Could not remove rolled-back local upload: ' . basename($real));
         }
     }
