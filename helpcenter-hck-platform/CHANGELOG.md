@@ -1,3 +1,9 @@
+## 0.1.150 — Make customer upload and toast rendering safe
+
+- Render customer-side HCK attachment chip filenames and upload error labels through DOM text nodes instead of concatenating user-controlled values into HTML.
+- Render toast messages through `textContent`, so server-provided error text cannot become markup.
+- Preserve existing file-chip classes, progress indicators, completion/error icons, remove controls and toast styling.
+
 ## 0.1.149 — Prevent silent loss of failed New Ticket attachments
 
 - Block HCK customer New Ticket submission while any selected staged attachment is in a failed upload state.
