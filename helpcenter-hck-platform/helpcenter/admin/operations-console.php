@@ -936,7 +936,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  if(mobileMenuToggle)mobileMenuToggle.addEventListener('click',function(){setMobileMenu(!mobileMenuOpen,false)});
  if(mobileBackdrop)mobileBackdrop.addEventListener('click',function(){setMobileMenu(false,true)});
  if(mobileClose)mobileClose.addEventListener('click',function(){setMobileMenu(false,true)});
- if(mobileSidebar)mobileSidebar.addEventListener('click',function(event){if(event.target.closest('[data-ops-tab],.hcops-sidebar-foot a'))setMobileMenu(false,false)});
+ if(mobileSidebar)mobileSidebar.addEventListener('click',function(event){if(event.target.closest('[data-ops-tab],.hcops-sidebar-foot a'))setMobileMenu(false,true)});
  window.addEventListener('resize',function(){if(!window.matchMedia('(max-width:780px)').matches)setMobileMenu(false,false);else if(!mobileMenuOpen&&mobileSidebar)mobileSidebar.setAttribute('aria-hidden','true')},{passive:true});
  document.addEventListener('keydown',function(event){
   if(!mobileMenuOpen)return;
@@ -1020,40 +1020,56 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var quickReplySave=document.getElementById('hcopsQuickReplySave');
  var quickReplyTemplate=document.getElementById('hcopsQuickReplyRowTemplate');
  function quickReplyAddRow(message){
-  if(!quickReplyRows||!quickReplyTemplate)return;
-  var row=quickReplyTemplate.content.firstElementChild.cloneNode(true);
-  row.querySelector('[data-qr-message]').value=message||'';
-  quickReplyRows.appendChild(row);
-  row.querySelector('[data-qr-message]').focus();
- }
- quickReplyAdd?.addEventListener('click',function(){quickReplyAddRow('');});
- quickReplyRows?.addEventListener('click',function(event){
-  var button=event.target.closest('[data-qr-remove]');if(!button)return;
-  var row=button.closest('[data-quick-reply-row]');if(row)row.remove();
-  if(quickReplyStatus)quickReplyStatus.textContent='Reply removed from this draft. Save to apply the change.';
- });
- quickReplySave?.addEventListener('click',async function(){
-  if(!quickReplyRows||!quickReplySave)return;
-  var rows=Array.prototype.slice.call(quickReplyRows.querySelectorAll('[data-quick-reply-row]'));
-  var templates=rows.map(function(row){return {
-   message:row.querySelector('[data-qr-message]')?.value.trim()||''
-  };}).filter(function(item){return item.message;});
-  if(templates.some(function(item){return item.message.length>4000;})){
-   if(quickReplyStatus)quickReplyStatus.textContent='Each reply must be 4,000 characters or fewer.';
-   return;
+   if(!quickReplyRows||!quickReplyTemplate||!quickReplyTemplate.content.firstElementChild){
+    showOpsToast('Quick reply editor is incomplete. Refresh the page and try again.','error');
+    return false;
+   }
+   var row=quickReplyTemplate.content.firstElementChild.cloneNode(true);
+   var field=row.querySelector('[data-qr-message]');
+   if(!field){showOpsToast('The quick reply template is missing its message field.','error');return false;}
+   field.value=message||'';
+   quickReplyRows.appendChild(row);
+   field.focus();
+   return true;
   }
-  quickReplySave.disabled=true;quickReplySave.setAttribute('aria-busy','true');
-  if(quickReplyStatus)quickReplyStatus.textContent='Saving quick replies…';
-  try{
-   var result=await req('hc_ops_save_quick_replies',{templates:JSON.stringify(templates)});
-   if(quickReplyStatus)quickReplyStatus.textContent=result.message||('Saved '+templates.length+' replies.');
-  }catch(error){
-   if(quickReplyStatus)quickReplyStatus.textContent=error.message||'Could not save quick replies.';
-  }finally{quickReplySave.disabled=false;quickReplySave.removeAttribute('aria-busy');}
- });
- 
-
- function duration(seconds){seconds=Math.max(0,Number(seconds||0));var d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);if(d)return d+'d '+h+'h';if(h)return h+'h '+m+'m';return m+'m'}
+  quickReplyAdd?.addEventListener('click',function(){quickReplyAddRow('');});
+  quickReplyRows?.addEventListener('click',function(event){
+   var button=event.target.closest('[data-qr-remove]');if(!button)return;
+   var row=button.closest('[data-quick-reply-row]');if(row)row.remove();
+   if(quickReplyStatus)quickReplyStatus.textContent='Reply removed from this draft. Save to apply the change.';
+  });
+  quickReplySave?.addEventListener('click',async function(){
+   if(!quickReplyRows||!quickReplySave){
+    showOpsToast('Quick reply editor is unavailable. Refresh the page and try again.','error');
+    return;
+   }
+   var rows=Array.prototype.slice.call(quickReplyRows.querySelectorAll('[data-quick-reply-row]'));
+   var templates=rows.map(function(row){
+    var field=row.querySelector('[data-qr-message]');
+    return {message:field&&typeof field.value==='string'?field.value.trim():''};
+   }).filter(function(item){return item.message;});
+   if(templates.some(function(item){return item.message.length>4000;})){
+    var validationMessage='Each reply must be 4,000 characters or fewer.';
+    if(quickReplyStatus)quickReplyStatus.textContent=validationMessage;
+    showOpsToast(validationMessage,'warning');
+    return;
+   }
+   quickReplySave.disabled=true;quickReplySave.setAttribute('aria-busy','true');
+   if(quickReplyStatus)quickReplyStatus.textContent='Saving quick replies…';
+   try{
+    var result=await req('hc_ops_save_quick_replies',{templates:JSON.stringify(templates)});
+    var successMessage=result.message||('Saved '+templates.length+' replies.');
+    if(quickReplyStatus)quickReplyStatus.textContent=successMessage;
+    showOpsToast(successMessage,'success');
+   }catch(error){
+    var errorMessage=error&&error.message?error.message:'Could not save quick replies.';
+    if(quickReplyStatus)quickReplyStatus.textContent=errorMessage;
+    showOpsToast(errorMessage,'error');
+   }finally{
+    quickReplySave.disabled=false;quickReplySave.removeAttribute('aria-busy');
+   }
+  });
+  function duration(seconds){seconds=Math.max(0,Number(seconds||0));var d=Math.floor(seconds/86400),h=Math.floor((seconds%86400)/3600),m=Math.floor((seconds%3600)/60);if(d)return d+'d '+h+'h';if(h)return h+'h '+m+'m';return m+'m'}
  function paintKpis(data){root.querySelectorAll('[data-kpi]').forEach(function(el){el.textContent=fmt(data[el.dataset.kpi])})}
  function renderLiveLists(){
   var ai=document.getElementById('hcops-ai-session-list'),sessions=snapshot.chatbot_sessions||[];
@@ -1357,7 +1373,26 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    if(hckAuto)hckAuto.checked=!!snapshot.settings.hck_auto_assign;
   });
  }
- function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){var last=document.getElementById('hcops-last-updated');if(last)last.textContent='Live support data could not load: '+e.message;showOpsToast('Support Operation data could not load: '+e.message,'error')}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
+ var refreshInFlight=false,refreshQueued=false;
+  function refresh(){
+   if(refreshInFlight){refreshQueued=true;return;}
+   refreshInFlight=true;
+   var btn=document.getElementById('hcops-refresh');
+   if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<i class="fa-solid fa-rotate fa-spin" aria-hidden="true"></i><span>Refreshing…</span>';}
+   req('hc_ops_snapshot',{range:range})
+    .then(function(data){snapshot=data;render();})
+    .catch(function(error){
+     var message=error&&error.message?error.message:'Unknown snapshot error.';
+     var last=document.getElementById('hcops-last-updated');
+     if(last)last.textContent='Live support data could not load: '+message;
+     showOpsToast('Support Operation data could not load: '+message,'error');
+    })
+    .finally(function(){
+     refreshInFlight=false;
+     if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.innerHTML='<i class="fa-solid fa-rotate" aria-hidden="true"></i><span>Refresh data</span>';}
+     if(refreshQueued){refreshQueued=false;window.setTimeout(refresh,0);}
+    });
+  }
  var missingDashboardControls=[];
  function bindDashboardControl(id,eventName,handler){var el=document.getElementById(id);if(!el){missingDashboardControls.push(id);return null;}el.addEventListener(eventName,handler);return el;}
  bindDashboardControl('hcops-refresh','click',refresh);
@@ -1365,52 +1400,134 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var overviewRangeControl=document.getElementById('hcops-overview-range');
  if(overviewRangeControl)overviewRangeControl.addEventListener('change',function(){range=parseInt(this.value,10)||30;var performanceRange=document.getElementById('hcops-performance-range');if(performanceRange)performanceRange.value=String(range);refresh()});
  var assignmentForm=document.getElementById('hcops-assignment-form');
- if(assignmentForm){
-  ['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity','hcops-assignment-strategy','hcops-queue-aging-enabled','hcops-queue-aging-interval'].forEach(function(id){var input=document.getElementById(id);if(input){input.addEventListener('change',function(){assignmentPolicyDirty=true;});input.addEventListener('input',function(){assignmentPolicyDirty=true;});}});
-  assignmentForm.addEventListener('submit',function(e){
-   e.preventDefault();
-   var button=document.getElementById('hcops-save-assignment'),feedback=document.getElementById('hcops-assignment-feedback'),cooldown=parseInt(document.getElementById('hcops-cooldown-minutes').value,10);
-   var handoffTimeout=parseInt(document.getElementById('hcops-handoff-timeout-minutes').value,10),defaultCapacity=parseInt(document.getElementById('hcops-default-capacity').value,10);
-   var routingStrategy=document.getElementById('hcops-assignment-strategy').value;
-   var queueAgingEnabled=document.getElementById('hcops-queue-aging-enabled'),queueAgingInterval=parseInt(document.getElementById('hcops-queue-aging-interval').value,10);
-   var hcAuto=document.getElementById('hcops-helpcenter-auto-assign'),hckAuto=document.getElementById('hcops-hck-auto-assign');
-   if(!Number.isFinite(cooldown)||cooldown<0||cooldown>240){feedback.textContent='Enter a cooldown between 0 and 240 minutes.';return;}
-   if(!Number.isFinite(handoffTimeout)||handoffTimeout<1||handoffTimeout>60){feedback.textContent='Enter a human handoff wait between 1 and 60 minutes.';return;}
-   if(!Number.isFinite(defaultCapacity)||defaultCapacity<1||defaultCapacity>500){feedback.textContent='Enter a default capacity between 1 and 500.';return;}
-   if(['capacity_balanced','capacity_performance','lowest_count'].indexOf(routingStrategy)===-1){feedback.textContent='Choose a valid agent distribution strategy.';return;}
-   if(!Number.isFinite(queueAgingInterval)||queueAgingInterval<1||queueAgingInterval>1440){feedback.textContent='Enter a queue-aging interval between 1 and 1440 minutes.';return;}
-   button.disabled=true;feedback.textContent='Saving workload and assignment settings…';
-   req('hc_ops_save_assignment',{
-    strategy:routingStrategy,
-    queue_aging_enabled:queueAgingEnabled&&queueAgingEnabled.checked?'1':'0',
-    queue_aging_interval_minutes:queueAgingInterval,
-    cooldown:cooldown,
-    handoff_timeout_minutes:handoffTimeout,
-    default_workload_capacity:defaultCapacity,
-    helpcenter_auto_assign:hcAuto&&hcAuto.checked?'1':'0',
-    hck_auto_assign:hckAuto&&hckAuto.checked?'1':'0'
-   }).then(function(data){assignmentPolicyDirty=false;feedback.textContent=data.message||'Workload policy saved.';refresh()})
-    .catch(function(err){feedback.textContent=err.message})
-    .finally(function(){button.disabled=false;});
-  });
- }
- bindDashboardControl('hcops-product-switch','click',function(e){var b=e.target.closest('[data-product]');if(!b)return;product=b.dataset.product;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('is-active',x===b)});buildStatusFilter();renderTicketList()});
- ['hcops-ticket-search','hcops-ticket-status','hcops-ticket-priority'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener(id==='hcops-ticket-search'?'input':'change',renderTicketList);else missingDashboardControls.push(id)});
- bindDashboardControl('hcops-ticket-list','click',function(e){
-  var save=e.target.closest('[data-assign-save]');if(save){var card=save.closest('[data-ticket]'),id=card.dataset.ticket,source=card.dataset.source||product,agent=card.querySelector('[data-assign-select]').value,state=card.querySelector('.hcops-assignment-state');save.disabled=true;state.textContent='Saving…';
-   var call=source==='helpcenter'?req('hc_ai_escalation_transfer',{ticket_id:id,agent_id:agent},hcNonce):req('hck_bulk_assign_tickets',{ticket_ids:[id],agent_id:agent},hckNonce);
-   call.then(function(d){state.textContent=d.message||'Assignment saved.';refresh()}).catch(function(err){state.textContent=err.message}).finally(function(){save.disabled=false});
+  if(assignmentForm){
+   var assignmentInputIds=['hcops-helpcenter-auto-assign','hcops-hck-auto-assign','hcops-cooldown-minutes','hcops-handoff-timeout-minutes','hcops-default-capacity','hcops-assignment-strategy','hcops-queue-aging-enabled','hcops-queue-aging-interval'];
+   assignmentInputIds.forEach(function(id){
+    var input=document.getElementById(id);
+    if(!input){missingDashboardControls.push(id);return;}
+    input.addEventListener('change',function(){assignmentPolicyDirty=true;});
+    input.addEventListener('input',function(){assignmentPolicyDirty=true;});
+   });
+   assignmentForm.addEventListener('submit',function(event){
+    event.preventDefault();
+    var controls={};
+    assignmentInputIds.forEach(function(id){controls[id]=document.getElementById(id);});
+    var missing=assignmentInputIds.filter(function(id){return !controls[id];});
+    var button=document.getElementById('hcops-save-assignment');
+    var feedback=document.getElementById('hcops-assignment-feedback');
+    if(missing.length){
+     var missingMessage='Cannot save workload policy because these controls are missing: '+missing.join(', ')+'. Refresh the page and try again.';
+     if(feedback)feedback.textContent=missingMessage;
+     showOpsToast(missingMessage,'error');
+     return;
+    }
+    var cooldown=parseInt(controls['hcops-cooldown-minutes'].value,10);
+    var handoffTimeout=parseInt(controls['hcops-handoff-timeout-minutes'].value,10);
+    var defaultCapacity=parseInt(controls['hcops-default-capacity'].value,10);
+    var routingStrategy=controls['hcops-assignment-strategy'].value;
+    var queueAgingInterval=parseInt(controls['hcops-queue-aging-interval'].value,10);
+    function rejectPolicy(message){
+     if(feedback)feedback.textContent=message;
+     showOpsToast(message,'warning');
+    }
+    if(!Number.isFinite(cooldown)||cooldown<0||cooldown>240){rejectPolicy('Enter a cooldown between 0 and 240 minutes.');return;}
+    if(!Number.isFinite(handoffTimeout)||handoffTimeout<1||handoffTimeout>60){rejectPolicy('Enter a human handoff wait between 1 and 60 minutes.');return;}
+    if(!Number.isFinite(defaultCapacity)||defaultCapacity<1||defaultCapacity>500){rejectPolicy('Enter a default capacity between 1 and 500.');return;}
+    if(['capacity_balanced','capacity_performance','lowest_count'].indexOf(routingStrategy)===-1){rejectPolicy('Choose a valid agent distribution strategy.');return;}
+    if(!Number.isFinite(queueAgingInterval)||queueAgingInterval<1||queueAgingInterval>1440){rejectPolicy('Enter a queue-aging interval between 1 and 1440 minutes.');return;}
+    if(button){button.disabled=true;button.setAttribute('aria-busy','true');}
+    if(feedback)feedback.textContent='Saving workload and assignment settings…';
+    req('hc_ops_save_assignment',{
+     strategy:routingStrategy,
+     queue_aging_enabled:controls['hcops-queue-aging-enabled'].checked?'1':'0',
+     queue_aging_interval_minutes:queueAgingInterval,
+     cooldown:cooldown,
+     handoff_timeout_minutes:handoffTimeout,
+     default_workload_capacity:defaultCapacity,
+     helpcenter_auto_assign:controls['hcops-helpcenter-auto-assign'].checked?'1':'0',
+     hck_auto_assign:controls['hcops-hck-auto-assign'].checked?'1':'0'
+    }).then(function(data){
+     assignmentPolicyDirty=false;
+     var message=data.message||'Workload policy saved.';
+     if(feedback)feedback.textContent=message;
+     showOpsToast(message,'success');
+     refresh();
+    }).catch(function(error){
+     var message=error&&error.message?error.message:'Workload policy could not be saved.';
+     if(feedback)feedback.textContent=message;
+     showOpsToast(message,'error');
+    }).finally(function(){
+     if(button){button.disabled=false;button.removeAttribute('aria-busy');}
+    });
+   });
   }
- });
- bindDashboardControl('hcops-performance-grid','click',function(e){
-  var b=e.target.closest('[data-capacity-save]');if(!b)return;var id=b.dataset.capacitySave,input=document.getElementById('hcops-cap-'+id),status=document.querySelector('[data-capacity-status="'+id+'"]');b.disabled=true;status.textContent='Saving…';
-  req('hc_ops_save_capacity',{agent_id:id,capacity:input.value}).then(function(d){status.textContent=d.message;refresh()}).catch(function(err){status.textContent=err.message}).finally(function(){b.disabled=false});
- });
- var agentDetailSelect=document.getElementById('hcops-agent-detail-select');
- if(agentDetailSelect)agentDetailSelect.addEventListener('change',function(){agentDetailsSelectedId=parseInt(this.value,10)||0;renderAgentDetails();});
- var agentDetailSearch=document.getElementById('hcops-agent-detail-search');
- if(agentDetailSearch)agentDetailSearch.addEventListener('input',renderAgentDetails);
- root.addEventListener('click',function(event){var trigger=event.target.closest('[data-open-agent-details]');if(!trigger)return;agentDetailsSelectedId=parseInt(trigger.getAttribute('data-agent'),10)||0;setTab('agent-details',true);renderAgentDetails();});
+  bindDashboardControl('hcops-product-switch','click',function(event){
+   var button=event.target.closest('[data-product]');if(!button)return;
+   product=button.dataset.product;
+   this.querySelectorAll('button').forEach(function(item){item.classList.toggle('is-active',item===button);item.setAttribute('aria-pressed',item===button?'true':'false');});
+   buildStatusFilter();renderTicketList();
+  });
+  ['hcops-ticket-search','hcops-ticket-status','hcops-ticket-priority'].forEach(function(id){
+   var element=document.getElementById(id);
+   if(element)element.addEventListener(id==='hcops-ticket-search'?'input':'change',renderTicketList);
+   else missingDashboardControls.push(id);
+  });
+  bindDashboardControl('hcops-ticket-list','click',function(event){
+   var save=event.target.closest('[data-assign-save]');if(!save)return;
+   var card=save.closest('[data-ticket]');
+   if(!card){showOpsToast('The selected ticket card is no longer available. Refresh the queue and try again.','warning');return;}
+   var id=card.dataset.ticket,source=card.dataset.source||product;
+   var select=card.querySelector('[data-assign-select]');
+   var state=card.querySelector('.hcops-assignment-state');
+   if(!id||!select||['helpcenter','hck'].indexOf(source)===-1){
+    showOpsToast('Ticket assignment controls are incomplete. Refresh the queue and try again.','error');return;
+   }
+   save.disabled=true;save.setAttribute('aria-busy','true');
+   if(state)state.textContent='Saving…';
+   var call=source==='helpcenter'
+    ?req('hc_ai_escalation_transfer',{ticket_id:id,agent_id:select.value},hcNonce)
+    :req('hck_bulk_assign_tickets',{ticket_ids:[id],agent_id:select.value},hckNonce);
+   call.then(function(data){
+    var message=data.message||'Ticket assignment saved.';
+    if(state)state.textContent=message;
+    showOpsToast(message,'success');refresh();
+   }).catch(function(error){
+    var message=error&&error.message?error.message:'Ticket assignment failed.';
+    if(state)state.textContent=message;
+    showOpsToast(message,'error');
+   }).finally(function(){
+    if(save.isConnected){save.disabled=false;save.removeAttribute('aria-busy');}
+   });
+  });
+  bindDashboardControl('hcops-performance-grid','click',function(event){
+   var button=event.target.closest('[data-capacity-save]');if(!button)return;
+   var id=button.dataset.capacitySave;
+   var input=document.getElementById('hcops-cap-'+id);
+   var status=document.querySelector('[data-capacity-status="'+id+'"]');
+   if(!input){showOpsToast('The selected agent capacity field is missing. Refresh the performance panel and try again.','error');return;}
+   var capacity=Number(input.value);
+   if(!Number.isInteger(capacity)||capacity<1||capacity>500){
+    var validationMessage='Agent HelpCenter capacity must be a whole number from 1 to 500.';
+    if(status)status.textContent=validationMessage;
+    showOpsToast(validationMessage,'warning');return;
+   }
+   button.disabled=true;button.setAttribute('aria-busy','true');
+   if(status)status.textContent='Saving…';
+   req('hc_ops_save_capacity',{agent_id:id,capacity:capacity}).then(function(data){
+    var message=data.message||'HelpCenter conversation capacity saved.';
+    if(status)status.textContent=message;
+    showOpsToast(message,'success');refresh();
+   }).catch(function(error){
+    var message=error&&error.message?error.message:'Agent capacity could not be saved.';
+    if(status)status.textContent=message;
+    showOpsToast(message,'error');
+   }).finally(function(){
+    if(button.isConnected){button.disabled=false;button.removeAttribute('aria-busy');}
+   });
+  });
+  bindDashboardControl('hcops-agent-detail-select','change',function(){agentDetailsSelectedId=parseInt(this.value,10)||0;safeOpsRender('Agent details',renderAgentDetails);});
+  bindDashboardControl('hcops-agent-detail-search','input',function(){safeOpsRender('Agent details',renderAgentDetails);});
+  root.addEventListener('click',function(event){var trigger=event.target.closest('[data-open-agent-details]');if(!trigger)return;agentDetailsSelectedId=parseInt(trigger.getAttribute('data-agent'),10)||0;setTab('agent-details',true);renderAgentDetails();});
  if(missingDashboardControls.length)showOpsToast('Some Support Operations controls are missing from the rendered page: '+missingDashboardControls.join(', ')+'. Refresh and check the PHP error log if this continues.','warning');
  refresh();
  // Keep the operational summary current without forcing the user to reload the page.
