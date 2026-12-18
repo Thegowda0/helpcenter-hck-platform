@@ -36,8 +36,10 @@ assert.match(transfer, /if\(!\$transfer_message_id\)[\s\S]*ROLLBACK[\s\S]*No rea
   'audit insertion failure rolls back the ownership change');
 assert.match(transfer, /if\(\$cursor_updated===false \|\| \$cursor_updated===0\)[\s\S]*ROLLBACK/,
   'ticket cursor failure rolls back the transfer');
-assert.match(transfer, /if\(class_exists\('HC_Realtime'\)\)[\s\S]*enqueue_ticket_event[\s\S]*ROLLBACK/,
+assert.match(transfer, /if\(!HC_Realtime::enqueue_ticket_event\(\$id,'message\.created'[\s\S]*\|\| !HC_Realtime::enqueue_ticket_event\(\$id,'ticket\.transferred'[\s\S]*ROLLBACK/,
   'realtime outbox failure rolls back the transfer');
+assert.ok(transfer.indexOf('HC_Realtime::outbox_storage_ready()') < transfer.indexOf("START TRANSACTION"),
+  'transfer requires a ready transactional realtime outbox before changing ownership');
 assert.ok(transfer.indexOf('HC_Realtime::schedule_outbox_flush()', commit) > commit,
   'realtime delivery is scheduled only after commit');
 assert.doesNotMatch(transfer, /HC_Live_Support::insert_message\([^;]*\);\s*\n\s*if\(class_exists\('HC_Web_Push'\)/,
