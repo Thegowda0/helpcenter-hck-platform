@@ -2679,13 +2679,84 @@ class HC_Live_Support {
         global $wpdb;
         $id = absint($_POST['ticket_id'] ?? 0);
         $priority = sanitize_key(wp_unslash($_POST['priority'] ?? 'normal'));
-        if (!in_array($priority, array('low','normal','high','urgent'), true)) wp_send_json_error(array('message'=>'Choose a valid ticket priority.'));
-        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $id));
-        if (!$ticket || in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This HelpCenter conversation is no longer editable.'),404);
-        if ((int)$ticket->assigned_agent_id !== get_current_user_id() && !current_user_can('manage_options')) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can change priority.'),403);
-        $wpdb->update(self::table(), array('priority'=>$priority,'last_activity'=>current_time('mysql')), array('id'=>$id), array('%s','%s'), array('%d'));
-        self::insert_message($id,(int)$ticket->conversation_id,'system',0,'System','Ticket priority changed to '.ucfirst($priority).'.');
-        if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event((int)$id, 'ticket.priority', 0); wp_send_json_success(array('priority'=>$priority,'message'=>'Ticket priority updated.'));
+        if (!$id || !in_array($priority, array('low','normal','high','urgent'), true)) {
+            wp_send_json_error(array('message'=>'Choose a valid ticket and priority.'),400);
+        }
+
+        $ticket_table = self::table();
+        $message_table = self::messages_table();
+        foreach (array($ticket_table,$message_table) as $transaction_table) {
+            $wpdb->last_error = '';
+            $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+            if (!empty($wpdb->last_error) || !$table_status || strtolower((string)($table_status->Engine ?? '')) !== 'innodb') {
+                wp_send_json_error(array('message'=>'Priority updates are unavailable because ticket/transcript storage is not transaction-ready. No change was made.'),503);
+            }
+        }
+        if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime','outbox_storage_ready')
+            || !method_exists('HC_Realtime','enqueue_ticket_event')
+            || !method_exists('HC_Realtime','schedule_outbox_flush')
+            || !HC_Realtime::outbox_storage_ready()) {
+            wp_send_json_error(array('message'=>'The realtime audit queue is unavailable. No priority change was made.'),503);
+        }
+        if ($wpdb->query('START TRANSACTION') === false) {
+            wp_send_json_error(array('message'=>'A safe priority update could not be started. Please retry.'),503);
+        }
+
+        $wpdb->last_error = '';
+        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE",$id));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The ticket could not be locked safely. No priority change was made.'),503);
+        }
+        if (!$ticket || in_array((string)$ticket->status,array('closed','archived','converted'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This HelpCenter conversation is no longer editable.'),409);
+        }
+        if ((int)$ticket->assigned_agent_id !== get_current_user_id() && !current_user_can('manage_options')) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can change priority.'),403);
+        }
+        if ((string)$ticket->priority === $priority) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_success(array('priority'=>$priority,'message'=>'Priority unchanged.'));
+        }
+
+        $now = current_time('mysql');
+        $updated = $wpdb->update($ticket_table,array('priority'=>$priority,'last_activity'=>$now),array('id'=>$id),array('%s','%s'),array('%d'));
+        if ($updated !== 1) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Ticket priority could not be updated. Please retry.'),500);
+        }
+
+        $duplicate = false;
+        $message_id = self::insert_message(
+            $id,(int)$ticket->conversation_id,'system',0,'System',
+            'Ticket priority changed to '.ucfirst($priority).'.','',
+            $duplicate,'not_required',false,false
+        );
+        if (!$message_id || $duplicate) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The priority audit message could not be saved. No change was committed.'),500);
+        }
+        $cursor_updated = $wpdb->query($wpdb->prepare(
+            "UPDATE {$ticket_table} SET last_message_id=GREATEST(last_message_id,%d),last_activity=GREATEST(COALESCE(last_activity,%s),%s) WHERE id=%d",
+            (int)$message_id,$now,$now,$id
+        ));
+        if ($cursor_updated === false || $cursor_updated === 0) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The priority audit message could not be linked to the ticket. No change was committed.'),500);
+        }
+        if (!HC_Realtime::enqueue_ticket_event($id,'message.created',(int)$message_id)
+            || !HC_Realtime::enqueue_ticket_event($id,'ticket.priority',(int)$message_id)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The priority realtime event could not be saved. No change was committed.'),503);
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The database could not confirm whether the priority update completed. Refresh the ticket before retrying.'),503);
+        }
+        HC_Realtime::schedule_outbox_flush();
+        wp_send_json_success(array('priority'=>$priority,'message'=>'Ticket priority updated.'));
     }
 
     public static function admin_send_note() {
