@@ -487,7 +487,9 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
                             error_log('[HCK Attachments] R2 delete helper is unavailable for orphan attachment ' . $id);
                             continue;
                         }
-                        $r2_deleted = hck_r2_delete_object(substr((string) $row->file_path, 5));
+                        $r2_deleted = function_exists('hck_r2_delete_staged_object')
+                            ? hck_r2_delete_staged_object(substr((string) $row->file_path, 5))
+                            : hck_r2_delete_object(substr((string) $row->file_path, 5));
                         if (is_wp_error($r2_deleted)) {
                             hck_release_attachment_cleanup_claim($table, $id, $token);
                             $failed++;
