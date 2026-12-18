@@ -5,6 +5,29 @@
     'use strict';
     
     var data = window.hckData || {};
+    var hckAdminMaxAttachmentMb = Math.max(1, Number(data.maxAttachmentSizeMb) || 10);
+    var hckAdminMaxAttachmentBytes = hckAdminMaxAttachmentMb * 1024 * 1024;
+    var hckAdminAllowedAttachmentTypes = Array.isArray(data.allowedAttachmentTypes)
+        ? data.allowedAttachmentTypes.map(function(ext) { return String(ext || '').trim().toLowerCase(); }).filter(function(ext) { return /^[a-z0-9]+$/.test(ext); })
+        : ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip', 'doc', 'docx'];
+    function hckAdminCanStageFile(file) {
+        if (!file || Number(file.size) <= 0) {
+            toast('The selected file is empty.', 'error');
+            return false;
+        }
+        if (Number(file.size) > hckAdminMaxAttachmentBytes) {
+            toast('File "' + String(file.name || 'attachment') + '" exceeds ' + hckAdminMaxAttachmentMb + 'MB.', 'error');
+            return false;
+        }
+        var parts = String(file.name || '').toLowerCase().split('.');
+        var extension = parts.length > 1 ? parts.pop() : '';
+        if (!extension || hckAdminAllowedAttachmentTypes.indexOf(extension) < 0) {
+            var allowedLabel = hckAdminAllowedAttachmentTypes.length ? hckAdminAllowedAttachmentTypes.join(', ') : 'none';
+            toast('File type .' + (extension || 'unknown') + ' is not allowed. Allowed types: ' + allowedLabel + '.', 'error');
+            return false;
+        }
+        return true;
+    }
     var hckAdminRealtimeConnection = null, hckAdminRealtimeConnectPromise = null, hckAdminRealtimeConnected = false;
     var hckAdminThread = document.getElementById('hckAdminTicketThread');
     var hckAdminAfterId = hckAdminThread ? Number(hckAdminThread.getAttribute('data-after-id') || 0) : 0;
@@ -373,10 +396,7 @@
     window.hckAdminAddFiles = function(input) {
         for (var i = 0; i < input.files.length; i++) {
             var f = input.files[i];
-            if (f.size > 10485760) {
-                toast('File "' + f.name + '" exceeds 10MB', 'error');
-                continue;
-            }
+            if (!hckAdminCanStageFile(f)) continue;
             var dup = false;
             for (var j = 0; j < adminFileData.files.length; j++) {
                 if (adminFileData.files[j].name === f.name && adminFileData.files[j].size === f.size) {
