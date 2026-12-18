@@ -1,3 +1,13 @@
+## 0.1.173 — Rotate HCK guest-access links safely
+
+- Recheck the current ticket and assigned-agent permission under a ticket-row lock before resending guest access.
+- Generate a replacement claim token, invalidate all prior unused and unexpired tokens for that ticket/email, persist the audit log and enqueue the replacement email in one InnoDB transaction.
+- Roll back token creation and revocation if the durable email-outbox write or audit insert fails, preserving previously working links.
+- Verify the replacement token, audit record, outbox row and absence of older active links after an ambiguous commit.
+- Dispatch the queued email only after the transaction commits; keep token values out of database logs and store only token hashes.
+- Update the Agent Desk button to report “Access email queued” rather than implying inbox delivery has already happened.
+- Add regression coverage for action registration, authorization, token rotation, outbox and commit ordering.
+
 ## 0.1.172 — Block staged uploads after HelpCenter-to-HCK conversion
 
 - Reject new HelpCenter staged-file uploads when the source conversation has been converted to HCK, before any upload validation, storage write or staging-slot reservation.
