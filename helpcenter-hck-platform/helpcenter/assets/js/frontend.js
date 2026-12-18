@@ -46,7 +46,7 @@ function activateHeroPortal(input) {
         form.style.setProperty('width', formRect.width + 'px', 'important');
         form.style.setProperty('max-width', 'calc(100vw - 16px)', 'important');
         form.style.setProperty('margin', '0', 'important');
-        form.style.setProperty('z-index', '1200', 'important');
+        form.style.setProperty('z-index', '1301', 'important');
         form.style.setProperty('overflow', 'visible', 'important');
         form.style.setProperty('transform', 'none', 'important');
         form.style.setProperty('filter', 'none', 'important');
@@ -70,7 +70,7 @@ function positionHeroDropdown() {
     dropdown.style.setProperty('left', left + 'px', 'important');
     dropdown.style.setProperty('width', width + 'px', 'important');
     dropdown.style.setProperty('right', 'auto', 'important');
-    dropdown.style.setProperty('z-index', '1206', 'important');
+    dropdown.style.setProperty('z-index', '1302', 'important');
     dropdown.style.setProperty('max-height', Math.max(120, window.innerHeight - top - 16) + 'px', 'important');
 }
 
