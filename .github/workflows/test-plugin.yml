@@ -125,6 +125,7 @@ jobs:
           node tests/test-agent-inline-script.mjs
           node tests/test-v0209-agent-text-assist-draft-race.mjs
           node tests/test-v0210-hck-rating-button-recovery.mjs
+          node tests/test-v0211-helpcenter-admin-delete-recovery.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
