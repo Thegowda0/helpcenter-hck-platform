@@ -3185,9 +3185,11 @@ function hck_ajax_upload_temp() {
     ));
 
     if (!$inserted) {
-        if (strpos((string)$up['file_path'], 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
-            $r2_deleted = hck_r2_delete_object(substr((string)$up['file_path'], 5));
-            if (is_wp_error($r2_deleted)) error_log('[HCK Attachments] Failed to roll back unregistered R2 upload: ' . $r2_deleted->get_error_message());
+        if (strpos((string)$up['file_path'], 'r2://') === 0) {
+            // The INSERT result can be ambiguous after a dropped DB response.
+            // Use the shared reference-aware rollback path so a row that did
+            // commit is never left pointing at an object deleted here.
+            hck_cleanup_failed_agent_upload_file((string) $up['file_path']);
         } else {
             $stored_name = basename((string) wp_parse_url($up['file_path'], PHP_URL_PATH));
             if ($stored_name !== '') {
