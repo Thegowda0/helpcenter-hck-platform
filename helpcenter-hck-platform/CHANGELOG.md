@@ -1,3 +1,12 @@
+## 0.1.171 — Make HCK reply audit history transactional
+
+- Require InnoDB ticket, message, attachment and audit tables alongside the existing realtime, Cloudflare and notification storage checks before reply transactions begin.
+- Commit the `replied` or `internal_note` audit row with the message, attachment links, ticket status and public realtime intent.
+- Roll back the reply and newly-created physical uploads if its audit row cannot be inserted.
+- Verify message, audit, ticket status and attachment reads after an ambiguous COMMIT response; clean uploads only after a confirmed rollback.
+- Mirror the exact audit row to Cloudflare after MySQL commit confirmation and keep internal notes off public realtime channels.
+- Add a focused regression for the full transaction sequence and ambiguous-commit behavior.
+
 ## 0.1.170 — Make customer HCK ticket creation fully transactional
 
 - Require InnoDB for ticket, message, attachment, audit, eligible notification/guest and enabled Cloudflare mirror-outbox tables before creation starts.
