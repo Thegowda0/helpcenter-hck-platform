@@ -178,7 +178,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $code = isset($_POST['otp_code']) ? preg_replace('/\D+/', '', (string) wp_unslash($_POST['otp_code'])) : '';
             $key = 'hck_customer_login_otp_' . hash('sha256', strtolower($email));
             if (!is_email($email)) {
-                delete_transient($key);
                 $notice = 'That code has expired or is no longer valid. Request a new code.';
                 $notice_type = 'error';
             } else {
