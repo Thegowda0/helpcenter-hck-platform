@@ -476,7 +476,7 @@ hc_ops_check(
     && strpos($ui, 'id="hcops-mobile-nav-backdrop"') !== false
     && strpos($ui, "function setMobileMenu(open,restoreFocus)") !== false
     && strpos($ui, "event.key==='Escape'") !== false
-    && strpos($ui, '.hcops-sidebar.is-open{transform:translateX(0)!important}') !== false,
+    && strpos($ui, '.hcops-sidebar.is-open{transform:translateX(0)!important;visibility:visible!important') !== false,
     'mobile Support Operations navigation uses an accessible hamburger drawer rather than a horizontal tab strip'
 );
 hc_ops_check(
