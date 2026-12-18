@@ -41,7 +41,7 @@ assert.match(helper,/hck_guest_sessions.*?token_hash|\$wpdb->insert\(\$sessions/
   'anonymous guest claims persist a new high-entropy ticket-scoped session');
 
 const optionalHcCheck=helper.indexOf("if ($linked_ids)");
-const hcStorageCheck=helper.indexOf("SHOW TABLE STATUS WHERE Name = %s",$optionalHcCheck);
+const hcStorageCheck=helper.indexOf("SHOW TABLE STATUS WHERE Name = %s",optionalHcCheck);
 const hcRowLock=helper.indexOf('SELECT id,user_id FROM {$hc_tickets} WHERE id=%d FOR UPDATE',hcStorageCheck);
 assert.ok(optionalHcCheck>0&&hcStorageCheck>optionalHcCheck&&hcRowLock>hcStorageCheck,
   'HelpCenter tables are required only for account claims that actually have linked HelpCenter conversations');
