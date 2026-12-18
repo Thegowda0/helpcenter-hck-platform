@@ -31,4 +31,13 @@ assert.match(handler, /delete b\.dataset\.hckPending;[\s\S]*?b\.removeAttribute\
 assert.ok(handler.includes('if(b.isConnected)'),
   'failure recovery does not mutate a detached control');
 
+assert.doesNotMatch(handler, /(?:window\.)?alert\s*\(/,
+  'reopen request outcomes do not block the customer with browser alerts');
+assert.match(handler, /announce\(payload\.data&&payload\.data\.message\|\|'Your reopen request was submitted\.'[,]?'success'\)/,
+  'successful reopen requests use a non-blocking success toast');
+assert.match(handler, /announce\(error&&error\.message\|\|'Could not submit the reopen request\. Please try again\.'[,]?'error'\)/,
+  'failed reopen requests use a non-blocking error toast');
+assert.match(handler, /window\.setTimeout\(function\(\)\{location\.reload\(\);\},900\)/,
+  'success toast remains visible before the page refreshes');
+
 console.log('PASS: failed HCK reopen requests restore the exact original button label and usable control state.');
