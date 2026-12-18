@@ -147,7 +147,7 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
   
  </div>
   <section class="hc-agents-card hc-agent-directory" id="hc-agent-directory"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">TEAM CONTROL CENTER</span><h2>Agent directory <span class="hc-agent-count"><?php echo count($agent_users); ?></span></h2><p>See who is available, review HelpCenter and HCK workload separately, and adjust the HelpCenter conversation limit. Account actions are grouped in one menu.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-users-gear"></i></span></div>
-  <div class="hc-agent-directory-tools"><label class="hc-agent-search-wrap"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="screen-reader-text">Search support agents</span><input type="search" id="hc-agent-directory-search" placeholder="Search name, email, login ID or agent ID…"></label><div class="hc-agent-directory-filters" role="group" aria-label="Filter agents by availability"><button type="button" class="is-active" data-agent-filter="all">All agents</button><button type="button" data-agent-filter="available">Available</button><button type="button" data-agent-filter="offline">Offline</button><button type="button" data-agent-filter="managers">Manager agents</button></div><div class="hc-agent-directory-actions"><button type="button" class="button" id="hc-agent-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button><button type="button" class="button button-link-delete" id="hc-agent-bulk-delete" disabled>Delete selected</button></div><span id="hc-agent-directory-status" aria-live="polite">Loading agent directory…</span></div>
+  <div class="hc-agent-directory-tools"><label class="hc-agent-search-wrap"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="screen-reader-text">Search support agents</span><input type="search" id="hc-agent-directory-search" placeholder="Search name, email, login ID or agent ID…"></label><div class="hc-agent-directory-filters" role="group" aria-label="Filter agents by availability"><button type="button" class="is-active" data-agent-filter="all" aria-pressed="true">All agents</button><button type="button" data-agent-filter="available" aria-pressed="false">Available</button><button type="button" data-agent-filter="offline" aria-pressed="false">Offline</button><button type="button" data-agent-filter="managers" aria-pressed="false">Manager agents</button></div><div class="hc-agent-directory-actions"><button type="button" class="button" id="hc-agent-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button><button type="button" class="button button-link-delete" id="hc-agent-bulk-delete" disabled>Delete selected</button></div><span id="hc-agent-directory-status" aria-live="polite">Loading agent directory…</span></div>
   <div class="hc-agent-table-wrap"><table class="widefat striped"><thead><tr><th><input type="checkbox" id="hc-agent-select-all" aria-label="Select all agents"></th><th>Agent</th><th>Availability</th><th>Product workload</th><th>Ticket overview</th><th>Actions</th></tr></thead><tbody id="hc-agent-directory-body"><tr><td colspan="6"><div class="hc-agent-empty">Loading agent directory…</div></td></tr></tbody></table></div><div id="hc-agent-manage-result" class="hc-agent-result" aria-live="polite"></div>
  </section>
  
@@ -542,7 +542,7 @@ var agentFilter='all';
 root.querySelectorAll('[data-agent-filter]').forEach(function(button){
  button.addEventListener('click',function(){
   agentFilter=button.dataset.agentFilter||'all';
-  root.querySelectorAll('[data-agent-filter]').forEach(function(other){other.classList.toggle('is-active',other===button)});
+  root.querySelectorAll('[data-agent-filter]').forEach(function(other){var active=other===button;other.classList.toggle('is-active',active);other.setAttribute('aria-pressed',active?'true':'false')});
   render();
  });
 });
@@ -637,7 +637,7 @@ async function load(){if(status)status.textContent='Loading agent directory…';
     var wrap=document.createElement('div');wrap.className='hc-generated-credentials';
     var code=document.createElement('code');code.textContent='Login: '+result.login+' · Password: '+result.temporary_password;
     var copy=document.createElement('button');copy.type='button';copy.textContent='Copy credentials';
-    copy.addEventListener('click',function(){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText('Login: '+result.login+'\nPassword: '+result.temporary_password)});
+    copy.addEventListener('click',function(){var credentials='Login: '+result.login+'\nPassword: '+result.temporary_password;if(!navigator.clipboard||!navigator.clipboard.writeText){notify('Clipboard access is unavailable in this browser. Copy the credentials manually.','warning');return;}navigator.clipboard.writeText(credentials).then(function(){notify('Temporary agent credentials copied. Store them securely.','success');}).catch(function(){notify('Browser blocked clipboard access. Copy the credentials manually.','error');});});
     wrap.append(code,copy);output.appendChild(wrap);
    }
    form.reset();if(login)login.dataset.touched='';
