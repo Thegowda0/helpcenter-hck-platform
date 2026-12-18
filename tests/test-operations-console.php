@@ -514,3 +514,39 @@ hc_ops_check(
     && strpos($ui, "could not render: '+message") !== false,
     'each Operations panel renderer is isolated so one JavaScript exception cannot stop the rest of the dashboard from updating'
 );
+
+hc_ops_check(
+    strpos($ui, 'var refreshInFlight=false,refreshQueued=false') !== false
+    && strpos($ui, 'if(refreshInFlight){refreshQueued=true;return;}') !== false
+    && strpos($ui, 'if(refreshQueued){refreshQueued=false;window.setTimeout(refresh,0);}') !== false,
+    'snapshot refreshes are serialized and coalesce a follow-up request instead of racing older responses'
+);
+hc_ops_check(
+    strpos($ui, 'showOpsToast(validationMessage,\'warning\')') !== false
+    && strpos($ui, 'showOpsToast(successMessage,\'success\')') !== false
+    && strpos($ui, 'showOpsToast(errorMessage,\'error\')') !== false,
+    'quick reply validation, success and failure are surfaced through the global notification toast'
+);
+hc_ops_check(
+    strpos($ui, 'Cannot save workload policy because these controls are missing:') !== false
+    && strpos($ui, 'function rejectPolicy(message)') !== false
+    && strpos($ui, 'showOpsToast(message,\'error\')') !== false,
+    'workload policy saves check their required controls and show toast feedback for validation and save errors'
+);
+hc_ops_check(
+    strpos($ui, 'Ticket assignment controls are incomplete.') !== false
+    && strpos($ui, 'if(save.isConnected){save.disabled=false;') !== false
+    && strpos($ui, 'showOpsToast(message,\'success\');refresh();') !== false,
+    'ticket assignment validates stale or incomplete cards and safely reports action outcomes'
+);
+hc_ops_check(
+    strpos($ui, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
+    && strpos($ui, 'if(button.isConnected){button.disabled=false;') !== false
+    && strpos($ui, 'showOpsToast(message,\'error\')') !== false,
+    'agent capacity saves validate input and restore only controls that remain in the document'
+);
+hc_ops_check(
+    strpos($ui, "setMobileMenu(false,true)") !== false
+    && strpos($ui, "button.setAttribute('aria-pressed',item===button?'true':'false')") !== false,
+    'mobile navigation restores focus after a destination is selected and product filters expose their state'
+);
