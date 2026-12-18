@@ -1,3 +1,9 @@
+## 0.1.149 — Prevent silent loss of failed New Ticket attachments
+
+- Block HCK customer New Ticket submission while any selected staged attachment is in a failed upload state.
+- Tell the customer to remove or retry the failed file before creating the ticket, rather than silently creating a ticket without the selected attachment.
+- Keep the existing wait-for-upload behavior and strict server-side staged-upload validation.
+
 ## 0.1.148 — Restore attachment-only customer replies
 
 - Allow an HCK customer to submit a reply containing one or more successfully uploaded attachments without requiring accompanying text.
