@@ -15,6 +15,7 @@ if (!defined('ABSPATH') || !current_user_can('manage_options')) return;
 <script>
 (function(){
  var form=document.getElementById('hcOpsAblyForm'),result=document.getElementById('hcOpsAblySaveResult');
+ function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}
  if(!form||form.dataset.bound==='1')return;form.dataset.bound='1';
  form.addEventListener('submit',function(event){
   event.preventDefault();
