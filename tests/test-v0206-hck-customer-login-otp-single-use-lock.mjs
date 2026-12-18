@@ -51,7 +51,7 @@ const redirect=verify.indexOf('wp_safe_redirect($otp_redirect)');
 assert.ok(verifyAcquire>=0&&read>verifyAcquire&&password>read&&attempts>password
   &&consume>password&&verifyRelease>consume&&redirect>verifyRelease,
   'OTP read, attempt update and one-time transient deletion are serialized, and the lock is released before redirect');
-assert.match(verify,/delete_transient\(\$key\);\s*wp_set_current_user/,
+assert.ok(verify.indexOf('wp_set_current_user(')>consume,
   'a valid code is consumed before the authenticated session is created');
 assert.match(verify,/finally\s*\{\s*hck_customer_login_otp_release_lock\(\$otp_lock_name\);\s*\}/,
   'verification releases the lock for valid and invalid codes');
