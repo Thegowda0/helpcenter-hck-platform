@@ -22,7 +22,8 @@ assert.match(helper,/if \(\$wpdb->query\('START TRANSACTION'\)===false\)/,
   'claim fails safely when its transaction cannot start');
 assert.match(helper,/used_at IS NULL AND expires_at>%s FOR UPDATE/,
   'a concurrent submission cannot read a token already consumed by the winning transaction');
-assert.match(helper,/otp_attempts\)<5[\s\S]*password_verify/,
+assert.ok(helper.includes('(int)$locked_claim->otp_attempts<5')
+  && helper.indexOf('password_verify((string)$otp,(string)$locked_claim->otp_hash)') > helper.indexOf('(int)$locked_claim->otp_attempts<5'),
   'OTP expiry, attempt ceiling and hash verification are checked against the locked token row');
 
 const ticketGuard=helper.indexOf("if (!$ticket || !empty($ticket->merged_into)");
