@@ -492,3 +492,17 @@ hc_ops_check(
     && strpos($ui, "is_file(HC_PATH . 'admin/operations/config-helpcenter-general.php')") !== false,
     'HelpCenter Operations partials are file-guarded and missing modules render visible fallbacks'
 );
+
+hc_ops_check(
+    strpos($ops, 'private static function agent_reply_wait_metrics($now)') !== false
+    && strpos($ops, '$reply_wait_metrics = self::agent_reply_wait_metrics($now_wait);') !== false
+    && strpos($ops, 'GROUP BY t.assigned_agent_id') !== false
+    && strpos($ops, 'GROUP BY {$agent_expression}') !== false,
+    'latest-message wait counts and queue ages are grouped for the full HelpCenter and HCK agent directory'
+);
+hc_ops_check(
+    strpos($ops, 'private static function agent_followup_counts($cutoff)') !== false
+    && strpos($ops, '$followup_counts = self::agent_followup_counts($cutoff);') !== false
+    && strpos($ops, "'followups_created' =>") === false,
+    'HCK follow-up counts are aggregated once while unavailable link data remains distinguishable from zero'
+);
