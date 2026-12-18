@@ -1,3 +1,10 @@
+## 0.1.183 — Secure HCK agent attachment previews
+
+- Render attachment filenames in both HCK agent preview paths through DOM text nodes and `textContent`, preventing crafted filenames from being interpreted as markup.
+- Render HCK admin toast messages as text so filenames and server-returned error messages cannot inject HTML through upload warnings or AJAX feedback.
+- Preserve the existing attachment-chip layout, file-size labels, remove controls, 10 MB client-side warning, and reply-form file submission.
+- Add a dedicated regression test and run it in the full plugin validation workflow.
+- Leave customer ticket transcript markup, customer upload transport, ticket reply persistence, and the customized HelpCenter bot UI/theme unchanged.
 ## 0.1.182 — Isolate HelpCenter dashboard table sizing
 
 - Scope the HelpCenter admin wrapper's fixed 60/15/25 table columns to the dashboard's compact summary tables instead of every flushed table.
