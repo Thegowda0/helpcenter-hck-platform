@@ -565,7 +565,7 @@ hc_ops_check(
 );
 hc_ops_check(
     strpos($ui, "setMobileMenu(false,true)") !== false
-    && strpos($ui, "button.setAttribute('aria-pressed',item===button?'true':'false')") !== false,
+    && strpos($ui, "item.setAttribute('aria-pressed',item===button?'true':'false')") !== false,
     'mobile navigation restores focus after a destination is selected and product filters expose their state'
 );
 
