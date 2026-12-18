@@ -19,6 +19,8 @@ for (const [needle, label] of [
   ["ids.forEach(function(id){fd.append('ticket_ids[]',id);});", 'all selected IDs are included'],
   ['response.text().then(function(raw)', 'the response body is checked before parsing'],
   ['if(!response.ok||!payload||!payload.success)throw new Error', 'HTTP and API failures enter the failure path'],
+  ["var resultData=payload.data||{},hasPartialFailure=Number(resultData.capacity_skipped||0)>0||Number(resultData.failed||0)>0;", 'capacity and concurrent-write skips are distinguished from full success'],
+  ["toast(resultData.message||'Bulk assignment completed.',hasPartialFailure?'warning':'success');", 'partial assignment failures use a warning toast rather than a success state'],
   [".catch(function(error)", 'network and JSON errors are caught'],
   ["toast(error&&error.message||'Bulk assignment failed.','error');", 'bulk-assignment failures are visible'],
   ['.finally(function(){', 'the controls always leave their in-flight state'],
