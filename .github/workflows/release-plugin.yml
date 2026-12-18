@@ -216,6 +216,7 @@ jobs:
           node tests/test-v0205-agent-workspace-update-transactional-realtime.mjs
           node tests/test-v0206-hck-create-on-behalf-audit-transaction.mjs
           node tests/test-v0207-hck-customer-create-audit-transaction.mjs
+          node tests/test-v0208-hck-reply-audit-transaction.mjs
           node tests/test-support-operations-document-structure.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
