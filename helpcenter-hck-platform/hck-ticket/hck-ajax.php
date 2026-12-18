@@ -2313,6 +2313,23 @@ function hck_ajax_create_ticket_on_behalf() {
         wp_send_json_error(array('message'=>'Ticket notifications could not be saved. No ticket was created. Please retry.'),503);
     }
 
+    // The creation audit belongs to the same transaction as the ticket,
+    // opening message and durable notification intents.
+    $log_saved=$wpdb->insert($logs_table,array(
+        'ticket_id'=>$ticket_id,
+        'user_id'=>$actor,
+        'action'=>'created_on_behalf',
+        'details'=>'Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.',
+        'created_at'=>$now
+    ),array('%d','%d','%s','%s','%s'));
+    $log_id=$log_saved===1?(int)$wpdb->insert_id:0;
+    if(!$log_saved || !$log_id) {
+        $wpdb->query('ROLLBACK');
+        if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
+        error_log('[HCK Create On Behalf] Audit insert failed: '.$wpdb->last_error);
+        wp_send_json_error(array('message'=>'Ticket creation audit could not be saved. No ticket was created.'),500);
+    }
+
     $commit_result=$wpdb->query('COMMIT');
     if ($commit_result===false) {
         $wpdb->query('ROLLBACK');
@@ -2322,9 +2339,12 @@ function hck_ajax_create_ticket_on_behalf() {
         $wpdb->last_error='';
         $verified_message=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$messages_table} WHERE id=%d AND ticket_id=%d",$message_id,$ticket_id));
         $message_error=(string)$wpdb->last_error;
-        if ($ticket_error!=='' || $message_error!=='' || (int)$verified_ticket!==$ticket_id || (int)$verified_message!==$message_id) {
+        $wpdb->last_error='';
+        $verified_log=$wpdb->get_var($wpdb->prepare("SELECT id FROM {$logs_table} WHERE id=%d AND ticket_id=%d AND action='created_on_behalf'",$log_id,$ticket_id));
+        $log_error=(string)$wpdb->last_error;
+        if ($ticket_error!=='' || $message_error!=='' || $log_error!=='' || (int)$verified_ticket!==$ticket_id || (int)$verified_message!==$message_id || (int)$verified_log!==$log_id) {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
-            wp_send_json_error(array('message'=>'The database could not confirm whether the ticket and opening message were created. Refresh the ticket list before retrying.'),503);
+            wp_send_json_error(array('message'=>'The database could not confirm whether the ticket, opening message and audit entry were created. Refresh the ticket list before retrying.'),503);
         }
     }
     if ($has_capacity_lock) hck_release_agent_capacity_lock($agent_id);
@@ -2332,8 +2352,8 @@ function hck_ajax_create_ticket_on_behalf() {
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
         hck_cf_live_enqueue_record('hck_message',$message_id);
+        hck_cf_live_enqueue_record('hck_log',$log_id);
     }
-    hck_add_log($ticket_id,$actor,'created_on_behalf','Ticket created on behalf of '.$name.' ('.$email.') by '.wp_get_current_user()->display_name.'.');
     if (!$agent_id && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'agent_created_ticket');
 
     wp_send_json_success(array(
