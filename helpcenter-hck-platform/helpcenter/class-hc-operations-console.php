@@ -206,7 +206,7 @@ final class HC_Operations_Console {
                                          OR (t.sla_resolution_due_at IS NOT NULL AND t.sla_resolution_due_at<%s))
                                     THEN 1 ELSE 0 END) AS overdue,
                            {$reply_metric} AS avg_response_minutes,
-                           AVG(CASE WHEN {$resolved_at}>=%s AND {$resolved_at}>t.created_at
+                           AVG(CASE WHEN t.status IN ('resolved','closed') AND {$resolved_at}>=%s AND {$resolved_at}>t.created_at
                                     THEN TIMESTAMPDIFF(SECOND,t.created_at,{$resolved_at}) END)/60 AS avg_resolution_minutes
                     FROM {$hck_table} t
                     {$reply_join}
