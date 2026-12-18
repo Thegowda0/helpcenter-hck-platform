@@ -644,7 +644,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents">
    <div class="hcops-page-heading"><div><h2>Support agent administration</h2><p>Search, create, edit, set availability, force logout, send secure password-reset emails and remove agent accounts. HCK team workload remains visible here as a separate product view.</p></div></div>
    <?php if(current_user_can('manage_options')): ?>
-   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and secure password-reset email.</p></div><?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/agents-manager.php')): include HC_PATH . 'admin/operations/agents-manager.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter agent management could not load because its Operations module file is missing.</span></div><?php endif; ?> ?></div>
+   <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and secure password-reset email.</p></div><?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/agents-manager.php')): include HC_PATH . 'admin/operations/agents-manager.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter agent management could not load because its Operations module file is missing.</span></div><?php endif; ?></div>
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Creating, editing, resetting and removing agent accounts is restricted to site administrators.</span></div><?php endif; ?>
    <?php if(current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())): ?>
     <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HCK team workload</h3><p>HCK ticket throughput and HCK-specific capacity, with the existing supervisor-safe capacity editor.</p></div><?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/team-workload.php')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/team-workload.php'; ?><?php else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HCK team workload is unavailable because the HCK module did not load.</span></div><?php endif; ?></div>
@@ -770,13 +770,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
       <?php endif; ?>
      </section>
      <section class="hcops-config-content" id="hcops-config-ai" data-config-panel="ai" role="tabpanel" hidden>
-      <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-ai-knowledgebase.php')): include HC_PATH . 'admin/operations/config-ai-knowledgebase.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>AI provider and knowledge-base settings could not load because their module file is missing.</span></div><?php endif; ?> ?>
+      <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-ai-knowledgebase.php')): include HC_PATH . 'admin/operations/config-ai-knowledgebase.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>AI provider and knowledge-base settings could not load because their module file is missing.</span></div><?php endif; ?>
      </section>
      <section class="hcops-config-content" id="hcops-config-ably" data-config-panel="ably" role="tabpanel" hidden>
-      <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-ably.php')): include HC_PATH . 'admin/operations/config-ably.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>Ably settings could not load because their module file is missing.</span></div><?php endif; ?> ?>
+      <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-ably.php')): include HC_PATH . 'admin/operations/config-ably.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>Ably settings could not load because their module file is missing.</span></div><?php endif; ?>
      </section>
      <section class="hcops-config-content" id="hcops-config-push" data-config-panel="push" role="tabpanel" hidden>
-      <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/web-push.php')): include HC_PATH . 'admin/web-push.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>Push notification controls could not load because the Web Push module file is missing.</span></div><?php endif; ?> ?>
+      <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/web-push.php')): include HC_PATH . 'admin/web-push.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>Push notification controls could not load because the Web Push module file is missing.</span></div><?php endif; ?>
      </section>
     </div>
    </div>
@@ -808,7 +808,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <button type="button" data-history-view="ai" aria-selected="false"><i class="fa-solid fa-robot"></i> AI chatbot history</button>
    </nav>
    <div class="hcops-history-content is-active" data-history-content="helpcenter">
-    <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/history-helpcenter.php')): include HC_PATH . 'admin/operations/history-helpcenter.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter conversation history could not load because its module file is missing.</span></div><?php endif; ?> ?>
+    <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/history-helpcenter.php')): include HC_PATH . 'admin/operations/history-helpcenter.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter conversation history could not load because its module file is missing.</span></div><?php endif; ?>
    </div>
    <div class="hcops-history-content" data-history-content="hck" hidden>
     <div class="hcops-native-workspace-title"><h3>HCK ticket records</h3><p>Search and filter ticket history by customer, status, priority or assigned agent. Open a ticket to view its complete customer and internal transcript.</p></div>
@@ -856,7 +856,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </nav>
    <div class="hcops-workspace-content is-active" data-email-content="helpcenter">
     <div class="hcops-native-workspace-title"><h3>HelpCenter email library</h3><p>Agent welcome, secure password-reset, contact-form notifications, pending-reply and side-conversation templates.</p></div>
-    <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/email-templates-helpcenter.php')): include HC_PATH . 'admin/operations/email-templates-helpcenter.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter email templates could not load because their module file is missing.</span></div><?php endif; ?> ?>
+    <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/email-templates-helpcenter.php')): include HC_PATH . 'admin/operations/email-templates-helpcenter.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter email templates could not load because their module file is missing.</span></div><?php endif; ?>
    </div>
    <div class="hcops-workspace-content" data-email-content="hck" hidden>
     <div class="hcops-native-workspace-title"><h3>HCK email templates & lifecycle</h3><p>Customer and agent messages for ticket creation, assignment, replies, reminders, guest access, reopen requests, follow-ups and lifecycle automation.</p></div>
@@ -874,7 +874,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </nav>
    <div class="hcops-workspace-content is-active" data-general-content="helpcenter">
     <div class="hcops-native-workspace-title"><h3>HelpCenter general settings</h3><p>Conversation file sharing, queue and automatic assignment, agent availability, waiting and follow-up, global chat notifications and HelpCenter attachment limits.</p></div>
-    <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-helpcenter-general.php')): include HC_PATH . 'admin/operations/config-helpcenter-general.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter general settings could not load because their module file is missing.</span></div><?php endif; ?> ?>
+    <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-helpcenter-general.php')): include HC_PATH . 'admin/operations/config-helpcenter-general.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter general settings could not load because their module file is missing.</span></div><?php endif; ?>
    </div>
    <div class="hcops-workspace-content" data-general-content="hck" hidden>
     <div class="hcops-native-workspace-title"><h3>HCK ticket general settings</h3><p>Ticket categories and numbering, ticket-specific attachment limits, ticket behavior and abandoned-upload cleanup. HCK assignment remains independent from HelpCenter escalation routing.</p></div>
