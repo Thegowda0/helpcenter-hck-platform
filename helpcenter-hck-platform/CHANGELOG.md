@@ -1,3 +1,13 @@
+## 0.1.174 — Make HCK guest ticket claims single-use
+
+- Recheck the OTP against the token row while holding `FOR UPDATE`, then lock the parent HCK ticket before creating access.
+- Consume the guest claim token with a compare-and-set update requiring `used_at IS NULL` and a live expiry; create the guest session or account link, token-used marker and audit log in one InnoDB transaction.
+- Lock and validate linked HelpCenter conversation rows when a guest ticket is linked to an account, while keeping guest-session-only claims independent of optional HelpCenter tables.
+- Verify the token, access audit and resulting session/account ownership after an ambiguous commit.
+- Reserve the one-minute OTP send window with a conditional update so simultaneous page loads cannot overwrite each other's verification code.
+- Keep invalid OTP attempts bounded and atomically recorded, reject consumed/expired tokens on reload, and handle secure session-token generation failures without leaving an open transaction.
+- Add regression coverage for row-lock ordering, one-time token consumption, optional linked-table checks and OTP-send serialization.
+
 ## 0.1.173 — Rotate HCK guest-access links safely
 
 - Recheck the current ticket and assigned-agent permission under a ticket-row lock before resending guest access.
