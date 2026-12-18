@@ -56,8 +56,11 @@ assert.ok(mobileStyleStart>=0&&mobileStyleEnd>mobileStyleStart,
 const mobile=source.slice(mobileStyleStart,mobileStyleEnd);
 for(const rule of [
   '.hcops-app{display:block!important',
-  '.hcops-nav{display:flex!important',
-  'overflow-x:auto!important',
+  '.hcops-sidebar{position:fixed!important',
+  '.hcops-sidebar.is-open{transform:translateX(0)!important',
+  '.hcops-mobile-nav-backdrop:not([hidden]){display:block!important',
+  '.hcops-mobile-menu-toggle{display:inline-flex!important',
+  '.hcops-nav{display:grid!important',
   '.hcops-main{display:block!important',
   '.hcops-panel.is-active{display:block!important',
   '.hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important',
@@ -65,6 +68,22 @@ for(const rule of [
 ]){
   assert.ok(mobile.includes(rule),'mobile layout includes '+rule);
 }
+assert.doesNotMatch(mobile,/\.hcops-nav\{display:flex!important;flex-direction:row/,
+  'mobile primary navigation must not degrade into a horizontal tab strip');
+assert.match(structuralMarkup,/id="hcops-mobile-menu-toggle"[^>]*aria-expanded="false"/,
+  'mobile hamburger trigger exists and exposes its expanded state');
+assert.ok(structuralMarkup.includes('id="hcops-mobile-nav-backdrop"')
+  && structuralMarkup.includes('id="hcops-mobile-sidebar-close"'),
+  'the drawer includes an overlay and an explicit close control');
+const drawerStart=source.indexOf("var mobileMenuToggle=document.getElementById('hcops-mobile-menu-toggle')");
+const drawerEnd=source.indexOf("root.querySelectorAll('[data-ops-go]')",drawerStart);
+const drawerController=source.slice(drawerStart,drawerEnd);
+assert.ok(drawerStart>=0&&drawerEnd>drawerStart
+  && drawerController.includes("mobileMenuToggle.addEventListener('click'")
+  && drawerController.includes("mobileBackdrop.addEventListener('click'")
+  && drawerController.includes("event.key==='Escape'")
+  && drawerController.includes("setAttribute('aria-expanded'"),
+  'hamburger drawer opens, closes from the backdrop and Escape, and updates accessibility state');
 const tabControllerStart=source.indexOf('function setTab(key,write)');
 const tabControllerEnd=source.indexOf("root.querySelectorAll('[data-ops-go]')",tabControllerStart);
 const tabController=source.slice(tabControllerStart,tabControllerEnd);
