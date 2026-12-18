@@ -13,7 +13,9 @@ assert.ok(create.indexOf("START TRANSACTION")<create.indexOf("$wpdb->insert($tic
 assert.match(create,/if\s*\(!\$message_inserted\s*\|\|\s*\$message_id\s*<=\s*0\)/,'first-message insert failure aborts the create flow');
 assert.match(create,/hck_attach_uploads\(\$ticket_id,\s*\$message_id,\s*\$user_id,\s*true,\s*true,\s*\$new_upload_paths\)/,'ticket creation uses strict attachment linking and tracks newly-created physical files for rollback');
 assert.ok(create.indexOf("COMMIT")>create.indexOf("hck_attach_uploads("),'ticket/message/attachments commit only after successful attachment linking');
-assert.ok(create.indexOf("COMMIT")<create.indexOf("hck_notify_new_ticket_customer"),'customer notification follows commit');
+assert.ok(create.indexOf('hck_notify_new_ticket_customer($ticket_id, true)')>=0
+  && create.indexOf('hck_notify_new_ticket_customer($ticket_id, true)')<create.indexOf("COMMIT"),
+  'customer email intent is stored inside the ticket transaction and deferred for post-commit delivery');
 assert.match(create,/\$create_rate_count\s*>=\s*10/,'ticket creation is rate-limited per signed-in account');
 
 const attachStart=source.indexOf('function hck_attach_uploads(');

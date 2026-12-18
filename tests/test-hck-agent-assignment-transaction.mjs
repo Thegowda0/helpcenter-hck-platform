@@ -40,8 +40,11 @@ assert.match(writer, /SELECT agent_id, assigned_to FROM \{\$ticket_table\} WHERE
 assert.match(writer, /action = %s[\s\S]{0,150}agent_transferred/, 'ambiguous commits verify the durable transfer log');
 assert.ok(writer.indexOf('hck_cf_live_enqueue_record', releaseAfterCommit) > releaseAfterCommit,
   'Cloudflare mirroring occurs only after commit and capacity-lock release');
-assert.ok(writer.indexOf('hck_notify_agent_ticket_assigned', releaseAfterCommit) > releaseAfterCommit,
-  'agent notifications occur only after commit');
+const notificationIntent = writer.indexOf('hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true)');
+assert.ok(notificationIntent >= 0 && notificationIntent < commit,
+  'agent email and browser-push intents are inserted in the assignment transaction using the durable audit ID');
+assert.ok(writer.includes('hck_notification_transaction_tables(array($ticket_table, $logs_table)'),
+  'assignment transaction preflights the relevant notification outbox tables before writing');
 assert.doesNotMatch(writer, /hck_add_log\(/, 'the audit row is not written in a second autocommit operation');
 
 assert.match(single, /hck_commit_agent_assignment\(/, 'single-ticket reassignment uses the common atomic writer');
