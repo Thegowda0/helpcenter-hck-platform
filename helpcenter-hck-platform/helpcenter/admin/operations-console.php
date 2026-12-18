@@ -631,7 +631,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <div class="hcops-page-heading"><div><h2>Unified ticket queue</h2><p>Search and review both products in one place. Assignment is sent through each product’s existing guarded workflow.</p></div><div class="hcops-queue-heading-count"><span>Open queue <strong data-kpi="queue_total">—</strong></span><span id="hcops-ticket-count" class="hcops-badge">— tickets shown</span></div></div>
    <article class="hcops-card">
     <div class="hcops-ticket-toolbar">
-     <div class="hcops-segment" id="hcops-product-switch"><button type="button" data-product="all" class="is-active">All queues</button><button type="button" data-product="helpcenter">HelpCenter</button><button type="button" data-product="hck">HCK tickets</button></div>
+     <div class="hcops-segment" id="hcops-product-switch" role="group" aria-label="Filter unified queue by product"><button type="button" data-product="all" class="is-active" aria-pressed="true">All queues</button><button type="button" data-product="helpcenter" aria-pressed="false">HelpCenter</button><button type="button" data-product="hck" aria-pressed="false">HCK tickets</button></div>
      <input class="hcops-input" type="search" id="hcops-ticket-search" placeholder="Search ticket, customer or agent…">
      <select class="hcops-select" id="hcops-ticket-status"><option value="">All statuses</option></select>
      <select class="hcops-select" id="hcops-ticket-priority"><option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
