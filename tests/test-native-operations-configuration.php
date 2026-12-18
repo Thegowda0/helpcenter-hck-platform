@@ -394,7 +394,7 @@ hc_native_ops_check(
     strpos($ops, '.hcops-nav-label') !== false
     && strpos($ops, 'hcops-navigation-readable-medium-screen') !== false
     && strpos($ops, '@media(min-width:781px) and (max-width:1050px)') !== false
-    && strpos($ops, '@media(max-width:760px)') !== false
+    && strpos($ops, '@media(max-width:780px)') !== false
     && strpos($ops, '@media(max-width:430px)') !== false
     && strpos($ops, '.hcops-agent-detail-kpis') !== false,
     'Operations navigation, agent details and workspace controls have dedicated responsive layout refinements'
