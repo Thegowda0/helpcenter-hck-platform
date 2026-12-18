@@ -157,8 +157,9 @@
         formData.append('action', action);
         formData.append('nonce', data.nonce);
         var xhr = new XMLHttpRequest();
-        function fail(error) {
+        function fail(error, ambiguous) {
             error = error || { message: 'Request failed' };
+            if (ambiguous) error.ambiguous = true;
             if (onError) onError(error);
             else toast(error.message || 'Request failed', 'error');
         }
@@ -169,11 +170,11 @@
             try {
                 res = JSON.parse(xhr.responseText);
             } catch (e) {
-                fail({ message: 'The server returned an invalid response.' });
+                fail({ message: 'The server returned an invalid response.' }, true);
                 return;
             }
             if (xhr.status < 200 || xhr.status >= 300) {
-                fail({ message: (res && res.data && res.data.message) || 'Request failed (HTTP ' + xhr.status + ').' });
+                fail({ message: (res && res.data && res.data.message) || 'Request failed (HTTP ' + xhr.status + ').' }, true);
                 return;
             }
             if (res && res.success) {
@@ -182,9 +183,9 @@
             }
             fail((res && res.data) || { message: 'The request could not be completed.' });
         };
-        xhr.onerror = function() { fail({ message: 'Network error. Please check your connection and retry.' }); };
-        xhr.ontimeout = function() { fail({ message: 'Request timed out after 60 seconds. Please try again.' }); };
-        xhr.onabort = function() { fail({ message: 'The request was cancelled before it completed.' }); };
+        xhr.onerror = function() { fail({ message: 'Network error. The ticket may still have been created; check your ticket list before retrying.' }, true); };
+        xhr.ontimeout = function() { fail({ message: 'Request timed out. The ticket may still have been created; check your ticket list before retrying.' }, true); };
+        xhr.onabort = function() { fail({ message: 'The request was interrupted. The ticket may still have been created; check your ticket list before retrying.' }, true); };
         try {
             xhr.send(formData);
         } catch (error) {
@@ -686,6 +687,12 @@
                 btn.innerHTML = 'Ticket created';
                 btn.disabled = true;
             }, function(err) {
+                if (err && err.ambiguous) {
+                    btn.innerHTML = 'Submission status unknown';
+                    btn.disabled = true;
+                    toast(err.message || 'We could not confirm whether your ticket was created. Check your ticket list before retrying.', 'warning');
+                    return;
+                }
                 createSubmitting = false;
                 toast(err.message || 'The ticket could not be created. Please try again.', 'error');
                 btn.innerHTML = orig;
