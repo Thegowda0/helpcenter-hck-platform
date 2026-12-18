@@ -1,3 +1,12 @@
+## 0.1.166 — Protect Agent Desk private-note realtime events
+
+- Require InnoDB ticket, CRM note and transcript tables plus a transaction-ready realtime outbox before private-note mutations.
+- Replace visitor-facing message-created/message-updated events with metadata-only ticket-updated invalidations for note add, edit and delete.
+- Persist each invalidation inside the same transaction as its private-note and transcript changes; roll back when the durable event cannot be saved.
+- Schedule realtime delivery only after the transaction commits.
+- Lock legacy note-to-transcript matches and the corresponding transcript rows before note edits/deletes.
+- Add regression coverage for the privacy boundary and transaction ordering.
+
 ## 0.1.165 — Keep HCK attachment storage paths private
 
 - Stop returning internal attachment `file_path` values from the HCK temporary-upload AJAX response.
