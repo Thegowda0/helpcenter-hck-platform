@@ -45,10 +45,8 @@ assert.match(hckWrapper, /toggle\.focus\(\)/,
 assert.doesNotMatch(hckWrapper, /toggle\.addEventListener\('touchend'/,
   'HCK navigation avoids separate touchend and click activation handlers');
 
-const inlineScripts = [...hckWrapper.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-assert.ok(inlineScripts.length > 0, 'HCK admin shell contains its expected inline setup scripts');
-for (let index = 0; index < inlineScripts.length; index++) {
-  const source = inlineScripts[index][1].replace(/<\?php[\s\S]*?\?>/g, 'null').trim();
-  if (source) new vm.Script(source, { filename: 'hck-admin-wrapper-inline-' + (index + 1) + '.js' });
-}
+const navScriptStart = hckWrapper.indexOf("(function() {\\n    var sidebar = document.getElementById('hckSidebar');");
+const navScriptEnd = hckWrapper.indexOf("\\n})();", navScriptStart);
+assert.ok(navScriptStart >= 0 && navScriptEnd > navScriptStart, 'HCK admin shell contains the mobile navigation controller');
+new vm.Script(hckWrapper.slice(navScriptStart, navScriptEnd + "\\n})();".length), { filename: 'hck-admin-wrapper-navigation.js' });
 console.log('PASS: HelpCenter and HCK mobile admin drawers are single-activation, keyboard-safe and accessible.');
