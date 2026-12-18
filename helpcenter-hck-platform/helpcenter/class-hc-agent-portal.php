@@ -6452,33 +6452,77 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     /** Atomically claim an unassigned prior HCK ticket for the current agent. */
+    /** Atomically claim an unassigned prior HCK ticket for the current agent. */
     public static function hck_previous_ticket_claim() {
-        self::agent_guard(); global $wpdb;
-        if (!function_exists('hck_get_ticket')) wp_send_json_error(array('message'=>'HCK ticket integration is unavailable.'),503);
-        $hc_id=absint($_POST['current_hc_ticket_id']??0); $hck_id=absint($_POST['ticket_id']??0); $current_table=$wpdb->prefix.'hc_ai_escalations'; $current=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$current_table} WHERE id=%d",$hc_id)); if(!$current)wp_send_json_error(array('message'=>'The source HelpCenter conversation could not be found.'),404); $owns_context=(int)$current->assigned_agent_id===get_current_user_id() || ((string)$current->status==='closed' && (int)$current->closed_by_agent_id===get_current_user_id()); $has_agent_read_access=current_user_can('hc_manage_ai_escalations') || current_user_can('hck_view_tickets') || self::supervisor(); if(!$owns_context&&!$has_agent_read_access)wp_send_json_error(array('message'=>'You do not have permission to view this customer history.'),403); $ticket=hck_get_ticket($hck_id);
-        if (!$ticket || !empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Previous ticket not found.'),404);
-        $current_uid=(int)$current->user_id; $old_uid=function_exists('hck_get_ticket_user_id')?hck_get_ticket_user_id($ticket):(int)($ticket->user_id??0); $ce=strtolower(trim((string)$current->visitor_email)); $oe=strtolower(trim((string)($ticket->customer_email??'')));
-        if (!(($current_uid>0 && $old_uid===$current_uid) || ($ce!=='' && $oe!=='' && hash_equals($ce,$oe)))) wp_send_json_error(array('message'=>'This ticket does not belong to the current customer.'),403);
-        if (!in_array((string)$ticket->status,array('open','in_progress','awaiting_reply'),true)) wp_send_json_error(array('message'=>'Only an open ticket can be taken.'),409);
-        $uid=get_current_user_id(); $now=current_time('mysql');
-        // Only actionable HCK statuses consume capacity. awaiting_reply is
-        // waiting for the customer and can be claimed without taking an action slot.
-        $requires_capacity=in_array((string)$ticket->status,array('open','in_progress'),true);
-        $has_capacity_lock=$requires_capacity && function_exists('hck_acquire_agent_capacity_lock');
-        if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) wp_send_json_error(array('message'=>'Your shared workload is being updated. Please retry shortly.'),409);
-        if($requires_capacity && function_exists('hck_get_agent_ticket_workload_count')) {
-            $load=hck_get_agent_ticket_workload_count($uid,$hck_id);
-            $capacity=hck_get_agent_ticket_capacity($uid);
-            if($load >= $capacity) {
-                if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-                wp_send_json_error(array('message'=>'You have reached your HCK ticket capacity (' . $capacity . '). Finish or transfer an actionable ticket before taking this one.'),409);
-            }
+        self::agent_guard();
+        global $wpdb;
+
+        if (!function_exists('hck_get_ticket') || !function_exists('hck_commit_agent_assignment')) {
+            wp_send_json_error(array('message' => 'HCK ticket assignment is unavailable.'), 503);
         }
-        $changed=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}hck_tickets SET agent_id=%d,assigned_to=%d,updated_at=%s WHERE id=%d AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0) AND status IN ('open','in_progress','awaiting_reply')",$uid,$uid,$now,$hck_id));
-        if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-        if (!$changed) wp_send_json_error(array('message'=>'Another agent may have taken this ticket. Refresh the ticket list and try again.'),409);
-        if (function_exists('hck_add_log')) hck_add_log($hck_id,$uid,'agent_transferred','Ticket taken by '.wp_get_current_user()->display_name.' from the customer history workspace.');
-        wp_send_json_success(array('message'=>'Ticket assigned to you.'));
+
+        $hc_id = absint($_POST['current_hc_ticket_id'] ?? 0);
+        $hck_id = absint($_POST['ticket_id'] ?? 0);
+        $current_table = $wpdb->prefix . 'hc_ai_escalations';
+        $current = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$current_table} WHERE id=%d", $hc_id));
+        if (!$current) {
+            wp_send_json_error(array('message' => 'The source HelpCenter conversation could not be found.'), 404);
+        }
+
+        $uid = get_current_user_id();
+        $owns_context = (int) $current->assigned_agent_id === $uid
+            || ((string) $current->status === 'closed' && (int) $current->closed_by_agent_id === $uid);
+        $has_agent_read_access = current_user_can('hc_manage_ai_escalations')
+            || current_user_can('hck_view_tickets')
+            || self::supervisor();
+        if (!$owns_context && !$has_agent_read_access) {
+            wp_send_json_error(array('message' => 'You do not have permission to view this customer history.'), 403);
+        }
+
+        $ticket = hck_get_ticket($hck_id);
+        if (!$ticket || !empty($ticket->merged_into)) {
+            wp_send_json_error(array('message' => 'Previous ticket not found.'), 404);
+        }
+
+        $current_uid = (int) $current->user_id;
+        $old_uid = function_exists('hck_get_ticket_user_id')
+            ? hck_get_ticket_user_id($ticket)
+            : (int) ($ticket->user_id ?? 0);
+        $current_email = strtolower(trim((string) $current->visitor_email));
+        $old_email = strtolower(trim((string) ($ticket->customer_email ?? '')));
+        $same_customer = ($current_uid > 0 && $old_uid === $current_uid)
+            || ($current_email !== '' && $old_email !== '' && hash_equals($current_email, $old_email));
+        if (!$same_customer) {
+            wp_send_json_error(array('message' => 'This ticket does not belong to the current customer.'), 403);
+        }
+
+        if (!in_array((string) $ticket->status, array('open', 'in_progress', 'awaiting_reply'), true)) {
+            wp_send_json_error(array('message' => 'Only an open ticket can be taken.'), 409);
+        }
+
+        // A prior ticket must still be unassigned. The common writer repeats
+        // this check after taking the row lock to close the read/claim race.
+        if ((int) hck_get_ticket_agent_id($ticket) !== 0
+            || absint($ticket->agent_id ?? 0) !== 0
+            || absint($ticket->assigned_to ?? 0) !== 0) {
+            wp_send_json_error(array('message' => 'Another agent may have taken this ticket. Refresh the ticket list and try again.'), 409);
+        }
+
+        // Reuse the central transaction so ticket ownership, audit history and
+        // assignment notification intents cannot drift apart. Self-claim does
+        // not send a redundant assignment notification back to the same agent.
+        $result = hck_commit_agent_assignment($hck_id, $uid, $uid, false, false, true, false);
+        if (!is_array($result) || ($result['status'] ?? '') !== 'updated') {
+            $message = is_array($result) && !empty($result['message'])
+                ? (string) $result['message']
+                : 'The ticket could not be assigned. Refresh and try again.';
+            $status_code = is_array($result)
+                ? max(400, min(599, (int) ($result['http_status'] ?? 409)))
+                : 503;
+            wp_send_json_error(array('message' => $message), $status_code);
+        }
+
+        wp_send_json_success(array('message' => 'Ticket assigned to you.'));
     }
 
     /** Private CRM workspace tables. These are intentionally separate from customer-visible chat/ticket messages. */
