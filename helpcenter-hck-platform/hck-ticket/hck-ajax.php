@@ -504,7 +504,7 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
             "SELECT COUNT(*) FROM {$attachments_table} WHERE file_path=%s",
             $stored_path
         ));
-        if (!empty($wpdb->last_error) || $references === null) {
+        if (!empty($wpdb->last_error) || !is_numeric($references)) {
             error_log('[HCK Attachments] Could not verify attachment references before failed-upload cleanup; storage object retained.');
             return;
         }
