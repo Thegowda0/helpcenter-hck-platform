@@ -1,3 +1,12 @@
+## 0.1.176 — Make customer login OTPs single-use under concurrency
+
+- Add an opaque, per-email MySQL named lock shared by OTP send and verification workflows.
+- Serialize cooldown and email-rate checks with OTP replacement so simultaneous requests cannot overwrite one another's code or bypass the per-email request ceiling.
+- Serialize OTP read, attempt counting and deletion so two simultaneous verification submissions cannot both authenticate with the same transient code.
+- Release the named lock in a finally block and explicitly before successful redirects; fail closed when the lock cannot be acquired.
+- Keep neutral responses for unknown email addresses and avoid deleting OTP transients when the submitted email is invalid.
+- Add regression coverage for lock use, send throttling, one-time consumption and release ordering.
+
 ## 0.1.175 — Make HCK compatibility realtime relays assignment-safe
 
 - Lock the HCK ticket row before rechecking the current assigned agent, account owner or verified guest session for the compatibility realtime relay endpoint.
