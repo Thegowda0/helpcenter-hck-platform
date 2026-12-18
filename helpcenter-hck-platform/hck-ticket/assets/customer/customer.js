@@ -197,7 +197,9 @@
                 return;
             }
             if (xhr.status < 200 || xhr.status >= 300) {
-                fail({ message: (res && res.data && res.data.message) || 'Request failed (HTTP ' + xhr.status + ').' }, true);
+                // The create-ticket rate limiter explicitly rolls its transaction
+                // back before returning 429, so this response is safe to retry.
+                fail({ message: (res && res.data && res.data.message) || 'Request failed (HTTP ' + xhr.status + ').' }, xhr.status !== 429);
                 return;
             }
             if (res && res.success) {
