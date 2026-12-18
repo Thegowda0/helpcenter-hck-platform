@@ -158,6 +158,7 @@ jobs:
           node tests/test-helpcenter-mobile-header-layout.mjs
           node tests/test-hck-ticket-list-responsive-overflow.mjs
           node tests/test-helpcenter-admin-dashboard-table-scope.mjs
+          node tests/test-hck-admin-attachment-preview-safe-dom.mjs
           node tests/test-v0201-helpcenter-legacy-priority-transaction.mjs
           node tests/test-v0202-helpcenter-supervisor-reply-note-transaction.mjs
           node tests/test-v0203-hck-upload-response-private-path.mjs
