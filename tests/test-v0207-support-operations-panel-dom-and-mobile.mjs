@@ -27,7 +27,7 @@ for(const item of panels){
 assert.ok(panels.every(p=>p.index<mainEnd),
   'every top-level workspace panel stays before the main element closes');
 
-const htmlIds=[...source.matchAll(/\\bid="([^"]+)"/g)].map(match=>match[1]);
+const htmlIds=[...source.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
 assert.equal(new Set(htmlIds).size,htmlIds.length,
   'the Operations document must not reuse element IDs across its CSS, scripts and workspace panels');
 
