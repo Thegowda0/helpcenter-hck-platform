@@ -1,3 +1,9 @@
+## 0.1.147 — Enforce the Contact attachment setting server-side
+
+- Reject contact-form attachment uploads when `hc_contact_upload` is disabled, even when a request is submitted directly to the public AJAX endpoint.
+- Keep the existing MIME, file signature, size, private temporary storage and cleanup validations in place.
+- Text-only contact messages continue to work when attachments are disabled.
+
 ## 0.1.146 — Align Contact page ticket availability with Admin
 
 - Use the same enabled-by-default `hc_enable_tickets` value on the customer Contact page as the HelpCenter Admin feature setting.
