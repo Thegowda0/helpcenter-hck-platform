@@ -321,8 +321,8 @@ hck_email_outbox_assert(
 );
 
 hck_email_outbox_assert(
-    strpos($plugin, '* Version: 0.1.143') !== false
-    && strpos($plugin, "define('HC_PLATFORM_VERSION', '0.1.143')") !== false,
+    preg_match('/^[ \\t]*\\* Version: ([0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?)[ \\t]*$/m', $plugin, $header_version) === 1
+    && strpos($plugin, "define('HC_PLATFORM_VERSION', '" . $header_version[1] . "')") !== false,
     'plugin header and runtime updater versions remain aligned'
 );
 echo "All HCK lifecycle email outbox regression checks passed.\\n";
