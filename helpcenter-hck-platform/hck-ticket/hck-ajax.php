@@ -1690,7 +1690,7 @@ function hck_ajax_admin_change_status() {
  * and audit row have committed. The ticket row is then re-read under FOR UPDATE
  * so stale browser selections cannot overwrite a newer assignment.
  */
-function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_current_handler = false, $bulk_assignment = false) {
+function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_current_handler = false, $bulk_assignment = false, $require_unassigned = false, $notify_assignee = true) {
     global $wpdb;
 
     $ticket_id = absint($ticket_id);
@@ -1795,6 +1795,9 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     if ($old_agent_id !== $initial_agent_id) {
         return $abort_assignment('This ticket was reassigned by another request. Refresh it before making another transfer.', 409, 'conflict');
     }
+    if ($require_unassigned && $old_agent_id !== 0) {
+        return $abort_assignment('Another agent took this ticket before the claim completed. Refresh and try again.', 409, 'conflict');
+    }
     if ($require_current_handler && !hck_user_can_handle_ticket($locked_ticket)) {
         return $abort_assignment('Only the currently assigned agent or a supervisor can transfer this ticket.', 403);
     }
@@ -1880,7 +1883,7 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     }
 
     // Store this assignment event's push/email intent beside the durable audit ID.
-    if ($new_agent && function_exists('hck_notify_agent_ticket_assigned')) {
+    if ($notify_assignee && $new_agent && function_exists('hck_notify_agent_ticket_assigned')) {
         $notification_result = hck_notify_agent_ticket_assigned($ticket_id, $agent_id, $log_id, true);
         if (is_wp_error($notification_result)) {
             return $abort_assignment('The assignment notification could not be saved. No reassignment was committed. Please retry.', 503);
