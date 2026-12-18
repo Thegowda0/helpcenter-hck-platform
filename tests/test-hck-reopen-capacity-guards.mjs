@@ -55,8 +55,8 @@ assert.match(request, /hck_get_ticket_user_id\(\$ticket\)!==\$requester_id/,
   'customer ownership is rechecked using the captured requester ID after row lock');
 assert.doesNotMatch(request, /hck_get_ticket_user_id\(\$ticket\)!==get_current_user_id\(\)/,
   'the authenticated locked recheck does not evaluate a stale/unbound identity expression');
-assert.match(request, /hck_phase2_tables_are_transactional\(array\(\$ticket_table,\$table,\$logs_table\)\)/,
-  'customer reopen requires transactional ticket/request/audit tables');
+assert.match(request, /hck_notification_transaction_tables\(array\(\$ticket_table,\$table,\$logs_table\)\)[\s\S]{0,180}hck_phase2_tables_are_transactional\(\$reopen_transaction_tables\)/,
+  'customer reopen requires transactional ticket/request/audit and active notification outbox tables');
 assert.ok(request.indexOf("$wpdb->insert($logs_table") < request.indexOf("$wpdb->query('COMMIT')"),
   'customer request audit is committed atomically with the pending request');
 assert.ok(request.indexOf("$wpdb->query('COMMIT')") < request.indexOf("hck_cf_live_enqueue_record('hck_log'"),
