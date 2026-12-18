@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.156
+ * Version: 0.1.157
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.157: Fail closed when HelpCenter closed-ticket reopen capacity cannot be verified.
 // v0.1.156: Commit HelpCenter agent transfers, transcript audits and realtime events atomically.
 // v0.1.155: Make customer-history HCK ticket claims audit-atomic and race-safe.
 // v0.1.154: Preserve HCK Take ticket eligibility when background refresh fails.
@@ -207,7 +208,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.156');
+    define('HC_PLATFORM_VERSION', '0.1.157');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
