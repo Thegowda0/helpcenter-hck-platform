@@ -507,3 +507,10 @@ hc_ops_check(
     && strpos($ops, "'followups_created_30d' => \$followups_created") !== false,
     'HCK follow-up counts are aggregated once while unavailable link data remains distinguishable from zero'
 );
+
+hc_ops_check(
+    strpos($ui, 'function safeOpsRender(label,callback)') !== false
+    && strpos($ui, "safeOpsRender('Source health'") < strpos($ui, "safeOpsRender('Dashboard metrics'")
+    && strpos($ui, "could not render: '+message") !== false,
+    'each Operations panel renderer is isolated so one JavaScript exception cannot stop the rest of the dashboard from updating'
+);
