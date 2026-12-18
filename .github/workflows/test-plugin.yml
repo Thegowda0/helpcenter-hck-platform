@@ -139,6 +139,7 @@ jobs:
           node tests/test-v0222-hck-upload-config-sync.mjs
           node tests/test-v0223-hck-admin-upload-config-sync.mjs
           node tests/test-v0224-hck-nginx-private-storage-warning.mjs
+          node tests/test-v0225-hck-create-ticket-atomic-idempotency.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
