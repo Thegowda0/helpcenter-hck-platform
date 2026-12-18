@@ -9,7 +9,7 @@ function method(signature,nextSignature) {
   return source.slice(start,end);
 }
 const context=method('private static function staged_upload_context()', 'private static function staged_registry_table()');
-const stage=method('public static function stage_attachment()', 'private static function staged_registry_table()');
+const stage=method('public static function stage_attachment()', 'public static function cancel_staged_attachment()');
 const cancel=method('public static function cancel_staged_attachment()', 'public static function send_staged_message()');
 const send=method('public static function send_staged_message()', 'private static function cleanup_local_staged_attachments()');
 
@@ -29,10 +29,8 @@ assert.ok(cancel.includes('staged_registry_claim_delete(')
   && cancel.includes('staged_registry_delete(')
   && cancel.includes('Staged file removed.'),
   'the original owner can still cancel and remove a staged file after conversion');
-assert.ok(send.includes('$sender===\'agent\'? $sender_id:null')===false
-  || send.includes('$sender===\'agent\'?$sender_id:null'),
-  'agent staged sends continue to carry the expected owner to the locked message writer');
-assert.match(send,/expected_agent_id\)\s*\$ownership_conflict/,
-  'final agent send relies on the ticket-locked insert helper to reject stale assignment or converted status');
+assert.ok(send.includes("$expected_agent_id=$sender==='agent'?$sender_id:null;")
+  && send.includes("$sender==='agent'?$sender_id:null,$ownership_conflict"),
+  'agent staged text and attachment sends pass the expected assignee into the locked message writer');
 
 console.log('PASS: converted HelpCenter tickets reject new staged uploads while retaining owner-only staged-file cancellation.');
