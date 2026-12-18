@@ -23,7 +23,11 @@ const createStart=ajax.indexOf('function hck_ajax_create_ticket()');
 const createEnd=ajax.indexOf('function hck_cleanup_failed_agent_upload_file(',createStart);
 const create=ajax.slice(createStart,createEnd);
 assert.match(create,/hck_attach_uploads\(\$ticket_id,\s*\$message_id,\s*\$user_id,\s*true,\s*true,\s*\$new_upload_paths\)/,'ticket creation collects new physical objects');
-assert.match(create,/COMMIT'\) === false[\s\S]{0,350}foreach \(\$new_upload_paths as \$new_upload_path\)/,'ticket COMMIT failure cleans new physical objects');
+const createCommitFailure=create.slice(create.indexOf("if ($wpdb->query('COMMIT') === false)"));
+assert.match(createCommitFailure, /\$all_absent[\s\S]*if \(!\$all_committed\)[\s\S]*foreach \(\$new_upload_paths as \$new_upload_path\)/,
+  'customer ticket creation cleans physical uploads only after a confirmed rollback');
+assert.match(createCommitFailure, /if \(!\$all_committed\)[\s\S]*The database could not confirm[\s\S]*503/,
+  'ambiguous or partially verifiable commits preserve uploads and return a service error');
 
 const replyStart=ajax.indexOf('function hck_ajax_send_reply()');
 const replyEnd=ajax.indexOf('function hck_ajax_rate_ticket()',replyStart);
