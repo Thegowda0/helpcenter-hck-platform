@@ -1614,22 +1614,162 @@ class HCK_HelpCenter_Integration {
     }
 
     public static function ajax_resend_guest_access() {
-        if (!function_exists('hck_is_agent') || !hck_is_agent()) wp_send_json_error(array('message'=>'You are not authorized to resend guest ticket access.'),403);
+        if (!function_exists('hck_is_agent') || !hck_is_agent()) {
+            wp_send_json_error(array('message'=>'You are not authorized to resend guest ticket access.'),403);
+        }
         check_ajax_referer('hck_nonce','nonce');
-        $ticket_id=absint($_POST['ticket_id']??0); $ticket=hck_get_ticket($ticket_id);
-        if (!$ticket || (int)$ticket->user_id>0) wp_send_json_error(array('message'=>'This ticket is already linked to a customer account or no longer exists.'),404);
-        if (function_exists('hck_user_can_handle_ticket') && !hck_user_can_handle_ticket($ticket)) wp_send_json_error(array('message'=>'Only the assigned agent can resend guest access for this ticket.'),403);
-        $email=sanitize_email($ticket->customer_email??'');
-        if (!is_email($email)) wp_send_json_error(array('message'=>'The ticket does not have a valid customer email address.'),400);
-        $claim_url=self::create_guest_access_link($ticket_id,$email,$ticket->customer_name?:'Customer');
-        if (!$claim_url) wp_send_json_error(array('message'=>'Could not create a secure access link. Please try again.'),500);
-        $access_tags = hck_email_build_tags($ticket, false);
-        $access_tags['{customer_name}'] = $ticket->customer_name ?: 'there';
-        $access_tags['{ticket_url}'] = $claim_url;
-        $sent = hck_send_template_mail($email, 'email_guest_access_link', $access_tags);
-        if (!$sent) wp_send_json_error(array('message'=>'The secure link was generated, but the mail transport did not confirm delivery. Check SMTP/provider logs.'),502);
-        hck_add_log($ticket_id,get_current_user_id(),'guest_access_resent','Secure guest ticket access link resent to the stored customer email.');
-        wp_send_json_success(array('message'=>'A new unique secure access link was sent to '.$email.'. Older unused links remain valid until they expire or are used.'));
+        if (!function_exists('hck_emails_enabled') || !hck_emails_enabled()) {
+            wp_send_json_error(array('message'=>'HCK email notifications are disabled. Enable them before resending guest access.'),503);
+        }
+
+        global $wpdb;
+        $ticket_id=absint($_POST['ticket_id']??0);
+        if (!$ticket_id) wp_send_json_error(array('message'=>'Invalid ticket.'),400);
+
+        $tickets=$wpdb->prefix.'hck_tickets';
+        $tokens=$wpdb->prefix.'hck_guest_access_tokens';
+        $logs=$wpdb->prefix.'hck_ticket_logs';
+        if (!function_exists('hck_notification_transaction_tables')) {
+            wp_send_json_error(array('message'=>'Secure guest-access notification storage is unavailable. No link was changed.'),503);
+        }
+        $transaction_tables=hck_notification_transaction_tables(array($tickets,$tokens,$logs),true);
+        if ($transaction_tables===false) {
+            wp_send_json_error(array('message'=>'Guest-access token or email-outbox storage is not ready. No link was changed.'),503);
+        }
+        foreach (array_unique(array_merge($transaction_tables,array($tickets,$tokens,$logs))) as $table) {
+            $wpdb->last_error='';
+            $status=$wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$table));
+            if (!empty($wpdb->last_error)||!$status||strtolower((string)($status->Engine??''))!=='innodb') {
+                wp_send_json_error(array('message'=>'Guest-access changes are temporarily unavailable because database storage is not transaction-ready. No link was changed.'),503);
+            }
+        }
+        if (!function_exists('hck_queue_template_mail') || !function_exists('hck_email_build_tags')
+            || !function_exists('hck_email_outbox_table') || !function_exists('hck_email_outbox_dispatch_after_commit')) {
+            wp_send_json_error(array('message'=>'The durable email service is unavailable. No guest-access link was changed.'),503);
+        }
+
+        $wpdb->last_error='';
+        if ($wpdb->query('START TRANSACTION')===false) {
+            wp_send_json_error(array('message'=>'A safe guest-access rotation could not be started. Please retry.'),503);
+        }
+        $locked=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$tickets} WHERE id=%d FOR UPDATE",$ticket_id));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The ticket could not be locked safely. No guest-access link was changed.'),503);
+        }
+        if (!$locked || (int)($locked->user_id??0)>0 || !empty($locked->merged_into)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is already linked to an account, was merged, or no longer exists.'),404);
+        }
+        if (!hck_user_can_handle_ticket($locked)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Only the currently assigned agent can resend guest access for this ticket.'),403);
+        }
+        $email=sanitize_email((string)($locked->customer_email??''));
+        if (!is_email($email)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The ticket does not have a valid customer email address.'),400);
+        }
+
+        try {
+            $claim_url=self::create_guest_access_link($ticket_id,$email,$locked->customer_name?:'Customer');
+        } catch (Throwable $error) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HCK guest access] Could not create a secure token for ticket '.$ticket_id.': '.$error->getMessage());
+            wp_send_json_error(array('message'=>'A secure access link could not be created. Please retry.'),500);
+        }
+        if (!$claim_url) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Could not create a secure access link. Please try again.'),500);
+        }
+        $claim_path=(string)wp_parse_url($claim_url,PHP_URL_PATH);
+        if (!preg_match('~/ticket/claim/([A-Fa-f0-9]{64})/?$~',$claim_path,$token_match)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The generated secure access link failed validation. No older link was disabled.'),500);
+        }
+        $new_token_hash=hash('sha256',$token_match[1]);
+        $now=current_time('mysql');
+
+        // Only invalidate older, unused, unexpired links after the replacement
+        // token has been created. Both changes remain reversible until the
+        // replacement email and audit row are durably queued in this transaction.
+        $revoked=$wpdb->query($wpdb->prepare(
+            "UPDATE {$tokens} SET used_at=%s
+             WHERE ticket_id=%d AND email=%s AND token_hash<>%s
+               AND used_at IS NULL AND expires_at>%s",
+            $now,$ticket_id,$email,$new_token_hash,$now
+        ));
+        if ($revoked===false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Older guest-access links could not be invalidated safely. No replacement was sent.'),503);
+        }
+
+        $tags=hck_email_build_tags($locked,false);
+        $tags['{customer_name}']=$locked->customer_name?:'there';
+        $tags['{ticket_url}']=$claim_url;
+        $notification_key='hck:guest-access-resent:'.$ticket_id.':'.$new_token_hash;
+        $queued=hck_queue_template_mail(
+            $email,'email_guest_access_link',$tags,'',$notification_key,'guest_access_resent',true
+        );
+        if ($queued!==true) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The replacement access email could not be saved to the durable email queue. No older link was disabled.'),503);
+        }
+
+        $log_saved=$wpdb->insert($logs,array(
+            'ticket_id'=>$ticket_id,'user_id'=>get_current_user_id(),
+            'action'=>'guest_access_resent',
+            'details'=>'A replacement secure guest access link was queued; all earlier unused links were invalidated.',
+            'created_at'=>$now
+        ),array('%d','%d','%s','%s','%s'));
+        if ($log_saved!==1) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The guest-access audit entry could not be saved. No link was changed.'),500);
+        }
+        $log_id=(int)$wpdb->insert_id;
+        $outbox_key_hash=hash('sha256',$notification_key);
+        $commit=$wpdb->query('COMMIT');
+        if ($commit===false) {
+            $wpdb->query('ROLLBACK');
+            $wpdb->last_error='';
+            $persisted_token=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$tokens} WHERE ticket_id=%d AND email=%s AND token_hash=%s AND used_at IS NULL AND expires_at>%s",
+                $ticket_id,$email,$new_token_hash,current_time('mysql')
+            ));
+            $token_error=(string)$wpdb->last_error;
+            $wpdb->last_error='';
+            $persisted_log=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$logs} WHERE id=%d AND ticket_id=%d AND action='guest_access_resent'",
+                $log_id,$ticket_id
+            ));
+            $log_error=(string)$wpdb->last_error;
+            $wpdb->last_error='';
+            $persisted_email=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM ".hck_email_outbox_table()." WHERE notification_key=%s",
+                $outbox_key_hash
+            ));
+            $email_error=(string)$wpdb->last_error;
+            $wpdb->last_error='';
+            $still_valid=$wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$tokens}
+                 WHERE ticket_id=%d AND email=%s AND token_hash<>%s
+                   AND used_at IS NULL AND expires_at>%s",
+                $ticket_id,$email,$new_token_hash,current_time('mysql')
+            ));
+            $old_error=(string)$wpdb->last_error;
+            if ($token_error!==''||$log_error!==''||$email_error!==''||$old_error!==''||!$persisted_token
+                ||(int)$persisted_log!==$log_id||!$persisted_email||(int)$still_valid!==0) {
+                wp_send_json_error(array('message'=>'The database could not confirm whether the replacement guest-access email was queued. Refresh before retrying.'),503);
+            }
+        }
+
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_log',$log_id);
+        // hck_queue_template_mail(..., defer_dispatch=true) registers a
+        // shutdown dispatcher, so delivery starts after this transaction commits.
+        wp_send_json_success(array(
+            'message'=>'A new secure access email was queued for '.$email.'. All previously unused guest-access links for this ticket have been disabled.',
+            'email_queued'=>true
+        ));
     }
 
     private static function linked($hc_id,$lock=false) { global $wpdb; return $wpdb->get_row($wpdb->prepare('SELECT * FROM '.$wpdb->prefix.'hck_hc_links WHERE hc_ticket_id=%d'.($lock?' FOR UPDATE':''),(int)$hc_id)); }
