@@ -2625,52 +2625,107 @@ class HC_Live_Support {
         $id = absint($_POST['ticket_id'] ?? 0);
         $message = trim(sanitize_textarea_field(wp_unslash($_POST['message'] ?? ($_POST['reply'] ?? ''))));
         $client_id = sanitize_text_field(wp_unslash($_POST['client_message_id'] ?? ''));
-        if (!$id || mb_strlen($message) < 1 || mb_strlen($message) > 5000) wp_send_json_error(array('message' => 'Enter a reply of up to 5,000 characters.'));
-        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $id));
-        if (!$ticket || in_array($ticket->status, array('closed','converted'), true)) wp_send_json_error(array('message' => 'This ticket is closed or has been converted to HCK.'));
+        if (!$id || mb_strlen($message) < 1 || mb_strlen($message) > 5000) {
+            wp_send_json_error(array('message'=>'Enter a reply of up to 5,000 characters.'),400);
+        }
+
+        $ticket_table = self::table();
+        $message_table = self::messages_table();
+        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$ticket_table} WHERE id=%d",$id));
+        if (!$ticket) wp_send_json_error(array('message'=>'Ticket not found.'),404);
         $ticket = self::maybe_timeout($ticket);
-        if ($ticket->status === 'closed') wp_send_json_error(array('message' => 'This ticket is closed.'));
-        if ((int) $ticket->assigned_agent_id !== get_current_user_id()) wp_send_json_error(array('message' => 'Claim this ticket before replying. Only the assigned agent can send replies.'));
+        if (!$ticket || in_array((string)$ticket->status,array('closed','converted'),true)) {
+            wp_send_json_error(array('message'=>'This ticket is closed or has been converted to HCK.'),409);
+        }
+        if ((int)$ticket->assigned_agent_id !== get_current_user_id() && !current_user_can('manage_options')) {
+            wp_send_json_error(array('message'=>'Claim this ticket before replying. Only the assigned agent or a supervisor can send replies.'),403);
+        }
+
+        foreach (array($ticket_table,$message_table) as $transaction_table) {
+            $wpdb->last_error = '';
+            $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+            if (!empty($wpdb->last_error) || !$table_status || strtolower((string)($table_status->Engine ?? '')) !== 'innodb') {
+                wp_send_json_error(array('message'=>'Replies are unavailable because ticket/transcript storage is not transaction-ready. No reply was sent.'),503);
+            }
+        }
+        if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime','outbox_storage_ready')
+            || !method_exists('HC_Realtime','enqueue_ticket_event') || !method_exists('HC_Realtime','schedule_outbox_flush')
+            || !HC_Realtime::outbox_storage_ready()) {
+            wp_send_json_error(array('message'=>'The realtime reply-delivery queue is unavailable. No reply was sent.'),503);
+        }
+        if ($wpdb->query('START TRANSACTION') === false) {
+            wp_send_json_error(array('message'=>'A safe reply transaction could not be started. Please retry.'),503);
+        }
+
+        $wpdb->last_error = '';
+        $locked_ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE",$id));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The ticket could not be locked safely. No reply was sent.'),503);
+        }
+        if (!$locked_ticket || in_array((string)$locked_ticket->status,array('closed','converted'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is closed or has been converted to HCK.'),409);
+        }
+        if ((int)$locked_ticket->assigned_agent_id !== get_current_user_id() && !current_user_can('manage_options')) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is no longer assigned to you. Refresh before replying.'),403);
+        }
+
         $user = wp_get_current_user();
-        if (strpos($stored_reference,'r2://')===0 && function_exists('hck_r2_untrack_staged')) {
-            // The message row has been inserted successfully; it now owns the object.
-            hck_r2_untrack_staged(substr($stored_reference,5));
+        $email_mode = (string)$locked_ticket->status === 'pending_email';
+        $duplicate = false;
+        $message_id = self::insert_message(
+            $id,(int)$locked_ticket->conversation_id,'agent',get_current_user_id(),
+            $user->display_name ?: $user->user_login,$message,$client_id,$duplicate,
+            $email_mode ? 'pending' : 'not_required',false,false
+        );
+        if (!$message_id) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Reply could not be saved. Please try again.'),500);
         }
-        $email_mode = $ticket->status === 'pending_email';
-        $insert_duplicate = false;
-        $realtime_delivered = !empty($_POST['realtime_delivered']);
-        $wpdb->query('START TRANSACTION');
-        $message_id = self::insert_message($id, (int) $ticket->conversation_id, 'agent', get_current_user_id(), $user->display_name ?: $user->user_login, $message, $client_id, $insert_duplicate, $email_mode ? 'pending' : 'not_required', false, false);
-        if (!$message_id) { $wpdb->query('ROLLBACK'); wp_send_json_error(array('message' => 'Reply could not be saved. Please try again.'), 500); }
-        // A retry of a previously inserted message must not repeat ticket updates,
-        // realtime fan-out, or email scheduling.
-        if ($insert_duplicate) { $wpdb->query('ROLLBACK');
-            // A direct Ably publish ACK proves only that Ably accepted the event;
-            // it does not prove the customer was subscribed when it was sent.
-            // Re-emit the committed row on retries so reconnecting customers can
-            // reconcile immediately. Clients deduplicate by message/client ID.
-            if (class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id, 'message.created', $message_id);
-            $existing_row = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::messages_table() . " WHERE id=%d", $message_id));
-            wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>$message_id,'message_data'=>$existing_row ? self::format_message($existing_row) : null,'duplicate'=>true));
+        if ($duplicate) {
+            $wpdb->query('ROLLBACK');
+            // Re-emit the previously committed row so a reconnecting recipient
+            // can reconcile even if the original event was missed.
+            HC_Realtime::publish_ticket_event($id,'message.created',$message_id);
+            $existing_row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$message_table} WHERE id=%d",$message_id));
+            wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>$message_id,
+                'message_data'=>$existing_row ? self::format_message($existing_row) : null,'duplicate'=>true));
         }
+
         $now = current_time('mysql');
         $next_status = $email_mode ? 'pending_email' : 'waiting_customer';
-        $ticket_update=$wpdb->query($wpdb->prepare(
-            "UPDATE ".self::table()." SET admin_reply=IF(last_message_id<=%d,%s,admin_reply),status=IF(last_message_id<=%d,%s,status),replied_at=IF(last_message_id<=%d,%s,replied_at),last_activity=GREATEST(COALESCE(last_activity,%s),%s),last_message_id=GREATEST(last_message_id,%d),agent_typing_at=NULL,last_agent_seen_at=GREATEST(COALESCE(last_agent_seen_at,%s),%s),agent_connected_at=GREATEST(COALESCE(agent_connected_at,%s),%s) WHERE id=%d",
+        $ticket_update = $wpdb->query($wpdb->prepare(
+            "UPDATE {$ticket_table} SET admin_reply=IF(last_message_id<=%d,%s,admin_reply),status=IF(last_message_id<=%d,%s,status),replied_at=IF(last_message_id<=%d,%s,replied_at),last_activity=GREATEST(COALESCE(last_activity,%s),%s),last_message_id=GREATEST(last_message_id,%d),agent_typing_at=NULL,last_agent_seen_at=GREATEST(COALESCE(last_agent_seen_at,%s),%s),agent_connected_at=GREATEST(COALESCE(agent_connected_at,%s),%s) WHERE id=%d",
             $message_id,$message,$message_id,$next_status,$message_id,$now,$now,$now,$message_id,$now,$now,$now,$now,$id
         ));
-        if($ticket_update===false){$wpdb->query('ROLLBACK');wp_send_json_error(array('message'=>'Reply could not be committed. Please retry.'),500);}
-        if(class_exists('HC_Realtime')&&!HC_Realtime::enqueue_ticket_event($id,'message.created',$message_id)){$wpdb->query('ROLLBACK');wp_send_json_error(array('message'=>'Reply delivery could not be queued safely. Please retry.'),500);}
-        if($wpdb->query('COMMIT')===false){$wpdb->query('ROLLBACK');wp_send_json_error(array('message'=>'Reply could not be committed. Please retry.'),500);}
-        if(class_exists('HC_Realtime'))HC_Realtime::schedule_outbox_flush();
+        if ($ticket_update === false || $ticket_update === 0) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Reply could not be committed. Please retry.'),500);
+        }
+        if (!HC_Realtime::enqueue_ticket_event($id,'message.created',$message_id)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Reply delivery could not be queued safely. No reply was committed.'),503);
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The database could not confirm whether the reply was committed. Refresh the ticket before retrying.'),503);
+        }
+        HC_Realtime::schedule_outbox_flush();
+
         $email_sent = null;
         if ($email_mode) {
-            $email_state = (string)$wpdb->get_var($wpdb->prepare("SELECT email_status FROM " . self::messages_table() . " WHERE id=%d", $message_id));
+            $email_state = (string)$wpdb->get_var($wpdb->prepare("SELECT email_status FROM {$message_table} WHERE id=%d",$message_id));
             if ($email_state === 'sent') $email_sent = true;
-            elseif (in_array($email_state, array('pending','failed','sending'), true)) wp_schedule_single_event(time(), 'hc_ai_support_retry_message_email', array((int)$message_id));
+            elseif (in_array($email_state,array('pending','failed','sending'),true)) wp_schedule_single_event(time(),'hc_ai_support_retry_message_email',array((int)$message_id));
         }
-        $message_row = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::messages_table() . " WHERE id=%d", $message_id));
-        wp_send_json_success(array('message' => $email_mode ? ($email_sent === true ? 'Email follow-up already delivered.' : 'Reply saved in the ticket. Email delivery has been queued and will retry automatically if needed.') : 'Reply sent in the live conversation.', 'message_id' => $message_id, 'message_data' => $message_row ? self::format_message($message_row) : null, 'email_sent' => $email_sent, 'email_mode' => $email_mode));
+        $message_row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$message_table} WHERE id=%d",$message_id));
+        wp_send_json_success(array(
+            'message'=>$email_mode ? ($email_sent === true ? 'Email follow-up already delivered.' : 'Reply saved in the ticket. Email delivery has been queued and will retry automatically if needed.') : 'Reply sent in the live conversation.',
+            'message_id'=>$message_id,'message_data'=>$message_row ? self::format_message($message_row) : null,
+            'email_sent'=>$email_sent,'email_mode'=>$email_mode
+        ));
     }
 
 
@@ -2765,19 +2820,86 @@ class HC_Live_Support {
         $id = absint($_POST['ticket_id'] ?? 0);
         $message = trim(sanitize_textarea_field(wp_unslash($_POST['message'] ?? '')));
         $client_id = sanitize_text_field(wp_unslash($_POST['client_message_id'] ?? ''));
-        if (!$id || mb_strlen($message) < 1 || mb_strlen($message) > 5000) wp_send_json_error(array('message'=>'Enter an internal note of up to 5,000 characters.'));
-        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $id));
-        if (!$ticket || in_array($ticket->status, array('closed','archived','converted'), true)) wp_send_json_error(array('message'=>'This ticket is not active or has been converted to HCK.'));
-        if ((int)$ticket->assigned_agent_id !== get_current_user_id() && !current_user_can('manage_options')) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can add an internal note.'),403);
+        if (!$id || mb_strlen($message) < 1 || mb_strlen($message) > 5000) {
+            wp_send_json_error(array('message'=>'Enter an internal note of up to 5,000 characters.'),400);
+        }
+
+        $ticket_table = self::table();
+        $message_table = self::messages_table();
+        foreach (array($ticket_table,$message_table) as $transaction_table) {
+            $wpdb->last_error = '';
+            $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+            if (!empty($wpdb->last_error) || !$table_status || strtolower((string)($table_status->Engine ?? '')) !== 'innodb') {
+                wp_send_json_error(array('message'=>'Internal notes are unavailable because ticket/transcript storage is not transaction-ready. No note was saved.'),503);
+            }
+        }
+        if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime','outbox_storage_ready')
+            || !method_exists('HC_Realtime','enqueue_ticket_event') || !method_exists('HC_Realtime','schedule_outbox_flush')
+            || !HC_Realtime::outbox_storage_ready()) {
+            wp_send_json_error(array('message'=>'The realtime ticket update queue is unavailable. No note was saved.'),503);
+        }
+        if ($wpdb->query('START TRANSACTION') === false) {
+            wp_send_json_error(array('message'=>'A safe internal-note transaction could not be started. Please retry.'),503);
+        }
+
+        $wpdb->last_error = '';
+        $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE",$id));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The ticket could not be locked safely. No note was saved.'),503);
+        }
+        if (!$ticket || in_array((string)$ticket->status,array('closed','archived','converted'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is not active or has been converted to HCK.'),409);
+        }
+        if ((int)$ticket->assigned_agent_id !== get_current_user_id() && !current_user_can('manage_options')) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can add an internal note.'),403);
+        }
+
         $user = wp_get_current_user();
         $duplicate = false;
-        $message_id = self::insert_message($id, (int)$ticket->conversation_id, 'internal_note', get_current_user_id(), $user->display_name ?: $user->user_login, $message, $client_id, $duplicate);
-        if (!$message_id) wp_send_json_error(array('message'=>'Internal note could not be saved.'),500);
+        $message_id = self::insert_message(
+            $id,(int)$ticket->conversation_id,'internal_note',get_current_user_id(),
+            $user->display_name ?: $user->user_login,$message,$client_id,$duplicate,
+            'not_required',false,false
+        );
+        if (!$message_id) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Internal note could not be saved.'),500);
+        }
+        if ($duplicate) {
+            $wpdb->query('ROLLBACK');
+            $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$message_table} WHERE id=%d",$message_id));
+            wp_send_json_success(array('message'=>'Internal note was already saved. It is visible only to support staff.',
+                'message_id'=>$message_id,'message_data'=>$row ? self::format_message($row) : null,'duplicate'=>true));
+        }
+
         $now = current_time('mysql');
-        $wpdb->update(self::table(), array('last_activity'=>$now,'last_agent_seen_at'=>$now,'agent_connected_at'=>$now), array('id'=>$id), array('%s','%s','%s'), array('%d'));
-        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::messages_table() . " WHERE id=%d", $message_id));
-        wp_send_json_success(array('message'=>'Internal note saved. It is visible only to support staff.','message_id'=>$message_id,'message_data'=>$row ? self::format_message($row) : null));
+        $ticket_update = $wpdb->query($wpdb->prepare(
+            "UPDATE {$ticket_table} SET last_message_id=GREATEST(last_message_id,%d),last_activity=GREATEST(COALESCE(last_activity,%s),%s),last_agent_seen_at=%s,agent_connected_at=%s WHERE id=%d",
+            (int)$message_id,$now,$now,$now,$now,$id
+        ));
+        if ($ticket_update === false || $ticket_update === 0) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Internal note could not be linked to the ticket. No note was committed.'),500);
+        }
+        // ticket.updated contains invalidation metadata only. Never publish the
+        // internal-note message itself to customer or visitor channels.
+        if (!HC_Realtime::enqueue_ticket_event($id,'ticket.updated',0)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The internal-note update event could not be saved. No note was committed.'),503);
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The database could not confirm whether the internal note was saved. Refresh before retrying.'),503);
+        }
+        HC_Realtime::schedule_outbox_flush();
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$message_table} WHERE id=%d",$message_id));
+        wp_send_json_success(array('message'=>'Internal note saved. It is visible only to support staff.',
+            'message_id'=>$message_id,'message_data'=>$row ? self::format_message($row) : null));
     }
+
 
     public static function generate_ticket_summary() {
         self::admin_nonce();
