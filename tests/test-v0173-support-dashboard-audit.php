@@ -97,14 +97,15 @@ hc_v0173_check(
 hc_v0173_check(
     strpos($portal, "array('content'=>\$note)") !== false
     && strpos($portal, "array('content'=>'This private note was deleted.')") !== false
-    && substr_count($portal, "publish_ticket_event(\$ticket_id,'message.updated',\$message_id)") >= 2,
-    'editing/deleting a private note updates both stores and publishes a message-updated event'
+    && substr_count($portal, "enqueue_ticket_event(\$ticket_id,'ticket.updated',0)") >= 2
+    && strpos($portal, "publish_ticket_event(\$ticket_id,'message.updated',\$message_id)") === false,
+    'editing/deleting a private note updates both stores and queues a content-free ticket.updated invalidation'
 );
 hc_v0173_check(
-    strpos($portal, "eventName==='message.updated'||eventName==='message.deleted'") !== false
+    strpos($portal, "eventName==='ticket.updated'||eventName==='message.updated'||eventName==='message.deleted'") !== false
     && strpos($portal, 'ticketRefreshForceFull') !== false
     && strpos($portal, 'liveConversationForceFullQueued') !== false,
-    'full transcript reconciliation requests are retained across busy polling and hidden tabs'
+    'metadata-only ticket.updated and public message changes trigger full transcript reconciliation across busy polling and hidden tabs'
 );
 
 // Side-conversation parent/message writes cannot partially commit.
