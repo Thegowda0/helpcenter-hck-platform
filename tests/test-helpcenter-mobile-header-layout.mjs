@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const wrapper = fs.readFileSync('helpcenter-hck-platform/helpcenter/templates/wrapper.php', 'utf8');
+const frontendJs = fs.readFileSync('helpcenter-hck-platform/helpcenter/assets/js/frontend.js', 'utf8');
 const marker = '/* HC_MOBILE_HEADER_COMPACT_SEARCH_V1: logo, search and Contact share one row. */';
 const compactHeaderStart = wrapper.indexOf(marker);
 assert.ok(compactHeaderStart >= 0, 'HelpCenter shell contains the authoritative compact mobile header rules');
@@ -27,6 +28,16 @@ assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child\{display:i
   'the Contact control remains visible at the right of the mobile header');
 assert.match(compactHeader, /\.hc-search-input-wrap input\{width:100%!important;min-width:0!important;max-width:100%!important/s,
   'the search field can shrink to the available mobile column width');
+assert.match(compactHeader, /@media\(max-width:360px\)\s*\{[^}]*grid-template-columns:40px minmax\(0,1fr\) auto!important/s,
+  'very narrow phones keep the full logo icon track and shrink only the middle search column');
+assert.doesNotMatch(compactHeader, /grid-template-columns:36px minmax\(0,1fr\) auto!important/,
+  'the mobile logo track never becomes narrower than its 40px icon box');
+assert.match(frontendJs, /function isHelpCenterSearchSurface\(target\)/,
+  'header and hero live search share one search-surface hit test');
+assert.equal((frontendJs.match(/if \(isHelpCenterSearchSurface\(e\.target\)\) return;/g) || []).length, 2,
+  'mobile touch and wheel guards allow interaction inside the header search and results');
+assert.match(frontendJs, /if \(isHelpCenterSearchSurface\(e\.target\)\) return;[\s\S]*?dropdown\.classList\.remove\('open'\)/,
+  'clicking either search surface does not trigger the other search instance click-away handler');
 assert.match(compactHeader, /body\.hc-search-active \.hc-header\{[\s\S]*?backdrop-filter:none!important/,
   'active header removes its own glass blur so the query and suggestions remain crisp');
 assert.match(wrapper, /aria-label="Help Center home"/,
