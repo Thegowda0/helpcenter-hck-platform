@@ -1,3 +1,10 @@
+## 0.1.181 — Keep HCK ticket list usable on mobile
+
+- Make the actual `.hck-admin-card-body-flush` container around the HCK ticket list horizontally scrollable on narrow screens.
+- Preserve the ticket table's 1,050px minimum width so all columns remain readable and reachable without widening or clipping the admin page.
+- Add a regression that checks the rendered ticket-list parent, the scroll behavior and the global shell overflow rule.
+- Preserve ticket data, ticket actions, HelpCenter/HCK workflows and the customer-facing interface.
+
 ## 0.1.180 — Repair responsive admin shells and HelpCenter mobile header
 
 - Repair the HelpCenter admin mobile drawer overlay: synchronize the body state consumed by the overlay CSS and remove the ineffective sibling-only reveal path.
