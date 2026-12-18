@@ -128,8 +128,8 @@
     // =============================================
     function toast(msg, type) {
         type = type || 'success';
-        var colors = { success: '#10B981', error: '#EF4444', info: '#3B82F6' };
-        var icons  = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle' };
+        var colors = { success: '#10B981', error: '#EF4444', info: '#3B82F6', warning: '#D97706' };
+        var icons  = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' };
         var el = document.createElement('div');
         el.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);padding:14px 24px;background:' + (colors[type] || colors.info) + ';color:#fff;border-radius:12px;font-size:14px;font-weight:600;z-index:99999;box-shadow:0 10px 30px rgba(0,0,0,0.25);display:flex;gap:8px;align-items:center;max-width:90%;';
         var icon = document.createElement('i');
@@ -145,6 +145,9 @@
             setTimeout(function() { el.remove(); }, 300);
         }, 3000);
     }
+
+    // Expose the same toast system to small page-local controllers.
+    window.hckCustomerToast = toast;
 
     // =============================================
     // AJAX HELPER
