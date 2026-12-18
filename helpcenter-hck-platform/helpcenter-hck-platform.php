@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.146
+ * Version: 0.1.147
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.147: Enforce the contact attachment setting in the public upload handler.
 // v0.1.146: Align the HelpCenter Contact page ticket card with the Admin default.
 // v0.1.145: Fix HelpCenter Support Overview sidebar queue badge target.
 // v0.1.144: Align legacy HelpCenter support-route access with Support Operations supervisor authorization.
@@ -197,7 +198,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.146');
+    define('HC_PLATFORM_VERSION', '0.1.147');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
