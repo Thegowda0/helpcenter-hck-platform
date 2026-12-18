@@ -2253,27 +2253,103 @@ function hck_ajax_create_ticket_on_behalf() {
     ));
 }
 function hck_ajax_admin_change_priority() {
-    if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'));
+    if (!hck_is_agent()) wp_send_json_error(array('message' => 'Unauthorized'),403);
     check_ajax_referer('hck_nonce', 'nonce');
 
-    $ticket_id = intval($_POST['ticket_id'] ?? 0);
-    $priority  = sanitize_key(wp_unslash($_POST['priority'] ?? ''));
-    $current_ticket = $ticket_id ? hck_get_ticket($ticket_id) : null;
-    if (!$current_ticket || !empty($current_ticket->merged_into) || !in_array($priority, hck_valid_priorities(), true)) {
-        wp_send_json_error(array('message' => 'Invalid'));
+    $ticket_id = absint($_POST['ticket_id'] ?? 0);
+    $priority = sanitize_key(wp_unslash($_POST['priority'] ?? ''));
+    if (!$ticket_id || !in_array($priority, hck_valid_priorities(), true)) {
+        wp_send_json_error(array('message' => 'Choose a valid ticket and priority.'),400);
     }
-    if (!hck_user_can_handle_ticket($current_ticket)) wp_send_json_error(array('message'=>'Only the assigned agent can change this ticket.'),403);
 
     global $wpdb;
-    $priority_updated = $wpdb->update($wpdb->prefix . 'hck_tickets', array(
-        'priority' => $priority, 'updated_at' => current_time('mysql'),
-    ), array('id' => $ticket_id));
-    if ($priority_updated === false) wp_send_json_error(array('message'=>'Ticket priority could not be updated. Please retry.'),500);
-    if ($priority_updated > 0) {
-        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_ticket', $ticket_id);
-        hck_add_log($ticket_id, get_current_user_id(), 'priority_changed', 'Priority: ' . $priority);
+    $ticket_table = $wpdb->prefix . 'hck_tickets';
+    $logs_table = $wpdb->prefix . 'hck_ticket_logs';
+    foreach (array($ticket_table,$logs_table) as $transaction_table) {
+        $wpdb->last_error = '';
+        $table_status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+        if (!empty($wpdb->last_error) || !$table_status || strtolower((string)($table_status->Engine ?? '')) !== 'innodb') {
+            wp_send_json_error(array('message'=>'Ticket priority changes are unavailable because ticket/audit storage is not transaction-ready. No change was made.'),503);
+        }
     }
-    wp_send_json_success(array('message' => $priority_updated > 0 ? 'Priority updated' : 'Priority unchanged'));
+
+    $wpdb->last_error = '';
+    if ($wpdb->query('START TRANSACTION') === false) {
+        wp_send_json_error(array('message'=>'A safe priority update could not be started. Please retry.'),503);
+    }
+
+    $locked_ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE",$ticket_id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The ticket could not be locked safely. No priority change was made.'),503);
+    }
+    if (!$locked_ticket) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Ticket not found.'),404);
+    }
+    if (!empty($locked_ticket->merged_into)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Merged tickets are read-only.'),409);
+    }
+    // Re-evaluate ticket handling permission after acquiring the row lock so a
+    // previous assignee cannot mutate priority after a concurrent transfer.
+    if (!hck_user_can_handle_ticket($locked_ticket)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Only the current assigned agent can change this ticket priority.'),403);
+    }
+
+    $old_priority = (string)($locked_ticket->priority ?? '');
+    if ($old_priority === $priority) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_success(array('message'=>'Priority unchanged'));
+    }
+
+    $now = current_time('mysql');
+    $updated = $wpdb->update(
+        $ticket_table,
+        array('priority'=>$priority,'updated_at'=>$now),
+        array('id'=>$ticket_id),
+        array('%s','%s'),
+        array('%d')
+    );
+    if ($updated !== 1) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Ticket priority could not be updated. Please retry.'),500);
+    }
+
+    $logged = $wpdb->insert($logs_table,array(
+        'ticket_id'=>$ticket_id,
+        'user_id'=>get_current_user_id(),
+        'action'=>'priority_changed',
+        'details'=>'Priority: '.$priority,
+        'created_at'=>$now
+    ),array('%d','%d','%s','%s','%s'));
+    if (!$logged) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The priority audit entry could not be saved. No change was committed.'),500);
+    }
+    $log_id = (int)$wpdb->insert_id;
+
+    if ($wpdb->query('COMMIT') === false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error = '';
+        $persisted = $wpdb->get_var($wpdb->prepare("SELECT priority FROM {$ticket_table} WHERE id=%d",$ticket_id));
+        $ticket_error = (string)$wpdb->last_error;
+        $wpdb->last_error = '';
+        $audit_id = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$logs_table} WHERE id=%d AND ticket_id=%d AND action='priority_changed'",
+            $log_id,$ticket_id
+        ));
+        if ($ticket_error !== '' || (string)$persisted !== $priority || (int)$audit_id !== $log_id) {
+            wp_send_json_error(array('message'=>'The database could not confirm whether the priority change completed. Refresh the ticket before retrying.'),503);
+        }
+    }
+
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_ticket',$ticket_id);
+        if ($log_id) hck_cf_live_enqueue_record('hck_log',$log_id);
+    }
+    wp_send_json_success(array('message'=>'Priority updated'));
 }
 
 
