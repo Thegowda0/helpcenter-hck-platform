@@ -471,13 +471,14 @@ function hck_cleanup_orphan_attachment_batch($limit = 500, $cutoff = '') {
                 }
 
                 $wpdb->last_error = '';
-                $references = (int) $wpdb->get_var($wpdb->prepare($reference_sql, $reference_args));
-                if (!empty($wpdb->last_error)) {
+                $references_value = $wpdb->get_var($wpdb->prepare($reference_sql, $reference_args));
+                if (!empty($wpdb->last_error) || !is_numeric($references_value)) {
                     hck_release_attachment_cleanup_claim($table, $id, $token);
                     $failed++;
                     error_log('[HCK Attachments] Could not check shared-file references for row ' . $id);
                     continue;
                 }
+                $references = (int) $references_value;
 
                 if ($references === 0) {
                     if (strpos((string) $row->file_path, 'r2://') === 0) {
