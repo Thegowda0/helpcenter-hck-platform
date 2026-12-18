@@ -34,8 +34,13 @@ assert.doesNotMatch(compactHeader, /grid-template-columns:36px minmax\(0,1fr\) a
   'the mobile logo track never becomes narrower than its 40px icon box');
 assert.match(frontendJs, /function isHelpCenterSearchSurface\(target\)/,
   'header and hero live search share one search-surface hit test');
-assert.equal((frontendJs.match(/if \(isHelpCenterSearchSurface\(e\.target\)\) return;/g) || []).length, 2,
-  'mobile touch and wheel guards allow interaction inside the header search and results');
+const touchWheelGuardStart = frontendJs.indexOf("document.addEventListener('touchmove'");
+const touchWheelGuardEnd = frontendJs.indexOf("document.addEventListener('click'", touchWheelGuardStart);
+assert.ok(touchWheelGuardStart >= 0 && touchWheelGuardEnd > touchWheelGuardStart,
+  'mobile scroll guards have a stable source section');
+const touchWheelGuards = frontendJs.slice(touchWheelGuardStart, touchWheelGuardEnd);
+assert.equal((touchWheelGuards.match(/if \(isHelpCenterSearchSurface\(e\.target\)\) return;/g) || []).length, 2,
+  'both mobile touch and wheel guards allow interaction inside header search and results');
 assert.match(frontendJs, /if \(isHelpCenterSearchSurface\(e\.target\)\) return;[\s\S]*?dropdown\.classList\.remove\('open'\)/,
   'clicking either search surface does not trigger the other search instance click-away handler');
 assert.match(compactHeader, /body\.hc-search-active \.hc-header\{[\s\S]*?backdrop-filter:none!important/,
