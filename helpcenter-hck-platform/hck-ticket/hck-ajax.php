@@ -539,7 +539,7 @@ if (!function_exists('hck_cleanup_failed_agent_upload_file')) {
             error_log('[HCK Attachments] Could not remove rolled-back local upload: ' . basename($real));
         }
     }
-}}
+}
 
 function hck_attach_uploads($ticket_id, $message_id, $user_id, $is_new_ticket = false, $strict = false, &$rollback_paths = null) {
     global $wpdb;
