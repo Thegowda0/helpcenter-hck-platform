@@ -621,7 +621,10 @@ hc_ops_check(
     && strpos($agents_manager, "notify(e.message||'Agent directory could not be loaded.','error')") !== false
     && strpos($agents_manager, "notify(result.message||'Agent account created.','success')") !== false
     && strpos($agents_manager, "notify(error.message||'Agent creation failed.','error')") !== false
-    && strpos($agents_manager, "notify(r.data.message||'Selected agents deleted.','success')") !== false,
+    && strpos($agents_manager, "notify(r.data.message||'Selected agents deleted.','success')") !== false
+    && strpos($agents_manager, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
+    && strpos($agents_manager, 'input.dataset.savedCapacity=String(capacity)') !== false
+    && strpos($agents_manager, 'Enter a whole-number HelpCenter capacity between 1 and 500.') !== false,
     'agent directory, access, password, account and bulk management actions surface success and failures'
 );
 hc_ops_check(
