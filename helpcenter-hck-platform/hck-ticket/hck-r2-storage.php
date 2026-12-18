@@ -57,9 +57,37 @@ function hck_r2_request($method,$key,$body=null,$content_type='application/octet
 function hck_r2_put_file($key,$path,$mime='application/octet-stream') { if(!is_readable($path))return new WP_Error('r2_file_missing','Local file is not readable.'); $body=file_get_contents($path); if($body===false)return new WP_Error('r2_read','Could not read local file.'); $r=hck_r2_request('PUT',$key,$body,$mime); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); return ($code>=200&&$code<300)?true:new WP_Error('r2_put','R2 upload failed (HTTP '.$code.').'); }
 function hck_r2_get_object($key) { $r=hck_r2_request('GET',$key); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); return $code===200?wp_remote_retrieve_body($r):new WP_Error('r2_get','R2 read failed (HTTP '.$code.').'); }
 function hck_r2_delete_object($key) { $r=hck_r2_request('DELETE',$key); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); return in_array($code,array(200,204,404),true)?true:new WP_Error('r2_delete','R2 delete failed (HTTP '.$code.').'); }
-function hck_r2_test_connection() { $key='hck-system-tests/connection-'.wp_generate_password(16,false,false).'.txt'; $payload='HelpCenter R2 connection test '.gmdate('c'); $r=hck_r2_request('PUT',$key,$payload,'text/plain'); if(is_wp_error($r))return $r; $code=wp_remote_retrieve_response_code($r); if($code<200||$code>=300)return new WP_Error('r2_test_put','R2 test upload failed (HTTP '.$code.').'); $read=hck_r2_get_object($key); if(is_wp_error($read)||!hash_equals($payload,(string)$read))return new WP_Error('r2_test_read','R2 read-back verification failed.'); $del=hck_r2_delete_object($key); if(is_wp_error($del))return $del; update_option('hck_r2_tested_at',current_time('mysql'),false); return true; }
+function hck_r2_test_connection() {
+    $key='hck-system-tests/connection-'.wp_generate_password(16,false,false).'.txt';
+    $payload='HelpCenter R2 connection test '.gmdate('c');
+    if (!hck_r2_track_staged($key, 2 * HOUR_IN_SECONDS)) {
+        return new WP_Error('r2_test_track','Could not register the connection test object for safe cleanup.');
+    }
+    $r=hck_r2_request('PUT',$key,$payload,'text/plain');
+    if(is_wp_error($r)) return $r;
+    $code=wp_remote_retrieve_response_code($r);
+    if($code<200||$code>=300) return new WP_Error('r2_test_put','R2 test upload failed (HTTP '.$code.').');
+    $read=hck_r2_get_object($key);
+    if(is_wp_error($read)||!hash_equals($payload,(string)$read)) return new WP_Error('r2_test_read','R2 read-back verification failed.');
+    $del=hck_r2_delete_object($key);
+    if(is_wp_error($del)) return $del;
+    hck_r2_untrack_staged($key);
+    update_option('hck_r2_tested_at',current_time('mysql'),false);
+    return true;
+}
 function hck_r2_storage_mode() { return get_option('hck_file_storage_mode','local')==='r2'&&get_option('hck_r2_tested_at','')!==''?'r2':'local'; }
-function hck_r2_store_upload($tmp,$key,$mime='application/octet-stream') { if(hck_r2_storage_mode()!=='r2')return false; $ok=hck_r2_put_file($key,$tmp,$mime); return is_wp_error($ok)?$ok:'r2://'.$key; }
+function hck_r2_store_upload($tmp,$key,$mime='application/octet-stream') {
+    if(hck_r2_storage_mode()!=='r2') return false;
+    // Record the object before the remote PUT. If PHP stops after R2 accepts
+    // the bytes but before the attachment row is committed, cleanup can still
+    // find and safely remove the unreferenced object.
+    if (!hck_r2_track_staged($key, 2 * HOUR_IN_SECONDS)) {
+        return new WP_Error('r2_upload_track','The R2 upload could not be registered for safe cleanup.');
+    }
+    $ok=hck_r2_put_file($tmp,$key,$mime);
+    if(is_wp_error($ok)) return $ok; // Keep the tracker for bounded orphan cleanup.
+    return 'r2://'.$key;
+}
 
 /** Return the durable staged-object tracking table name. */
 function hck_r2_staged_table() {
