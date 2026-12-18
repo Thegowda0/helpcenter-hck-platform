@@ -299,9 +299,10 @@ check_result(
     'HCK team dashboard displays HCK ticket workload and capacity only'
 );
 check_result(
-    strpos($hc_portal_source, 'hck_get_agent_ticket_workload_count($uid,$hck_id)') !== false
-    && strpos($hc_portal_source, 'hck_get_agent_ticket_capacity($uid)') !== false,
-    'HCK ticket claims from the agent portal use HCK workload only'
+    strpos($hc_portal_source, 'hck_commit_agent_assignment($hck_id, $uid, $uid, false, false, true, false)') !== false
+    && strpos($hck_ajax_source, 'hck_get_agent_ticket_workload_count($agent_id, $ticket_id)') !== false
+    && strpos($hck_ajax_source, 'hck_get_agent_ticket_capacity($agent_id)') !== false,
+    'HCK ticket claims from the agent portal use the shared HCK-only capacity and assignment writer'
 );
 check_result(
     strpos($hc_portal_source, 'hck_sync_agent_helpcenter_capacity($id,$live_capacity)') !== false
