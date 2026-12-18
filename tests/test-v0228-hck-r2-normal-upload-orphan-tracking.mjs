@@ -5,6 +5,7 @@ const r2 = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-r2-storage.ph
 const ajax = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-ajax.php', 'utf8');
 const integration = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-integration.php', 'utf8');
 const loader = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-loader.php', 'utf8');
+const files = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-files.php', 'utf8');
 
 const storeStart = r2.indexOf('function hck_r2_store_upload(');
 const storeEnd = r2.indexOf('/** Return the durable staged-object tracking table name.', storeStart);
@@ -54,6 +55,14 @@ assert.ok(cleanupStart >= 0 && cleanupEnd > cleanupStart, 'shared rollback clean
 const cleanup = ajax.slice(cleanupStart, cleanupEnd);
 assert.match(cleanup, /hck_r2_delete_staged_object\(substr\(\$stored_path, 5\)\)/,
   'rollback cleanup deletes an unreferenced R2 object and retires its tracker record');
+const orphanStart = files.indexOf('function hck_cleanup_orphan_attachment_batch(');
+const orphanEnd = files.indexOf('\nfunction ', orphanStart + 20);
+assert.ok(orphanStart >= 0 && orphanEnd > orphanStart, '24-hour abandoned-upload cleanup is present');
+const orphan = files.slice(orphanStart, orphanEnd);
+assert.match(orphan, /hck_r2_delete_staged_object/,
+  'the 24-hour preupload cleanup also retires any remaining staging record after its physical R2 object is deleted');
+assert.match(orphan, /reference_sql[\s\S]*?references === 0/,
+  'the normal attachment expiry path still verifies there are no shared references before deleting the R2 object');
 
 const integrationCatch = integration.slice(
   integration.indexOf('} catch (Throwable $e) {', integration.indexOf('$copied_files = array()')),
