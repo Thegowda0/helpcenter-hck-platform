@@ -894,20 +894,21 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
  function setTab(key,write){
   if(!names[key])key='overview';
-  var target=null;
-  root.querySelectorAll('[data-ops-panel]').forEach(function(panel){
-   var active=panel.dataset.opsPanel===key;
-   panel.classList.toggle('is-active',active);
-   if(active)target=panel;
-  });
+  var target=root.querySelector('[data-ops-panel="'+key+'"]');
   if(!target){
-   showOpsToast('The "'+names[key]+'" workspace panel is missing from the page. Refresh and check the Operations template.','error');
+   showOpsToast('The "'+names[key]+'" workspace panel is missing from the page. The current panel was left open.','error');
    return;
   }
+  root.querySelectorAll('[data-ops-panel]').forEach(function(panel){
+   panel.classList.toggle('is-active',panel===target);
+  });
   root.querySelectorAll('[data-ops-tab]').forEach(function(button){
    var active=button.dataset.opsTab===key;
    button.classList.toggle('is-active',active);
    if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+   if(active&&window.matchMedia&&window.matchMedia('(max-width:760px)').matches&&typeof button.scrollIntoView==='function'){
+    button.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
+   }
   });
   if(write!==false)history.replaceState(null,'','#'+key);
   var title=root.querySelector('.hcops-topbar-title h1');
