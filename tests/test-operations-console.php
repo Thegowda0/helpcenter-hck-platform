@@ -550,3 +550,38 @@ hc_ops_check(
     && strpos($ui, "button.setAttribute('aria-pressed',item===button?'true':'false')") !== false,
     'mobile navigation restores focus after a destination is selected and product filters expose their state'
 );
+
+hc_ops_check(
+    strpos($ui, 'function quickReplyAddRow(message)') !== false
+    && strpos($ui, 'showOpsToast(successMessage,\'success\')') !== false
+    && strpos($ui, 'showOpsToast(errorMessage,\'error\')') !== false,
+    'quick replies guard their row template and surface validation, save and server failures in global toasts'
+);
+hc_ops_check(
+    strpos($ui, 'if(refreshInFlight){refreshQueued=true;return;}') !== false
+    && strpos($ui, 'if(refreshQueued){refreshQueued=false;window.setTimeout(refresh,0);}') !== false,
+    'periodic, manual and post-save snapshot refreshes cannot overlap or replace newer data with an older response'
+);
+hc_ops_check(
+    strpos($ui, 'assignmentInputIds.filter(function(id){return !controls[id];})') !== false
+    && strpos($ui, 'Cannot save workload policy because these controls are missing:') !== false
+    && strpos($ui, 'showOpsToast(message,\'error\')') !== false,
+    'workload settings submission checks every required control and makes server failures visible'
+);
+hc_ops_check(
+    strpos($ui, 'var select=card.querySelector(\'[data-assign-select]\')') !== false
+    && strpos($ui, 'Ticket assignment controls are incomplete.') !== false
+    && strpos($ui, 'if(save.isConnected){save.disabled=false;') !== false,
+    'ticket assignment actions fail safely when a ticket card or assignment selector is stale'
+);
+hc_ops_check(
+    strpos($ui, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
+    && strpos($ui, 'if(button.isConnected){button.disabled=false;') !== false,
+    'agent capacity updates validate whole-number limits and avoid restoring detached controls'
+);
+hc_ops_check(
+    strpos($ui, 'aria-label="Filter unified queue by product"') !== false
+    && strpos($ui, 'data-product="all" class="is-active" aria-pressed="true"') !== false
+    && strpos($ui, 'setMobileMenu(false,true)') !== false,
+    'queue product filters expose their selected state and the mobile drawer restores keyboard focus'
+);
