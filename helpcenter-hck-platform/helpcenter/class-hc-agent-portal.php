@@ -7132,6 +7132,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
 
         $uid=get_current_user_id();
+        $workspace_transaction_tables = array($table);
+        if ($sub !== null || $tags !== null) $workspace_transaction_tables[] = $t['meta'];
+        if (!self::workspace_transaction_storage_ready($workspace_transaction_tables,true)) {
+            wp_send_json_error(array('message'=>'Customer details are unavailable because ticket, metadata or realtime storage is not transaction-ready. No change was made.'),503);
+        }
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Ticket update could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
             "SELECT id,assigned_agent_id,status,priority FROM {$table} WHERE id=%d FOR UPDATE",
@@ -7170,10 +7175,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 wp_send_json_error(array('message'=>'Ticket metadata could not be saved.'),500);
             }
         }
+        if (!HC_Realtime::enqueue_ticket_event($ticket_id,'ticket.updated',0)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'The customer-detail update event could not be saved. No changes were committed.'),503);
+        }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'Ticket details could not be committed. Please retry.'),500);
         }
+        HC_Realtime::schedule_outbox_flush();
         wp_send_json_success(array(
             'message'=>'Ticket details updated.',
             'priority'=>$priority ?: (string)$locked_ticket->priority,
