@@ -704,36 +704,115 @@ function hck_ajax_publish_realtime_message() {
     $message = sanitize_textarea_field(wp_unslash($_POST['message'] ?? ''));
     if (!$ticket_id || !$message || trim($message) === '') wp_send_json_error(array('message'=>'Missing message data.'),400);
     if (!preg_match('/^[A-Za-z0-9._:-]{8,64}$/', $client_message_id)) wp_send_json_error(array('message'=>'Invalid message reference.'),400);
-    $ticket = hck_get_ticket($ticket_id);
-    if (!$ticket || !empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Ticket not found.'),404);
 
-    $uid = (int)get_current_user_id();
-    $is_staff = $uid > 0 && function_exists('hck_is_agent') && hck_is_agent();
-    if ($is_staff) {
-        if (!function_exists('hck_user_can_handle_ticket') || !hck_user_can_handle_ticket($ticket,$uid)) {
-            wp_send_json_error(array('message'=>'Only the assigned agent can publish a reply to this ticket.'),403);
+    global $wpdb;
+    if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime','outbox_storage_ready')
+        || !method_exists('HC_Realtime','schedule_outbox_flush')
+        || !function_exists('hck_publish_saved_message_realtime')) {
+        wp_send_json_error(array('message'=>'The realtime delivery service is unavailable. Ticket polling will recover the saved reply.'),503);
+    }
+    $ticket_table=$wpdb->prefix.'hck_tickets';
+    $message_table=$wpdb->prefix.'hck_ticket_messages';
+    foreach (array($ticket_table,$message_table) as $table) {
+        $wpdb->last_error='';
+        $status=$wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$table));
+        if (!empty($wpdb->last_error)||!$status||strtolower((string)($status->Engine??''))!=='innodb') {
+            wp_send_json_error(array('message'=>'The ticket and message tables are not transaction-ready. Ticket polling will recover the saved reply.'),503);
         }
-        $user = get_userdata($uid);
-        $sender_type = 'agent';
-        $sender_name = $user ? (string)($user->display_name ?: $user->user_login) : 'Support';
-    } else {
-        $owner_id = function_exists('hck_get_ticket_user_id') ? (int)hck_get_ticket_user_id($ticket) : (int)($ticket->user_id ?? 0);
-        $guest_ticket_id = (!$uid && function_exists('hck_guest_session_ticket_id')) ? (int)hck_guest_session_ticket_id($ticket_id) : 0;
-        $is_owner = ($uid > 0 && $owner_id === $uid) || (!$uid && $guest_ticket_id === $ticket_id);
-        if (!$is_owner) wp_send_json_error(array('message'=>'Please verify your ticket access.'),403);
-        if (in_array((string)($ticket->status ?? ''),array('closed','resolved'),true)) wp_send_json_error(array('message'=>'This ticket is closed or resolved.'),403);
-        $sender_type = 'customer';
-        $sender_name = (string)($ticket->customer_name ?: 'Customer');
-        if ($uid > 0) $sender_name = function_exists('hck_get_user_display') ? hck_get_user_display($uid) : $sender_name;
+    }
+    if (!HC_Realtime::outbox_storage_ready()) {
+        wp_send_json_error(array('message'=>'The realtime outbox is not transaction-ready. Ticket polling will recover the saved reply.'),503);
     }
 
-    // This endpoint is retained for compatibility, but it may only relay an
-    // already-committed row. Browser-supplied content is never broadcast before
-    // the authoritative ticket message exists in MySQL.
-    global $wpdb;
-    $stored=$wpdb->get_row($wpdb->prepare("SELECT id,message,is_internal FROM {$wpdb->prefix}hck_ticket_messages WHERE ticket_id=%d AND client_message_id=%s LIMIT 1",$ticket_id,$client_message_id));
-    if(!$stored||!empty($stored->is_internal)||trim(wp_strip_all_tags((string)$stored->message))!==trim(wp_strip_all_tags((string)$message)))wp_send_json_error(array('message'=>'The message must be saved to the ticket before realtime delivery.'),409);
-    if(!function_exists('hck_publish_saved_message_realtime')||!hck_publish_saved_message_realtime($ticket_id,(int)$stored->id))wp_send_json_error(array('message'=>'The saved message could not be relayed. Ticket polling will recover it.'),502);
+    $uid=(int)get_current_user_id();
+    $is_staff=$uid>0&&function_exists('hck_is_agent')&&hck_is_agent();
+    if ($wpdb->query('START TRANSACTION')===false) {
+        wp_send_json_error(array('message'=>'The realtime relay could not start safely. Ticket polling will recover the saved reply.'),503);
+    }
+
+    $wpdb->last_error='';
+    $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$ticket_table} WHERE id=%d FOR UPDATE",$ticket_id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The ticket could not be locked safely. Please retry.'),503);
+    }
+    if (!$ticket||!empty($ticket->merged_into)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Ticket not found.'),404);
+    }
+
+    if ($is_staff) {
+        if (!function_exists('hck_user_can_handle_ticket')||!hck_user_can_handle_ticket($ticket,$uid)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Only the currently assigned agent can relay this saved reply.'),403);
+        }
+        $expected_sender='agent';
+    } else {
+        $owner_id=(int)hck_get_ticket_user_id($ticket);
+        $guest_ticket_id=(!$uid&&function_exists('hck_guest_session_ticket_id'))?(int)hck_guest_session_ticket_id($ticket_id):0;
+        $is_owner=($uid>0&&$owner_id===$uid)||(!$uid&&$guest_ticket_id===$ticket_id);
+        if (!$is_owner) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'Please verify your ticket access.'),403);
+        }
+        if (in_array((string)($ticket->status??''),array('closed','resolved'),true)) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(array('message'=>'This ticket is closed or resolved.'),409);
+        }
+        $expected_sender='customer';
+    }
+
+    $wpdb->last_error='';
+    $stored=$wpdb->get_row($wpdb->prepare(
+        "SELECT id,user_id,is_admin,is_internal,message,sender_type,client_message_id
+         FROM {$message_table}
+         WHERE ticket_id=%d AND client_message_id=%s
+         LIMIT 1 FOR UPDATE",
+        $ticket_id,$client_message_id
+    ));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The saved message could not be checked safely. Please retry.'),503);
+    }
+    if (!$stored||!empty($stored->is_internal)
+        ||trim(wp_strip_all_tags((string)$stored->message))!==trim(wp_strip_all_tags((string)$message))) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The message must be saved to this ticket before realtime delivery.'),409);
+    }
+
+    $stored_sender=strtolower(trim((string)($stored->sender_type??'')));
+    $stored_sender=$stored_sender!==''?(in_array($stored_sender,array('agent','staff','ai'),true)?'agent':'customer'):(!empty($stored->is_admin)?'agent':'customer');
+    if ($stored_sender!==$expected_sender
+        || ($is_staff && (int)$stored->user_id!==$uid)
+        || (!$is_staff && $uid>0 && (int)$stored->user_id!==$uid)
+        || (!$is_staff && !$uid && (int)$stored->user_id!==0)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The saved reply does not belong to this ticket viewer.'),403);
+    }
+
+    // The row lock serializes the current ticket permission check against
+    // reassignment/closure. Persist the delivery intent inside this same
+    // transaction and launch the worker only after the commit.
+    if (!hck_publish_saved_message_realtime($ticket_id,(int)$stored->id,false)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The saved message could not be queued for realtime delivery. Ticket polling will recover it.'),502);
+    }
+
+    $commit=$wpdb->query('COMMIT');
+    if ($commit===false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error='';
+        $channel='hck-'.$expected_sender.'-'.$ticket_id;
+        $event_key=hash('sha256',$channel.'|hck.message|'.$ticket_id.'|'.(int)$stored->id);
+        $queued_id=$wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$wpdb->prefix}hc_realtime_outbox WHERE event_key=%s",
+            $event_key
+        ));
+        if (!empty($wpdb->last_error)||!$queued_id) {
+            wp_send_json_error(array('message'=>'The realtime delivery intent could not be confirmed. Ticket polling will recover the saved reply.'),503);
+        }
+    }
+    HC_Realtime::schedule_outbox_flush();
     wp_send_json_success(array('published'=>true,'message_id'=>(int)$stored->id,'client_message_id'=>$client_message_id));
 }
 
@@ -1116,7 +1195,6 @@ function hck_ajax_send_reply() {
             $ticket_id, $client_message_id
         ));
         if ($existing_row) {
-            if (empty($existing_row->is_internal)) hck_publish_saved_message_realtime($ticket_id, (int)$existing_row->id);
             wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>(int)$existing_row->id,'created_at'=>(string)($existing_row->created_at ?? ''),'duplicate'=>true));
         }
     }
@@ -1225,7 +1303,6 @@ function hck_ajax_send_reply() {
             ));
             if ($existing_row) {
                 $wpdb->query('ROLLBACK');
-                if (empty($existing_row->is_internal)) hck_publish_saved_message_realtime($ticket_id, (int)$existing_row->id);
                 wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>(int)$existing_row->id,'created_at'=>(string)($existing_row->created_at ?? ''),'duplicate'=>true));
             }
         }
