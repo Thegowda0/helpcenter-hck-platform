@@ -64,6 +64,7 @@ assert.ok(cleanupStart >= 0 && cleanupEnd > cleanupStart, 'shared rollback clean
 const cleanup = ajax.slice(cleanupStart, cleanupEnd);
 assert.match(cleanup, /hck_r2_delete_staged_object\(substr\(\$stored_path, 5\)\)/,
   'rollback cleanup deletes an unreferenced R2 object and retires its tracker record');
+assert.match(cleanup, /!empty\(\$wpdb->last_error\) \|\| !is_numeric\(\$references\)/, 'failed-upload cleanup fails closed when its HCK reference count is invalid');
 const orphanStart = files.indexOf('function hck_cleanup_orphan_attachment_batch(');
 const orphanEnd = files.indexOf('\nfunction ', orphanStart + 20);
 assert.ok(orphanStart >= 0 && orphanEnd > orphanStart, '24-hour abandoned-upload cleanup is present');
