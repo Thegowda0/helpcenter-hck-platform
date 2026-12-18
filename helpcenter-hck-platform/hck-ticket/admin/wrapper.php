@@ -45,6 +45,14 @@ $site_name = hck_get_setting('hck_site_title', 'Support Center');
 // Stats for sidebar badges
 $stats = hck_get_admin_stats();
 
+// Keep the admin/agent attachment picker aligned with the server-side policy.
+$hck_upload_config = function_exists('hck_get_upload_config')
+    ? hck_get_upload_config()
+    : array('max_mb' => 10, 'allowed_extensions' => array('jpg','jpeg','png','webp','pdf','zip','doc','docx'));
+$hck_upload_accept = implode(',', array_map(static function($extension) {
+    return '.' . $extension;
+}, $hck_upload_config['allowed_extensions']));
+
 $css_file = HCK_PATH . 'assets/admin/admin.css';
 $js_file  = HCK_PATH . 'assets/admin/admin.js';
 $css_ver  = file_exists($css_file) ? filemtime($css_file) : HCK_VERSION;
@@ -234,6 +242,8 @@ window.hckData = {
     alertVolume: <?php echo (float)max(0.2,min(1,(float)(class_exists('HC_Core') ? HC_Core::get_setting('hc_ai_support_alert_volume','0.9') : '0.9'))); ?>,
     homeUrl: '<?php echo esc_url(hck_admin_url()); ?>',
     ticketId: <?php echo $hck_page === 'admin-view' ? (int) $ticket_id : 0; ?>,
+    maxAttachmentSizeMb: <?php echo (int) $hck_upload_config['max_mb']; ?>,
+    allowedAttachmentTypes: <?php echo wp_json_encode(array_values($hck_upload_config['allowed_extensions'])); ?>,
     realtimeEnabled: <?php echo (class_exists('HC_Realtime') && HC_Realtime::is_configured()) ? 'true' : 'false'; ?>
 };
 window.HCAgentPushGetActiveTicket = function(){ return window.hckData ? Number(window.hckData.ticketId) || 0 : 0; };
