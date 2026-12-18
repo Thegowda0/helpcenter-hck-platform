@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source=fs.readFileSync('helpcenter-hck-platform/helpcenter/admin/operations-console.php','utf8');
-const rootStart=source.indexOf('<div class="hcops-app" id="hc-support-command-center"');
-const mainStart=source.indexOf('<main class="hcops-main">',rootStart);
-const mainEnd=source.indexOf('</main>',mainStart);
+const structuralMarkup=source
+  .replace(/<\?php[\s\S]*?\?>/g,'')
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
+  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'')
+  .replace(/<!--[\s\S]*?-->/g,'');
+const rootStart=structuralMarkup.indexOf('<div class="hcops-app" id="hc-support-command-center"');
+const mainStart=structuralMarkup.indexOf('<main class="hcops-main">',rootStart);
+const mainEnd=structuralMarkup.indexOf('</main>',mainStart);
 assert.ok(rootStart>=0&&mainStart>rootStart&&mainEnd>mainStart,
   'the standalone Support Operations root contains its main workspace');
 
-const nav=[...source.matchAll(/data-ops-tab="([^"]+)"/g)].map(m=>({key:m[1],index:m.index}));
-const panels=[...source.matchAll(/data-ops-panel="([^"]+)"/g)].map(m=>({key:m[1],index:m.index}));
+const nav=[...structuralMarkup.matchAll(/data-ops-tab="([^"]+)"/g)].map(m=>({key:m[1],index:m.index}));
+const panels=[...structuralMarkup.matchAll(/data-ops-panel="([^"]+)"/g)].map(m=>({key:m[1],index:m.index}));
 assert.ok(nav.length>=10&&panels.length>=10,'all expected Operations navigation buttons and panels exist');
 const panelKeys=new Set(panels.map(p=>p.key));
 for(const item of nav){
@@ -35,11 +40,7 @@ assert.ok(afterMain.startsWith('</div>'),
 
 // Strip PHP, inline scripts/styles and comments before checking the div stack.
 // This catches HTML nesting mistakes that can move panels outside the root at parse time.
-const markup=source
-  .replace(/<\?php[\s\S]*?\?>/g,'')
-  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
-  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'')
-  .replace(/<!--[\s\S]*?-->/g,'');
+const markup=structuralMarkup;
 const stack=[];
 for(const match of markup.matchAll(/<\/?div\b[^>]*>/gi)){
   const token=match[0];
