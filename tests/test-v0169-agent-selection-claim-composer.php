@@ -66,8 +66,8 @@ hc_v0169_check(
 
 hc_v0169_check(
     strpos($note_method, "HC_Realtime::enqueue_ticket_event(\$ticket_id,'ticket.updated',0)") !== false
-    && strpos($note_method, "HC_Realtime::enqueue_ticket_event(\$ticket_id,'ticket.updated',0)") < strpos($note_method, "if($wpdb->query('COMMIT')===false)")
-    && strpos($note_method, 'HC_Realtime::schedule_outbox_flush()') > strpos($note_method, "if($wpdb->query('COMMIT')===false)")
+    && strpos($note_method, "HC_Realtime::enqueue_ticket_event(\$ticket_id,'ticket.updated',0)") < strpos($note_method, "if(\$wpdb->query('COMMIT')===false)")
+    && strpos($note_method, 'HC_Realtime::schedule_outbox_flush()') > strpos($note_method, "if(\$wpdb->query('COMMIT')===false)")
     && strpos($note_method, "publish_ticket_event(\$ticket_id,'message.created'") === false
     && strpos($live, "sender_type<>'internal_note'") !== false,
     'private-note realtime uses a content-free transactional invalidation after commit and customer transcript queries filter internal rows'
