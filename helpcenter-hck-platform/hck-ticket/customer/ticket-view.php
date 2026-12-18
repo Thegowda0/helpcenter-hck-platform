@@ -413,6 +413,15 @@ if (!empty($related) && function_exists('wc_get_order')) {
 (function(){
  var b=document.getElementById('hckRequestReopen');
  if(!b)return;
+ function announce(message,type){
+  if(typeof window.hckCustomerToast==='function'){window.hckCustomerToast(message,type);return;}
+  var notice=document.createElement('div');
+  notice.textContent=String(message||'');
+  notice.setAttribute('role',type==='error'?'alert':'status');
+  notice.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,520px);padding:13px 18px;border-radius:12px;background:'+(type==='error'?'#DC2626':'#059669')+';color:#fff;font:600 14px/1.45 system-ui,sans-serif;box-shadow:0 12px 32px rgba(15,23,42,.22);z-index:100000';
+  document.body.appendChild(notice);
+  window.setTimeout(function(){notice.remove();},4500);
+ }
  var originalLabel=b.textContent;
  b.addEventListener('click',function(){
   if(b.disabled||b.dataset.hckPending==='1')return;
@@ -434,9 +443,9 @@ if (!empty($related) && function_exists('wc_get_order')) {
      return payload;
     });
    })
-   .then(function(payload){alert(payload.data&&payload.data.message||'Your reopen request was submitted.');location.reload();})
+   .then(function(payload){announce(payload.data&&payload.data.message||'Your reopen request was submitted.','success');window.setTimeout(function(){location.reload();},900);})
    .catch(function(error){
-    alert(error&&error.message||'Could not submit the reopen request. Please try again.');
+    announce(error&&error.message||'Could not submit the reopen request. Please try again.','error');
     if(b.isConnected){
      b.disabled=false;
      b.textContent=originalLabel;
