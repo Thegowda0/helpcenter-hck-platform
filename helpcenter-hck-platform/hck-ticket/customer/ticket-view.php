@@ -329,7 +329,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
     <form id="hckReplyForm" enctype="multipart/form-data">
         <input type="hidden" name="ticket_id" value="<?php echo (int) $ticket_id; ?>">
 
-        <textarea name="message" required rows="5" placeholder="Type your reply here..." class="hck-input" id="hckReplyText"></textarea>
+        <textarea name="message" rows="5" placeholder="Type your reply here..." class="hck-input" id="hckReplyText"></textarea>
 
         <div class="hck-reply-files" id="hckReplyFiles"></div>
 
