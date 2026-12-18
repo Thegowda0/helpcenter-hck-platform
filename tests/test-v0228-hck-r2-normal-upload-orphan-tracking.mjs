@@ -33,7 +33,7 @@ assert.match(track, /array_key_exists\('hck_r2_staged_table_ready', \$GLOBALS\)/
   'normal requests use the init-time schema readiness result');
 assert.match(track, /if \(!\$GLOBALS\['hck_r2_staged_table_ready'\]\) return false/,
   'a failed init-time table check fails closed instead of attempting DDL in a transaction');
-assert.match(track, /Never run dbDelta lazily inside an open ticket transaction/,
+assert.match(track, /Never run dbDelta lazily inside an[\s\S]*?open ticket transaction/,
   'the tracker explicitly avoids a late schema install that could implicitly commit ticket work');
 
 const initPos = r2.indexOf("$GLOBALS['hck_r2_staged_table_ready'] = hck_r2_staged_table_install()");
