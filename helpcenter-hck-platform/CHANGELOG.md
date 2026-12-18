@@ -1,3 +1,10 @@
+## 0.1.148 — Restore attachment-only customer replies
+
+- Allow an HCK customer to submit a reply containing one or more successfully uploaded attachments without requiring accompanying text.
+- Keep the submit guard: a reply with neither text nor a completed attachment is rejected; uploads still must finish and pass validation first.
+- Show pending attachment names safely in the conversation while the message is being saved, including for attachment-only replies.
+- Keep server-side ownership, ticket-state, nonce, attachment and transactional validation unchanged.
+
 ## 0.1.147 — Enforce the Contact attachment setting server-side
 
 - Reject contact-form attachment uploads when `hc_contact_upload` is disabled, even when a request is submitted directly to the public AJAX endpoint.
