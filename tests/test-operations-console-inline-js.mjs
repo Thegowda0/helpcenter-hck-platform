@@ -36,7 +36,7 @@ const requiredInteractions = [
   ['button.setAttribute(\'aria-pressed\',item===button?\'true\':\'false\')', 'queue filter buttons expose their selected state'],
 ];
 for (const [needle, description] of requiredInteractions) {
-  if (!source.includes(needle.replace('\\\\n', '\\n'))) {
+  if (!source.includes(needle)) {
     throw new Error('Missing Operations interaction safeguard: ' + description);
   }
 }
