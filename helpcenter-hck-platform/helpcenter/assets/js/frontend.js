@@ -6,6 +6,13 @@
 
     function getData() { return window.hcData || {}; }
 
+    // Header and hero search share one overlay; clicks inside either must not
+    // be treated as outside clicks by the other search instance.
+    function isHelpCenterSearchSurface(target) {
+        return !!(target && typeof target.closest === 'function' &&
+            target.closest('.hc-header-search, .hc-hero-search, .hc-search-dropdown'));
+    }
+
 // Portal only the hero search form and its results while search is active.
 // The rest of the hero stays in the page and is blurred with the background.
 var heroPortal = null;
@@ -111,8 +118,8 @@ function restoreHeroPortal() {
     document.addEventListener('DOMContentLoaded', function () {
         window.addEventListener('resize', positionHeroDropdown, { passive: true });
         window.addEventListener('scroll', positionHeroDropdown, { passive: true, capture: true });
-        document.addEventListener('touchmove', function (e) { if (!document.body.classList.contains('hc-search-active')) return; if (e.target.closest('.hc-search-dropdown, .hc-hero-search')) return; e.preventDefault(); }, { passive:false, capture:true });
-        document.addEventListener('wheel', function (e) { if (!document.body.classList.contains('hc-search-active')) return; if (e.target.closest('.hc-search-dropdown, .hc-hero-search')) return; e.preventDefault(); }, { passive:false, capture:true });
+        document.addEventListener('touchmove', function (e) { if (!document.body.classList.contains('hc-search-active')) return; if (isHelpCenterSearchSurface(e.target)) return; e.preventDefault(); }, { passive:false, capture:true });
+        document.addEventListener('wheel', function (e) { if (!document.body.classList.contains('hc-search-active')) return; if (isHelpCenterSearchSurface(e.target)) return; e.preventDefault(); }, { passive:false, capture:true });
         document.addEventListener('click', function (e) {
             if (!document.body.classList.contains('hc-search-active')) return;
             var activeSearch = e.target.closest('.hc-hero, .hc-hero-search, .hc-header-search, .hc-search-dropdown');
@@ -279,20 +286,14 @@ function restoreHeroPortal() {
         });
 
         document.addEventListener('click', function (e) {
-            var wrap = input.closest('.hc-hero-search') || input.closest('.hc-header-search');
-            if (e.target === document.body || e.target === document.documentElement) {
-                dropdown.classList.remove('open');
-                document.body.classList.remove('hc-search-active');
-                document.documentElement.classList.remove('hc-search-active');
-                restoreHeroPortal();
-                return;
-            }
-            if (wrap && !wrap.contains(e.target) && !e.target.closest('.hc-search-dropdown')) {
-                dropdown.classList.remove('open');
-                document.body.classList.remove('hc-search-active');
-                document.documentElement.classList.remove('hc-search-active');
-                restoreHeroPortal();
-            }
+            // There may be two live search instances on the same page. A click
+            // inside either one (including its portaled dropdown) keeps the
+            // shared overlay active; only a click outside all search surfaces closes it.
+            if (isHelpCenterSearchSurface(e.target)) return;
+            dropdown.classList.remove('open');
+            document.body.classList.remove('hc-search-active');
+            document.documentElement.classList.remove('hc-search-active');
+            restoreHeroPortal();
         });
     }
 
