@@ -6,6 +6,7 @@
 $root = __DIR__ . '/../helpcenter-hck-platform/';
 $portal = (string) file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
 $plugin = (string) file_get_contents($root . 'helpcenter-hck-platform.php');
+$hck_ajax = (string) file_get_contents($root . 'hck-ticket/hck-ajax.php');
 
 function hc_v0164_check($condition, $message) {
     if (!$condition) { fwrite(STDERR, "FAIL: {$message}\n"); exit(1); }
@@ -45,8 +46,9 @@ hc_v0164_check(
     strpos($portal, "function agentCanTakeHckTicket(data)") !== false
     && strpos($portal, "const canTakeTicket=agentCanTakeHckTicket(d)") !== false
     && strpos($portal, "assigned=['assigned_agent_id','agent_id','assigned_to'].some(field=>Number(ticket[field]||0)>0)") !== false
-    && strpos($portal, "AND (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0)") !== false,
-    'the HCK Claim control is hidden for assigned tickets and the atomic server claim requires both fields unassigned'
+    && strpos($portal, "hck_commit_agent_assignment($hck_id, $uid, $uid, false, false, true, false)") !== false
+    && strpos($hck_ajax, "if ($require_unassigned && $old_agent_id !== 0)") !== false,
+    'the HCK Claim control is hidden for assigned tickets and the server rechecks unassigned ownership inside the shared locked writer'
 );
 hc_v0164_check(
     preg_match('/^\\s*\\* Version:\\s*([^\\s]+)/m', $plugin, $header_version)
