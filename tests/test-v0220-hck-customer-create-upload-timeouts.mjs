@@ -28,6 +28,12 @@ assert.match(ajax, /xhr\.ontimeout\s*=/,
   'stalled customer requests reach the visible timeout failure path');
 assert.match(ajax, /xhr\.onabort\s*=/,
   'aborted requests restore through the same error callback');
+assert.match(ajax, /if\s*\(ambiguous\)\s*error\.ambiguous\s*=\s*true/,
+  'uncertain network outcomes are distinguished from confirmed server errors');
+assert.match(ajax, /xhr\.ontimeout\s*=\s*function\(\)[\s\S]*?true\);/,
+  'a timeout is marked ambiguous because the server may have committed the ticket');
+assert.match(ajax, /xhr\.onabort\s*=\s*function\(\)[\s\S]*?true\);/,
+  'an abort is marked ambiguous because the server may have received the request');
 assert.match(ajax, /try\s*\{\s*xhr\.send\(formData\)/,
   'synchronous send exceptions are caught rather than leaving the button locked');
 
@@ -64,8 +70,10 @@ assert.match(create, /if\s*\(createSubmitting\)[\s\S]*already being submitted/,
   'repeated submits are rejected while the first request remains pending');
 assert.match(create, /createSubmitting\s*=\s*true;[\s\S]*btn\.disabled\s*=\s*true;/,
   'the latch and disabled state are set together before the request');
+assert.match(create, /if\s*\(err\s*&&\s*err\.ambiguous\)[\s\S]*Submission status unknown[\s\S]*return;/,
+  'ambiguous network outcomes keep a clear status and do not unlock a possibly-created ticket for duplicate submission');
 assert.match(create, /createSubmitting\s*=\s*false;[\s\S]*btn\.innerHTML\s*=\s*orig;[\s\S]*btn\.disabled\s*=\s*false;/,
-  'failed or timed-out ticket creation restores the original button and permits retry');
+  'confirmed server failures restore the original button and permit a safe retry');
 assert.match(create, /typeof res\.redirect === 'string' && res\.redirect/,
   'successful ticket creation validates the redirect before navigating');
 assert.match(create, /Ticket created, but the server did not provide a destination/,
