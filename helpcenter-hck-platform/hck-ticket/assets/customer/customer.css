@@ -4728,3 +4728,10 @@ body.woocommerce-account [class*="floating"][class*="order"] {
  .hck-page-view .hck-admin-thread .hck-admin-msg-avatar{width:29px!important;height:29px!important;min-width:29px!important;min-height:29px!important}
  .hck-page-view .hck-admin-thread .hck-admin-msg-body{padding:9px 11px!important;font-size:12px!important}
 }
+
+
+
+/* HCK customer icon/button normalization. */
+.hck-body .hck-stat-icon,.hck-body .hck-rate-icon,.hck-body .hck-reopen-icon,.hck-body .hck-file-icon,.hck-body .hck-admin-file-chip-icon{display:grid;place-items:center;line-height:1;flex-shrink:0}
+.hck-body .hck-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;white-space:normal;text-align:center;line-height:1.25;box-sizing:border-box}
+.hck-body :is(.hck-btn,.hck-page-header h1,.hck-card-title,.hck-ticket-meta,.hck-alert) > i[class*="fa-"],.hck-body button > svg,.hck-body a > svg{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;vertical-align:middle;color:inherit}
