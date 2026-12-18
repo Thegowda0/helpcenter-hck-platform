@@ -1020,6 +1020,10 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var quickReplySave=document.getElementById('hcopsQuickReplySave');
  var quickReplyTemplate=document.getElementById('hcopsQuickReplyRowTemplate');
  function quickReplyAddRow(message){
+   if(quickReplyRows&&quickReplyRows.querySelectorAll('[data-quick-reply-row]').length>=40){
+    showOpsToast('You can save up to 40 quick replies. Remove one before adding another.','warning');
+    return false;
+   }
    if(!quickReplyRows||!quickReplyTemplate||!quickReplyTemplate.content.firstElementChild){
     showOpsToast('Quick reply editor is incomplete. Refresh the page and try again.','error');
     return false;
