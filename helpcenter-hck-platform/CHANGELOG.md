@@ -1,3 +1,9 @@
+## 0.1.154 — Preserve HCK Take ticket state during background refresh
+
+- Do not disable the existing Take ticket button or clear its eligibility flag when an incremental HCK conversation refresh begins.
+- A failed background refresh therefore leaves the visible ticket and its available Take ticket action unchanged.
+- A successful refresh still recalculates Take ticket eligibility using the server response; the server remains authoritative when the agent claims the ticket.
+
 ## 0.1.153 — Make HCK Agent Desk ticket loading fail safely
 
 - Hide the shared reply composer and disable message/file controls while an HCK ticket is loading, before the server confirms `can_handle`.
