@@ -13,6 +13,10 @@ assert.match(compactHeader, /grid-template-columns:\s*40px\s+minmax\(0,1fr\)\s+a
   'mobile header reserves left logo, flexible middle search and right Contact columns');
 assert.match(compactHeader, /\.hc-header-search\{grid-column:2!important;grid-row:1!important;[^}]*min-width:0!important/s,
   'mobile header search stays in the middle column without forcing overflow');
+assert.match(compactHeader, /\.hc-header-search\{display:block!important;grid-column:2!important;grid-row:1!important;/,
+  'mobile header explicitly overrides the legacy <=400px rule that hid the search entirely');
+assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child span\{display:inline!important\}/,
+  'the Contact label remains visible beside its icon on small screens');
 assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:first-child\{display:none!important\}/,
   'the redundant Home navigation link is hidden because the logo already links home');
 assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child\{display:inline-flex!important/,
