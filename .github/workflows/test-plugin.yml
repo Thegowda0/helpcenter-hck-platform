@@ -156,6 +156,7 @@ jobs:
           node tests/test-v0207-support-operations-panel-dom-and-mobile.mjs
           node tests/test-mobile-admin-shell-navigation.mjs
           node tests/test-helpcenter-mobile-header-layout.mjs
+          node tests/test-frontend-search-icons-layout.mjs
           node tests/test-hck-ticket-list-responsive-overflow.mjs
           node tests/test-helpcenter-admin-dashboard-table-scope.mjs
           node tests/test-hck-admin-attachment-preview-safe-dom.mjs
