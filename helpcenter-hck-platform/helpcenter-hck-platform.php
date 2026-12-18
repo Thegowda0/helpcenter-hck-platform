@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.144
+ * Version: 0.1.145
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.145: Fix HelpCenter Support Overview sidebar queue badge target.
 // v0.1.144: Align legacy HelpCenter support-route access with Support Operations supervisor authorization.
 // v0.1.143: Commit HCK lifecycle email and push intents atomically; dispatch only after commit and dedupe by audit event ID.
 // v0.1.139: Harden notification outboxes, participant retries and missing-Ably credential recovery.
@@ -195,7 +196,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.144');
+    define('HC_PLATFORM_VERSION', '0.1.145');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
