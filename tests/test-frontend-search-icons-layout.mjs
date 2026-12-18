@@ -19,8 +19,8 @@ const has = (source, expected, label) => {
   assert.ok(source.includes(expected), label);
 };
 
-// Header search is centered with symmetric side tracks. The mobile layout keeps
-// navigation beside the logo and moves search to a centered second row.
+// Desktop header search uses symmetric side tracks; mobile keeps it between
+// the logo and Contact control on one row, with no forced second-row search.
 has(wrapper,
   '.hc-header-inner{grid-template-columns:minmax(0,1fr) minmax(180px,min(38vw,420px)) minmax(0,1fr)!important;gap:24px!important}',
   'desktop header search uses equal-width side tracks');
@@ -28,14 +28,17 @@ has(wrapper,
   '.hc-header-search{grid-column:2!important;justify-self:center!important;',
   'desktop header search is explicitly centered in its middle grid column');
 has(wrapper,
-  '@media(max-width:850px){\n .hc-header-inner{grid-template-columns:minmax(0,1fr) auto!important;',
-  'mobile header uses a dedicated two-row grid');
+  'grid-template-columns:40px minmax(0,1fr) auto!important;',
+  'mobile header allocates a flexible middle search column between logo and Contact');
 has(wrapper,
-  '.hc-header-search{grid-column:1/-1!important;grid-row:2!important;',
-  'mobile header search spans the second row');
+  'body.hc-has-header-search .hc-header-search{grid-column:2!important;grid-row:1!important;',
+  'mobile header search remains on the single row between logo and navigation');
 has(wrapper,
-  'body.hc-home-page .hc-header-inner{grid-template-columns:minmax(0,1fr) auto!important}',
-  'the home header retains its logo/navigation layout when header search is absent');
+  'body.hc-has-header-search .hc-header-nav .hc-nav-link:first-child{display:none!important}',
+  'the logo replaces the redundant Home navigation item on search-enabled mobile pages');
+has(wrapper,
+  'body:not(.hc-has-header-search) .hc-header-inner{grid-template-columns:minmax(0,1fr) auto!important;',
+  'pages without a header search retain a compact two-column mobile header');
 
 // Backdrop stays below the header and suggestions. The active header must
 // remain sharp and clickable, while results render on a solid surface.
@@ -44,7 +47,10 @@ has(wrapper,
   'search backdrop uses the lower stacking layer');
 has(wrapper,
   'body.hc-search-active .hc-header{position:sticky!important;z-index:1300!important;filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important}',
-  'active header is above the backdrop without blur or pointer blocking');
+  'active header is above the backdrop without filter blur or pointer blocking');
+has(wrapper,
+  'body.hc-search-active .hc-header{\\n background:#fff!important;backdrop-filter:none!important;',
+  'active header glass effect is disabled while search suggestions are open');
 has(wrapper,
   'body.hc-search-active .hc-search-dropdown{z-index:1303!important;background:#fff!important;color:#172033!important;opacity:1!important;filter:none!important;-webkit-filter:none!important;backdrop-filter:none!important;',
   'search suggestions stay opaque and above the backdrop');
