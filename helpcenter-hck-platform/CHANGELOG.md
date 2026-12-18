@@ -1,3 +1,10 @@
+## 0.1.168 — Refresh Agent Desk on metadata-only ticket invalidations
+
+- Handle `ticket.updated` in the Agent Desk realtime listener using the existing forced transcript reconciliation path.
+- Keep public `message.updated` and `message.deleted` refresh handling intact.
+- Ensure private-note add/edit/delete and customer-detail changes refresh active Agent Desk context without publishing note content or IDs through visitor message events.
+- Update the legacy dashboard audit and the customer-detail regression to cover the privacy-safe invalidation flow.
+
 ## 0.1.167 — Make Agent Desk customer-detail saves transaction-safe
 
 - Require InnoDB for the HelpCenter ticket table and, when tags/sub-status are being saved, the CRM metadata table.
