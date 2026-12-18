@@ -22,7 +22,16 @@ final class HC_Operations_Console {
     }
     private static function table_exists($table) {
         global $wpdb;
-        return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table))) === $table;
+        // Table membership cannot change during a normal request. Cache the
+        // existence check so per-agent analytics never repeats SHOW TABLES.
+        static $cache = array();
+        $table = (string) $table;
+        if (array_key_exists($table, $cache)) return $cache[$table];
+        $cache[$table] = $wpdb->get_var($wpdb->prepare(
+            'SHOW TABLES LIKE %s',
+            $wpdb->esc_like($table)
+        )) === $table;
+        return $cache[$table];
     }
     /**
      * Confirm a settings table can participate in an all-or-nothing MySQL transaction.
@@ -67,6 +76,8 @@ final class HC_Operations_Console {
     }
 
     private static function staff_ids() {
+        static $staff_id_cache = null;
+        if (is_array($staff_id_cache)) return $staff_id_cache;
         $ids=array();
         $raw=class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_agent_ids',''):'';
         $ids=array_merge($ids,array_map('absint',preg_split('/[,;\\s]+/',(string)$raw)));
@@ -74,7 +85,8 @@ final class HC_Operations_Console {
             $ids=array_merge($ids,array_map('absint',(array)get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
         foreach(array('hc_agent_portal_access','hc_manage_ai_escalations','hck_reply_tickets') as $cap)
             $ids=array_merge($ids,array_map('absint',(array)get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
-        return array_values(array_unique(array_filter($ids)));
+        $staff_id_cache = array_values(array_unique(array_filter($ids)));
+        return $staff_id_cache;
     }
 
     /**
@@ -121,6 +133,131 @@ final class HC_Operations_Console {
             $merge($wpdb->get_results($wpdb->prepare($sql, array($seven_days_ago,$fourteen_days_ago,$seven_days_ago,$fourteen_days_ago)), ARRAY_A));
         }
         return $out;
+    }
+
+    /**
+     * Aggregate 30-day agent metrics once per product instead of issuing
+     * several ticket/message queries for every agent in the directory.
+     * Product records remain in their original tables and are not modified.
+     */
+    private static function agent_performance_metrics($cutoff) {
+        global $wpdb;
+        $out = array();
+        $merge = static function($rows) use (&$out) {
+            foreach ((array) $rows as $row) {
+                $agent_id = (int) ($row['agent_id'] ?? 0);
+                if (!$agent_id) continue;
+                if (!isset($out[$agent_id])) {
+                    $out[$agent_id] = array(
+                        'resolved_30d' => 0,
+                        'overdue' => 0,
+                        'avg_response_minutes' => null,
+                        'avg_resolution_minutes' => null,
+                    );
+                }
+                $out[$agent_id]['resolved_30d'] += max(0, (int) ($row['resolved_30d'] ?? 0));
+                $out[$agent_id]['overdue'] += max(0, (int) ($row['overdue'] ?? 0));
+                if (array_key_exists('avg_response_minutes', $row) && $row['avg_response_minutes'] !== null) {
+                    $out[$agent_id]['avg_response_minutes'] = $row['avg_response_minutes'];
+                }
+                if (array_key_exists('avg_resolution_minutes', $row) && $row['avg_resolution_minutes'] !== null) {
+                    $out[$agent_id]['avg_resolution_minutes'] = $row['avg_resolution_minutes'];
+                }
+            }
+        };
+
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        if (self::table_exists($hc_table)) {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT assigned_agent_id AS agent_id, COUNT(*) AS resolved_30d, 0 AS overdue,
+                        NULL AS avg_response_minutes, NULL AS avg_resolution_minutes
+                 FROM {$hc_table}
+                 WHERE assigned_agent_id>0 AND status IN ('closed','archived')
+                   AND COALESCE(closed_at,archived_at,last_activity,created_at)>=%s
+                 GROUP BY assigned_agent_id",
+                $cutoff
+            ), ARRAY_A);
+            $merge($rows);
+        }
+
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        if (self::table_exists($hck_table)) {
+            $agent_expression = 'COALESCE(NULLIF(t.agent_id,0),NULLIF(t.assigned_to,0))';
+            $resolved_at = 'COALESCE(t.resolved_at,t.closed_at,t.updated_at)';
+            $now = current_time('mysql');
+            $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
+            $has_messages = self::table_exists($hck_messages);
+            $reply_join = $has_messages
+                ? "LEFT JOIN (
+                       SELECT ticket_id,MIN(created_at) AS first_reply_at
+                       FROM {$hck_messages}
+                       WHERE is_admin=1 AND is_internal=0
+                       GROUP BY ticket_id
+                   ) fr ON fr.ticket_id=t.id"
+                : '';
+            $reply_metric = $has_messages
+                ? "AVG(CASE WHEN t.created_at>=%s AND fr.first_reply_at>=t.created_at
+                           THEN TIMESTAMPDIFF(SECOND,t.created_at,fr.first_reply_at) END)/60"
+                : 'NULL';
+            $sql = "SELECT {$agent_expression} AS agent_id,
+                           SUM(CASE WHEN t.status IN ('resolved','closed') AND {$resolved_at}>=%s THEN 1 ELSE 0 END) AS resolved_30d,
+                           SUM(CASE WHEN t.status IN ('open','in_progress','awaiting_reply')
+                                    AND ((t.sla_first_responded_at IS NULL AND t.sla_first_response_due_at IS NOT NULL AND t.sla_first_response_due_at<%s)
+                                         OR (t.sla_resolution_due_at IS NOT NULL AND t.sla_resolution_due_at<%s))
+                                    THEN 1 ELSE 0 END) AS overdue,
+                           {$reply_metric} AS avg_response_minutes,
+                           AVG(CASE WHEN {$resolved_at}>=%s AND {$resolved_at}>t.created_at
+                                    THEN TIMESTAMPDIFF(SECOND,t.created_at,{$resolved_at}) END)/60 AS avg_resolution_minutes
+                    FROM {$hck_table} t
+                    {$reply_join}
+                    WHERE {$agent_expression}>0 AND (t.merged_into IS NULL OR t.merged_into=0)
+                    GROUP BY {$agent_expression}";
+            $args = array($cutoff, $now, $now);
+            if ($has_messages) $args[] = $cutoff;
+            $args[] = $cutoff;
+            $merge($wpdb->get_results($wpdb->prepare($sql, $args), ARRAY_A));
+        }
+
+        return $out;
+    }
+
+    /**
+     * Report missing required source tables separately from optional telemetry.
+     * Missing optional transcript tables degrade reply-time metrics but do not
+     * invalidate the other product's support queue.
+     */
+    private static function source_health() {
+        global $wpdb;
+        $hck_active = function_exists('hck_get_setting') || defined('HCK_ADMIN');
+        $definitions = array(
+            array('label' => 'HelpCenter conversations', 'table' => $wpdb->prefix . 'hc_ai_escalations', 'required' => true),
+            array('label' => 'HelpCenter messages', 'table' => $wpdb->prefix . 'hc_ai_escalation_messages', 'required' => false),
+            array('label' => 'Agent presence', 'table' => $wpdb->prefix . 'hc_ai_support_presence', 'required' => true),
+            array('label' => 'HelpCenter settings', 'table' => $wpdb->prefix . 'hc_settings', 'required' => class_exists('HC_Core')),
+        );
+        if ($hck_active) {
+            $definitions[] = array('label' => 'HCK tickets', 'table' => $wpdb->prefix . 'hck_tickets', 'required' => true);
+            $definitions[] = array('label' => 'HCK ticket messages', 'table' => $wpdb->prefix . 'hck_ticket_messages', 'required' => false);
+            $definitions[] = array('label' => 'HCK settings', 'table' => $wpdb->prefix . 'hck_ticket_settings', 'required' => true);
+        }
+        $checks = array();
+        $warnings = array();
+        foreach ($definitions as $definition) {
+            $available = self::table_exists($definition['table']);
+            $status = $available ? 'available' : ($definition['required'] ? 'missing' : 'optional_missing');
+            $checks[] = array(
+                'label' => $definition['label'],
+                'status' => $status,
+                'required' => (bool) $definition['required'],
+            );
+            if (!$available && $definition['required']) {
+                $warnings[] = $definition['label'] . ' table is missing. Related live data or routing readiness may be unavailable.';
+            }
+        }
+        if ($wpdb->last_error) {
+            $warnings[] = 'The database reported an error while preparing the latest support snapshot. Check the WordPress database error log.';
+        }
+        return array('checks' => $checks, 'warnings' => array_values(array_unique($warnings)));
     }
 
     /**
@@ -259,6 +396,7 @@ final class HC_Operations_Console {
         $hck_messages = $wpdb->prefix . 'hck_ticket_messages';
         $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
         $cutoff = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - (30 * DAY_IN_SECONDS));
+        $performance_metrics = self::agent_performance_metrics($cutoff);
 
         foreach ($users as $u) {
             $id = (int) $u->ID;
@@ -364,43 +502,20 @@ final class HC_Operations_Console {
             }
             $session = $availability_sessions[$id] ?? array('available_seconds_today' => 0, 'current_available_seconds' => 0, 'available_since' => null);
             $trend = $resolution_trends[$id] ?? array('resolved_7d' => 0, 'resolved_previous_7d' => 0);
-            $resolved = 0;
-            $overdue = 0;
-            $avg_response = null;
-            $avg_resolution = null;
-            if (self::table_exists($hc_table)) {
-                $resolved += (int) $wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(*) FROM {$hc_table} WHERE assigned_agent_id=%d AND status IN ('closed','archived') AND COALESCE(last_activity,created_at)>=%s",
-                    $id, $cutoff
-                ));
-            }
-            if (self::table_exists($hck_table)) {
-                $resolved += (int) $wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(*) FROM {$hck_table} WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d AND status IN ('resolved','closed') AND COALESCE(resolved_at,closed_at,updated_at)>=%s",
-                    $id, $cutoff
-                ));
-                $now_sql = current_time('mysql');
-                $overdue = (int) $wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(*) FROM {$hck_table} WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d AND (merged_into IS NULL OR merged_into=0) AND status IN ('open','in_progress','awaiting_reply') AND ((sla_first_responded_at IS NULL AND sla_first_response_due_at IS NOT NULL AND sla_first_response_due_at<%s) OR (sla_resolution_due_at IS NOT NULL AND sla_resolution_due_at<%s))",
-                    $id, $now_sql, $now_sql
-                ));
-                if (self::table_exists($hck_messages)) {
-                    $avg_response = $wpdb->get_var($wpdb->prepare(
-                        "SELECT AVG(TIMESTAMPDIFF(SECOND,x.created_at,fr.first_reply_at))/60 FROM {$hck_table} x
-                         INNER JOIN (SELECT ticket_id,MIN(created_at) AS first_reply_at FROM {$hck_messages} WHERE is_admin=1 AND is_internal=0 GROUP BY ticket_id) fr ON fr.ticket_id=x.id
-                         WHERE COALESCE(NULLIF(x.agent_id,0),NULLIF(x.assigned_to,0))=%d AND x.created_at>=%s AND fr.first_reply_at>=x.created_at",
-                        $id, $cutoff
-                    ));
-                }
-                $avg_resolution = $wpdb->get_var($wpdb->prepare(
-                    "SELECT AVG(TIMESTAMPDIFF(SECOND,created_at,COALESCE(resolved_at,closed_at)))/60 FROM {$hck_table}
-                     WHERE COALESCE(NULLIF(agent_id,0),NULLIF(assigned_to,0))=%d
-                       AND (merged_into IS NULL OR merged_into=0)
-                       AND COALESCE(resolved_at,closed_at)>=%s
-                       AND COALESCE(resolved_at,closed_at)>created_at",
-                    $id, $cutoff
-                ));
-            }
+            $performance = $performance_metrics[$id] ?? array(
+                'resolved_30d' => 0,
+                'overdue' => 0,
+                'avg_response_minutes' => null,
+                'avg_resolution_minutes' => null,
+            );
+            $resolved = (int) ($performance['resolved_30d'] ?? 0);
+            $overdue = (int) ($performance['overdue'] ?? 0);
+            $avg_response = $performance['avg_response_minutes'] !== null
+                ? (float) $performance['avg_response_minutes']
+                : null;
+            $avg_resolution = $performance['avg_resolution_minutes'] !== null
+                ? (float) $performance['avg_resolution_minutes']
+                : null;
 
             $reply_waits = array(
                 'hc_waiting_agent' => 0,
@@ -1201,6 +1316,7 @@ final class HC_Operations_Console {
         wp_send_json_success(array('summary'=>self::summary($tickets,$agents,count($chatbot_sessions),$auto_settings),'charts'=>self::chart_data($days),'agents'=>$agents,'tickets'=>$tickets,
             'dispatch_diagnostics'=>$dispatch_diagnostics,
             'chatbot_sessions'=>$chatbot_sessions,'sla_breaches'=>$sla_breaches,
+            'source_health'=>self::source_health(),
             'settings'=>array(
                 // Keep the prior response field for integrations; expose the normalized selector separately.
                 'assignment_strategy'=>class_exists('HC_Core')?HC_Core::get_setting('hc_ai_support_assignment_strategy','least_workload'):'least_workload',
