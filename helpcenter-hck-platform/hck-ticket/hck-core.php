@@ -474,6 +474,24 @@ function hck_blocked_extensions() {
     );
 }
 
+/**
+ * Shared customer/agent upload configuration.
+ *
+ * Keep the browser picker and server validator in sync while retaining the
+ * server as the security boundary for file size and extension validation.
+ */
+function hck_get_upload_config() {
+    $max_mb = max(1, intval(hck_get_setting('hck_max_attachment_size', '10')));
+    $allowed = array_filter(array_map('trim', explode(',', strtolower(hck_get_setting('hck_allowed_file_types', 'jpg,jpeg,png,webp,pdf,zip,doc,docx')))));
+    $allowed = array_values(array_diff($allowed, hck_blocked_extensions()));
+
+    return array(
+        'max_mb' => $max_mb,
+        'max_bytes' => $max_mb * 1024 * 1024,
+        'allowed_extensions' => $allowed,
+    );
+}
+
 function hck_upload_dir() {
     $upload = wp_upload_dir();
     $dir = trailingslashit($upload['basedir']) . 'hck-tickets/';
@@ -529,10 +547,10 @@ function hck_upload_rate_check($ticket_id = 0) {
 }
 
 function hck_handle_upload($file) {
-    $max_mb   = max(1, intval(hck_get_setting('hck_max_attachment_size', '10')));
-    $max_size = $max_mb * 1024 * 1024;
-    $allowed  = array_filter(array_map('trim', explode(',', strtolower(hck_get_setting('hck_allowed_file_types', 'jpg,jpeg,png,webp,pdf,zip,doc,docx')))));
-    $allowed  = array_values(array_diff($allowed, hck_blocked_extensions()));
+    $upload_config = hck_get_upload_config();
+    $max_mb = $upload_config['max_mb'];
+    $max_size = $upload_config['max_bytes'];
+    $allowed = $upload_config['allowed_extensions'];
 
     if (empty($file['tmp_name']) || $file['error'] !== UPLOAD_ERR_OK) return array('error' => 'Upload failed');
     if (!is_uploaded_file($file['tmp_name'])) return array('error' => 'Upload failed');
