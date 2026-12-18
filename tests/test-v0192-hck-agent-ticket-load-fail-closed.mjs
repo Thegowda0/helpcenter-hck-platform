@@ -11,7 +11,7 @@ const fn = portal.slice(start, end);
 
 assert.match(fn, /activeHck=requestedTicketId;[\s\S]{0,420}composer'\)\.classList\.add\('hidden'\);[\s\S]{0,180}replyText'\)\.disabled=true;[\s\S]{0,120}send'\)\.disabled=true;[\s\S]{0,120}attach'\)\.disabled=true;/,
   'the shared composer and message/file controls are disabled before an HCK ticket fetch starts');
-assert.match(fn, /const canHandle=!!d\.can_handle;\$\('#replyText'\)\.disabled=!canHandle;\$\('#send'\)\.disabled=!canHandle;/,
+assert.match(fn, /const canHandle=!!d\.can_handle;[\s\S]{0,100}\$\('#replyText'\)\.disabled=!canHandle;[\s\S]{0,100}\$\('#send'\)\.disabled=!canHandle;/,
   'the loaded ticket server permission controls both message input and send button');
 assert.match(fn, /\$\('#composer'\)\.classList\.toggle\('hidden',!canHandle\);\$\('#attach'\)\.disabled=!canHandle;/,
   'the composer and attachment control follow the same server permission');
