@@ -32,7 +32,7 @@ assert.match(internalNoteAuth, /!empty\(\$ticket->merged_into\)/, 'internal-note
 
 const customerNote = body(ajax, 'hck_ajax_add_customer_note');
 assert.match(customerNote, /!empty\(\$ticket->merged_into\)/, 'customer-level note writes reject merged tickets');
-assert.match(customerNote, /hck_is_supervisor_user\(\)/, 'customer-level note authorization uses the canonical supervisor policy');
+assert.match(customerNote, /hck_is_supervisor_user\(\$uid\)/, 'customer-level note authorization uses the canonical supervisor policy');
 
 const priority = body(ajax, 'hck_ajax_admin_change_priority');
 assert.match(priority, /if\s*\(\$priority_updated\s*===\s*false\)[\s\S]*?wp_send_json_error/, 'priority database failures are returned as errors');
