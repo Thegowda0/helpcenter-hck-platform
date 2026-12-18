@@ -130,6 +130,7 @@ jobs:
           node tests/test-v0213-hck-bulk-assignment-ui-lock.mjs
           node tests/test-v0214-hck-client-ajax-registration.mjs
           node tests/test-v0215-helpcenter-admin-search-errors.mjs
+          node tests/test-v0216-agent-claim-close-toast-dedup.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
