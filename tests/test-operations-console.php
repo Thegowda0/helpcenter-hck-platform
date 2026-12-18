@@ -636,3 +636,17 @@ hc_ops_check(
     && strpos($helpcenter_general_ops, "window.hcOpsToast(message,'warning')") !== false,
     'HelpCenter General agent-selection validation uses a visible dashboard warning instead of a blocking browser alert'
 );
+
+hc_ops_check(
+    substr_count($agents_manager, "function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}") >= 3
+    && strpos($agents_manager, "notify(result.message||'Agent account created.','success')") !== false
+    && strpos($agents_manager, "notify(error.message||'Agent creation failed.','error')") !== false,
+    'agent access, directory, and account-creation closures each define the shared toast bridge in their own scope'
+);
+hc_ops_check(
+    strpos($ai_module, "function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}") !== false
+    && strpos($ai_module, "notify(out.textContent,'success')") !== false
+    && strpos($ai_module, "notify(out.textContent,'error')") !== false
+    && strpos($ai_module, "notify(status.textContent,'warning')") !== false,
+    'AI full indexing, selected article indexing, unindexing, retrieval and training surface their outcomes in global notifications'
+);
