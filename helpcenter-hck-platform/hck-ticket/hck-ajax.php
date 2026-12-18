@@ -921,6 +921,13 @@ function hck_ajax_mutate_internal_note($operation, $message = '') {
         $wpdb->query('ROLLBACK');
         wp_send_json_error(array('message'=>'Only the note author or a supervisor with current ticket access can change this private note.'),403);
     }
+    if ($operation === 'edit' && (string)$row->message === $message) {
+        $wpdb->query('ROLLBACK');
+        $user = wp_get_current_user();
+        wp_send_json_success(array('message'=>'Private note unchanged.','message_id'=>$message_id,
+            'message_text'=>$message,'edited_at'=>(string)($row->edited_at ?? ''),
+            'edited_by_name'=>$user->display_name?:$user->user_login));
+    }
 
     $now = current_time('mysql');
     if ($operation === 'edit') {
