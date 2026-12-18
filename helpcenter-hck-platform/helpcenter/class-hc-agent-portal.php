@@ -5720,6 +5720,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $has_capacity_lock = false;
             wp_send_json_error(array('message'=>'You have reached your HelpCenter conversation capacity (' . $capacity . '). Finish or transfer a conversation before claiming another.'),409);
         }
+        if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime','enqueue_ticket_event')
+            || !method_exists('HC_Realtime','schedule_outbox_flush') || !HC_Realtime::outbox_storage_ready()) {
+            hck_release_agent_capacity_lock($uid);
+            $has_capacity_lock = false;
+            wp_send_json_error(array('message'=>'The HelpCenter realtime audit queue is not transaction-ready. No reopen was made; please retry shortly.'),503);
+        }
 
         $u=wp_get_current_user(); $now=current_time('mysql');
         if($wpdb->query('START TRANSACTION')===false) {
@@ -5772,8 +5778,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'Ticket reopen could not be committed. Please retry.'),500);
         }
         if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
+        HC_Realtime::schedule_outbox_flush();
         if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_ai_escalation_timeout',array($id));
-        if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.claimed',$mid);
         wp_send_json_success(array('message'=>'Ticket reopened and assigned to you.'));
     }
     private static function send_json_success_fast($data, $started_at = 0) {
@@ -5938,6 +5944,9 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $id=absint($_POST['ticket_id']??0); $ticket=self::access_ticket($id);
         if(in_array($ticket->status,array('closed','archived','converted'),true)) wp_send_json_error(array('message'=>'This ticket is already closed or has been converted to an HCK ticket.'),409);
         $uid=get_current_user_id(); $u=wp_get_current_user(); $now=current_time('mysql');
+        if(!class_exists('HC_Realtime') || !method_exists('HC_Realtime','enqueue_ticket_event')
+            || !method_exists('HC_Realtime','schedule_outbox_flush') || !HC_Realtime::outbox_storage_ready())
+            wp_send_json_error(array('message'=>'The HelpCenter realtime audit queue is not transaction-ready. No close was made; please retry shortly.'),503);
         if($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'Ticket close could not be started safely. Please retry.'),500);
         $locked_ticket=$wpdb->get_row($wpdb->prepare(
             "SELECT id,conversation_id,assigned_agent_id,status FROM {$t} WHERE id=%d FOR UPDATE",
@@ -5981,7 +5990,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $mins=max(0,min(240,absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes','7'))));
         if($mins) $wpdb->update($wpdb->prefix.'hc_ai_support_presence',array('cooldown_until'=>wp_date('Y-m-d H:i:s',time()+$mins*MINUTE_IN_SECONDS)),array('user_id'=>$uid));
-        if(class_exists('HC_Realtime')) HC_Realtime::publish_ticket_event($id,'ticket.closed',(int)$mid);
+        HC_Realtime::schedule_outbox_flush();
         if(function_exists('wp_clear_scheduled_hook')) wp_clear_scheduled_hook('hc_agent_generate_handover_summary',array((int)$id));
         if(!wp_next_scheduled('hc_agent_generate_handover_summary',array((int)$id))) wp_schedule_single_event(time()+2,'hc_agent_generate_handover_summary',array((int)$id));
         if(class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
@@ -6173,6 +6182,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             }
             $has_capacity_lock=true;
         }
+        if(!class_exists('HC_Realtime') || !method_exists('HC_Realtime','enqueue_ticket_event')
+            || !method_exists('HC_Realtime','schedule_outbox_flush') || !HC_Realtime::outbox_storage_ready()) {
+            if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
+            wp_send_json_error(array('message'=>'The HelpCenter realtime audit queue is not transaction-ready. No reassignment was made; please retry shortly.'),503);
+        }
         if($wpdb->query('START TRANSACTION')===false) {
             if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
             wp_send_json_error(array('message'=>'Ticket reassignment could not be started safely. Please retry.'),500);
@@ -6264,13 +6278,11 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
             wp_send_json_error(array('message'=>'The transfer audit message could not be linked to the ticket. No reassignment was committed.'),500);
         }
-        if(class_exists('HC_Realtime')) {
-            if(!HC_Realtime::enqueue_ticket_event($id,'message.created',(int)$transfer_message_id)
-                || !HC_Realtime::enqueue_ticket_event($id,'ticket.transferred',(int)$transfer_message_id)) {
-                $wpdb->query('ROLLBACK');
-                if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
-                wp_send_json_error(array('message'=>'The transfer event could not be queued safely. No reassignment was committed.'),503);
-            }
+        if(!HC_Realtime::enqueue_ticket_event($id,'message.created',(int)$transfer_message_id)
+            || !HC_Realtime::enqueue_ticket_event($id,'ticket.transferred',(int)$transfer_message_id)) {
+            $wpdb->query('ROLLBACK');
+            if($has_capacity_lock) hck_release_agent_capacity_lock($target_id);
+            wp_send_json_error(array('message'=>'The transfer event could not be queued safely. No reassignment was committed.'),503);
         }
         if($wpdb->query('COMMIT')===false) {
             $wpdb->query('ROLLBACK');
