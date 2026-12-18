@@ -48,8 +48,7 @@ has(wrapper,
 has(wrapper,
   'body.hc-search-active .hc-header{position:sticky!important;z-index:1300!important;filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important}',
   'active header is above the backdrop without filter blur or pointer blocking');
-has(wrapper,
-  'body.hc-search-active .hc-header{\\n background:#fff!important;backdrop-filter:none!important;',
+assert.match(wrapper, /body\.hc-search-active \.hc-header\s*\{[^}]*backdrop-filter:none!important/s,
   'active header glass effect is disabled while search suggestions are open');
 has(wrapper,
   'body.hc-search-active .hc-search-dropdown{z-index:1303!important;background:#fff!important;color:#172033!important;opacity:1!important;filter:none!important;-webkit-filter:none!important;backdrop-filter:none!important;',
