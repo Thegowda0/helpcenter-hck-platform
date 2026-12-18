@@ -624,7 +624,10 @@ hc_ops_check(
     && strpos($agents_manager, "notify(r.data.message||'Selected agents deleted.','success')") !== false
     && strpos($agents_manager, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
     && strpos($agents_manager, 'input.dataset.savedCapacity=String(capacity)') !== false
-    && strpos($agents_manager, 'Enter a whole-number HelpCenter capacity between 1 and 500.') !== false,
+    && strpos($agents_manager, 'Enter a whole-number HelpCenter capacity between 1 and 500.') !== false
+    && strpos($agents_manager, "other.setAttribute('aria-pressed',active?'true':'false')") !== false
+    && strpos($agents_manager, "notify('Temporary agent credentials copied. Store them securely.','success')") !== false
+    && strpos($agents_manager, "notify('Browser blocked clipboard access. Copy the credentials manually.','error')") !== false,
     'agent directory, access, password, account and bulk management actions surface success and failures'
 );
 hc_ops_check(
