@@ -971,7 +971,15 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  if(analyticsMatch){var analyticsButton=root.querySelector('[data-analytics-view="'+analyticsMatch[1]+'"]');if(analyticsButton)analyticsButton.click();}
  if(historyMatch){var historyButton=root.querySelector('[data-history-view="'+historyMatch[1]+'"]');if(historyButton)historyButton.click();}
 
- function showOpsToast(message,type){var el=document.getElementById('hcops-global-toast');if(!el)return;el.textContent=String(message||'Support Operation request failed.');el.className='hcops-global-toast is-visible '+(type==='success'?'is-success':'is-error');window.clearTimeout(el._hideTimer);el._hideTimer=window.setTimeout(function(){el.classList.remove('is-visible')},6500)}
+ function showOpsToast(message,type){var el=document.getElementById('hcops-global-toast');if(!el)return;el.textContent=String(message||'Support Operation request failed.');var state=type==='success'?'is-success':(type==='warning'?'is-warning':'is-error');el.className='hcops-global-toast is-visible '+state;el.setAttribute('role',type==='error'?'alert':'status');window.clearTimeout(el._hideTimer);el._hideTimer=window.setTimeout(function(){el.classList.remove('is-visible')},6500)}
+ function renderSourceHealth(health){
+  var host=document.getElementById('hcops-health-report');if(!host)return;
+  var warnings=health&&Array.isArray(health.warnings)?health.warnings:[];
+  if(!warnings.length){host.hidden=true;host.textContent='';return;}
+  host.hidden=false;
+  host.innerHTML='<strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Some support data sources need attention</strong><ul>'+warnings.map(function(item){return '<li>'+esc(item)+'</li>'}).join('')+'</ul>';
+  if(!renderSourceHealth.warned){renderSourceHealth.warned=true;showOpsToast(warnings.join(' '),'warning');}
+ }
  function req(action,data,nonce){var p=new URLSearchParams();p.set('action',action);p.set('nonce',nonce||opsNonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){p.append(k+'[]',v)});else p.set(k,data[k])});return fetch(ajax,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:p.toString()}).then(function(response){return response.text().then(function(raw){var payload;try{payload=JSON.parse(raw)}catch(e){throw new Error('Support Operation returned an invalid response (HTTP '+response.status+'). Check the WordPress/PHP error log.')}if(!response.ok)throw new Error(payload&&payload.data&&payload.data.message||'Support Operation request failed (HTTP '+response.status+').');if(!payload||!payload.success)throw new Error(payload&&payload.data&&payload.data.message||'Support Operation request failed.');return payload.data})})}
  function statusLabel(s){return String(s||'').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()})}
  
@@ -1280,7 +1288,8 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  }
  function render(){
   if(!snapshot)return;paintKpis(snapshot.summary||{});renderAgentDetails();renderDashboardCharts(snapshot.charts||{});
-  document.getElementById('hcops-last-updated').textContent='Updated '+ago(snapshot.generated_at);
+  var updatedLabel=document.getElementById('hcops-last-updated');if(updatedLabel)updatedLabel.textContent='Updated '+ago(snapshot.generated_at);
+  renderSourceHealth(snapshot.source_health||{});
   var overviewRange=document.getElementById('hcops-overview-range');if(overviewRange)overviewRange.value=String(range);
   renderMini('hcops-overview-hc',snapshot.tickets.helpcenter||[]);
   renderMini('hcops-overview-hck',snapshot.tickets.hck||[]);
@@ -1289,8 +1298,10 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  
  }
  function refresh(){var btn=document.getElementById('hcops-refresh');if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-rotate fa-spin"></i><span>Refreshing…</span>'}req('hc_ops_snapshot',{range:range}).then(function(data){snapshot=data;render()}).catch(function(e){var last=document.getElementById('hcops-last-updated');if(last)last.textContent='Live support data could not load: '+e.message;showOpsToast('Support Operation data could not load: '+e.message,'error')}).finally(function(){if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-rotate"></i><span>Refresh data</span>'}})}
- document.getElementById('hcops-refresh').addEventListener('click',refresh);
- document.getElementById('hcops-performance-range').addEventListener('change',function(){range=parseInt(this.value,10)||30;var overview=document.getElementById('hcops-overview-range');if(overview)overview.value=String(range);refresh()});
+ var missingDashboardControls=[];
+ function bindDashboardControl(id,eventName,handler){var el=document.getElementById(id);if(!el){missingDashboardControls.push(id);return null;}el.addEventListener(eventName,handler);return el;}
+ bindDashboardControl('hcops-refresh','click',refresh);
+ bindDashboardControl('hcops-performance-range','change',function(){range=parseInt(this.value,10)||30;var overview=document.getElementById('hcops-overview-range');if(overview)overview.value=String(range);refresh()});
  var overviewRangeControl=document.getElementById('hcops-overview-range');
  if(overviewRangeControl)overviewRangeControl.addEventListener('change',function(){range=parseInt(this.value,10)||30;var performanceRange=document.getElementById('hcops-performance-range');if(performanceRange)performanceRange.value=String(range);refresh()});
  var assignmentForm=document.getElementById('hcops-assignment-form');
@@ -1323,15 +1334,15 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     .finally(function(){button.disabled=false;});
   });
  }
- document.getElementById('hcops-product-switch').addEventListener('click',function(e){var b=e.target.closest('[data-product]');if(!b)return;product=b.dataset.product;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('is-active',x===b)});buildStatusFilter();renderTicketList()});
- ['hcops-ticket-search','hcops-ticket-status','hcops-ticket-priority'].forEach(function(id){document.getElementById(id).addEventListener(id==='hcops-ticket-search'?'input':'change',renderTicketList)});
- document.getElementById('hcops-ticket-list').addEventListener('click',function(e){
+ bindDashboardControl('hcops-product-switch','click',function(e){var b=e.target.closest('[data-product]');if(!b)return;product=b.dataset.product;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('is-active',x===b)});buildStatusFilter();renderTicketList()});
+ ['hcops-ticket-search','hcops-ticket-status','hcops-ticket-priority'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener(id==='hcops-ticket-search'?'input':'change',renderTicketList);else missingDashboardControls.push(id)});
+ bindDashboardControl('hcops-ticket-list','click',function(e){
   var save=e.target.closest('[data-assign-save]');if(save){var card=save.closest('[data-ticket]'),id=card.dataset.ticket,source=card.dataset.source||product,agent=card.querySelector('[data-assign-select]').value,state=card.querySelector('.hcops-assignment-state');save.disabled=true;state.textContent='Saving…';
    var call=source==='helpcenter'?req('hc_ai_escalation_transfer',{ticket_id:id,agent_id:agent},hcNonce):req('hck_bulk_assign_tickets',{ticket_ids:[id],agent_id:agent},hckNonce);
    call.then(function(d){state.textContent=d.message||'Assignment saved.';refresh()}).catch(function(err){state.textContent=err.message}).finally(function(){save.disabled=false});
   }
  });
- document.getElementById('hcops-performance-grid').addEventListener('click',function(e){
+ bindDashboardControl('hcops-performance-grid','click',function(e){
   var b=e.target.closest('[data-capacity-save]');if(!b)return;var id=b.dataset.capacitySave,input=document.getElementById('hcops-cap-'+id),status=document.querySelector('[data-capacity-status="'+id+'"]');b.disabled=true;status.textContent='Saving…';
   req('hc_ops_save_capacity',{agent_id:id,capacity:input.value}).then(function(d){status.textContent=d.message;refresh()}).catch(function(err){status.textContent=err.message}).finally(function(){b.disabled=false});
  });
@@ -1340,6 +1351,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var agentDetailSearch=document.getElementById('hcops-agent-detail-search');
  if(agentDetailSearch)agentDetailSearch.addEventListener('input',renderAgentDetails);
  root.addEventListener('click',function(event){var trigger=event.target.closest('[data-open-agent-details]');if(!trigger)return;agentDetailsSelectedId=parseInt(trigger.getAttribute('data-agent'),10)||0;setTab('agent-details',true);renderAgentDetails();});
+ if(missingDashboardControls.length)showOpsToast('Some Support Operations controls are missing from the rendered page: '+missingDashboardControls.join(', ')+'. Refresh and check the PHP error log if this continues.','warning');
  refresh();
  // Keep the operational summary current without forcing the user to reload the page.
  window.setInterval(function(){if(document.visibilityState==='visible')refresh()},60000);
