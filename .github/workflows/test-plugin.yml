@@ -130,6 +130,7 @@ jobs:
           node tests/test-v0180-admin-operations-availability.mjs
           node tests/test-v0181-support-operations-blank-page.mjs
           node tests/test-v0182-early-bootstrap-guard.mjs
+          node tests/test-v0183-admin-route-permissions.mjs
           node tests/test-support-operations-document-structure.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
