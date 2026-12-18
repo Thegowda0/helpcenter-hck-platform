@@ -324,15 +324,28 @@
             head.appendChild(role);
             var body = document.createElement('div');
             body.className = 'hck-admin-msg-body';
-            var text = document.createElement('div');
-            text.className = 'hck-msg-text';
-            text.textContent = entry.message;
+            if (entry.message) {
+                var text = document.createElement('div');
+                text.className = 'hck-msg-text';
+                text.textContent = entry.message;
+                body.appendChild(text);
+            }
+            if (Array.isArray(entry.fileNames) && entry.fileNames.length) {
+                var files = document.createElement('div');
+                files.className = 'hck-admin-msg-files';
+                entry.fileNames.forEach(function (fileName) {
+                    var file = document.createElement('span');
+                    file.className = 'hck-file-link';
+                    file.textContent = fileName;
+                    files.appendChild(file);
+                });
+                body.appendChild(files);
+            }
             var time = document.createElement('span');
             time.className = 'hck-msg-time hck-reply-save-state';
             time.setAttribute('data-time',createdAt);
             time.setAttribute('title',createdAt);
             time.textContent = 'Sending…';
-            body.appendChild(text);
             body.appendChild(time);
             content.appendChild(head);
             content.appendChild(body);
@@ -436,13 +449,25 @@
         replyForm.addEventListener('submit', function (e) {
             e.preventDefault();
             var message = (replyTextarea && replyTextarea.value || '').trim();
-            if (!message) { if (replyTextarea) replyTextarea.focus(); return; }
             var uploading = replyFiles.filter(function (f) { return f.status === 'uploading'; });
             if (uploading.length > 0) { toast('Please wait for files to finish uploading', 'info'); return; }
             var failedFiles = replyFiles.filter(function (f) { return f.status === 'error'; });
             if (failedFiles.length > 0) { toast('Remove failed attachments or upload them again.', 'error'); return; }
-            var fileIds = replyFiles.filter(function (f) { return f.status === 'done' && f.id; }).map(function (f) { return f.id; });
-            var entry = { clientId: newReplyId(), message: message, fileIds: fileIds, saving: false, node: null };
+            var completedFiles = replyFiles.filter(function (f) { return f.status === 'done' && f.id; });
+            var fileIds = completedFiles.map(function (f) { return f.id; });
+            if (!message && !fileIds.length) {
+                if (replyTextarea) replyTextarea.focus();
+                toast('Write a reply or attach at least one file.', 'error');
+                return;
+            }
+            var entry = {
+                clientId: newReplyId(),
+                message: message,
+                fileIds: fileIds,
+                fileNames: completedFiles.map(function (f) { return f.name; }),
+                saving: false,
+                node: null
+            };
             entry.directPromise = fileIds.length ? Promise.resolve(false) : hckCustomerDeliver({client_message_id:entry.clientId,sender_type:'customer',sender_name:'You',content:message,created_at:new Date().toISOString(),attachments:[]});
             entry.node = addPendingReply(entry);
             hckPendingReplies[entry.clientId] = entry;
