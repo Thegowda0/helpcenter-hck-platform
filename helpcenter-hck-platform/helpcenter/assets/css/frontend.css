@@ -3134,7 +3134,7 @@ body.hc-search-active .hc-hero-search.hc-hero-search-portal .hc-search-dropdown,
 body.hc-search-active .hc-hero-search.hc-hero-search-portal .hc-search-dropdown *{filter:none!important;-webkit-filter:none!important;opacity:1!important;pointer-events:auto!important}
 
 
-/* Platform icon baseline: keep glyphs centered, inheriting their semantic color. */
-.hc-admin-body .hc-admin-stat-icon,.hc-admin-body .hc-icon-preview,.hc-admin-body .hc-icon-custom-preview,.hc-admin-body .hc-saas-icon,.hc-admin-body .hc-icon-btn,.hc-admin-body .hc-admin-menu-toggle{display:inline-grid;place-items:center;line-height:1;flex-shrink:0}
-.hc-admin-body .hc-admin-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;max-width:100%;white-space:normal;text-align:center;line-height:1.25}
-.hc-admin-body :is(.hc-admin-btn,.hc-bulk-btn,.hc-icon-btn,.hc-nav-link,.hc-saas-icon) > i[class*="fa-"],.hc-admin-body button > svg,.hc-admin-body a > svg{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;vertical-align:middle;color:inherit}
+/* HelpCenter customer icon baseline. */
+.hc-body :is(.hc-cat-card-icon,.hc-article-row-icon,.hc-contact-opt-icon,.hc-faq-icon,.hc-result-card-icon,.hc-search-empty-icon,.hc-search-cat-icon){display:grid;place-items:center;line-height:1;flex-shrink:0}
+.hc-body :is(.hc-logo,.hc-nav-link,.hc-search-input-wrap,.hc-hero-search-wrap,.hc-search-item,.hc-result-card,.hc-search-cat,.hc-contact-opt) > i[class*="fa-"]{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;vertical-align:middle;color:inherit}
+.hc-body :is(button,a) > svg{display:block;flex:0 0 auto;vertical-align:middle}
