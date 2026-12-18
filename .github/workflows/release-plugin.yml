@@ -205,6 +205,7 @@ jobs:
           node tests/test-v0194-helpcenter-transfer-atomic.mjs
           node tests/test-v0195-hc-reopen-capacity-fail-closed.mjs
           node tests/test-v0196-hck-reply-realtime-transaction.mjs
+          node tests/test-v0197-agent-workspace-meta-read-fail-closed.mjs
           node tests/test-support-operations-document-structure.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
