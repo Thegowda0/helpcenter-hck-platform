@@ -1,3 +1,16 @@
+## 0.1.179 — Harden Support Operations interactions and embedded editors
+
+- Serialize manual, periodic and post-save dashboard snapshot refreshes so requests cannot overlap and an older response cannot overwrite a newer snapshot.
+- Guard workload-policy, ticket-assignment, agent-capacity and quick-reply actions against missing/stale controls; validate values before sending and restore only controls that remain attached to the document.
+- Surface action validation, success and failure through the shared Support Operations toast while retaining each editor's inline status message.
+- Return keyboard focus to the mobile hamburger trigger when navigation closes, and expose the selected state of product queue and agent availability filters to assistive technology.
+- Add a shared toast bridge for embedded editors and report results from agent access/account/password/management actions, clipboard copy, AI indexing/unindexing/retrieval/training, Web Push, Cloudflare and Ably.
+- Replace the blocking browser alert in HelpCenter General agent selection with a warning toast.
+- Harden the HCK SLA editor: validate all eight target values in five-minute increments from 5 to 43,200 minutes, guard missing HCK request credentials, parse error responses safely and show global success/failure feedback.
+- Reject invalid agent capacity input rather than silently clamping it; preserve the last saved value on validation errors.
+- Extend JavaScript syntax checks to the inline scripts embedded in Operations editor partials and add regression coverage for action feedback, refresh serialization, accessibility states, SLA validation and agent actions.
+- Preserve existing server-side authorization, AJAX endpoints, product-specific assignment logic, separate HelpCenter/HCK workloads, customer transcript formats and bot customization.
+
 ## 0.1.178 — Complete Support Operations dashboard audit
 
 - Replace the mobile horizontal navigation strip with an accessible hamburger-triggered drawer, including an overlay, close control, Escape handling, focus management and an explicit expanded state. Keep the desktop sidebar unchanged.
