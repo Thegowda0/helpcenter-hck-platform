@@ -79,6 +79,10 @@ assert.ok(integrationCatchStart >= 0 && integrationCatchEnd > integrationCatchSt
 const integrationCatch = integration.slice(integrationCatchStart, integrationCatchEnd);
 assert.match(integrationCatch, /hck_cleanup_failed_agent_upload_file\(\$file\)/,
   'confirmed conversion rollbacks clean R2 and private upload URL paths using the shared reference-aware helper');
+assert.match(integrationCatch, /elseif \(strpos\(\$file, 'r2:\/\/'\) === 0 && function_exists\('hck_r2_delete_staged_object'\)\)/,
+  'conversion fallback still uses staged reference-checked deletion when the shared helper is unavailable');
+assert.doesNotMatch(integrationCatch, /hck_r2_delete_object\(/,
+  'conversion rollback never falls back to an unguarded R2 delete');
 assert.doesNotMatch(integrationCatch, /is_file\(\$file\)\)\s*@unlink/,
   'conversion cleanup no longer assumes every stored path is a local filesystem path');
 assert.match(integrationCatch, /if \(!\$preserve_copied_files\)/,
@@ -90,6 +94,8 @@ assert.ok(copy.indexOf('hck_r2_track_staged(') >= 0 && copy.indexOf('hck_r2_trac
   'HelpCenter-to-HCK R2 attachment copies are registered before PUT');
 assert.match(copy, /hck_r2_delete_staged_object\(substr\(\$stored_path,5\)\)/,
   'a failed attachment-row insert cleans the staged R2 object safely');
+assert.doesNotMatch(copy, /hck_r2_delete_object\(/,
+  'failed HelpCenter-to-HCK attachment inserts retain tracked objects rather than bypassing the reference guard');
 assert.ok(loader.indexOf("'hck-ajax.php'") < loader.indexOf("'hck-integration.php'"),
   'the shared attachment cleanup helper is loaded before the integration rollback handler uses it');
 
