@@ -11,9 +11,9 @@ assert.match(wrapper, /hc-has-header-search/,
   'the body identifies pages where the header search is actually rendered');
 assert.match(compactHeader, /grid-template-columns:\s*40px\s+minmax\(0,1fr\)\s+auto\s*!important/,
   'mobile header reserves left logo, flexible middle search and right Contact columns');
-assert.match(compactHeader, /\.hc-header-search\{grid-column:2!important;grid-row:1!important;[^}]*min-width:0!important/s,
+assert.match(compactHeader, /body\.hc-has-header-search \.hc-header-search\{display:block!important;grid-column:2!important;grid-row:1!important;[^}]*min-width:0!important/s,
   'mobile header search stays in the middle column without forcing overflow');
-assert.match(compactHeader, /\.hc-header-search\{display:block!important;grid-column:2!important;grid-row:1!important;/,
+assert.match(compactHeader, /body\.hc-has-header-search \.hc-header-search\{display:block!important;grid-column:2!important;grid-row:1!important;/,
   'mobile header explicitly overrides the legacy <=400px rule that hid the search entirely');
 assert.match(compactHeader, /\.hc-header-nav \.hc-nav-link:last-child span\{display:inline!important\}/,
   'the Contact label remains visible beside its icon on small screens');
