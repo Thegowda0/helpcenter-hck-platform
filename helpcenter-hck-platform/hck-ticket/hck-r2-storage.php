@@ -217,11 +217,29 @@ function hck_r2_untrack_staged($key) {
     return true;
 }
 
-/** Delete a staged object and retain its tracking row when R2 reports an error. */
+/** Delete only an unreferenced staged object; uncertain or committed objects are retained. */
 function hck_r2_delete_staged_object($key) {
+    $key = hck_r2_normalize_object_key($key);
+    if (is_wp_error($key)) return $key;
+
+    // A caller may have an ambiguous database result. The committed message
+    // or attachment row is authoritative and must win over staged cleanup.
+    $reference_state = hck_r2_staged_reference_state($key);
+    if ($reference_state === null) {
+        return new WP_Error('hck_r2_reference_check_failed', 'Could not verify whether the staged R2 object is referenced; the object was retained for retry.');
+    }
+    if ($reference_state === true) {
+        if (!hck_r2_untrack_staged($key)) {
+            return new WP_Error('hck_r2_untrack_failed', 'The R2 object is referenced by a saved attachment, but its staged tracker could not be retired.');
+        }
+        return true;
+    }
+
     $result = hck_r2_delete_object($key);
     if (is_wp_error($result)) return $result;
-    hck_r2_untrack_staged($key);
+    if (!hck_r2_untrack_staged($key)) {
+        return new WP_Error('hck_r2_untrack_failed', 'The R2 object was deleted, but its staged tracker could not be retired; cleanup will retry.');
+    }
     return true;
 }
 
