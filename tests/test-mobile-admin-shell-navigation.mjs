@@ -45,10 +45,10 @@ assert.match(hckWrapper, /toggle\.focus\(\)/,
 assert.doesNotMatch(hckWrapper, /toggle\.addEventListener\('touchend'/,
   'HCK menu toggle uses one activation event and cannot double-toggle after a touch-generated click');
 
-const inlineScripts = [...hckWrapper.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+const inlineScripts = [...hckWrapper.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 assert.ok(inlineScripts.length > 0, 'HCK admin shell contains its expected inline setup scripts');
 for (let index = 0; index < inlineScripts.length; index++) {
-  const source = inlineScripts[index][1].replace(/<\\?php[\\s\\S]*?\\?>/g, 'null').trim();
+  const source = inlineScripts[index][1].replace(/<\?php[\s\S]*?\?>/g, 'null').trim();
   if (source) new vm.Script(source, { filename: 'hck-admin-wrapper-inline-' + (index + 1) + '.js' });
 }
 console.log('PASS: HelpCenter and HCK mobile admin drawers are single-activation, keyboard-safe and accessible.');
