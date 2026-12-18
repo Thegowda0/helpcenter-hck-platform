@@ -1794,13 +1794,13 @@ class HCK_HelpCenter_Integration {
                 foreach ($copied_files as $file) {
                     if (!is_string($file) || $file === '') continue;
                     // Stored paths may be private R2 references or upload URLs,
-                    // not local filesystem paths. Use the common reference-aware
-                    // cleanup helper after a confirmed rollback.
+                    // not local filesystem paths. Use the shared reference-aware
+                    // cleanup helper; if it is unavailable, leave the R2 key
+                    // tracked for the scheduled orphan-cleanup worker.
                     if (function_exists('hck_cleanup_failed_agent_upload_file')) {
                         hck_cleanup_failed_agent_upload_file($file);
                     } elseif (strpos($file, 'r2://') === 0 && function_exists('hck_r2_delete_staged_object')) {
                         hck_r2_delete_staged_object(substr($file, 5));
-                    }
                     }
                 }
             }
