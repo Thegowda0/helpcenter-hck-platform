@@ -1,3 +1,12 @@
+## 0.1.180 — Repair responsive admin shells and HelpCenter mobile header
+
+- Repair the HelpCenter admin mobile drawer overlay: synchronize the body state consumed by the overlay CSS and remove the ineffective sibling-only reveal path.
+- Make the HelpCenter and HCK admin drawers keyboard-safe and accessible with labelled navigation, expanded state, inert/hidden closed navigation, Escape/backdrop/navigation close behavior, focus trapping/restoration and scroll-lock restoration.
+- Consolidate HCK drawer activation on the native click path instead of separately binding touchend and click handlers.
+- Fix the HelpCenter customer mobile header layout by using the intended two-row grid: logo and readable Home/Contact navigation on the first row, search spanning the second row.
+- Add dedicated mobile admin drawer and HelpCenter header layout regression tests to the main plugin CI workflow.
+- Preserve the customized HelpCenter bot widget/theme, customer transcript design, HelpCenter/HCK ticket workflows, assignment and capacity policies, and storage behavior.
+
 ## 0.1.179 — Harden Support Operations interactions and embedded editors
 
 - Serialize manual, periodic and post-save dashboard snapshot refreshes so requests cannot overlap and an older response cannot overwrite a newer snapshot.
