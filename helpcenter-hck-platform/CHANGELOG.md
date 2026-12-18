@@ -1,3 +1,11 @@
+## 0.1.182 — Isolate HelpCenter dashboard table sizing
+
+- Scope the HelpCenter admin wrapper's fixed 60/15/25 table columns to the dashboard's compact summary tables instead of every flushed table.
+- Add a separate two-column layout for Top Searches while preserving the three-column layout on Recent Articles, Popular Articles and no-result search summaries.
+- Keep dashboard summary tables fluid at phone widths and reduce their cell padding on smaller screens.
+- Preserve independent table sizing and the existing scroll behavior for Article, Category and FAQ management tables.
+- Add a regression test that validates both the dashboard opt-in markup and the absence of the old generic selector.
+
 ## 0.1.181 — Keep HCK ticket list usable on mobile
 
 - Make the actual `.hck-admin-card-body-flush` container around the HCK ticket list horizontally scrollable on narrow screens.
