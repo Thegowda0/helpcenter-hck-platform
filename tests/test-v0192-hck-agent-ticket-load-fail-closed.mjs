@@ -9,18 +9,41 @@ const end = portal.indexOf("$('#customerHistory')?.addEventListener('click'", st
 assert.ok(start >= 0 && end > start, 'HCK Agent Desk previous-ticket loader exists');
 const fn = portal.slice(start, end);
 
-assert.match(fn, /activeHck=requestedTicketId;[\s\S]{0,420}composer'\)\.classList\.add\('hidden'\);[\s\S]{0,180}replyText'\)\.disabled=true;[\s\S]{0,120}send'\)\.disabled=true;[\s\S]{0,120}attach'\)\.disabled=true;/,
+const loadStart = fn.indexOf('activeHck=requestedTicketId;');
+const hideComposer = fn.indexOf("$('#composer').classList.add('hidden');", loadStart);
+const disableReply = fn.indexOf("$('#replyText').disabled=true;", hideComposer);
+const disableSend = fn.indexOf("$('#send').disabled=true;", disableReply);
+const disableAttach = fn.indexOf("$('#attach').disabled=true;", disableSend);
+const fetchStart = fn.indexOf("post('hc_agent_hck_ticket'");
+assert.ok(loadStart >= 0 && hideComposer > loadStart && disableReply > hideComposer
+  && disableSend > disableReply && disableAttach > disableSend && fetchStart > disableAttach,
   'the shared composer and message/file controls are disabled before an HCK ticket fetch starts');
-assert.match(fn, /const canHandle=!!d\.can_handle;[\s\S]{0,100}\$\('#replyText'\)\.disabled=!canHandle;[\s\S]{0,100}\$\('#send'\)\.disabled=!canHandle;/,
+
+const canHandleAt = fn.indexOf('const canHandle=!!d.can_handle;');
+const enableReplyAt = fn.indexOf("$('#replyText').disabled=!canHandle;", canHandleAt);
+const enableSendAt = fn.indexOf("$('#send').disabled=!canHandle;", canHandleAt);
+const showComposerAt = fn.indexOf("$('#composer').classList.toggle('hidden',!canHandle);", canHandleAt);
+const enableAttachAt = fn.indexOf("$('#attach').disabled=!canHandle;", canHandleAt);
+assert.ok(canHandleAt >= 0 && enableReplyAt > canHandleAt && enableSendAt > enableReplyAt,
   'the loaded ticket server permission controls both message input and send button');
-assert.match(fn, /\$\('#composer'\)\.classList\.toggle\('hidden',!canHandle\);\$\('#attach'\)\.disabled=!canHandle;/,
+assert.ok(showComposerAt > canHandleAt && enableAttachAt > showComposerAt,
   'the composer and attachment control follow the same server permission');
-assert.match(fn, /if\(incremental\)return false;\$\('#claim'\)\.hidden=true/,
+
+const catchStart = fn.indexOf('}catch(e){');
+assert.ok(catchStart >= 0, 'HCK ticket loader has a recoverable error path');
+const catchBlock = fn.slice(catchStart);
+const preserveIncremental = catchBlock.indexOf('if(incremental)return false;');
+const hideClaim = catchBlock.indexOf("$('#claim').hidden=true;");
+const failReply = catchBlock.indexOf("$('#replyText').disabled=true;");
+const failSend = catchBlock.indexOf("$('#send').disabled=true;");
+const failAttach = catchBlock.indexOf("$('#attach').disabled=true;");
+const failComposer = catchBlock.indexOf("$('#composer').classList.add('hidden');");
+const showError = catchBlock.indexOf("box.innerHTML='<div class=\"empty\">");
+assert.ok(preserveIncremental >= 0 && hideClaim > preserveIncremental,
   'incremental refresh errors return before changing the existing Take ticket action');
-assert.match(fn, /if\(incremental\)return false;[\s\S]{0,250}replyText'\)\.disabled=true;[\s\S]{0,180}composer'\)\.classList\.add\('hidden'\)/,
-  'initial HCK load errors keep the composer hidden and controls disabled');
-assert.match(fn, /if\(!incremental\)box\.innerHTML='<div class="empty">/,
-  'an initial load failure still displays a recoverable error in the conversation area');
+assert.ok(failReply > hideClaim && failSend > failReply && failAttach > failSend
+  && failComposer > failAttach && showError > failComposer,
+  'initial HCK load errors keep the composer hidden and controls disabled before showing the error');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1];
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1];
