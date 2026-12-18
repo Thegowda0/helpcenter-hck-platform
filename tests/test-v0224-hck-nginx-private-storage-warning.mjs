@@ -22,7 +22,7 @@ assert.match(storage, /\$hck_private_upload_url_path\s*=\s*'\/'\s*\.\s*trim\(\$h
   'the deny rule targets the HCK attachment subdirectory, not all WordPress uploads');
 assert.match(storage, /role="alert" aria-live="polite"/,
   'the Nginx protection warning is accessible to assistive technology');
-assert.match(storage, /location \^\^\^|location \^\^\s*<\?php echo esc_html\(\$hck_private_upload_url_path\); \?>/,
+assert.match(storage, /location \^~\s*<\?php echo esc_html\(\$hck_private_upload_url_path\); \?>/,
   'the displayed Nginx rule blocks direct requests to the private attachment directory');
 assert.match(storage, /deny all;[\s\S]*return 404;/,
   'the suggested Nginx rule denies and hides direct requests');
