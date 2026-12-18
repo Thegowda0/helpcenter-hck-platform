@@ -1124,7 +1124,12 @@ function hck_ajax_send_reply() {
     // Message, attachment rows, ticket state and durable outboxes must share
     // transactional storage. Install the optional Cloudflare outbox before
     // opening the transaction because its schema upgrade may issue DDL.
-    $reply_transaction_tables = array($wpdb->prefix.'hck_tickets',$wpdb->prefix.'hck_ticket_messages',$wpdb->prefix.'hck_ticket_attachments');
+    $reply_transaction_tables = array(
+        $wpdb->prefix.'hck_tickets',
+        $wpdb->prefix.'hck_ticket_messages',
+        $wpdb->prefix.'hck_ticket_attachments',
+        $wpdb->prefix.'hck_ticket_logs'
+    );
     if (function_exists('hck_cf_live_is_enabled') && hck_cf_live_is_enabled() && function_exists('hck_cf_live_install')) {
         hck_cf_live_install();
         if (function_exists('hck_cf_live_outbox_table')) $reply_transaction_tables[] = hck_cf_live_outbox_table();
@@ -1294,6 +1299,24 @@ function hck_ajax_send_reply() {
             wp_send_json_error(array('message'=>'The reply could not be queued for realtime delivery. No public reply was committed; please retry.'),503);
         }
     }
+    // Store the audit entry in the same transaction as the reply, status,
+    // attachment links and durable realtime/mirror intents.
+    $reply_log_action = $internal ? 'internal_note' : 'replied';
+    $reply_log_details = $internal ? 'Internal note added' : 'Reply posted';
+    $reply_log_saved = $wpdb->insert($wpdb->prefix.'hck_ticket_logs',array(
+        'ticket_id'=>$ticket_id,
+        'user_id'=>$user_id,
+        'action'=>$reply_log_action,
+        'details'=>$reply_log_details,
+        'created_at'=>$message_created_at
+    ),array('%d','%d','%s','%s','%s'));
+    $reply_log_id = $reply_log_saved === 1 ? (int)$wpdb->insert_id : 0;
+    if (!$reply_log_saved || $reply_log_id <= 0) {
+        $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
+        wp_send_json_error(array('message'=>'The reply audit entry could not be saved. No reply was committed; please retry.'),500);
+    }
+
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
         $wpdb->last_error = '';
@@ -1302,15 +1325,39 @@ function hck_ajax_send_reply() {
             $msg_id,$ticket_id
         ));
         $message_verify_error = (string)$wpdb->last_error;
-        if ($message_verify_error !== '') {
-            // A failed verification read cannot distinguish a lost COMMIT
-            // acknowledgement from a rollback. Keep files intact; the retry
-            // path will detect the idempotency key if the row did commit.
-            wp_send_json_error(array('message'=>'The database could not confirm whether the reply was committed. Refresh the ticket before retrying.'),503);
+        $wpdb->last_error = '';
+        $persisted_log = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$wpdb->prefix}hck_ticket_logs WHERE id=%d AND ticket_id=%d AND action=%s",
+            $reply_log_id,$ticket_id,$reply_log_action
+        ));
+        $log_verify_error = (string)$wpdb->last_error;
+        $wpdb->last_error = '';
+        $persisted_ticket = $wpdb->get_row($wpdb->prepare(
+            "SELECT status FROM {$wpdb->prefix}hck_tickets WHERE id=%d",
+            $ticket_id
+        ));
+        $ticket_verify_error = (string)$wpdb->last_error;
+        $wpdb->last_error = '';
+        $attachment_probe = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$wpdb->prefix}hck_ticket_attachments WHERE ticket_id=%d AND message_id=%d",
+            $ticket_id,$msg_id
+        ));
+        $attachment_verify_error = (string)$wpdb->last_error;
+        $expected_status = (string)($update['status'] ?? $ticket->status);
+        if ($message_verify_error !== '' || $log_verify_error !== '' || $ticket_verify_error !== '' || $attachment_verify_error !== '') {
+            // Do not delete physical files while the database outcome is unknown.
+            wp_send_json_error(array('message'=>'The database could not confirm whether the reply and its audit entry were committed. Refresh before retrying.'),503);
         }
-        if ((int)$persisted_message !== $msg_id) {
+        if ((int)$persisted_message === $msg_id && (int)$persisted_log === $reply_log_id
+            && $persisted_ticket && (string)$persisted_ticket->status === $expected_status) {
+            // The COMMIT acknowledgement was lost, but all durable markers exist.
+        } elseif (!(int)$persisted_message && !(int)$persisted_log) {
             foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
             wp_send_json_error(array('message'=>'The reply could not be committed. Please retry.'),500);
+        } else {
+            // A partial marker set is not treated as rollback; preserve physical
+            // files until reconciliation can establish which rows committed.
+            wp_send_json_error(array('message'=>'The reply commit outcome is inconsistent and needs verification. Refresh before retrying.'),503);
         }
     }
     if (!$internal && class_exists('HC_Realtime') && method_exists('HC_Realtime', 'schedule_outbox_flush')) {
@@ -1343,7 +1390,9 @@ function hck_ajax_send_reply() {
         if (!$spawned) hck_send_reply_notification_job((int)$ticket_id, (int)$msg_id, (int)$is_admin);
     }
 
-    hck_add_log($ticket_id, $user_id, $internal ? 'internal_note' : 'replied', $internal ? 'Internal note added' : 'Reply posted');
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_log',$reply_log_id);
+    }
     // A public staff response moves the ticket to awaiting_reply and frees a
     // shared actionable-work slot after the message transaction has committed.
     if ($is_admin && !$internal && function_exists('hck_request_support_assignment_recovery')) {
