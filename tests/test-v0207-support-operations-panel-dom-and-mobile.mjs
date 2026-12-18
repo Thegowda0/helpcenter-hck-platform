@@ -34,7 +34,7 @@ for(const id of ['hcops-bot-content','hcops-indexing-content','hcops-training-co
     id+' closes only its own workspace container and cannot close the dashboard parent');
 }
 
-const afterMain=source.slice(mainEnd+'</main>'.length).trimStart();
+const afterMain=structuralMarkup.slice(mainEnd+'</main>'.length).trimStart();
 assert.ok(afterMain.startsWith('</div>'),
   'the outer Operations app container closes after the main workspace, not inside an earlier panel');
 
