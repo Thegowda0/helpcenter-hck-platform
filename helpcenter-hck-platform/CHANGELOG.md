@@ -1,3 +1,10 @@
+## 0.1.144 — Align legacy support-route permissions
+
+- Require the same administrator or HCK supervisor authorization for legacy HelpCenter Human Support / Support Operations links that their destination already enforces.
+- Prevent regular live-support agents with conversion access from being redirected into a Support Operations page they are not authorized to open.
+- Keep normal agent workspace, chat conversion and supervisor permissions unchanged.
+- Add a focused regression check and include it in validation and release workflows.
+
 ## 0.1.143 — Fail-closed HCK lifecycle notification persistence
 
 - Make deferred lifecycle notification helpers distinguish intentional skips (email disabled or no valid recipient) from outbox persistence failures.
