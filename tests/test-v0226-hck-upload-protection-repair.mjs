@@ -39,18 +39,18 @@ assert.match(upload, /if \(is_wp_error\(\$dir\)\) return array\('error' => \$dir
   'local storage is rejected when the folder protection cannot be verified');
 
 const rollbackStart = ajax.indexOf('function hck_cleanup_failed_agent_upload_file(');
-const rollbackEnd = ajax.indexOf('\\nfunction ', rollbackStart + 20);
+const rollbackEnd = ajax.indexOf('\nfunction ', rollbackStart + 20);
 assert.ok(rollbackStart >= 0 && rollbackEnd > rollbackStart, 'shared upload rollback helper exists');
 const rollback = ajax.slice(rollbackStart, rollbackEnd);
-assert.match(rollback, /wp_upload_dir\\(\\)[\\s\\S]*?hck-tickets/,
+assert.match(rollback, /wp_upload_dir\(\)[\s\S]*?hck-tickets/,
   'local rollback resolves the private HCK upload directory');
-assert.match(rollback, /realpath\\(trailingslashit\\(\\$upload_dir\\['basedir'\\]\\) \\. 'hck-tickets'\\)/,
+assert.match(rollback, /realpath\(trailingslashit\(\$upload_dir\['basedir'\]\) \. 'hck-tickets'\)/,
   'local rollback canonicalizes the private HCK storage root');
-assert.match(rollback, /realpath\\(\\$candidate\\)/,
+assert.match(rollback, /realpath\(\$candidate\)/,
   'local rollback canonicalizes the candidate before deletion');
-assert.match(rollback, /strpos\\(\\$real, \\$base \\. DIRECTORY_SEPARATOR\\) === 0/,
+assert.match(rollback, /strpos\(\$real, \$base \. DIRECTORY_SEPARATOR\) === 0/,
   'local rollback refuses candidates outside the canonical private directory');
-assert.match(rollback, /is_file\\(\\$real\\) && !@unlink\\(\\$real\\)/,
+assert.match(rollback, /is_file\(\$real\) && !@unlink\(\$real\)/,
   'local rollback deletes only a confirmed regular file inside the private root');
 
 const copyStart = integration.indexOf('private static function copy_attachment');
