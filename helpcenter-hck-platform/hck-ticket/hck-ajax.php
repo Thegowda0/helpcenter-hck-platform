@@ -871,39 +871,123 @@ function hck_internal_note_authorized($ticket, $message) {
     return ((int)$message->user_id === $uid) || $supervisor;
 }
 
+function hck_ajax_mutate_internal_note($operation, $message = '') {
+    global $wpdb;
+    $ticket_id = absint($_POST['ticket_id'] ?? 0);
+    $message_id = absint($_POST['message_id'] ?? 0);
+    $uid = get_current_user_id();
+    if (!$ticket_id || !$message_id || !in_array($operation,array('edit','delete'),true)) {
+        wp_send_json_error(array('message'=>'Invalid private note request.'),400);
+    }
+    if ($operation === 'edit' && ($message === '' || mb_strlen(wp_strip_all_tags($message)) > 5000)) {
+        wp_send_json_error(array('message'=>'Enter a private note up to 5,000 characters.'),400);
+    }
+
+    $tickets = $wpdb->prefix.'hck_tickets';
+    $messages = $wpdb->prefix.'hck_ticket_messages';
+    $logs = $wpdb->prefix.'hck_ticket_logs';
+    foreach (array($tickets,$messages,$logs) as $transaction_table) {
+        $wpdb->last_error = '';
+        $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+        if (!empty($wpdb->last_error) || !$status || strtolower((string)($status->Engine ?? '')) !== 'innodb') {
+            wp_send_json_error(array('message'=>'Private note changes are unavailable because ticket/audit storage is not transaction-ready. No change was made.'),503);
+        }
+    }
+
+    if ($wpdb->query('START TRANSACTION') === false) {
+        wp_send_json_error(array('message'=>'A safe private note update could not be started. Please retry.'),503);
+    }
+    $wpdb->last_error = '';
+    $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$tickets} WHERE id=%d FOR UPDATE",$ticket_id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The ticket could not be locked safely. No private note was changed.'),503);
+    }
+    if (!$ticket) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Ticket not found.'),404);
+    }
+    if (!empty($ticket->merged_into)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Merged tickets are read-only.'),409);
+    }
+    $wpdb->last_error = '';
+    $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$messages} WHERE id=%d AND ticket_id=%d FOR UPDATE",$message_id,$ticket_id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The private note could not be locked safely.'),503);
+    }
+    if (!hck_internal_note_authorized($ticket,$row)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Only the note author or a supervisor with current ticket access can change this private note.'),403);
+    }
+
+    $now = current_time('mysql');
+    if ($operation === 'edit') {
+        $updated = $wpdb->update($messages,array('message'=>$message,'edited_at'=>$now,'edited_by'=>$uid),array('id'=>$message_id,'ticket_id'=>$ticket_id),array('%s','%s','%d'),array('%d','%d'));
+        $action = 'internal_note_edited';
+        $details = 'Private note #'.$message_id.' edited.';
+    } else {
+        $updated = $wpdb->update($messages,array('message'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid),array('id'=>$message_id,'ticket_id'=>$ticket_id),array('%s','%d','%s','%d'),array('%d','%d'));
+        $action = 'internal_note_deleted';
+        $details = 'Private note #'.$message_id.' deleted.';
+    }
+    if ($updated === false || $updated === 0) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The private note could not be changed. Please refresh and retry.'),500);
+    }
+    $logged = $wpdb->insert($logs,array(
+        'ticket_id'=>$ticket_id,'user_id'=>$uid,'action'=>$action,'details'=>$details,'created_at'=>$now
+    ),array('%d','%d','%s','%s','%s'));
+    if (!$logged) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The private note audit entry could not be saved. No change was committed.'),500);
+    }
+    $log_id = (int)$wpdb->insert_id;
+    if ($wpdb->query('COMMIT') === false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error = '';
+        if ($operation === 'edit') {
+            $persisted = $wpdb->get_row($wpdb->prepare("SELECT message,edited_by,edited_at FROM {$messages} WHERE id=%d AND ticket_id=%d",$message_id,$ticket_id));
+            $confirmed = $persisted && (string)$persisted->message === $message
+                && (int)$persisted->edited_by === $uid && (string)$persisted->edited_at === $now;
+        } else {
+            $persisted = $wpdb->get_row($wpdb->prepare("SELECT is_deleted,deleted_by,deleted_at FROM {$messages} WHERE id=%d AND ticket_id=%d",$message_id,$ticket_id));
+            $confirmed = $persisted && (int)$persisted->is_deleted === 1
+                && (int)$persisted->deleted_by === $uid && (string)$persisted->deleted_at === $now;
+        }
+        $ticket_error = (string)$wpdb->last_error;
+        $wpdb->last_error = '';
+        $audit_id = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$logs} WHERE id=%d AND ticket_id=%d AND action=%s",$log_id,$ticket_id,$action));
+        if ($ticket_error !== '' || !$confirmed || (int)$audit_id !== $log_id) {
+            wp_send_json_error(array('message'=>'The database could not confirm whether the private note change completed. Refresh before retrying.'),503);
+        }
+    }
+
+    if (function_exists('hck_cf_live_enqueue_record')) {
+        hck_cf_live_enqueue_record('hck_message',$message_id);
+        if ($log_id) hck_cf_live_enqueue_record('hck_log',$log_id);
+    }
+    $user = wp_get_current_user();
+    if ($operation === 'edit') {
+        wp_send_json_success(array('message'=>'Private note updated.','message_id'=>$message_id,'message_text'=>$message,'edited_at'=>$now,'edited_by_name'=>$user->display_name?:$user->user_login));
+    }
+    wp_send_json_success(array('message'=>'Private note deleted.','message_id'=>$message_id,'deleted_at'=>$now,'deleted_by_name'=>$user->display_name?:$user->user_login));
+}
+
 function hck_ajax_edit_internal_note() {
     check_ajax_referer('hck_nonce','nonce');
     if (!function_exists('hck_is_agent') || !hck_is_agent()) wp_send_json_error(array('message'=>'Agent permission required.'),403);
-    global $wpdb; $ticket_id=absint($_POST['ticket_id']??0); $message_id=absint($_POST['message_id']??0);
-    $ticket=hck_get_ticket($ticket_id); $table=$wpdb->prefix.'hck_ticket_messages';
-    $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d AND ticket_id=%d",$message_id,$ticket_id));
-    if (!hck_internal_note_authorized($ticket,$row)) wp_send_json_error(array('message'=>'Only the note author or a supervisor can edit this private note.'),403);
-    $message=trim(wp_kses_post(wp_unslash($_POST['message']??'')));
-    if ($message==='' || mb_strlen(wp_strip_all_tags($message))>5000) wp_send_json_error(array('message'=>'Enter a private note up to 5,000 characters.'),400);
-    $now=current_time('mysql'); $uid=get_current_user_id();
-    $ok=$wpdb->update($table,array('message'=>$message,'edited_at'=>$now,'edited_by'=>$uid),array('id'=>$message_id,'ticket_id'=>$ticket_id),array('%s','%s','%d'),array('%d','%d'));
-    if ($ok===false) wp_send_json_error(array('message'=>'The private note could not be updated.'),500);
-    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_message', $message_id);
-    if (function_exists('hck_add_log')) hck_add_log($ticket_id,$uid,'internal_note_edited','Private note #'.$message_id.' edited.');
-    $user=wp_get_current_user();
-    wp_send_json_success(array('message'=>'Private note updated.','message_id'=>$message_id,'message_text'=>$message,'edited_at'=>$now,'edited_by_name'=>$user->display_name?:$user->user_login));
+    $message = trim(wp_kses_post(wp_unslash($_POST['message'] ?? '')));
+    hck_ajax_mutate_internal_note('edit',$message);
 }
 
 function hck_ajax_delete_internal_note() {
     check_ajax_referer('hck_nonce','nonce');
     if (!function_exists('hck_is_agent') || !hck_is_agent()) wp_send_json_error(array('message'=>'Agent permission required.'),403);
-    global $wpdb; $ticket_id=absint($_POST['ticket_id']??0); $message_id=absint($_POST['message_id']??0);
-    $ticket=hck_get_ticket($ticket_id); $table=$wpdb->prefix.'hck_ticket_messages';
-    $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d AND ticket_id=%d",$message_id,$ticket_id));
-    if (!hck_internal_note_authorized($ticket,$row)) wp_send_json_error(array('message'=>'Only the note author or a supervisor can delete this private note.'),403);
-    $now=current_time('mysql'); $uid=get_current_user_id();
-    $ok=$wpdb->update($table,array('message'=>'','is_deleted'=>1,'deleted_at'=>$now,'deleted_by'=>$uid),array('id'=>$message_id,'ticket_id'=>$ticket_id),array('%s','%d','%s','%d'),array('%d','%d'));
-    if ($ok===false) wp_send_json_error(array('message'=>'The private note could not be deleted.'),500);
-    if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_message', $message_id);
-    if (function_exists('hck_add_log')) hck_add_log($ticket_id,$uid,'internal_note_deleted','Private note #'.$message_id.' deleted.');
-    $user=wp_get_current_user();
-    wp_send_json_success(array('message'=>'Private note deleted.','message_id'=>$message_id,'deleted_at'=>$now,'deleted_by_name'=>$user->display_name?:$user->user_login));
+    hck_ajax_mutate_internal_note('delete','');
 }
+
 
 function hck_ajax_send_reply() {
     check_ajax_referer('hck_nonce', 'nonce');
@@ -2388,25 +2472,76 @@ function hck_ajax_add_customer_note() {
     $note = trim(sanitize_textarea_field(wp_unslash($_POST['note'] ?? '')));
     if (!$ticket_id || mb_strlen($note) < 3) wp_send_json_error(array('message'=>'Please enter a note with at least 3 characters.'),400);
     if (mb_strlen($note) > 5000) wp_send_json_error(array('message'=>'Customer notes cannot exceed 5,000 characters.'),400);
-    $ticket = hck_get_ticket($ticket_id);
-    if (!$ticket) wp_send_json_error(array('message'=>'Customer reference not found.'),404);
-    if (!empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Merged tickets are read-only. Add customer notes from the consolidated ticket.'),409);
-    $assigned_agent = hck_get_ticket_agent_id($ticket);
-    $is_supervisor = function_exists('hck_is_supervisor_user') ? hck_is_supervisor_user() : (current_user_can('manage_options') || current_user_can('manage_woocommerce'));
-    if (!$is_supervisor && $assigned_agent !== get_current_user_id()) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can add customer notes.'),403);
-    $uid = hck_get_ticket_user_id($ticket);
-    $email = sanitize_email((string)($ticket->customer_email ?? ''));
-    if (!$email && $uid) $email = sanitize_email((string)hck_get_user_email($uid));
-    if (!$uid && !is_email($email)) wp_send_json_error(array('message'=>'This guest customer has no verified email. A customer-level note cannot be safely linked.'),400);
+
     global $wpdb;
-    $table = $wpdb->prefix.'hck_customer_notes';
-    $ok = $wpdb->insert($table,array('customer_user_id'=>$uid,'customer_email'=>$email,'note'=>$note,'created_by'=>get_current_user_id(),'created_at'=>current_time('mysql')),array('%d','%s','%s','%d','%s'));
-    if (!$ok) wp_send_json_error(array('message'=>'Could not save the customer note. '.$wpdb->last_error),500);
+    $tickets = $wpdb->prefix.'hck_tickets';
+    $notes = $wpdb->prefix.'hck_customer_notes';
+    foreach (array($tickets,$notes) as $transaction_table) {
+        $wpdb->last_error = '';
+        $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
+        if (!empty($wpdb->last_error) || !$status || strtolower((string)($status->Engine ?? '')) !== 'innodb') {
+            wp_send_json_error(array('message'=>'Customer notes are unavailable because ticket/note storage is not transaction-ready. No note was saved.'),503);
+        }
+    }
+    if ($wpdb->query('START TRANSACTION') === false) {
+        wp_send_json_error(array('message'=>'A safe customer note save could not be started. Please retry.'),503);
+    }
+    $wpdb->last_error = '';
+    $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$tickets} WHERE id=%d FOR UPDATE",$ticket_id));
+    if (!empty($wpdb->last_error)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The ticket could not be locked safely. No customer note was saved.'),503);
+    }
+    if (!$ticket) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Customer reference not found.'),404);
+    }
+    if (!empty($ticket->merged_into)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Merged tickets are read-only. Add customer notes from the consolidated ticket.'),409);
+    }
+    $uid = get_current_user_id();
+    $is_supervisor = function_exists('hck_is_supervisor_user')
+        ? hck_is_supervisor_user($uid)
+        : (current_user_can('manage_options') || current_user_can('manage_woocommerce'));
+    if (!$is_supervisor && hck_get_ticket_agent_id($ticket) !== $uid) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Only the current assigned agent or a supervisor can add customer notes.'),403);
+    }
+    $customer_uid = hck_get_ticket_user_id($ticket);
+    $email = sanitize_email((string)($ticket->customer_email ?? ''));
+    if (!$email && $customer_uid) $email = sanitize_email((string)hck_get_user_email($customer_uid));
+    if (!$customer_uid && !is_email($email)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'This guest customer has no verified email. A customer-level note cannot be safely linked.'),400);
+    }
+    $now = current_time('mysql');
+    $inserted = $wpdb->insert($notes,array(
+        'customer_user_id'=>$customer_uid,'customer_email'=>$email,'note'=>$note,'created_by'=>$uid,'created_at'=>$now
+    ),array('%d','%s','%s','%d','%s'));
+    if (!$inserted) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'Could not save the customer note.'),500);
+    }
     $note_id = (int)$wpdb->insert_id;
-    if ($note_id && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_customer_note', $note_id);
+    if ($wpdb->query('COMMIT') === false) {
+        $wpdb->query('ROLLBACK');
+        $wpdb->last_error = '';
+        $persisted = $wpdb->get_row($wpdb->prepare("SELECT customer_user_id,customer_email,note,created_by,created_at FROM {$notes} WHERE id=%d",$note_id));
+        if (!empty($wpdb->last_error) || !$persisted || (int)$persisted->customer_user_id !== $customer_uid
+            || (string)$persisted->customer_email !== $email || (string)$persisted->note !== $note
+            || (int)$persisted->created_by !== $uid || (string)$persisted->created_at !== $now) {
+            wp_send_json_error(array('message'=>'The database could not confirm whether the customer note was saved. Refresh before retrying.'),503);
+        }
+    }
+
+    if ($note_id && function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_customer_note',$note_id);
     $actor = wp_get_current_user();
-    wp_send_json_success(array('message'=>'Internal customer note saved.','note'=>array('id'=>$note_id,'note'=>$note,'created_by'=>$actor->display_name,'created_at'=>current_time('mysql'))));
+    wp_send_json_success(array('message'=>'Internal customer note saved.','note'=>array(
+        'id'=>$note_id,'note'=>$note,'created_by'=>$actor->display_name,'created_at'=>$now
+    )));
 }
+
 
 
 function hck_ajax_save_sla_policy(){
