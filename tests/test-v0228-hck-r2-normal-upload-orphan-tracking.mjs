@@ -52,6 +52,11 @@ assert.match(temp, /if \(strpos\(\(string\)\$up\['file_path'\], 'r2:\/\/'\) === 
   'an ambiguous customer attachment INSERT uses reference-checked staged cleanup instead of directly deleting the R2 key');
 assert.doesNotMatch(temp, /hck_r2_delete_object\(substr\(\(string\)\$up\['file_path'\], 5\)\)/,
   'customer upload rollback never bypasses the committed-reference guard with a direct R2 delete');
+assert.match(temp, /if \(!\$inserted\)[\s\S]*?hck_cleanup_failed_agent_upload_file\(\(string\) \$up\['file_path'\]\)/,
+  'all customer upload rollback paths use the ownership-checking helper for both local and R2 storage');
+assert.doesNotMatch(temp.slice(temp.indexOf('if (!$inserted)'), temp.indexOf('// The attachment row is now a durable owner')),
+  /@unlink\(/,
+  'an ambiguous attachment INSERT never directly removes a local file that may already have a committed DB row');
 
 const cleanupStart = ajax.indexOf('function hck_cleanup_failed_agent_upload_file(');
 const cleanupEnd = ajax.indexOf('\n}', cleanupStart);
