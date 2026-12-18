@@ -507,6 +507,7 @@
 .hc-admin-toast.show { display: block; }
 .hc-admin-toast-success { background: var(--hc-admin-success); }
 .hc-admin-toast-error   { background: var(--hc-admin-danger); }
+.hc-admin-toast-warning { background: #D97706; }
 
 /* =============================================
    FIX — Toggle switch (v1.1)
