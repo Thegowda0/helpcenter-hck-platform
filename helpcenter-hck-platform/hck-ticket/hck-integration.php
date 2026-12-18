@@ -1164,6 +1164,222 @@ class HCK_HelpCenter_Integration {
         return $url;
     }
 
+    /**
+     * Consume an OTP-verified guest link exactly once. The token row serializes
+     * competing submissions; the ticket row prevents two different active
+     * guest links from claiming the same ticket concurrently.
+     */
+    private static function claim_guest_access_token($claim_id,$otp,$user=null) {
+        global $wpdb;
+        $claim_id=absint($claim_id);
+        if (!$claim_id) return new WP_Error('guest_claim_invalid','This secure ticket link is invalid. Please request a new access email.');
+
+        $tickets=$wpdb->prefix.'hck_tickets';
+        $tokens=$wpdb->prefix.'hck_guest_access_tokens';
+        $sessions=$wpdb->prefix.'hck_guest_sessions';
+        $logs=$wpdb->prefix.'hck_ticket_logs';
+        $links=$wpdb->prefix.'hck_hc_links';
+        $hc_tickets=$wpdb->prefix.'hc_ai_escalations';
+        foreach (array($tickets,$tokens,$sessions,$logs,$links,$hc_tickets) as $table) {
+            $wpdb->last_error='';
+            $exists=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+            if (!empty($wpdb->last_error)||$exists!==$table) {
+                return new WP_Error('guest_claim_storage_missing','Ticket access storage is not ready. Please retry or contact support.');
+            }
+            $wpdb->last_error='';
+            $status=$wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$table));
+            if (!empty($wpdb->last_error)||!$status||strtolower((string)($status->Engine??''))!=='innodb') {
+                return new WP_Error('guest_claim_storage_not_transactional','Ticket access cannot be completed safely because database storage is not transaction-ready.');
+            }
+        }
+
+        $now=current_time('mysql');
+        if ($wpdb->query('START TRANSACTION')===false) {
+            return new WP_Error('guest_claim_transaction_start','Ticket access could not be started safely. Please retry.');
+        }
+        $wpdb->last_error='';
+        $locked_claim=$wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$tokens} WHERE id=%d AND used_at IS NULL AND expires_at>%s FOR UPDATE",
+            $claim_id,$now
+        ));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_claim_token_lock','The secure ticket link could not be locked safely. Please request a new link.');
+        }
+        if (!$locked_claim) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_claim_already_used','This secure ticket link has expired or has already been used. Please request a new access email.');
+        }
+
+        $otp_valid=(int)$locked_claim->otp_attempts<5
+            && !empty($locked_claim->otp_hash)
+            && !empty($locked_claim->otp_expires_at)
+            && (string)$locked_claim->otp_expires_at >= $now
+            && preg_match('/^\d{6}$/',(string)$otp)
+            && password_verify((string)$otp,(string)$locked_claim->otp_hash);
+        if (!$otp_valid) {
+            $attempt=$wpdb->query($wpdb->prepare(
+                "UPDATE {$tokens} SET otp_attempts=LEAST(5,otp_attempts+1) WHERE id=%d AND used_at IS NULL",
+                $claim_id
+            ));
+            if ($attempt===false||$wpdb->query('COMMIT')===false) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_otp_update','The verification attempt could not be recorded safely. Please retry.');
+            }
+            return new WP_Error('guest_claim_otp_invalid','The code is incorrect or expired. You can request a new ticket access email.');
+        }
+
+        $ticket_id=(int)$locked_claim->ticket_id;
+        $wpdb->last_error='';
+        $ticket=$wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$tickets} WHERE id=%d FOR UPDATE",
+            $ticket_id
+        ));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_claim_ticket_lock','The ticket could not be locked safely. Please retry.');
+        }
+        if (!$ticket || !empty($ticket->merged_into) || hck_get_ticket_user_id($ticket)>0
+            || strtolower(sanitize_email((string)($ticket->customer_email??'')))!==strtolower((string)$locked_claim->email)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_claim_ticket_changed','This ticket is no longer available for guest claiming. Please contact support.');
+        }
+
+        $actor_id=0;
+        $session_token='';
+        $log_action='';
+        $log_details='';
+        if ($user) {
+            $actor_id=(int)$user->ID;
+            if (!$actor_id||strtolower((string)$user->user_email)!==strtolower((string)$locked_claim->email)) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_email_mismatch','The account email does not match the ticket email.');
+            }
+            $ticket_updated=$wpdb->query($wpdb->prepare(
+                "UPDATE {$tickets} SET user_id=%d,customer_id=%d,updated_at=%s
+                 WHERE id=%d AND (user_id IS NULL OR user_id=0)
+                   AND (customer_id IS NULL OR customer_id=0)
+                   AND (merged_into IS NULL OR merged_into=0)
+                   AND LOWER(customer_email)=LOWER(%s)",
+                $actor_id,$actor_id,$now,$ticket_id,(string)$locked_claim->email
+            ));
+            if ($ticket_updated!==1) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_ticket_update','The ticket could not be linked to this account. Refresh and try again.');
+            }
+
+            $wpdb->last_error='';
+            $linked_ids=$wpdb->get_col($wpdb->prepare(
+                "SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d FOR UPDATE",
+                $ticket_id
+            ));
+            if (!empty($wpdb->last_error)) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_links_read','Linked HelpCenter conversations could not be verified. No account link was committed.');
+            }
+            foreach ((array)$linked_ids as $linked_id) {
+                $linked_id=absint($linked_id);
+                if (!$linked_id) continue;
+                $wpdb->last_error='';
+                $hc_row=$wpdb->get_row($wpdb->prepare(
+                    "SELECT id,user_id FROM {$hc_tickets} WHERE id=%d FOR UPDATE",
+                    $linked_id
+                ));
+                if (!empty($wpdb->last_error)||!$hc_row
+                    || ((int)$hc_row->user_id>0&&(int)$hc_row->user_id!==$actor_id)) {
+                    $wpdb->query('ROLLBACK');
+                    return new WP_Error('guest_claim_linked_conversation_changed','A linked HelpCenter conversation could not be safely linked to this account. No account changes were committed.');
+                }
+                if ((int)$hc_row->user_id===0) {
+                    $hc_updated=$wpdb->query($wpdb->prepare(
+                        "UPDATE {$hc_tickets} SET user_id=%d WHERE id=%d AND (user_id IS NULL OR user_id=0)",
+                        $actor_id,$linked_id
+                    ));
+                    if ($hc_updated!==1) {
+                        $wpdb->query('ROLLBACK');
+                        return new WP_Error('guest_claim_linked_conversation_update','A linked HelpCenter conversation could not be updated. No account changes were committed.');
+                    }
+                }
+            }
+            $log_action='guest_ticket_claimed';
+            $log_details='Ticket linked to account after email OTP verification.';
+        } else {
+            $session_token=bin2hex(random_bytes(32));
+            $session_saved=$wpdb->insert($sessions,array(
+                'ticket_id'=>$ticket_id,'email'=>(string)$locked_claim->email,
+                'token_hash'=>hash('sha256',$session_token),
+                'expires_at'=>wp_date('Y-m-d H:i:s',time()+14*DAY_IN_SECONDS),
+                'created_at'=>$now
+            ),array('%d','%s','%s','%s','%s'));
+            if ($session_saved!==1) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_session_create','We verified your email but could not open the guest ticket session. Please try again.');
+            }
+            $log_action='guest_ticket_accessed';
+            $log_details='Guest ticket accessed after email OTP verification.';
+        }
+
+        // This compare-and-set is the single-use guarantee. A second POST
+        // that waited on the token row lock can never consume the same token.
+        $claim_updated=$wpdb->query($wpdb->prepare(
+            "UPDATE {$tokens} SET used_at=%s WHERE id=%d AND used_at IS NULL AND expires_at>%s",
+            $now,$claim_id,$now
+        ));
+        if ($claim_updated!==1) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_claim_token_consume','The secure ticket link was already used or expired. No access session was created.');
+        }
+        $log_saved=$wpdb->insert($logs,array(
+            'ticket_id'=>$ticket_id,'user_id'=>$actor_id,'action'=>$log_action,
+            'details'=>$log_details,'created_at'=>$now
+        ),array('%d','%d','%s','%s','%s'));
+        if ($log_saved!==1) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('guest_claim_audit','Ticket access could not be audited safely. No claim was committed.');
+        }
+        $log_id=(int)$wpdb->insert_id;
+
+        if ($wpdb->query('COMMIT')===false) {
+            $wpdb->query('ROLLBACK');
+            $wpdb->last_error='';
+            $persisted_claim=$wpdb->get_var($wpdb->prepare(
+                "SELECT used_at FROM {$tokens} WHERE id=%d AND used_at IS NOT NULL",
+                $claim_id
+            ));
+            $claim_error=(string)$wpdb->last_error;
+            $wpdb->last_error='';
+            $persisted_log=$wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$logs} WHERE id=%d AND ticket_id=%d AND action=%s",
+                $log_id,$ticket_id,$log_action
+            ));
+            $log_error=(string)$wpdb->last_error;
+            $wpdb->last_error='';
+            if ($user) {
+                $persisted_owner=$wpdb->get_row($wpdb->prepare(
+                    "SELECT user_id,customer_id FROM {$tickets} WHERE id=%d",
+                    $ticket_id
+                ));
+                $owner_error=(string)$wpdb->last_error;
+                $confirmed_owner=$persisted_owner&&(int)$persisted_owner->user_id===$actor_id
+                    &&(int)$persisted_owner->customer_id===$actor_id;
+            } else {
+                $persisted_session=$wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$sessions} WHERE ticket_id=%d AND token_hash=%s AND expires_at>%s",
+                    $ticket_id,hash('sha256',$session_token),current_time('mysql')
+                ));
+                $owner_error=(string)$wpdb->last_error;
+                $confirmed_owner=(bool)$persisted_session;
+            }
+            if ($claim_error!==''||$log_error!==''||$owner_error!==''||!$persisted_claim
+                ||(int)$persisted_log!==$log_id||!$confirmed_owner) {
+                return new WP_Error('guest_claim_commit_unconfirmed','The database could not confirm whether ticket access completed. Refresh before retrying.');
+            }
+        }
+
+        if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hck_log',$log_id);
+        return array('ticket_id'=>$ticket_id,'user_id'=>$actor_id,'session_token'=>$session_token);
+    }
+
     public static function claim_route() {
         if (get_query_var('hck_page')!=='claim') return;
         global $wpdb;
@@ -1174,57 +1390,120 @@ class HCK_HelpCenter_Integration {
         if (!$claim) wp_die('This secure ticket link has expired or has already been used. Please request a new ticket access email.', 'Ticket access unavailable', array('response'=>410));
         $message='';
         if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['hck_guest_otp'])) {
-            if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['_wpnonce']??'')),'hck_guest_access_'.$claim->id)) wp_die('Security check failed. Refresh the page and try again.','Ticket access unavailable',array('response'=>403));
+            if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['_wpnonce']??'')),'hck_guest_access_'.$claim->id)) {
+                wp_die('Security check failed. Refresh the page and try again.','Ticket access unavailable',array('response'=>403));
+            }
             $otp=preg_replace('/\D+/','',(string)wp_unslash($_POST['hck_guest_otp']));
-            $fresh=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL",(int)$claim->id));
-            if (!$fresh || (int)$fresh->otp_attempts>=5 || empty($fresh->otp_hash) || empty($fresh->otp_expires_at) || $fresh->otp_expires_at<current_time('mysql') || !password_verify($otp,(string)$fresh->otp_hash)) {
-                if ($fresh) $wpdb->update($table,array('otp_attempts'=>(int)$fresh->otp_attempts+1),array('id'=>(int)$fresh->id));
+            $now=current_time('mysql');
+            $wpdb->last_error='';
+            $fresh=$wpdb->get_row($wpdb->prepare(
+                "SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s",
+                (int)$claim->id,$now
+            ));
+            if (!empty($wpdb->last_error)) {
+                $message='Ticket verification is temporarily unavailable. Please try again.';
+            } elseif (!$fresh || (int)$fresh->otp_attempts>=5 || empty($fresh->otp_hash)
+                || empty($fresh->otp_expires_at) || (string)$fresh->otp_expires_at<$now
+                || !preg_match('/^\d{6}$/',$otp) || !password_verify($otp,(string)$fresh->otp_hash)) {
+                if ($fresh && (int)$fresh->otp_attempts<5) {
+                    $attempt=$wpdb->query($wpdb->prepare(
+                        "UPDATE {$table} SET otp_attempts=LEAST(5,otp_attempts+1)
+                         WHERE id=%d AND used_at IS NULL AND expires_at>%s",
+                        (int)$fresh->id,$now
+                    ));
+                    if ($attempt===false) error_log('[HCK guest access] Failed to record OTP attempt for token row '.(int)$fresh->id.': '.$wpdb->last_error);
+                }
                 $message='The code is incorrect or expired. You can request a new ticket access email.';
             } else {
                 $create=!empty($_POST['hck_create_account']);
                 $user=get_user_by('email',$fresh->email);
                 if ($create && !$user) {
-                    $login=sanitize_user(current(explode('@',$fresh->email)),true); if (!$login) $login='customer';
-                    $base=$login; $n=1; while(username_exists($login)){$login=$base.$n++;}
-                    $claim_ticket=hck_get_ticket((int)$fresh->ticket_id); $display_name=$claim_ticket && !empty($claim_ticket->customer_name)?$claim_ticket->customer_name:'Customer';
-                    $new_id=wp_insert_user(array('user_login'=>$login,'user_email'=>$fresh->email,'user_pass'=>wp_generate_password(32,true,true),'display_name'=>sanitize_text_field($display_name),'role'=>get_role('customer')?'customer':'subscriber'));
-                    if (is_wp_error($new_id)) { $message='We verified your email, but could not create your account. Please try again without selecting account creation.'; }
-                    else { $user=get_user_by('id',$new_id); $key=get_password_reset_key($user); if (!is_wp_error($key)) { $reset=add_query_arg(array('key'=>$key,'login'=>$user->user_login), hck_customer_url('reset-password/')); hck_send_template_mail($fresh->email, 'email_guest_account_password', array('{reset_url}' => $reset, '{customer_name}' => $display_name, '{site_name}' => hck_get_setting('hck_site_title',get_bloginfo('name')))); } }
+                    $login=sanitize_user(current(explode('@',$fresh->email)),true);
+                    if (!$login) $login='customer';
+                    $base=$login;$n=1;
+                    while(username_exists($login)){$login=$base.$n++;}
+                    $claim_ticket=hck_get_ticket((int)$fresh->ticket_id);
+                    $display_name=$claim_ticket&&!empty($claim_ticket->customer_name)?$claim_ticket->customer_name:'Customer';
+                    $new_id=wp_insert_user(array(
+                        'user_login'=>$login,'user_email'=>$fresh->email,
+                        'user_pass'=>wp_generate_password(32,true,true),
+                        'display_name'=>sanitize_text_field($display_name),
+                        'role'=>get_role('customer')?'customer':'subscriber'
+                    ));
+                    if (is_wp_error($new_id)) {
+                        $message='We verified your email, but could not create your account. Please try again without selecting account creation.';
+                    } else {
+                        $user=get_user_by('id',$new_id);
+                        $key=get_password_reset_key($user);
+                        if (!is_wp_error($key)) {
+                            $reset=add_query_arg(array('key'=>$key,'login'=>$user->user_login),hck_customer_url('reset-password/'));
+                            hck_send_template_mail($fresh->email,'email_guest_account_password',array(
+                                '{reset_url}'=>$reset,'{customer_name}'=>$display_name,
+                                '{site_name}'=>hck_get_setting('hck_site_title',get_bloginfo('name'))
+                            ));
+                        }
+                    }
                 }
                 if ($message==='') {
-                    $wpdb->query('START TRANSACTION');
-                    $ticket_id=(int)$fresh->ticket_id;
-                    if ($user) {
-                        if (strtolower($user->user_email)!==strtolower($fresh->email)) { $wpdb->query('ROLLBACK'); wp_die('The account email does not match the ticket email.','Email mismatch',array('response'=>403)); }
-                        $ticket_update=$wpdb->update($wpdb->prefix.'hck_tickets',array('user_id'=>(int)$user->ID,'customer_id'=>(int)$user->ID,'updated_at'=>current_time('mysql')),array('id'=>$ticket_id));
-                        $hc_links=$wpdb->get_col($wpdb->prepare('SELECT hc_ticket_id FROM '.$wpdb->prefix.'hck_hc_links WHERE hck_ticket_id=%d',$ticket_id));
-                        $hc_update=1; foreach((array)$hc_links as $linked_hc_id){$updated=$wpdb->update($wpdb->prefix.'hc_ai_escalations',array('user_id'=>(int)$user->ID),array('id'=>(int)$linked_hc_id));if($updated===false){$hc_update=false;break;}}
-                        $claim_update=$wpdb->update($table,array('used_at'=>current_time('mysql')),array('id'=>(int)$fresh->id));
-                        if ($ticket_update===false || $hc_update===false || $claim_update===false) { $wpdb->query('ROLLBACK'); $message='We verified your email but could not link the ticket to your account. Please try again.'; }
-                        else { $wpdb->query('COMMIT'); wp_set_current_user((int)$user->ID); wp_set_auth_cookie((int)$user->ID,true,is_ssl()); hck_add_log($ticket_id,(int)$user->ID,'guest_ticket_claimed','Ticket linked to account after email OTP verification'); }
+                    $result=self::claim_guest_access_token((int)$fresh->id,$otp,$user);
+                    if (is_wp_error($result)) {
+                        $message=$result->get_error_message();
+                    } elseif ($user) {
+                        wp_set_current_user((int)$user->ID);
+                        wp_set_auth_cookie((int)$user->ID,true,is_ssl());
+                        wp_safe_redirect(hck_customer_url('view/'.(int)$result['ticket_id'].'/'));
+                        exit;
                     } else {
-                        $session=bin2hex(random_bytes(32));
-                        $session_insert=$wpdb->insert($wpdb->prefix.'hck_guest_sessions',array('ticket_id'=>$ticket_id,'email'=>$fresh->email,'token_hash'=>hash('sha256',$session),'expires_at'=>wp_date('Y-m-d H:i:s',time()+14*DAY_IN_SECONDS),'created_at'=>current_time('mysql')));
-                        $claim_update=$session_insert?$wpdb->update($table,array('used_at'=>current_time('mysql')),array('id'=>(int)$fresh->id)):false;
-                        if (!$session_insert || $claim_update===false) { $wpdb->query('ROLLBACK'); $message='We verified your email but could not open the ticket session. Please try again.'; }
-                        else { $wpdb->query('COMMIT'); setcookie('hck_guest_ticket_'.$ticket_id,$session,array('expires'=>time()+14*DAY_IN_SECONDS,'path'=>'/','secure'=>is_ssl(),'httponly'=>true,'samesite'=>'Lax')); hck_add_log($ticket_id,0,'guest_ticket_accessed','Guest ticket accessed after email OTP verification'); }
+                        setcookie('hck_guest_ticket_'.(int)$result['ticket_id'],(string)$result['session_token'],array(
+                            'expires'=>time()+14*DAY_IN_SECONDS,'path'=>'/',
+                            'secure'=>is_ssl(),'httponly'=>true,'samesite'=>'Lax'
+                        ));
+                        wp_safe_redirect(hck_customer_url('view/'.(int)$result['ticket_id'].'/'));
+                        exit;
                     }
-                    if ($message==='') { wp_safe_redirect(hck_customer_url('view/'.$ticket_id.'/')); exit; }
                 }
             }
         }
         // OTP send is throttled to one request per minute and expires after ten minutes.
-        $claim=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d",(int)$claim->id));
+        $claim=$wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s",
+            (int)$claim->id,current_time('mysql')
+        ));
+        if (!$claim) wp_die('This secure ticket link has expired or has already been used. Please request a new ticket access email.','Ticket access unavailable',array('response'=>410));
         $last_sent_gmt = !empty($claim->otp_sent_at) ? get_gmt_from_date($claim->otp_sent_at) : '';
         $last_sent_ts = $last_sent_gmt ? strtotime($last_sent_gmt . ' UTC') : 0;
         if (!$last_sent_ts || (time()-$last_sent_ts)>60) {
             $otp=(string)random_int(100000,999999);
-            $wpdb->update($table,array('otp_hash'=>password_hash($otp,PASSWORD_DEFAULT),'otp_expires_at'=>wp_date('Y-m-d H:i:s',time()+10*MINUTE_IN_SECONDS),'otp_attempts'=>0,'otp_sent_at'=>current_time('mysql')),array('id'=>(int)$claim->id));
-            $ticket=hck_get_ticket((int)$claim->ticket_id); $number=$ticket?hck_get_ticket_number($ticket):('Ticket #'.(int)$claim->ticket_id);
-            $body='<p>Your one-time verification code for support ticket <strong>'.esc_html($number).'</strong> is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">'.esc_html($otp).'</p><p>This code expires in 10 minutes. Do not share it with anyone.</p>';
-            $otp_tags = array('{ticket_number}' => $number, '{verification_code}' => $otp, '{customer_name}' => 'Customer');
-            $sent = hck_send_template_mail($claim->email, 'email_guest_otp', $otp_tags);
-            if (!$sent) $message='We could not send the verification code. Please try again later or contact support.';
+            $otp_now=current_time('mysql');
+            $otp_cutoff=wp_date('Y-m-d H:i:s',time()-60);
+            $otp_reserved=$wpdb->query($wpdb->prepare(
+                "UPDATE {$table} SET otp_hash=%s,otp_expires_at=%s,otp_attempts=0,otp_sent_at=%s
+                 WHERE id=%d AND used_at IS NULL AND expires_at>%s
+                   AND (otp_sent_at IS NULL OR otp_sent_at<%s)",
+                password_hash($otp,PASSWORD_DEFAULT),
+                wp_date('Y-m-d H:i:s',time()+10*MINUTE_IN_SECONDS),
+                $otp_now,(int)$claim->id,$otp_now,$otp_cutoff
+            ));
+            if ($otp_reserved===false) {
+                $message='We could not reserve a verification code safely. Please retry in a moment.';
+            } elseif ($otp_reserved===1) {
+                $ticket=hck_get_ticket((int)$claim->ticket_id); $number=$ticket?hck_get_ticket_number($ticket):('Ticket #'.(int)$claim->ticket_id);
+                $body='<p>Your one-time verification code for support ticket <strong>'.esc_html($number).'</strong> is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">'.esc_html($otp).'</p><p>This code expires in 10 minutes. Do not share it with anyone.</p>';
+                $otp_tags = array('{ticket_number}' => $number, '{verification_code}' => $otp, '{customer_name}' => 'Customer');
+                $sent = hck_send_template_mail($claim->email, 'email_guest_otp', $otp_tags);
+                if (!$sent) $message='We could not send the verification code. Please try again later or contact support.';
+            } else {
+                // Another concurrent GET request reserved the one-minute OTP window.
+                // Reload its row without issuing a second code that would overwrite it.
+                $wpdb->last_error='';
+                $claim=$wpdb->get_row($wpdb->prepare(
+                    "SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s",
+                    (int)$claim->id,current_time('mysql')
+                ));
+                if (!empty($wpdb->last_error)||!$claim) {
+                    wp_die('This secure ticket link has expired or has already been used. Please request a new ticket access email.','Ticket access unavailable',array('response'=>410));
+                }
+            }
         }
         status_header(200); nocache_headers();
         $ticket=hck_get_ticket((int)$claim->ticket_id); $number=$ticket?hck_get_ticket_number($ticket):'Support ticket';
