@@ -5697,17 +5697,28 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             wp_send_json_error(array('message'=>'You can only reopen a conversation you closed.'),403);
         }
 
-        $has_capacity_lock=function_exists('hck_acquire_agent_capacity_lock');
-        if($has_capacity_lock && !hck_acquire_agent_capacity_lock($uid,3)) {
+        $capacity_helpers_available = function_exists('hck_acquire_agent_capacity_lock')
+            && function_exists('hck_release_agent_capacity_lock')
+            && function_exists('hck_get_agent_helpcenter_workload_count')
+            && function_exists('hck_get_agent_helpcenter_capacity');
+        if (!$capacity_helpers_available) {
+            wp_send_json_error(array('message'=>'HelpCenter workload capacity could not be verified. No reopen was made; please retry after the support service is restored.'),503);
+        }
+        if (!hck_acquire_agent_capacity_lock($uid,3)) {
             wp_send_json_error(array('message'=>'Your HelpCenter workload is being updated. Please retry shortly.'),409);
         }
-        if(function_exists('hck_get_agent_helpcenter_workload_count')) {
-            $load=hck_get_agent_helpcenter_workload_count($uid);
-            $capacity=hck_get_agent_helpcenter_capacity($uid);
-            if($load >= $capacity) {
-                if($has_capacity_lock) hck_release_agent_capacity_lock($uid);
-                wp_send_json_error(array('message'=>'You have reached your HelpCenter conversation capacity (' . $capacity . '). Finish or transfer a conversation before claiming another.'),409);
-            }
+        $has_capacity_lock = true;
+        $load = hck_get_agent_helpcenter_workload_count($uid);
+        $capacity = hck_get_agent_helpcenter_capacity($uid);
+        if ($load >= PHP_INT_MAX || $capacity < 1) {
+            hck_release_agent_capacity_lock($uid);
+            $has_capacity_lock = false;
+            wp_send_json_error(array('message'=>'Your HelpCenter workload capacity could not be verified. No reopen was made; please retry shortly.'),503);
+        }
+        if ($load >= $capacity) {
+            hck_release_agent_capacity_lock($uid);
+            $has_capacity_lock = false;
+            wp_send_json_error(array('message'=>'You have reached your HelpCenter conversation capacity (' . $capacity . '). Finish or transfer a conversation before claiming another.'),409);
         }
 
         $u=wp_get_current_user(); $now=current_time('mysql');
