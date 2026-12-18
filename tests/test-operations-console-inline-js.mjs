@@ -17,6 +17,30 @@ for (let index = 0; index < inlineScripts.length; index++) {
 
 console.log('Operations Console inline JavaScript syntax passed (' + inlineScripts.length + ' script blocks).');
 
+const embeddedAdminFiles = [
+  'helpcenter-hck-platform/helpcenter/admin/operations/agents-manager.php',
+  'helpcenter-hck-platform/helpcenter/admin/operations/config-ai-knowledgebase.php',
+  'helpcenter-hck-platform/helpcenter/admin/operations/config-ably.php',
+  'helpcenter-hck-platform/helpcenter/admin/web-push.php',
+  'helpcenter-hck-platform/helpcenter/admin/operations/email-templates-helpcenter.php',
+  'helpcenter-hck-platform/helpcenter/admin/operations/config-helpcenter-general.php',
+  'hck-ticket/admin/operations/config-cloudflare.php',
+  'hck-ticket/admin/operations/team-workload.php',
+  'hck-ticket/admin/sla.php'
+].map(file => file.startsWith('hck-ticket/') ? 'helpcenter-hck-platform/' + file : file);
+
+let embeddedScriptCount = 0;
+for (const file of embeddedAdminFiles) {
+  const embeddedSource = fs.readFileSync(file, 'utf8').replace(/<\?php[\s\S]*?\?>/g, 'test');
+  const blocks = [...embeddedSource.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  for (let index = 0; index < blocks.length; index++) {
+    if (!blocks[index][1].trim()) continue;
+    new vm.Script(blocks[index][1], { filename: file + '-inline-' + (index + 1) + '.js' });
+    embeddedScriptCount++;
+  }
+}
+console.log('Embedded Operations editor JavaScript syntax passed (' + embeddedScriptCount + ' script blocks across ' + embeddedAdminFiles.length + ' modules).');
+
 const requiredInteractions = [
   ['function safeOpsRender(label,callback)', 'panel rendering remains isolated'],
   ['var refreshInFlight=false,refreshQueued=false', 'snapshot refreshes are serialized'],
