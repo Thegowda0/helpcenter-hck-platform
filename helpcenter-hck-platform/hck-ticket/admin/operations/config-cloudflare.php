@@ -164,7 +164,7 @@ $cf_names = array_merge($cf_defaults, $cf_names);
             });
         });
     }
-    function setResult(id,message,error){var el=$(id);if(!el)return;el.textContent=message||'';el.style.color=error?'#b42318':'';}
+    function setResult(id,message,error){var el=$(id);if(el){el.textContent=message||'';el.style.color=error?'#b42318':'';}if(message&&typeof window.hcOpsToast==='function')window.hcOpsToast(message,error?'error':'success');}
     function busy(button,on){if(button){button.disabled=!!on;button.dataset.busy=on?'1':'0';}}
     function showLive(data){
         var state=data.state||{},worker=data.worker||{};
