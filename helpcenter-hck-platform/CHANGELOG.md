@@ -1,3 +1,11 @@
+## 0.1.158 — Make HCK reply realtime delivery transaction-safe
+
+- Require the HCK realtime service for public replies and verify that the durable outbox event was successfully persisted before committing the message.
+- Roll back the reply and remove newly staged files when the durable delivery intent cannot be stored.
+- Defer immediate outbox worker launch until after the message, attachments, ticket state and realtime intent have committed.
+- Preserve idempotent duplicate event handling and keep internal notes outside public realtime channels.
+- Add a regression test for the transaction boundary and post-commit delivery scheduling.
+
 ## 0.1.157 — Fail closed on HelpCenter reopen capacity errors
 
 - Require the shared agent workload lock and all HelpCenter workload/capacity readers before reopening a closed conversation.
