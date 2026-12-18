@@ -59,6 +59,10 @@ assert.match(cleanup, /hck_r2_cleanup_staged_event/, 'large staged-object backlo
 assert.match(track, /lease_until=IF\(status='staged' AND lease_until IS NULL,NULL,lease_until\)/, 'an unleased duplicate registration never clears an existing active lease');
 assert.ok(migration.indexOf('hck_r2_track_staged($key,2*HOUR_IN_SECONDS)') < migration.indexOf('hck_r2_put_file($key'), 'HCK migration registers an object before PUT');
 assert.match(migration, /hck_r2_untrack_staged\(\$key\)/, 'HCK migration releases its tracker only after a successful row update');
+assert.match(migration, /\$references===0[\s\S]*hck_r2_delete_staged_object\(\$key\)/,
+  'a HelpCenter migration compare-and-set race rechecks both products before deleting the new R2 object');
+assert.doesNotMatch(migration, /hck_r2_delete_object\(\$key\)/,
+  'migration race cleanup never bypasses the shared committed-reference checker');
 assert.match(migration, /hck_r2_track_staged\(\$key,2\*HOUR_IN_SECONDS\)/, 'HelpCenter migration registers an object before PUT');
 
 assert.ok(stage.indexOf('hck_r2_track_staged($stage_key)') >= 0 &&
