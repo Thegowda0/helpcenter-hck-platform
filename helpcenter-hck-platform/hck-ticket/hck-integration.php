@@ -1790,7 +1790,21 @@ class HCK_HelpCenter_Integration {
             $db_error=(string)$wpdb->last_error;
             $wpdb->query('ROLLBACK');
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
-            if (!$preserve_copied_files) foreach ($copied_files as $file) if (is_string($file) && is_file($file)) @unlink($file);
+            if (!$preserve_copied_files) {
+                foreach ($copied_files as $file) {
+                    if (!is_string($file) || $file === '') continue;
+                    // Stored paths may be private R2 references or upload URLs,
+                    // not local filesystem paths. Use the common reference-aware
+                    // cleanup helper after a confirmed rollback.
+                    if (function_exists('hck_cleanup_failed_agent_upload_file')) {
+                        hck_cleanup_failed_agent_upload_file($file);
+                    } elseif (strpos($file, 'r2://') === 0 && function_exists('hck_r2_delete_staged_object')) {
+                        hck_r2_delete_staged_object(substr($file, 5));
+                    } elseif (strpos($file, 'r2://') === 0 && function_exists('hck_r2_delete_object')) {
+                        hck_r2_delete_object(substr($file, 5));
+                    }
+                }
+            }
             error_log('[HCK integration] Conversion failed for HC ticket '.$hc_id.'; actor='.$actor_id.'; mode='.$mode.'; error='.$e->getMessage().($db_error!==''?'; db='.$db_error:''));
             if ($conversion_commit_unconfirmed) return new WP_Error('conversion_commit_unconfirmed','The database could not confirm whether conversion completed. The original conversation and copied attachments were preserved. Refresh the conversation before retrying.');
             return new WP_Error('conversion_failed','Ticket conversion could not be completed. Your original conversation is preserved. Please retry; if it fails again, share the matching [HCK integration] error from the server log.');
@@ -2223,7 +2237,15 @@ class HCK_HelpCenter_Integration {
         $safe=sanitize_file_name($m->attachment_name ?: $file); $new=wp_generate_password(24,false,false).'_'.$safe;
         $size=filesize($src); $stored_path='';
         if (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') {
-            $key='hck-tickets/'.$new; $put=hck_r2_put_file($key,$src,(string)($m->attachment_mime ?: 'application/octet-stream')); if(is_wp_error($put)){if(strpos($src,get_temp_dir())===0)@unlink($src);return false;} $stored_path='r2://'.$key;
+            $key='hck-tickets/'.$new;
+            if (!function_exists('hck_r2_track_staged') || !hck_r2_track_staged($key, 2 * HOUR_IN_SECONDS)) {
+                if (strpos($src,get_temp_dir())===0) @unlink($src);
+                error_log('[HCK integration] Could not register copied attachment for R2 orphan cleanup.');
+                return false;
+            }
+            $put=hck_r2_put_file($key,$src,(string)($m->attachment_mime ?: 'application/octet-stream'));
+            if(is_wp_error($put)){if(strpos($src,get_temp_dir())===0)@unlink($src);return false;}
+            $stored_path='r2://'.$key;
         } else {
             $dir=hck_upload_dir();
             if (is_wp_error($dir)) { if(strpos($src,get_temp_dir())===0)@unlink($src); return false; }
@@ -2233,7 +2255,15 @@ class HCK_HelpCenter_Integration {
         }
         if(strpos($src,get_temp_dir())===0)@unlink($src);
         $saved=$wpdb->insert($wpdb->prefix.'hck_ticket_attachments',array('ticket_id'=>$ticket_id,'message_id'=>$message_id,'filename'=>$safe,'file_path'=>$stored_path,'file_size'=>$size,'file_type'=>pathinfo($safe,PATHINFO_EXTENSION),'uploaded_by'=>$user_id,'created_at'=>current_time('mysql')));
-        if (!$saved) { if(strpos($stored_path,'r2://')===0)hck_r2_delete_object(substr($stored_path,5));else @unlink($dest); return false; }
+        if (!$saved) {
+            if (strpos($stored_path,'r2://')===0) {
+                if (function_exists('hck_r2_delete_staged_object')) hck_r2_delete_staged_object(substr($stored_path,5));
+                elseif (function_exists('hck_r2_delete_object')) hck_r2_delete_object(substr($stored_path,5));
+            } else {
+                @unlink($dest);
+            }
+            return false;
+        }
         return $stored_path;
     }
 
