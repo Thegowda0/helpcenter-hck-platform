@@ -994,6 +994,9 @@ var data = window.hcAdmin || {};
         clearTimeout(el._timer);
         el._timer = setTimeout(function() { el.classList.remove('show'); }, 4000);
     }
+    // Expose the established toast handler to server-rendered Support Operations
+    // panels that need to surface configuration warnings on page load.
+    window.hcAdminToast = toast;
 
     function escapeHtml(str) {
         var div = document.createElement('div');
