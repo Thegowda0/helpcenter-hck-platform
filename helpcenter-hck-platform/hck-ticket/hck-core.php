@@ -494,15 +494,37 @@ function hck_get_upload_config() {
 
 function hck_upload_dir() {
     $upload = wp_upload_dir();
+    if (!empty($upload['error'])) {
+        return new WP_Error('hck_upload_directory', 'Private attachment storage is unavailable: ' . sanitize_text_field($upload['error']));
+    }
+
     $dir = trailingslashit($upload['basedir']) . 'hck-tickets/';
-    if (!file_exists($dir)) wp_mkdir_p($dir);
-    // Always (re)write the protection files. Downloads go through the /ticket/file/ID/ route.
-    if (!file_exists($dir . '.htaccess')) {
-        file_put_contents($dir . '.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n");
+    if (!is_dir($dir) && !wp_mkdir_p($dir)) {
+        return new WP_Error('hck_upload_directory', 'Private attachment storage directory could not be created.');
     }
-    if (!file_exists($dir . 'index.php')) {
-        file_put_contents($dir . 'index.php', "<?php // silence");
+
+    // Downloads go through the permission-checked /ticket/file/ID/ route.
+    // Repair existing files too: an old or edited .htaccess must not silently
+    // weaken protection for every attachment already stored in this folder.
+    $protection_files = array(
+        '.htaccess' => "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n",
+        'index.php' => "<?php // silence\n",
+    );
+    foreach ($protection_files as $filename => $contents) {
+        $path = $dir . $filename;
+        $current = (is_file($path) && !is_link($path)) ? @file_get_contents($path) : false;
+        if ($current !== $contents) {
+            // Do not follow a replaced symlink when repairing the guard file.
+            if (is_link($path) && !@unlink($path)) {
+                return new WP_Error('hck_upload_protection', 'Private attachment protection file could not be replaced.');
+            }
+            $written = @file_put_contents($path, $contents, LOCK_EX);
+            if ($written === false || @file_get_contents($path) !== $contents || is_link($path)) {
+                return new WP_Error('hck_upload_protection', 'Private attachment protection could not be verified. Local file uploads are disabled until the folder can be protected.');
+            }
+        }
     }
+
     return $dir;
 }
 
@@ -583,15 +605,21 @@ function hck_handle_upload($file) {
         );
     }
 
-    $dir      = hck_upload_dir();
     $upload   = wp_upload_dir();
     $safe     = sanitize_file_name($file['name']);
     $new_name = wp_generate_password(24, false) . '_' . $safe;
-    $target   = $dir . $new_name;
 
+    // R2 is independent of local uploads-directory permissions. Only prepare
+    // the protected local folder when the configured R2 writer declines/falls
+    // back to local storage.
     $r2_path = function_exists('hck_r2_store_upload') ? hck_r2_store_upload($file['tmp_name'], 'hck-tickets/' . $new_name, $checked['type']) : false;
     if (is_wp_error($r2_path)) return array('error' => $r2_path->get_error_message());
-    if ($r2_path === false && !move_uploaded_file($file['tmp_name'], $target)) return array('error' => 'Could not save file');
+    if ($r2_path === false) {
+        $dir = hck_upload_dir();
+        if (is_wp_error($dir)) return array('error' => $dir->get_error_message());
+        $target = $dir . $new_name;
+        if (!move_uploaded_file($file['tmp_name'], $target)) return array('error' => 'Could not save file');
+    }
 
     return array(
         'filename'      => sanitize_text_field($file['name']),
