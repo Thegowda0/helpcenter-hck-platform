@@ -5,6 +5,14 @@ const source = fs.readFileSync(
   'helpcenter-hck-platform/hck-ticket/customer/ticket-view.php',
   'utf8'
 );
+const customerJs = fs.readFileSync(
+  'helpcenter-hck-platform/hck-ticket/assets/customer/customer.js',
+  'utf8'
+);
+assert.match(customerJs, /window\.hckCustomerToast\s*=\s*toast;/,
+  'page-local controllers can reuse the established HCK customer toast utility');
+assert.match(customerJs, /warning:\s*'#D97706'/,
+  'the customer toast utility supports a distinct warning severity');
 const marker = "var b=document.getElementById('hckRequestReopen')";
 const start = source.indexOf(marker);
 assert.ok(start >= 0, 'customer reopen-request controller exists');
