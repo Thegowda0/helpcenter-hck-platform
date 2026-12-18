@@ -59,6 +59,8 @@ const orphanStart = files.indexOf('function hck_cleanup_orphan_attachment_batch(
 const orphanEnd = files.indexOf('\nfunction ', orphanStart + 20);
 assert.ok(orphanStart >= 0 && orphanEnd > orphanStart, '24-hour abandoned-upload cleanup is present');
 const orphan = files.slice(orphanStart, orphanEnd);
+assert.match(orphan, /\$r2_key\s*=\s*substr\(\(string\)\s*\$row->file_path,\s*5\)/,
+  'the 24-hour cleanup extracts the normalized R2 key from the claimed attachment row');
 assert.match(orphan, /\$r2_deleted\s*=\s*hck_r2_delete_object\(\$r2_key\)/,
   'the 24-hour cleanup uses its own already-verified no-other-references decision to delete the object');
 assert.ok(orphan.indexOf('hck_r2_untrack_staged($r2_key)') > orphan.indexOf('hck_r2_delete_object($r2_key)'),
