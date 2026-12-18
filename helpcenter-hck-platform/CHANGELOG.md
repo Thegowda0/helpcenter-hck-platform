@@ -1,3 +1,9 @@
+## 0.1.151 — Repair HCK supervisor access to legacy settings redirects
+
+- Allow HCK supervisors to reach the legacy Settings and SLA route handlers that redirect to Support Operations.
+- Keep direct rendering of the old Settings and SLA templates restricted to WordPress administrators.
+- Preserve read-only ticket access and all team/queue authorization rules.
+
 ## 0.1.150 — Make customer upload and toast rendering safe
 
 - Render customer-side HCK attachment chip filenames and upload error labels through DOM text nodes instead of concatenating user-controlled values into HTML.
