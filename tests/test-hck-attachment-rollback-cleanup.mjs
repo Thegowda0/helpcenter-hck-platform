@@ -36,7 +36,12 @@ assert.match(reply,/hck_attach_uploads\(\$ticket_id,\s*\$msg_id,\s*\$user_id,\s*
 assert.match(reply,/ticket_updated === false[\s\S]{0,500}foreach \(\$new_upload_paths as \$new_upload_path\)/,'ticket status rollback removes new objects');
 const replyCommitFailure = reply.indexOf("if ($wpdb->query('COMMIT') === false)");
 const replyVerifyError = reply.indexOf("$message_verify_error !== ''", replyCommitFailure);
-const replyConfirmedRollback = reply.indexOf('if ((int)$persisted_message !== $msg_id)', replyVerifyError);
+const replyConfirmedRollback = reply.indexOf('elseif (!(int)$persisted_message && !(int)$persisted_log)', replyVerifyError);
+const replyUnknownOutcomeGuard = reply.indexOf('Do not delete physical files while the database outcome is unknown.', replyVerifyError);
 const replyCleanup = reply.indexOf('foreach ($new_upload_paths as $new_upload_path)', replyConfirmedRollback);
-assert.ok(replyCommitFailure >= 0 && replyVerifyError > replyCommitFailure && replyConfirmedRollback > replyVerifyError && replyCleanup > replyConfirmedRollback, 'reply preserves new objects when COMMIT outcome is unknown and cleans them only when rollback is confirmed');
+assert.ok(replyCommitFailure >= 0 && replyVerifyError > replyCommitFailure
+  && replyUnknownOutcomeGuard > replyVerifyError
+  && replyConfirmedRollback > replyUnknownOutcomeGuard
+  && replyCleanup > replyConfirmedRollback,
+  'reply preserves new objects when COMMIT outcome is unknown and cleans them only when both message and audit rows confirm rollback');
 console.log('PASS: confirmed ticket/reply rollbacks clean new uploads while uncertain reply commits preserve them');
