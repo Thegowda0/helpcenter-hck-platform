@@ -106,6 +106,21 @@ class HC_Realtime {
         if (!wp_next_scheduled('hc_realtime_flush_outbox')) wp_schedule_event(time() + 30, 'hc_one_minute', 'hc_realtime_flush_outbox');
     }
 
+
+    /** Verify that the durable realtime outbox exists and participates in MySQL transactions. */
+    public static function outbox_storage_ready() {
+        self::install_outbox();
+        global $wpdb;
+        $table = self::outbox_table();
+        $wpdb->last_error = '';
+        $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        if (!empty($wpdb->last_error) || $exists !== $table) return false;
+        $wpdb->last_error = '';
+        $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $table));
+        return empty($wpdb->last_error) && $status
+            && strtolower((string)($status->Engine ?? '')) === 'innodb';
+    }
+
     public static function encrypt_key($plain) {
         $plain = trim((string)$plain);
         if ($plain === '') return '';
