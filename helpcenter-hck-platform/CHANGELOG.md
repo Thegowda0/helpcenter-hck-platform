@@ -1,3 +1,14 @@
+## 0.1.178 — Complete Support Operations dashboard audit
+
+- Replace the mobile horizontal navigation strip with an accessible hamburger-triggered drawer, including an overlay, close control, Escape handling, focus management and an explicit expanded state. Keep the desktop sidebar unchanged.
+- Fix malformed title attributes on 16 Operations navigation icons and remove duplicate stylesheet IDs.
+- Guard optional HelpCenter Operations modules so missing files display clear in-panel warnings instead of silently breaking the workspace.
+- Add snapshot source-health checks for required HelpCenter/HCK tables and display actionable warnings in the dashboard.
+- Isolate each dashboard panel renderer so an exception in one area does not prevent the remaining panels from updating; report render failures through warning notifications.
+- Aggregate per-agent performance, reply-wait and HCK follow-up metrics in grouped queries, and cache per-request table existence and staff directory lookups.
+- Preserve existing ticket/transcript formats, customer bot customization, HelpCenter/HCK assignment policies and independent capacity rules.
+- Extend PHP and JavaScript regression coverage for the drawer, navigation markup, unique element IDs, grouped metrics, source-health reporting and panel-render isolation.
+
 ## 0.1.177 — Repair Support Operations blank tabs and mobile layout
 
 - Remove five extra/misplaced closing tags: four AI workspace containers and the Overview panel's Assignment readiness card. These malformed closures prematurely closed the dashboard root, leaving ticket and later panels outside the root searched by the tab controller.
