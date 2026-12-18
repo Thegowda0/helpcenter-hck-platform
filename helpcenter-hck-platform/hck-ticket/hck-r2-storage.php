@@ -258,9 +258,9 @@ function hck_r2_staged_reference_state($key) {
         if (!empty($wpdb->last_error)) return null;
         if ($exists !== $table) continue;
         $wpdb->last_error = '';
-        $found = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE {$column}=%s LIMIT 1", $reference));
-        if (!empty($wpdb->last_error)) return null;
-        if ($found) return true;
+        $found = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE {$column}=%s", $reference));
+        if (!empty($wpdb->last_error) || !is_numeric($found)) return null;
+        if ((int) $found > 0) return true;
     }
     return false;
 }
