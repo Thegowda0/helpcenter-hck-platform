@@ -5,6 +5,29 @@
     'use strict';
 
     var data = window.hckData || {};
+    var maxAttachmentSizeMb = Math.max(1, Number(data.maxAttachmentSizeMb) || 10);
+    var maxAttachmentSizeBytes = maxAttachmentSizeMb * 1024 * 1024;
+    var allowedAttachmentTypes = Array.isArray(data.allowedAttachmentTypes)
+        ? data.allowedAttachmentTypes.map(function(ext) { return String(ext || '').trim().toLowerCase(); }).filter(function(ext) { return /^[a-z0-9]+$/.test(ext); })
+        : ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip', 'doc', 'docx'];
+    function hckCustomerCanStageFile(file) {
+        if (!file || Number(file.size) <= 0) {
+            toast('The selected file is empty.', 'error');
+            return false;
+        }
+        if (Number(file.size) > maxAttachmentSizeBytes) {
+            toast('File "' + String(file.name || 'attachment') + '" exceeds ' + maxAttachmentSizeMb + 'MB.', 'error');
+            return false;
+        }
+        var parts = String(file.name || '').toLowerCase().split('.');
+        var extension = parts.length > 1 ? parts.pop() : '';
+        if (!extension || allowedAttachmentTypes.indexOf(extension) < 0) {
+            var allowedLabel = allowedAttachmentTypes.length ? allowedAttachmentTypes.join(', ') : 'none';
+            toast('File type .' + (extension || 'unknown') + ' is not allowed. Allowed types: ' + allowedLabel + '.', 'error');
+            return false;
+        }
+        return true;
+    }
     var hckRealtimeConnection = null, hckRealtimeConnectPromise = null, hckRealtimeConnected = false;
     var hckCustomerThread = document.querySelector('.hck-admin-thread');
     var hckCustomerAfterId = hckCustomerThread ? Number(hckCustomerThread.getAttribute('data-after-id') || 0) : 0;
@@ -202,7 +225,7 @@
         if (!input || !input.files) return;
         for (var i = 0; i < input.files.length; i++) {
             var f = input.files[i];
-            if (f.size > 10485760) { toast('File "' + f.name + '" exceeds 10MB', 'error'); continue; }
+            if (!hckCustomerCanStageFile(f)) continue;
             var dup = false;
             for (var j = 0; j < replyFiles.length; j++) {
                 if (replyFiles[j].name === f.name && replyFiles[j].size === f.size) { dup = true; break; }
@@ -584,7 +607,7 @@
                 if (!this.files) return;
                 for (var i = 0; i < this.files.length; i++) {
                     var f = this.files[i];
-                    if (f.size > 10485760) { toast('File "' + f.name + '" exceeds 10MB', 'error'); continue; }
+                    if (!hckCustomerCanStageFile(f)) continue;
                     var dup = false;
                     for (var j = 0; j < createFiles.length; j++) {
                         if (createFiles[j].name === f.name && createFiles[j].size === f.size) { dup = true; break; }
