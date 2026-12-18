@@ -3180,7 +3180,19 @@ function hck_ajax_upload_temp() {
             if (is_wp_error($r2_deleted)) error_log('[HCK Attachments] Failed to roll back unregistered R2 upload: ' . $r2_deleted->get_error_message());
         } else {
             $stored_name = basename((string) wp_parse_url($up['file_path'], PHP_URL_PATH));
-            if ($stored_name !== '') @unlink(trailingslashit(hck_upload_dir()) . $stored_name);
+            if ($stored_name !== '') {
+                // Repair/verify protection files, but still allow cleanup of
+                // this known basename if the guard directory itself is failing.
+                $protected_dir = hck_upload_dir();
+                if (is_wp_error($protected_dir)) {
+                    error_log('[HCK Attachments] Private upload guard could not be verified during rollback cleanup: ' . $protected_dir->get_error_message());
+                    $upload_location = wp_upload_dir();
+                    $cleanup_dir = trailingslashit($upload_location['basedir']) . 'hck-tickets/';
+                } else {
+                    $cleanup_dir = $protected_dir;
+                }
+                if (is_dir($cleanup_dir)) @unlink(trailingslashit($cleanup_dir) . $stored_name);
+            }
         }
         wp_send_json_error(array('message' => 'The file was uploaded but could not be registered. Please retry.'));
     }
