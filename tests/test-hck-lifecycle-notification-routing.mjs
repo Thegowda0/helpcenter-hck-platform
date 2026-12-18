@@ -60,6 +60,8 @@ assert.ok(claim.indexOf("$wpdb->query('COMMIT')") < claim.indexOf("HC_Web_Push::
 const transfer = fn(live, 'transfer_ticket', 'static');
 assert.ok(transfer.indexOf('persist_ticket_lifecycle_transition(') < transfer.indexOf("HC_Web_Push::send('agent'"), 'HelpCenter transfer push follows the committed lifecycle transition');
 
-assert.match(plugin, /\* Version: 0\.1\.143/);
-assert.match(plugin, /define\('HC_PLATFORM_VERSION',\s*'0\.1\.143'\)/);
+const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1];
+const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1];
+assert.ok(headerVersion && /^\d+\.\d+\.\d+$/.test(headerVersion), 'plugin header declares a semantic version');
+assert.equal(runtimeVersion, headerVersion, 'plugin header and runtime updater version stay aligned');
 console.log('PASS: HCK lifecycle notification routing, guest access, event deduplication and cross-product post-commit ordering');
