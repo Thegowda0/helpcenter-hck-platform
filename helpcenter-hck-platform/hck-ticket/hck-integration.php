@@ -2220,11 +2220,17 @@ class HCK_HelpCenter_Integration {
         global $wpdb;
         $file=basename((string)$m->attachment_path); $src=self::attachment_source($m);
         if (!$src) return false;
-        $dir=hck_upload_dir(); $safe=sanitize_file_name($m->attachment_name ?: $file); $new=wp_generate_password(24,false,false).'_'.$safe; $dest=$dir.$new;
+        $safe=sanitize_file_name($m->attachment_name ?: $file); $new=wp_generate_password(24,false,false).'_'.$safe;
         $size=filesize($src); $stored_path='';
         if (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') {
             $key='hck-tickets/'.$new; $put=hck_r2_put_file($key,$src,(string)($m->attachment_mime ?: 'application/octet-stream')); if(is_wp_error($put)){if(strpos($src,get_temp_dir())===0)@unlink($src);return false;} $stored_path='r2://'.$key;
-        } else { if (!copy($src,$dest)) { if(strpos($src,get_temp_dir())===0)@unlink($src); return false; } $upload=wp_upload_dir(); $stored_path=trailingslashit($upload['baseurl']).'hck-tickets/'.$new; }
+        } else {
+            $dir=hck_upload_dir();
+            if (is_wp_error($dir)) { if(strpos($src,get_temp_dir())===0)@unlink($src); return false; }
+            $dest=$dir.$new;
+            if (!copy($src,$dest)) { if(strpos($src,get_temp_dir())===0)@unlink($src); return false; }
+            $upload=wp_upload_dir(); $stored_path=trailingslashit($upload['baseurl']).'hck-tickets/'.$new;
+        }
         if(strpos($src,get_temp_dir())===0)@unlink($src);
         $saved=$wpdb->insert($wpdb->prefix.'hck_ticket_attachments',array('ticket_id'=>$ticket_id,'message_id'=>$message_id,'filename'=>$safe,'file_path'=>$stored_path,'file_size'=>$size,'file_type'=>pathinfo($safe,PATHINFO_EXTENSION),'uploaded_by'=>$user_id,'created_at'=>current_time('mysql')));
         if (!$saved) { if(strpos($stored_path,'r2://')===0)hck_r2_delete_object(substr($stored_path,5));else @unlink($dest); return false; }
