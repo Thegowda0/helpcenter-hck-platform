@@ -30,7 +30,7 @@ assert.match(fn,/if \(!HC_Realtime::enqueue_ticket_event\(\$ticket_id,'ticket\.u
   'outbox insertion failure rolls back all customer-detail changes');
 assert.match(fn,/if \(\$existing === false \|\| !empty\(\$wpdb->last_error\)\)[\s\S]*ROLLBACK[\s\S]*No customer details or tags were changed/,
   'metadata read failures still preserve existing tags and customer fields');
-assert.ok(fn.includes("eventName==='ticket.updated'||eventName==='message.updated'||eventName==='message.deleted'"),
+assert.ok(portal.includes("eventName==='ticket.updated'||eventName==='message.updated'||eventName==='message.deleted'"),
   'Agent Desk refreshes the active ticket when metadata-only ticket.updated invalidations arrive');
 assert.doesNotMatch(fn,/publish_ticket_event\(/,
   'customer detail values are not sent as a realtime message payload');
