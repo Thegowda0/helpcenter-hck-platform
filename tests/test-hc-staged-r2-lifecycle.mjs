@@ -44,7 +44,7 @@ assert.match(untrack, /\$wpdb->delete\(hck_r2_staged_table\(\)/, 'untracking rem
 assert.match(deleteStaged, /hck_r2_staged_reference_state\(\$key\)/, 'direct staged-object deletion verifies committed references first');
 assert.match(deleteStaged, /\$reference_state === null[\s\S]*new WP_Error/, 'uncertain reference checks retain the staged object');
 assert.match(deleteStaged, /\$reference_state === true[\s\S]*hck_r2_untrack_staged\(\$key\)[\s\S]*return true/, 'committed objects are untracked but never physically deleted');
-assert.match(deleteStaged, /\$reference_state === false[\s\S]*hck_r2_delete_object\(\$key\)[\s\S]*hck_r2_untrack_staged\(\$key\)/, 'only verified-unreferenced staged objects are deleted before untracking');
+assert.match(deleteStaged, /\$reference_state === true[\s\S]*return true[\s\S]*\$result = hck_r2_delete_object\(\$key\)[\s\S]*hck_r2_untrack_staged\(\$key\)/, 'only the non-null, non-referenced state reaches physical deletion before untracking');
 assert.match(referenceState, /hc_ai_escalation_messages[\s\S]*hck_ticket_attachments/, 'cleanup checks both HelpCenter and HCK committed references');
 assert.match(referenceState, /if \(!empty\(\$wpdb->last_error\)\) return null/, 'reference-query errors fail closed');
 assert.match(cleanup, /get_option\('hck_r2_staged_objects', null\)/, 'pre-v0.1.99 legacy option entries are imported');
