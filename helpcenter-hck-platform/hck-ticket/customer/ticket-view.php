@@ -410,5 +410,40 @@ if (!empty($related) && function_exists('wc_get_order')) {
 </script>
 
 <script>
-(function(){var b=document.getElementById('hckRequestReopen');if(!b)return;b.addEventListener('click',function(){b.disabled=true;b.textContent='Submitting…';var fd=new FormData();fd.append('action','hck_phase2_request_reopen');fd.append('nonce',window.hckData.nonce);fd.append('ticket_id',window.hckData.ticketId);fd.append('reason',(document.getElementById('hckReopenReason')||{}).value||'');fetch(window.hckData.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd}).then(function(r){return r.json();}).then(function(r){if(!r.success)throw new Error((r.data&&r.data.message)||'Could not submit request');alert(r.data.message);location.reload();}).catch(function(e){alert(e.message);b.disabled=false;b.textContent='Request to reopen ticket';});});})();
+(function(){
+ var b=document.getElementById('hckRequestReopen');
+ if(!b)return;
+ var originalLabel=b.textContent;
+ b.addEventListener('click',function(){
+  if(b.disabled||b.dataset.hckPending==='1')return;
+  var fd=new FormData();
+  fd.append('action','hck_phase2_request_reopen');
+  fd.append('nonce',window.hckData&&window.hckData.nonce||'');
+  fd.append('ticket_id',window.hckData&&window.hckData.ticketId||'');
+  fd.append('reason',(document.getElementById('hckReopenReason')||{}).value||'');
+  b.dataset.hckPending='1';
+  b.setAttribute('aria-busy','true');
+  b.disabled=true;
+  b.textContent='Submitting…';
+  fetch(window.hckData.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd})
+   .then(function(response){
+    return response.text().then(function(raw){
+     var payload;
+     try{payload=JSON.parse(raw);}catch(error){throw new Error('The server returned an invalid response while submitting the reopen request.');}
+     if(!response.ok||!payload||!payload.success)throw new Error((payload&&payload.data&&payload.data.message)||'Could not submit request (HTTP '+response.status+').');
+     return payload;
+    });
+   })
+   .then(function(payload){alert(payload.data&&payload.data.message||'Your reopen request was submitted.');location.reload();})
+   .catch(function(error){
+    alert(error&&error.message||'Could not submit the reopen request. Please try again.');
+    if(b.isConnected){
+     b.disabled=false;
+     b.textContent=originalLabel;
+     delete b.dataset.hckPending;
+     b.removeAttribute('aria-busy');
+    }
+   });
+ });
+})();
 </script>
