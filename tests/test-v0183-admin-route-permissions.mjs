@@ -41,7 +41,7 @@ for (const route of [
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1];
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1];
-assert.match(headerVersion || '', /^\\d+\\.\\d+\\.\\d+$/,
+assert.match(headerVersion || '', /^\d+\.\d+\.\d+$/,
   'plugin header must declare a semantic version');
 assert.equal(runtimeVersion, headerVersion, 'plugin header and runtime version stay aligned');
 
