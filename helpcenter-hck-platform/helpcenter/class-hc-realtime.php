@@ -453,15 +453,15 @@ class HC_Realtime {
     }
 
     /** Publish one public HCK message to the sender-direction channel. */
-    public static function publish_hck_message($ticket_id, $sender_type, $payload) {
+    public static function publish_hck_message($ticket_id, $sender_type, $payload, $schedule_flush = true) {
         $ticket_id=absint($ticket_id);$sender_type=($sender_type==='agent')?'agent':'customer';
         if(!$ticket_id||!is_array($payload))return false;
         global $wpdb;$now=current_time('mysql',true);$channel='hck-'.$sender_type.'-'.$ticket_id;
         $message_id=absint($payload['message']['id']??0);$event_key=$message_id?hash('sha256',$channel.'|hck.message|'.$ticket_id.'|'.$message_id):null;
         $inserted=$wpdb->insert(self::outbox_table(),array('channel_name'=>$channel,'event_name'=>'hck.message','payload'=>wp_json_encode($payload),'event_key'=>$event_key,'attempts'=>0,'next_attempt_at'=>$now,'created_at'=>$now),array('%s','%s','%s','%s','%d','%s','%s'));
-        if(!$inserted&&$event_key){$duplicate=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::outbox_table().' WHERE event_key=%s',$event_key));if($duplicate){self::schedule_outbox_flush();return true;}}
+        if(!$inserted&&$event_key){$duplicate=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::outbox_table().' WHERE event_key=%s',$event_key));if($duplicate){if($schedule_flush)self::schedule_outbox_flush();return true;}}
         if(!$inserted){error_log('[HelpCenter Realtime] Could not queue committed HCK message for ticket '.$ticket_id.': '.$wpdb->last_error);return false;}
-        self::schedule_outbox_flush();return true;
+        if($schedule_flush)self::schedule_outbox_flush();return true;
     }
 
     /** Publish a public HelpCenter agent reply to the visitor's reply channel. */
