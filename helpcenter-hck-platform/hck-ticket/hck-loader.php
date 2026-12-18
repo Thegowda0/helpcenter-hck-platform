@@ -126,16 +126,21 @@ function hck_template_router() {
     
     // A non-supervisor agent's default landing page is the dedicated agent workspace.
     if ($page === 'admin-dashboard' && hck_is_agent() && !hck_is_supervisor_user()) { wp_safe_redirect(home_url('/ticket/agent/')); exit; }
-    // Admin pages require staff access; settings and SLA policies are administrator-only.
-    // Explicit browse-only HCK staff may open an individual ticket in read-only
-    // mode, but do not gain access to dashboards, queues, settings or team pages.
+    // Admin pages require staff access. The legacy HCK Settings and SLA routes
+    // redirect to Support Operations, which already permits HCK supervisors.
+    // Let supervisors reach only those redirect handlers; never render the old
+    // settings/SLA templates for them. Browse-only staff remain read-only.
+    $legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla'), true);
+    $can_access_legacy_operations_redirect = $legacy_operations_redirect
+        && function_exists('hck_is_supervisor_user')
+        && hck_is_supervisor_user();
     $can_access_admin_page = function_exists('hck_is_agent') && hck_is_agent();
     if ($page === 'admin-view') {
         $staff_view_ticket = hck_get_ticket(absint(get_query_var('hck_ticket')));
         $can_access_admin_page = function_exists('hck_user_can_view_staff_ticket')
             && hck_user_can_view_staff_ticket($staff_view_ticket,get_current_user_id());
     }
-    if (in_array($page, $admin_pages) && (!$can_access_admin_page || (in_array($page, array('admin-settings','admin-sla'), true) && !current_user_can('manage_options')) || (in_array($page, array('admin-team','admin-csat','admin-hub','admin-tickets','admin-customers'), true) && !hck_is_supervisor_user()))) {
+    if (in_array($page, $admin_pages) && (!$can_access_admin_page || (in_array($page, array('admin-settings','admin-sla'), true) && !current_user_can('manage_options') && !$can_access_legacy_operations_redirect) || (in_array($page, array('admin-team','admin-csat','admin-hub','admin-tickets','admin-customers'), true) && !hck_is_supervisor_user()))) {
         wp_redirect(home_url('/ticket/login/'));
         exit;
     }
