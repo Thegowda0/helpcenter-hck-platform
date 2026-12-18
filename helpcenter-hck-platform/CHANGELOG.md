@@ -1,3 +1,12 @@
+## 0.1.157 — Fail closed on HelpCenter reopen capacity errors
+
+- Require the shared agent workload lock and all HelpCenter workload/capacity readers before reopening a closed conversation.
+- Return a service error without changing the ticket when any lock/capacity helper is unavailable or workload data cannot be verified.
+- Reject reopening when the agent has reached their independent HelpCenter conversation limit.
+- Release the shared capacity lock on all capacity rejection and transaction-start failure paths.
+- Keep closed-ticket ownership checks, row locking and transactional reopen audit messages unchanged.
+- Add a focused regression test for unavailable helpers, workload errors and capacity rejection.
+
 ## 0.1.156 — Make HelpCenter Agent Desk transfers atomic
 
 - Keep the transfer ownership update, system transcript audit message, latest-message cursor and realtime outbox events inside one database transaction.
