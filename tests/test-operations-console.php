@@ -627,8 +627,9 @@ hc_ops_check(
 hc_ops_check(
     strpos($web_push, "window.hcOpsToast(message,ok?'success':'error')") !== false
     && strpos($cloudflare_ops, "window.hcOpsToast(message,error?'error':'success')") !== false
-    && strpos($ably_ops, "window.hcOpsToast(result.textContent,'success')") !== false
-    && strpos($ably_ops, "window.hcOpsToast(result.textContent,'error')") !== false,
+    && strpos($ably_ops, "function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}") !== false
+    && strpos($ably_ops, "notify(result.textContent,'success')") !== false
+    && strpos($ably_ops, "notify(result.textContent,'error')") !== false,
     'Web Push, Cloudflare and Ably embedded editors report user-action results through the shared notification system'
 );
 hc_ops_check(
