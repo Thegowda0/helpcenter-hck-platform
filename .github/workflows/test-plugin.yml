@@ -148,6 +148,7 @@ jobs:
           node tests/test-v0198-helpcenter-lifecycle-realtime-atomic.mjs
           node tests/test-v0199-hck-priority-assignment-lock.mjs
           node tests/test-v0200-hck-staff-note-assignment-lock.mjs
+          node tests/test-v0201-helpcenter-legacy-priority-transaction.mjs
           node tests/test-support-operations-document-structure.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
