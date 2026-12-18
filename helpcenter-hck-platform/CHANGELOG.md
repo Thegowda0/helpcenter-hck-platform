@@ -1,3 +1,11 @@
+## 0.1.177 — Repair Support Operations blank tabs and mobile layout
+
+- Remove four extra closing `div` tags from the Bot Customization, Knowledge Indexing, AI Training and AI Analytics workspace containers. The malformed markup prematurely closed the main dashboard/root element, leaving later tab panels outside the root searched by the tab controller.
+- Keep every top-level Operations panel inside the `.hcops-app` root and main workspace so navigation event handlers can find and activate the selected panel.
+- Make the tab controller report a visible toast when a requested panel is missing, and expose the active navigation item with `aria-current`.
+- Add a final responsive layout layer for phone and tablet widths: horizontally scrollable touch navigation, full-width main content, single-column operational cards/forms, compact KPIs and scrollable nested workspace tabs.
+- Add a regression that strips PHP/script/style blocks, verifies balanced `div` nesting, confirms every nav tab has a matching panel inside `<main>`, and checks mobile layout rules.
+
 ## 0.1.176 — Make customer login OTPs single-use under concurrency
 
 - Add an opaque, per-email MySQL named lock shared by OTP send and verification workflows.
