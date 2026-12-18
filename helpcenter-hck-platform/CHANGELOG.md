@@ -1,3 +1,12 @@
+## 0.1.156 — Make HelpCenter Agent Desk transfers atomic
+
+- Keep the transfer ownership update, system transcript audit message, latest-message cursor and realtime outbox events inside one database transaction.
+- Roll back the reassignment if the audit message, transcript cursor or realtime event intent cannot be persisted.
+- Require the shared agent-capacity lock for actionable transfers instead of silently proceeding without it.
+- Recheck target-agent availability and cooldown after locking the ticket, and retain HelpCenter-only workload admission.
+- Clear the previous acceptance timestamp when a ticket is returned to the unassigned queue.
+- Schedule realtime outbox delivery only after commit and use the exact audit message ID.
+
 ## 0.1.155 — Make customer-history HCK claims atomic and race-safe
 
 - Route prior-ticket claims from the HelpCenter customer-history panel through the shared HCK assignment transaction.
