@@ -1,3 +1,12 @@
+## 0.1.167 — Make Agent Desk customer-detail saves transaction-safe
+
+- Require InnoDB for the HelpCenter ticket table and, when tags/sub-status are being saved, the CRM metadata table.
+- Require a healthy InnoDB realtime outbox before starting a customer-detail mutation.
+- Queue a content-free `ticket.updated` invalidation in the same transaction as customer details, priority/status and tag/sub-status changes.
+- Roll back the entire save if the invalidation cannot be stored; schedule delivery only after commit.
+- Preserve the locked current-assignee check and fail-closed metadata read guard.
+- Add order-sensitive regression coverage for preflight, row locking, metadata writes and outbox timing.
+
 ## 0.1.166 — Protect Agent Desk private-note realtime events
 
 - Require InnoDB ticket, CRM note and transcript tables plus a transaction-ready realtime outbox before private-note mutations.
