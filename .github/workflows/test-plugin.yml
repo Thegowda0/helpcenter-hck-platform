@@ -128,6 +128,7 @@ jobs:
           node tests/test-v0211-helpcenter-admin-delete-recovery.mjs
           node tests/test-v0212-hck-reopen-button-recovery.mjs
           node tests/test-v0213-hck-bulk-assignment-ui-lock.mjs
+          node tests/test-v0214-hck-client-ajax-registration.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
