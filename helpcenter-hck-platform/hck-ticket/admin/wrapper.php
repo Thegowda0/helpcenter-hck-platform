@@ -96,7 +96,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
 <div class="hck-admin-layout">
 
     <!-- SIDEBAR -->
-    <aside class="hck-sidebar" id="hckSidebar">
+    <aside class="hck-sidebar" id="hckSidebar" aria-label="HCK ticket administration navigation">
         <div class="hck-sidebar-header">
             <i class="fas fa-headset"></i>
             <span><?php echo $is_agent_workspace ? 'Agent Workspace' : 'Support Admin'; ?></span>
@@ -154,7 +154,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
     <div class="hck-admin-main">
         
         <header class="hck-admin-topbar">
-            <button type="button" class="hck-sidebar-toggle" id="hckSidebarToggle">
+            <button type="button" class="hck-sidebar-toggle" id="hckSidebarToggle" aria-label="Open navigation menu" aria-controls="hckSidebar" aria-expanded="false">
     <i class="fas fa-bars"></i>
 </button>
             <div class="hck-admin-topbar-title">
@@ -220,7 +220,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
 
 </div>
 
-<div class="hck-sidebar-overlay" id="hckSidebarOverlay"></div>
+<div class="hck-sidebar-overlay" id="hckSidebarOverlay" aria-hidden="true"></div>
 
 <script>
 window.hckData = {
@@ -248,71 +248,102 @@ window.HCAgentPushGetActiveTicket = function(){ return window.hckData ? Number(w
 (function() {
     var sidebar = document.getElementById('hckSidebar');
     var overlay = document.getElementById('hckSidebarOverlay');
-    var toggle  = document.getElementById('hckSidebarToggle');
-    
+    var toggle = document.getElementById('hckSidebarToggle');
+    var closeButton = document.getElementById('hckSidebarClose');
     if (!sidebar) return;
-    
-    function openSidebar() {
-        sidebar.classList.add('open');
-        if (overlay) overlay.classList.add('active');
-        document.body.style.overflow = 'hidden';
+
+    var mobile = window.matchMedia ? window.matchMedia('(max-width: 900px)') : { matches: window.innerWidth <= 900 };
+    var previousBodyOverflow = null;
+
+    function focusableItems() {
+        return Array.prototype.slice.call(sidebar.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'))
+            .filter(function(item) { return !item.hidden && item.getAttribute('aria-hidden') !== 'true'; });
     }
-    function closeSidebar() {
-        sidebar.classList.remove('open');
-        if (overlay) overlay.classList.remove('active');
-        document.body.style.overflow = '';
+    function applyState(open) {
+        var isOpen = !!(open && mobile.matches);
+        sidebar.classList.toggle('open', isOpen);
+        if (overlay) {
+            overlay.classList.toggle('active', isOpen);
+            overlay.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        }
+        sidebar.setAttribute('aria-hidden', mobile.matches && !isOpen ? 'true' : 'false');
+        sidebar.inert = !!(mobile.matches && !isOpen);
+        if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        if (isOpen) {
+            if (previousBodyOverflow === null) previousBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+        } else if (previousBodyOverflow !== null) {
+            document.body.style.overflow = previousBodyOverflow;
+            previousBodyOverflow = null;
+        }
+        return isOpen;
+    }
+    function openSidebar() {
+        if (!applyState(true)) return;
+        var first = closeButton || focusableItems()[0];
+        if (first && typeof first.focus === 'function') first.focus();
+    }
+    function closeSidebar(restoreFocus) {
+        var wasOpen = sidebar.classList.contains('open');
+        applyState(false);
+        if (restoreFocus && wasOpen && mobile.matches && toggle) toggle.focus();
     }
     function toggleSidebar() {
-        if (sidebar.classList.contains('open')) closeSidebar();
+        if (sidebar.classList.contains('open')) closeSidebar(true);
         else openSidebar();
     }
-    
-    if (toggle) {
-        toggle.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            toggleSidebar();
-        });
-        toggle.addEventListener('touchend', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            toggleSidebar();
-        });
-    }
-    
-    var closeBtn = document.getElementById('hckSidebarClose');
-    if (closeBtn) {
-        closeBtn.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            closeSidebar();
-        });
-        closeBtn.addEventListener('touchend', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            closeSidebar();
-        });
-    }
-    
-    if (overlay) {
-        var closeHandler = function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            closeSidebar();
-        };
-        overlay.addEventListener('click', closeHandler);
-        overlay.addEventListener('touchend', closeHandler);
-    }
 
-    // Close on ESC
-    document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeSidebar(); });
-    
-    // Close when clicking a sidebar link
-    sidebar.querySelectorAll('a').forEach(function(a) {
-        a.addEventListener('click', function() {
-            if (window.innerWidth <= 900) closeSidebar();
+    if (toggle) toggle.addEventListener('click', function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleSidebar();
+    });
+    if (closeButton) closeButton.addEventListener('click', function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSidebar(true);
+    });
+    if (overlay) overlay.addEventListener('click', function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSidebar(true);
+    });
+    document.addEventListener('keydown', function(event) {
+        if (!sidebar.classList.contains('open')) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeSidebar(true);
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        var items = focusableItems();
+        if (!items.length) {
+            event.preventDefault();
+            if (toggle) toggle.focus();
+            return;
+        }
+        var first = items[0], last = items[items.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+            event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault(); first.focus();
+        }
+    });
+    sidebar.querySelectorAll('a[href]').forEach(function(link) {
+        link.addEventListener('click', function() {
+            if (mobile.matches) closeSidebar(false);
         });
     });
+    function handleBreakpointChange() {
+        if (!mobile.matches) applyState(false);
+        else {
+            sidebar.setAttribute('aria-hidden', sidebar.classList.contains('open') ? 'false' : 'true');
+            sidebar.inert = !sidebar.classList.contains('open');
+        }
+    }
+    if (typeof mobile.addEventListener === 'function') mobile.addEventListener('change', handleBreakpointChange);
+    else if (typeof mobile.addListener === 'function') mobile.addListener(handleBreakpointChange);
+    applyState(false);
 })();
 </script>
 
