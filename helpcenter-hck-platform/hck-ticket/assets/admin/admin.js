@@ -214,7 +214,8 @@
                 });
             })
             .then(function(payload){
-                toast(payload.data&&payload.data.message||'Bulk assignment completed.','success');
+                var resultData=payload.data||{},hasPartialFailure=Number(resultData.capacity_skipped||0)>0||Number(resultData.failed||0)>0;
+                toast(resultData.message||'Bulk assignment completed.',hasPartialFailure?'warning':'success');
                 reloadQueued=true;
                 window.setTimeout(function(){window.location.reload();},700);
             })
