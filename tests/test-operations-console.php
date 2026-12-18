@@ -449,3 +449,46 @@ hc_ops_check(
     && strpos($ui, 'This does not trigger assignment.') !== false,
     'Operations UI shows read-only per-ticket queue position, wait time and assignment blockers'
 );
+
+hc_ops_check(
+    strpos($ops, 'private static function agent_performance_metrics($cutoff)') !== false
+    && strpos($ops, '$performance_metrics = self::agent_performance_metrics($cutoff);') !== false
+    && strpos($ops, 'GROUP BY {$agent_expression}') !== false
+    && strpos($ops, "'avg_response_minutes'") !== false
+    && strpos($ops, "'avg_resolution_minutes'") !== false,
+    'agent performance telemetry is aggregated by product and agent before rendering the directory'
+);
+hc_ops_check(
+    strpos($ops, 'private static function source_health()') !== false
+    && strpos($ops, "'source_health'=>self::source_health()") !== false
+    && strpos($ui, 'id="hcops-health-report"') !== false
+    && strpos($ui, 'renderSourceHealth(snapshot.source_health||{})') !== false,
+    'missing required source tables are returned in the snapshot and shown as visible dashboard warnings'
+);
+hc_ops_check(
+    strpos($ops, 'static $cache = array();') !== false
+    && strpos($ops, 'static $staff_id_cache = null;') !== false,
+    'table existence and staff directory lookups are cached for the lifetime of the Operations request'
+);
+hc_ops_check(
+    strpos($ui, 'id="hcops-mobile-menu-toggle"') !== false
+    && strpos($ui, 'id="hcops-mobile-sidebar-close"') !== false
+    && strpos($ui, 'id="hcops-mobile-nav-backdrop"') !== false
+    && strpos($ui, "function setMobileMenu(open,restoreFocus)") !== false
+    && strpos($ui, "event.key==='Escape'") !== false
+    && strpos($ui, '.hcops-sidebar.is-open{transform:translateX(0)!important}') !== false,
+    'mobile Support Operations navigation uses an accessible hamburger drawer rather than a horizontal tab strip'
+);
+hc_ops_check(
+    strpos($ui, 'Some Support Operations controls are missing from the rendered page:') !== false
+    && strpos($ui, 'function bindDashboardControl(id,eventName,handler)') !== false
+    && strpos($ui, 'Support Operation data could not load:') !== false,
+    'missing dashboard controls and failed snapshot requests surface actionable toast notifications'
+);
+hc_ops_check(
+    strpos($ui, "is_file(HC_PATH . 'admin/operations/config-ai-knowledgebase.php')") !== false
+    && strpos($ui, "is_file(HC_PATH . 'admin/operations/config-ably.php')") !== false
+    && strpos($ui, "is_file(HC_PATH . 'admin/operations/history-helpcenter.php')") !== false
+    && strpos($ui, "is_file(HC_PATH . 'admin/operations/config-helpcenter-general.php')") !== false,
+    'HelpCenter Operations partials are file-guarded and missing modules render visible fallbacks'
+);
