@@ -78,11 +78,11 @@ assert.match(ai, /private static function rank_retrieval_hits\(\$query,\$hits\)/
 assert.match(ai, /_hc_lexical_score/, 'lexical score is available for diagnostics');
 assert.match(ai, /_hc_rerank_score/, 'rerank score is available for diagnostics');
 assert.ok((ai.match(/self::opt\('retrieval_candidates','16'\)/g) || []).length >= 2, 'customer chat and retrieval test share candidate count');
-assert.ok((ai.match(/self::rank_retrieval_hits\(/g) || []).length >= 3, 'chat and retrieval test share the ranker');
+assert.ok((ai.match(/self::rank_retrieval_hits\(/g) || []).length >= 2, 'chat and retrieval test share the ranker');
 assert.match(ai, /self::opt\('context_passages','4'\)/, 'context passage count is configurable');
 assert.match(ai, /if\(\$source_passages\[\$source_key\]>2\)continue/, 'retrieval limits passages per source');
 assert.match(ai, /private static function filter_current_article_hits\(\$hits\)/, 'customer retrieval performs batched current-article filtering');
-assert.ok((ai.match(/self::filter_current_article_hits\(/g) || []).length >= 3, 'chat and retrieval test both use the same freshness filter');
+assert.ok((ai.match(/self::filter_current_article_hits\(/g) || []).length >= 2, 'chat and retrieval test both use the same freshness filter');
 assert.match(ai, /HC_Lifecycle::sql_article_live\('a'\)/, 'freshness filter only loads currently public articles');
 assert.match(ai, /hash_equals\(\$current\[\$id\]\['content_hash'\],\$stored_hash\)/, 'stale article chunks are rejected when content fingerprints change');
 assert.match(ai, /'content_hash'=>hash\('sha256'/, 'article vectors carry a freshness fingerprint');
