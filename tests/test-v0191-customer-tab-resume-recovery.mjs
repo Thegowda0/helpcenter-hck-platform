@@ -43,7 +43,7 @@ function memoryStorage(seed) {
 }
 function createRealtimeWindow(sessionSeed, sharedLocal, randomState) {
   const session = memoryStorage(new Map(sessionSeed || []));
-  const local = memoryStorage(sharedLocal || new Map());
+  const local = sharedLocal && typeof sharedLocal.getItem === 'function' ? sharedLocal : memoryStorage(sharedLocal || new Map());
   const events = Object.create(null);
   let intervalId = 1;
   const window = {
@@ -91,6 +91,20 @@ const reloadTab = createRealtimeWindow(firstTab.session.values, sharedLocal, ran
 const reloadInfo = reloadTab.window.HCRealtimeClient.getTabContextInfo();
 assert.equal(reloadInfo.id, firstInfo.id, 'a regular reload retains the current tab identity after releasing its lease');
 console.log('PASS: duplicate tabs receive separate leases while a regular reload retains its identity');
+
+const blockedLocalStorage = {
+  getItem() { throw new Error('localStorage disabled'); },
+  setItem() { throw new Error('localStorage disabled'); },
+  removeItem() {}
+};
+const storageLimitedTab = createRealtimeWindow(new Map(), blockedLocalStorage, randomState);
+const storageLimitedInfo = storageLimitedTab.window.HCRealtimeClient.getTabContextInfo();
+assert.equal(storageLimitedInfo.recoverable, false, 'Ably recovery is disabled when localStorage coordination is unavailable');
+const storageLimitedReload = createRealtimeWindow(storageLimitedTab.session.values, blockedLocalStorage, randomState);
+const storageLimitedReloadInfo = storageLimitedReload.window.HCRealtimeClient.getTabContextInfo();
+assert.equal(storageLimitedReloadInfo.id, storageLimitedInfo.id,
+  'a storage-limited normal reload retains its tab identity instead of rotating the AI session');
+console.log('PASS: storage restrictions disable lease recovery without breaking ordinary session continuity');
 
 assert.match(inlineJs, /widgetTabContextKey=historyKey\+'_tab_context'/,
   'widget stores a tab identity separately from the shared conversation catalogue');
