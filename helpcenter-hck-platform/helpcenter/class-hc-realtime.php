@@ -674,13 +674,13 @@ class HC_Realtime {
         global $wpdb;
         $payload = array('conversation_id'=>(int)$conversation_id,'message_id'=>(int)$message_id,'role'=>sanitize_key($role),'occurred_at'=>time());
         $table = $wpdb->prefix . 'hc_ai_messages';
-        $row = $wpdb->get_row($wpdb->prepare("SELECT id,conversation_sequence,role,content,sources,created_at FROM {$table} WHERE id=%d AND conversation_id=%d", (int)$message_id, (int)$conversation_id), ARRAY_A);
+        $row = $wpdb->get_row($wpdb->prepare("SELECT id,conversation_sequence,role,content,sources,client_message_id,created_at FROM {$table} WHERE id=%d AND conversation_id=%d", (int)$message_id, (int)$conversation_id), ARRAY_A);
         if ($row) {
             $sources = !empty($row['sources']) ? json_decode($row['sources'], true) : array();
             $sources = is_array($sources) ? array_values(array_filter($sources, function($source) {
                 return is_array($source) && !empty($source['title']) && !empty($source['url']) && wp_http_validate_url((string)$source['url']);
             })) : array();
-            $payload['message'] = array('id'=>(int)$row['id'],'conversation_sequence'=>(int)($row['conversation_sequence']??0),'role'=>(string)$row['role'],'content'=>(string)$row['content'],'sources'=>$sources,'created_at'=>(string)$row['created_at']);
+            $payload['message'] = array('id'=>(int)$row['id'],'conversation_sequence'=>(int)($row['conversation_sequence']??0),'role'=>(string)$row['role'],'content'=>(string)$row['content'],'client_message_id'=>(string)($row['client_message_id']??''),'sources'=>$sources,'created_at'=>(string)$row['created_at']);
         }
         self::publish_channel((string)$channel, 'ai.message.created', $payload, true);
     }
