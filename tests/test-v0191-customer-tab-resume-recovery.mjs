@@ -114,6 +114,10 @@ assert.match(inlineJs, /context\.forked\|\|!!\(previousTabContextId&&previousTab
   'widget detects both a new copied-tab fork and a changed tab identity');
 assert.match(inlineJs, /activeView==='human'&&savedTicketId>0&&!!savedSessionId&&savedSessionId===savedSupportSession/,
   'widget preserves the exact selected human ticket/session across a duplicate tab');
+assert.match(inlineJs, /var savedActiveView=hcTabGet\(supportActiveViewKey\)\|\|'';if\(!supportTicketId&&savedActiveView==='human'\)/,
+  'a new tab without a saved human view cannot inherit another tab’s global active-ticket fallback');
+assert.match(inlineJs, /if\(supportTicketId&&supportSessionId&&sessionId===supportSessionId&&hcTabGet\(supportActiveViewKey\)==='human'\)[\s\S]*?restoreSupportTicket\(\)/,
+  'a human transcript that was still hydrating is restored as human support after a tab fork');
 assert.match(inlineJs, /if\(!existingHumanTranscript&&savedSessionId[\s\S]*?var freshAiSession=newId\(\)/,
   'widget rotates duplicated AI sessions without changing human ticket ownership');
 assert.match(inlineJs, /function hcHandleWidgetTabContextFork\(\)[\s\S]*?loadHistory\(sessionId,true,true\)/,
