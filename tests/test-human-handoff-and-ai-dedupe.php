@@ -93,7 +93,12 @@ hc_handoff_check(strpos($operations_admin, 'hcops-handoff-timeout-minutes') !== 
 hc_handoff_check(strpos($operations_class, 'hc_ai_support_handoff_timeout_minutes') !== false && strpos($operations_class, 'hc_ai_support_default_workload_capacity') !== false, 'operations controller persists and returns the additional workload settings');
 hc_handoff_check(strpos($ai, "var existing=msgs.querySelector('[data-hc-message-id=\"'+id+'\"]')") !== false, 'AI realtime handler deduplicates by persisted assistant message ID');
 hc_handoff_check(strpos($ai, 'applyAiRealtimeMessage({id:assistantId,role:\'assistant\',content:answer,sources:') !== false, 'HTTP assistant response is reconciled through the same message-ID dedupe path');
-hc_handoff_check(strpos($ai, 'if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector(\'.hc-ai-sources\'))') !== false, 'realtime-first assistant bubbles retain sources returned by the HTTP response');
+hc_handoff_check(
+    strpos($ai, "if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector('.hc-ai-sources'))") !== false
+    && strpos($ai, 'ensureSources(existing);') !== false
+    && strpos($ai, "link.href=sourceUrl;link.textContent=item.title||'Help article'") !== false,
+    'realtime-first assistant bubbles retain safe article sources returned by the HTTP response'
+);
 
 hc_handoff_check(strpos($ai, "hcRequestedTicketId=Math.max") !== false && strpos($ai, "hcRequestedTicketId=Math.max") < strpos($ai, "function hcInitialPageRestore"), 'explicit ticket deep links are resolved before the first chat restore');
 hc_handoff_check(strpos($ai, "supportActiveViewKey=historyKey+'_active_view'") !== false && strpos($ai, "hcTabSet(supportActiveViewKey,'human')") !== false && strpos($ai, "hcTabSet(supportActiveViewKey,'ai')") !== false, 'refresh restoration preserves the selected human or AI conversation view');
