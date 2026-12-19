@@ -395,16 +395,16 @@ class HC_AI {
   // parent conversation row lock. Unlike AUTO_INCREMENT IDs, it follows commit
   // serialization and cannot skip a lower ID that commits later.
   if(isset($_POST['after_sequence'])){
-   $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_sequence,role,content,sources,created_at FROM {$messages_table} WHERE conversation_id=%d AND conversation_sequence>%d AND role IN ('user','assistant') ORDER BY conversation_sequence ASC LIMIT 350",$conversation_id,$after_sequence),ARRAY_A);
+   $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_sequence,role,content,sources,client_message_id,created_at FROM {$messages_table} WHERE conversation_id=%d AND conversation_sequence>%d AND role IN ('user','assistant') ORDER BY conversation_sequence ASC LIMIT 350",$conversation_id,$after_sequence),ARRAY_A);
   }else{
    // Compatibility for an older cached browser bundle. It is deliberately
    // short-lived compatibility only; new clients always send after_sequence.
    $query_after=max(0,$after_id-250);
-   $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_sequence,role,content,sources,created_at FROM {$messages_table} WHERE conversation_id=%d AND id>%d AND role IN ('user','assistant') ORDER BY id ASC LIMIT 350",$conversation_id,$query_after),ARRAY_A);
+   $rows=$wpdb->get_results($wpdb->prepare("SELECT id,conversation_sequence,role,content,sources,client_message_id,created_at FROM {$messages_table} WHERE conversation_id=%d AND id>%d AND role IN ('user','assistant') ORDER BY id ASC LIMIT 350",$conversation_id,$query_after),ARRAY_A);
   }
   $last_delivered=$after_sequence;$last_delivered_id=$after_id;
   foreach((array)$rows as $row){$last_delivered=max($last_delivered,(int)($row['conversation_sequence']??0));$last_delivered_id=max($last_delivered_id,(int)($row['id']??0));}
-  $messages=array_map(function($row){$decoded=!empty($row['sources'])?json_decode($row['sources'],true):array();$sources=is_array($decoded)?array_values(array_filter($decoded,function($source){return is_array($source)&&!empty($source['title'])&&!empty($source['url'])&&wp_http_validate_url($source['url']);})):array();return array('id'=>(int)$row['id'],'conversation_sequence'=>(int)($row['conversation_sequence']??0),'role'=>(string)$row['role'],'content'=>(string)$row['content'],'sources'=>$sources,'created_at'=>(string)$row['created_at']);},(array)$rows);
+  $messages=array_map(function($row){$decoded=!empty($row['sources'])?json_decode($row['sources'],true):array();$sources=is_array($decoded)?array_values(array_filter($decoded,function($source){return is_array($source)&&!empty($source['title'])&&!empty($source['url'])&&wp_http_validate_url($source['url']);})):array();return array('id'=>(int)$row['id'],'conversation_sequence'=>(int)($row['conversation_sequence']??0),'role'=>(string)$row['role'],'content'=>(string)$row['content'],'client_message_id'=>(string)($row['client_message_id']??''),'sources'=>$sources,'created_at'=>(string)$row['created_at']);},(array)$rows);
   wp_send_json_success(array('conversation_id'=>$conversation_id,'messages'=>$messages,'last_message_id'=>$last_delivered_id,'last_sequence'=>$last_delivered));
  }
 
@@ -2160,6 +2160,14 @@ function hcParseBubbleTime(value){
  // Explicit human-ticket query links are resolved before the first history restore.
  function updateAiSyncInterval(){if(aiSyncTimer)clearInterval(aiSyncTimer);aiSyncTimer=setInterval(pollAiConversation,realtimeAIConnected?2000:2500);}
  function placeAiMessageBySequence(node){if(!node||!node.parentNode)return;var sequence=Number(node.dataset.hcConversationSequence)||0;if(!sequence)return;var ordered=msgs.querySelectorAll('.hc-ai-msg[data-hc-conversation-sequence]');for(var i=0;i<ordered.length;i++){var other=ordered[i];if(other===node)continue;var otherSequence=Number(other.dataset.hcConversationSequence)||0;if(otherSequence>sequence){msgs.insertBefore(node,other);return}}msgs.appendChild(node)}
+ function findAiOptimisticMessageByClientId(clientMessageId){
+  if(!clientMessageId)return null;
+  var expected=String(clientMessageId),pending=msgs.querySelectorAll('.hc-ai-msg[data-hc-client-message-id]');
+  for(var i=pending.length-1;i>=0;i--){
+   if(pending[i].getAttribute('data-hc-client-message-id')===expected)return pending[i];
+  }
+  return null;
+ }
  function applyAiRealtimeMessage(m,trackCursor){
   if(!m)return;
   var id=parseInt(m.id,10)||0,committedSequence=parseInt(m.conversation_sequence,10)||0;
@@ -2178,10 +2186,19 @@ function hcParseBubbleTime(value){
    if(sourceBox.children.length>1)target.appendChild(sourceBox);
   }
   var existing=msgs.querySelector('[data-hc-message-id="'+id+'"]');
-  if(existing){if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector('.hc-ai-sources')){ensureSources(existing);}
+  if(!existing&&m.client_message_id)existing=findAiOptimisticMessageByClientId(m.client_message_id);
+  if(existing){
+   existing.dataset.hcMessageId=String(id);
+   if(m.client_message_id)existing.setAttribute('data-hc-client-message-id',String(m.client_message_id));
+   if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector('.hc-ai-sources')){ensureSources(existing);}
    if(m.created_at)existing.setAttribute('data-created-at',String(m.created_at));
    existing.setAttribute('data-sender-id',String(senderId));
    if(committedSequence>0)existing.dataset.hcConversationSequence=String(committedSequence);
+   var existingBody=existing.querySelector('.hc-ai-message-content');
+   if(existingBody&&m.content!==undefined){
+    if(m.role==='assistant')renderMarkdown(existingBody,String(m.content||''));
+    else existingBody.textContent=String(m.content||'');
+   }
    ensureSources(existing);
    placeAiMessageBySequence(existing);
    hcApplyChatGrouping();
@@ -2189,7 +2206,9 @@ function hcParseBubbleTime(value){
    return;
   }
   var who=m.role==='user'?'user':'bot',duplicate=null,nodes=msgs.querySelectorAll('.hc-ai-msg.'+who);
-  for(var i=nodes.length-1;i>=0;i--){
+  // Exact client identity always wins. Text matching is a legacy-only fallback
+  // for older rows whose client_message_id was never persisted.
+  if(!m.client_message_id)for(var i=nodes.length-1;i>=0;i--){
    if(!nodes[i].dataset.hcMessageId){
     var textNode=nodes[i].querySelector('.hc-ai-message-content');
     if(textNode&&textNode.textContent.trim()===String(m.content||'').trim()){duplicate=nodes[i];break;}
@@ -2197,6 +2216,7 @@ function hcParseBubbleTime(value){
   }
   if(duplicate){
    duplicate.dataset.hcMessageId=String(id);
+   if(m.client_message_id)duplicate.setAttribute('data-hc-client-message-id',String(m.client_message_id));
    duplicate.setAttribute('data-sender-id',String(senderId));
    if(m.created_at)duplicate.setAttribute('data-created-at',String(m.created_at));
    if(committedSequence>0)duplicate.dataset.hcConversationSequence=String(committedSequence);
@@ -2212,6 +2232,7 @@ function hcParseBubbleTime(value){
   }else{
    if(m.role==='user')lastQuestion=String(m.content||'');
    var added=add(m.content,who,m.sources||[],true,who==='bot',id,trackCursor!==false,committedSequence,m.created_at,senderId);
+   if(m.client_message_id&&added)added.setAttribute('data-hc-client-message-id',String(m.client_message_id));
    placeAiMessageBySequence(added);
    hcApplyChatGrouping();
    if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,id);
@@ -3074,7 +3095,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
  function sendQuestion(q){
   if(!q||busy)return;if(currentTicket&&supportMode){sendSupportMessage();return;}
   lastQuestion=q;busy=true;send.disabled=true;send.setAttribute('aria-busy','true');send.innerHTML='<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i>';
-  var sessionAtSend=sessionId,clientMessageId=newId(),userBubble=add(q,'user');persistSession(sessionAtSend);rememberConversation(sessionAtSend,q.replace(/\s+/g,' ').slice(0,55));
+  var sessionAtSend=sessionId,clientMessageId=newId(),userBubble=add(q,'user');userBubble.setAttribute('data-hc-client-message-id',clientMessageId);persistSession(sessionAtSend);rememberConversation(sessionAtSend,q.replace(/\s+/g,' ').slice(0,55));
   input.value='';input.style.height='auto';var wait=add('','bot',[],false);wait.classList.add('hc-ai-typing');wait.setAttribute('aria-label','Assistant is preparing a response');wait.innerHTML='<span class="hc-ai-dot"></span><span class="hc-ai-dot"></span><span class="hc-ai-dot"></span>';aiPendingWaitBubble=wait;
   if(aiSlowWaitTimer)window.clearTimeout(aiSlowWaitTimer);aiSlowWaitTimer=window.setTimeout(function(){if(!wait.parentNode||sessionId!==sessionAtSend||supportMode)return;wait.classList.remove('hc-ai-typing');wait.classList.add('hc-ai-slow-wait');wait.setAttribute('role','status');wait.innerHTML='<span class="hc-ai-slow-wait-text">This is taking longer than usual. Your question is still being processed.</span> ';var view=document.createElement('button');view.type='button';view.className='hc-ai-slow-wait-view';view.textContent='View';view.addEventListener('click',function(){if(sessionId!==sessionAtSend)return;wait.remove();if(aiPendingWaitBubble===wait)aiPendingWaitBubble=null;if(aiSlowWaitTimer){window.clearTimeout(aiSlowWaitTimer);aiSlowWaitTimer=null;}loadHistory(sessionAtSend,true,true);});wait.appendChild(view);scrollBottom();},7000);
   var fields={message:q,session_id:sessionAtSend,visitor_id:visitorId,client_message_id:clientMessageId};
