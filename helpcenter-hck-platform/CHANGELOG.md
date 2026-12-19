@@ -1,3 +1,9 @@
+## 0.1.186 — Align Support Operations with HelpCenter agent access
+
+- Filter configured HelpCenter agent IDs through the same Agent Desk access check used by the live dispatcher, including the administrator override.
+- Exclude stale allow-list entries whose WordPress accounts remain present but no longer have HelpCenter support access, preventing false eligibility and misleading dispatch-readiness metrics in Support Operations.
+- Add regression coverage for parity between Support Operations and the live HelpCenter dispatcher access gate.
+
 ## 0.1.185 — Restore Support Operations agent profiles and offline login state
 
 - Fix the Agent Details renderer so each selected agent profile, status, contact identity, independent HelpCenter/HCK workload, response metrics and assigned work are actually written into the detail panel.
