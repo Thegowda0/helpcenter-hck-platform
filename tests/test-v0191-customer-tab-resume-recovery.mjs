@@ -103,9 +103,9 @@ assert.match(inlineJs, /if\(!existingHumanTranscript&&savedSessionId[\s\S]*?var 
   'widget rotates duplicated AI sessions without changing human ticket ownership');
 assert.match(inlineJs, /function hcHandleWidgetTabContextFork\(\)[\s\S]*?loadHistory\(sessionId,true,true\)/,
   'widget reloads the newly isolated AI transcript when a fork is detected');
-assert.match(inlineJs, /visibilitychange',function\(\)\{if\(!document\.hidden\)\{hcHandleWidgetTabContextFork\(\)/,
+assert.match(inlineJs, /visibilitychange',function\(\)\{if\(!document\.hidden\)\{var tabContextForked=hcHandleWidgetTabContextFork\(\)/,
   'widget revalidates tab identity when a background tab becomes visible');
-assert.match(inlineJs, /window\.addEventListener\('pageshow',function\(event\)\{\s*if\(!event\.persisted\)return;\s*hcHandleWidgetTabContextFork\(\)/,
+assert.match(inlineJs, /window\.addEventListener\('pageshow',function\(event\)\{\s*if\(!event\.persisted\)return;\s*var tabContextForked=hcHandleWidgetTabContextFork\(\)/,
   'BFCache restoration revalidates tab identity before resuming the transport');
 console.log('PASS: widget isolates copied AI session state and preserves an already-open human ticket');
 
@@ -113,7 +113,9 @@ assert.match(inlineJs, /function hcRealtimeConnectionIsTerminal\(connection\)/,
   'shared terminal realtime-client health check exists');
 assert.match(inlineJs, /clientState==='failed'\|\|clientState==='closed'/,
   'terminal socket states are detected');
+assert.ok(inlineJs.includes("String(channel.state||'')==='failed'"),
   'terminal channel failure is detected');
+assert.match(inlineJs, /if\(!hcRealtimeConnectionIsTerminal\(realtimeAI\)\)return/,
   'AI realtime startup reuses healthy or internally reconnecting connections');
 assert.match(inlineJs, /if\(realtimeSupport&&hcRealtimeConnectionIsTerminal\(realtimeSupport\)\)/,
   'human-support startup discards terminal connection objects on resume');
