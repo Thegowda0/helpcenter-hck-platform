@@ -1577,7 +1577,7 @@ class HCK_HelpCenter_Integration {
         if (!empty($hc->assigned_agent_id) || !empty($hc->accepted_at) || !empty($hc->agent_connected_at)) return new WP_Error('agent_assigned','A support agent has already been assigned to this conversation.');
         if (!in_array($hc->status, array('queued','active','waiting_agent','waiting_customer','pending_email'), true)) return new WP_Error('not_eligible','This conversation is not eligible for automatic follow-up.');
         $legacy_agent_id=(int)$hc->assigned_agent_id; $legacy_agent=$legacy_agent_id?get_userdata($legacy_agent_id):false;
-        if (!$legacy_agent || !(user_can($legacy_agent,'hck_reply_tickets') || user_can($legacy_agent,'hc_manage_ai_escalations') || user_can($legacy_agent,'manage_options'))) $legacy_agent_id=0;
+        if (!$legacy_agent_id || !function_exists('hck_user_is_agent') || !hck_user_is_agent($legacy_agent_id)) $legacy_agent_id=0;
         return self::convert_conversation($hc_id, $legacy ? $legacy_agent_id : 0, $legacy ? 'legacy' : 'timeout');
     }
 
@@ -1619,8 +1619,12 @@ class HCK_HelpCenter_Integration {
         // agent. The HCK ticket's own capacity applies; the source HelpCenter
         // conversation stops consuming its product slot once converted. Keep
         // the shared per-agent lock only to serialize assignment writes.
-        $actor_user = $actor_id > 0 ? get_userdata($actor_id) : false;
-        $default_agent_id = ($mode === 'agent' && $actor_id > 0 && (($actor_user && in_array('hc_support_agent',(array)$actor_user->roles,true)) || user_can($actor_id,'hc_agent_portal_access') || user_can($actor_id,'hck_reply_tickets') || user_can($actor_id,'hc_manage_ai_escalations') || user_can($actor_id,'manage_options'))) ? (int)$actor_id : (($mode === 'legacy' && $actor_id > 0) ? (int)$actor_id : 0);
+        $default_agent_id = in_array($mode, array('agent', 'legacy'), true)
+            && $actor_id > 0
+            && function_exists('hck_user_is_agent')
+            && hck_user_is_agent($actor_id)
+                ? (int) $actor_id
+                : 0;
         $has_capacity_lock = false;
         if ($default_agent_id) {
             if (!function_exists('hck_acquire_agent_capacity_lock')
