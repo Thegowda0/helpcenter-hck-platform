@@ -1,3 +1,11 @@
+## 0.1.191 — Isolate duplicated customer tabs and recover realtime after resume
+
+- Expose the realtime client’s browser-tab identity and fork status to the customer widget. When a browser duplicates a tab and copies its sessionStorage, each fork receives an independent AI conversation session; an already-open human ticket remains attached to its exact ticket/session.
+- Make the realtime tab identity stable across ordinary reloads even when localStorage coordination is unavailable, while retaining non-recovering mode when safe cross-tab leases cannot be maintained.
+- On page/visibility resume, revalidate tab ownership and rebuild the correct transport after a detected tab fork.
+- Recreate terminally closed/failed AI or human-support Ably connections instead of treating a stale connection object as active. Healthy reconnecting sockets retain the normal Ably recovery path and HTTP polling fallback.
+- Add regression coverage for duplicated-tab leases, normal reload identity retention, customer AI session isolation, active human-ticket preservation, and terminal realtime-client recovery.
+
 ## 0.1.190 — Harden customer conversation-history recovery and controls
 
 - Serialize customer human-history pagination refreshes. A new first-page request supersedes any in-flight older-page response, preventing stale rows/cursors from replacing the current history list after a conversation switch or refresh.
