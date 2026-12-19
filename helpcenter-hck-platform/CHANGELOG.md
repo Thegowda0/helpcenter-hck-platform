@@ -1,3 +1,11 @@
+## 0.1.192 — Reconcile AI optimistic messages by client identity
+
+- Persist the AI user-message client ID through history responses, incremental conversation sync and committed realtime event payloads.
+- Store that ID on the optimistic customer bubble and match server echoes by exact ID before any legacy text-based fallback.
+- When a committed echo is reconciled, upgrade the existing optimistic bubble with its permanent message ID, sequence, timestamp and server-sanitized content. Avoid a second user bubble and allow failed-send recovery to recognize the matching answer.
+- Keep text matching only for older rows without a stored client ID.
+- Add regression coverage for identity propagation, exact optimistic-bubble matching and identical-text messages with different send IDs.
+
 ## 0.1.191 — Isolate duplicated customer tabs and recover realtime after resume
 
 - Expose the realtime client’s browser-tab identity and fork status to the customer widget. When a browser duplicates a tab and copies its sessionStorage, each fork receives an independent AI conversation session; an already-open human ticket remains attached to its exact ticket/session.
