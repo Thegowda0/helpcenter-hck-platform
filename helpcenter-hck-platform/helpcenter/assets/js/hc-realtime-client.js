@@ -143,8 +143,7 @@
       forked: forked
     };
 
-    if (recoveryTabContext.canRecover) {
-      writeRecoveryLease(recoveryTabContext);
+    if (recoveryTabContext.canRecover && writeRecoveryLease(recoveryTabContext)) {
       recoveryLeaseTimer = window.setInterval(function () {
         writeRecoveryLease(recoveryTabContext);
       }, RECOVERY_LEASE_INTERVAL);
