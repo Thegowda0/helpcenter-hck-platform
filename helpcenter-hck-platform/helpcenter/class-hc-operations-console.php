@@ -458,6 +458,19 @@ final class HC_Operations_Console {
             $hc_ids = array_map('absint', (array) get_users(array('role' => 'administrator', 'fields' => 'ID', 'number' => 200)));
         }
 
+        // Match the HelpCenter dispatcher exactly. A stale configured ID is not
+        // an eligible agent merely because the WordPress account still exists.
+        $hc_ids = array_values(array_filter($hc_ids, static function($id) {
+            $id = absint($id);
+            if (!$id || !get_userdata($id)) return false;
+            if (class_exists('HC_Agent_Portal')) {
+                return HC_Agent_Portal::user_has_helpcenter_access($id, false) || user_can($id, 'manage_options');
+            }
+            return user_can($id, 'manage_options')
+                || user_can($id, 'hc_agent_portal_access')
+                || user_can($id, 'hc_manage_ai_escalations');
+        }));
+
         // Match hck_get_online_support_agents(), including capability-only users.
         $hck_ids = array_map('absint', preg_split('/[,;\\s]+/', (string) $hc_raw));
         foreach (array('administrator', 'shop_manager', 'hc_support_agent') as $role) {
