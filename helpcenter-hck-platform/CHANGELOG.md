@@ -9,6 +9,7 @@
 - Keep the backend retrieval tester aligned with the live chat retrieval pipeline and expose semantic, lexical, rerank, and embedding compatibility diagnostics.
 - Add focused regression coverage for widget palette parity, backend RAG settings, shared retrieval ranking, article visibility, and lifecycle-triggered vector synchronization.
 
+- Improve chat keyboard and screen-reader semantics: the floating launcher reports its expanded state, the dialog is labelled by the current bot name, the transcript is exposed as a conversation log, and Escape closes history first or closes the chat while restoring focus.
 ## 0.1.187 — Align HCK routing and assignment with HCK handling permissions
 
 - Filter HCK automatic-dispatch candidates through the canonical `hck_user_is_agent()` gate. A HelpCenter portal-only capability or a stale configured ID no longer makes an account eligible for HCK assignment.
