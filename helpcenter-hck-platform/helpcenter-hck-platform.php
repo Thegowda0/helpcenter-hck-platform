@@ -8,6 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.188: Align live bot customization and strengthen lifecycle-aware Pinecone RAG retrieval.
 // v0.1.187: Align HCK dispatch, readiness and assignment targets with HCK handling permissions.
 // v0.1.186: Align Support Operations HelpCenter eligibility with the live Agent Desk access gate.
 // v0.1.185: Restore Support Operations agent details and enforce offline login/logout availability.
