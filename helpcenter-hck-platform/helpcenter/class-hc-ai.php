@@ -1741,6 +1741,84 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-ai .chat-avatar.bot{background:#2563eb!important;color:#fff!important}
 
 
+/* v0.1.188: saved Bot Customization values are authoritative after chat-row layout transforms. */
+#hc-ai-root#hc-ai-root #hc-ai-panel{background:var(--hc-ai-panel-bg,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel header,
+#hc-ai-root#hc-ai-root #hc-ai-panel header.hc-ai-header,
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row{background:var(--hc-ai-header-bg-color,var(--hc-ai-primary,#294b70))!important;color:var(--hc-ai-header-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row .hc-ai-heading b,
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row .hc-ai-heading small,
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row button{color:var(--hc-ai-header-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row .hc-ai-heading small{color:var(--hc-ai-header-subtitle-color,#dce7f2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages{background:var(--hc-ai-messages-bg-color,var(--hc-ai-panel-bg,#f7f9fc))!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.other .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message) .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble{background:var(--hc-ai-bot-bubble-bg-color,#ffffff)!important;color:var(--hc-ai-bot-bubble-text-color,#26384e)!important;border:1px solid var(--hc-ai-bot-bubble-border-color,#dce5ee)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.other .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message) .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble *{color:var(--hc-ai-bot-bubble-text-color,#26384e)!important;-webkit-text-fill-color:var(--hc-ai-bot-bubble-text-color,#26384e)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.user:not(.hc-ai-support-message) .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) .msg-bubble{background:var(--hc-ai-customer-bubble-bg-color,#294b70)!important;color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important;border:1px solid var(--hc-ai-customer-bubble-bg-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.user:not(.hc-ai-support-message) .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) .msg-bubble *{color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important;-webkit-text-fill-color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble{background:var(--hc-ai-human-customer-bubble-bg-color,#e8eef5)!important;color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important;border:1px solid var(--hc-ai-human-customer-bubble-bg-color,#e8eef5)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble *{color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important;-webkit-text-fill-color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble{background:var(--hc-ai-agent-bubble-bg-color,#edf5ff)!important;color:var(--hc-ai-agent-bubble-text-color,#263d59)!important;border:1px solid var(--hc-ai-agent-bubble-border-color,#d5e5fb)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble *{color:var(--hc-ai-agent-bubble-text-color,#263d59)!important;-webkit-text-fill-color:var(--hc-ai-agent-bubble-text-color,#263d59)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-meta:after,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-meta{color:var(--hc-ai-message-meta-color,#858b98)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .hc-ai-sources,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .hc-ai-sources a,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-text a{color:var(--hc-ai-message-link-color,var(--hc-ai-primary,#294b70))!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.user,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.bot,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.agent,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar{background:var(--hc-ai-avatar-bg-color,#e9eef5)!important;color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar i{color:var(--hc-ai-avatar-icon-color,#294b70)!important;-webkit-text-fill-color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-launch{background:var(--hc-ai-launcher-bg-color,var(--hc-ai-primary,#294b70))!important;color:var(--hc-ai-launcher-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-launch .hc-ai-orb i{color:var(--hc-ai-launcher-icon-color,var(--hc-ai-launcher-text-color,#ffffff))!important;-webkit-text-fill-color:var(--hc-ai-launcher-icon-color,var(--hc-ai-launcher-text-color,#ffffff))!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-avatar{background:var(--hc-ai-avatar-bg-color,#e9eef5)!important;color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-avatar i{color:var(--hc-ai-avatar-icon-color,#294b70)!important;-webkit-text-fill-color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-form{background:var(--hc-ai-panel-bg,#ffffff)!important;border-top-color:var(--hc-ai-input-border-color,#d5dce5)!important}
+#hc-ai-root#hc-ai-root #hc-ai-input{background:var(--hc-ai-input-bg-color,#ffffff)!important;color:var(--hc-ai-input-text-color,#263238)!important;border-color:var(--hc-ai-input-border-color,#d5dce5)!important;-webkit-text-fill-color:var(--hc-ai-input-text-color,#263238)!important}
+#hc-ai-root#hc-ai-root #hc-ai-input::placeholder{color:color-mix(in srgb,var(--hc-ai-input-text-color,#263238) 55%,transparent)!important}
+#hc-ai-root#hc-ai-root #hc-ai-form button#hc-ai-send,
+#hc-ai-root#hc-ai-root #hc-ai-send{background:var(--hc-ai-send-bg-color,var(--hc-ai-primary,#294b70))!important;color:var(--hc-ai-send-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-send i{color:var(--hc-ai-send-text-color,#ffffff)!important;-webkit-text-fill-color:var(--hc-ai-send-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel footer{background:var(--hc-ai-panel-bg,#ffffff)!important;color:var(--hc-ai-footer-text-color,#858b98)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-prompts button{background:var(--hc-ai-prompt-bg-color,#ffffff)!important;color:var(--hc-ai-prompt-text-color,#343153)!important;border-color:var(--hc-ai-prompt-border-color,#e1e5ed)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-prompts button span{color:var(--hc-ai-prompt-text-color,#343153)!important;background:color-mix(in srgb,var(--hc-ai-prompt-border-color,#e1e5ed) 42%,var(--hc-ai-prompt-bg-color,#ffffff))!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-presence,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-support-system{background:var(--hc-ai-system-notice-bg-color,var(--hc-ai-handoff-bg-color,#edf5ff))!important;color:var(--hc-ai-system-notice-text-color,var(--hc-ai-handoff-text-color,#29445f))!important;border-color:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff strong,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff p{color:var(--hc-ai-handoff-text-color,#29445f)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-agent-connected-banner{background:var(--hc-ai-system-notice-bg-color,#eff8f4)!important;color:var(--hc-ai-system-notice-text-color,#366d59)!important;border-color:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider{color:var(--hc-ai-handoff-divider-text-color,#3b5d83)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider:before,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider:after{background:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-support-unread-divider,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-unread-divider{background:var(--hc-ai-unread-divider-bg-color,#f0efff)!important;color:var(--hc-ai-unread-divider-text-color,#5547b8)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-support-unread-divider:before,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-support-unread-divider:after,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-unread-divider:before,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-unread-divider:after{background:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot.hc-ai-typing .hc-ai-dot,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-presence-dots i{background:var(--hc-ai-typing-dot-color,var(--hc-ai-accent,#3b5d83))!important}
+#hc-ai-root#hc-ai-root #hc-ai-staged-files,
+#hc-ai-root#hc-ai-root #hc-ai-upload-progress,
+#hc-ai-root#hc-ai-root #hc-ai-alert-settings,
+#hc-ai-root#hc-ai-root #hc-ai-history-wrap{background:var(--hc-ai-panel-bg,#ffffff)!important;color:var(--hc-ai-bot-bubble-text-color,#26384e)!important}
+#hc-ai-root#hc-ai-root #hc-ai-staged-files{border-top-color:var(--hc-ai-input-border-color,#d5dce5)!important}
+#hc-ai-root#hc-ai-root #hc-ai-upload-progress{border-color:var(--hc-ai-input-border-color,#d5dce5)!important}
+#hc-ai-root#hc-ai-root #hc-ai-header-tools button:focus-visible,
+#hc-ai-root#hc-ai-root #hc-ai-panel button:focus-visible,
+#hc-ai-root#hc-ai-root #hc-ai-input:focus-visible{outline:2px solid var(--hc-ai-accent-color,var(--hc-ai-accent,#3b5d83))!important;outline-offset:2px!important}
+@media(prefers-reduced-motion:reduce){#hc-ai-root#hc-ai-root *,#hc-ai-root#hc-ai-root *:before,#hc-ai-root#hc-ai-root *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
