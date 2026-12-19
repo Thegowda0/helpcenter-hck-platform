@@ -3099,7 +3099,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   });
  }
  form.addEventListener('submit',function(e){e.preventDefault();if(supportMode&&stagedSupportFiles.length&&!input.value.trim())sendSupportMessage();else sendQuestion(input.value.trim())});
- document.addEventListener('visibilitychange',function(){if(!document.hidden){hcHandleWidgetTabContextFork();if(supportMode&&currentTicket){if(supportPoll)clearInterval(supportPoll);startSupportPolling();}else if(!panel.hidden){startAiConversationSync();}}});
+ document.addEventListener('visibilitychange',function(){if(!document.hidden){var tabContextForked=hcHandleWidgetTabContextFork();if(supportMode&&currentTicket){if(!tabContextForked&&supportPoll)clearInterval(supportPoll);startSupportPolling();}else if(!panel.hidden&&!tabContextForked){startAiConversationSync();}}});
  refreshConversationPicker();updateTicketReturnButton();
  // Restore the exact visible conversation after a same-tab page change.
  // First resolve an explicitly saved human ticket; otherwise load the selected AI transcript.
@@ -3109,7 +3109,6 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   hcConversationGeneration++;
   if(supportMode&&currentTicket){
    stopSupportTransport();
-   startSupportPolling();
    return true;
   }
   stopAiRealtime();
@@ -3148,16 +3147,17 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
  // existing view and its transport without creating a second widget initialization.
  window.addEventListener('pageshow',function(event){
   if(!event.persisted)return;
-  hcHandleWidgetTabContextFork();
+  var tabContextForked=hcHandleWidgetTabContextFork();
+  if(tabContextForked&&supportMode&&currentTicket)startSupportPolling();
   // BFCache restores do not run the page bootstrap again. Compare the page we
   // returned from with this page so browser Back/Forward cannot reopen the panel.
   try{var lastPageAfterBfcache=window.sessionStorage.getItem(hcLastPageKey)||'';if(window.matchMedia('(min-width:701px)').matches&&lastPageAfterBfcache&&lastPageAfterBfcache!==hcCurrentPageKey){hcWriteChatOpenState(false);if(!panel.hidden)setChatOpen(false);return;}}catch(e){}
   var shouldOpen=hcReadChatOpenState();
   if(shouldOpen){
    if(panel.hidden)setChatOpen(true);
-   if(supportMode&&currentTicket){startSupportPolling();}
-   else if(msgs.querySelector('.hc-ai-history-loading')){loadHistory(sessionId,true,true);}
-   else{startAiConversationSync();}
+   if(supportMode&&currentTicket){if(!tabContextForked)startSupportPolling();}
+   else if(!tabContextForked&&msgs.querySelector('.hc-ai-history-loading')){loadHistory(sessionId,true,true);}
+   else if(!tabContextForked){startAiConversationSync();}
   }else if(!panel.hidden){setChatOpen(false);}
  });
  hcInitialPageRestore();
