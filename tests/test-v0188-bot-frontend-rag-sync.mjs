@@ -121,7 +121,19 @@ assert.match(ajax, /max\(2, min\(8, absint\(\$value\) \?: 4\)\)/, 'context passa
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(headerVersion, '0.1.188', 'plugin header version is bumped');
+const versionParts = headerVersion.split('.').map(Number);
+const minimumVersionParts = [0, 1, 188];
+const meetsMinimumVersion = versionParts.length === 3 &&
+  versionParts.every(Number.isInteger) &&
+  versionParts.some((part, index) => {
+    for (let i = 0; i < index; i++) {
+      if (versionParts[i] !== minimumVersionParts[i]) return false;
+    }
+    return part > minimumVersionParts[index];
+  }) ||
+  (versionParts.length === 3 && versionParts.every(Number.isInteger) &&
+    versionParts.every((part, index) => part === minimumVersionParts[index]));
+assert.ok(meetsMinimumVersion, 'plugin version is at least 0.1.188');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
 console.log('PASS: RAG controls are editable, allowlisted, clamped and versioned.');
 console.log('All v0.1.188 bot frontend and RAG regression checks passed.');

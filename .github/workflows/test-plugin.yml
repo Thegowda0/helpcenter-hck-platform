@@ -147,6 +147,7 @@ jobs:
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
           node tests/test-v0188-bot-frontend-rag-sync.mjs
+          node tests/test-v0189-bot-attachment-send-recovery.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-v0180-admin-operations-availability.mjs
           node tests/test-v0181-support-operations-blank-page.mjs

@@ -2948,7 +2948,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   if(currentTicket.status==='closed'||currentTicket.status==='converted')return;
   if(!currentTicket.agent_connected&&queuedExtra>=maxWaitMessages){showBotToast('Please wait for a support specialist to join');refreshSupportComposerControls();return;}
 
-  var ticketId=Number(currentTicket.id),tokens=stagedSupportFiles.map(function(x){return x.token;}),queuedAtSend=!currentTicket.agent_connected;
+  var ticketId=Number(currentTicket.id),stagedFiles=stagedSupportFiles.slice(),tokens=stagedFiles.map(function(x){return x.token;}),queuedAtSend=!currentTicket.agent_connected;
   var clientId=newId(); // Every deliberate send gets its own id, even identical text.
   if(queuedAtSend)queuedExtra++;
   if(message){
@@ -2969,7 +2969,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   // Do not publish an uncommitted optimistic message to Ably. The save
   // endpoint commits the message first and then emits its durable event.
   var directPromise=Promise.resolve(false);
-  var entry={ticketId:ticketId,clientId:clientId,message:message,tokens:tokens,stagedFiles:stagedSupportFiles.slice(),action:action,fields:fields,directPromise:directPromise,realtimeDelivered:false,saving:false,savingPromise:null,error:null};
+  var entry={ticketId:ticketId,clientId:clientId,message:message,tokens:tokens,stagedFiles:stagedFiles,action:action,fields:fields,directPromise:directPromise,realtimeDelivered:false,saving:false,savingPromise:null,error:null};
   supportPendingSends[clientId]=entry;
   // Clear the spinner/lock immediately. The pending counter is only used to
   // protect ticket navigation while saves are unresolved, never to block sends.

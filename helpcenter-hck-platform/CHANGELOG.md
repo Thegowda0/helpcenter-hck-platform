@@ -1,3 +1,10 @@
+## 0.1.189 — Repair customer bot attachment-send recovery
+
+- Preserve the exact staged-file metadata snapshot and idempotency tokens before clearing the customer composer when sending a human-support message with attachments.
+- Fix attachment-only send failure recovery so the original staged files can be restored into the composer and safely resent instead of being lost when the save request fails.
+- Preserve the same-ID retry record for text-plus-attachment messages so retrying an uncertain save reuses the original staged tokens and client message ID without creating duplicate messages or duplicate uploads.
+- Add a focused regression test for snapshot ordering, attachment-only recovery, mixed text/file retry, and stable upload IDs.
+
 ## 0.1.188 — Align bot customization with the live frontend and strengthen RAG
 
 - Fix the final customer-widget CSS cascade so saved Bot Customization colours apply after chat messages are transformed into compact chat bubbles. AI replies, visitor bubbles, human-agent replies, and human-support visitor messages now use their correct independent backend palette settings.
