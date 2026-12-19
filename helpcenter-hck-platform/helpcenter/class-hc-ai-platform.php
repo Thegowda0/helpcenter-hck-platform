@@ -299,7 +299,7 @@ class HC_AI_Platform {
         }
         if (!$conversation_id) return array('conversation_id' => 0, 'messages' => array());
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT id, conversation_sequence, role, content, sources, created_at FROM {$messages} WHERE conversation_id=%d AND role IN ('user','assistant') ORDER BY conversation_sequence DESC LIMIT %d",
+            "SELECT id, conversation_sequence, role, content, sources, client_message_id, created_at FROM {$messages} WHERE conversation_id=%d AND role IN ('user','assistant') ORDER BY conversation_sequence DESC LIMIT %d",
             $conversation_id, max(2, min(100, (int) $limit))
         ), ARRAY_A);
         $rows = array_reverse(is_array($rows) ? $rows : array());
@@ -311,6 +311,7 @@ class HC_AI_Platform {
                 'conversation_sequence' => (int) ($row['conversation_sequence'] ?? 0),
                 'role' => $row['role'] === 'user' ? 'user' : 'assistant',
                 'content' => (string) $row['content'],
+                'client_message_id' => (string) ($row['client_message_id'] ?? ''),
                 'sources' => is_array($decoded) ? array_values(array_filter($decoded, function($source) {
                     return is_array($source) && !empty($source['title']) && !empty($source['url']) && wp_http_validate_url($source['url']);
                 })) : array(),
