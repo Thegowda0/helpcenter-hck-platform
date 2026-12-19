@@ -31,7 +31,7 @@ assert.ok(pendingRecord > clearStaging, 'pending send record keeps the pre-clear
 console.log('PASS: customer attachment send captures file metadata before clearing staged chips.');
 
 const saveStart = inlineJs.indexOf('function saveSupportMessage(entry){');
-const saveEnd = inlineJs.indexOf('\n  window.addEventListener(\'beforeunload\'', saveStart);
+const saveEnd = inlineJs.indexOf("window.addEventListener('beforeunload'", saveStart);
 assert.ok(saveStart >= 0 && saveEnd > saveStart, 'support message save/recovery handler is present');
 const save = inlineJs.slice(saveStart, saveEnd);
 assert.match(save, /if\(!entry\.message&&entry\.stagedFiles&&entry\.stagedFiles\.length\)/,
@@ -43,7 +43,7 @@ assert.match(save, /Attachment send was not confirmed\. Your files are back in t
 console.log('PASS: attachment-only failures can restore the staged files for a safe resend.');
 
 const stateStart = inlineJs.indexOf('function setSupportMessageState(clientId,label,failed){');
-const stateEnd = inlineJs.indexOf('\n  function enqueueSupportPersistence', stateStart);
+const stateEnd = inlineJs.indexOf('function enqueueSupportPersistence(', stateStart + 1);
 assert.ok(stateStart >= 0 && stateEnd > stateStart, 'pending message delivery state handler exists');
 const deliveryState = inlineJs.slice(stateStart, stateEnd);
 assert.match(deliveryState, /Retry saving this message/,
@@ -51,7 +51,7 @@ assert.match(deliveryState, /Retry saving this message/,
 assert.match(deliveryState, /retrySupportMessage\(clientId\)/,
   'retry control reuses the original pending message record');
 const retryStart = inlineJs.indexOf('function retrySupportMessage(clientId){');
-const retryEnd = inlineJs.indexOf('\n  function relayCustomerMessageRealtime', retryStart);
+const retryEnd = inlineJs.indexOf('function relayCustomerMessageRealtime(', retryStart + 1);
 assert.ok(retryStart >= 0 && retryEnd > retryStart, 'same-message retry handler exists');
 const retry = inlineJs.slice(retryStart, retryEnd);
 assert.match(retry, /supportPendingSends\[String\(clientId\)\]/, 'retry resolves the original pending record');
