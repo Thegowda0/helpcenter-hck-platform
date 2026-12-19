@@ -137,6 +137,8 @@ $hck_ajax_source = file_get_contents($root . 'hck-ticket/hck-ajax.php');
 $hck_team_source = file_get_contents($root . 'hck-ticket/admin/team.php');
 $hck_cron_source = file_get_contents($root . 'hck-ticket/hck-cron.php');
 $hck_integration_source = file_get_contents($root . 'hck-ticket/hck-integration.php');
+$hck_core_source = file_get_contents($root . 'hck-ticket/hck-core.php');
+$ops_console_source = file_get_contents($root . 'helpcenter/class-hc-operations-console.php');
 
 require_once $root . 'hck-ticket/hck-integration.php';
 
