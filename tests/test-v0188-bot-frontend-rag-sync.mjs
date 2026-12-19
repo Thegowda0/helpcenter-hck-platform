@@ -81,7 +81,14 @@ assert.ok((ai.match(/self::opt\('retrieval_candidates','16'\)/g) || []).length >
 assert.ok((ai.match(/self::rank_retrieval_hits\(/g) || []).length >= 3, 'chat and retrieval test share the ranker');
 assert.match(ai, /self::opt\('context_passages','4'\)/, 'context passage count is configurable');
 assert.match(ai, /if\(\$source_passages\[\$source_key\]>2\)continue/, 'retrieval limits passages per source');
-assert.match(ai, /!HC_Lifecycle::article_is_live\(\$candidate_article_id\)/, 'customer retrieval excludes stale hidden or private article vectors');
+assert.match(ai, /private static function filter_current_article_hits\(\$hits\)/, 'customer retrieval performs batched current-article filtering');
+assert.ok((ai.match(/self::filter_current_article_hits\(/g) || []).length >= 3, 'chat and retrieval test both use the same freshness filter');
+assert.match(ai, /HC_Lifecycle::sql_article_live\('a'\)/, 'freshness filter only loads currently public articles');
+assert.match(ai, /hash_equals\(\$current\[\$id\]\['content_hash'\],\$stored_hash\)/, 'stale article chunks are rejected when content fingerprints change');
+assert.match(ai, /'content_hash'=>hash\('sha256'/, 'article vectors carry a freshness fingerprint');
+const manualTraining = method(ai, 'train_text');
+assert.match(manualTraining, /self::chunks\("Title: \{\$title\}\\nSource: \{\$source\}\\nContent: \{\$text\}"\)/, 'manual training uses the saved chunk-size and overlap controls');
+assert.match(manualTraining, /mb_substr\(\$chunk,0,4000\)/, 'manual chunk text is not truncated below the maximum chunk size');
 console.log('PASS: overlapping chunks, shared reranking, candidate controls and source-balanced context are wired.');
 
 const notifier = method(lifecycle, 'notify_ai_article_changed');
