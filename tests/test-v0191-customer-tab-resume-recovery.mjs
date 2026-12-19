@@ -40,25 +40,25 @@ function memoryStorage(seed) {
     removeItem(key) { values.delete(String(key)); }
   };
 }
-function createRealtimeWindow(sessionSeed, sharedLocal) {
+function createRealtimeWindow(sessionSeed, sharedLocal, randomState) {
   const session = memoryStorage(new Map(sessionSeed || []));
   const local = memoryStorage(sharedLocal || new Map());
   const events = Object.create(null);
-  let sequence = 1;
+  let intervalId = 1;
   const window = {
     sessionStorage: session,
     localStorage: local,
     crypto: {
       getRandomValues(bytes) {
-        for (let i = 0; i < bytes.length; i++) bytes[i] = (sequence + i * 7) & 255;
-        sequence += 23;
+        for (let i = 0; i < bytes.length; i++) bytes[i] = (randomState.value + i * 7) & 255;
+        randomState.value += 23;
         return bytes;
       }
     },
     addEventListener(name, callback) {
       (events[name] || (events[name] = [])).push(callback);
     },
-    setInterval() { return sequence++; },
+    setInterval() { return intervalId++; },
     clearInterval() {},
     setTimeout,
     clearTimeout,
@@ -70,23 +70,25 @@ function createRealtimeWindow(sessionSeed, sharedLocal) {
 }
 
 const sharedLocal = new Map();
-const firstTab = createRealtimeWindow(new Map(), sharedLocal);
+const randomState = { value: 1 };
+const firstTab = createRealtimeWindow(new Map(), sharedLocal, randomState);
 const firstInfo = firstTab.window.HCRealtimeClient.getTabContextInfo();
 assert.ok(firstInfo.id, 'first tab receives a stable identity');
 assert.equal(firstInfo.forked, false, 'first tab does not report a fork');
 
-const duplicatedTab = createRealtimeWindow(firstTab.session.values, sharedLocal);
+const duplicatedTab = createRealtimeWindow(firstTab.session.values, sharedLocal, randomState);
 const duplicateInfo = duplicatedTab.window.HCRealtimeClient.getTabContextInfo();
 assert.notEqual(duplicateInfo.id, firstInfo.id, 'duplicated tab receives a distinct tab identity');
 assert.equal(duplicateInfo.forked, true, 'copied sessionStorage is detected through the live localStorage lease');
 
-const firstAfterFork = firstTab.window.HCRealtimeClient.getTabContextInfo();
-assert.notEqual(firstAfterFork.id, duplicateInfo.id, 'original tab rotates away from a lease stolen by the duplicate');
-assert.equal(firstAfterFork.forked, true, 'original tab knows it lost the copied tab lease');
+const firstAfterDuplicate = firstTab.window.HCRealtimeClient.getTabContextInfo();
+assert.equal(firstAfterDuplicate.id, firstInfo.id, 'the original tab keeps its own still-valid lease');
+assert.equal(firstAfterDuplicate.forked, false, 'the original tab is not incorrectly marked as duplicated');
 
-const reloadTab = createRealtimeWindow(firstAfterFork.id ? firstTab.session.values : new Map(), sharedLocal);
+(firstTab.events.pagehide || []).forEach((handler) => handler({ persisted: false }));
+const reloadTab = createRealtimeWindow(firstTab.session.values, sharedLocal, randomState);
 const reloadInfo = reloadTab.window.HCRealtimeClient.getTabContextInfo();
-assert.equal(reloadInfo.id, firstAfterFork.id, 'a regular reload retains the current tab identity');
+assert.equal(reloadInfo.id, firstInfo.id, 'a regular reload retains the current tab identity after releasing its lease');
 console.log('PASS: duplicate tabs receive separate leases while a regular reload retains its identity');
 
 assert.match(inlineJs, /widgetTabContextKey=historyKey\+'_tab_context'/,
@@ -112,7 +114,7 @@ assert.match(inlineJs, /function hcRealtimeConnectionIsTerminal\(connection\)/,
 assert.match(inlineJs, /clientState==='failed'\|\|clientState==='closed'/,
   'terminal socket states are detected');
 assert.match(inlineJs, /channel\.state\|\|' '.*?==='failed'/,
-  'terminal channel failure is detected');
+assert.match(inlineJs, /channel\\.state\\|\\|''\\)==='failed'/,
 assert.match(inlineJs, /if\(!hcRealtimeConnectionIsTerminal\(realtimeAI\)\)return/,
   'AI realtime startup reuses healthy or internally reconnecting connections');
 assert.match(inlineJs, /if\(realtimeSupport&&hcRealtimeConnectionIsTerminal\(realtimeSupport\)\)/,
