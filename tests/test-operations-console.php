@@ -665,7 +665,7 @@ $agents_method = ($agents_method_start !== false && $agents_method_end !== false
     : '';
 hc_ops_check(
     strpos($agents_method, 'HC_Agent_Portal::user_has_helpcenter_access($id, false)') !== false
-    && strpos($agents_method, "user_can($id, 'manage_options')") !== false
+    && strpos($agents_method, 'user_can($id, \'manage_options\')') !== false
     && strpos($agents_method, 'A stale configured ID is not') !== false,
     'Support Operations excludes stale or revoked HelpCenter allow-list IDs using the same Agent Desk access gate as the live dispatcher'
 );
