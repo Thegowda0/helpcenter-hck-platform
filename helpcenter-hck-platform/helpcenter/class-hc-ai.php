@@ -2397,9 +2397,9 @@ var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
  newBtn.addEventListener('click',function(){if(busy||supportSending||supportUploadBusy)return;startIndependentAiChat();try{input.focus({preventScroll:true})}catch(e){input.focus()}});if(ticketReturnBtn)ticketReturnBtn.addEventListener('click',returnToSupportTicket);
  historyToggle.addEventListener('click',function(){historyWrap.hidden=!historyWrap.hidden;historyToggle.setAttribute('aria-expanded',String(!historyWrap.hidden));if(!historyWrap.hidden){refreshConversationPicker();historySelect.focus();}});
  historySelect.addEventListener('change',function(){
-  if(busy||supportSending||supportUploadBusy||!historySelect.value)return;
+  if(busy||supportUploadBusy||!historySelect.value)return;
   var selected=String(historySelect.value);
-  if(selected!=='__load_older_human__'&&(supportPendingCount>0||Object.keys(supportPendingSends).length)){
+  if(selected!=='__load_older_human__'&&(supportSending||supportPendingCount>0||Object.keys(supportPendingSends).length)){
    historySelect.value=supportMode&&currentTicket&&currentTicket.id?'human:'+String(currentTicket.id):(sessionId?'ai:'+sessionId:'');
    showBotToast('Your support reply is still being saved. Wait for it to finish before switching conversations.');
    return;
