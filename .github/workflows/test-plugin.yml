@@ -149,6 +149,7 @@ jobs:
           node tests/test-v0188-bot-frontend-rag-sync.mjs
           node tests/test-v0189-bot-attachment-send-recovery.mjs
           node tests/test-v0190-customer-history-feedback-recovery.mjs
+          node tests/test-v0191-customer-tab-resume-recovery.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-v0180-admin-operations-availability.mjs
           node tests/test-v0181-support-operations-blank-page.mjs
