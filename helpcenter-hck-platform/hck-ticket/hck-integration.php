@@ -180,7 +180,7 @@ function hck_get_online_support_agents() {
         foreach (array('administrator','shop_manager','hc_support_agent') as $role) {
             $ids = array_merge($ids, array_map('absint', (array) get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
         }
-        foreach (array('hck_reply_tickets','hc_manage_ai_escalations','hc_agent_portal_access') as $cap) {
+        foreach (array('manage_options','manage_woocommerce','hck_reply_tickets','hc_manage_ai_escalations','hc_agent_portal_access') as $cap) {
             $ids = array_merge($ids, array_map('absint', (array) get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
         }
         // Shared portal access is not enough for HCK replies. Keep only users
