@@ -404,4 +404,14 @@ check_result(
     && strpos($hck_team_source, 'hck_user_is_agent((int) $person->ID)') !== false,
     'all HCK staff lists include capability-only administrators/managers and filter the final list through HCK handling permissions'
 );
+
+$legacy_conversion_start = strpos($hck_integration_source, '$legacy_agent_id=(int)$hc->assigned_agent_id');
+$default_conversion_start = strpos($hck_integration_source, '$default_agent_id = in_array($mode, array(');
+check_result(
+    $legacy_conversion_start !== false
+    && strpos(substr($hck_integration_source, $legacy_conversion_start, 500), 'hck_user_is_agent($legacy_agent_id)') !== false
+    && $default_conversion_start !== false
+    && strpos(substr($hck_integration_source, $default_conversion_start, 500), 'hck_user_is_agent($actor_id)') !== false,
+    'HelpCenter-to-HCK conversion only auto-assigns an existing HCK-capable agent and otherwise leaves the new HCK ticket unassigned'
+);
 echo "All independent HelpCenter + HCK workload regression tests passed.\n";
