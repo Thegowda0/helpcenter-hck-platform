@@ -1860,7 +1860,7 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
  function hcTabGet(key){try{return window.sessionStorage.getItem(key)}catch(e){hcTabStorageHealthy=false;return null}}
  function hcTabSet(key,value){try{window.sessionStorage.setItem(key,String(value));var ok=window.sessionStorage.getItem(key)===String(value);if(!ok)hcTabStorageHealthy=false;return ok}catch(e){hcTabStorageHealthy=false;return false}}
  function hcTabRemove(key){try{window.sessionStorage.removeItem(key)}catch(e){hcTabStorageHealthy=false;}}
- try{supportSessionId=hcTabGet(supportSessionKey)||'';supportTicketId=parseInt(hcTabGet(supportTicketKey)||'0',10)||0;if(!supportTicketId){try{supportTicketId=parseInt(localStorage.getItem(ticketHumanActiveKey)||'0',10)||0;}catch(storageError){}}isolatedAiChat=hcTabGet(isolatedChatKey)==='1';aiSessionBeforeSupportView=hcTabGet(supportAiSessionKey)||'';aiIsolatedBeforeSupportView=hcTabGet(supportAiIsolatedKey)==='1'}catch(e){}
+ try{supportSessionId=hcTabGet(supportSessionKey)||'';supportTicketId=parseInt(hcTabGet(supportTicketKey)||'0',10)||0;var savedActiveView=hcTabGet(supportActiveViewKey)||'';if(!supportTicketId&&savedActiveView==='human'){try{supportTicketId=parseInt(localStorage.getItem(ticketHumanActiveKey)||'0',10)||0;}catch(storageError){}}isolatedAiChat=hcTabGet(isolatedChatKey)==='1';aiSessionBeforeSupportView=hcTabGet(supportAiSessionKey)||'';aiIsolatedBeforeSupportView=hcTabGet(supportAiIsolatedKey)==='1'}catch(e){}
  window.HCCustomerPushGetActiveTicket=function(){return supportMode&&currentTicket?Number(currentTicket.id)||0:0;};
  window.HCCustomerPushIsChatVisible=function(){return !!(supportMode&&currentTicket&&!panel.hidden&&root.classList.contains('hc-ai-open')&&!document.hidden&&document.hasFocus());};
  input.addEventListener('focus',function(){setTimeout(hcAiSetViewport,90)});input.addEventListener('blur',function(){setTimeout(hcAiSetViewport,120)});
@@ -3109,6 +3109,10 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   hcConversationGeneration++;
   if(supportMode&&currentTicket){
    stopSupportTransport();
+   return true;
+  }
+  if(supportTicketId&&supportSessionId&&sessionId===supportSessionId&&hcTabGet(supportActiveViewKey)==='human'){
+   restoreSupportTicket().catch(function(error){console.warn('[HelpCenter] Human ticket recovery after a tab fork failed.',error);});
    return true;
   }
   stopAiRealtime();
