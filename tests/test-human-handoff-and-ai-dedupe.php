@@ -65,7 +65,16 @@ hc_handoff_check(
 $hck_integration = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-integration.php');
 $hck_cron = file_get_contents(__DIR__ . '/../helpcenter-hck-platform/hck-ticket/hck-cron.php');
 hc_handoff_check($hck_integration !== false, 'HCK integration source is available for follow-up conversion checks');
-hc_handoff_check(strpos($hck_integration, "in_array('hc_support_agent', (array) \$actor_user->roles, true)") !== false && strpos($hck_integration, "user_can(\$actor_user, 'hc_agent_portal_access')") !== false && strpos($hck_integration, 'in_array(\'hc_support_agent\',(array)$actor_user->roles,true)') !== false && strpos($hck_integration, 'if ((int)$hc->assigned_agent_id !== $actor_id && !user_can($actor_id,\'manage_options\') && !user_can($actor_id,\'hc_manage_ai_escalations\'))') !== false && substr_count($hck_integration, '!user_can($actor_id,\'manage_options\') && !user_can($actor_id,\'hc_manage_ai_escalations\')') >= 3, 'live follow-up conversion mirrors Agent Desk role/capability access, preserves agent assignment and retains the assigned-agent guard');
+hc_handoff_check(
+    strpos($hck_integration, "in_array('hc_support_agent', (array) \$actor_user->roles, true)") !== false
+    && strpos($hck_integration, "user_can(\$actor_user, 'hc_agent_portal_access')") !== false
+    && strpos($hck_integration, 'if ((int)$hc->assigned_agent_id !== $actor_id && !user_can($actor_id,\'manage_options\') && !user_can($actor_id,\'hc_manage_ai_escalations\'))') !== false
+    && substr_count($hck_integration, '!user_can($actor_id,\'manage_options\') && !user_can($actor_id,\'hc_manage_ai_escalations\')') >= 3
+    && strpos($hck_integration, '$default_agent_id = in_array($mode, array(\'agent\', \'legacy\'), true)') !== false
+    && strpos($hck_integration, 'hck_user_is_agent($actor_id)') !== false
+    && strpos($hck_integration, 'hck_user_is_agent($legacy_agent_id)') !== false,
+    'live follow-up conversion preserves Agent Desk access and the assigned-agent guard while only auto-assigning HCK-capable agents'
+);
 hc_handoff_check(strpos($portal, "post('hc_agent_live_convert',{conversation_id:id})") !== false && strpos($hck_integration, 'public static function agent_convert($hc_id, $actor_id)') !== false, 'Agent Desk follow-up button sends the conversation ID to the registered conversion service');
 hc_handoff_check(strpos($hck_integration, 'HC_Live_Support::can_manage()') !== false && strpos($hck_integration, 'Only the assigned agent or a support supervisor can convert this live conversation.') !== false, 'supervisor conversion endpoint and service accept the same support-manager capability without removing ownership protection');
 hc_handoff_check(strpos($hck_integration, 'function hck_dispatch_unassigned_tickets') !== false, 'HCK uses its own automatic ticket assignment dispatcher');
