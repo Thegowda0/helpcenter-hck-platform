@@ -2000,7 +2000,7 @@ function hcParseBubbleTime(value){
  }
   function add(text,who,sources,shouldRender,typewriter,messageId,trackCursor,conversationSequence,createdAt,senderId){var follow=hcIsNearBottom();var feedbackQuestion=lastQuestion;var feedbackAnswer=String(text||'');var feedbackSources=Array.isArray(sources)?sources.slice(0,8):[];if(welcome&&welcome.parentNode===msgs){welcome.remove()}hasMessages=true;var el=document.createElement('div');el.className='hc-ai-msg '+who;var bubbleCreatedAt=createdAt||new Date();if(bubbleCreatedAt instanceof Date&&bubbleCreatedAt.toISOString)bubbleCreatedAt=bubbleCreatedAt.toISOString();el.setAttribute('data-created-at',String(bubbleCreatedAt));el.setAttribute('data-sender-id',String(who==='user'?'customer':(senderId||(who==='bot'?'assistant':'system'))));el.setAttribute('data-sender-name',String(who==='user'?'You':(who==='bot'?'AI':(senderId||'Support'))));if(messageId){el.dataset.hcMessageId=String(messageId);if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,parseInt(messageId,10)||0)}if(Number(conversationSequence)>0)el.dataset.hcConversationSequence=String(Number(conversationSequence));var content=document.createElement('div');content.className='hc-ai-message-content';el.appendChild(content);if(who==='bot'&&shouldRender!==false){if(typewriter)typewriteText(content,text);else renderMarkdown(content,text)}else content.textContent=String(text||'');if(sources&&sources.length){var box=document.createElement('div');box.className='hc-ai-sources';box.appendChild(document.createTextNode('Sources'));sources.forEach(function(s){if(!s||!s.url||!/^https?:\/\//i.test(s.url))return;var a=document.createElement('a');a.href=s.url;a.textContent=s.title||'Help article';a.target='_blank';a.rel='noopener noreferrer';box.appendChild(a)});el.appendChild(box)}if(who==='bot'&&String(text||'').trim()&&String(text).indexOf('Searching the Help Center')!==0){var actions=document.createElement('div');actions.className='hc-ai-message-actions';var copy=document.createElement('button');copy.type='button';copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer');copy.addEventListener('click',function(){var value=feedbackAnswer;function copied(){copy.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast('Markdown answer copied');window.setTimeout(function(){copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer')},1250)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(value).then(copied).catch(function(){fallbackCopy(value,copied)})}else fallbackCopy(value,copied)});actions.appendChild(copy);var good=document.createElement('button');good.type='button';good.innerHTML='<i class="fa-regular fa-thumbs-up" aria-hidden="true"></i>';good.title='Helpful';good.setAttribute('aria-label','Mark answer helpful');var notGood=document.createElement('button');notGood.type='button';notGood.innerHTML='<i class="fa-regular fa-thumbs-down" aria-hidden="true"></i>';notGood.title='Not helpful';notGood.setAttribute('aria-label','Mark answer not helpful');good.addEventListener('click',function(){sendFeedback('helpful',good,notGood,feedbackQuestion,feedbackAnswer,feedbackSources)});notGood.addEventListener('click',function(){sendFeedback('not_helpful',notGood,good,feedbackQuestion,feedbackAnswer,feedbackSources)});actions.appendChild(good);actions.appendChild(notGood);el.appendChild(actions)}msgs.appendChild(el);updateHeaderActions();hcApplyChatGrouping();scrollBottom(follow);return el}
  function showBotToast(message){var t=document.getElementById('hc-ai-toast');if(!t)return;t.textContent=message;t.classList.add('is-visible');clearTimeout(t._timer);t._timer=setTimeout(function(){t.classList.remove('is-visible')},1600)}function showSupportSendNotice(message,kind){var host=document.getElementById('hc-ai-send-status-stack');if(!host){host=document.createElement('div');host.id='hc-ai-send-status-stack';host.className='hc-ai-send-status-stack';host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');panel.appendChild(host);}var item=document.createElement('div');item.className='hc-ai-send-status '+(kind||'');var icon=document.createElement('i');icon.className='fa-solid '+(kind==='success'?'fa-circle-check':kind==='error'?'fa-circle-exclamation':'fa-paper-plane');icon.setAttribute('aria-hidden','true');var label=document.createElement('span');label.textContent=message;item.append(icon,label);host.appendChild(item);window.setTimeout(function(){item.classList.add('is-leaving');window.setTimeout(function(){item.remove();if(!host.children.length)host.remove();},180);},2400)}
- function fallbackCopy(value,done){var ta=document.createElement('textarea');ta.value=value;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){showBotToast('Could not copy answer')}ta.remove()}
+ function fallbackCopy(value,done){var ta=document.createElement('textarea');ta.value=value;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);var copied=false;try{ta.focus();ta.select();copied=document.execCommand('copy')===true}catch(e){copied=false}ta.remove();if(copied){if(typeof done==='function')done()}else showBotToast('Could not copy answer')}
  function sendFeedback(rating,button,other,question,answer,sources){var original=button.innerHTML;button.disabled=true;other.disabled=true;button.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast(rating==='helpful'?'Thanks for your feedback':'Feedback received');post('hc_ai_feedback',{session_id:sessionId,rating:rating,question:String(question||''),answer:String(answer||''),source_urls:(sources||[]).map(function(s){return s&&s.url?s.url:''}).filter(Boolean).join('\n'),sources_json:JSON.stringify((sources||[]).slice(0,8).map(function(s){return {title:s.title||'Help article',url:s.url||'',score:typeof s.score==='number'?s.score:null}}))}).then(function(r){if(!r.success)showBotToast('Feedback could not be saved')}).catch(function(){showBotToast('Feedback could not be saved')}).finally(function(){setTimeout(function(){button.disabled=false;other.disabled=false;button.innerHTML=original;},1300)})}
 
  function clearMessages(){msgs.textContent='';hasMessages=false;if(welcome)msgs.appendChild(welcome);}function post(action,fields,timeoutMs){var fd=new FormData();fd.append('action',action);fd.append('nonce',root.dataset.nonce);Object.keys(fields||{}).forEach(function(k){if(Array.isArray(fields[k]))fields[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,fields[k])});var limit=Math.max(1000,Number(timeoutMs)||60000),controller=window.AbortController?new window.AbortController():null,timedOut=false,timer=null,options={method:'POST',body:fd,credentials:'same-origin'};if(controller){options.signal=controller.signal;timer=window.setTimeout(function(){timedOut=true;controller.abort()},limit)}return fetch(root.dataset.ajax,options).then(function(r){if(!r.ok)throw new Error('Request failed ('+r.status+')');return r.json()}).catch(function(error){if(timedOut){var timeoutError=new Error('The server did not respond within '+Math.round(limit/1000)+' seconds. Please try again.');timeoutError.code='HC_AJAX_TIMEOUT';throw timeoutError}throw error}).finally(function(){if(timer)window.clearTimeout(timer)})}
@@ -2051,20 +2051,35 @@ function hcParseBubbleTime(value){
   updateHeaderActions();
  }
  function currentHumanIdForPicker(){return Number(currentTicket&&currentTicket.id)||0;}
- var humanHistoryCursor=null,humanHistoryHasMore=false,humanHistorySessionId='';
+ var humanHistoryCursor=null,humanHistoryHasMore=false,humanHistorySessionId='',humanHistoryLoading=false,humanHistoryReloadQueued=false,humanHistoryLoadPromise=null,humanHistoryRequestSession='',humanHistoryRequestIsOlder=false;
  function loadHumanHistory(loadOlder){
-  if(humanHistoryLoading)return Promise.resolve(humanHistoryItems);
-  if(!loadOlder){humanHistoryCursor=null;humanHistoryHasMore=false;humanHistoryItems=[];humanHistorySessionId=sessionId;}
-  else if(humanHistorySessionId!==sessionId){return loadHumanHistory(false);}
-  humanHistoryLoading=true;
-  var fields={session_id:sessionId,visitor_id:visitorId};if(loadOlder&&humanHistoryCursor){fields.before_id=humanHistoryCursor.before_id;fields.before_activity=humanHistoryCursor.before_activity;}
-  return post('hc_ai_escalation_history',fields,15000).then(function(r){
+  var requestedSession=String(sessionId||'');
+  if(humanHistoryLoading){
+   // A new first-page request must not be lost behind an older-page request.
+   // Defer it and discard the older response so it cannot repopulate stale rows.
+   if(humanHistoryRequestSession!==requestedSession||(!loadOlder&&humanHistoryRequestIsOlder))humanHistoryReloadQueued=true;
+   return humanHistoryLoadPromise||Promise.resolve(humanHistoryItems);
+  }
+  if(!loadOlder){humanHistoryCursor=null;humanHistoryHasMore=false;humanHistoryItems=[];humanHistorySessionId=requestedSession;}
+  else if(humanHistorySessionId!==requestedSession){return loadHumanHistory(false);}
+  humanHistoryLoading=true;humanHistoryRequestSession=requestedSession;humanHistoryRequestIsOlder=!!loadOlder;
+  var fields={session_id:requestedSession,visitor_id:visitorId};if(loadOlder&&humanHistoryCursor){fields.before_id=humanHistoryCursor.before_id;fields.before_activity=humanHistoryCursor.before_activity;}
+  var request=post('hc_ai_escalation_history',fields,15000).then(function(r){
+   if(requestedSession!==String(sessionId||'')||humanHistoryReloadQueued)return humanHistoryItems;
    if(!r.success)throw new Error((r.data&&r.data.message)||'Could not load conversation history');
    var rows=Array.isArray(r.data&&r.data.tickets)?r.data.tickets:[];
    if(loadOlder){var seen=Object.create(null);humanHistoryItems.forEach(function(item){seen[String(item.ticket_id)]=true});rows.forEach(function(item){if(!seen[String(item.ticket_id)])humanHistoryItems.push(item)});}
    else humanHistoryItems=rows;
    humanHistoryHasMore=!!(r.data&&r.data.has_more);humanHistoryCursor=r.data&&r.data.next_cursor||humanHistoryCursor;refreshConversationPicker();return humanHistoryItems;
-  }).catch(function(error){console.warn('[HelpCenter] Conversation history could not be refreshed.',error);return humanHistoryItems;}).finally(function(){humanHistoryLoading=false;if(humanHistoryHasMore)refreshConversationPicker();});
+  }).catch(function(error){
+   if(requestedSession===String(sessionId||'')&&!humanHistoryReloadQueued)console.warn('[HelpCenter] Conversation history could not be refreshed.',error);
+   return humanHistoryItems;
+  }).finally(function(){
+   humanHistoryLoading=false;humanHistoryRequestSession='';humanHistoryRequestIsOlder=false;humanHistoryLoadPromise=null;
+   if(humanHistoryReloadQueued){humanHistoryReloadQueued=false;window.setTimeout(function(){loadHumanHistory(false);},0);}
+   else if(humanHistoryHasMore)refreshConversationPicker();
+  });
+  humanHistoryLoadPromise=request;return request;
  }
  function returnToAiConversation(){
   if(!aiSessionBeforeSupportView)return;hcSetHumanTicketRoute(0);hcTabSet(supportActiveViewKey,'ai');hcConversationGeneration++;hcHumanOpenGeneration++;hcHistoryGeneration++;hcPendingHumanTicket=0;if(hcPendingHumanTimer){clearTimeout(hcPendingHumanTimer);hcPendingHumanTimer=null;}
@@ -2384,6 +2399,11 @@ var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
  historySelect.addEventListener('change',function(){
   if(busy||supportSending||supportUploadBusy||!historySelect.value)return;
   var selected=String(historySelect.value);
+  if(selected!=='__load_older_human__'&&(supportPendingCount>0||Object.keys(supportPendingSends).length)){
+   historySelect.value=supportMode&&currentTicket&&currentTicket.id?'human:'+String(currentTicket.id):(sessionId?'ai:'+sessionId:'');
+   showBotToast('Your support reply is still being saved. Wait for it to finish before switching conversations.');
+   return;
+  }
   if(selected==='__load_older_human__'){loadHumanHistory(true);return;}
   historyWrap.hidden=true;historyToggle.setAttribute('aria-expanded','false');
   if(selected.indexOf('human:')===0){var ticketId=parseInt(selected.slice(6),10)||0;if(ticketId)openHumanTicket(ticketId);return;}
