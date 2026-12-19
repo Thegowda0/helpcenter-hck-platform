@@ -18,10 +18,18 @@ $since = wp_date('Y-m-d H:i:s', current_time('timestamp', true) - ($range * DAY_
 $active_statuses = "('open','in_progress','awaiting_reply')";
 
 $staff = get_users(array('role__in' => array('administrator','shop_manager','hc_support_agent'), 'orderby' => 'display_name', 'order' => 'ASC', 'number' => 500));
-$staff = array_merge((array)$staff, (array)get_users(array('capability' => 'hc_manage_ai_escalations', 'orderby' => 'display_name', 'number' => 500)), (array)get_users(array('capability' => 'hck_reply_tickets', 'orderby' => 'display_name', 'number' => 500)));
+$staff = array_merge(
+    (array)$staff,
+    (array)get_users(array('capability' => 'manage_options', 'orderby' => 'display_name', 'number' => 500)),
+    (array)get_users(array('capability' => 'manage_woocommerce', 'orderby' => 'display_name', 'number' => 500)),
+    (array)get_users(array('capability' => 'hc_manage_ai_escalations', 'orderby' => 'display_name', 'number' => 500)),
+    (array)get_users(array('capability' => 'hck_reply_tickets', 'orderby' => 'display_name', 'number' => 500))
+);
 $staff_map = array();
 foreach ($staff as $person) $staff_map[(int)$person->ID] = $person;
-$staff = array_values($staff_map);
+$staff = array_values(array_filter(array_values($staff_map), static function($person) {
+    return $person && function_exists('hck_user_is_agent') && hck_user_is_agent((int) $person->ID);
+}));
 usort($staff, function($a, $b) { return strcasecmp($a->display_name, $b->display_name); });
 
 $unassigned = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$t} WHERE (agent_id IS NULL OR agent_id=0) AND status IN {$active_statuses}");

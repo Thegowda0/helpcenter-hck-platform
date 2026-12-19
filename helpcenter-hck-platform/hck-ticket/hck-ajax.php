@@ -2206,13 +2206,9 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     $new_agent = false;
     if ($agent_id) {
         $new_agent = get_userdata($agent_id);
-        $staff_roles = array('administrator', 'shop_manager', 'hc_support_agent');
-        $target_eligible = $new_agent && (
-            array_intersect($staff_roles, (array) $new_agent->roles)
-            || user_can($agent_id, 'manage_options')
-            || user_can($agent_id, 'hc_manage_ai_escalations')
-            || user_can($agent_id, 'hck_reply_tickets')
-        );
+        $target_eligible = $new_agent
+            && function_exists('hck_user_is_agent')
+            && hck_user_is_agent($agent_id);
         if (!$target_eligible) {
             return $abort_assignment('That user cannot be assigned as an agent.', 400);
         }
@@ -2408,12 +2404,9 @@ function hck_ajax_bulk_assign_tickets() {
     $agent_id = absint($_POST['agent_id'] ?? 0);
     if ($agent_id) {
         $agent = get_userdata($agent_id);
-        $eligible = $agent && (
-            array_intersect(array('administrator', 'shop_manager', 'hc_support_agent'), (array) $agent->roles)
-            || user_can($agent_id, 'manage_options')
-            || user_can($agent_id, 'hck_reply_tickets')
-            || user_can($agent_id, 'hc_manage_ai_escalations')
-        );
+        $eligible = $agent
+            && function_exists('hck_user_is_agent')
+            && hck_user_is_agent($agent_id);
         if (!$eligible) {
             wp_send_json_error(array('message' => 'Choose a valid support agent.'), 400);
         }
@@ -2490,11 +2483,9 @@ function hck_ajax_create_ticket_on_behalf() {
     $agent_id=$supervisor?$requested_agent:$actor;
     if ($agent_id) {
         $candidate=get_userdata($agent_id);
-        $eligible=$candidate && (
-            array_intersect(array('administrator','shop_manager','hc_support_agent'),(array)$candidate->roles)
-            || user_can($agent_id,'hck_reply_tickets')
-            || user_can($agent_id,'hc_manage_ai_escalations')
-        );
+        $eligible=$candidate
+            && function_exists('hck_user_is_agent')
+            && hck_user_is_agent($agent_id);
         if (!$eligible) wp_send_json_error(array('message'=>'The selected assignee is not an eligible support agent.'),400);
     }
 
