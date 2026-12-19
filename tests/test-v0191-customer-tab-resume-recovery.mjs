@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 const aiPhp = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
+const liveSupport = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
 const realtimeClient = read('helpcenter-hck-platform/helpcenter/assets/js/hc-realtime-client.js');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
@@ -108,6 +109,20 @@ assert.match(inlineJs, /visibilitychange',function\(\)\{if\(!document\.hidden\)\
 assert.match(inlineJs, /window\.addEventListener\('pageshow',function\(event\)\{\s*if\(!event\.persisted\)return;\s*var tabContextForked=hcHandleWidgetTabContextFork\(\)/,
   'BFCache restoration revalidates tab identity before resuming the transport');
 console.log('PASS: widget isolates copied AI session state and preserves an already-open human ticket');
+
+const statusStart = liveSupport.indexOf('public static function visitor_status()');
+const statusEnd = liveSupport.indexOf('public static function ', statusStart + 30);
+assert.ok(statusStart >= 0 && statusEnd > statusStart, 'exact customer ticket status handler exists');
+const statusHandler = liveSupport.slice(statusStart, statusEnd);
+assert.match(inlineJs, /hcRequestedTicketId=Math\.max\(0,parseInt\(new URLSearchParams\(window\.location\.search\)\.get\('hc_support_ticket'/,
+  'customer widget reads the explicit ticket ID from the deep-link URL');
+assert.match(inlineJs, /if\(hcRequestedTicketId>0\)[\s\S]*?hcWasChatOpen=true/,
+  'a ticket deep link takes priority over the previously selected AI session and opens the saved ticket');
+assert.match(statusHandler, /if\s*\(\$requested_ticket_id\)[\s\S]*?WHERE id=%d AND session_hash=%s[\s\S]*?WHERE id=%d AND visitor_hash=%s/,
+  'deep links require the exact ticket ID and a matching session or browser visitor ownership token');
+assert.match(statusHandler, /if\s*\(!\$ticket\)\s*\{\s*wp_send_json_error\(array\('message' => 'This support conversation does not belong to the current browser session\.'\), 403\)/,
+  'a foreign or stale ticket deep link fails closed instead of falling back to another ticket');
+console.log('PASS: human-ticket deep links restore only the exact browser-owned ticket');
 
 assert.match(inlineJs, /function hcRealtimeConnectionIsTerminal\(connection\)/,
   'shared terminal realtime-client health check exists');
