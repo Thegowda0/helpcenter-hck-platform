@@ -128,7 +128,7 @@
 
     /* Without cross-tab coordination, use a fresh non-recovering identity. */
     if (!canUseSessionStorage || !canUseLocalStorage) {
-      tabId = randomRecoveryId();
+      if (!tabId) tabId = randomRecoveryId();
       leaseKey = '';
       if (canUseSessionStorage) {
         try { window.sessionStorage.setItem(RECOVERY_TAB_SESSION_KEY, tabId); } catch (error) {}
