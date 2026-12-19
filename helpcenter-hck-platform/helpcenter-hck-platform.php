@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.187
+ * Version: 0.1.188
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.188: Align live bot customization and strengthen lifecycle-aware Pinecone RAG retrieval.
 // v0.1.187: Align HCK dispatch, readiness and assignment targets with HCK handling permissions.
 // v0.1.186: Align Support Operations HelpCenter eligibility with the live Agent Desk access gate.
 // v0.1.185: Restore Support Operations agent details and enforce offline login/logout availability.
@@ -92,6 +93,8 @@
 // v0.1.78: Recover customer AI Ably connections after terminal failure; retain HTTP sync fallback.
 // v0.1.77: Premium customer bot UI, saved palette parity and responsive AI/human surfaces.
 // v0.1.57: Apply the approved social-style Support Chat UI while preserving transcript and realtime workflows.
+ // v0.1.188: make live bot styling follow saved customization and keep Pinecone RAG lifecycle/retrieval aligned.
+// v0.1.187: Align HCK dispatch, readiness and assignment targets with HCK handling permissions.
  // v0.1.56: match Agent Desk chat visuals to HCK, render timestamps, group sender headers and repair refresh-safe routes.
 
 if (!defined('ABSPATH')) {
@@ -221,7 +224,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.187');
+    define('HC_PLATFORM_VERSION', '0.1.188');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

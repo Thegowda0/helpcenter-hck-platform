@@ -32,6 +32,14 @@ class HC_Lifecycle {
         return implode(',', self::ints($ids));
     }
 
+    /** Notify the AI indexer after an article's searchable/public state changes. */
+    private static function notify_ai_article_changed($article_ids) {
+        if (!function_exists('do_action')) return;
+        foreach (self::ints($article_ids) as $article_id) {
+            do_action('hc_ai_article_changed', (int) $article_id);
+        }
+    }
+
     private static function tbl($name) {
         global $wpdb;
         return $wpdb->prefix . 'hc_' . $name;
@@ -342,6 +350,7 @@ class HC_Lifecycle {
             }
             if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
+        self::notify_ai_article_changed($article_ids);
     }
 
     public static function set_categories_status($ids, $status) {
@@ -413,6 +422,7 @@ class HC_Lifecycle {
                 self::normalize_article($aid);
             }
 
+            self::notify_ai_article_changed($article_ids);
             HC_Core::log_action('category', $cid, 'Moved to Trash');
             $trashed++;
         }
@@ -483,6 +493,7 @@ class HC_Lifecycle {
                 $relinked++;
             }
 
+            self::notify_ai_article_changed(array_map(function($article_row) { return (int) $article_row->id; }, (array) $parked));
             HC_Core::log_action('category', $cid, 'Restored from Trash');
             $restored++;
         }
@@ -524,6 +535,7 @@ class HC_Lifecycle {
             foreach ($article_ids as $aid) {
                 self::normalize_article($aid);
             }
+            self::notify_ai_article_changed($article_ids);
             $count++;
         }
 
@@ -554,6 +566,7 @@ class HC_Lifecycle {
             HC_Core::log_action('article', $aid, $status === 'published' ? 'Published' : 'Moved to Draft');
             if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
+        self::notify_ai_article_changed($changed_ids);
         self::recount_categories();
         return $changed;
     }
@@ -571,6 +584,7 @@ class HC_Lifecycle {
             HC_Core::log_action('article', $aid, 'Moved to Trash');
             if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
+        self::notify_ai_article_changed($ids);
         self::recount_categories();
         return count($ids);
     }
@@ -589,6 +603,7 @@ class HC_Lifecycle {
             HC_Core::log_action('article', $aid, 'Restored from Trash');
             if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $aid);
         }
+        self::notify_ai_article_changed($ids);
         self::recount_categories();
         return count($ids);
     }
@@ -618,6 +633,7 @@ class HC_Lifecycle {
             $wpdb->delete(self::tbl('article_categories'), array('article_id' => $aid), array('%d'));
             $wpdb->delete(self::tbl('helpful_votes'), array('article_id' => $aid), array('%d'));
             $wpdb->delete($arts, array('id' => $aid), array('%d'));
+            self::notify_ai_article_changed(array($aid));
             if (function_exists('hck_cf_live_enqueue_tombstone')) hck_cf_live_enqueue_tombstone('hc_article', $aid);
             $count++;
         }

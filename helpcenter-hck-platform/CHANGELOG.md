@@ -1,3 +1,15 @@
+## 0.1.188 — Align bot customization with the live frontend and strengthen RAG
+
+- Fix the final customer-widget CSS cascade so saved Bot Customization colours apply after chat messages are transformed into compact chat bubbles. AI replies, visitor bubbles, human-agent replies, and human-support visitor messages now use their correct independent backend palette settings.
+- Apply the saved header, message area, composer, launcher/icon, avatar, quick prompt, handoff/system notice, unread divider, timestamp/link, and typing indicator colours to the actual widget. Preserve the existing layout and responsive/keyboard behaviour, and retain clear keyboard focus and reduced-motion support.
+- Add configurable Pinecone chunk size and overlap, retrieval candidate count, and context passage count. Validate and clamp these controls before saving.
+- Add overlapping word-aligned chunks to preserve context across chunk boundaries, semantic-first retrieval reranking with a small lexical/title relevance boost, and a two-passage-per-source context balance.
+- Make customer retrieval and full/selected/background indexing use the HelpCenter's canonical public-article visibility rules. Stale vectors for hidden, draft, trashed, or permanently deleted articles are filtered at retrieval and queued for removal.
+- Queue a safe background article re-index or vector cleanup after article saves, publication/draft transitions, trash/restore, category visibility changes, category trash/restore, and permanent deletion. Transient Pinecone failures receive bounded retries without blocking the customer article save path.
+- Keep the backend retrieval tester aligned with the live chat retrieval pipeline and expose semantic, lexical, rerank, and embedding compatibility diagnostics.
+- Add focused regression coverage for widget palette parity, backend RAG settings, shared retrieval ranking, article visibility, and lifecycle-triggered vector synchronization.
+
+- Improve chat keyboard and screen-reader semantics: the floating launcher reports its expanded state, the dialog is labelled by the current bot name, the transcript is exposed as a conversation log, and Escape closes history first or closes the chat while restoring focus.
 ## 0.1.187 — Align HCK routing and assignment with HCK handling permissions
 
 - Filter HCK automatic-dispatch candidates through the canonical `hck_user_is_agent()` gate. A HelpCenter portal-only capability or a stale configured ID no longer makes an account eligible for HCK assignment.

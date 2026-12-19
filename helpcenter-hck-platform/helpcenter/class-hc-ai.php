@@ -3,10 +3,13 @@
 if (!defined('ABSPATH')) exit;
 class HC_AI {
  const CRON='hc_ai_index_batch';
+ const SYNC_CRON='hc_ai_sync_article';
  public static function register(){
   // v43 migration: the previous 0.68 default excluded the low-scale scores returned by this index.
   if(!get_option('hc_ai_score_threshold_migrated_v43')){ $old=(float)self::opt('min_score','0.68'); if($old>=0.5) HC_Core::update_setting('hc_ai_min_score','0.02'); update_option('hc_ai_score_threshold_migrated_v43',1,false); }
   add_action(self::CRON,array(__CLASS__,'index_batch'));
+  add_action('hc_ai_article_changed',array(__CLASS__,'queue_article_sync'),10,1);
+  add_action(self::SYNC_CRON,array(__CLASS__,'sync_article'),10,1);
   add_action('wp_ajax_hc_ai_chat',array(__CLASS__,'chat')); add_action('wp_ajax_nopriv_hc_ai_chat',array(__CLASS__,'chat'));
   // Human-support ticket and message actions are registered by HC_Live_Support.
   add_action('wp_ajax_hc_ai_history',array(__CLASS__,'history')); add_action('wp_ajax_nopriv_hc_ai_history',array(__CLASS__,'history'));
@@ -104,7 +107,96 @@ class HC_AI {
   if(count($all)>5000)$all=array_slice($all,-5000);
   update_option('hc_ai_usage',$all,false);
  }
- static function chunks($text,$max=1800){$text=trim(wp_strip_all_tags(strip_shortcodes($text))); if(!$text)return array();$parts=preg_split('/(?<=[.!?])\s+|\n+/u',$text);$out=array();$buf='';foreach($parts as $p){if(mb_strlen($buf.' '.$p)>$max&&$buf){$out[]=$buf;$buf='';}$buf.=($buf?' ':'').$p;}if($buf)$out[]=$buf;return $out;}
+ static function chunks($text,$max=null,$overlap=null){
+  $max=max(500,min(4000,(int)($max===null?self::opt('chunk_size','1800'):$max)));
+  $overlap=max(0,min(600,(int)($overlap===null?self::opt('chunk_overlap','180'):$overlap)));
+  if($overlap>=$max/2)$overlap=(int)floor($max/4);
+  $text=trim(preg_replace('/\\s+/u',' ',wp_strip_all_tags(strip_shortcodes((string)$text))));
+  if($text==='')return array();
+  $words=preg_split('/\\s+/u',$text,-1,PREG_SPLIT_NO_EMPTY);$out=array();$buffer=array();$buffer_len=0;
+  foreach($words as $word){
+   $word=(string)$word;$word_len=mb_strlen($word);
+   if($word_len>$max){
+    if($buffer){$out[]=implode(' ',$buffer);$buffer=array();$buffer_len=0;}
+    while(mb_strlen($word)>$max){$out[]=mb_substr($word,0,$max);$word=mb_substr($word,max(1,$max-$overlap));}
+    if($word!==''){$buffer=array($word);$buffer_len=mb_strlen($word);}
+    continue;
+   }
+   if($buffer&&($buffer_len+1+$word_len)>$max){
+    $out[]=implode(' ',$buffer);$carry=array();$carry_len=0;
+    if($overlap>0){for($i=count($buffer)-1;$i>=0;$i--){$piece_len=mb_strlen($buffer[$i]);$next=$carry_len+($carry?1:0)+$piece_len;if($next>$overlap)break;array_unshift($carry,$buffer[$i]);$carry_len=$next;}}
+    $buffer=$carry;$buffer_len=$carry_len;
+   }
+   $buffer[]=$word;$buffer_len+=($buffer_len?1:0)+$word_len;
+  }
+  if($buffer)$out[]=implode(' ',$buffer);
+  return array_values(array_filter(array_map('trim',$out),'strlen'));
+ }
+ private static function retrieval_terms($query){
+  $raw=mb_strtolower(wp_strip_all_tags((string)$query));preg_match_all('/[\\p{L}\\p{N}]{2,}/u',$raw,$matches);
+  $stop=array_flip(array('the','and','for','with','from','that','this','what','when','where','which','who','how','why','can','could','would','should','does','did','are','was','were','you','your','our','their','about','into','then','than','have','has','had','not','but','all','any','some','please','help','tell','show','give'));
+  $terms=array();foreach(($matches[0]??array()) as $term){if(!isset($stop[$term]))$terms[$term]=true;}return array_keys($terms);
+ }
+ private static function filter_current_article_hits($hits){
+  global $wpdb;
+  $ids=array();
+  foreach((array)$hits as $hit){$fields=$hit['fields']??$hit;$id=absint($fields['article_id']??0);if($id)$ids[$id]=$id;}
+  if(!$ids)return array_values((array)$hits);
+  $table=$wpdb->prefix.'hc_articles';$id_sql=implode(',',array_map('absint',array_values($ids)));
+  $live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+  $rows=$wpdb->get_results("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$table} a WHERE {$live_sql} AND a.id IN ({$id_sql})");
+  $current=array();
+  foreach((array)$rows as $row){$current[(int)$row->id]=array('updated_at'=>(string)$row->updated_at,'content_hash'=>hash('sha256',(string)$row->title."\n".(string)$row->slug."\n".(string)$row->excerpt."\n".(string)$row->content."\n".(int)$row->category_id));}
+  $filtered=array();
+  foreach((array)$hits as $hit){
+   if(!is_array($hit))continue;$fields=$hit['fields']??$hit;$id=absint($fields['article_id']??0);
+   if(!$id){$filtered[]=$hit;continue;}
+   if(!isset($current[$id]))continue;
+   $stored_hash=(string)($fields['content_hash']??'');
+   $stored_updated=(string)($fields['updated_at']??'');
+   if($stored_hash!==''&&!hash_equals($current[$id]['content_hash'],$stored_hash))continue;
+   if($stored_updated!==''&&$stored_updated!==$current[$id]['updated_at'])continue;
+   $filtered[]=$hit;
+  }
+  return $filtered;
+ }
+ private static function rank_retrieval_hits($query,$hits){
+  $terms=self::retrieval_terms($query);$ranked=array();
+  foreach((array)$hits as $hit){
+   if(!is_array($hit))continue;$fields=$hit['fields']??$hit;$title=mb_strtolower((string)($fields['title']??''));$body=mb_strtolower((string)($fields['text']??''));$haystack=$title.' '.$body;$matched=0;$title_matched=0;
+   foreach($terms as $term){if(mb_stripos($haystack,$term)!==false)$matched++;if(mb_stripos($title,$term)!==false)$title_matched++;}
+   $lexical=$terms?($matched/count($terms)):0;$title_score=$terms?($title_matched/count($terms)):0;$semantic=(float)($hit['_score']??$hit['score']??0);
+   $hit['_hc_lexical_score']=round($lexical,4);$hit['_hc_rerank_score']=round($semantic+min(0.05,($lexical*0.035)+($title_score*0.015)),6);$ranked[]=$hit;
+  }
+  usort($ranked,function($a,$b){$scoreA=(float)($a['_hc_rerank_score']??0);$scoreB=(float)($b['_hc_rerank_score']??0);if($scoreA===$scoreB)return (float)($b['_score']??$b['score']??0)<=>(float)($a['_score']??$a['score']??0);return $scoreB<=>$scoreA;});
+  return $ranked;
+ }
+ public static function queue_article_sync($article_id,$delay=15){
+  $id=absint($article_id);if(!$id||!self::opt('pinecone_key')||!self::opt('pinecone_host'))return false;
+  $args=array($id);if(!wp_next_scheduled(self::SYNC_CRON,$args))wp_schedule_single_event(time()+max(5,min(900,absint($delay))),self::SYNC_CRON,$args);return true;
+ }
+ public static function sync_article($article_id){
+  global $wpdb;$id=absint($article_id);if(!$id||!self::opt('pinecone_key')||!self::opt('pinecone_host'))return;
+  $table=$wpdb->prefix.'hc_articles';$article=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at,status,deleted_at FROM {$table} WHERE id=%d",$id));
+  $is_live=$article&&class_exists('HC_Lifecycle')?HC_Lifecycle::article_is_live($id):($article&&$article->status==='published'&&empty($article->deleted_at));
+  if($is_live){
+   if(!self::enabled())return;
+   $result=self::index_one_article($article);
+   if(is_wp_error($result)){update_option('hc_ai_sync_last_error','Article '.$id.' could not be synchronised: '.$result->get_error_message(),false);$retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}return;}
+   delete_transient('hc_ai_sync_retry_'.$id);delete_option('hc_ai_sync_last_error');return;
+  }
+  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$entry=$manifest[(string)$id]??array();$chunks=max(0,min(500,max(absint($entry['chunks']??0),absint($entry['stale_chunks']??0))));if(!$chunks)return;
+  $vector_ids=array();for($i=0;$i<$chunks;$i++)$vector_ids[]='hc-'.$id.'-'.$i;
+  $result=self::pinecone('/namespaces/'.rawurlencode((string)self::opt('namespace','helpcenter')).'/documents/delete',array('ids'=>$vector_ids),'POST');
+  if(is_wp_error($result)){
+   $message=$result->get_error_message();if($article)self::set_article_manifest($article,'retry_wait',$chunks,$message);
+   else{$entry['article_id']=$id;$entry['status']='retry_wait';$entry['error']=$message;$entry['checked_at']=current_time('mysql');$manifest[(string)$id]=$entry;update_option('hc_ai_article_index_manifest',$manifest,false);}
+   update_option('hc_ai_sync_last_error','Article '.$id.' vectors could not be removed: '.$message,false);$retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}return;
+  }
+  if($article)self::set_article_manifest($article,'not_indexed',0,'',0);
+  else{$entry['article_id']=$id;$entry['status']='not_indexed';$entry['chunks']=0;$entry['stale_chunks']=0;$entry['error']='';$entry['checked_at']=current_time('mysql');$manifest[(string)$id]=$entry;update_option('hc_ai_article_index_manifest',$manifest,false);}
+  update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);delete_transient('hc_ai_sync_retry_'.$id);delete_option('hc_ai_sync_last_error');
+ }
  public static function list_models(){
   self::admin_check();$provider=sanitize_key($_POST['provider']??'');$purpose=sanitize_key($_POST['purpose']??'chat');$allowed=array('gemini','openai','deepseek');if(!in_array($provider,$allowed,true))wp_send_json_error(array('message'=>'Unsupported provider.'));
   $key=self::opt($provider.'_key');if(!$key)wp_send_json_error(array('message'=>strtoupper($provider).' API key is not saved. Save the API key first.'));
@@ -131,10 +223,16 @@ class HC_AI {
  public static function index_stats(){self::admin_check();$r=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($r))wp_send_json_error(array('message'=>$r->get_error_message()));$ns=$r['namespaces']??array();$count=0;foreach($ns as $v)$count+=(int)($v['vectorCount']??$v['recordCount']??0);$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$manual=get_option('hc_ai_manual_training',array());if(!is_array($manual))$manual=array();$indexed=0;$failed=0;foreach($manifest as $row){if(($row['status']??'')==='indexed')$indexed++;elseif(($row['status']??'')==='failed')$failed++;}wp_send_json_success(array('message'=>'Pinecone index statistics refreshed.','dimension'=>(int)($r['dimension']??0),'total_vector_count'=>(int)($r['totalVectorCount']??$count),'namespaces'=>$ns,'index_fullness'=>$r['indexFullness']??null,'manual_sources'=>count($manual),'indexed_articles'=>$indexed,'failed_articles'=>$failed));}
  public static function test_retrieval(){
   self::admin_check();if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save settings first.'));$q=sanitize_textarea_field(wp_unslash($_POST['query']??''));if(mb_strlen($q)<3||mb_strlen($q)>500)wp_send_json_error(array('message'=>'Enter a test query between 3 and 500 characters.'));
-  $v=self::vector($q);if(is_wp_error($v))wp_send_json_error(array('message'=>'Query embedding failed: '.$v->get_error_message()));$hits=self::cached_vector_search((string)self::opt('namespace','helpcenter'),$v,8,array('title','url','text','slug','article_id','category_id','updated_at','content_type','source_label','training_id','embedding_provider','embedding_model','embedding_dimension'));if(is_wp_error($hits))wp_send_json_error(array('message'=>'Pinecone retrieval failed: '.$hits->get_error_message()));$out=array();$threshold=(float)self::opt('min_score','0.02');foreach(($hits['result']['hits']??$hits['matches']??array()) as $m){$f=$m['fields']??$m;$score=(float)($m['_score']??$m['score']??0);$manual=isset($f['content_type'])&&$f['content_type']==='manual';if(empty($f['text'])||empty($f['url'])&&!$manual)continue;$out[]=array('title'=>(string)($f['title']??'Untitled knowledge'),'url'=>(string)($f['url']??''),'type'=>$manual?'Manual knowledge':'Help Center article','score'=>round($score,5),'passes_threshold'=>$score>=$threshold,'threshold'=>$threshold,'embedding_provider'=>(string)($f['embedding_provider']??''),'embedding_model'=>(string)($f['embedding_model']??''),'embedding_dimension'=>(int)($f['embedding_dimension']??0),'embedding_metadata_missing'=>empty($f['embedding_model']),'embedding_model_mismatch'=>!empty($f['embedding_model'])&&((string)$f['embedding_model']!==(string)self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001')),'excerpt'=>wp_html_excerpt(wp_strip_all_tags((string)$f['text']),260,'…'));}wp_send_json_success(array('message'=>'Retrieved '.count($out).' candidate matches.','results'=>$out,'threshold'=>$threshold,'dimension'=>count($v)));
+  $v=self::vector($q);if(is_wp_error($v))wp_send_json_error(array('message'=>'Query embedding failed: '.$v->get_error_message()));
+  $top_k=max(8,min(32,absint(self::opt('retrieval_candidates','16'))));$hits=self::cached_vector_search((string)self::opt('namespace','helpcenter'),$v,$top_k,array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension'));
+  if(is_wp_error($hits))wp_send_json_error(array('message'=>'Pinecone retrieval failed: '.$hits->get_error_message()));
+  $candidates=self::filter_current_article_hits($hits['result']['hits']??$hits['matches']??array());
+  $ranked=self::rank_retrieval_hits($q,$candidates);$out=array();$threshold=(float)self::opt('min_score','0.02');$provider=(string)self::opt('embedding_provider','gemini');$model=(string)self::opt($provider.'_embedding_model',$provider==='openai'?'text-embedding-3-small':'gemini-embedding-001');
+  foreach(array_slice($ranked,0,32) as $m){$f=$m['fields']??$m;$score=(float)($m['_score']??$m['score']??0);$manual=isset($f['content_type'])&&$f['content_type']==='manual';if(empty($f['text'])||empty($f['url'])&&!$manual)continue;$mismatch=!empty($f['embedding_model'])&&((string)($f['embedding_provider']??'')!==$provider||(string)$f['embedding_model']!==$model||(int)($f['embedding_dimension']??0)!==count($v));$out[]=array('title'=>(string)($f['title']??'Untitled knowledge'),'url'=>(string)($f['url']??''),'type'=>$manual?'Manual knowledge':'Help Center article','score'=>round($score,5),'lexical_score'=>(float)($m['_hc_lexical_score']??0),'rerank_score'=>(float)($m['_hc_rerank_score']??$score),'passes_threshold'=>$score>=$threshold,'threshold'=>$threshold,'embedding_provider'=>(string)($f['embedding_provider']??''),'embedding_model'=>(string)($f['embedding_model']??''),'embedding_dimension'=>(int)($f['embedding_dimension']??0),'embedding_metadata_missing'=>empty($f['embedding_model']),'embedding_model_mismatch'=>$mismatch,'excerpt'=>wp_html_excerpt(wp_strip_all_tags((string)$f['text']),260,'…'));}
+  wp_send_json_success(array('message'=>'Retrieved '.count($out).' candidate matches and ranked them by semantic relevance with a small lexical tie-breaker.','results'=>$out,'threshold'=>$threshold,'dimension'=>count($v),'candidates_requested'=>$top_k));
  }
- private static function set_article_manifest($article,$status,$chunks=0,$error=''){
-  $id=(int)($article->id??0);if(!$id)return;$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$previous=$manifest[(string)$id]??array();$manifest[(string)$id]=array('article_id'=>$id,'title'=>(string)($article->title??''),'slug'=>(string)($article->slug??''),'status'=>$status,'chunks'=>(int)$chunks,'updated_at'=>(string)($article->updated_at??''),'indexed_at'=>$status==='indexed'?current_time('mysql'):($previous['indexed_at']??''),'error'=>$error,'quality_score'=>isset($article->content)?self::article_quality_score($article):($previous['quality_score']??0),'checked_at'=>current_time('mysql'));if(count($manifest)>2000)$manifest=array_slice($manifest,-2000,null,true);update_option('hc_ai_article_index_manifest',$manifest,false);
+ private static function set_article_manifest($article,$status,$chunks=null,$error='',$stale_chunks=null){
+  $id=(int)($article->id??0);if(!$id)return;$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$previous=$manifest[(string)$id]??array();$manifest[(string)$id]=array('article_id'=>$id,'title'=>(string)($article->title??''),'slug'=>(string)($article->slug??''),'status'=>$status,'chunks'=>$chunks===null?(int)($previous['chunks']??0):max(0,(int)$chunks),'stale_chunks'=>$stale_chunks===null?(int)($previous['stale_chunks']??0):max(0,(int)$stale_chunks),'content_hash'=>isset($article->title,$article->slug,$article->excerpt,$article->content,$article->category_id)?hash('sha256',(string)$article->title."\n".(string)$article->slug."\n".(string)$article->excerpt."\n".(string)$article->content."\n".(int)$article->category_id):($previous['content_hash']??''),'updated_at'=>(string)($article->updated_at??''),'indexed_at'=>$status==='indexed'?current_time('mysql'):($previous['indexed_at']??''),'error'=>$error,'quality_score'=>isset($article->content)?self::article_quality_score($article):($previous['quality_score']??0),'checked_at'=>current_time('mysql'));if(count($manifest)>2000)$manifest=array_slice($manifest,-2000,null,true);update_option('hc_ai_article_index_manifest',$manifest,false);
  }
  private static function article_quality_score($article){
   $title=trim(wp_strip_all_tags((string)($article->title??'')));$excerpt=trim(wp_strip_all_tags((string)($article->excerpt??'')));$content=trim(wp_strip_all_tags(strip_shortcodes((string)($article->content??''))));$plain=preg_replace('/\s+/u',' ',$content);$len=mb_strlen($plain);$score=0;
@@ -147,27 +245,27 @@ class HC_AI {
   self::admin_check();global $wpdb;if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save Pinecone settings first.'));
   $dim_check=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($dim_check))wp_send_json_error(array('message'=>'Pinecone connection failed: '.$dim_check->get_error_message()));$actual_dim=(int)($dim_check['dimension']??0);$configured_dim=absint(self::opt('vector_dimension','768'));if($actual_dim&&$actual_dim!==$configured_dim)wp_send_json_error(array('message'=>'Dimension mismatch: configured '.$configured_dim.', Pinecone index '.$actual_dim.'. Correct the dimension before indexing.'));
   $raw=wp_unslash($_POST['article_ids']??'');$raw_ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$raw_ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one published article.'));if(count($ids)>10)wp_send_json_error(array('message'=>'This endpoint accepts 10 articles per request. The admin interface automatically divides larger selections into safe batches.'));  
-  $placeholders=implode(',',array_fill(0,count($ids),'%d'));$rows=$wpdb->get_results($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$wpdb->prefix}hc_articles WHERE status='published' AND id IN ({$placeholders})",$ids));if(!$rows)wp_send_json_error(array('message'=>'No selected published articles were found.'));
+  $placeholders=implode(',',array_fill(0,count($ids),'%d'));$live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";$rows=$wpdb->get_results($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id IN ({$placeholders})",$ids));if(!$rows)wp_send_json_error(array('message'=>'No selected published articles were found.'));
   $ok=0;$errors=array();$deferred=0;foreach($rows as $a){$result=self::index_one_article($a);if(is_wp_error($result)){$errors[]=$a->title.': '.$result->get_error_message();if($result->get_error_code()==='hc_ai_rate_limited'){$deferred++;break;}}else $ok++;}
   if($ok){update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_status',$errors?'partial':'complete',false);}
   if($errors){$suffix=$deferred?' Indexing paused to protect the remaining articles from repeated provider throttling. Successfully indexed articles are kept; articles not yet processed remain available to retry.':'';wp_send_json_error(array('message'=>'Indexed '.$ok.' of '.count($rows).' selected articles. '.implode(' | ',array_slice($errors,0,3)).$suffix,'indexed'=>$ok,'selected'=>count($rows),'retry_wait'=>$deferred>0));}wp_send_json_success(array('message'=>'Successfully indexed '.$ok.' selected articles.'));
  }
  private static function index_one_article($a){
-  $fail=function($error)use($a){$status=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';self::set_article_manifest($a,$status,0,is_wp_error($error)?$error->get_error_message():(string)$error);return $error instanceof WP_Error?$error:new WP_Error('hc_ai_index_failed',(string)$error);};
+  $fail=function($error)use($a){$status=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';self::set_article_manifest($a,$status,null,is_wp_error($error)?$error->get_error_message():(string)$error);return $error instanceof WP_Error?$error:new WP_Error('hc_ai_index_failed',(string)$error);};
   $content="Title: {$a->title}\nSummary: {$a->excerpt}\nContent: {$a->content}";$chunks=self::chunks($content);$vectors=array();$expected=absint(self::opt('vector_dimension','768'));
-  foreach($chunks as $i=>$chunk){$v=self::vector($chunk);if(is_wp_error($v))return $fail($v);if(count($v)!==$expected)return $fail(new WP_Error('hc_ai_dimension','Embedding dimension mismatch: received '.count($v).', expected '.$expected.'.'));$vectors[]=array('_id'=>'hc-'.(int)$a->id.'-'.$i,self::document_vector_field()=>$v,'article_id'=>(int)$a->id,'title'=>(string)$a->title,'slug'=>(string)$a->slug,'url'=>home_url('/helpcenter/article/'.$a->slug.'/'),'text'=>mb_substr($chunk,0,3500),'category_id'=>(int)$a->category_id,'updated_at'=>(string)$a->updated_at,'content_type'=>'article','embedding_provider'=>self::opt('embedding_provider','gemini'),'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),'embedding_dimension'=>count($v));}
-  if(!$vectors)return $fail(new WP_Error('hc_ai_empty','Article contains no indexable text.'));$ns=rawurlencode((string)self::opt('namespace','helpcenter'));$res=self::pinecone('/namespaces/'.$ns.'/documents/upsert',array('documents'=>$vectors));if(is_wp_error($res))return $fail($res);$accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));if($accepted!==count($vectors))return $fail(new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' vectors.'));$old_manifest=get_option('hc_ai_article_index_manifest',array());$old_chunks=(int)($old_manifest[(string)$a->id]['chunks']??0);$cleanup_note='';if($old_chunks>count($vectors)){$stale_ids=array();for($j=count($vectors);$j<$old_chunks;$j++)$stale_ids[]='hc-'.(int)$a->id.'-'.$j;$cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$stale_ids),'POST');if(is_wp_error($cleanup))$cleanup_note='Older trailing chunks could not be removed: '.$cleanup->get_error_message();}self::set_article_manifest($a,'indexed',count($vectors),$cleanup_note);update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);return count($vectors);
+  foreach($chunks as $i=>$chunk){$v=self::vector($chunk);if(is_wp_error($v))return $fail($v);if(count($v)!==$expected)return $fail(new WP_Error('hc_ai_dimension','Embedding dimension mismatch: received '.count($v).', expected '.$expected.'.'));$vectors[]=array('_id'=>'hc-'.(int)$a->id.'-'.$i,self::document_vector_field()=>$v,'article_id'=>(int)$a->id,'chunk_index'=>(int)$i,'content_hash'=>hash('sha256',(string)$a->title."\n".(string)$a->slug."\n".(string)$a->excerpt."\n".(string)$a->content."\n".(int)$a->category_id),'title'=>(string)$a->title,'slug'=>(string)$a->slug,'url'=>home_url('/helpcenter/article/'.$a->slug.'/'),'text'=>mb_substr($chunk,0,4000),'category_id'=>(int)$a->category_id,'updated_at'=>(string)$a->updated_at,'content_type'=>'article','embedding_provider'=>self::opt('embedding_provider','gemini'),'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),'embedding_dimension'=>count($v));}
+  if(!$vectors)return $fail(new WP_Error('hc_ai_empty','Article contains no indexable text.'));$ns=rawurlencode((string)self::opt('namespace','helpcenter'));$res=self::pinecone('/namespaces/'.$ns.'/documents/upsert',array('documents'=>$vectors));if(is_wp_error($res))return $fail($res);$accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));if($accepted!==count($vectors))return $fail(new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' vectors.'));$old_manifest=get_option('hc_ai_article_index_manifest',array());$old_entry=is_array($old_manifest)?($old_manifest[(string)$a->id]??array()):array();$old_chunks=max(absint($old_entry['chunks']??0),absint($old_entry['stale_chunks']??0));$cleanup_note='';$stale_chunks=0;if($old_chunks>count($vectors)){$stale_ids=array();for($j=count($vectors);$j<$old_chunks;$j++)$stale_ids[]='hc-'.(int)$a->id.'-'.$j;$cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$stale_ids),'POST');if(is_wp_error($cleanup)){$cleanup_note='Older trailing chunks could not be removed: '.$cleanup->get_error_message();$stale_chunks=$old_chunks;$retry_key='hc_ai_cleanup_retry_'.(int)$a->id;$attempt=(int)get_transient($retry_key);if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync((int)$a->id,60*($attempt+1));}}}if(!$stale_chunks)delete_transient('hc_ai_cleanup_retry_'.(int)$a->id);self::set_article_manifest($a,'indexed',count($vectors),$cleanup_note,$stale_chunks);update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);return count($vectors);
  }
  public static function unindex_article(){
   self::admin_check();if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to remove vectors.'));
   global $wpdb;$id=absint($_POST['article_id']??0);if(!$id)wp_send_json_error(array('message'=>'Invalid article ID.'),400);
   $a=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$wpdb->prefix}hc_articles WHERE id=%d",$id));
-  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$row=$manifest[(string)$id]??array();$chunks=max(0,min(500,absint($row['chunks']??0)));
+  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$row=$manifest[(string)$id]??array();$chunks=max(0,min(500,max(absint($row['chunks']??0),absint($row['stale_chunks']??0))));
   if(!$chunks){wp_send_json_error(array('message'=>'No indexed chunk manifest exists for this article. Re-index it once before using unindex, or remove legacy vectors from Pinecone by ID.')) ;}
   $ids=array();for($i=0;$i<$chunks;$i++)$ids[]='hc-'.$id.'-'.$i;
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));$res=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$ids),'POST');
   if(is_wp_error($res))wp_send_json_error(array('message'=>'Pinecone rejected article deletion; local index status was kept. '.$res->get_error_message()));
-  if($a)self::set_article_manifest($a,'not_indexed',0,'');else{unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);}
+  if($a)self::set_article_manifest($a,'not_indexed',0,'',0);else{unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);}
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);wp_send_json_success(array('message'=>'Unindexed article #'.$id.'; Pinecone accepted deletion of '.$chunks.' vector IDs.','article_id'=>$id,'deleted_chunks'=>$chunks));
  }
 
@@ -176,9 +274,9 @@ class HC_AI {
   $raw=wp_unslash($_POST['article_ids']??array());$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$ids))));
   if(!$ids)wp_send_json_error(array('message'=>'Select at least one indexed article.'),400);if(count($ids)>10)wp_send_json_error(array('message'=>'Unindex accepts 10 articles per request. The admin interface divides larger selections into batches.'),400);
   global $wpdb;$table=$wpdb->prefix.'hc_articles';$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$done=0;$errors=array();$ns=rawurlencode((string)self::opt('namespace','helpcenter'));
-  foreach($ids as $id){$row=$manifest[(string)$id]??array();$chunks=max(0,min(500,absint($row['chunks']??0)));if(!$chunks){$errors[]='Article #'.$id.': no stored vector manifest';continue;}$vector_ids=array();for($i=0;$i<$chunks;$i++)$vector_ids[]='hc-'.$id.'-'.$i;
+  foreach($ids as $id){$row=$manifest[(string)$id]??array();$chunks=max(0,min(500,max(absint($row['chunks']??0),absint($row['stale_chunks']??0))));if(!$chunks){$errors[]='Article #'.$id.': no stored vector manifest';continue;}$vector_ids=array();for($i=0;$i<$chunks;$i++)$vector_ids[]='hc-'.$id.'-'.$i;
    $res=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$vector_ids),'POST');if(is_wp_error($res)){$errors[]='Article #'.$id.': '.$res->get_error_message();continue;}
-   $a=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$table} WHERE id=%d",$id));if($a)self::set_article_manifest($a,'not_indexed',0,'');else{unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);} $done++;
+   $a=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$table} WHERE id=%d",$id));if($a)self::set_article_manifest($a,'not_indexed',0,'',0);else{unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);} $done++;
   }
   if($done)update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
   if($errors)wp_send_json_error(array('message'=>'Unindexed '.$done.' articles. '.implode(' | ',array_slice($errors,0,4)),'unindexed'=>$done,'errors'=>$errors));
@@ -189,8 +287,8 @@ class HC_AI {
   self::admin_check();if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save Pinecone settings first.'));$dim_check=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($dim_check))wp_send_json_error(array('message'=>'Pinecone connection failed: '.$dim_check->get_error_message()));$actual_dim=(int)($dim_check['dimension']??0);$configured_dim=absint(self::opt('vector_dimension','768'));if($actual_dim&&$actual_dim!==$configured_dim)wp_send_json_error(array('message'=>'Dimension mismatch: configured '.$configured_dim.', Pinecone index '.$actual_dim.'. Correct the dimension before adding knowledge.'));
   $title=sanitize_text_field(wp_unslash($_POST['title']??''));$text=sanitize_textarea_field(wp_unslash($_POST['training_text']??''));$source=sanitize_text_field(wp_unslash($_POST['source_label']??'Manual knowledge'));
   if(mb_strlen($title)<2||mb_strlen($title)>180)wp_send_json_error(array('message'=>'Enter a title between 2 and 180 characters.'));if(mb_strlen($text)<20||mb_strlen($text)>20000)wp_send_json_error(array('message'=>'Training text must be between 20 and 20,000 characters.'));
-  $id='hc-manual-'.wp_generate_password(16,false,false);$chunks=self::chunks("Title: {$title}\nSource: {$source}\nContent: {$text}",1800);$vectors=array();$dim=absint(self::opt('vector_dimension','768'));
-  foreach($chunks as $i=>$chunk){$v=self::vector($chunk);if(is_wp_error($v))wp_send_json_error(array('message'=>'Embedding failed: '.$v->get_error_message()));if(count($v)!==$dim)wp_send_json_error(array('message'=>'Embedding dimension mismatch. Selected model returned '.count($v).' values, configured dimension is '.$dim.'.'));$vectors[]=array('_id'=>$id.'-'.$i,self::document_vector_field()=>$v,'title'=>$title,'text'=>mb_substr($chunk,0,3500),'content_type'=>'manual','training_id'=>$id,'source_label'=>$source,'chunk_index'=>$i,'embedding_provider'=>self::opt('embedding_provider','gemini'),'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),'embedding_dimension'=>count($v));}
+  $id='hc-manual-'.wp_generate_password(16,false,false);$chunks=self::chunks("Title: {$title}\nSource: {$source}\nContent: {$text}");$vectors=array();$dim=absint(self::opt('vector_dimension','768'));
+  foreach($chunks as $i=>$chunk){$v=self::vector($chunk);if(is_wp_error($v))wp_send_json_error(array('message'=>'Embedding failed: '.$v->get_error_message()));if(count($v)!==$dim)wp_send_json_error(array('message'=>'Embedding dimension mismatch. Selected model returned '.count($v).' values, configured dimension is '.$dim.'.'));$vectors[]=array('_id'=>$id.'-'.$i,self::document_vector_field()=>$v,'title'=>$title,'text'=>mb_substr($chunk,0,4000),'content_type'=>'manual','training_id'=>$id,'source_label'=>$source,'chunk_index'=>$i,'embedding_provider'=>self::opt('embedding_provider','gemini'),'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),'embedding_dimension'=>count($v));}
   if(!$vectors)wp_send_json_error(array('message'=>'No indexable text was found.'));$res=self::pinecone('/namespaces/'.rawurlencode((string)self::opt('namespace','helpcenter')).'/documents/upsert',array('documents'=>$vectors));if(is_wp_error($res))wp_send_json_error(array('message'=>'Pinecone upsert failed: '.$res->get_error_message()));$accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));if($accepted!==count($vectors))wp_send_json_error(array('message'=>'Pinecone accepted '.$accepted.' of '.count($vectors).' training chunks.'));
   $items=get_option('hc_ai_manual_training',array());if(!is_array($items))$items=array();$items[]=array('id'=>$id,'title'=>$title,'source'=>$source,'chunks'=>count($vectors),'created_at'=>current_time('mysql'),'characters'=>mb_strlen($text),'status'=>'indexed');update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);if(count($items)>300)$items=array_slice($items,-300);update_option('hc_ai_manual_training',$items,false);wp_send_json_success(array('message'=>'Training text indexed successfully in '.count($vectors).' chunks. This adds searchable knowledge; it does not fine-tune model weights.'));
  }
@@ -207,7 +305,7 @@ class HC_AI {
   $index_dim=(int)($stats['dimension']??0);
   if($index_dim && $index_dim!==$dimension) wp_send_json_error(array('message'=>'Dimension mismatch: settings use '.$dimension.' but Pinecone reports '.$index_dim.'. Set them to the same value.'));
   update_option('hc_ai_index_cursor',0,false);
-  update_option('hc_ai_index_total',(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles WHERE status='published'"),false);
+  update_option('hc_ai_index_total',(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE ".(class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL")),false);
   update_option('hc_ai_index_status','running',false); update_option('hc_ai_index_last_error','',false);
   // Run a small batch in this authenticated request so WP-Cron is not required to start indexing.
   $result=self::index_batch(5);
@@ -221,7 +319,7 @@ class HC_AI {
   if(!self::enabled()) { $e=new WP_Error('hc_ai_disabled','AI knowledge search is disabled or Pinecone credentials are missing.'); update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$e->get_error_message(),false);return $e; }
   $cursor=(int)get_option('hc_ai_index_cursor',0);
   $batch_size=max(1,min(20,(int)$batch_size));
-  $rows=$wpdb->get_results($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$wpdb->prefix}hc_articles WHERE status='published' AND id>%d ORDER BY id ASC LIMIT %d",$cursor,$batch_size));
+  $live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";$rows=$wpdb->get_results($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d ORDER BY a.id ASC LIMIT %d",$cursor,$batch_size));
   if(!$rows){update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_last_error','',false);return true;}
   foreach($rows as $a){
    // Upsert one article; the cursor advances only after Pinecone accepts every chunk.
@@ -231,7 +329,7 @@ class HC_AI {
    update_option('hc_ai_index_success_count',(int)get_option('hc_ai_index_success_count',0)+1,false);
   }
   update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_last_error','',false);
-  $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles WHERE status='published' AND id>%d",(int)get_option('hc_ai_index_cursor',0)));
+  $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d",(int)get_option('hc_ai_index_cursor',0)));
   if($remaining>0){update_option('hc_ai_index_status','running',false);if(!wp_next_scheduled(self::CRON))wp_schedule_single_event(time()+15,self::CRON);}else{update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_completed',current_time('mysql'),false);}
   return true;
  }
@@ -458,20 +556,22 @@ class HC_AI {
   $v=self::vector($retrieval_query,true);
   if(is_wp_error($v)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$v->get_error_message());
   $ns=(string)self::opt('namespace','helpcenter');
-  $matches=self::cached_vector_search($ns,$v,8,array('title','url','text','slug','article_id','category_id','updated_at','content_type','source_label','training_id','embedding_provider','embedding_model','embedding_dimension'),true);
-  if(is_wp_error($matches)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$matches->get_error_message());
-  $sources=array(); $context='';$embedding_provider=(string)self::opt('embedding_provider','gemini');$embedding_model=(string)self::opt($embedding_provider.'_embedding_model',$embedding_provider==='openai'?'text-embedding-3-small':'gemini-embedding-001');$embedding_mismatches=0;
-  $accepted_hits=0;foreach(($matches['result']['hits']??$matches['matches']??array()) as $m){
-   if($accepted_hits>=4)break;
-   $md=$m['fields']??$m;
-   if(!empty($md['embedding_model'])&&((string)($md['embedding_provider']??'')!==$embedding_provider||(string)$md['embedding_model']!==$embedding_model||(int)($md['embedding_dimension']??0)!==count($v))){$embedding_mismatches++;continue;}
-   if(($m['_score']??$m['score']??0)<(float)self::opt('min_score','0.02')) continue;
-   if(empty($md['text'])) continue;
-   $is_manual=isset($md['content_type'])&&$md['content_type']==='manual';$url=!empty($md['url'])?esc_url_raw($md['url']):'';if(!$url&&!$is_manual)continue;
-   if($url)$sources[]=array('title'=>$md['title']??'Help article','url'=>$url,'score'=>round((float)($m['_score']??$m['score']??0),5));
-   $context.="\n\nSOURCE TYPE: ".($is_manual?'Manual knowledge': 'Help Center article')."\nTITLE: ".($md['title']??'').($url?"\nURL: ".$url:'').($is_manual&&!empty($md['source_label'])?"\nSOURCE LABEL: ".$md['source_label']:'')."\nPASSAGE: ".mb_substr((string)($md['text']??''),0,1800);$accepted_hits++;
-  }
-  if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$session_hash,$user_message_id,'The existing Pinecone records do not match the active embedding model or dimension.');}
+   $top_k=max(8,min(32,absint(self::opt('retrieval_candidates','16'))));
+   $matches=self::cached_vector_search($ns,$v,$top_k,array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension'),true);
+   if(is_wp_error($matches)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$matches->get_error_message());
+   $embedding_provider=(string)self::opt('embedding_provider','gemini');$embedding_model=(string)self::opt($embedding_provider.'_embedding_model',$embedding_provider==='openai'?'text-embedding-3-small':'gemini-embedding-001');$embedding_mismatches=0;$compatible_hits=array();
+   foreach(self::filter_current_article_hits($matches['result']['hits']??$matches['matches']??array()) as $candidate){$candidate_fields=$candidate['fields']??$candidate;if(!empty($candidate_fields['embedding_model'])&&((string)($candidate_fields['embedding_provider']??'')!==$embedding_provider||(string)$candidate_fields['embedding_model']!==$embedding_model||(int)($candidate_fields['embedding_dimension']??0)!==count($v))){$embedding_mismatches++;continue;}$compatible_hits[]=$candidate;}
+   $ranked_hits=self::rank_retrieval_hits($retrieval_query,$compatible_hits);$sources=array();$source_lookup=array();$context='';$accepted_hits=0;$context_limit=max(2,min(8,absint(self::opt('context_passages','4'))));$source_passages=array();$minimum_score=(float)self::opt('min_score','0.02');
+   foreach($ranked_hits as $m){
+    if($accepted_hits>=$context_limit)break;$md=$m['fields']??$m;$semantic_score=(float)($m['_score']??$m['score']??0);
+    if($semantic_score<$minimum_score||empty($md['text']))continue;
+    $is_manual=isset($md['content_type'])&&$md['content_type']==='manual';$url=!empty($md['url'])?esc_url_raw($md['url']):'';if(!$url&&!$is_manual)continue;
+    $source_key=$is_manual?'manual:'.(string)($md['training_id']??$md['source_label']??$md['title']??'unknown'):'article:'.(string)(absint($md['article_id']??0)?:md5($url));
+    $source_passages[$source_key]=(int)($source_passages[$source_key]??0)+1;if($source_passages[$source_key]>2)continue;
+    if($url&&!isset($source_lookup[$url])){$source_lookup[$url]=true;$sources[]=array('title'=>$md['title']??'Help article','url'=>$url,'score'=>round($semantic_score,5));}
+    $context.="\n\nSOURCE TYPE: ".($is_manual?'Manual knowledge':'Help Center article')."\nTITLE: ".($md['title']??'').($url?"\nURL: ".$url:'').($is_manual&&!empty($md['source_label'])?"\nSOURCE LABEL: ".$md['source_label']:'')."\nPASSAGE: ".mb_substr((string)$md['text'],0,1800);$accepted_hits++;
+   }
+if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$session_hash,$user_message_id,'The existing Pinecone records do not match the active embedding model or dimension.');}
   if(!$context){
    self::stop_for_human_ticket($session_hash);
    if(($identity||$about_config)&&$intro!==''){$fallback='My name is '.$bot_name.'. '.$intro;if($limitations!=='')$fallback.=' My limitations: '.$limitations;}
@@ -552,12 +652,12 @@ class HC_AI {
   foreach($hc_ai_color_defaults as $hc_color_key=>$hc_color_default){$hc_ai_color_defaults[$hc_color_key]=HC_Core::get_setting($hc_color_key,$hc_color_default);}
   $is_logged_in=is_user_logged_in();?>
  <div id="hc-ai-root" style="--hc-ai-primary:<?php echo esc_attr($bot_primary); ?>;--hc-ai-accent:<?php echo esc_attr($bot_accent); ?>;--hc-ai-panel-bg:<?php echo esc_attr($bot_panel); ?>;--hc-ai-panel-color:<?php echo esc_attr($bot_panel); ?>;<?php foreach($hc_ai_color_defaults as $hc_color_key=>$hc_color_value){echo '--hc-ai-'.str_replace('_','-',substr($hc_color_key,6)).':'.esc_attr($hc_color_value).';';} ?>" data-ajax="<?php echo esc_url($ajax); ?>" data-nonce="<?php echo esc_attr($nonce); ?>" data-session-key="hc_ai_session_v49" data-history-key="hc_ai_sessions_v49" data-visitor-key="hc_ai_visitor_v49" data-retention-hours="<?php echo esc_attr(max(1,absint(HC_Core::get_setting('hc_ai_retention_hours','24')))); ?>" data-logged-in="<?php echo is_user_logged_in()?'1':'0'; ?>" data-input-placeholder="<?php echo esc_attr($input_placeholder); ?>" data-support-poll="<?php echo esc_attr(max(1,min(10,absint(HC_Core::get_setting('hc_ai_support_poll_seconds','2'))))*1000); ?>" data-realtime-ajax="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-max-files="<?php echo esc_attr(max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))))); ?>" data-alerts-enabled="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_notifications_enabled','1')); ?>" data-alert-sound="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>" data-alert-volume="<?php echo esc_attr(max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9')))); ?>" data-browser-notifications="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_browser_notifications','1')); ?>" data-notification-sw="<?php echo esc_url(HC_ASSETS . 'js/hc-ai-notifications-sw.js'); ?>">
- <button id="hc-ai-launch" type="button" aria-label="Open Help Center assistant"><span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid <?php echo esc_attr($launcher_icon); ?>" aria-hidden="true"></i></span><span><?php echo esc_html($launcher_label); ?></span></button>
- <section id="hc-ai-panel" aria-label="Help Center AI assistant" aria-modal="false" role="dialog" hidden>
+ <button id="hc-ai-launch" type="button" aria-label="Open Help Center assistant" aria-controls="hc-ai-panel" aria-expanded="false"><span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid <?php echo esc_attr($launcher_icon); ?>" aria-hidden="true"></i></span><span><?php echo esc_html($launcher_label); ?></span></button>
+ <section id="hc-ai-panel" aria-labelledby="hc-ai-dialog-title" aria-modal="false" role="dialog" hidden>
   <header class="hc-ai-header">
    <div class="hc-ai-header-agent-row">
     <div class="hc-ai-avatar" aria-hidden="true"><?php if($bot_logo && wp_http_validate_url($bot_logo)): ?><img src="<?php echo esc_url($bot_logo); ?>" alt="" loading="lazy" onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<i class=&quot;fa-solid <?php echo esc_attr($bot_icon); ?>&quot; aria-hidden=&quot;true&quot;></i>')"><?php else: ?><i class="fa-solid <?php echo esc_attr($bot_icon); ?>" aria-hidden="true"></i><?php endif; ?></div>
-    <div class="hc-ai-heading"><b><?php echo esc_html($bot_name); ?></b><small><?php echo esc_html($bot_subtitle); ?></small></div>
+    <div class="hc-ai-heading"><b id="hc-ai-dialog-title"><?php echo esc_html($bot_name); ?></b><small><?php echo esc_html($bot_subtitle); ?></small></div>
     <button id="hc-ai-close" type="button" aria-label="Close chat" title="Close chat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
    </div>
    <div id="hc-ai-header-tools" class="hc-ai-header-history-row" hidden>
@@ -571,7 +671,7 @@ class HC_AI {
   </header>
   <div class="hc-ai-alert-settings" id="hc-ai-alert-settings" hidden><strong>Chat notifications</strong><p id="hc-ai-alert-status">Notifications are managed by the site administrator. Enable browser notifications to receive reply alerts.</p><div><button type="button" id="hc-ai-alert-enable">Enable notifications</button><button type="button" id="hc-ai-alert-test">Test sound</button></div></div>
   <div class="hc-ai-history-wrap" id="hc-ai-history-wrap" hidden><label for="hc-ai-history">Conversations</label><select id="hc-ai-history" aria-label="AI and human-support conversation history"><option value="">Select a conversation</option></select></div>
-  <div id="hc-ai-messages" aria-live="polite" aria-relevant="additions text"><div id="hc-ai-welcome" class="hc-ai-welcome"><h2><?php echo esc_html($welcome_title); ?></h2><p><?php echo esc_html($welcome_text); ?></p><div class="hc-ai-prompts"><?php foreach($prompts as $prompt): ?><button type="button" data-prompt="<?php echo esc_attr($prompt); ?>"><?php echo esc_html($prompt); ?> <span aria-hidden="true"><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button><?php endforeach; ?></div></div></div><div id="hc-ai-toast" class="hc-ai-toast" role="status" aria-live="polite"></div>
+  <div id="hc-ai-messages" role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions text"><div id="hc-ai-welcome" class="hc-ai-welcome"><h2><?php echo esc_html($welcome_title); ?></h2><p><?php echo esc_html($welcome_text); ?></p><div class="hc-ai-prompts"><?php foreach($prompts as $prompt): ?><button type="button" data-prompt="<?php echo esc_attr($prompt); ?>"><?php echo esc_html($prompt); ?> <span aria-hidden="true"><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button><?php endforeach; ?></div></div></div><div id="hc-ai-toast" class="hc-ai-toast" role="status" aria-live="polite"></div>
   <div id="hc-ai-staged-files" class="hc-ai-staged-files" aria-live="polite"></div><form id="hc-ai-form"><button id="hc-ai-attach" type="button" aria-label="Attach file" title="Attach file" hidden><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button><input id="hc-ai-file" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.txt,.csv,.pdf,.zip" hidden><textarea id="hc-ai-input" maxlength="1200" rows="2" placeholder="<?php echo esc_attr($input_placeholder); ?>" autocomplete="off" aria-label="Your question" required></textarea><button id="hc-ai-send" type="submit" aria-label="Send message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button><div id="hc-ai-upload-progress" class="hc-ai-upload-progress" hidden><div class="hc-ai-upload-progress-head"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><small>Preparing upload…</small><b>0%</b></div><div class="hc-ai-upload-track"><span></span></div></div></form>
   <footer><?php echo esc_html($footer_text); ?></footer>
  </section></div>
@@ -1664,6 +1764,84 @@ class HC_AI {
 #hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.hc-ai-support-ai .chat-avatar.bot{background:#2563eb!important;color:#fff!important}
 
 
+/* v0.1.188: saved Bot Customization values are authoritative after chat-row layout transforms. */
+#hc-ai-root#hc-ai-root #hc-ai-panel{background:var(--hc-ai-panel-bg,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel header,
+#hc-ai-root#hc-ai-root #hc-ai-panel header.hc-ai-header,
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row{background:var(--hc-ai-header-bg-color,var(--hc-ai-primary,#294b70))!important;color:var(--hc-ai-header-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row .hc-ai-heading b,
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row .hc-ai-heading small,
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row button{color:var(--hc-ai-header-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-agent-row .hc-ai-heading small{color:var(--hc-ai-header-subtitle-color,#dce7f2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages{background:var(--hc-ai-messages-bg-color,var(--hc-ai-panel-bg,#f7f9fc))!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.other .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message) .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble{background:var(--hc-ai-bot-bubble-bg-color,#ffffff)!important;color:var(--hc-ai-bot-bubble-text-color,#26384e)!important;border:1px solid var(--hc-ai-bot-bubble-border-color,#dce5ee)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.other .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message) .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble *{color:var(--hc-ai-bot-bubble-text-color,#26384e)!important;-webkit-text-fill-color:var(--hc-ai-bot-bubble-text-color,#26384e)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.user:not(.hc-ai-support-message) .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) .msg-bubble{background:var(--hc-ai-customer-bubble-bg-color,#294b70)!important;color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important;border:1px solid var(--hc-ai-customer-bubble-bg-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row.user:not(.hc-ai-support-message) .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) .msg-bubble *{color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important;-webkit-text-fill-color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble{background:var(--hc-ai-human-customer-bubble-bg-color,#e8eef5)!important;color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important;border:1px solid var(--hc-ai-human-customer-bubble-bg-color,#e8eef5)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble *{color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important;-webkit-text-fill-color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble{background:var(--hc-ai-agent-bubble-bg-color,#edf5ff)!important;color:var(--hc-ai-agent-bubble-text-color,#263d59)!important;border:1px solid var(--hc-ai-agent-bubble-border-color,#d5e5fb)!important}
+#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble *,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble *{color:var(--hc-ai-agent-bubble-text-color,#263d59)!important;-webkit-text-fill-color:var(--hc-ai-agent-bubble-text-color,#263d59)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-meta:after,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-meta{color:var(--hc-ai-message-meta-color,#858b98)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .hc-ai-sources,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .hc-ai-sources a,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .msg-text a{color:var(--hc-ai-message-link-color,var(--hc-ai-primary,#294b70))!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.user,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.bot,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar.agent,
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar{background:var(--hc-ai-avatar-bg-color,#e9eef5)!important;color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .msg-row .chat-avatar i{color:var(--hc-ai-avatar-icon-color,#294b70)!important;-webkit-text-fill-color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-launch{background:var(--hc-ai-launcher-bg-color,var(--hc-ai-primary,#294b70))!important;color:var(--hc-ai-launcher-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-launch .hc-ai-orb i{color:var(--hc-ai-launcher-icon-color,var(--hc-ai-launcher-text-color,#ffffff))!important;-webkit-text-fill-color:var(--hc-ai-launcher-icon-color,var(--hc-ai-launcher-text-color,#ffffff))!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-avatar{background:var(--hc-ai-avatar-bg-color,#e9eef5)!important;color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-avatar i{color:var(--hc-ai-avatar-icon-color,#294b70)!important;-webkit-text-fill-color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-form{background:var(--hc-ai-panel-bg,#ffffff)!important;border-top-color:var(--hc-ai-input-border-color,#d5dce5)!important}
+#hc-ai-root#hc-ai-root #hc-ai-input{background:var(--hc-ai-input-bg-color,#ffffff)!important;color:var(--hc-ai-input-text-color,#263238)!important;border-color:var(--hc-ai-input-border-color,#d5dce5)!important;-webkit-text-fill-color:var(--hc-ai-input-text-color,#263238)!important}
+#hc-ai-root#hc-ai-root #hc-ai-input::placeholder{color:color-mix(in srgb,var(--hc-ai-input-text-color,#263238) 55%,transparent)!important}
+#hc-ai-root#hc-ai-root #hc-ai-form button#hc-ai-send,
+#hc-ai-root#hc-ai-root #hc-ai-send{background:var(--hc-ai-send-bg-color,var(--hc-ai-primary,#294b70))!important;color:var(--hc-ai-send-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-send i{color:var(--hc-ai-send-text-color,#ffffff)!important;-webkit-text-fill-color:var(--hc-ai-send-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel footer{background:var(--hc-ai-panel-bg,#ffffff)!important;color:var(--hc-ai-footer-text-color,#858b98)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-prompts button{background:var(--hc-ai-prompt-bg-color,#ffffff)!important;color:var(--hc-ai-prompt-text-color,#343153)!important;border-color:var(--hc-ai-prompt-border-color,#e1e5ed)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-prompts button span{color:var(--hc-ai-prompt-text-color,#343153)!important;background:color-mix(in srgb,var(--hc-ai-prompt-border-color,#e1e5ed) 42%,var(--hc-ai-prompt-bg-color,#ffffff))!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-presence,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.hc-ai-support-system{background:var(--hc-ai-system-notice-bg-color,var(--hc-ai-handoff-bg-color,#edf5ff))!important;color:var(--hc-ai-system-notice-text-color,var(--hc-ai-handoff-text-color,#29445f))!important;border-color:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff strong,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-support-handoff p{color:var(--hc-ai-handoff-text-color,#29445f)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-agent-connected-banner{background:var(--hc-ai-system-notice-bg-color,#eff8f4)!important;color:var(--hc-ai-system-notice-text-color,#366d59)!important;border-color:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider{color:var(--hc-ai-handoff-divider-text-color,#3b5d83)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider:before,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-handoff-divider:after{background:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-support-unread-divider,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-unread-divider{background:var(--hc-ai-unread-divider-bg-color,#f0efff)!important;color:var(--hc-ai-unread-divider-text-color,#5547b8)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-support-unread-divider:before,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-support-unread-divider:after,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-unread-divider:before,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-unread-divider:after{background:var(--hc-ai-handoff-divider-line-color,#c8d4e2)!important}
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-msg.bot.hc-ai-typing .hc-ai-dot,
+#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-presence-dots i{background:var(--hc-ai-typing-dot-color,var(--hc-ai-accent,#3b5d83))!important}
+#hc-ai-root#hc-ai-root #hc-ai-staged-files,
+#hc-ai-root#hc-ai-root #hc-ai-upload-progress,
+#hc-ai-root#hc-ai-root #hc-ai-alert-settings,
+#hc-ai-root#hc-ai-root #hc-ai-history-wrap{background:var(--hc-ai-panel-bg,#ffffff)!important;color:var(--hc-ai-bot-bubble-text-color,#26384e)!important}
+#hc-ai-root#hc-ai-root #hc-ai-staged-files{border-top-color:var(--hc-ai-input-border-color,#d5dce5)!important}
+#hc-ai-root#hc-ai-root #hc-ai-upload-progress{border-color:var(--hc-ai-input-border-color,#d5dce5)!important}
+#hc-ai-root#hc-ai-root #hc-ai-header-tools button:focus-visible,
+#hc-ai-root#hc-ai-root #hc-ai-panel button:focus-visible,
+#hc-ai-root#hc-ai-root #hc-ai-input:focus-visible{outline:2px solid var(--hc-ai-accent-color,var(--hc-ai-accent,#3b5d83))!important;outline-offset:2px!important}
+@media(prefers-reduced-motion:reduce){#hc-ai-root#hc-ai-root *,#hc-ai-root#hc-ai-root *:before,#hc-ai-root#hc-ai-root *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
@@ -2186,14 +2364,14 @@ var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
  function setChatOpen(open){
    hcWasChatOpen=!!open;hcWriteChatOpenState(hcWasChatOpen);
    if(open){
-     panel.hidden=false;launch.hidden=true;
+     panel.hidden=false;launch.hidden=true;launch.setAttribute("aria-expanded","true");
      panel.style.setProperty('display','flex','important');
      launch.style.setProperty('display','none','important');
      root.classList.add('hc-ai-open');
    }else{
      hcSetHumanTicketRoute(0);
      if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null}stopAiRealtime();
-     panel.hidden=true;launch.hidden=false;
+     panel.hidden=true;launch.hidden=false;launch.setAttribute("aria-expanded","false");
      panel.style.setProperty('display','none','important');
      launch.style.setProperty('display','flex','important');
      root.classList.remove('hc-ai-open');
@@ -2264,7 +2442,14 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   var img=modal.querySelector('img'),download=modal.querySelector('.hc-customer-lightbox-download');img.src=url;img.alt=name||'Attachment preview';img.dataset.zoom='1';img.style.transform='scale(1)';modal.querySelector('.hc-customer-lightbox-title').textContent=name||'Image preview';download.href=url;download.setAttribute('download',name||'attachment');modal.hidden=false;document.body.classList.add('hc-customer-lightbox-open');
  }
  function closeCustomerImageLightbox(){var modal=document.getElementById('hc-ai-customer-lightbox');if(!modal)return;modal.hidden=true;var img=modal.querySelector('img');img.removeAttribute('src');img.style.transform='scale(1)';img.dataset.zoom='1';document.body.classList.remove('hc-customer-lightbox-open')}
- document.addEventListener('keydown',function(e){if(e.key==='Escape')closeCustomerImageLightbox()});
+ document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  var imageModal=document.getElementById('hc-ai-customer-lightbox');
+  if(imageModal&&!imageModal.hidden)return;
+  if(historyWrap&&!historyWrap.hidden){historyWrap.hidden=true;if(historyToggle)historyToggle.setAttribute('aria-expanded','false');if(historyToggle)historyToggle.focus();return;}
+  if(!panel.hidden){setChatOpen(false);launch.focus();}
+  closeCustomerImageLightbox();
+ });
  function hcQueueReadAckWhenVisible(node,messageId){
   messageId=parseInt(messageId,10)||0;if(!node||!messageId||supportReadAckLookup[String(messageId)])return;
   var queued=false,observer=null;
