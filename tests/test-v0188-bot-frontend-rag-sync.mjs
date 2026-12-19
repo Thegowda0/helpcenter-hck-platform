@@ -57,6 +57,13 @@ assert.match(finalTheme, /:focus-visible/, 'keyboard focus remains visible');
 assert.match(finalTheme, /prefers-reduced-motion:reduce/, 'reduced-motion preference is respected');
 assert.match(css, /@media\(max-width:600px\)/, 'mobile layout rules remain present');
 assert.match(ai, /window\.visualViewport/, 'mobile keyboard viewport tracking remains present');
+assert.match(ai, /aria-controls="hc-ai-panel" aria-expanded="false"/, 'launcher exposes dialog relationship and expanded state');
+assert.match(ai, /aria-labelledby="hc-ai-dialog-title"/, 'dialog has an accessible title');
+assert.match(ai, /role="log" aria-label="Conversation messages"/, 'conversation history is announced as a message log');
+assert.match(ai, /launch\.setAttribute\("aria-expanded","true"\)/, 'launcher state follows chat opening');
+assert.match(ai, /launch\.setAttribute\("aria-expanded","false"\)/, 'launcher state follows chat closing');
+assert.match(ai, /if\(historyWrap&&!historyWrap\.hidden\)/, 'Escape closes the history picker before the chat');
+assert.match(ai, /if\(!panel\.hidden\)\{setChatOpen\(false\);launch\.focus\(\);\}/, 'Escape closes the chat and restores focus to the launcher');
 console.log('PASS: final post-layout widget CSS respects saved palette across AI, customer and human-support bubbles.');
 
 assert.match(ai, /const SYNC_CRON='hc_ai_sync_article'/, 'article sync cron exists');
