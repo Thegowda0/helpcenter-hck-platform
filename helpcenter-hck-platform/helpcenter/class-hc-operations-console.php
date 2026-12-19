@@ -479,7 +479,11 @@ final class HC_Operations_Console {
         foreach (array('hck_reply_tickets', 'hc_manage_ai_escalations', 'hc_agent_portal_access') as $cap) {
             $hck_ids = array_merge($hck_ids, array_map('absint', (array) get_users(array('capability' => $cap, 'fields' => 'ID', 'number' => 500))));
         }
-        $hck_ids = array_values(array_unique(array_filter($hck_ids)));
+        // Keep dashboard readiness identical to the HCK reply/handling gate.
+        // hc_agent_portal_access by itself grants HelpCenter entry, not HCK access.
+        $hck_ids = array_values(array_filter(array_unique(array_filter($hck_ids)), static function($id) {
+            return function_exists('hck_user_is_agent') && hck_user_is_agent($id);
+        }));
 
         $pt = $wpdb->prefix . 'hc_ai_support_presence';
         $presence = array();
