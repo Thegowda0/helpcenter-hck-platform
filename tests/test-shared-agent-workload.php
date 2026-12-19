@@ -367,7 +367,7 @@ check_result(
 );
 
 $hck_online_start = strpos($hck_integration_source, 'function hck_get_online_support_agents()');
-$hck_online_end = $hck_online_start === false ? false : strpos($hck_integration_source, "\\nfunction ", $hck_online_start + 1);
+$hck_online_end = $hck_online_start === false ? false : strpos($hck_integration_source, "\nfunction ", $hck_online_start + 1);
 $hck_online_source = $hck_online_start === false ? '' : substr($hck_integration_source, $hck_online_start, $hck_online_end === false ? null : $hck_online_end - $hck_online_start);
 $ops_agents_start = strpos($ops_console_source, 'private static function agents(');
 $ops_agents_end = $ops_agents_start === false ? false : strpos($ops_console_source, 'private static function tickets(', $ops_agents_start + 1);
@@ -391,4 +391,17 @@ check_result(
     'atomic reassignment, supervisor bulk assignment and create-on-behalf validate target agents through the canonical HCK access gate'
 );
 
+
+$ops_staff_start = strpos($ops_console_source, 'private static function staff_ids(');
+$ops_staff_end = $ops_staff_start === false ? false : strpos($ops_console_source, 'private static function resolution_trends(', $ops_staff_start + 1);
+$ops_staff_source = $ops_staff_start === false ? '' : substr($ops_console_source, $ops_staff_start, $ops_staff_end === false ? null : $ops_staff_end - $ops_staff_start);
+check_result(
+    strpos($hck_online_source, "'manage_options','manage_woocommerce'") !== false
+    && strpos($ops_staff_source, "array('manage_options','manage_woocommerce'") !== false
+    && strpos($ops_agents_source, "array('manage_options', 'manage_woocommerce'") !== false
+    && strpos($hck_team_source, "'capability' => 'manage_options'") !== false
+    && strpos($hck_team_source, "'capability' => 'manage_woocommerce'") !== false
+    && strpos($hck_team_source, 'hck_user_is_agent((int) $person->ID)') !== false,
+    'all HCK staff lists include capability-only administrators/managers and filter the final list through HCK handling permissions'
+);
 echo "All independent HelpCenter + HCK workload regression tests passed.\n";
