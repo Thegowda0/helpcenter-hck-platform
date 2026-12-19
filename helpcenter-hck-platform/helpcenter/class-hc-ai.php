@@ -194,7 +194,7 @@ class HC_AI {
    update_option('hc_ai_sync_last_error','Article '.$id.' vectors could not be removed: '.$message,false);$retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}return;
   }
   if($article)self::set_article_manifest($article,'not_indexed',0,'',0);
-  else{$entry['article_id']=$id;$entry['status']='not_indexed';$entry['chunks']=0;$entry['error']='';$entry['checked_at']=current_time('mysql');$manifest[(string)$id]=$entry;update_option('hc_ai_article_index_manifest',$manifest,false);}
+  else{$entry['article_id']=$id;$entry['status']='not_indexed';$entry['chunks']=0;$entry['stale_chunks']=0;$entry['error']='';$entry['checked_at']=current_time('mysql');$manifest[(string)$id]=$entry;update_option('hc_ai_article_index_manifest',$manifest,false);}
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);delete_transient('hc_ai_sync_retry_'.$id);delete_option('hc_ai_sync_last_error');
  }
  public static function list_models(){
