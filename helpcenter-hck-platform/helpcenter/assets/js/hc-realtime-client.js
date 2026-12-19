@@ -49,8 +49,12 @@
     context.canRecover = false;
     context.leaseKey = '';
     context.forked = context.forked || !!forked;
-    context.id = randomRecoveryId();
-    try { window.sessionStorage.setItem(RECOVERY_TAB_SESSION_KEY, context.id); } catch (error) {}
+    // Rotate only when another live document owns the copied lease. Storage
+    // errors disable recovery but must not make an ordinary reload look forked.
+    if (forked) {
+      context.id = randomRecoveryId();
+      try { window.sessionStorage.setItem(RECOVERY_TAB_SESSION_KEY, context.id); } catch (error) {}
+    }
   }
 
   function writeRecoveryLease(context) {
@@ -126,7 +130,7 @@
       }
     }
 
-    /* Without cross-tab coordination, use a fresh non-recovering identity. */
+    /* Without cross-tab coordination, retain the per-tab sessionStorage identity but disable Ably recovery. */
     if (!canUseSessionStorage || !canUseLocalStorage) {
       if (!tabId) tabId = randomRecoveryId();
       leaseKey = '';
