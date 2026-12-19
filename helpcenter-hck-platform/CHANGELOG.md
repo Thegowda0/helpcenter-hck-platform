@@ -1,3 +1,12 @@
+## 0.1.187 — Align HCK routing and assignment with HCK handling permissions
+
+- Filter HCK automatic-dispatch candidates through the canonical `hck_user_is_agent()` gate. A HelpCenter portal-only capability or a stale configured ID no longer makes an account eligible for HCK assignment.
+- Apply the same HCK eligibility rule to the Support Operations agent snapshot so HCK readiness, eligible counts and product capacity reporting cannot show a user as HCK-ready when HCK ticket handling would reject them.
+- Reuse the canonical HCK gate when validating target agents in atomic ticket reassignment, supervisor bulk assignment and create-ticket-on-behalf flows. This also consistently recognizes WooCommerce managers through the capability check.
+- Align the HCK Team Workload staff list with the same canonical eligibility rule, including capability-only administrators and WooCommerce managers.
+- Ensure HelpCenter-to-HCK conversion leaves the HCK ticket unassigned when the converting agent does not hold HCK handling permissions.
+- Add regression coverage for dispatch, dashboard readiness, assignment targets, capability-only staff discovery and conversion fallback.
+
 ## 0.1.186 — Align Support Operations with HelpCenter agent access
 
 - Filter configured HelpCenter agent IDs through the same Agent Desk access check used by the live dispatcher, including the administrator override.
