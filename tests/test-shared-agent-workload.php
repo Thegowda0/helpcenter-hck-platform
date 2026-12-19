@@ -353,4 +353,42 @@ $GLOBALS['wpdb']->fail_hck_count = true;
 check_result(hck_get_agent_ticket_workload_count(42) === PHP_INT_MAX, 'HCK workload query errors fail closed instead of permitting over-assignment');
 check_result(hck_get_agent_helpcenter_workload_count(42) === 2, 'an HCK workload query failure does not block verified HelpCenter workload');
 
+
+$hck_identity_start = strpos($hck_core_source, 'function hck_user_is_agent(');
+$hck_identity_end = $hck_identity_start === false ? false : strpos($hck_core_source, 'function hck_is_agent(', $hck_identity_start + 1);
+$hck_identity_source = $hck_identity_start === false ? '' : substr($hck_core_source, $hck_identity_start, $hck_identity_end === false ? null : $hck_identity_end - $hck_identity_start);
+check_result(
+    strpos($hck_identity_source, "user_can(\$user_id,'manage_options')") !== false
+    && strpos($hck_identity_source, "user_can(\$user_id,'manage_woocommerce')") !== false
+    && strpos($hck_identity_source, "user_can(\$user_id,'hc_manage_ai_escalations')") !== false
+    && strpos($hck_identity_source, "user_can(\$user_id,'hck_reply_tickets')") !== false
+    && strpos($hck_identity_source, 'hc_agent_portal_access') === false,
+    'the canonical HCK handling gate requires an HCK-capable staff permission and does not accept HelpCenter portal access alone'
+);
+
+$hck_online_start = strpos($hck_integration_source, 'function hck_get_online_support_agents()');
+$hck_online_end = $hck_online_start === false ? false : strpos($hck_integration_source, "\\nfunction ", $hck_online_start + 1);
+$hck_online_source = $hck_online_start === false ? '' : substr($hck_integration_source, $hck_online_start, $hck_online_end === false ? null : $hck_online_end - $hck_online_start);
+$ops_agents_start = strpos($ops_console_source, 'private static function agents(');
+$ops_agents_end = $ops_agents_start === false ? false : strpos($ops_console_source, 'private static function tickets(', $ops_agents_start + 1);
+$ops_agents_source = $ops_agents_start === false ? '' : substr($ops_console_source, $ops_agents_start, $ops_agents_end === false ? null : $ops_agents_end - $ops_agents_start);
+check_result(
+    strpos($hck_online_source, "function_exists('hck_user_is_agent') && hck_user_is_agent(\$id)") !== false
+    && strpos($ops_agents_source, "function_exists('hck_user_is_agent') && hck_user_is_agent(\$id)") !== false,
+    'HCK dispatch candidates and Support Operations readiness use the same canonical HCK eligibility check'
+);
+
+$assignment_start = strpos($hck_ajax_source, 'function hck_commit_agent_assignment(');
+$bulk_start = strpos($hck_ajax_source, 'function hck_ajax_bulk_assign_tickets(');
+$create_on_behalf_start = strpos($hck_ajax_source, 'function hck_ajax_create_ticket_on_behalf(');
+$assignment_source = ($assignment_start === false || $bulk_start === false) ? '' : substr($hck_ajax_source, $assignment_start, $bulk_start - $assignment_start);
+$bulk_source = $bulk_start === false ? '' : substr($hck_ajax_source, $bulk_start, $create_on_behalf_start === false ? null : $create_on_behalf_start - $bulk_start);
+$create_on_behalf_source = $create_on_behalf_start === false ? '' : substr($hck_ajax_source, $create_on_behalf_start);
+check_result(
+    strpos($assignment_source, 'hck_user_is_agent($agent_id)') !== false
+    && strpos($bulk_source, 'hck_user_is_agent($agent_id)') !== false
+    && strpos($create_on_behalf_source, 'hck_user_is_agent($agent_id)') !== false,
+    'atomic reassignment, supervisor bulk assignment and create-on-behalf validate target agents through the canonical HCK access gate'
+);
+
 echo "All independent HelpCenter + HCK workload regression tests passed.\n";
