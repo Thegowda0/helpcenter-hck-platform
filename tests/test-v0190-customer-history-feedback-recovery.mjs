@@ -58,9 +58,9 @@ assert.match(fallback, /if\(copied\)[\s\S]*?done\(\)[\s\S]*?else showBotToast\('
   'failed fallback copy reports failure and does not show a success state');
 
 function runCopyFallback(execResult) {
-  let done = 0;
   const toasts = [];
   const context = {
+    done: 0,
     document: {
       createElement() {
         return { style: {}, value: '', focus() {}, select() {}, remove() {} };
@@ -71,7 +71,7 @@ function runCopyFallback(execResult) {
     showBotToast(message) { toasts.push(message); }
   };
   vm.runInNewContext(fallback + "; fallbackCopy('answer', function(){done += 1;});", context);
-  return { done, toasts };
+  return { done: context.done, toasts };
 }
 const failedCopy = runCopyFallback(false);
 assert.equal(failedCopy.done, 0, 'a rejected browser copy command does not call the success callback');
