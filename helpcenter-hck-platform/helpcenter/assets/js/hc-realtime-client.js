@@ -43,11 +43,12 @@
     return fallback;
   }
 
-  function abandonRecoveryLease(context) {
+  function abandonRecoveryLease(context, forked) {
     if (!context) return;
     if (recoveryLeaseTimer) { window.clearInterval(recoveryLeaseTimer); recoveryLeaseTimer = null; }
     context.canRecover = false;
     context.leaseKey = '';
+    context.forked = context.forked || !!forked;
     context.id = randomRecoveryId();
     try { window.sessionStorage.setItem(RECOVERY_TAB_SESSION_KEY, context.id); } catch (error) {}
   }
@@ -60,7 +61,7 @@
       var existingRaw = window.localStorage.getItem(context.leaseKey);
       var existing = existingRaw ? JSON.parse(existingRaw) : null;
       if (existing && existing.owner && existing.owner !== context.owner && Number(existing.expiresAt) > now) {
-        abandonRecoveryLease(context);
+        abandonRecoveryLease(context, true);
         return false;
       }
       window.localStorage.setItem(context.leaseKey, JSON.stringify({ owner: context.owner, expiresAt: now + RECOVERY_LEASE_TTL }));
@@ -69,12 +70,12 @@
       var verifyRaw = window.localStorage.getItem(context.leaseKey);
       var verify = verifyRaw ? JSON.parse(verifyRaw) : null;
       if (!verify || verify.owner !== context.owner) {
-        abandonRecoveryLease(context);
+        abandonRecoveryLease(context, true);
         return false;
       }
       return true;
     } catch (error) {
-      abandonRecoveryLease(context);
+      abandonRecoveryLease(context, false);
       return false;
     }
   }
@@ -91,6 +92,7 @@
     var canUseSessionStorage = false;
     var canUseLocalStorage = false;
     var leaseKey = '';
+    var forked = false;
 
     try {
       tabId = window.sessionStorage.getItem(RECOVERY_TAB_SESSION_KEY) || '';
@@ -114,6 +116,7 @@
         ) {
           tabId = randomRecoveryId();
           leaseKey = RECOVERY_LEASE_PREFIX + tabId;
+          forked = true;
         }
 
         window.sessionStorage.setItem(RECOVERY_TAB_SESSION_KEY, tabId);
@@ -127,13 +130,17 @@
     if (!canUseSessionStorage || !canUseLocalStorage) {
       tabId = randomRecoveryId();
       leaseKey = '';
+      if (canUseSessionStorage) {
+        try { window.sessionStorage.setItem(RECOVERY_TAB_SESSION_KEY, tabId); } catch (error) {}
+      }
     }
 
     recoveryTabContext = {
       id: tabId,
       owner: owner,
       leaseKey: leaseKey,
-      canRecover: canUseSessionStorage && canUseLocalStorage
+      canRecover: canUseSessionStorage && canUseLocalStorage,
+      forked: forked
     };
 
     if (recoveryTabContext.canRecover) {
@@ -969,8 +976,20 @@
     });
   }
 
+  function getTabContextInfo() {
+    var context = getRecoveryTabContext();
+    revalidateRecoveryLease();
+    return {
+      id: context.id,
+      forked: !!context.forked,
+      recoverable: !!context.canRecover
+    };
+  }
+
   window.HCRealtimeClient = {
-    connect: connect
+    connect: connect,
+    getTabContextId: function () { return getTabContextInfo().id; },
+    getTabContextInfo: getTabContextInfo
   };
 
 })(window);
