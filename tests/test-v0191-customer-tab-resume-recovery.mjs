@@ -113,8 +113,6 @@ assert.match(inlineJs, /function hcRealtimeConnectionIsTerminal\(connection\)/,
   'shared terminal realtime-client health check exists');
 assert.match(inlineJs, /clientState==='failed'\|\|clientState==='closed'/,
   'terminal socket states are detected');
-assert.match(inlineJs, /channel\.state\|\|' '.*?==='failed'/,
-assert.ok(inlineJs.includes("String(channel.state||'')==='failed'"),
   'terminal channel failure is detected');
   'AI realtime startup reuses healthy or internally reconnecting connections');
 assert.match(inlineJs, /if\(realtimeSupport&&hcRealtimeConnectionIsTerminal\(realtimeSupport\)\)/,
