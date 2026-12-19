@@ -2051,7 +2051,7 @@ function hcParseBubbleTime(value){
   updateHeaderActions();
  }
  function currentHumanIdForPicker(){return Number(currentTicket&&currentTicket.id)||0;}
- var humanHistoryCursor=null,humanHistoryHasMore=false,humanHistorySessionId='',humanHistoryLoading=false,humanHistoryReloadQueued=false,humanHistoryLoadPromise=null,humanHistoryRequestSession='',humanHistoryRequestIsOlder=false;
+ var humanHistoryCursor=null,humanHistoryHasMore=false,humanHistorySessionId='',humanHistoryReloadQueued=false,humanHistoryLoadPromise=null,humanHistoryRequestSession='',humanHistoryRequestIsOlder=false;
  function loadHumanHistory(loadOlder){
   var requestedSession=String(sessionId||'');
   if(humanHistoryLoading){
