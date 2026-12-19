@@ -652,12 +652,12 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
   foreach($hc_ai_color_defaults as $hc_color_key=>$hc_color_default){$hc_ai_color_defaults[$hc_color_key]=HC_Core::get_setting($hc_color_key,$hc_color_default);}
   $is_logged_in=is_user_logged_in();?>
  <div id="hc-ai-root" style="--hc-ai-primary:<?php echo esc_attr($bot_primary); ?>;--hc-ai-accent:<?php echo esc_attr($bot_accent); ?>;--hc-ai-panel-bg:<?php echo esc_attr($bot_panel); ?>;--hc-ai-panel-color:<?php echo esc_attr($bot_panel); ?>;<?php foreach($hc_ai_color_defaults as $hc_color_key=>$hc_color_value){echo '--hc-ai-'.str_replace('_','-',substr($hc_color_key,6)).':'.esc_attr($hc_color_value).';';} ?>" data-ajax="<?php echo esc_url($ajax); ?>" data-nonce="<?php echo esc_attr($nonce); ?>" data-session-key="hc_ai_session_v49" data-history-key="hc_ai_sessions_v49" data-visitor-key="hc_ai_visitor_v49" data-retention-hours="<?php echo esc_attr(max(1,absint(HC_Core::get_setting('hc_ai_retention_hours','24')))); ?>" data-logged-in="<?php echo is_user_logged_in()?'1':'0'; ?>" data-input-placeholder="<?php echo esc_attr($input_placeholder); ?>" data-support-poll="<?php echo esc_attr(max(1,min(10,absint(HC_Core::get_setting('hc_ai_support_poll_seconds','2'))))*1000); ?>" data-realtime-ajax="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-max-files="<?php echo esc_attr(max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))))); ?>" data-alerts-enabled="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_notifications_enabled','1')); ?>" data-alert-sound="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>" data-alert-volume="<?php echo esc_attr(max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9')))); ?>" data-browser-notifications="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_browser_notifications','1')); ?>" data-notification-sw="<?php echo esc_url(HC_ASSETS . 'js/hc-ai-notifications-sw.js'); ?>">
- <button id="hc-ai-launch" type="button" aria-label="Open Help Center assistant"><span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid <?php echo esc_attr($launcher_icon); ?>" aria-hidden="true"></i></span><span><?php echo esc_html($launcher_label); ?></span></button>
- <section id="hc-ai-panel" aria-label="Help Center AI assistant" aria-modal="false" role="dialog" hidden>
+ <button id="hc-ai-launch" type="button" aria-label="Open Help Center assistant" aria-controls="hc-ai-panel" aria-expanded="false"><span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid <?php echo esc_attr($launcher_icon); ?>" aria-hidden="true"></i></span><span><?php echo esc_html($launcher_label); ?></span></button>
+ <section id="hc-ai-panel" aria-labelledby="hc-ai-dialog-title" aria-modal="false" role="dialog" hidden>
   <header class="hc-ai-header">
    <div class="hc-ai-header-agent-row">
     <div class="hc-ai-avatar" aria-hidden="true"><?php if($bot_logo && wp_http_validate_url($bot_logo)): ?><img src="<?php echo esc_url($bot_logo); ?>" alt="" loading="lazy" onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<i class=&quot;fa-solid <?php echo esc_attr($bot_icon); ?>&quot; aria-hidden=&quot;true&quot;></i>')"><?php else: ?><i class="fa-solid <?php echo esc_attr($bot_icon); ?>" aria-hidden="true"></i><?php endif; ?></div>
-    <div class="hc-ai-heading"><b><?php echo esc_html($bot_name); ?></b><small><?php echo esc_html($bot_subtitle); ?></small></div>
+    <div class="hc-ai-heading"><b id="hc-ai-dialog-title"><?php echo esc_html($bot_name); ?></b><small><?php echo esc_html($bot_subtitle); ?></small></div>
     <button id="hc-ai-close" type="button" aria-label="Close chat" title="Close chat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
    </div>
    <div id="hc-ai-header-tools" class="hc-ai-header-history-row" hidden>
@@ -671,7 +671,7 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
   </header>
   <div class="hc-ai-alert-settings" id="hc-ai-alert-settings" hidden><strong>Chat notifications</strong><p id="hc-ai-alert-status">Notifications are managed by the site administrator. Enable browser notifications to receive reply alerts.</p><div><button type="button" id="hc-ai-alert-enable">Enable notifications</button><button type="button" id="hc-ai-alert-test">Test sound</button></div></div>
   <div class="hc-ai-history-wrap" id="hc-ai-history-wrap" hidden><label for="hc-ai-history">Conversations</label><select id="hc-ai-history" aria-label="AI and human-support conversation history"><option value="">Select a conversation</option></select></div>
-  <div id="hc-ai-messages" aria-live="polite" aria-relevant="additions text"><div id="hc-ai-welcome" class="hc-ai-welcome"><h2><?php echo esc_html($welcome_title); ?></h2><p><?php echo esc_html($welcome_text); ?></p><div class="hc-ai-prompts"><?php foreach($prompts as $prompt): ?><button type="button" data-prompt="<?php echo esc_attr($prompt); ?>"><?php echo esc_html($prompt); ?> <span aria-hidden="true"><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button><?php endforeach; ?></div></div></div><div id="hc-ai-toast" class="hc-ai-toast" role="status" aria-live="polite"></div>
+  <div id="hc-ai-messages" role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions text"><div id="hc-ai-welcome" class="hc-ai-welcome"><h2><?php echo esc_html($welcome_title); ?></h2><p><?php echo esc_html($welcome_text); ?></p><div class="hc-ai-prompts"><?php foreach($prompts as $prompt): ?><button type="button" data-prompt="<?php echo esc_attr($prompt); ?>"><?php echo esc_html($prompt); ?> <span aria-hidden="true"><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button><?php endforeach; ?></div></div></div><div id="hc-ai-toast" class="hc-ai-toast" role="status" aria-live="polite"></div>
   <div id="hc-ai-staged-files" class="hc-ai-staged-files" aria-live="polite"></div><form id="hc-ai-form"><button id="hc-ai-attach" type="button" aria-label="Attach file" title="Attach file" hidden><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button><input id="hc-ai-file" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.txt,.csv,.pdf,.zip" hidden><textarea id="hc-ai-input" maxlength="1200" rows="2" placeholder="<?php echo esc_attr($input_placeholder); ?>" autocomplete="off" aria-label="Your question" required></textarea><button id="hc-ai-send" type="submit" aria-label="Send message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button><div id="hc-ai-upload-progress" class="hc-ai-upload-progress" hidden><div class="hc-ai-upload-progress-head"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><small>Preparing upload…</small><b>0%</b></div><div class="hc-ai-upload-track"><span></span></div></div></form>
   <footer><?php echo esc_html($footer_text); ?></footer>
  </section></div>
@@ -2364,14 +2364,14 @@ var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
  function setChatOpen(open){
    hcWasChatOpen=!!open;hcWriteChatOpenState(hcWasChatOpen);
    if(open){
-     panel.hidden=false;launch.hidden=true;
+     panel.hidden=false;launch.hidden=true;launch.setAttribute("aria-expanded","true");
      panel.style.setProperty('display','flex','important');
      launch.style.setProperty('display','none','important');
      root.classList.add('hc-ai-open');
    }else{
      hcSetHumanTicketRoute(0);
      if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null}stopAiRealtime();
-     panel.hidden=true;launch.hidden=false;
+     panel.hidden=true;launch.hidden=false;launch.setAttribute("aria-expanded","false");
      panel.style.setProperty('display','none','important');
      launch.style.setProperty('display','flex','important');
      root.classList.remove('hc-ai-open');
@@ -2442,7 +2442,14 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   var img=modal.querySelector('img'),download=modal.querySelector('.hc-customer-lightbox-download');img.src=url;img.alt=name||'Attachment preview';img.dataset.zoom='1';img.style.transform='scale(1)';modal.querySelector('.hc-customer-lightbox-title').textContent=name||'Image preview';download.href=url;download.setAttribute('download',name||'attachment');modal.hidden=false;document.body.classList.add('hc-customer-lightbox-open');
  }
  function closeCustomerImageLightbox(){var modal=document.getElementById('hc-ai-customer-lightbox');if(!modal)return;modal.hidden=true;var img=modal.querySelector('img');img.removeAttribute('src');img.style.transform='scale(1)';img.dataset.zoom='1';document.body.classList.remove('hc-customer-lightbox-open')}
- document.addEventListener('keydown',function(e){if(e.key==='Escape')closeCustomerImageLightbox()});
+ document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  var imageModal=document.getElementById('hc-ai-customer-lightbox');
+  if(imageModal&&!imageModal.hidden)return;
+  if(historyWrap&&!historyWrap.hidden){historyWrap.hidden=true;if(historyToggle)historyToggle.setAttribute('aria-expanded','false');if(historyToggle)historyToggle.focus();return;}
+  if(!panel.hidden){setChatOpen(false);launch.focus();}
+  closeCustomerImageLightbox();
+ });
  function hcQueueReadAckWhenVisible(node,messageId){
   messageId=parseInt(messageId,10)||0;if(!node||!messageId||supportReadAckLookup[String(messageId)])return;
   var queued=false,observer=null;
