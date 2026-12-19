@@ -40,7 +40,7 @@ const pickerStart = inlineJs.indexOf("historySelect.addEventListener('change'");
 const pickerEnd = inlineJs.indexOf("if(aiReturnBtn)", pickerStart);
 assert.ok(pickerStart >= 0 && pickerEnd > pickerStart, 'history picker change handler exists');
 const picker = inlineJs.slice(pickerStart, pickerEnd);
-assert.match(picker, /supportPendingCount>0\|\|Object\.keys\(supportPendingSends\)\.length/,
+assert.match(picker, /supportSending\\|\\|supportPendingCount>0\\|\\|Object\\.keys\\(supportPendingSends\\)\\.length/,
   'history switching is blocked while support sends remain pending');
 assert.match(picker, /Your support reply is still being saved/,
   'blocked navigation explains that the pending reply is being saved');
