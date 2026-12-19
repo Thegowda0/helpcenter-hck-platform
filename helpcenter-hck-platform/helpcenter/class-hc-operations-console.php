@@ -83,7 +83,7 @@ final class HC_Operations_Console {
         $ids=array_merge($ids,array_map('absint',preg_split('/[,;\\s]+/',(string)$raw)));
         foreach(array('administrator','shop_manager','hc_support_agent') as $role)
             $ids=array_merge($ids,array_map('absint',(array)get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
-        foreach(array('hc_agent_portal_access','hc_manage_ai_escalations','hck_reply_tickets') as $cap)
+        foreach(array('manage_options','manage_woocommerce','hc_agent_portal_access','hc_manage_ai_escalations','hck_reply_tickets') as $cap)
             $ids=array_merge($ids,array_map('absint',(array)get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
         $staff_id_cache = array_values(array_unique(array_filter($ids)));
         return $staff_id_cache;
@@ -476,7 +476,7 @@ final class HC_Operations_Console {
         foreach (array('administrator', 'shop_manager', 'hc_support_agent') as $role) {
             $hck_ids = array_merge($hck_ids, array_map('absint', (array) get_users(array('role' => $role, 'fields' => 'ID', 'number' => 500))));
         }
-        foreach (array('hck_reply_tickets', 'hc_manage_ai_escalations', 'hc_agent_portal_access') as $cap) {
+        foreach (array('manage_options', 'manage_woocommerce', 'hck_reply_tickets', 'hc_manage_ai_escalations', 'hc_agent_portal_access') as $cap) {
             $hck_ids = array_merge($hck_ids, array_map('absint', (array) get_users(array('capability' => $cap, 'fields' => 'ID', 'number' => 500))));
         }
         // Keep dashboard readiness identical to the HCK reply/handling gate.
