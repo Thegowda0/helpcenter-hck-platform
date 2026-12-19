@@ -1854,7 +1854,7 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
  hcAiSetViewport();if(window.visualViewport){window.visualViewport.addEventListener('resize',hcAiSetViewport,{passive:true});window.visualViewport.addEventListener('scroll',hcAiSetViewport,{passive:true});}window.addEventListener('orientationchange',function(){setTimeout(hcAiSetViewport,120);});
 
  var panel=document.getElementById('hc-ai-panel'),launch=document.getElementById('hc-ai-launch'),close=document.getElementById('hc-ai-close'),newBtn=document.getElementById('hc-ai-new'),ticketReturnBtn=document.getElementById('hc-ai-ticket-return'),aiReturnBtn=document.getElementById('hc-ai-ai-return'),muteToggle=document.getElementById('hc-ai-mute-toggle'),alertSettingsToggle=document.getElementById('hc-ai-alert-settings-toggle'),alertSettings=document.getElementById('hc-ai-alert-settings'),alertStatus=document.getElementById('hc-ai-alert-status'),alertEnable=document.getElementById('hc-ai-alert-enable'),alertTest=document.getElementById('hc-ai-alert-test'),alertSound=document.getElementById('hc-ai-alert-sound'),alertVolume=document.getElementById('hc-ai-alert-volume'),form=document.getElementById('hc-ai-form'),input=document.getElementById('hc-ai-input'),send=document.getElementById('hc-ai-send'),msgs=document.getElementById('hc-ai-messages'),historySelect=document.getElementById('hc-ai-history'),attachBtn=document.getElementById('hc-ai-attach'),fileInput=document.getElementById('hc-ai-file'),uploadProgress=document.getElementById('hc-ai-upload-progress'),uploadProgressBar=document.querySelector('#hc-ai-upload-progress span'),uploadProgressText=document.querySelector('#hc-ai-upload-progress small'),uploadProgressPct=document.querySelector('#hc-ai-upload-progress b');
- var sessionKey=root.dataset.sessionKey,historyKey=root.dataset.historyKey,titleKey=historyKey+'_titles',timeKey=historyKey+'_timestamps',visitorKey=root.dataset.visitorKey,supportSessionKey=historyKey+'_active_support_session',supportTicketKey=historyKey+'_active_support_ticket',supportActiveViewKey=historyKey+'_active_view',supportAiSessionKey=historyKey+'_support_ai_session',supportAiIsolatedKey=historyKey+'_support_ai_isolated',ticketAiMapKey=historyKey+'_ticket_ai_map',ticketHumanSessionMapKey=historyKey+'_ticket_human_sessions',ticketHumanActiveKey=historyKey+'_active_human_ticket',isolatedChatKey=historyKey+'_isolated_chat',retentionMs=Math.max(1,parseInt(root.dataset.retentionHours||'24',10))*3600000,sessionId='',busy=false,hasMessages=false,lastQuestion='',currentTicket=null,aiSessionBeforeSupportView='',aiIsolatedBeforeSupportView=false,humanHistoryItems=[],humanHistoryLoading=false,aiPendingWaitBubble=null,aiSlowWaitTimer=null,supportPoll=null,supportCursor=0,supportPollFailures=0,supportMode=false,supportSending=false,supportSequence=0,queuedExtra=0,maxWaitMessages=3,supportCountdownTimer=null,supportCountdownDeadline=0,supportCountdownNode=null,supportCountdownExpired=false,supportTypingTimer=null,supportTypingSentAt=0,supportTypingNode=null,supportPollBusy=false,supportPollAgain=false,supportUploadBusy=false,supportReadAckIds=[],supportReadAckLookup=Object.create(null),supportLastPollAt=0,supportPendingCount=0,supportPendingSends=Object.create(null),supportPersistenceQueues=Object.create(null),realtimeSupport=null,realtimeSupportConnected=false,realtimeSupportConnecting=null,realtimeSupportGeneration=0,supportRealtimeRestartTimer=null,supportRealtimeRetryAttempt=0,aiSyncTimer=null,aiSyncBusy=false,aiSyncAgain=false,aiSyncCursor=0,aiSyncSequence=0,realtimeAI=null,realtimeAIConnected=false,realtimeAIConnecting=false,realtimeAISession='',activeConversationId=0,supportSessionId='',supportTicketId=0,isolatedAiChat=false,supportRestoreFailed=false,hcConversationGeneration=0,hcHistoryGeneration=0,hcPendingHumanTicket=0,hcPendingHumanTimer=null,hcTabStorageHealthy=true,hcLocalStorageHealthy=true;
+ var sessionKey=root.dataset.sessionKey,historyKey=root.dataset.historyKey,titleKey=historyKey+'_titles',timeKey=historyKey+'_timestamps',visitorKey=root.dataset.visitorKey,supportSessionKey=historyKey+'_active_support_session',supportTicketKey=historyKey+'_active_support_ticket',supportActiveViewKey=historyKey+'_active_view',supportAiSessionKey=historyKey+'_support_ai_session',supportAiIsolatedKey=historyKey+'_support_ai_isolated',ticketAiMapKey=historyKey+'_ticket_ai_map',ticketHumanSessionMapKey=historyKey+'_ticket_human_sessions',ticketHumanActiveKey=historyKey+'_active_human_ticket',isolatedChatKey=historyKey+'_isolated_chat',widgetTabContextKey=historyKey+'_tab_context',widgetTabForkHandledKey=historyKey+'_tab_context_fork_handled',retentionMs=Math.max(1,parseInt(root.dataset.retentionHours||'24',10))*3600000,sessionId='',busy=false,hasMessages=false,lastQuestion='',currentTicket=null,aiSessionBeforeSupportView='',aiIsolatedBeforeSupportView=false,humanHistoryItems=[],humanHistoryLoading=false,aiPendingWaitBubble=null,aiSlowWaitTimer=null,supportPoll=null,supportCursor=0,supportPollFailures=0,supportMode=false,supportSending=false,supportSequence=0,queuedExtra=0,maxWaitMessages=3,supportCountdownTimer=null,supportCountdownDeadline=0,supportCountdownNode=null,supportCountdownExpired=false,supportTypingTimer=null,supportTypingSentAt=0,supportTypingNode=null,supportPollBusy=false,supportPollAgain=false,supportUploadBusy=false,supportReadAckIds=[],supportReadAckLookup=Object.create(null),supportLastPollAt=0,supportPendingCount=0,supportPendingSends=Object.create(null),supportPersistenceQueues=Object.create(null),realtimeSupport=null,realtimeSupportConnected=false,realtimeSupportConnecting=null,realtimeSupportGeneration=0,supportRealtimeRestartTimer=null,supportRealtimeRetryAttempt=0,aiSyncTimer=null,aiSyncBusy=false,aiSyncAgain=false,aiSyncCursor=0,aiSyncSequence=0,realtimeAI=null,realtimeAIConnected=false,realtimeAIConnecting=false,realtimeAISession='',activeConversationId=0,supportSessionId='',supportTicketId=0,isolatedAiChat=false,supportRestoreFailed=false,hcConversationGeneration=0,hcHistoryGeneration=0,hcPendingHumanTicket=0,hcPendingHumanTimer=null,hcTabStorageHealthy=true,hcLocalStorageHealthy=true;
  // Active conversation state is tab-scoped. The conversation catalogue and ticket-to-AI map
  // remain shared, but a second tab must not overwrite the session/ticket currently open here.
  function hcTabGet(key){try{return window.sessionStorage.getItem(key)}catch(e){hcTabStorageHealthy=false;return null}}
@@ -1868,6 +1868,33 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
  var historyWrap=document.getElementById('hc-ai-history-wrap'),historyToggle=document.getElementById('hc-ai-history-toggle'),welcome=document.getElementById('hc-ai-welcome');
  var headingName=panel.querySelector('.hc-ai-heading b'),headingSubtitle=panel.querySelector('.hc-ai-heading small'),avatar=panel.querySelector('.hc-ai-avatar'),footer=panel.querySelector('footer'),originalBotName=headingName?headingName.textContent:'Help Center Assistant',originalBotSubtitle=headingSubtitle?headingSubtitle.textContent:'',originalAvatar=avatar?avatar.innerHTML:'';
  function newId(){return(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
+ function hcEnsureWidgetTabContext(){
+  var context=null;
+  try{
+   if(window.HCRealtimeClient&&typeof window.HCRealtimeClient.getTabContextInfo==='function')context=window.HCRealtimeClient.getTabContextInfo();
+   else if(window.HCRealtimeClient&&typeof window.HCRealtimeClient.getTabContextId==='function')context={id:window.HCRealtimeClient.getTabContextId(),forked:false};
+  }catch(error){console.warn('[HelpCenter] Could not verify this browser tab identity.',error);return false;}
+  if(!context||!context.id)return false;
+  var contextId=String(context.id),previousTabContextId=hcTabGet(widgetTabContextKey)||'',handledForkId=hcTabGet(widgetTabForkHandledKey)||'';
+  var forked=!!context.forked||!!(previousTabContextId&&previousTabContextId!==contextId),newFork=forked&&handledForkId!==contextId;
+  if(newFork){
+   var activeView=hcTabGet(supportActiveViewKey)||'',savedSessionId=hcTabGet(sessionKey)||'',savedSupportSession=hcTabGet(supportSessionKey)||'',savedTicketId=parseInt(hcTabGet(supportTicketKey)||'0',10)||0;
+   var existingHumanTranscript=activeView==='human'&&savedTicketId>0&&!!savedSessionId&&savedSessionId===savedSupportSession;
+   if(!existingHumanTranscript&&savedSessionId&&/^[a-f0-9-]{32,64}$/i.test(savedSessionId)){
+    var freshAiSession=newId();
+    hcTabSet(sessionKey,freshAiSession);
+    if(sessionId&&sessionId===savedSessionId)sessionId=freshAiSession;
+    if(aiSessionBeforeSupportView===savedSessionId||hcTabGet(supportAiSessionKey)===savedSessionId){
+     aiSessionBeforeSupportView=freshAiSession;
+     hcTabSet(supportAiSessionKey,freshAiSession);
+    }
+   }
+   hcTabSet(widgetTabForkHandledKey,contextId);
+  }
+  hcTabSet(widgetTabContextKey,contextId);
+  return newFork;
+ }
+ hcEnsureWidgetTabContext();
  // AI-to-ticket associations are stored only when the ticket is created; never infer an older ticket's AI source from the currently selected AI session.
  function readSessions(){try{var a=JSON.parse(localStorage.getItem(historyKey)||'[]'),titles=readTitles(),times=readTimes(),now=Date.now();if(!Array.isArray(a))return[];var valid=a.filter(function(x){if(typeof x!=='string'||!/^[a-f0-9-]{32,64}$/i.test(x)||!titles[x]||titles[x]==='New conversation')return false;if(!times[x]){times[x]=now;return true}return now-Number(times[x])<retentionMs});localStorage.setItem(timeKey,JSON.stringify(times));localStorage.setItem(historyKey,JSON.stringify(valid.slice(0,10)));return valid.slice(0,10)}catch(e){return[]}}
  function readTicketAiMap(){try{var value=JSON.parse(localStorage.getItem(ticketAiMapKey)||'{}');return value&&typeof value==='object'?value:{}}catch(e){hcLocalStorageHealthy=false;return {}}}
@@ -2191,6 +2218,13 @@ function hcParseBubbleTime(value){
   }
  }
 var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
+ function hcRealtimeConnectionIsTerminal(connection){
+  if(!connection)return false;
+  var clientState=connection.client&&connection.client.connection?String(connection.client.connection.state||''):'';
+  if(clientState==='failed'||clientState==='closed')return true;
+  var channels=Array.isArray(connection.channels)?connection.channels:[];
+  return channels.some(function(channel){return !!(channel&&String(channel.state||'')==='failed');});
+ }
   function stopAiRealtime(){
    if(aiRealtimeRestartTimer){clearTimeout(aiRealtimeRestartTimer);aiRealtimeRestartTimer=null;}
    aiRealtimeRetryAttempt=0;
@@ -2221,7 +2255,11 @@ var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
     scheduleAiRealtimeRestart(null,new Error('Ably SDK or HelpCenter realtime client is not available yet.'));
     return;
    }
-   if(realtimeAISession===sessionId&&(realtimeAI||realtimeAIConnecting))return;
+   if(realtimeAISession===sessionId&&(realtimeAI||realtimeAIConnecting)){
+    if(!hcRealtimeConnectionIsTerminal(realtimeAI))return;
+    var terminalAiConnection=realtimeAI;realtimeAI=null;realtimeAIConnecting=false;realtimeAIConnected=false;realtimeAISession='';
+    if(terminalAiConnection){try{terminalAiConnection.close()}catch(closeError){}}
+   }
    if(realtimeAI||realtimeAIConnecting)stopAiRealtime();
    if(aiRealtimeRestartTimer){clearTimeout(aiRealtimeRestartTimer);aiRealtimeRestartTimer=null;}
    var requestedSession=sessionId,requestedGeneration=hcConversationGeneration;
@@ -2705,6 +2743,10 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    scheduleSupportRealtimeRestart();return;
   }
   if(force){realtimeSupportGeneration++;if(realtimeSupport){realtimeSupport.close();realtimeSupport=null;}realtimeSupportConnecting=null;realtimeSupportConnected=false;}
+  if(realtimeSupport&&hcRealtimeConnectionIsTerminal(realtimeSupport)){
+   var terminalSupportConnection=realtimeSupport;realtimeSupport=null;realtimeSupportConnected=false;
+   try{terminalSupportConnection.close()}catch(closeError){}
+  }
   if(realtimeSupport||realtimeSupportConnecting)return;
   var generation=++realtimeSupportGeneration,connectionSession=sessionId;
   realtimeSupportConnected=false;
@@ -3057,11 +3099,25 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   });
  }
  form.addEventListener('submit',function(e){e.preventDefault();if(supportMode&&stagedSupportFiles.length&&!input.value.trim())sendSupportMessage();else sendQuestion(input.value.trim())});
- document.addEventListener('visibilitychange',function(){if(!document.hidden){if(supportMode&&currentTicket){if(supportPoll)clearInterval(supportPoll);startSupportPolling();}else if(!panel.hidden){startAiConversationSync();}}});
+ document.addEventListener('visibilitychange',function(){if(!document.hidden){hcHandleWidgetTabContextFork();if(supportMode&&currentTicket){if(supportPoll)clearInterval(supportPoll);startSupportPolling();}else if(!panel.hidden){startAiConversationSync();}}});
  refreshConversationPicker();updateTicketReturnButton();
  // Restore the exact visible conversation after a same-tab page change.
  // First resolve an explicitly saved human ticket; otherwise load the selected AI transcript.
  if(hcWasChatOpen)setChatOpen(true);
+ function hcHandleWidgetTabContextFork(){
+  if(!hcEnsureWidgetTabContext()||!sessionId)return false;
+  hcConversationGeneration++;
+  if(supportMode&&currentTicket){
+   stopSupportTransport();
+   startSupportPolling();
+   return true;
+  }
+  stopAiRealtime();
+  if(aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null;}
+  aiSyncCursor=0;aiSyncSequence=0;activeConversationId=0;hcHistoryLoadedSession='';
+  loadHistory(sessionId,true,true);
+  return true;
+ }
  function hcInitialPageRestore(){
   // Restore active human ownership in the background even when the desktop launcher
   // is closed. Restoration must not force the panel open; it only hydrates state.
@@ -3092,6 +3148,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
  // existing view and its transport without creating a second widget initialization.
  window.addEventListener('pageshow',function(event){
   if(!event.persisted)return;
+  hcHandleWidgetTabContextFork();
   // BFCache restores do not run the page bootstrap again. Compare the page we
   // returned from with this page so browser Back/Forward cannot reopen the panel.
   try{var lastPageAfterBfcache=window.sessionStorage.getItem(hcLastPageKey)||'';if(window.matchMedia('(min-width:701px)').matches&&lastPageAfterBfcache&&lastPageAfterBfcache!==hcCurrentPageKey){hcWriteChatOpenState(false);if(!panel.hidden)setChatOpen(false);return;}}catch(e){}
