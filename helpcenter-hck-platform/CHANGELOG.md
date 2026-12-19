@@ -1,3 +1,10 @@
+## 0.1.190 — Harden customer conversation-history recovery and controls
+
+- Serialize customer human-history pagination refreshes. A new first-page request supersedes any in-flight older-page response, preventing stale rows/cursors from replacing the current history list after a conversation switch or refresh.
+- Keep history-picker navigation on the active transcript while human-support messages or attachment sends remain unconfirmed; show a clear message instead of switching away from pending work.
+- Make the clipboard fallback report success only when the browser confirms the copy command, avoiding a false “copied” state when the browser rejects the operation.
+- Add focused regression coverage for history request ordering, pending-send navigation protection, and clipboard fallback success/failure.
+
 ## 0.1.189 — Repair customer bot attachment-send recovery
 
 - Preserve the exact staged-file metadata snapshot and idempotency tokens before clearing the customer composer when sending a human-support message with attachments.
