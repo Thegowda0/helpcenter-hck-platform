@@ -162,6 +162,7 @@ jobs:
           node tests/test-v0206-ai-sync-cursor-commit.mjs
           node tests/test-v0207-ai-isolated-history-privacy.mjs
           node tests/test-v0208-ai-history-switch-state.mjs
+          node tests/test-v0209-customer-attachment-downloads.mjs
           node tests/test-v0204-production-rag-upgrades.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-v0180-admin-operations-availability.mjs
