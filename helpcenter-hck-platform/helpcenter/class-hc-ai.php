@@ -368,14 +368,27 @@ class HC_AI {
   if(is_wp_error($res))return $fail($res);
   $accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));
   if($accepted!==count($vectors))return $fail(new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' vectors.'));
-  // Repeat the version-scoped cleanup after upsert. The new content_hash is excluded,
-  // while stale legacy chunks (including excess trailing chunks) are removed.
+  // Remove trailing IDs when a chunk-size/overlap change produces fewer chunks
+  // while the source content hash remains the same.
+  $trailing_ids=array();
+  if($old_chunker_version===$chunker_version&&!empty($old_entry['vector_ids'])&&is_array($old_entry['vector_ids'])){
+   $trailing_ids=array_values(array_diff(array_map('sanitize_text_field',$old_entry['vector_ids']),$vector_ids));
+  }
+  $trailing_cleanup=true;
+  if($trailing_ids){
+   $trailing_result=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$trailing_ids),'POST');
+   $trailing_cleanup=!is_wp_error($trailing_result);
+  }
+  // Remove content versions that do not match the current hash. Newly upserted
+  // IDs carry the current hash and are therefore safe if deletion is asynchronous.
   $cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>(int)$a->id),'content_hash'=>array('$ne'=>$content_hash))),'POST');
-  $cleanup_note=is_wp_error($cleanup)?'Pinecone accepted the new article version, but the stale-version cleanup will need a retry: '.$cleanup->get_error_message():'';
-  $stale_chunks=is_wp_error($cleanup)?max(1,absint($old_entry['chunks']??0)):0;
+  $cleanup_ok=!is_wp_error($cleanup)&&$trailing_cleanup;
+  $cleanup_error=is_wp_error($cleanup)?$cleanup->get_error_message():(!$trailing_cleanup?'Pinecone did not accept deletion of trailing chunk IDs.':'');
+  $cleanup_note=$cleanup_ok?'':'Pinecone accepted the new article version, but stale-vector cleanup needs a retry: '.$cleanup_error;
+  $stale_chunks=$cleanup_ok?0:max(1,absint($old_entry['chunks']??0));
   self::set_article_manifest($a,'indexed',count($vectors),$cleanup_note,$stale_chunks,$vector_ids);
   $new_manifest=get_option('hc_ai_article_index_manifest',array());if(is_array($new_manifest)&&isset($new_manifest[(string)$a->id])){$new_manifest[(string)$a->id]['chunker_version']=$chunker_version;update_option('hc_ai_article_index_manifest',$new_manifest,false);}
-  if(is_wp_error($cleanup))self::queue_article_sync((int)$a->id,90);
+  if(!$cleanup_ok)self::queue_article_sync((int)$a->id,90);
   else delete_transient('hc_ai_cleanup_retry_'.(int)$a->id);
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
   return count($vectors);
