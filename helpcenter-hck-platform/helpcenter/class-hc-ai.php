@@ -635,7 +635,7 @@ class HC_AI {
   foreach($ranked_hits as $candidate){$candidate_meta=$candidate['fields']??$candidate;$candidate_id=absint($candidate_meta['article_id']??0);if($candidate_id)$matched_article_ids[$candidate_id]=$candidate_id;}
   $rag_log=HC_RAG_Enhancements::log_query($q,$top_rerank_score,array_values($matched_article_ids),$session_hash);
   $rag_log_id=(int)($rag_log['id']??0);
-  $sources=array();$source_lookup=array();$context='';$accepted_hits=0;$context_limit=4;$source_passages=array();$minimum_score=0.35;
+  $sources=array();$source_lookup=array();$context='';$accepted_hits=0;$context_limit=max(1,min(4,absint(self::opt('context_passages','4'))));$source_passages=array();$minimum_score=0.35;
   foreach($ranked_hits as $m){
    if($accepted_hits>=$context_limit)break;
    $md=$m['fields']??$m;
