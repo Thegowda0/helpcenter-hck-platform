@@ -92,4 +92,14 @@ assert.match(script, /if\(r\.data&&r\.data\.human_handoff_intent\)\{showEscalati
 assert.match(script, /cta\.addEventListener\('click',function\(\)\{showEscalationForm\(botMsg\);\}\)/,
   'manual connect CTA anchors the popup after the assistant message that offered it');
 
+
+assert.match(script, /var anchoredForm=msgs\.querySelector\('\.hc-ai-escalation-form'\)/,
+  'AI history/realtime reconciliation finds the currently anchored handoff form');
+assert.match(script, /anchoredForm&&anchoredForm\.__hcAnchorMessage===node/,
+  'the handoff form remains attached to the exact confirmation message');
+assert.match(script, /if\(keepFormAfterNode\)msgs\.insertBefore\(anchoredForm,node\.nextSibling\)/,
+  'message sequence reordering moves the handoff form with its confirmation instead of separating them');
+assert.match(script, /box\.__hcAnchorMessage=anchorMessage/,
+  'the form stores the message that triggered the connection prompt');
+
 console.log('PASS: v0.1.200 sender identity, five-minute grouping, compact bubbles, and anchored human-handoff form ordering.');
