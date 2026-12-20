@@ -2308,7 +2308,8 @@ function hcParseBubbleTime(value){
    Array.prototype.forEach.call(node.querySelectorAll(':scope > .hc-ai-sender-label,:scope > .msg-bubble > .hc-ai-sender-label,:scope > .msg-bubble > .hc-ai-support-sender'),function(staleLabel){staleLabel.remove();});
    Array.prototype.forEach.call(node.querySelectorAll(':scope > .chat-avatar,:scope > .avatar-spacer'),function(oldAvatar){oldAvatar.remove();});
    var bubbleNode=node.querySelector(':scope > .msg-bubble');
-   if(bubbleNode&&!grouped){
+   if(bubbleNode){
+    if(!grouped){
     var senderLabel=document.createElement('div');
     senderLabel.className='hc-ai-sender-label '+(item.type==='bot'?'is-ai':item.type==='agent'?'is-agent':'is-customer');
     if(item.type==='bot'||item.type==='agent'){
@@ -2323,6 +2324,7 @@ function hcParseBubbleTime(value){
     senderText.textContent=item.name;
     senderLabel.appendChild(senderText);
     node.insertBefore(senderLabel,bubbleNode);
+    }
    }
    if(gap){
     var divider=document.createElement('div');
