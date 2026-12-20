@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.212
+ * Version: 0.1.213
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.213: Fix the final customer mobile toolbar theme cascade, disabled-control visibility, and accessible Mute/Alerts toggle state.
 // v0.1.212: Apply saved bot theme tokens across Human Support; preserve scroll position when reading closed/follow-up transcripts.
 // v0.1.211: Serialize HCK conversion against active staged uploads; report unsent staged files; fix R2 temp-file conversion leaks.
 // v0.1.210: Restore owner-scoped staged customer attachments after refresh and isolate chips by ticket.
@@ -241,7 +242,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.212');
+    define('HC_PLATFORM_VERSION', '0.1.213');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
