@@ -860,7 +860,7 @@ class HC_Ajax {
     private static function save_revision($type, $id, $before, $after) {
         global $wpdb;
         if (!$before || !$after) return;
-        $keys = $type === 'article' ? array('title','slug','excerpt','content','status','category_id','subcategory_id','meta_keywords','schema_type','robots_meta','is_popular','sort_order') : array('question','answer','destination_type','destination_id','status','sort_order');
+        $keys = $type === 'article' ? array('title','slug','excerpt','content','status','category_id','subcategory_id','meta_keywords','meta_title','meta_description','schema_type','robots_meta','is_popular','sort_order') : array('question','answer','destination_type','destination_id','status','sort_order');
         $old = array(); $new = array();
         foreach ($keys as $key) { $old[$key] = isset($before->$key) ? $before->$key : null; $new[$key] = isset($after[$key]) ? $after[$key] : null; }
         if (wp_json_encode($old) === wp_json_encode($new)) return;
@@ -978,6 +978,8 @@ class HC_Ajax {
         $meta_keywords = sanitize_text_field(wp_unslash($_POST['meta_keywords'] ?? ''));
         $schema_type   = sanitize_text_field(wp_unslash($_POST['schema_type'] ?? 'inherit'));
         $robots_meta   = sanitize_text_field(wp_unslash($_POST['robots_meta'] ?? 'inherit'));
+        $meta_title = mb_substr(sanitize_text_field(wp_unslash($_POST['meta_title'] ?? '')), 0, 60);
+        $meta_description = mb_substr(sanitize_textarea_field(wp_unslash($_POST['meta_description'] ?? '')), 0, 155);
 
         if (!in_array($status, array('published', 'draft'), true)) $status = 'draft';
         if (!in_array($robots_meta, array('inherit', 'index,follow', 'noindex,follow', 'noindex,nofollow', 'noindex,nofollow,noarchive'), true)) {
@@ -1026,6 +1028,8 @@ class HC_Ajax {
             'meta_keywords'  => $meta_keywords,
             'schema_type'    => $schema_type,
             'robots_meta'    => $robots_meta,
+            'meta_title'     => $meta_title,
+            'meta_description' => $meta_description,
             'reading_time'   => $reading_time,
             'updated_at'     => current_time('mysql'),
         );
