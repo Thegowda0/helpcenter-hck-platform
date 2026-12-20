@@ -143,4 +143,37 @@ const meetsMinimumVersion = versionParts.length === 3 &&
 assert.ok(meetsMinimumVersion, 'plugin version is at least 0.1.188');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
 console.log('PASS: RAG controls are editable, allowlisted, clamped and versioned.');
-console.log('All v0.1.188 bot frontend and RAG regression checks passed.');
+
+const editor = read('helpcenter-hck-platform/helpcenter/admin/article-edit.php');
+const upgrades = read('helpcenter-hck-platform/helpcenter/class-hc-ai-upgrades.php');
+const database = read('helpcenter-hck-platform/helpcenter/class-hc-database.php');
+const seo = read('helpcenter-hck-platform/helpcenter/class-hc-seo.php');
+const schema = read('helpcenter-hck-platform/helpcenter/class-hc-schema.php');
+assert.match(plugin, /'class-hc-ai-upgrades\.php'/, 'SEO/RAG module is loaded by the platform bootstrap');
+assert.match(plugin, /HC_SEO_AI::register\(\)/, 'SEO optimizer AJAX handler is registered at runtime');
+assert.match(editor, /id="hcOptimizeSeoAi"/, 'article editor exposes Optimize SEO & AI');
+assert.match(upgrades, /wp_ajax_hc_ai_optimize_article/, 'optimizer has a dedicated authenticated AJAX action');
+assert.match(upgrades, /current_user_can\('manage_options'\)/, 'optimizer requires administrator capability');
+assert.match(upgrades, /check_ajax_referer\('hc_nonce', 'nonce', false\)/, 'optimizer verifies the HelpCenter admin nonce');
+assert.match(upgrades, /response_format' => array\('type' => 'json_object'\)/, 'SEO generation uses OpenAI JSON mode');
+assert.match(upgrades, /count\(\$word_matches\[0\]\) !== 50/, 'direct-answer summary is validated at exactly 50 words');
+assert.match(upgrades, /mb_substr\(\$meta_title[^;]*60/, 'SEO title is capped at 60 characters');
+assert.match(upgrades, /mb_substr\(\$meta_description[^;]*155/, 'SEO description is capped at 155 characters');
+assert.match(upgrades, /'@type' => 'TechArticle'/, 'optimizer builds TechArticle schema');
+assert.match(upgrades, /'@type' => 'FAQPage'/, 'optimizer builds FAQPage schema');
+assert.match(upgrades, /hc-ai-generated-faq/, 'FAQ schema questions are rendered as visible article content');
+assert.match(database, /const DB_VERSION = '2\.7\.0'/, 'SEO article metadata has an explicit database migration');
+for (const column of ['meta_title','meta_description','json_ld']) {
+  assert.match(database, new RegExp("ensure_column\\(\\$arts, '\" + column + "'"), column + ' is migrated on existing HelpCenter installs');
+}
+assert.match(seo, /!empty\(\$a->meta_title\)/, 'public HelpCenter SEO uses saved meta title');
+assert.match(seo, /!empty\(\$a->meta_description\)/, 'public HelpCenter SEO uses saved meta description');
+assert.match(schema, /!empty\(\$article->json_ld\)/, 'public HelpCenter head outputs saved JSON-LD');
+assert.match(upgrades, /hc_rag_weekly_improve/, 'weekly RAG gap job is registered');
+assert.match(upgrades, /'status' => 'draft'/, 'weekly suggestions are created as HelpCenter drafts');
+assert.match(upgrades, /hc_rag_logs/, 'RAG feedback has a dedicated log table');
+assert.match(upgrades, /wp_rest/, 'public RAG feedback requires a REST nonce');
+assert.match(settings, /id="hcAiRunGoldenDataset"/, 'admin dashboard includes Golden Dataset benchmark control');
+assert.match(settings, /id="hcAiIndex"/, 'admin dashboard includes the full KB re-index action');
+console.log('PASS: SEO optimizer, article schema, migration, feedback logs, weekly drafts and admin tools are wired.');
+console.log('All v0.1.201 HelpCenter frontend, SEO and RAG regression checks passed.');
