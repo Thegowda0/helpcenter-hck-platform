@@ -1,3 +1,14 @@
+## 0.1.195 — Reconcile HCK Agent Desk self-echoes immediately
+
+- After an HCK public agent reply saves, fetch the exact committed message by its client-message ID so the optimistic bubble is replaced with the authoritative body, timestamp and attachment preview immediately.
+- Exact-message recovery bypasses the incremental after-ID cursor and Cloudflare sort cursor, preventing a concurrent customer event from advancing past the agent's own lower-ID message.
+- Queue exact client-ID refresh requests when another HCK poll is already in flight instead of silently dropping the reconciliation request.
+- Use the same exact lookup after an ambiguous save response; retries continue to reuse the original idempotency key.
+- Refresh the Agent Desk private-note list after HCK internal-note saves without sending internal notes through the public realtime or customer poll path.
+- Reconcile full HCK message rows onto existing optimistic bubbles during history refreshes and prevent repeated attachment links in the attachment detail panel.
+- Preserve HCK ticket authorization, internal-note privacy, outbox delivery and existing chat styling.
+- Add regression coverage for cursor-independent exact lookup, queued refreshes, attachment echo replacement and private-note separation.
+
 ## 0.1.194 — Reconcile Agent Desk attachment-only replies
 
 - Render a pending transcript bubble for each staged agent attachment, including attachment-only sends, using the same deterministic `hcfile-` client message ID the server stores.
