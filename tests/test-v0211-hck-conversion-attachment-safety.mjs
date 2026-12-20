@@ -20,9 +20,11 @@ function method(source, signature, nextSignature) {
   return source.slice(start, end > start ? end : undefined);
 }
 
-const context = method(live, 'private static function staged_upload_context()', 'private static function staged_registry_table()');
+const context = method(live, 'private static function staged_upload_context($apply_timeout = true)', 'private static function staged_registry_table()');
 assert.match(context, /!\(int\)\$ticket->assigned_agent_id && !in_array\(\(string\)\$ticket->status,array\('queued','converted'\),true\)/,
   'the original visitor session may access staged cleanup/metadata for an unassigned timeout-converted ticket');
+assert.match(context, /if \(\$apply_timeout\) \$ticket = self::maybe_timeout\(\$ticket\)/,
+  'the default stage/cancel context retains timeout evaluation while send can claim files before automatic conversion');
 assert.match(context, /HC_AI_Platform::session_hash\(\$session\) !== \$ticket->session_hash/,
   'converted visitor recovery still requires the original session hash');
 
