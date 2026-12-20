@@ -1,3 +1,15 @@
+## 0.1.201 — HelpCenter SEO, Pinecone Reranking, CRAG and RAG Feedback
+
+- Add the administrator-only **Optimize SEO & AI** action to the existing HelpCenter article editor. It uses the configured OpenAI key and JSON mode to generate an exact 50-word direct answer, structured H2/H3 article HTML, bounded meta title/description, validated internal KB links, and TechArticle + FAQPage JSON-LD.
+- Store SEO fields on the native `hc_articles` records, expose them through the existing HelpCenter meta/schema renderers, retain revision history, and invalidate previously generated JSON-LD when an article is manually edited.
+- Extend `/llms.txt` with short summaries for every currently public HelpCenter article. Preserve the existing AI crawler allow rules in the robots.txt filter.
+- Rebuild Pinecone article chunks around H2/H3 section boundaries and prefix each chunk with article title, section heading and canonical HelpCenter URL. Use version-scoped vector IDs and article/content-hash filters to remove stale chunks before and after a new upsert without deleting the current version.
+- Change customer chat retrieval to fetch 20 Pinecone candidates, rerank with `bge-reranker-v2-m3`, retain the top four with score at least 0.35, and run answer generation at temperature 0 with source-link instructions.
+- Add a corrective RAG pass: when the initial rerank is below 0.35, generate two focused search rewrites and re-query/rerank before using the existing safe fallback.
+- Add the `kb_rag_logs` table and a nonce-protected, rate-limited feedback endpoint wired to existing chat thumbs-up/down actions. Run a weekly low-confidence/negative-feedback clustering job that creates review-only drafts in the native HelpCenter article table.
+- Add **Re-Index All KB Articles** and the Golden Dataset Accuracy Benchmark (accuracy + MRR) to the existing AI Knowledge Base admin panel.
+- Add PHP/JavaScript regression coverage for the new Pinecone rerank/CRAG contract and preserve the existing HelpCenter and HCK flows.
+
 ## 0.1.199 — Customer bot chat layout and sender identity
 
 - Fix customer-facing AI and human-support messages expanding to the full row: keep the conversation row full-width for alignment, but size each bubble to its content with a responsive maximum width and safe text wrapping.
