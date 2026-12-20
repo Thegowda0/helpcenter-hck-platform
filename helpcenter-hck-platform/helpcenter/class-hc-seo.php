@@ -27,7 +27,7 @@ class HC_SEO {
 
     private static function public_articles() {
         global $wpdb;
-        return $wpdb->get_results("SELECT a.id,a.title,a.slug,a.excerpt,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE " . HC_Lifecycle::sql_article_live('a') . " ORDER BY a.updated_at DESC, a.id DESC");
+        return $wpdb->get_results("SELECT a.id,a.title,a.slug,a.excerpt,a.meta_description,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE " . HC_Lifecycle::sql_article_live('a') . " ORDER BY a.updated_at DESC, a.id DESC");
     }
 
     private static function public_categories() {
@@ -62,7 +62,7 @@ class HC_SEO {
         echo "## Categories\n";
         foreach (self::public_categories() as $c) echo '- [' . str_replace(array('[',']'), '', $c->name) . '](' . home_url('/helpcenter/category/' . $c->slug . '/') . ")\n";
         echo "\n## Articles\n";
-        foreach (self::public_articles() as $a) { $summary = trim(wp_strip_all_tags((string) $a->excerpt)); if ($summary === '') { global $wpdb; $summary = (string) $wpdb->get_var($wpdb->prepare('SELECT content FROM ' . $wpdb->prefix . 'hc_articles WHERE id=%d', (int) $a->id)); } echo '- [' . str_replace(array('[',']'), '', $a->title) . '](' . home_url('/helpcenter/article/' . $a->slug . '/') . ')' . ($summary !== '' ? ' — ' . wp_trim_words($summary, 36, '…') : '') . "\n"; }
+        foreach (self::public_articles() as $a) { $summary = trim(wp_strip_all_tags((string) ($a->excerpt ?: ($a->meta_description ?? '')))); if ($summary === '') $summary = 'Help Center guidance for ' . (string) $a->title . '.'; echo '- [' . str_replace(array('[',']'), '', $a->title) . '](' . home_url('/helpcenter/article/' . $a->slug . '/') . ')' . ' — ' . wp_trim_words($summary, 36, '…') . "\n"; }
         exit;
     }
 
