@@ -1,3 +1,13 @@
+## 0.1.213 — Customer mobile toolbar theme and accessibility
+
+- Fix the final, higher-specificity customer header-toolbar CSS cascade so History, New, AI/Human return, Mute and Alerts buttons use the saved bot prompt, handoff, accent and message-surface colors. Their Font Awesome icons inherit the same accessible foreground color.
+- Keep visible header actions present while disabled. A disabled New action now remains in the toolbar with reduced opacity, a disabled cursor and no pointer interaction instead of disappearing and leaving an empty toolbar.
+- Preserve actual hidden state: controls intentionally unavailable for the current conversation remain hidden even when they are also disabled.
+- Make the customer Mute control expose its toggle state through `aria-pressed`, alongside its live icon, title and accessible label.
+- Give Alerts an `aria-controls` relationship and synchronized `aria-expanded` state. Collapse and reset it when an agent disconnects or the control becomes unavailable.
+- Permit the header action row to wrap at very narrow widths instead of clipping or forcing horizontal overflow, while preserving the existing one-row mobile arrangement at normal phone widths.
+- Add a regression test for theme cascade specificity, disabled-vs-hidden button behavior, narrow viewport wrapping and accessible Mute/Alerts states.
+
 ## 0.1.212 — Human Support theme parity and transcript scroll control
 
 - Make Human Support use the saved HelpCenter bot customization palette instead of the hard-coded green/blue support overrides. Header background/text/subtitle, avatar/icon, AI/customer/agent bubbles, system notices, handoff/presence surfaces, attachment controls, upload progress, composer, send button, footer and header actions now resolve through the same CSS custom properties created from the saved settings.
