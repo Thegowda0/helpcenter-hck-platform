@@ -9,8 +9,8 @@ const r2 = read('helpcenter-hck-platform/hck-ticket/hck-r2-storage.php');
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is v0.1.211');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches the plugin header');
+assert.ok(plugin.includes('* Version: 0.2.14'), 'plugin header matches current release v0.2.14');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.14')"), 'runtime updater version matches the current plugin header');
 
 function method(source, signature, nextSignature) {
   const start = source.indexOf(signature);
