@@ -13,7 +13,8 @@ const end = ai.indexOf('public static function conversation_sync()', start);
 assert.ok(start >= 0 && end > start, 'public AI history handler exists');
 const handler = ai.slice(start, end);
 assert.match(handler, /\$visitor_hash\s*=\s*class_exists\('HC_AI_Platform'\)\s*\?\s*HC_AI_Platform::session_hash\(\$visitor_raw\)\s*:\s*''/, 'history handler derives the visitor fallback hash');
-assert.match(handler, /HC_AI_Platform::client_history\(\$hash\s*,\s*20\s*,\s*\$visitor_hash\)/, 'history lookup receives both the session and visitor hashes');
+assert.ok(handler.includes("$isolated_chat=absint(wp_unslash($_POST['isolated_chat']??0))===1;"), 'history endpoint reads the isolated-chat flag');
+assert.ok(handler.includes("HC_AI_Platform::client_history($hash,20,$isolated_chat?'':$visitor_hash)"), 'isolated sessions suppress visitor fallback while ordinary sessions retain it');
 
 const lookupStart = platform.indexOf('public static function client_history(');
 const lookupEnd = platform.indexOf('\n    public static function save_message(', lookupStart);

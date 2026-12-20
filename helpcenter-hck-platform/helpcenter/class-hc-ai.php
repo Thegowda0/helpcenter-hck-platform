@@ -510,7 +510,8 @@ class HC_AI {
   $hash=class_exists('HC_AI_Platform')?HC_AI_Platform::session_hash($raw):'';
   $visitor_raw=sanitize_text_field(wp_unslash($_POST['visitor_id']??''));$visitor_hash=class_exists('HC_AI_Platform')?HC_AI_Platform::session_hash($visitor_raw):'';
   if(!$hash&&!$visitor_hash) wp_send_json_error(array('message'=>'Conversation session is invalid.'),400);
-  $history=HC_AI_Platform::client_history($hash,20,$visitor_hash);
+  $isolated_chat=absint(wp_unslash($_POST['isolated_chat']??0))===1;
+  $history=HC_AI_Platform::client_history($hash,20,$isolated_chat?'':$visitor_hash);
   wp_send_json_success($history);
  }
  public static function conversation_sync(){
@@ -2160,6 +2161,11 @@ class HC_AI {
   if(newFork){
    var activeView=hcTabGet(supportActiveViewKey)||'',savedSessionId=hcTabGet(sessionKey)||'',savedSupportSession=hcTabGet(supportSessionKey)||'',savedTicketId=parseInt(hcTabGet(supportTicketKey)||'0',10)||0;
    var existingHumanTranscript=activeView==='human'&&savedTicketId>0&&!!savedSessionId&&savedSessionId===savedSupportSession;
+   if(!existingHumanTranscript){
+    // A copied tab gets a fresh AI session and must not inherit the browser-wide visitor fallback.
+    isolatedAiChat=true;
+    hcTabSet(isolatedChatKey,'1');
+   }
    if(!existingHumanTranscript&&savedSessionId&&/^[a-f0-9-]{32,64}$/i.test(savedSessionId)){
     var freshAiSession=newId();
     hcTabSet(sessionKey,freshAiSession);
