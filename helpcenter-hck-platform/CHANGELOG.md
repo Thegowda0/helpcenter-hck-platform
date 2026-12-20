@@ -1,3 +1,12 @@
+## 0.1.205 — Customer chat transcript rendering and controls
+
+- Make sender-label rendering idempotent: remove stale sibling and legacy nested labels before rebuilding message groups, preventing repeated bot/agent names after history hydration and realtime reconciliation.
+- Ignore empty/whitespace-only user and assistant records in the visible transcript without deleting or rewriting stored history; keep source-only messages and rich-content/attachment messages visible.
+- Count only meaningful AI conversation messages before revealing the New conversation control, so empty transcript rows cannot expose it prematurely.
+- Group adjacent messages by stable sender identity, retain the five-minute boundary when valid timestamps exist, and safely handle legacy rows with missing timestamps without manufacturing a current timestamp.
+- Keep the optional history/New toolbar in normal header flow on desktop and mobile; preserve Bot Customization, citations, feedback actions, human handoff, attachments, typing indicators and realtime sync.
+- Add regression coverage for repeated hydration, empty messages, legacy timestamps, meaningful message counts and header-toolbar visibility.
+
 ## 0.1.204 — Semantic cache, conversational retrieval, KB health and Markdown agents
 
 - Add a dedicated Pinecone `qa_cache` namespace. Reuse only answers with similarity at least 0.94 after verifying that every cited native HelpCenter article remains published and its content fingerprint is unchanged; cache entries expire after 30 days.

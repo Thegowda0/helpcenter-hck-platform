@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.204
+ * Version: 0.1.205
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.1.205: Make customer transcript rendering idempotent, ignore empty records and keep New controls in flow.
 // v0.1.204: Add semantic QA cache, follow-up contextualization, KB Health, smart handoff and Markdown article delivery.
 // v0.1.203: Align the live chatbot avatar fallback with saved Bot Customization identity.
 // v0.1.202: Finalize HelpCenter SEO/AI optimization, versioned chunk migration, CRAG, citation enforcement, and feedback drafts.
@@ -233,7 +234,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.204');
+    define('HC_PLATFORM_VERSION', '0.1.205');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
