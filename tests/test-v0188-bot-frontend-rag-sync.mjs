@@ -163,9 +163,9 @@ assert.match(upgrades, /'@type' => 'TechArticle'/, 'optimizer builds TechArticle
 assert.match(upgrades, /'@type' => 'FAQPage'/, 'optimizer builds FAQPage schema');
 assert.match(upgrades, /hc-ai-generated-faq/, 'FAQ schema questions are rendered as visible article content');
 assert.match(database, /const DB_VERSION = '2\.7\.0'/, 'SEO article metadata has an explicit database migration');
-for (const column of ['meta_title','meta_description','json_ld']) {
-  assert.match(database, new RegExp("ensure_column\\(\\$arts, '\" + column + "'"), column + ' is migrated on existing HelpCenter installs');
-}
+assert.match(database, /ensure_column\(\$arts, 'meta_title'/, 'meta_title is migrated on existing HelpCenter installs');
+assert.match(database, /ensure_column\(\$arts, 'meta_description'/, 'meta_description is migrated on existing HelpCenter installs');
+assert.match(database, /ensure_column\(\$arts, 'json_ld'/, 'json_ld is migrated on existing HelpCenter installs');
 assert.match(seo, /!empty\(\$a->meta_title\)/, 'public HelpCenter SEO uses saved meta title');
 assert.match(seo, /!empty\(\$a->meta_description\)/, 'public HelpCenter SEO uses saved meta description');
 assert.match(schema, /!empty\(\$article->json_ld\)/, 'public HelpCenter head outputs saved JSON-LD');
