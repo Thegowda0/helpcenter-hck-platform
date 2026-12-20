@@ -16,10 +16,23 @@ class HC_Schema {
      * Called from wrapper.php via wp_head.
      */
     public static function output() {
-        if (!self::is_enabled()) return;
-
         $page = get_query_var('hc_page');
         if (!$page) return;
+
+        // Explicit per-article AI schema is an article-level setting and remains
+        // active even when the site-wide default schema switch is disabled.
+        if ($page === 'article') {
+            $article = HC_Core::get_article_by_slug(get_query_var('hc_article'));
+            if ($article && !empty($article->json_ld)) {
+                $saved_schema = json_decode((string) $article->json_ld, true);
+                if (is_array($saved_schema) && !empty($saved_schema['@context']) && !empty($saved_schema['@graph'])) {
+                    self::print_json($saved_schema);
+                    self::print_breadcrumbs();
+                    return;
+                }
+            }
+        }
+        if (!self::is_enabled()) return;
 
         switch ($page) {
             case 'home':     self::print_home();     break;
