@@ -74,6 +74,8 @@ const headerLine = plugin.split('\n').find(line => line.trim().startsWith('* Ver
 const headerVersion = headerLine.trim().slice('* Version:'.length).trim().split(' ')[0];
 const versionParts = headerVersion.split('.').map(Number);
 assert.ok(versionParts.length === 3 && versionParts[0] === 0 && versionParts[1] === 1 && versionParts[2] >= 196, 'plugin header is at least v0.1.196');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.196')"), 'runtime updater version matches v0.1.196');
+const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
+const runtimeVersionParts = runtimeVersion.split('.').map(Number);
+assert.ok(runtimeVersionParts.length === 3 && runtimeVersionParts[0] === 0 && runtimeVersionParts[1] === 1 && runtimeVersionParts[2] >= 196, 'runtime updater version is at least v0.1.196');
 
 console.log('All v0.1.196 bidirectional typing indicator checks passed.');
