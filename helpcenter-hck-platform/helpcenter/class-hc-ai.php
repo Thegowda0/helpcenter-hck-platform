@@ -658,8 +658,9 @@ class HC_AI {
   }
   if(self::is_human_handoff_request($q)){
    $answer='Certainly. I will connect you with our human support team. I will include the conversation you have already shared so you do not need to explain it again.';
+   $handoff_summary=class_exists('HC_Production_Upgrades')?HC_Production_Upgrades::build_handoff_summary(array_slice((array)$prior,-10),$q):$q;
    $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$answer,array(),$session_hash):0;
-   wp_send_json_success(array('answer'=>$answer,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'human_handoff_intent'=>true));
+   wp_send_json_success(array('answer'=>$answer,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'human_handoff_intent'=>true,'handoff_summary'=>$handoff_summary));
   }
 
   $wp_user=wp_get_current_user();$visitor_name='';
@@ -757,7 +758,9 @@ class HC_AI {
    }
   }
 
-  if(class_exists('HC_Production_Upgrades'))HC_Production_Upgrades::save_semantic_cache($retrieval_query,$v,$answer,$visible_sources);
+  $cache_has_manual_context=false;
+  foreach((array)$ranked_hits as $cache_candidate){$cache_fields=$cache_candidate['fields']??$cache_candidate;if(($cache_fields['content_type']??'')==='manual'){$cache_has_manual_context=true;break;}}
+  if(!$cache_has_manual_context&&class_exists('HC_Production_Upgrades'))HC_Production_Upgrades::save_semantic_cache($retrieval_query,$v,$answer,$visible_sources);
   $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$answer,$visible_sources,$session_hash):0;
   wp_send_json_success(array('answer'=>wp_kses_post($answer),'sources'=>$visible_sources,'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1)));
  }

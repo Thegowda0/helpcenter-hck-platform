@@ -357,13 +357,13 @@ class HC_Production_Upgrades {
 
     private static function scan_negative_feedback($article) {
         global $wpdb;
-        $updated = strtotime((string) $article->updated_at);
+        $updated = strtotime(get_gmt_from_date((string) $article->updated_at));
         if (!$updated || $updated > time() - 180 * DAY_IN_SECONDS) return;
         $logs = $wpdb->prefix . 'kb_rag_logs';
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($logs))) !== $logs) return;
         $negative = (int) $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM {$logs} WHERE feedback=-1 AND created_at >= %s AND matched_post_ids LIKE %s",
-            gmdate('Y-m-d H:i:s', time() - 180 * DAY_IN_SECONDS), '%"' . (int) $article->id . '"%'
+            wp_date('Y-m-d H:i:s', time() - 180 * DAY_IN_SECONDS), '%"' . (int) $article->id . '"%'
         ));
         if (!$negative) return;
         self::record_finding('stale_negative_feedback', 'warning', (int) $article->id, 0, 'Older article is receiving negative AI feedback',
