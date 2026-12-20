@@ -1,3 +1,14 @@
+## 0.1.196 — Bidirectional realtime typing indicators
+
+- Add an animated incoming-side typing bubble for customer typing in both HelpCenter and HCK Agent Desk conversations.
+- Show agent typing in the HelpCenter customer widget and HCK customer ticket transcript with a compact three-dot bubble.
+- Use the existing ticket-scoped Ably channels and authorization; the HCK customer publishes typing only to `hck-customer-{ticket}`, while the agent publishes only to `hck-agent-{ticket}`.
+- Reuse HelpCenter's assigned-agent-checked typing endpoint and its existing customer typing endpoint; consume the corresponding ephemeral `typing.visitor` / `typing.agent` events immediately.
+- Send only typing state and ticket ID. No keystrokes, draft text, transcript rows or database message records are created.
+- Throttle typing-on signals, send typing-off on idle, blur, submit and context change, and auto-expire remote indicators after 4.8 seconds to avoid stuck bubbles.
+- Respect reduced-motion preferences and keep the existing message bubble layout and selected bot theme intact.
+- Add regression coverage for both channel directions, authorization paths, privacy, cleanup and animated/reduced-motion styling.
+
 ## 0.1.195 — Reconcile HCK Agent Desk self-echoes immediately
 
 - After an HCK public agent reply saves, fetch the exact committed message by its client-message ID so the optimistic bubble is replaced with the authoritative body, timestamp and attachment preview immediately.
