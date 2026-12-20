@@ -64,7 +64,7 @@ class HC_Production_Upgrades {
         $query = trim((string) $query);
         if ($query === '' || mb_strlen($query) > 1200) return false;
         if (preg_match('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $query)) return false;
-        if (preg_match('/\b(?:password|passcode|one[- ]time code|otp|verification code|order number|tracking number|my account|my address|phone number|email address)\b/i', $query)) return false;
+        if (preg_match('/\b(?:password|passcode|one[- ]time code|otp|verification code|order|shipment|delivery|tracking|invoice|billing|payment|subscription|ticket|case|refund|return|my account|my address|phone number|email address)\b/i', $query)) return false;
         if (preg_match('/\b\d{7,}\b/', $query)) return false;
         return true;
     }

@@ -20,6 +20,7 @@ assert.match(production, /const CACHE_NAMESPACE = 'qa_cache'/);
 assert.match(production, /const CACHE_THRESHOLD = 0\.94/);
 assert.match(production, /cached_vector_search\(self::CACHE_NAMESPACE/);
 assert.match(production, /source_hashes_json/);
+assert.match(production, /shipment\|delivery\|tracking\|invoice\|billing\|payment\|subscription\|ticket\|case\|refund\|return/);
 assert.match(production, /live_article_rows\(\$ids\)/);
 assert.match(production, /hc_ai_article_changed/);
 assert.match(production, /add_action\('save_post'/);
