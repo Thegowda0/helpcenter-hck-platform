@@ -3882,7 +3882,7 @@ async function pollHckAgentMessages(clientMessageId=''){
    if(m.is_internal)return;
    const sender=m.sender_type==='agent'?'agent':'visitor',atts=Array.isArray(m.attachments)?m.attachments:[],first=atts[0]||{};
    let content=String(m.content||'');
-   if(atts.length>1)content+=(content?'\\n':'')+atts.slice(1).map(a=>'Attachment: '+String(a.name||'Attachment')).join('\\n');
+   if(atts.length>1)content+=(content?'\n':'')+atts.slice(1).map(a=>'Attachment: '+String(a.name||'Attachment')).join('\n');
    const row={id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+m.client_message_id:'hck:'+m.id,sender_type:sender,sender_name:m.sender_name||(sender==='agent'?'Support agent':'Customer'),content:content,created_at:m.created_at||'',attachment_name:first.name||'',attachment_url:first.url||'',attachment_mime:first.mime||'',attachment_kind:String(first.mime||'').startsWith('image/')?'image':(String(first.mime||'').startsWith('video/')?'video':'file')};
    const added=appendUnique([row],false);
    if(added&&sender==='visitor')notifyAgent('New customer message','HCK ticket #'+ticketId+' · '+String(content||'New message received').replace(/\\s+/g,' ').slice(0,115),ticketId,msgKey(row));
@@ -4013,7 +4013,7 @@ async function openHckPreviousTicket(ticketId,incremental=false){
    let messageKey='hck:'+m.id,clientId=String(m.client_message_id||'');
    let row={id:m.id,message_key:messageKey,client_message_id:clientId,sender_type:who,sender_name:m.sender_name||m.sender_type,sender_user_id:Number(m.user_id)||0,is_internal_note:!!m.is_internal,is_edited:!!m.edited_at,edited_by_name:m.edited_by_name||'',is_deleted:!!m.is_deleted,deleted_at:m.deleted_at||'',deleted_by_name:m.deleted_by_name||'',can_edit_note:!!m.can_edit_note||!!m.can_edit,content:m.message||'',created_at:m.created_at,attachment_name:firstFile.filename||'',attachment_url:firstFile.url||'',attachment_mime:mime,attachment_kind:kind};
    if(m.attachments?.length){
-    row.content+='\\n'+m.attachments.map(a=>'Attachment: '+a.filename).join('\\n');
+    row.content+='\n'+m.attachments.map(a=>'Attachment: '+a.filename).join('\n');
     m.attachments.forEach((a,index)=>{
      let attachmentKey='hck:'+m.id+':'+index;
      let already=Array.from($('#detailAttachments').querySelectorAll('[data-hck-attachment-key]')).some(el=>el.dataset.hckAttachmentKey===attachmentKey);
