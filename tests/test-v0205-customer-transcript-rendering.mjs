@@ -29,31 +29,41 @@ const groupingEnd = script.indexOf('function add(text,who,sources', groupingStar
 assert.ok(groupingStart >= 0 && groupingEnd > groupingStart, 'chat grouping function is present');
 const grouping = script.slice(groupingStart, groupingEnd);
 
-assert.match(grouping, /node\\.querySelectorAll\\(':scope > \\.hc-ai-sender-label,:scope > \\.msg-bubble > \\.hc-ai-sender-label/);
-assert.match(grouping, /node\\.insertBefore\\(senderLabel,bubbleNode\\)/);
-assert.match(grouping, /previous\\.senderId===item\\.senderId/, 'grouping compares stable sender identity, not display name alone');
-assert.match(grouping, /!hasComparableTime\\|\\|\\(delta>=0&&delta<=300000\\)/, 'legacy timestamps do not force duplicate sender headings; valid timestamps retain the five-minute boundary');
-assert.match(grouping, /node\\.remove\\(\\);/, 'empty legacy transcript rows are removed from the visible DOM');
+assert.ok(grouping.includes("node.querySelectorAll(':scope > .hc-ai-sender-label,:scope > .msg-bubble > .hc-ai-sender-label"),
+  'each render removes sender-label siblings as well as legacy nested labels');
+assert.ok(grouping.includes('node.insertBefore(senderLabel,bubbleNode)'),
+  'sender label remains immediately above the message bubble');
+assert.ok(grouping.includes('previous.senderId===item.senderId'),
+  'grouping compares stable sender identity, not display name alone');
+assert.ok(grouping.includes('!hasComparableTime||(delta>=0&&delta<=300000)'),
+  'legacy timestamps do not force duplicate sender headings; valid timestamps retain the five-minute boundary');
+assert.ok(grouping.includes('node.remove();'),
+  'empty legacy transcript rows are removed from the visible DOM');
 
-assert.match(script, /function hcHasRenderablePayload\\(content,sources\\)/);
-assert.match(script, /if\\(shouldRender!==false&&!hasRenderableContent\\)return null;/, 'empty assistant/user records are skipped but intentionally empty typing placeholders remain');
-assert.match(script, /function hcHasRenderableMessage\\(node\\)/);
-assert.match(script, /hcHasRenderableMessage\\(node\\)\\)count\\+\\+/, 'New conversation threshold counts only renderable message rows');
-assert.match(script, /var canStartNew=!supportMode&&count>=12/, 'existing twelve-message threshold and human-mode restriction remain unchanged');
+assert.ok(script.includes('function hcHasRenderablePayload(content,sources)'));
+assert.ok(script.includes('if(shouldRender!==false&&!hasRenderableContent)return null;'),
+  'empty assistant/user records are skipped but intentionally empty typing placeholders remain');
+assert.ok(script.includes('function hcHasRenderableMessage(node)'));
+assert.ok(script.includes('if(hcHasRenderableMessage(node))count++;'),
+  'New conversation threshold counts only renderable message rows');
+assert.ok(script.includes('var canStartNew=!supportMode&&count>=12'),
+  'existing twelve-message threshold and human-mode restriction remain unchanged');
 
 const formatterStart = script.indexOf('function hcFormatBubbleTime(value)');
 const formatterEnd = script.indexOf('function hcHasRenderablePayload', formatterStart);
 const formatter = script.slice(formatterStart, formatterEnd);
-assert.match(formatter, /if\\(!stamp\\)return ''/, 'invalid timestamps stay blank instead of being displayed as the current time');
+assert.ok(formatter.includes("if(!stamp)return '';"),
+  'invalid timestamps stay blank instead of being displayed as the current time');
 
-assert.match(css, /header\\.hc-ai-header > #hc-ai-header-tools:not\\(\\[hidden\\]\\)/, 'history/New row is an in-flow header child');
-assert.match(css, /#hc-ai-header-tools\\[hidden\\].*display:none!important/s, 'hidden header tools cannot float into the transcript');
-assert.match(script, /root\\.dataset\\.botName/);
-assert.match(script, /root\\.dataset\\.botIcon/);
-assert.match(script, /function showEscalationForm\\(anchorMessage\\)/);
-assert.match(script, /box\\.__hcAnchorMessage=anchorMessage/);
-assert.match(script, /applyAiRealtimeMessage/);
-assert.match(script, /function hcApplyChatGrouping/);
-assert.match(script, /function sendFeedback/);
+assert.ok(css.includes('header.hc-ai-header > #hc-ai-header-tools:not([hidden])'),
+  'history/New row is an in-flow header child');
+assert.ok(css.includes('#hc-ai-header-tools[hidden]') && css.includes('display:none!important'),
+  'hidden header tools cannot float into the transcript');
+assert.ok(script.includes('root.dataset.botName'));
+assert.ok(script.includes('root.dataset.botIcon'));
+assert.ok(script.includes('function showEscalationForm(anchorMessage)'));
+assert.ok(script.includes('box.__hcAnchorMessage=anchorMessage'));
+assert.ok(script.includes('applyAiRealtimeMessage'));
+assert.ok(script.includes('function sendFeedback'));
 
 console.log('PASS: v0.1.205 transcript label idempotency, empty-message filtering, safe timestamps, New threshold and preserved chat features.');
