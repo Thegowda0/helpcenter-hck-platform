@@ -31,8 +31,11 @@ class HC_SEO_AI {
         ));
         if (!$article || !empty($article->deleted_at)) self::fail('The article was not found or is in the trash.', 404);
 
-        $title = sanitize_text_field(wp_unslash($_POST['title'] ?? $article->title));
-        $content = wp_kses_post(wp_unslash($_POST['content'] ?? $article->content));
+        $raw_title = wp_unslash($_POST['title'] ?? $article->title);
+        $raw_content = wp_unslash($_POST['content'] ?? $article->content);
+        if (!is_string($raw_title) || !is_string($raw_content)) self::fail('Invalid article title or content.');
+        $title = sanitize_text_field($raw_title);
+        $content = wp_kses_post($raw_content);
         if ($title === '' || trim(wp_strip_all_tags($content)) === '') self::fail('A title and article body are required.');
         $api_key = HC_AI::opt('openai_key');
         if (!$api_key) self::fail('Add an OpenAI API key in Support Operations → AI Platform before using Optimize SEO & AI.', 400);
@@ -225,7 +228,7 @@ class HC_RAG_Enhancements {
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table();
         $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
-        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.0') return;
+        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.1') return;
         $charset = $wpdb->get_charset_collate();
         dbDelta("CREATE TABLE {$table} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -235,7 +238,7 @@ class HC_RAG_Enhancements {
             feedback smallint(1) NOT NULL DEFAULT 0,
             session_hash char(64) NOT NULL DEFAULT '',
             feedback_token char(64) NOT NULL DEFAULT '',
-            draft_post_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            draft_article_id bigint(20) unsigned NOT NULL DEFAULT 0,
             drafted tinyint(1) NOT NULL DEFAULT 0,
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
@@ -244,7 +247,7 @@ class HC_RAG_Enhancements {
             KEY session_lookup (session_hash, created_at),
             KEY draft_lookup (drafted, created_at)
         ) {$charset};");
-        update_option('hc_rag_logs_db_version', '1.0.0', false);
+        update_option('hc_rag_logs_db_version', '1.0.1', false);
     }
 
     public static function cron_schedules($schedules) {
@@ -283,10 +286,16 @@ class HC_RAG_Enhancements {
         if (!$nonce || !wp_verify_nonce($nonce, 'wp_rest')) {
             return new WP_Error('hc_rag_nonce', 'Please refresh the Help Center chat and try again.', array('status' => 403));
         }
-        $session_id = sanitize_text_field((string) $request->get_param('session_id'));
+        $raw_session = $request->get_param('session_id');
+        $raw_question = $request->get_param('question');
+        $raw_rating = $request->get_param('rating');
+        if (!is_string($raw_session) || !is_string($raw_question) || !is_scalar($raw_rating)) {
+            return new WP_Error('hc_rag_feedback_invalid', 'The feedback details are invalid.', array('status' => 400));
+        }
+        $session_id = sanitize_text_field($raw_session);
         $session_hash = class_exists('HC_AI_Platform') ? HC_AI_Platform::session_hash($session_id) : '';
-        $question = sanitize_textarea_field((string) $request->get_param('question'));
-        $rating = (int) $request->get_param('rating');
+        $question = sanitize_textarea_field($raw_question);
+        $rating = (int) $raw_rating;
         if (!$session_hash || $question === '' || !in_array($rating, array(-1, 1), true)) {
             return new WP_Error('hc_rag_feedback_invalid', 'The feedback details are invalid.', array('status' => 400));
         }
@@ -473,7 +482,8 @@ class HC_RAG_Enhancements {
     }
 
     public static function golden_benchmark() {
-        if (!current_user_can('manage_options') || !wp_verify_nonce($_POST['nonce'] ?? '', 'hc_nonce')) {
+        $nonce = sanitize_text_field(wp_unslash($_POST['nonce'] ?? ''));
+        if (!current_user_can('manage_options') || !wp_verify_nonce($nonce, 'hc_nonce')) {
             wp_send_json_error(array('message' => 'Unauthorized'), 403);
         }
         $raw = wp_unslash($_POST['dataset'] ?? '[]');
@@ -609,7 +619,7 @@ class HC_RAG_Enhancements {
             $source_queries = array_values(array_filter(array_map('sanitize_textarea_field', (array) ($suggestion['source_queries'] ?? array()))));
             foreach ($rows as $row) {
                 if (in_array((string) $row['query'], $source_queries, true)) {
-                    $wpdb->update(self::table(), array('drafted' => 1, 'draft_post_id' => $article_id), array('id' => (int) $row['id']), array('%d','%d'), array('%d'));
+                    $wpdb->update(self::table(), array('drafted' => 1, 'draft_article_id' => $article_id), array('id' => (int) $row['id']), array('%d','%d'), array('%d'));
                     $processed_log_ids[(int) $row['id']] = true;
                 }
             }
