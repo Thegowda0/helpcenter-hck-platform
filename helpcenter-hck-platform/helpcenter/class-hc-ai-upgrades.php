@@ -558,6 +558,8 @@ class HC_RAG_Enhancements {
         if (!$default_category) return 0;
 
         $created = 0;
+        $first_draft_id = 0;
+        $processed_log_ids = array();
         foreach (array_slice((array) ($suggestions['articles'] ?? array()), 0, 6) as $suggestion) {
             if (!is_array($suggestion)) continue;
             $title = sanitize_text_field((string) ($suggestion['title'] ?? ''));
@@ -587,6 +589,7 @@ class HC_RAG_Enhancements {
             ));
             if (!$inserted) continue;
             $article_id = (int) $wpdb->insert_id;
+            if (!$first_draft_id) $first_draft_id = $article_id;
             if (class_exists('HC_Lifecycle')) {
                 HC_Lifecycle::set_article_categories($article_id, array($default_category));
                 HC_Lifecycle::normalize_article($article_id);
@@ -596,9 +599,20 @@ class HC_RAG_Enhancements {
             foreach ($rows as $row) {
                 if (in_array((string) $row['query'], $source_queries, true)) {
                     $wpdb->update(self::table(), array('drafted' => 1, 'draft_post_id' => $article_id), array('id' => (int) $row['id']), array('%d','%d'), array('%d'));
+                    $processed_log_ids[(int) $row['id']] = true;
                 }
             }
             $created++;
+        }
+        // The model may omit or paraphrase a source query. Mark all residual
+        // signals as processed and associate them with the first created draft
+        // so the same unresolved cluster is not drafted again next week.
+        if ($first_draft_id) {
+            foreach ($rows as $row) {
+                $row_id = (int) $row['id'];
+                if (isset($processed_log_ids[$row_id])) continue;
+                $wpdb->update(self::table(), array('drafted' => 1, 'draft_post_id' => $first_draft_id), array('id' => $row_id), array('%d','%d'), array('%d'));
+            }
         }
         update_option('hc_rag_weekly_last_run', current_time('mysql'), false);
         update_option('hc_rag_weekly_drafts_created', (int) get_option('hc_rag_weekly_drafts_created', 0) + $created, false);
