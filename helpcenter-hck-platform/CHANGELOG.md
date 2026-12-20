@@ -1,3 +1,9 @@
+## 0.1.203 — Match the live chatbot avatar to saved customization
+
+- Respect the Bot Customization logo field exactly: when no valid custom image URL is configured, render the selected Font Awesome fallback icon instead of silently substituting the WordPress theme's site-wide logo.
+- Keep the editor preview and live customer widget consistent with the saved assistant identity.
+- Extend the existing customer bot regression suite to guard the blank-logo fallback and synchronized plugin/runtime versions.
+
 ## 0.1.202 — HelpCenter SEO, Pinecone Reranking, CRAG and Feedback Loop
 
 - Preserve the HelpCenter's native `hc_articles` repository and custom editor; no WordPress CPT or parallel article store is introduced.

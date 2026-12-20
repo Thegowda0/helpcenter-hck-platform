@@ -56,6 +56,11 @@ assert.ok(settings.includes('id="hcOpsAiSettingsForm"'), 'Bot Customization sett
 assert.ok(settings.includes('id="hcOpsAiSettingsSaveBtn"'), 'Save AI Settings control remains present');
 assert.ok(settings.includes('hc_ai_human_customer_bubble_bg_color'), 'human customer palette remains configurable');
 assert.ok(settings.includes('hc_ai_agent_bubble_bg_color'), 'agent palette remains configurable');
+assert.ok(settings.includes('Leave blank to use the selected Font Awesome icon.'), 'Bot Customization explicitly defines the blank-logo fallback');
+assert.ok(php.includes("$bot_logo=HC_Core::get_setting('hc_ai_bot_logo','');"), 'live widget reads the saved custom logo URL');
+assert.ok(!php.includes("get_theme_mod('custom_logo')"), 'live widget does not silently substitute the WordPress site logo when the custom logo field is blank');
+assert.match(php, /if\(\$bot_logo && wp_http_validate_url\(\$bot_logo\)\): \?>[\s\S]*?<\?php else: \?>[\s\S]*?fa-solid <\?php echo esc_attr\(\$bot_icon\);/, 'a blank or invalid custom logo uses the configured Font Awesome icon');
+
 const releaseHeaderVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const releaseRuntimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 assert.ok(releaseHeaderVersion && releaseHeaderVersion === releaseRuntimeVersion, 'plugin header and runtime updater versions match');
