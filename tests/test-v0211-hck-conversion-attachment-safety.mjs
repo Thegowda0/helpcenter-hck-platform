@@ -26,9 +26,14 @@ assert.match(context, /!\(int\)\$ticket->assigned_agent_id && !in_array\(\(strin
 assert.match(context, /HC_AI_Platform::session_hash\(\$session\) !== \$ticket->session_hash/,
   'converted visitor recovery still requires the original session hash');
 
+const prepareConversion = method(live, 'public static function prepare_staged_conversion_guard()', 'public static function staged_conversion_inflight()');
+assert.match(prepareConversion, /self::staged_registry_install\(\) && self::staged_registry_cleanup_expired\(\)/,
+  'staged registry schema/expiry preparation runs before the conversion transaction');
 const conversionState = method(live, 'public static function staged_conversion_inflight()', 'private static function staged_registry_mark_ready()');
-assert.match(conversionState, /self::staged_registry_install\(\)[\s\S]*self::staged_registry_cleanup_expired\(\)/,
-  'conversion checks the durable staged registry after expiring only abandoned reservations');
+assert.match(conversionState, /SHOW TABLES LIKE/,
+  'the in-transaction conversion check verifies the already-prepared physical registry table without running schema DDL');
+assert.doesNotMatch(conversionState, /self::staged_registry_install\(\)|self::staged_registry_cleanup_expired\(\)/,
+  'the in-transaction conversion check performs no schema installation or cleanup DDL');
 assert.match(conversionState, /status IN \('uploading','sending','deleting'\)/,
   'upload, send and cancel/delete operations all defer conversion while their leases are active');
 assert.match(conversionState, /lease_until IS NOT NULL AND lease_until >= %s/,
@@ -84,7 +89,10 @@ assert.match(source, /\$written===false \|\| \$written!==strlen\(\$bytes\)/,
   'short or failed R2 temp writes are rejected');
 assert.match(source, /@unlink\(\$tmp\)[\s\S]*return false/,
   'partial R2 temp files are removed immediately');
-const copy = method(integration, 'private static function copy_attachment(', 'private static function ',);
+const copyStart = integration.indexOf('private static function copy_attachment(');
+const copyEnd = integration.indexOf('\n\n}', copyStart);
+assert.ok(copyStart >= 0 && copyEnd > copyStart, 'copy_attachment is bounded by the integration class end');
+const copy = integration.slice(copyStart, copyEnd);
 assert.match(copy, /\$size=filesize\(\$src\); if\(\$size===false\|\|\$size<0\)[\s\S]*@unlink\(\$src\)/,
   'unreadable/invalid source sizes clean up the conversion temp file');
 assert.match(copy, /if \(!copy\(\$src,\$dest\)\) \{ if\(strpos\(\$src,get_temp_dir\(\)\)===0\)@unlink\(\$src\); return false; \}/,
