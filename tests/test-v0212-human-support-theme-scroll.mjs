@@ -9,7 +9,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 assert.ok(plugin.includes('* Version: 0.1.213'), 'plugin header is v0.1.213');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.213')"), 'runtime updater version matches the plugin header');
 
-const themeStart = ai.indexOf('/* v0.1.213: Human Support uses the same saved bot theme tokens as AI chat.');
+const themeStart = ai.indexOf('/* v0.1.212: Human Support uses the same saved bot theme tokens as AI chat.');
 const styleEnd = ai.indexOf('</style>', themeStart);
 assert.ok(themeStart >= 0 && styleEnd > themeStart, 'final Human Support theme layer exists after the older fixed-color rules');
 const theme = ai.slice(themeStart, styleEnd);
