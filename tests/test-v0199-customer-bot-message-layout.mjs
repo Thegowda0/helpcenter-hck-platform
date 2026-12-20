@@ -9,7 +9,7 @@ const settings = read('helpcenter-hck-platform/helpcenter/admin/operations/confi
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(headerVersion, '0.1.205', 'plugin header is bumped to v0.1.205');
+assert.equal(headerVersion, '0.1.206', 'plugin header is bumped to v0.1.206');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');
@@ -102,4 +102,4 @@ assert.match(script, /if\(keepFormAfterNode\)msgs\.insertBefore\(anchoredForm,no
 assert.match(script, /box\.__hcAnchorMessage=anchorMessage/,
   'the form stores the message that triggered the connection prompt');
 
-console.log('PASS: v0.1.205 sender identity, five-minute grouping, compact bubbles, and anchored human-handoff form ordering.');
+console.log('PASS: v0.1.206 sender identity, five-minute grouping, compact bubbles, and anchored human-handoff form ordering.');
