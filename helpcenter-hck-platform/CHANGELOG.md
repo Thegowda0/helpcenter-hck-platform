@@ -1,3 +1,11 @@
+## 0.1.193 — Reconcile customer support attachments on optimistic messages
+
+- Keep the existing visitor message bubble when its saved HTTP/realtime echo arrives, and apply the committed attachment metadata to that same bubble.
+- Render image, video, supported document, expired-file and unsupported-preview states through one idempotent helper for both new and already-visible messages.
+- Refresh a preview only when its attachment metadata changes, preventing duplicate attachment nodes when Ably and polling deliver the same message.
+- Preserve existing message IDs, client-message IDs, per-ticket sequence ordering, attachment URL handling, and chat styling.
+- Add regression coverage for optimistic-bubble attachment reconciliation and duplicate delivery.
+
 ## 0.1.192 — Reconcile AI optimistic messages by client identity
 
 - Persist the AI user-message client ID through history responses, incremental conversation sync and committed realtime event payloads.
