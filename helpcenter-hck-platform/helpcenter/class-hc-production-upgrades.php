@@ -9,6 +9,7 @@ class HC_Production_Upgrades {
     const CACHE_THRESHOLD = 0.94;
     const CACHE_TTL_DAYS = 30;
     const HEALTH_BATCH_SIZE = 25;
+    const MAX_CONTRADICTION_CHECKS = 250;
 
     public static function register() {
         add_action('hc_ai_article_changed', array(__CLASS__, 'queue_article_cache_invalidation'), 20, 1);
@@ -313,6 +314,7 @@ class HC_Production_Upgrades {
         update_option('hc_kb_health_status', 'running', false);
         update_option('hc_kb_health_cursor', 0, false);
         update_option('hc_kb_health_started_at', current_time('mysql'), false);
+        update_option('hc_kb_health_contradiction_checks', 0, false);
         if (!wp_next_scheduled('hc_kb_health_batch')) wp_schedule_single_event(time() + 5, 'hc_kb_health_batch');
     }
 
@@ -340,8 +342,9 @@ class HC_Production_Upgrades {
             if (!is_array($parts)) continue;
             if (!empty($parts['host']) && strtolower((string) $parts['host']) !== $home_host) continue;
             $path = (string) ($parts['path'] ?? '');
-            if (!preg_match('~/helpcenter/article/([^/]+)/?$~i', $path, $match)) continue;
-            $slug = sanitize_title(rawurldecode($match[1]));
+            if (!preg_match('~/helpcenter/article/([^/]+?)(?:\.md)?/?$~i', $path, $match)) continue;
+            $slug_value = preg_replace('/\.md$/i', '', (string) $match[1]);
+            $slug = sanitize_title(rawurldecode($slug_value));
             if ($slug === '' || $slug === (string) $article->slug) continue;
             $live = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('target') : "target.status='published' AND target.deleted_at IS NULL";
             $target = (int) $wpdb->get_var($wpdb->prepare("SELECT target.id FROM " . self::article_table() . " target WHERE target.slug=%s AND {$live} LIMIT 1", $slug));
@@ -383,8 +386,14 @@ class HC_Production_Upgrades {
 
     private static function audit_contradiction_pair($article, $other, $facts_a, $facts_b) {
         $pair = array((int) $article->id, (int) $other->id);
-        sort($pair);
+        if ($pair[0] > $pair[1]) { $pair = array($pair[1], $pair[0]); $swap = $facts_a; $facts_a = $facts_b; $facts_b = $swap; }
         $key = hash('sha256', 'contradiction|' . $pair[0] . '|' . $pair[1] . '|' . md5(wp_json_encode(array($facts_a, $facts_b))));
+        global $wpdb;
+        $existing = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM " . self::health_table() . " WHERE finding_key=%s LIMIT 1", $key));
+        if ($existing) return;
+        $checks = absint(get_option('hc_kb_health_contradiction_checks', 0));
+        if ($checks >= self::MAX_CONTRADICTION_CHECKS) return;
+        update_option('hc_kb_health_contradiction_checks', $checks + 1, false);
         $prompt = array('article_a' => array('id' => (int) $article->id, 'title' => (string) $article->title, 'facts' => $facts_a),
             'article_b' => array('id' => (int) $other->id, 'title' => (string) $other->title, 'facts' => $facts_b));
         $response = HC_AI::chat_model(array(

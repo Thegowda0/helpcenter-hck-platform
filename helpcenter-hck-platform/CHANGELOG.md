@@ -1,3 +1,13 @@
+## 0.1.204 — Semantic cache, conversational retrieval, KB health and Markdown agents
+
+- Add a dedicated Pinecone `qa_cache` namespace. Reuse only answers with similarity at least 0.94 after verifying that every cited native HelpCenter article remains published and its content fingerprint is unchanged; cache entries expire after 30 days.
+- Invalidate QA cache rows on the HelpCenter article lifecycle event, with a compatibility `save_post` hook for bridged HelpCenter post types. Deletion retries asynchronously and never blocks article saves.
+- Contextualize follow-up questions from the last three saved conversation messages into a standalone search query before embedding and Pinecone retrieval. The original transcript remains intact for answer generation.
+- Add a monthly, batched **KB Health** audit for broken internal links, articles older than 180 days with negative retrieval feedback, and LLM-reviewed possible factual contradictions. Findings are administrator-visible and never auto-edit published content; contradiction checks have a monthly request cap.
+- Add smart human handoff for low-confidence retrieval and thumbs-down feedback. The existing secure escalation form receives an editable LLM summary; ticket creation and notification still require the visitor to submit the form.
+- Serve published native HelpCenter articles as clean Markdown with YAML frontmatter when clients send `Accept: text/markdown` or request the `.md` suffix. HTML remains the default representation.
+- Add regression coverage for cache freshness/invalidation, three-message contextualization, KB Health scheduling and admin access, handoff summary/consent, and Markdown routing/content negotiation.
+
 ## 0.1.203 — Match the live chatbot avatar to saved customization
 
 - Respect the Bot Customization logo field exactly: when no valid custom image URL is configured, render the selected Font Awesome fallback icon instead of silently substituting the WordPress theme's site-wide logo.

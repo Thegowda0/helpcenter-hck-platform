@@ -705,7 +705,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    if(r.data&&r.data.human_takeover){window.hcAiHumanTakeover=true;if(r.data.conversation_read_only)userBubble.remove();add(r.data.answer,'bot',[],true);loadHumanHistory();restoreSupportTicket();return;}
    var answer=(r.data&&r.data.answer)||'I could not find that information in the Help Center.';
    var botMsg=add(answer,'bot',(r.data&&r.data.sources)||[],true,true,r.data&&r.data.assistant_message_id,false);
-   if(r.data&&r.data.human_handoff_intent){showEscalationForm();}else if(r.data&&r.data.handoff_available){offerHumanHandoff(r.data.handoff_summary,botMsg);}else if(/would you like me to connect|could not find a confirmed answer/i.test(answer)){offerHumanHandoff('',botMsg);}
+   if(r.data&&r.data.human_handoff_intent){showEscalationForm(r.data.handoff_summary||'');}else if(r.data&&r.data.handoff_available){offerHumanHandoff(r.data.handoff_summary,botMsg);}else if(/would you like me to connect|could not find a confirmed answer/i.test(answer)){offerHumanHandoff('',botMsg);}
    startAiConversationSync();
   }).catch(function(){
    // A transport failure is not proof that the server failed to save the message.
