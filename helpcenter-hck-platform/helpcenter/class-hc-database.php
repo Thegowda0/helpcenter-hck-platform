@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) exit;
 
 class HC_Database {
 
-    const DB_VERSION = '2.6.0';
+    const DB_VERSION = '2.7.0';
 
     /**
      * Run once on init — creates/migrates tables only if version changed.
@@ -18,6 +18,9 @@ class HC_Database {
         // the schema version before the ALTER TABLE actually succeeded.
         $articles_table = $wpdb->prefix . 'hc_articles';
         self::ensure_column($articles_table, 'category_hidden_status', "varchar(20) DEFAULT NULL");
+        self::ensure_column($articles_table, 'meta_title', "varchar(255) NOT NULL DEFAULT ''");
+        self::ensure_column($articles_table, 'meta_description', "varchar(255) NOT NULL DEFAULT ''");
+        self::ensure_column($articles_table, 'json_ld', "longtext DEFAULT NULL");
         // Repair revision history independently of the version option: some installs
         // may already have recorded this version even though the table was never created.
         self::ensure_revision_table();
