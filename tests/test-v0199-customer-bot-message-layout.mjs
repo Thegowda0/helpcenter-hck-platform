@@ -85,7 +85,7 @@ assert.match(script, /function showEscalationForm\(anchorMessage\)/,
   'handoff form creation receives the triggering assistant message as its anchor');
 assert.match(script, /showEscalationFormReady\(anchorMessage\)/,
   'asynchronous follow-up check preserves the handoff message anchor');
-assert.match(script, /if\(anchorMessage&&anchorMessage\.parentNode===msgs\)\{msgs\.insertBefore\(box,anchorMessage\.nextSibling\);\}else\{msgs\.appendChild\(box\);\}/,
+assert.match(script, /if\(anchorMessage&&anchorMessage\.parentNode===msgs\)\{box\.__hcAnchorMessage=anchorMessage;msgs\.insertBefore\(box,anchorMessage\.nextSibling\);\}else\{msgs\.appendChild\(box\);\}/,
   'connection form is inserted immediately after the connecting assistant message, with a safe fallback');
 assert.match(script, /if\(r\.data&&r\.data\.human_handoff_intent\)\{showEscalationForm\(botMsg\);\}/,
   'explicit handoff intent anchors the popup after its confirmation message');
