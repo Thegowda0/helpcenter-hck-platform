@@ -52,7 +52,8 @@ assert.ok(hckHistory.includes('refreshAgentTranscriptGrouping()'), 'HCK history 
 const headerVersionLine = plugin.split('\n').find(line => line.trim().startsWith('* Version:')) || '';
 const headerVersion = headerVersionLine.trim().slice('* Version:'.length).trim().split(' ')[0];
 assert.ok(headerVersion, 'plugin header version exists');
-assert.ok(headerVersion.split('.').join('') >= '0195', 'plugin version is at least v0.1.195');
+const versionParts = headerVersion.split('.').map(Number);
+assert.ok(versionParts.length === 3 && versionParts[0] === 0 && versionParts[1] === 1 && versionParts[2] >= 195, 'plugin version is at least v0.1.195');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.195')"), 'runtime updater version is bumped to v0.1.195');
 
 console.log('All v0.1.195 HCK Agent Desk self-echo and privacy checks passed.');
