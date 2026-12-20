@@ -632,7 +632,7 @@ class HC_RAG_Enhancements {
             foreach ($rows as $row) {
                 $row_id = (int) $row['id'];
                 if (isset($processed_log_ids[$row_id])) continue;
-                $wpdb->update(self::table(), array('drafted' => 1, 'draft_post_id' => $first_draft_id), array('id' => $row_id), array('%d','%d'), array('%d'));
+                $wpdb->update(self::table(), array('drafted' => 1, 'draft_article_id' => $first_draft_id), array('id' => $row_id), array('%d','%d'), array('%d'));
             }
         }
         update_option('hc_rag_weekly_last_run', current_time('mysql'), false);
