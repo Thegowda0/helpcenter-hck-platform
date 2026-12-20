@@ -8,7 +8,9 @@ function method(signature,nextSignature) {
   assert.ok(start>=0&&end>start,signature+' exists and is bounded');
   return source.slice(start,end);
 }
-const context=method('private static function staged_upload_context()', 'private static function staged_registry_table()');
+const context=method('private static function staged_upload_context($apply_timeout = true)', 'private static function staged_registry_table()');
+assert.match(context,/if \(\$apply_timeout\) \$ticket = self::maybe_timeout\(\$ticket\)/,
+  'normal staging/cancel calls retain timeout evaluation while staged sends can defer it until after their atomic claim');
 const stage=method('public static function stage_attachment()', 'public static function cancel_staged_attachment()');
 const cancel=method('public static function cancel_staged_attachment()', 'public static function send_staged_message()');
 const send=method('public static function send_staged_message()', 'private static function cleanup_local_staged_attachments()');
