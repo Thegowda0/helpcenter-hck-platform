@@ -61,7 +61,7 @@
         var list = Array.isArray(attachments) ? attachments : [];
         var valid = list.filter(function(att) {
             var url = String(att && att.url || '');
-            return url && (/^https?:\\/\\//i.test(url) || url.charAt(0) === '/');
+            return url && (/^https?:\/\//i.test(url) || url.charAt(0) === '/');
         });
         if (!valid.length) { if (files) files.remove(); return; }
         if (!files) { files = document.createElement('div'); files.className = 'hck-admin-msg-files hck-attachment-preview-grid'; body.appendChild(files); }
