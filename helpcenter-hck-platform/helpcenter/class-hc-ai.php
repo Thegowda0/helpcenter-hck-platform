@@ -706,12 +706,12 @@ class HC_AI {
   // Guarantee a clickable citation even if the response model omits the Markdown
   // link instruction. Only validated public HelpCenter URLs enter this list.
   if($visible_sources && !preg_match('/\\]\\(https?:\\/\\//i',(string)$answer)){
-   $answer.="\\n\\nSources:\\n";
+   $answer.="\n\nSources:\n";
    foreach($visible_sources as $source){
     $source_title=str_replace(array('[',']'),'',sanitize_text_field((string)($source['title']??'Help article')));
     $source_url=esc_url_raw((string)($source['url']??''));
     if(!$source_url||!wp_http_validate_url($source_url))continue;
-    $answer.='- ['.$source_title.']('.$source_url.")\\n";
+    $answer.='- ['.$source_title.']('.$source_url.")\n";
    }
   }
 
