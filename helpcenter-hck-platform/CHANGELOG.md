@@ -1,3 +1,14 @@
+## 0.1.197 — HCK multi-attachment previews and downloads
+
+- Preserve every attachment in HCK Agent Desk realtime messages, incremental polls and previous-ticket history instead of reducing each message to its first attachment.
+- Render each HCK attachment independently with image previews, PDF previews, inline video for allowlisted browser-playable formats, and a clear download action.
+- Use one shared server renderer for the initial customer ticket transcript and older staff-history responses so all attachments look consistent across initial load and history pagination.
+- Render the same multi-attachment card structure for realtime customer-side agent messages, and upgrade an existing message when a later echo includes attachment metadata.
+- Normalize MIME types before HCK polling and Ably delivery so the same file is recognized consistently across initial, realtime and recovery paths.
+- Extend the protected attachment response to serve only known video extensions inline; other file types retain download disposition and the existing access checks, storage locks and integrity verification.
+- Keep signed/permission-checked attachment URLs, avoid exposing local/R2 storage paths, and retain the existing chat palette and responsive layout.
+- Add regression coverage for mixed attachment batches, all-file download actions, safe DOM rendering, initial/history/realtime consistency, MIME normalization and the inline-video allowlist.
+
 ## 0.1.196 — Bidirectional realtime typing indicators
 
 - Add an animated incoming-side typing bubble for customer typing in both HelpCenter and HCK Agent Desk conversations.
