@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.2.14: Lock HCK reply retries and revalidate agent ownership after temporary attachment uploads.
+// v0.2.14: Release from main; lock HCK reply retries and revalidate ownership after temporary attachment uploads.
 // v0.1.210: Restore owner-scoped staged customer attachments after refresh and isolate chips by ticket.
 // v0.1.209: Add private signed download actions for non-previewable customer attachments.
 // v0.1.208: Persist AI isolation per conversation across history switching and keep busy picker selection honest.
