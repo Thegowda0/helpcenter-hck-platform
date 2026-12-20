@@ -1,3 +1,11 @@
+## 0.1.207 — Isolated AI tab history protection
+
+- Honour the existing `isolated_chat` request flag in the customer AI history endpoint: isolated sessions no longer fall back to the browser-wide visitor history when their own session has no transcript.
+- Mark a newly forked non-human browser tab as an isolated AI conversation before it restores history, and persist that state in the tab's session storage.
+- Preserve the visitor-hash history fallback for ordinary, non-isolated sessions so legacy recovery remains available where safe.
+- Keep exact human-ticket restoration separate: a fork containing an active human transcript does not rotate or isolate that ticket's session.
+- Add regression coverage for duplicate-tab isolation, explicit independent chats, and non-isolated visitor-history compatibility.
+
 ## 0.1.206 — AI transcript sync cursor safety
 
 - Commit AI message ID and conversation-sequence cursors only after the message has a valid persisted ID and its transcript node has been reconciled successfully.

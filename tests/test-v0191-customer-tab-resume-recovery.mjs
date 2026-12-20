@@ -120,6 +120,17 @@ assert.match(inlineJs, /if\(supportTicketId&&supportSessionId&&sessionId===suppo
   'a human transcript that was still hydrating is restored as human support after a tab fork');
 assert.match(inlineJs, /if\(!existingHumanTranscript&&savedSessionId[\s\S]*?var freshAiSession=newId\(\)/,
   'widget rotates duplicated AI sessions without changing human ticket ownership');
+const forkStart = inlineJs.indexOf('function hcEnsureWidgetTabContext()');
+const forkEnd = inlineJs.indexOf('hcEnsureWidgetTabContext();', forkStart);
+assert.ok(forkStart >= 0 && forkEnd > forkStart, 'tab fork identity handler exists');
+const forkHandler = inlineJs.slice(forkStart, forkEnd);
+assert.ok(forkHandler.includes("if(!existingHumanTranscript){") &&
+  forkHandler.includes("isolatedAiChat=true;") &&
+  forkHandler.includes("hcTabSet(isolatedChatKey,'1');"),
+  'a newly forked non-human tab is marked isolated before AI history loads');
+assert.ok(inlineJs.includes("isolated_chat:isolatedAiChat?1:0"),
+  'AI history request carries tab isolation to the server');
+
 assert.match(inlineJs, /function hcHandleWidgetTabContextFork\(\)[\s\S]*?loadHistory\(sessionId,true,true\)/,
   'widget reloads the newly isolated AI transcript when a fork is detected');
 assert.match(inlineJs, /visibilitychange',function\(\)\{if\(!document\.hidden\)\{var tabContextForked=hcHandleWidgetTabContextFork\(\)/,
