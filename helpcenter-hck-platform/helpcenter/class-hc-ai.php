@@ -990,7 +990,7 @@ class HC_AI {
  #hc-ai-root.hc-ai-human-mode #hc-ai-panel header{border-bottom-color:#d9eee7!important}
  #hc-ai-root.hc-ai-human-mode .hc-ai-avatar{background:linear-gradient(135deg,#dff6ec,#effaf5)!important;color:#16835f!important}
  #hc-ai-root.hc-ai-human-mode .hc-ai-avatar i{background:none!important;color:#16835f!important}
- #hc-ai-root .hc-ai-support-image-preview{display:block;max-width:min(420px,100%);max-height:360px;object-fit:contain;border:1px solid #e2e7ef;border-radius:10px;background:#fff;margin-top:6px}#hc-ai-root .hc-ai-support-video-preview{display:block;width:min(480px,100%);max-height:360px;border-radius:10px;background:#101828;margin-top:6px}#hc-ai-root .hc-ai-support-document-preview{display:block;width:min(100%,520px);height:340px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;margin-top:6px}#hc-ai-root .hc-ai-support-preview-label{font-size:10px;color:#667085;margin:8px 0 5px;font-weight:650}#hc-ai-root .hc-ai-support-preview-unavailable{font-size:11px;color:#667085;padding:10px;border:1px dashed #d0d5dd;border-radius:9px}
+ #hc-ai-root .hc-ai-support-image-preview{display:block;max-width:min(420px,100%);max-height:360px;object-fit:contain;border:1px solid #e2e7ef;border-radius:10px;background:#fff;margin-top:6px}#hc-ai-root .hc-ai-support-video-preview{display:block;width:min(480px,100%);max-height:360px;border-radius:10px;background:#101828;margin-top:6px}#hc-ai-root .hc-ai-support-document-preview{display:block;width:min(100%,520px);height:340px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;margin-top:6px}#hc-ai-root .hc-ai-support-preview-label{font-size:10px;color:#667085;margin:8px 0 5px;font-weight:650}#hc-ai-root .hc-ai-support-preview-unavailable{font-size:11px;color:#667085;padding:10px;border:1px dashed #d0d5dd;border-radius:9px}#hc-ai-root .hc-ai-support-download{display:inline-flex;align-items:center;align-self:flex-start;gap:6px;margin:6px 0 2px;padding:6px 10px;border:1px solid #d8e1eb;border-radius:8px;background:#f7f9fc;color:#315b83;font-size:11px;font-weight:650;line-height:1.3;text-decoration:none}#hc-ai-root .hc-ai-support-download:hover{background:#eef4fa;text-decoration:underline}
  #hc-ai-root .hc-ai-support-message{max-width:92%;display:flex;flex-direction:column;gap:5px}
  #hc-ai-root .hc-ai-support-message.bot{border-left:3px solid #16956b!important}
  #hc-ai-root .hc-ai-support-sender{font-size:10px;font-weight:750;color:#278365;letter-spacing:.01em}
@@ -3007,6 +3007,8 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   if(box.__hcSupportAttachmentSignature===signature)return;
   var previous=box.querySelector('[data-hc-support-attachment]');
   if(previous&&previous.parentNode===box)box.removeChild(previous);
+  var previousDownload=box.querySelector('[data-hc-support-attachment-download]');
+  if(previousDownload&&previousDownload.parentNode===box)box.removeChild(previousDownload);
   box.__hcSupportAttachmentSignature=signature;
   var node=null;
   if(attachment.expired){
@@ -3023,10 +3025,22 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    }else if(mime==='application/pdf'||mime==='text/plain'||mime==='text/csv'){
     node=document.createElement('iframe');node.src=attachment.url;node.title=name||'Attachment preview';node.loading='lazy';node.setAttribute('sandbox','');node.className='hc-ai-support-document-preview';
    }else{
-    node=document.createElement('div');node.className='hc-ai-support-preview-unavailable';node.textContent='Preview is not available for this file type. No download link is provided in chat.';
+    node=document.createElement('div');node.className='hc-ai-support-preview-unavailable';node.textContent='Preview is not available for this file type.';
    }
   }
   if(node){node.setAttribute('data-hc-support-attachment','1');box.appendChild(node);}
+  if(attachment.url&&!attachment.expired){
+   var downloadUrl=String(attachment.url);
+   downloadUrl+=(downloadUrl.indexOf('?')>=0?'&':'?')+'download=1';
+   var download=document.createElement('a');
+   download.href=downloadUrl;
+   download.className='hc-ai-support-download';
+   download.setAttribute('data-hc-support-attachment-download','1');
+   download.setAttribute('download',name||'attachment');
+   download.setAttribute('aria-label','Download '+(name||'attachment'));
+   download.textContent='Download '+(name||'attachment');
+   box.appendChild(download);
+  }
  }
  function appendSupportMessage(m,trackCursor,historical,suppressAlerts){
   var isAiTranscriptMessage=(m.sender_type==='ai'||(m.sender_type==='visitor'&&String(m.message_key||'').indexOf('ai:')===0));
