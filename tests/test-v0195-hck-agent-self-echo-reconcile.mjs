@@ -21,7 +21,9 @@ const pollEndpoint = extract(ajax, 'function hck_ajax_poll_new_messages()', 'fun
 assert.ok(send.includes('pollHckAgentMessages(entry.clientId)'), 'successful HCK agent replies and ambiguous saves request exact self-echo reconciliation');
 assert.ok(send.includes("String(entry.formData.get('internal')||'0')==='1'"), 'HCK send checks whether the request is a private note');
 assert.ok(send.includes("openHckPreviousTicket(entry.ticketId,true)"), 'private-note saves refresh the private workspace separately from public polling');
-assert.ok(send.indexOf('pollHckAgentMessages(entry.clientId)') < send.indexOf("console.warn('[HCK] Agent reply persistence failed"), 'ambiguous public save failures query the committed row before waiting for a user retry');
+const catchStart = send.indexOf('}).catch(err=>{');
+const catchRefresh = send.indexOf('pollHckAgentMessages(entry.clientId)', catchStart);
+assert.ok(catchStart >= 0 && catchRefresh > catchStart, 'ambiguous public save failures query the committed row before waiting for a user retry');
 
 assert.ok(poll.includes('if(clientMessageId)request.client_message_id=clientMessageId'), 'the Agent Desk sends the exact client-message ID with its targeted refresh');
 assert.ok(poll.includes('if(hckMessagePollBusy){if(clientMessageId)hckMessagePollQueuedClientIds.add(clientMessageId);else hckMessagePollQueued=true;return;}'), 'a busy poll queues exact message IDs and general refreshes instead of dropping them');
