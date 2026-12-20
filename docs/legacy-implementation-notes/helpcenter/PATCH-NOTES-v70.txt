@@ -1,0 +1,58 @@
+HelpCenter v70 — Conversation Core Rebuild & Support Reliability
+
+1. Persistent AI conversation continuity
+- AI conversation lookup now reuses the latest conversation for the visitor session even if its previous status is not active, and reactivates it for continued AI use.
+- The client-history endpoint restores the latest session conversation without filtering out previously closed AI conversation status.
+- Conversation retention cleanup now excludes every conversation referenced by a support ticket, including closed and archived tickets. Ticket-linked AI messages and conversation records are not deleted by the normal AI retention policy.
+- Synchronous conversation cleanup was removed from the visitor message path; cleanup remains scheduled hourly so every chat request does not run a full retention scan.
+
+2. Ticket closure and reopening
+- Reopening a closed ticket links it to the latest persistent AI conversation for that visitor session instead of blindly retaining a stale conversation_id.
+- New AI messages after ticket closure remain part of the same conversation and are available when the ticket is reopened or another agent claims it.
+- Existing ticket IDs and human-support messages are retained.
+
+3. Direct human handoff
+- Human handoff response no longer asks the customer to describe the same issue again.
+- The escalation form requests only guest contact details when required; logged-in customer details are reused.
+- Ticket creation derives the issue summary from recent substantive AI user messages and falls back to a clear support-request summary when the user only asks for a human.
+- Explicit handoff still works independently of article retrieval and AI usage limits.
+
+4. Unified chronological history in agent portal
+- Agent ticket detail now has independent incremental cursors for ticket messages and AI conversation messages.
+- AI messages have stable source IDs/keys rather than synthetic id=0 rows.
+- New AI messages are appended during polling without reloading the transcript.
+- Ticket and AI messages are merged chronologically.
+
+5. Agent reply reliability and latency
+- Agent replies use the supplied client_message_id for idempotency, preventing duplicate insertion on retry.
+- Agent replies update last_message_id and last_activity and return the saved message for immediate local rendering.
+- Active conversation polling is reduced to approximately 1 second; ticket-list refresh is 2.5 seconds; agent presence heartbeat is 10 seconds.
+- Switching tickets is no longer blocked by an in-flight incremental poll.
+- Closing and claiming tickets update last_message_id when writing system events.
+
+6. Notifications
+- Newly assigned tickets trigger the existing sound alert and browser notifications when the agent has granted notification permission.
+- Browser notification permission is requested after a user gesture.
+
+7. Agent attachments
+- Images render inline in the agent conversation.
+- Videos render inline with native playback controls.
+- Other files retain secure open/download links.
+- Expired attachments retain the existing explanatory notice.
+
+8. Admin support console
+- Admin ticket polling now has a separate AI-message cursor, so AI messages arriving after the initial ticket open can be appended without reloading the transcript.
+
+Database/schema versions:
+- HelpCenter plugin version: 3.6.8
+- Live Support DB version: 12 (no destructive table recreation)
+- AI Platform DB version: 1.0.4 (no destructive table recreation)
+
+Validation:
+- PHP syntax checks run across plugin PHP files.
+- JavaScript syntax checks run for frontend, admin support, conversation admin and agent portal inline application script.
+- ZIP integrity checked after packaging.
+
+Not live-tested:
+- WordPress database execution/dbDelta migration, concurrent multi-agent assignment, SMTP, browser notification permission, actual media playback, and measured server/network latency.
+- Conversations already physically deleted by a previous retention cleanup cannot be reconstructed by this upgrade. Existing surviving ticket-linked conversations are protected going forward.

@@ -1,0 +1,337 @@
+HELP CENTER v34 — SEARCH INSIGHTS + CONTENT QUALITY + CSV EXPORT
+===============================================================
+Base: v33 Icon, Search and SEO Upgrade
+Plugin version: 2.6.0
+
+ADDED
+-----
+1. Search intent diagnostics
+   - Shows query phrases that returned results but recorded no matching result click.
+   - Clearly labels this as phrase-level aggregated insight, not individual-session tracking.
+   - Keeps existing zero-result, top-query, recent-search and clicked-article reports.
+
+2. Article content quality checks
+   - Flags published articles with an empty summary, very short body content, or no configured keywords.
+   - Links directly to the article editor for review.
+   - Checks are heuristic recommendations, not automatic SEO penalties.
+
+3. Search analytics CSV export
+   - Exports the selected 7/30/90/365-day period.
+   - Includes search phrase, search count, average result count, matching result clicks and last searched time.
+   - Administrator-only endpoint protected by a WordPress nonce.
+   - Protects spreadsheet exports from formula injection in visitor-entered search phrases.
+
+PRESERVED
+---------
+- Existing Font Awesome question-mark icon alignment correction from v33.
+- Search ranking, synonyms and click tracking.
+- Existing canonical/meta/Open Graph/Twitter metadata, schema, sitemap and llms.txt.
+- Existing articles, categories, FAQs, classic editor, autosave, previews, revisions and restore workflow.
+- Existing helpful votes, related articles, reading time, admin tools and trash recovery.
+
+MIGRATION / SAFETY
+------------------
+- Version bumped to 2.6.0.
+- No existing tables or content are dropped; this release adds no new database tables.
+- CSV export requires manage_options capability and a valid nonce.
+- Content-quality checks only inspect published articles and do not modify content.
+
+
+VERSION 2.7.0 — SEO AUDIT
+- Added SEO Audit admin section with duplicate title/slug checks, missing summaries/keywords, empty/thin content, stale-content review, broken internal Help Center article links, schema configuration and sitemap/llms endpoint checks.
+- Audit is read-only and only evaluates published, non-deleted articles.
+- No external link crawling or automatic content changes.
+
+
+VERSION 2.8.0 — PERFORMANCE & SECURITY HEALTH CHECKS
+- Added an admin health dashboard for expected database tables, approximate table size/row counts, object-cache availability, HTTPS, PHP version, debug mode, old search-log volume and revision growth.
+- Added per-table database footprint overview and maintenance recommendations.
+- Read-only: no automatic cleanup, index changes, content edits or settings changes.
+
+
+VERSION 2.9.0 — ROUTING FIX + AUTOMATIC SEARCH VOCABULARY
+- Fixed the missing /helpcenter/admin/performance-audit/ rewrite route. The version upgrade automatically flushes rewrite rules once.
+- Search now builds a cached vocabulary from up to 3,000 live published articles (title, summary and keywords).
+- Likely misspellings are corrected only when the original token is absent from the Help Center vocabulary and a close match is found. The visitor's original query remains intact for display and analytics.
+- Vocabulary cache refreshes after article save, article trash and settings save; otherwise it refreshes every six hours.
+- Manual synonyms remain optional overrides. They are no longer required for ordinary article vocabulary coverage.
+- No external scraping/API dependency and no AI key required. AI remains optional future functionality for semantic answers and the Help Center bot; deterministic search works independently.
+- Preserved the existing SEO audit, search analytics, click tracking, CSV export, revisions and other workflows.
+
+
+
+HELP CENTER v45 — AI PLATFORM FOUNDATION + CONVERSATION MEMORY
+=============================================================
+Release version: 3.1.0
+Base: HelpCenter v44 AI Search & Responsive Upgrade
+
+ADDED
+-----
+1. Persistent AI conversation records
+   - Conversations and messages are stored in dedicated WordPress database tables.
+   - A random browser-tab session identifier is used; the raw identifier is not stored.
+   - Conversation history is bounded to the latest eight messages when building follow-up context.
+   - Refreshing the same browser tab preserves the conversation context.
+   - Separate tabs receive separate session conversations.
+
+2. Context-aware follow-up questions
+   - Previous user/assistant messages are supplied as conversational context.
+   - Current retrieved Help Center passages remain the only permitted factual source.
+   - Prior user messages cannot override the grounded-answer system rules.
+
+3. AI platform database foundation
+   - Adds dedicated tables for conversations, messages, approved memories, answer feedback and background jobs.
+   - Uses WordPress dbDelta migrations and the active site's table prefix.
+   - No existing Help Center tables or Pinecone vectors are dropped or rewritten.
+
+4. Feedback endpoint foundation
+   - Adds a nonce-protected endpoint for helpful / not-helpful feedback.
+   - Feedback is stored for later moderation and reporting.
+   - Feedback does not automatically change Help Center content or train the bot.
+
+SAFETY / PRIVACY
+----------------
+- No automatic long-term memory extraction is enabled.
+- The approved-memory table is a foundation only; no user preference is saved automatically.
+- Conversation data is not exposed through a public history/list endpoint in this release.
+- The browser session identifier is hashed server-side using the WordPress authentication salt.
+- The chatbot remains grounded in current Pinecone Help Center retrieval results.
+- This release does not claim to deliver the entire multi-provider, live-chat, MCP, voice or content-studio roadmap.
+
+MIGRATION
+---------
+- Database schema version: hc_ai_platform_db_version 1.0.0.
+- Tables are created on the next WordPress init after deploying the release.
+- Existing v44 settings, Help Center articles, categories, FAQs and Pinecone data are preserved.
+
+VALIDATION
+----------
+- PHP syntax checks passed for all package PHP files.
+- JavaScript syntax checks passed for frontend.js and admin.js.
+- ZIP integrity check passed.
+- Live WordPress, provider API and Pinecone integration tests must still be run on the target site.
+
+
+AI PLATFORM / CHATBOT IMPROVEMENTS (v46 implementation)
+- Added a dedicated HelpCenter Admin > AI Platform route and navigation item.
+- Moved existing AI provider, Pinecone, model, retrieval, usage, and indexing settings into the dedicated page while preserving the original setting keys and stored options.
+- Scoped settings saves so saving General Settings does not disable AI toggles and saving AI Platform does not disable general feature toggles.
+- Added authenticated admin routing for the new page and bumped the HelpCenter version to refresh rewrite rules.
+- Added a public-nonce-protected conversation history endpoint and frontend restoration from persistent database messages.
+- Switched chatbot session persistence to localStorage and added new-conversation and previous-conversation selection controls (last 20 browser-local sessions).
+- Added conversation titles derived from the first user message and retained stored source links when restoring messages.
+- Added safe client-side Markdown rendering for headings, paragraphs, lists, emphasis, links, blockquotes, tables, inline code, and fenced code blocks; raw HTML is escaped and links are restricted to HTTP(S).
+- Improved responsive/mobile layout, long-word wrapping, table/code overflow, textarea auto-growth, keyboard Enter/Shift+Enter behavior, loading/disabled state, accessible labels, and reduced-motion behavior.
+- Expanded chat context history to the most recent 16 messages.
+- Database schema version incremented to allow dbDelta to reconcile existing AI platform tables without dropping stored conversations.
+- Validation performed: PHP syntax lint for changed PHP files and JavaScript syntax check for the embedded chatbot script. Live WordPress/provider/Pinecone integration tests still require the target site and credentials.
+
+FRONTEND FLOATING CHAT VISIBILITY FIX (v48)
+- Move the floating chatbot root directly under document.body at runtime so theme/Help Center wrapper overflow, transforms, stacking contexts, and footer styles cannot clip or hide it.
+- Use explicit open/close state handling with inline important display values so the launcher does not disappear unless the chat panel is opened, and the close button reliably restores the launcher.
+- Position the chat panel relative to the viewport on desktop and mobile rather than the launcher's intrinsic dimensions.
+- Validation: PHP syntax and embedded chatbot JavaScript syntax checks passed. Live browser/theme testing remains required.
+
+HelpCenter v49 — Modern Chatbot UI and Conversation Lifecycle
+- Redesigned the floating assistant with a cleaner light header, refined message bubbles, calmer spacing, and a modern welcome screen.
+- Added three quick-prompt buttons that submit useful starter questions through the existing AI chat endpoint.
+- Made conversation history compact and collapsible; the history control appears only when real, titled conversations are available.
+- Fixed client-side empty-session clutter: opening the chatbot and starting a new chat no longer adds an empty session to the conversation history. A session is added to local history only when the visitor sends a message or a real saved conversation is restored.
+- Empty history responses now preserve the welcome screen rather than adding a fake assistant message or a “New conversation” history entry.
+- Preserved existing AI providers, knowledge retrieval, Markdown/source rendering, database persistence, open/close behavior, and mobile floating panel positioning.
+- Validation performed: PHP syntax checks, embedded JavaScript syntax check, and ZIP integrity check. Browser/live WordPress testing is still required.
+
+HelpCenter v50 — Admin Chatbot Controls, Retention & Response Actions
+- Added AI Platform admin controls for welcome heading, welcome description, and up to five quick prompts (one per line).
+- Welcome screen reads saved admin settings; blank prompts safely fall back to defaults.
+- Added configurable conversation retention: default 24 hours, maximum 10 conversations per visitor, and maximum age 7 days. The strictest age threshold applies; conversations/messages are permanently deleted when any limit is reached.
+- Added hourly WordPress scheduled cleanup and cleanup before chat/history access; related messages and conversation feedback are removed with deleted conversations, and orphaned messages are cleaned up.
+- Added a stable browser visitor identifier to enforce the maximum conversation count across separate chats while keeping individual conversation session IDs separate.
+- Added response actions: retry the corresponding question, copy the answer, and submit helpful/not-helpful feedback.
+- Kept the existing AI providers, Pinecone retrieval, source links, conversation persistence, floating launcher isolation, and responsive styling.
+- Validation: PHP syntax and embedded chatbot JavaScript syntax checked; ZIP integrity checked. Live WordPress/browser testing is still required.
+
+
+HelpCenter v51 — Icon-Only Response Controls & Chatbot Analytics
+- Removed the per-answer “Try again” action and its unused retry-specific code path.
+- Replaced chatbot action labels with accessible Font Awesome icons for copy, helpful/not-helpful feedback, and status confirmation; tooltips and ARIA labels retain usability for keyboard and screen-reader users.
+- Replaced launcher/header/send/welcome/prompt decorative text glyphs with Font Awesome icons.
+- Added an AI Platform analytics dashboard for retained conversation totals, conversations created in the last 7 days, retained user messages, helpful/not-helpful feedback, likely unanswered replies, common exact-match questions, and recent feedback.
+- Analytics is explicitly scoped to retained records; conversation content deleted by retention is not counted. Common questions are exact-text matches and “likely unanswered” is a fallback-phrase estimate.
+- Linked new feedback submissions to the matching conversation so feedback is removed with conversation cleanup; legacy unlinked feedback is also age-cleaned.
+- Preserved existing provider, indexing, retrieval, chat history, retention, and HelpCenter functionality.
+
+HelpCenter v52 — Performance, AI Request Efficiency & Reliability
+- Added transient caching for embedding vectors, keyed by provider/model/dimension and a one-way hash of the input. Cached vectors are reused for up to 6 hours, reducing repeat embedding API calls and token consumption.
+- Added short-lived Pinecone retrieval caching (5 minutes), keyed by index host, namespace, vector field, requested fields/top-k, and a hash of the vector. Raw question text is not stored in cache keys.
+- Added a per-chat-session request limit in addition to the existing IP-based limit to reduce rapid repeated requests and protect provider usage.
+- Changed new AI usage records to aggregate token/request counts by date, provider, and operation, reducing repeated writes and growth of the WordPress options table. The admin request counter now sums recorded request counts correctly while still supporting legacy rows.
+- Added a concise performance note to AI Platform settings and bumped the HelpCenter version to 3.1.3.
+- Preserved existing chatbot UI, icons, feedback analytics, retention settings, provider settings, Pinecone indexing/retrieval, and existing usage history.
+- Validation: PHP syntax lint for all PHP files, JavaScript syntax checks, and ZIP integrity check. Live WordPress, browser, provider, and Pinecone tests remain necessary on the target site.
+
+
+HelpCenter v3.1.4 / v53 - Feedback Review and AI Quality Diagnostics
+- Feedback records now capture the exact customer question, answer shown, and up to eight retrieved source articles.
+- Retrieved source match scores are retained with feedback for admin-only quality review.
+- AI Platform includes a detailed feedback review queue with positive/negative ratings, status, timestamp, source links, and expandable answer text.
+- Admins can mark feedback New, Reviewed, or Improvement Made.
+- Added a count of unreviewed negative feedback to prioritize knowledge gaps and weak answers.
+- Feedback details are deleted alongside the associated conversation under the existing retention policy.
+- Existing feedback rows remain supported; old records show a clear note when question/answer details were not captured by the previous version.
+
+
+HelpCenter v3.1.5 / v54 — AI Platform Tabs, Selective Indexing & Manual Knowledge
+- Reorganized the AI Platform into separate Experience, Providers & Models, Indexing, Train AI, and Analytics & Feedback tabs to reduce page clutter. Feedback cards are contained in a scrollable review panel instead of dominating the whole page.
+- Added a searchable published-article picker to index or re-index selected articles in batches of up to 10 to reduce request-timeout risk, without rebuilding the entire index.
+- Added manual knowledge ingestion: admins can add a titled text passage and source label, which is chunked, embedded, and upserted into the configured Pinecone namespace. The chatbot and AI search summary can retrieve these manual knowledge passages without requiring an article URL. This is retrieval-based knowledge, not model fine-tuning.
+- Added live Pinecone statistics: vector dimension, total vectors, and per-namespace vector counts, plus a retrieval test panel that shows top match scores, configured threshold pass/fail, source type, and excerpts. Indexing and manual knowledge ingestion validate configured dimensions against Pinecone before writing.
+- Added provider-backed model discovery for Gemini, OpenAI, and DeepSeek using their model-list APIs. Gemini catalog pagination is followed; compatible embedding/chat model IDs populate selectable browser suggestions while custom IDs remain editable. Provider API keys must be saved first.
+- Added selectable common vector-dimension and vector-field suggestions while retaining custom values; dimensions and vector field names must match the actual model/index schema.
+- Added input validation, admin capability/nonce checks, selection limits, and explicit status messages for indexing/training actions.
+- Preserved the existing feedback question/answer/source review workflow, provider configuration, conversation retention, frontend chatbot, article indexer, and usage reporting.
+- Validation: all PHP files linted, admin JavaScript syntax checked, and ZIP integrity checked. Live WordPress, browser, provider, and Pinecone tests remain required.
+
+
+HelpCenter v3.1.6 / v55 — Stable AI Provider & Model Configuration
+- Reworked the AI model configuration into provider-specific, clearly labeled model selectors.
+- Model catalog loading now requests only the selected chat and embedding providers, instead of querying every configured provider on each refresh.
+- Catalog labels and IDs are displayed together; saved model IDs remain available if they are not present in the latest catalog.
+- Custom model IDs remain supported without forcing users to edit the model list manually.
+- Replaced the fixed vector-dimension suggestion list with a validated numeric field, and enforce a minimum dimension of 1.
+- Added runtime embedding-vector length validation before vectors are cached or sent to Pinecone, with an actionable mismatch message.
+- Expanded OpenAI chat model ID matching to include newer numeric model families and Codex IDs.
+- Preserved existing setting keys and existing provider credentials for upgrade compatibility.
+- Validation performed in this package: PHP syntax checks, inline JavaScript syntax check, ZIP integrity. Live WordPress/provider/Pinecone testing still requires the target environment and valid API credentials.
+
+
+HelpCenter v56 — Chatbot Customization, Provider-Aware Model Loading & Markdown Actions
+- Model catalog requests now run automatically when the embedding/chat provider changes, loading only the newly selected provider and purpose; the manual refresh button remains available.
+- Added model-list guidance badges for preview/experimental IDs and rough low-cost vs. reasoning-heavy model families. These are heuristic hints only; provider catalog listing is not a guarantee of account access, stability, current status, or exact token pricing.
+- Added chatbot controls for assistant name, subtitle, launcher label, public logo/avatar URL, input placeholder, footer note, header/accent colors, and message-area background. Existing welcome text and quick prompts remain configurable.
+- Copy now places the original Markdown response on the clipboard instead of flattened rendered text, with a fallback for browsers without Clipboard API access.
+- Copy and helpful feedback use an in-panel animated toast; action icons return to their original state after the confirmation animation.
+- Assistant logo displays the configured image with a fallback icon.
+- Validation is syntax/integrity-level only; live provider access, model status, token pricing, and WordPress theme/browser behavior must be verified on the target installation.
+
+
+v57 — Mobile-first chatbot UI and model lifecycle indicators
+- Reworked the floating launcher and assistant avatar, including use of the configured logo in both places and a visual fallback.
+- Mobile chatbot now occupies the full visual viewport, tracks Android/iOS visual viewport changes while the keyboard opens, and keeps the composer reachable while typing.
+- Improved mobile spacing, message width, welcome screen, action buttons, and safe-area insets.
+- Model dropdowns now include heuristic labels and selected-model status bubbles for lower-cost recommendations, general-purpose candidates, preview/experimental models, possible legacy families, and models requiring lifecycle verification.
+- Added a visible legend and caution that model lifecycle labels are ID-based heuristics, not provider-certified availability or stability.
+- Provider selection continues to load only the selected provider's catalog by AJAX.
+
+
+v58 – Chatbot workflow, model catalog UX, conversations and retention
+- Model selection now uses a custom dropdown with inline colored status bubbles and prioritizes latest-family candidates and cost-efficient recommendations. Labels include latest-family candidate, stable candidate (verify), efficient recommendation, possibly outdated, preview/experimental, reasoning/premium, and unknown. Statuses are explicitly heuristic; provider catalog endpoints do not certify popularity, lifecycle or stability. Trending/popularity cannot be inferred from model-list endpoints.
+- Provider changes and initial page load automatically fetch only the selected chat/embedding provider catalogs. Admin initialization now runs correctly even when DOMContentLoaded has already fired.
+- Added Font Awesome fallback icon selection with live admin preview; configured logo URL remains the preferred avatar.
+- Added signed-in visitor first-name personalization. Anonymous visitors receive neutral wording; names are never guessed.
+- Replaced search status text with animated three-dot typing indicator, prevented overlapping submissions while keeping the input available for drafting, and added simulated typewriter answer reveal.
+- Mobile composer now starts at two lines, has subtle blurred/glass styling, and follows the visual viewport offset when the keyboard opens.
+- Added retained conversation cards, full conversation view, and related chats linked by WordPress account or browser visitor ID. Raw IP addresses are not stored.
+- Reduced feedback queue card height; full answer, sources and review actions are behind an expandable review panel.
+- Corrected retention semantics: 0–2 message short/incomplete conversations expire after the short-chat window (24h default); conversations with 3+ messages expire after the maximum age (7d default). The limits are independent; 24h no longer overrides 7d. Count cap still applies to both.
+- New indexed vectors record embedding provider/model/dimension. Retrieval diagnostics surface score range and model metadata; explicitly mismatched vectors are skipped, and chat requests prompt for a full re-index when no compatible indexed context remains.
+- Clarified that Pinecone score threshold filters results but cannot improve similarity. Re-index all content after changing embedding model/dimension.
+
+
+v59 – Assistant identity, source discipline, human escalation and mobile composer corrections
+- Added dedicated administrator-configured assistant introduction and limitations fields under Train AI. These are trusted system-prompt instructions and are not dependent on Pinecone retrieval.
+- Greeting and assistant-identity questions now receive deterministic answers using the configured bot name; signed-in visitors are greeted by first name when available, and anonymous visitors are not assigned invented names.
+- Removed automatic source-list display for ordinary replies. Source links are returned only when the visitor asks for sources, references, links, or an article.
+- Unresolved retrieval responses now offer a human escalation action. Visitors must submit one complete issue message (minimum 20 characters); signed-in visitors use their WordPress account name/email, while anonymous visitors provide name and email.
+- Added a separate Human escalations admin tab with ticket queue, status, issue details, and administrator reply. Replies are emailed to the visitor and also appended to the stored conversation history when the matching conversation is available.
+- Added configurable escalation waiting period (1–30 minutes, 5-minute default). If a ticket remains open after the waiting period, the visitor receives an email advising that a human response will arrive within 24 hours.
+- Corrected chatbot avatar/icon centering and mobile full-screen composer layout. The message area now absorbs viewport-height changes as the keyboard opens, while the composer remains anchored above the keyboard with safe-area and blur styling.
+
+
+v59 - AI persona and mobile keyboard fixes
+- Bot identity, introduction, capabilities and limitations are handled from administrator training/configuration without depending on Pinecone retrieval.
+- Greeting uses the signed-in visitor first name when available; anonymous visitors receive a neutral greeting.
+- Sources are hidden by default and returned only when a visitor asks for references, links or articles.
+- Mobile assistant panel remains full-screen above the browser keyboard; composer uses a two-line minimum and centered logo/icon alignment is enforced.
+- Escalation form continues to collect a complete issue and visitor contact details for anonymous users; admin replies are saved to the linked conversation and emailed.\n
+
+## v60 — Human takeover, live escalation queue, and history cleanup
+- Added escalation ticket acceptance and explicit closure states. Once accepted, AI chat is blocked for that visitor session until an administrator closes the ticket.
+- Added administrator-side five-second queue polling, optional sound alerts, browser notifications where permission is granted, and live ticket cards.
+- Added explicit Accept & take over and Close ticket controls. Replies keep the ticket in human-owned state rather than releasing AI control.
+- Conversation history no longer renders saved article source links in the visitor transcript.
+- Migrated escalation table with accepted/closed timestamps and last activity.
+- Preserved the existing chatbot layout rather than introducing another broad frontend redesign.
+
+
+============================================================
+VERSION 61 — REALTIME HUMAN SUPPORT CONSOLE
+============================================================
+
+- Rebuilt the admin Human Support workspace as a cleaner three-pane console with live ticket queue, threaded transcript, visitor details, related tickets, AI handoff context, assignment state and responsive layout.
+- Added supervisor reassignment controls backed by a server-side capability check and a ticket ownership update.
+- Added persistent visitor/agent/system message threading, incremental message cursors, message de-duplication identifiers, read-state updates, typing indicators and online presence.
+- Added near-real-time admin ticket queue, active escalation transcript, visitor typing/presence, and AI conversation list/detail refresh without full-page reloads.
+- Added immediate restoration of an open human-support ticket when the visitor reloads or reopens the chatbot.
+- Enforced AI pause while any non-closed support ticket exists, including before and after provider generation; AI resumes only after explicit ticket closure.
+- Preserved existing ticket/message rows and upgraded support schema through dbDelta.
+- Realtime transport uses incremental AJAX polling (roughly 1.4–3.5 seconds while visible), not WebSockets; delivery is near-real-time and depends on the site hosting and browser connection.
+- Release version: 3.4.0.
+
+
+VERSION 62 — AUTOMATIC ROUTING, EMAIL FOLLOW-UP, MEDIA & DELIVERY RELIABILITY
+- Automatic assignment considers online, enabled agents and active workload; reassignment also covers email-follow-up tickets while preserving email-only mode.
+- Ticket claiming is restricted to agents explicitly enabled in Human Support settings; supervisors retain reassignment authority.
+- No routine email is sent for ticket creation, claiming, transfer, or normal live chat. Timeout notification is sent only when an unassigned queue reaches its configured wait. Agent replies and attachments on an email-follow-up ticket are saved to the same transcript and emailed to the visitor.
+- Corrected email wording so it does not imply that replies sent to the visitor's mailbox are automatically imported back into the website transcript.
+- Visitor chat now displays a connection-interrupted notice after repeated polling failures and automatically restores the live status on successful synchronization.
+- Retains idempotent client message IDs, incremental message polling, reconnect/retry behavior, configurable attachment limits, upload progress, live queue badge and admin clock.
+- Version updated to 3.5.0.
+
+
+VERSION 62 ADDENDUM — SUPPORT ROUTING & DELIVERY HARDENING
+- Corrected automatic-assignment SQL so a newly assigned agent remains in an explicit not-yet-joined state until opening the ticket.
+- Balances routing across online enabled agents using active and email-follow-up workload.
+- Transfer resets the new agent's join window; only the assigned agent or a supervisor may transfer, and only the assigned agent may reply.
+- Enforces the configured wait window server-side for visitor messages, typing, uploads, admin ticket opening, claiming and agent replies so delayed WP-Cron cannot allow post-timeout live messages.
+- Timeout copy now accurately states that a specialist did not join; no routine email is sent for normal live messages, assignments or transfers.
+- Fixes the admin live transcript send-button selector so polling cannot mistakenly disable the attachment button instead of the send button.
+- Admin AI and Human Support transcripts continue to use incremental message IDs and idempotent client message keys for safe retries and reconnects.
+- Media uploads remain separate from typed message drafts, use progress feedback and are stored as independent transcript messages; limits remain configurable by media type.
+- Plugin release version updated to 3.5.1. No existing conversation or ticket data is deleted.
+
+- Added persistent per-message email outbox state for timed-out tickets; pending-email agent replies and attachments retry up to five times if WordPress mail reports failure.
+- Ticket-message schema upgraded without dropping existing messages; email retry state is independent from chat delivery.
+- Transfer to an unassigned queue receives a fresh configurable wait window.
+- Plugin release version updated to 3.5.1.
+
+
+=== HelpCenter v63 / Plugin 3.6.1 — Dedicated Support Inbox & Knowledge Registry ===
+- Human Support is a separate admin page with Inbox and Support Settings tabs; the old escalation console was removed from AI Platform.
+- Agent selection and per-agent active-ticket capacity are configurable. Automatic assignment balances eligible online agents by workload ratio; claim and transfer enforce capacity server-side.
+- Added archive and restore for closed tickets. Archived transcripts and attachments are preserved; supervisors can restore to the unassigned queue or directly assign to an enabled online agent with capacity. Archived tickets are queried independently so a busy active inbox does not hide them.
+- AI Platform save action remains visible when switching tabs; Human Support has its own scoped settings save dock.
+- Added article indexing manifest and knowledge source registry; manual sources can be deleted along with their Pinecone vector IDs.
+- Added schema migration v8 for archive metadata and defensive sidebar support counts.
+
+
+VERSION 64 — HUMAN SUPPORT DESK, QUEUE CONTROL & AGENT WORKSPACE
+- Reworked ticket assignment so new escalations enter the unassigned queue first; agent availability heartbeat triggers distribution.
+- Added least-workload balancing, per-agent active-ticket capacity, configurable post-resolution cooldown (default 7 minutes), and balanced dispatch across eligible agents.
+- Offline agents retain their existing ticket ownership and receive no new assignments. Supervisor force logout releases their active tickets back to the queue or eligible agents and blocks automatic re-login until the agent explicitly toggles availability.
+- Added private internal notes as a distinct message type, excluded from visitor-facing message APIs and email delivery. Customer replies remain separate.
+- Agent ticket view now loads the complete linked AI conversation and complete human-support transcript, including the original escalation message. AI history visibility is configurable.
+- Added on-demand AI-generated ticket overview using the configured chat provider; summaries are cached on the ticket and omit private internal notes.
+- Added ticket priority controls (Low, Normal, High, Urgent), queue wait-age indicators, quick replies, local draft preservation, sender avatars, differentiated message alignment/colors, latest-message scroll control, and mobile back-to-inbox navigation.
+- Added supervisor force logout controls to Support Settings and new assignment/AI overview settings.
+- Database migration version 9 adds ticket summary/priority and agent cooldown/force-logout fields without deleting existing ticket or message data.
+- Static validation: PHP syntax checks, JavaScript syntax checks, and ZIP integrity checks. Live WordPress, database concurrency, provider API, email transport, and multi-agent browser tests still require validation on the target site.
+
+HelpCenter v66 upgrade notes (2026-11-04)
+- Added deterministic human-handoff intent detection before knowledge retrieval. Common requests such as asking to connect/speak/chat with a human, live agent, representative, customer support or support team now open the existing escalation form instead of relying on generated AI wording.
+- Explicit human-handoff requests remain available when the AI knowledge engine is disabled or the AI usage cap has been reached.
+- Visitor status restoration continues to retrieve closed ticket messages from the server on widget refresh; closed transcript retrieval window increased to the latest 300 public ticket messages. Closed-ticket UI now clearly confirms that the full agent conversation remains saved while AI resumes.
+- Reworked Support Agents admin screen with a responsive account-creation workspace, dedicated agent portal access panel, modern email-template editor tabs, live email preview, clickable placeholder tokens and clearer save feedback.
+- Updated plugin version to 3.6.4.
+- Validation: PHP lint, inline chatbot JavaScript syntax check, admin template JavaScript syntax check and ZIP integrity check.
+- Not tested against a live WordPress installation, SMTP provider, concurrent agent sessions or external AI/Pinecone services.

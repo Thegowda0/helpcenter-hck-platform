@@ -1,0 +1,34 @@
+HelpCenter v148 — Hybrid Ably direct-message transport
+
+WHAT CHANGED
+- Customer and assigned-agent browsers now have narrowly scoped Ably token capabilities for direct text-message publishing.
+- Customer text messages publish directly to a role-separated ticket customer-message channel using the persistent Ably Realtime WebSocket.
+- Agent text replies publish directly to a ticket-specific agent-reply channel.
+- Agents subscribe to the visitor channel; customers subscribe to the agent-reply channel.
+- Direct messages carry a client_message_id and are reconciled with the permanent MySQL message row using the existing idempotent PHP send endpoints.
+- PHP/MySQL remains authoritative for authentication/session validation, ticket status checks, assignment checks, message persistence, attachments, bot processing, AI, summaries, and HCK conversion.
+- Attachments remain on the existing secure PHP upload + persistence path. Private notes are not published to customer channels.
+- Existing server-originated Ably events and polling reconciliation remain as fallback. If direct publish is unavailable, the existing PHP path continues to publish after persistence.
+
+CHANNEL PERMISSIONS
+- Customer: subscribe on its hc-visitor-{session-hash} channel and hc-agent-reply-{ticket-id}; publish/subscribe on the separate hc-customer-msg-{ticket-id} channel only after an agent is connected. While queued/pre-agent, customer messages stay on the existing PHP path so the three-message limit is enforced before delivery. Separate role-specific publish channels prevent customers from forging server-originated or agent events on the visitor channel.
+- Assigned agent: subscribe on its ticket private channel, visitor channel and customer-message channel; publish/subscribe on hc-agent-reply-{ticket-id}.
+- Closed/archived/converted tickets do not receive agent publish permission. Pending-email customers receive subscribe-only permission. Support/agent tokens use a five-minute TTL and refresh through the existing token callback so ticket permissions are re-evaluated regularly; AI-only tokens retain their previous one-hour TTL.
+- AI-only conversation channels remain subscribe-only.
+
+IMPORTANT LIMITATIONS
+- This is a hybrid migration, not an Ably-only system. Every message is still sent to PHP for authoritative validation and permanent MySQL persistence. Direct Ably publish is started concurrently to reduce recipient delivery latency; a PHP persistence failure can therefore leave a transient message visible to the recipient until reconciliation. The sender receives the persistence error and must retry using the same client_message_id.
+- This phase does not move bot orchestration to Cloudflare Workers and does not configure Ably webhooks. Bot responses continue through existing PHP/AI workflows.
+- No universal under-100ms guarantee is possible; actual latency depends on client network, Ably region/routing, and device/browser conditions.
+
+PRODUCTION TEST PLAN
+1. Open one active support conversation in customer browser and assigned-agent portal.
+2. Send a plain-text customer message. Confirm it appears in the agent transcript before waiting for the PHP polling interval; then confirm it is present once in MySQL-backed history after refresh.
+3. Send a plain-text agent reply. Confirm it appears in the customer widget immediately and persists after refresh.
+4. Send a message with an attachment in each direction; confirm the existing secure upload path still works.
+5. Send a private internal note; confirm it is not visible in the customer widget.
+6. Close the ticket and verify customer/agent cannot continue publishing. Reopen/claim and verify a newly authorized connection works.
+7. Disable/block Ably temporarily and confirm the PHP persistence + server-published fallback still delivers after normal processing.
+8. Inspect browser Network: message send still has a PHP persistence request, but the recipient should receive the direct Ably event without waiting for that request. Inspect Ably connection state and browser console for capability errors.
+
+Rollback: restore the backed-up helpcenter directory. Existing PHP send/publish flow remains in place, so reverting this release disables direct publishing without requiring a database migration.

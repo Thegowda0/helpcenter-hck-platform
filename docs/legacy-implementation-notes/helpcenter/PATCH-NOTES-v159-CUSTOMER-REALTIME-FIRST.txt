@@ -1,0 +1,20 @@
+HelpCenter v159 — Customer-to-agent realtime-first send fix
+
+Root cause confirmed in v157 source:
+- Customer direct Ably publishing was gated on both an already-connected client and the server-side agent_connected_at timestamp.
+- After a customer refresh, a send made while the Ably token/connection was still being established fell directly to the WordPress save path. The agent therefore waited for database persistence and the later server event.
+- The support token endpoint withheld customer publish permission until agent_connected_at was set, creating a race during refresh/reconnect.
+
+Changes:
+1. Authenticated customer tokens may publish to their own session-bound customer-message channel for writable live ticket states (queued, active, waiting_agent, waiting_customer). They cannot publish to other tickets; token issuance still validates the ticket against the visitor session hash.
+2. Customer sends now attempt Ably immediately. If the page has just refreshed and the connection is still attaching, the client waits up to 8 seconds for the authenticated connection and publishes as soon as it is ready. If Ably is unavailable, it falls back to the existing persistent WordPress send path.
+3. The database save remains authoritative and idempotent using client_message_id. The composer remains available while persistence runs; the per-ticket persistence queue preserves send order.
+4. The server now emits a post-save reconciliation event even when the browser already published the early Ably event. The agent UI deduplicates by client_message_id and can replace the temporary realtime bubble with the committed database message ID. This recovers messages if the agent was reconnecting when the first event was published.
+5. Agent-to-customer sending code was not changed.
+
+Validation performed:
+- PHP syntax check on changed files.
+- JavaScript syntax check on the inline customer widget script.
+- Full PHP syntax scan and ZIP integrity check.
+
+Live hosting, Ably credentials/permissions, and browser-to-browser delivery cannot be verified from this offline source archive. Test with one customer browser and one agent browser after deploying; check the console for '[HelpCenter Ably] Customer message publish acknowledged.'

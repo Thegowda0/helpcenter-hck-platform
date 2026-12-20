@@ -1,0 +1,16 @@
+{
+  "name": "helpcenter/web-push",
+  "description": "Server-side VAPID Web Push delivery for HelpCenter",
+  "type": "project",
+  "require": {
+    "minishlink/web-push": "^11.0",
+    "php-http/guzzle7-adapter": "^1.1"
+  },
+  "config": {
+    "allow-plugins": {
+      "php-http/discovery": true
+    },
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}

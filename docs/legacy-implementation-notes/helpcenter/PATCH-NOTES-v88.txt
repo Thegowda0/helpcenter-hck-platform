@@ -1,0 +1,15 @@
+HelpCenter v88 — Upload Composer, Responsive UI & AI Reply Identity
+
+Changes
+- Moved Agent Desk staged-file chips and upload progress into separate full-width rows below the action toolbar; progress no longer competes with the message textarea.
+- Kept the Agent Desk Send Reply action visible and full-width on mobile after file selection/staging.
+- Improved Agent Desk composer, chat header, message bubbles, attachment status, and action layout at narrow widths.
+- AI messages in Agent Desk now display a robot icon and explicit AI BOT label with a distinct violet treatment.
+- AI Platform live-support upload no longer hides the send control while an attachment is uploading; it remains visible but disabled until upload completes.
+- AI conversation-history message cards are constrained to a compact preview with Show full reply / Show less controls for long replies.
+- AI Assistant messages in conversation history now have a robot icon and distinct violet background/border; human-agent messages retain the blue treatment.
+- Version bumped to 3.8.4.
+
+Validation
+- Static PHP syntax and JavaScript syntax checks are performed before packaging.
+- This package is not a live VPS/browser test; verify upload/send and responsive behavior on desktop and mobile after installation.

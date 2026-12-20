@@ -1,0 +1,12 @@
+HelpCenter + HCK Combined v145
+
+- Case titles are generated only while ai_title is empty; generation uses a conditional database update so concurrent jobs cannot overwrite an existing or agent-edited title.
+- Added an authenticated agent-only title edit endpoint for assigned conversations and conversations closed by the current agent. Edits are persisted and synced to linked HelpCenter follow-up HCK subjects that use the standard HelpCenter follow-up prefix.
+- Added a fixed-height animated preparing-title indicator and a compact title edit control.
+- Improved Markdown rendering and added nested visual summary cards in the right-side AI Summary panel.
+- Strengthened the closed-conversation summary prompt to distinguish the customer's issue, agent actions and final resolution, and to explicitly avoid inventing a resolution.
+- The right-side History Timeline now reconciles newly received messages on incremental ticket polls and live HelpCenter conversation polls.
+- Preserved the selected queue when opening a ticket from Closed by Me; ticket open no longer silently switches the queue to Assigned to Me.
+- Enforced two-line wrapping and ellipsis for sidebar last-reply previews, including long unbroken strings.
+
+Validation: PHP syntax checks passed for all shipped non-backup PHP files; Node syntax checks passed for shipped JavaScript and extracted agent workspace inline JavaScript. Production Ably delivery, WordPress Cron execution, authorization behavior and browser layout require live-site verification.

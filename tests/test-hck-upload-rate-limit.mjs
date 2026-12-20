@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const core=fs.readFileSync(path.join(root,'helpcenter-hck-platform/hck-ticket/hck-core.php'),'utf8');
+const helperStart=core.indexOf('function hck_upload_rate_check(');
+const uploadStart=core.indexOf('function hck_handle_upload($file)',helperStart);
+assert.ok(helperStart>=0&&uploadStart>helperStart,'shared HCK upload rate helper and upload handler exist');
+const helper=core.slice(helperStart,uploadStart);
+const uploadEnd=core.indexOf('function hck_attachment_url(',uploadStart);
+const upload=core.slice(uploadStart,uploadEnd);
+assert.match(helper,/\$count\s*>=\s*20/,'each viewer is limited to twenty files per ten minutes');
+assert.match(helper,/hck_guest_session_ticket_id\(\$ticket_id\)/,'guest upload quota is bound to the verified ticket session');
+assert.match(helper,/hash_hmac\('sha256',[\s\S]{0,180}wp_salt\('auth'\)/,'rate identities are stored as keyed digests');
+assert.match(helper,/10\s*\*\s*MINUTE_IN_SECONDS/,'viewer upload quota expires after ten minutes');
+assert.match(upload,/hck_upload_rate_check\(absint\(\$_POST\['ticket_id'\]/,'common upload handler applies quota to staged and direct files');
+assert.match(upload,/\$quota->get_error_message\(\)/,'quota rejections return a user-visible error');
+const ajax=fs.readFileSync(path.join(root,'helpcenter-hck-platform/hck-ticket/hck-ajax.php'),'utf8');
+assert.match(ajax,/\$http_status\s*=\s*!empty\(\$up\['status'\]\)/,'staged upload endpoint preserves HTTP 429 quota status');
+assert.match(ajax,/\$failure_status\s*=\s*is_array\(\$up\)/,'direct attachment flow preserves upload quota status');
+console.log('PASS: HCK staged and direct uploads share a per-viewer quota');

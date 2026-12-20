@@ -1,0 +1,15 @@
+HelpCenter Agent Workspace v138
+
+Conversation loading: retains the branded, centered single-spinner card for first-load states. Background polling never replaces the conversation panel or displays a loading card.
+
+Live updates: HelpCenter live-support conversations now receive quiet 12-second AJAX reconciliation only while the agent is Available, plus realtime push updates whenever the realtime channel is connected. Normal assigned conversations and HCK follow-up tickets retain availability-gated quiet reconciliation. Polling stops when the agent is Offline or the browser tab is hidden.
+
+Follow-up handoff: fixed the source-conversation ID used when opening the newly converted HCK ticket from the live conversation view. The conversion now opens the HCK ticket in the same agent workspace rather than stopping because the ordinary ticket ID is zero in live view.
+
+Agent visibility: authorized HelpCenter agents can read the HCK ticket history for the same customer even when the source HelpCenter conversation was assigned to another agent. The existing same-customer check is retained; reply/edit rights remain restricted to the assigned HCK agent or authorized supervisors.
+
+Handoff story: the private HelpCenter handoff brief is returned separately by the HCK detail endpoint and displayed in a pinned, expandable Agent handoff brief panel above the transcript. It includes original concern, reason, chronology counts, latest customer and human-agent updates, and AI summary when available. The brief remains an internal note and is not returned to customer-facing ticket views.
+
+HCK history rendering: the pinned brief is removed from the chronological chat body to avoid duplicate display; it remains in the internal notes list and the full transferred customer/AI/agent transcript remains in chronological order.
+
+No database schema changes. PHP/JavaScript/CSS syntax and ZIP integrity checks are required before installation. Live WordPress AJAX, realtime transport and SMTP must be tested on the production site.

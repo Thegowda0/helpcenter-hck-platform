@@ -1,0 +1,30 @@
+HelpCenter v3.10.46 — realtime delivery and transcript ordering hardening
+
+Confirmed source defects addressed:
+1. New customer support message nodes were detached when the ordering helper
+   checked parentNode and returned; newly received support messages could be
+   silently dropped. The helper now attaches detached nodes before positioning.
+2. Customer and agent polling cursors were previously advanced from isolated
+   realtime/POST events. Those are delivery hints, not complete ordered snapshots.
+   Cursors now advance only from ordered server responses, with immediate catch-up
+   polls after realtime events.
+3. Optimistic and zero-ID realtime messages could be sorted using client clocks
+   before MySQL assigned their permanent sequence. Such bubbles are now held at
+   the transcript bottom until confirmed, then repositioned using durable data.
+4. Agent ticket_detail mixed AI and human transcript rows using created_at only.
+   It now compares committed sequence numbers within each stream and timestamps
+   only across independent streams / legacy rows.
+5. Older agent activity timeline pages used timestamp-only sorting; they now use
+   the same sequence-aware comparator as the visible message transcript.
+6. Ticket outbox destinations are inserted with the actual message recipient's
+   dedicated channel first. The sequential outbox worker previously attempted
+   broad staff/fallback channels before the recipient channel, adding avoidable
+   delivery latency when an upstream request was slow.
+
+Database ordering remains authoritative: MySQL ticket_sequence and AI
+conversation_sequence. Ably is transport only; ordered polling remains recovery.
+No table/schema migration is required by this patch.
+
+Validation is static (PHP/JavaScript syntax, ZIP integrity). A live VPS test with
+simultaneous customer and agent sessions is still required; no deployed runtime
+or Ably account test is claimed by this package.

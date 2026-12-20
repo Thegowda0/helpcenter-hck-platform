@@ -52,7 +52,7 @@ It must not replace the Elessi child theme root, `functions.php`, `style.css`, W
 
 ## Validation status
 
-This audit covers ZIP structure, selected version declarations, bundled project documentation, and a preliminary static secret-pattern scan. Local syntax checks are recorded separately in [SOURCE-VALIDATION.md](SOURCE-VALIDATION.md). No live WordPress, database, Ably, browser, or Cloudflare deployment test has been performed.
+This audit covers ZIP structure, selected version declarations, bundled project documentation, and a preliminary static secret-pattern scan. Local syntax checks are recorded in [SOURCE-VALIDATION.md](SOURCE-VALIDATION.md). No live WordPress, database, Ably, browser, or Cloudflare deployment test has been performed.
 
 
 ## Version metadata discrepancy

@@ -1,0 +1,17 @@
+HelpCenter v85 — Messaging, attachments, transcript restore and Agent Desk UI
+
+Changes
+- Fixed optimistic message acknowledgements in the customer chatbot and Agent Desk so a saved reply replaces the temporary “Sending…” item instead of leaving it stuck.
+- Restored the original AI conversation transcript in the customer-facing human-support conversation on the initial ticket load. AI history is namespaced separately from ticket-message cursors.
+- Distinguished AI assistant messages from human-agent replies with separate visual treatments in the customer widget and Agent Desk.
+- Removed the chatbot’s operating-system dark-mode overrides; the customer widget remains consistently light.
+- Recolored the customer attachment control from green to indigo.
+- Limited restored AI conversation history to the latest 30 messages to avoid replaying very long conversations from the beginning.
+- Added searchable agent selection (name/email) to ticket reassignment.
+- Added a direct Help Center homepage link to the Agent Desk header.
+- Improved Agent Desk dark-mode contrast across inbox, conversation, composer, details, AI messages and attachments.
+- Improved upload error handling for PHP upload failures and non-JSON/HTTP failures; added a 120-second Agent Desk upload timeout and actionable Nginx/PHP upload-limit guidance.
+
+Validation
+- Static PHP syntax and JavaScript syntax checks are performed before packaging.
+- Live VPS, Nginx/PHP upload configuration, browser interactions, database state, Ably delivery and real file upload tests are not available in this build environment. A large-file HTTP 413 or PHP upload-size rejection still requires the corresponding server upload limits to be increased.

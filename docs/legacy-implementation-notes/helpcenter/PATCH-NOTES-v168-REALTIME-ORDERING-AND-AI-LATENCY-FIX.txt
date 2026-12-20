@@ -1,0 +1,21 @@
+HelpCenter v3.10.47 — Realtime ordering and latency repair
+
+Confirmed defects addressed in this source update:
+
+1. Agent live-conversation refresh discarded ticket_sequence, conversation_sequence, source_type, source_id and client_message_id while mapping API rows into browser objects. The client then fell back to timestamps and AUTO_INCREMENT IDs. The mapping now preserves the server ordering metadata and uses the committed-sequence comparator. The live-conversation PHP endpoint also compares sequence within each message stream.
+
+2. AI realtime callbacks could advance aiSyncSequence from an individual Ably event. Ably delivery order is not a committed-order guarantee; receiving sequence N before N-1 could move the cursor past the missing earlier message. Only ordered HTTP sync responses now advance the AI durable cursor. Realtime remains a trigger to catch up. AI retry recovery also uses the sequence cursor.
+
+3. Agent ticket realtime handling discarded normal customer fast-path events with id=0. These are provisional events carrying client_message_id before the database save has returned. They are now rendered as pending, bottom-pinned messages and reconciled against the committed ticket row by client_message_id. The pending event never advances the durable cursor.
+
+4. On PHP-FPM, assistant AI messages were always deferred to traffic-driven WP-Cron even when fastcgi_finish_request() was available. They now publish immediately after the response is flushed; failures are persisted in the MySQL outbox and scheduled for retry.
+
+5. The committed recipient channel is queued first for customer/agent message events. Ably publication failures are logged when the retry row cannot be persisted; successful retry enqueue schedules an outbox flush.
+
+6. Agent reply drafting context and escalation handoff context now query AI and ticket rows by conversation_sequence and ticket_sequence rather than AUTO_INCREMENT ID.
+
+7. AI history prompt context uses conversation_sequence order.
+
+8. Version advanced to 3.10.47. No database schema migration is introduced by this patch.
+
+Validation scope: source-level PHP/JavaScript syntax checks and ZIP integrity only. This package has not been deployed or exercised against the user's live WordPress database, PHP-FPM configuration, Ably account, or two-browser session.

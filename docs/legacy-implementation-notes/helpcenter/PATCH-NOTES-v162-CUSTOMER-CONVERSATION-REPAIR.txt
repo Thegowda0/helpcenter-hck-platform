@@ -1,0 +1,64 @@
+HelpCenter v3.10.6 — customer conversation isolation and recovery (v162)
+
+Scope
+-----
+This is a full replacement of the uploaded child-theme source archive. The following
+HelpCenter files were updated:
+  - helpcenter/class-hc-ai.php
+  - helpcenter/class-hc-live-support.php
+  - helpcenter/class-hc-ai-platform.php
+  - helpcenter/helpcenter.php (version 3.10.6)
+
+Customer conversation behavior
+--------------------------------
+1. AI conversations and human-support tickets use separate session identities.
+   The AI session remains the source of the handoff transcript. A dedicated
+   support session owns live ticket messages, typing, attachments and realtime.
+2. Refresh restoration resolves the exact saved ticket ID and does not overwrite
+   the selected AI conversation session. Selecting an AI history item does not
+   silently jump back into a human ticket.
+3. AI history and human-support history have separate pickers. The customer can
+   switch between saved AI conversations and saved human-support tickets. Empty
+   newly-created AI sessions are retained in local history so the customer can
+   switch back before sending the first message.
+4. The New conversation control appears after 12 visible message bubbles in the
+   current AI chat (customer and assistant bubbles; typing indicators excluded).
+   AI History appears when there is another saved AI session. Human History
+   appears when the browser has one or more support tickets.
+5. A connected agent is identified in the chat with the agent name, when known,
+   and the exact ticket number. Human ticket transcripts load the linked AI
+   conversation and ticket messages in chronological order. Closed and converted
+   conversations are read-only; converted cases direct the customer to the HCK
+   ticket portal for further replies.
+6. Transient AI-send and support-poll network failures are reconciled silently.
+   The customer is not shown the misleading immediate “Connection interrupted.
+   Checking your saved conversation” toast. A meaningful message is shown only
+   after bounded recovery cannot confirm the saved answer.
+7. The existing notification preferences and delivery code are retained,
+   including sound selection, volume, browser notifications, service-worker/push
+   integration, mute state and unread indicators.
+8. Customer chatbot header, Send and file-attach controls now use the HelpCenter
+   site theme colours (#087e72 / #06665d from frontend-v3.css).
+
+Message retry protection
+------------------------
+The AI message table is upgraded to DB version 1.0.5. It adds a client message
+identifier with a unique (conversation_id, client_message_id) key. Repeated or
+concurrent retries of the same customer send reuse the original message and do
+not start a second AI answer. The existing init/install routine applies dbDelta
+when WordPress loads the HelpCenter plugin.
+
+Validation performed
+--------------------
+- PHP syntax: all 89 non-vendor PHP source files in the supplied archive passed
+  `php -l`.
+- JavaScript syntax: all 11 project JavaScript files passed `node --check`.
+- The customer widget's inline JavaScript was extracted and passed `node --check`.
+- Archive integrity was checked after packaging.
+
+Important deployment note
+-------------------------
+These are source-level and syntax validations. A live WordPress/browser session,
+agent connection, HCK conversion, push-notification delivery and database migration
+could not be exercised from this offline source-editing environment. Install on a
+staging copy first and verify the customer/agent flows before replacing production.

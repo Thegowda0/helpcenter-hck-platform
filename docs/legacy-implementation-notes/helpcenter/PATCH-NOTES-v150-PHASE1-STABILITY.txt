@@ -1,0 +1,21 @@
+HelpCenter + HCK Combined v150 — Phase 1 Stability Fixes
+
+Source baseline: HelpCenter-HCK-Combined-v149.1-Phase1-Fixes.zip
+
+Changes in this package:
+1. Agent availability heartbeat no longer writes Offline. Only an explicit availability toggle changes is_available; heartbeats update last_seen and preserve the server-side state. Initial availability is rendered from the server so refresh does not flash Offline.
+2. Agent reassignment is now a single searchable dropdown. It shows availability/workload, retains the current owner even at capacity, and preserves the selected owner while searching. Server-side transfer eligibility and capacity checks remain authoritative.
+3. Global ticket search now searches beyond the current agent's assigned queue by ticket ID, user ID, customer name, email, username, issue and message content. Tickets owned by another agent open read-only; the reply composer and mutation controls remain unavailable unless the current agent owns the ticket.
+4. Sidebar previews now use the latest public message (excluding private notes), identify Customer or Agent, and clamp title and preview to two lines with ellipsis.
+5. AI Ticket Summary internal-note messages render Markdown in the yellow summary treatment instead of displaying literal Markdown syntax.
+6. Agent message deduplication prefers client_message_id, so the same message arriving over Ably and later through database reconciliation is treated as one message. Incoming customer-message sound is deduplicated per stable message key; inbox metadata changes no longer trigger a second sound.
+7. Customer chat restores the authoritative human-support session before rendering bot history, avoiding the bot-history flash on refresh. The active support transcript replaces the loading/welcome content.
+
+Validation performed:
+- PHP syntax checked for the two modified PHP files and all PHP files in the package.
+- JavaScript syntax checked for the modified embedded scripts and shipped standalone JavaScript files.
+- ZIP integrity checked after packaging.
+
+Not performed:
+- No live production browser test, Ably delivery test, WordPress database test, or multi-agent concurrency test was possible from this build environment. Install on staging first and verify with two agent accounts plus a customer browser before production deployment.
+8. Converted HelpCenter conversations are explicitly treated as read-only in search results and cannot be replied to, closed or reassigned through the agent endpoints; subsequent replies remain in the linked HCK ticket.

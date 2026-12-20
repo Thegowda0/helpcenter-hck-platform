@@ -1,0 +1,13 @@
+HelpCenter v3.10.49 — Participant delivery priority and ordering repair
+
+Additional confirmed delivery-delay defect addressed:
+
+The durable outbox inserted the dedicated customer/agent recipient channel first for each message, but the worker later fetched its claimed rows in raw ID order. This meant each message's secondary ticket/visitor/staff events could still be processed before the next message's recipient event. A slow secondary Ably request could therefore delay the next customer/agent reply.
+
+The worker now selects up to 10 eligible participant-facing rows per batch first (hc-agent-reply, hc-customer-msg, hck-agent, hck-customer), preserving ascending outbox ID within that group, then fills the remaining 5 slots with secondary channels. The claimed batch is fetched in the same priority order. This preserves per-recipient event ordering while preventing secondary channels from monopolizing the entire batch. Secondary events retain guaranteed batch capacity and cannot starve.
+
+Also retained from v3.10.48 and earlier: standalone live-conversation fallback repair, committed sequence metadata in agent reply responses, server-only durable cursors, ordered catch-up after realtime events, pending-message reconciliation, recipient-first durable enqueue, and database transaction/outbox coupling.
+
+No database schema change is introduced.
+
+Validation: PHP syntax, JavaScript syntax, inline-script syntax, static sequence ordering checks, source assertions for recipient-first bounded batch selection and claimed-row priority ordering, and ZIP integrity. Not deployed or runtime-tested against the live VPS, MariaDB, PHP-FPM, Ably account, or simultaneous browsers.

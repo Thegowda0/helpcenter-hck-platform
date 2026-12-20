@@ -1,0 +1,33 @@
+HelpCenter v3.10.50 — customer/agent realtime stability
+
+Source basis: v3.10.49 package supplied for this investigation.
+
+Confirmed defect fixed:
+- Customer support reconnect logic treated direct_publish=false as a reason to
+  repeatedly force-close and recreate a healthy Ably connection. The server
+  intentionally returns direct_publish=false; customer messages are persisted
+  by WordPress and delivered through the committed MySQL outbox.
+- Removed forced reconnects on agent-ready, ticket-assigned, and ticket-claimed
+  events. These events now trigger status reconciliation without destroying
+  attached channels. Reconnects remain active for genuine failed/closed states.
+
+Load reduction:
+- Customer HTTP fallback uses the configured interval while disconnected and
+  at least 5 seconds while Ably is attached.
+- Agent active-ticket full refresh uses 1.5 seconds while disconnected and
+  5 seconds while Ably is attached. Reconnect handlers still request an
+  immediate authoritative refresh.
+
+Security/architecture preserved:
+- No direct browser publish permissions were added.
+- WordPress/MySQL remain authoritative; Ably remains delivery-only.
+- Customer and agent message writes still commit before durable outbox events.
+
+Validation required after deployment:
+- Confirm browser console shows a stable customer channel attachment and no
+  recurring forced reconnects.
+- Test customer-to-agent and agent-to-customer delivery after page refresh.
+- Confirm database rows and sequence cursors for a new test conversation.
+
+This is source-level validation only; it has not been run against the live VPS,
+Ably account, or concurrent browser sessions.

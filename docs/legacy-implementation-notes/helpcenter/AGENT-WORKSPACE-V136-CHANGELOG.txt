@@ -1,0 +1,11 @@
+HelpCenter Agent Workspace v136
+
+Critical fix: clearStagedAgentFiles() referenced #cancelAgentUpload as if it were a DOM element. It is created dynamically as a JavaScript variable, so the selector returned null and threw before openTicket() could update the URL or request the ticket. Cleanup now checks the dynamic control safely.
+
+Queue UX: Assigned to Me / Closed by Me transitions now show an inline loading state, disable queue tabs while the request is pending, and always restore controls in finally.
+
+Ticket UX: composer is disabled during initial ticket fetch and restored on success/failure. Existing retry UI remains available.
+
+Toolbar: assistant actions are icon-first, compact, and reveal labels on hover/focus instead of wrapping labels underneath icons.
+
+No database schema changes. Ably CSP: if the browser still blocks https://cdn.ably.com, update the existing server/CDN Content-Security-Policy as described in deployment/NGINX-CSP-UPDATE.txt. This is independent of the ticket-open exception; AJAX polling remains the fallback.

@@ -1,0 +1,12 @@
+HelpCenter v149.1 corrective patch
+
+This patch corrects the sender experience after the v149 Phase 1 rollout:
+- No intermediate Sending notification and no Saved notification.
+- One Message sent notification per message.
+- Direct Ably text sends release the composer immediately while PHP/MySQL persistence continues in the background.
+- Attachment, queued/pre-agent and private-note flows retain their PHP-authoritative save path.
+- Persistence failures are not silently treated as saved; the message is marked uncertain for safe retry.
+- Agent reassignment choices show availability and workload/capacity; offline/full agents are disabled. Server checks a fresh 35-second heartbeat.
+- Sidebar ticket title and message preview are capped at two lines; customer metadata is one ellipsized line.
+
+No database schema change. No change to Ably channel names, scoped capabilities, token TTL, or server-side message authority.

@@ -12,9 +12,10 @@ on:
 permissions:
   contents: write
 
+# Archived bootstrap workflow: source import is complete. This job is deliberately disabled.
 jobs:
   import-and-validate:
-    if: github.ref == 'refs/heads/main'
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Check out development branch

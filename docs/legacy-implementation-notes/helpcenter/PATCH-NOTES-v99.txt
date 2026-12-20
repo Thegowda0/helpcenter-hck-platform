@@ -1,0 +1,36 @@
+HELP CENTER v99 — GUEST CONVERSION, ORIGINAL CONCERN, AND FIVE-MINUTE TIMEOUT FIX
+
+Versions: HelpCenter 3.9.5 | HCK Ticket System 2.3.1 | HCK integration 1.5.1
+
+FIXES
+
+1. Guest HCK ticket creation
+   - Guest conversions now write user_id=0 and customer_id=0 instead of NULL.
+   - Customer email/name remain stored on the ticket.
+   - Existing one-time claim link, email OTP, and secure guest-session workflow remains the authorization mechanism.
+   - No fake WordPress user is created. A guest may optionally create an account later through the existing OTP claim flow.
+   - No database schema alteration is required.
+
+2. Original handoff concern
+   - Conversion resolves the detailed concern from the first visitor handoff message (the form requires at least 100 characters), falling back to the issue column.
+   - Ticket subject is based on that concern, not the mutable status/timeout text.
+   - Known repeated timeout UI text is stripped from fallback issue text.
+   - The concern is restored to both the customer chatbot transcript and Agent Desk transcript when older records have no corresponding message row.
+   - The full AI/human timeline remains chronological; the concern is not duplicated if it already appears in the transcript.
+
+3. Agent Desk connection race
+   - Opening a live conversation now marks the agent as connected with a conditional database update.
+   - If the conversation has already converted, the Agent Desk receives a conflict response instead of marking a converted conversation as connected.
+
+4. Five-minute timeout
+   - waiting_customer is included when no agent has actually connected.
+   - Timeout calculations use queue_started_at, falling back to the original created_at. They no longer use accepted_at, which records agent assignment and can reset the timer.
+   - Agent reassignment, force-logout/requeue, agent deletion, and restore paths preserve the original queue_started_at instead of clearing or restarting it.
+   - Countdown UI includes waiting_customer when no agent has connected.
+   - The recurring watchdog schedule is now 15 seconds. The existing schedule key is migrated so old 60-second events are replaced.
+
+5. Undefined variable
+   - Initialized $hck_row before the converted-ticket lookup in visitor status responses, preventing the PHP warning.
+
+VALIDATION LIMITATION
+This package is statically validated (PHP syntax, ZIP integrity, and targeted source checks). It has not been executed against the production database, SMTP transport, or browser. Production acceptance testing is still required.

@@ -1,0 +1,16 @@
+HelpCenter / HCK combined upgrade v140
+Date: 11 November 2026
+
+Fixes included:
+1. Agent composer now uses a synchronous in-flight guard so rapid repeated clicks/Enter events cannot start overlapping submissions.
+2. HelpCenter agent replies retain the same client_message_id after an uncertain network response. Retrying the same draft reuses the same ID; the existing unique (ticket_id, client_message_id) key prevents a second message row.
+3. HCK ticket replies now send a client_message_id and the HCK message table gains a unique (ticket_id, client_message_id) idempotency key. Duplicate retries return the existing message instead of inserting another.
+4. HCK public-reply email notification is queued for a later WP-Cron event rather than executed inside the AJAX request. A per-message atomic lock prevents duplicate notification jobs.
+5. Grammar, Expand, Rewrite and Attachment controls are icon-only with hover/focus tooltips.
+6. Live HelpCenter information is rendered as a compact informational card in Customer Information.
+7. Existing queue/ticket loading animations, realtime code, assignment logic, handoff and ticket features are retained.
+
+Validation:
+- PHP syntax validation performed on modified PHP files.
+- Inline agent workspace JavaScript passed node --check.
+- Live WordPress/Ably delivery, actual mail delivery, and production response-time tests require deployment and browser testing; they are not claimed as verified here.

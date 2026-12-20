@@ -1,0 +1,32 @@
+HELP CENTER v96 / 3.9.2 — AGENT LIVE-CHAT CONVERSION, FIRST MESSAGE, SESSION HISTORY + COUNTDOWN
+
+AGENT DESK
+- Added a dedicated “Live Chats” tab to the isolated /support-agent/ Agent Desk.
+- The tab lists active HelpCenter live conversations assigned to the signed-in agent, with customer, issue preview, status, message count and connection state.
+- Each assigned live conversation has a “Create follow-up ticket” action. It converts the complete AI + human transcript and attachments into HCK, assigns the ticket to the converting agent, sends the configured HCK and HelpCenter customer emails, and makes the original live conversation read-only.
+- The conversion endpoint checks the agent role, Agent Desk nonce, current assignment and eligible conversation status. A different agent cannot convert another agent’s live conversation.
+- The existing WordPress Human Support dashboard conversion action remains available.
+
+CUSTOMER HANDOFF
+- The detailed concern entered in the human-support form is returned as the first persisted visitor message and rendered immediately in the customer chat before the handoff status notice.
+- The same first message remains in the HCK transcript. Existing message IDs are used for deduplication; the concern is not inserted twice.
+- Added a visible 05:00 countdown when the customer initiates human support. It is calculated from the server-side queue start timestamp and continues across refreshes and polling.
+- Customer messages and agent assignment do not reset the countdown. If a real agent joins before expiry, the countdown disappears and the normal live conversation continues. If nobody joins by expiry, the existing automatic HCK conversion runs.
+- The timer reaches zero and displays a ticket-preparation state while the server completes conversion. Automatic conversion remains protected against a race with an agent joining.
+
+CONVERSATION HISTORY
+- Human-support restoration now matches the exact AI session that initiated the support request. A different AI chat in the same browser/account will no longer inherit an unrelated older human transcript.
+- Starting a separate AI chat remains independent; the follow-up gate still checks account/email/browser identity when the customer tries to request another human handoff.
+- Selecting a conversation in the chatbot history restores only the human-support thread linked to that exact session. Converted conversations remain read-only and retain their HCK portal route.
+
+VERSIONS
+- HelpCenter: 3.9.2
+- HCK Ticket System: 2.3.0
+- HCK HelpCenter Integration: 1.3.0
+- HelpCenter live-support database schema remains v14; no destructive table rebuild or new database column is required by this release.
+
+VALIDATION
+- PHP syntax validation: all PHP files.
+- JavaScript syntax validation: all external JS files and inline JS blocks in the modified chatbot/Agent Desk files.
+- ZIP integrity validation.
+- Static validation only. This package has not been live-tested against the production WordPress database, browser sessions, SMTP, Nginx or the production agent accounts. Run the staging acceptance tests before deployment.

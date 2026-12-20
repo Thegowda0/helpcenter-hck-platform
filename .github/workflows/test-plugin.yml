@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - development
+      - main
   pull_request:
     branches:
       - development
+      - main
 
 permissions:
   contents: read
@@ -35,15 +37,222 @@ jobs:
           set -euo pipefail
           find helpcenter-hck-platform -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l tests/test-shared-agent-workload.php
+          php -l tests/test-agent-workspace-redesign.php
+          php -l tests/test-agent-profile-uploads.php
+          php -l tests/test-agent-force-logout-and-deletion.php
+          php -l tests/test-agent-account-lifecycle-ownership.php
+          php -l tests/test-agent-access-revocation.php
+          php -l tests/test-cloudflare-settings-section.php
+          php -l tests/test-cloudflare-ajax-diagnostics.php
+          php -l tests/test-human-handoff-and-ai-dedupe.php
+          php -l tests/test-notification-settings-preview.php
+          php -l tests/test-operations-console.php
+          php -l tests/test-assignment-policies.php
+          php -l tests/test-hck-dispatch-history.php
+          php -l tests/test-web-push-outbox-health.php
+          php -l tests/test-hck-email-outbox.php
+          php -l tests/test-native-operations-configuration.php
+          php -l tests/test-agent-workspace-suite.php
+          php -l tests/test-v0148-agent-quick-replies-customer-portal.php
+          php -l tests/test-v0149-agent-hck-chat-created-notifications.php
+          php -l tests/test-v0151-message-render-paths.php
+          php -l tests/test-v0157-agent-chat-approved-design.php
+          php -l tests/test-v0158-agent-dashboard-reference-design.php
+          php -l tests/test-v0160-agent-chat-standard-reference.php
+          php -l tests/test-v0161-agent-dashboard-polish.php
+          php -l tests/test-v0162-agent-action-audit.php
+          php -l tests/test-v0163-live-agent-workspace.php
+          php -l tests/test-v0164-agent-dashboard-controls.php
+          php -l tests/test-v0165-agent-desk-js-resilience.php
+          php -l tests/test-v0166-agent-controls-audit.php
+          php -l tests/test-v0167-agent-dashboard-init-realtime.php
+          php -l tests/test-v0168-agent-controls-restore-and-races.php
+          php -l tests/test-v0169-agent-selection-claim-composer.php
+          php -l tests/test-v0170-hck-chat-parity-and-bot-save.php
+          php -l tests/test-v0173-support-dashboard-audit.php
+          php -l tests/test-v0174-support-dashboard-toasts.php
+          php -l tests/test-v0175-independent-product-capacity.php
+          php -l tests/test-v0176-agent-readiness.php
+          php -l tests/test-hck-settings-validation.php
+          php -l tests/test-hc-settings-persistence.php
 
-      - name: Run shared workload regression tests
-        run: php tests/test-shared-agent-workload.php
+      - name: Run PHP regression tests
+        run: |
+          set -euo pipefail
+          php tests/test-shared-agent-workload.php
+          php tests/test-agent-workspace-redesign.php
+          php tests/test-agent-profile-uploads.php
+          php tests/test-agent-force-logout-and-deletion.php
+          php tests/test-agent-account-lifecycle-ownership.php
+          php tests/test-agent-access-revocation.php
+          php tests/test-cloudflare-settings-section.php
+          php tests/test-cloudflare-ajax-diagnostics.php
+          php tests/test-human-handoff-and-ai-dedupe.php
+          php tests/test-notification-settings-preview.php
+          php tests/test-operations-console.php
+          php tests/test-assignment-policies.php
+          php tests/test-hck-dispatch-history.php
+          php tests/test-web-push-outbox-health.php
+          php tests/test-hck-email-outbox.php
+          php tests/test-native-operations-configuration.php
+          php tests/test-agent-workspace-suite.php
+          php tests/test-v0148-agent-quick-replies-customer-portal.php
+          php tests/test-v0149-agent-hck-chat-created-notifications.php
+          php tests/test-v0151-message-render-paths.php
+          php tests/test-v0157-agent-chat-approved-design.php
+          php tests/test-v0158-agent-dashboard-reference-design.php
+          php tests/test-v0160-agent-chat-standard-reference.php
+          php tests/test-v0161-agent-dashboard-polish.php
+          php tests/test-v0162-agent-action-audit.php
+          php tests/test-v0163-live-agent-workspace.php
+          php tests/test-v0164-agent-dashboard-controls.php
+          php tests/test-v0165-agent-desk-js-resilience.php
+          php tests/test-v0166-agent-controls-audit.php
+          php tests/test-v0167-agent-dashboard-init-realtime.php
+          php tests/test-v0168-agent-controls-restore-and-races.php
+          php tests/test-v0169-agent-selection-claim-composer.php
+          php tests/test-v0170-hck-chat-parity-and-bot-save.php
+          php tests/test-v0173-support-dashboard-audit.php
+          php tests/test-v0174-support-dashboard-toasts.php
+          php tests/test-v0175-independent-product-capacity.php
+          php tests/test-v0176-agent-readiness.php
+          php tests/test-hck-settings-validation.php
+          php tests/test-hc-settings-persistence.php
 
       - name: Validate JavaScript syntax
         run: |
           set -euo pipefail
           find helpcenter-hck-platform -type f -name '*.js' -print0 |
             while IFS= read -r -d '' file; do node --check "$file"; done
+          node tests/test-agent-inline-script.mjs
+          node tests/test-support-agents-inline-script.mjs
+          node tests/test-v0209-agent-text-assist-draft-race.mjs
+          node tests/test-v0210-hck-rating-button-recovery.mjs
+          node tests/test-v0211-helpcenter-admin-delete-recovery.mjs
+          node tests/test-v0212-hck-reopen-button-recovery.mjs
+          node tests/test-v0213-hck-bulk-assignment-ui-lock.mjs
+          node tests/test-v0214-hck-client-ajax-registration.mjs
+          node tests/test-v0215-helpcenter-admin-search-errors.mjs
+          node tests/test-v0216-agent-claim-close-toast-dedup.mjs
+          node tests/test-v0217-agent-crm-toast-outcomes.mjs
+          node tests/test-v0218-agent-upload-availability-toasts.mjs
+          node tests/test-v0219-agent-desk-no-blocking-alerts.mjs
+          node tests/test-v0220-hck-customer-create-upload-timeouts.mjs
+          node tests/test-v0221-hck-customer-reply-abort-recovery.mjs
+          node tests/test-v0222-hck-upload-config-sync.mjs
+          node tests/test-v0223-hck-admin-upload-config-sync.mjs
+          node tests/test-v0224-hck-nginx-private-storage-warning.mjs
+          node tests/test-v0225-hck-create-ticket-atomic-idempotency.mjs
+          node tests/test-v0226-hck-upload-protection-repair.mjs
+          node tests/test-v0227-hck-create-rate-limit-safe-retry.mjs
+          node tests/test-v0228-hck-r2-normal-upload-orphan-tracking.mjs
+          node tests/test-support-agent-directory-inline-js.mjs
+          node tests/test-operations-console-inline-js.mjs
+          node tests/test-v0177-customer-bot-ui.mjs
+          node tests/test-v0188-bot-frontend-rag-sync.mjs
+          node tests/test-v0189-bot-attachment-send-recovery.mjs
+          node tests/test-v0190-customer-history-feedback-recovery.mjs
+          node tests/test-v0191-customer-tab-resume-recovery.mjs
+          node tests/test-v0192-ai-message-client-id-reconcile.mjs
+          node tests/test-v0193-customer-support-attachment-reconcile.mjs
+          node tests/test-v0194-agent-attachment-pending-reconcile.mjs
+          node tests/test-v0195-hck-agent-self-echo-reconcile.mjs
+          node tests/test-v0196-bidirectional-typing-indicators.mjs
+          node tests/test-v0197-hck-multi-attachment-previews.mjs
+          node tests/test-v0198-hck-private-note-sync-privacy.mjs
+          node tests/test-v0199-customer-bot-message-layout.mjs
+          node tests/test-v0205-customer-transcript-rendering.mjs
+          node tests/test-v0206-ai-sync-cursor-commit.mjs
+          node tests/test-v0207-ai-isolated-history-privacy.mjs
+          node tests/test-v0208-ai-history-switch-state.mjs
+          node tests/test-v0209-customer-attachment-downloads.mjs
+          node tests/test-v0204-production-rag-upgrades.mjs
+          node tests/test-v0178-customer-realtime-recovery.mjs
+          node tests/test-v0180-admin-operations-availability.mjs
+          node tests/test-v0181-support-operations-blank-page.mjs
+          node tests/test-v0182-early-bootstrap-guard.mjs
+          node tests/test-v0183-admin-route-permissions.mjs
+          node tests/test-v0184-admin-sidebar-support-badge.mjs
+          node tests/test-v0185-helpcenter-contact-ticket-setting.mjs
+          node tests/test-v0186-contact-upload-setting-server-enforced.mjs
+          node tests/test-v0187-hck-customer-attachment-only-replies.mjs
+          node tests/test-v0188-hck-create-ticket-failed-uploads.mjs
+          node tests/test-v0189-hck-customer-safe-dom-rendering.mjs
+          node tests/test-v0190-hck-legacy-settings-route-permissions.mjs
+          node tests/test-v0191-agent-ticket-load-fail-closed.mjs
+          node tests/test-v0192-hck-agent-ticket-load-fail-closed.mjs
+          node tests/test-v0193-hck-history-claim-atomic.mjs
+          node tests/test-v0194-helpcenter-transfer-atomic.mjs
+          node tests/test-v0195-hc-reopen-capacity-fail-closed.mjs
+          node tests/test-v0196-hck-reply-realtime-transaction.mjs
+          node tests/test-v0197-agent-workspace-meta-read-fail-closed.mjs
+          node tests/test-v0198-helpcenter-lifecycle-realtime-atomic.mjs
+          node tests/test-v0199-hck-priority-assignment-lock.mjs
+          node tests/test-v0200-hck-staff-note-assignment-lock.mjs
+          node tests/test-v0201-hc-staged-uploads-converted-guard.mjs
+          node tests/test-v0202-hck-guest-access-rotation-transaction.mjs
+          node tests/test-v0204-hck-guest-claim-single-use-lock.mjs
+          node tests/test-v0205-hck-realtime-relay-assignment-lock.mjs
+          node tests/test-v0206-hck-customer-login-otp-single-use-lock.mjs
+          node tests/test-v0207-support-operations-panel-dom-and-mobile.mjs
+          node tests/test-mobile-admin-shell-navigation.mjs
+          node tests/test-helpcenter-mobile-header-layout.mjs
+          node tests/test-frontend-search-icons-layout.mjs
+          node tests/test-hck-ticket-list-responsive-overflow.mjs
+          node tests/test-helpcenter-admin-dashboard-table-scope.mjs
+          node tests/test-hck-admin-attachment-preview-safe-dom.mjs
+          node tests/test-v0201-helpcenter-legacy-priority-transaction.mjs
+          node tests/test-v0202-helpcenter-supervisor-reply-note-transaction.mjs
+          node tests/test-v0203-hck-upload-response-private-path.mjs
+          node tests/test-v0204-agent-workspace-private-note-realtime-privacy.mjs
+          node tests/test-v0205-agent-workspace-update-transactional-realtime.mjs
+          node tests/test-v0206-hck-create-on-behalf-audit-transaction.mjs
+          node tests/test-v0207-hck-customer-create-audit-transaction.mjs
+          node tests/test-v0208-hck-reply-audit-transaction.mjs
+          node tests/test-support-operations-document-structure.mjs
+          node tests/test-ai-visitor-history-fallback.mjs
+          node tests/test-ai-conversation-creation-lock.mjs
+          node tests/test-ai-rate-limit-cloudflare.mjs
+          node tests/test-hck-attachment-cleanup.mjs
+          node tests/test-hc-attachment-storage-retention.mjs
+          node tests/test-hc-attachment-reconciliation.mjs
+          node tests/test-hc-staged-r2-lifecycle.mjs
+          node tests/test-hc-staged-upload-concurrency.mjs
+          node tests/test-v0210-hc-staged-attachment-rehydration.mjs
+          node tests/test-v0211-hck-conversion-attachment-safety.mjs
+          node tests/test-hc-ticket-lifecycle-transactions.mjs
+          node tests/test-hck-ticket-lifecycle-integrity.mjs
+          node tests/test-realtime-notification-outbox-integrity.mjs
+          node tests/test-hck-reply-notification-retries.mjs
+          node tests/test-hck-lifecycle-notification-routing.mjs
+          node tests/test-hck-attachment-authorization.mjs
+          node tests/test-hck-ticket-permissions.mjs
+          node tests/test-hck-status-transition-transaction.mjs
+          node tests/test-hck-auto-close-transaction.mjs
+          node tests/test-hck-ticket-rating-transaction.mjs
+          node tests/test-hck-agent-assignment-transaction.mjs
+          node tests/test-hck-auto-dispatch-transaction.mjs
+          node tests/test-hck-ticket-create-transaction.mjs
+          node tests/test-hck-phase2-transactions.mjs
+          node tests/test-hck-reopen-capacity-guards.mjs
+          node tests/test-agent-availability-consistency.mjs
+          node tests/test-hck-attachment-rollback-cleanup.mjs
+          node tests/test-hck-upload-rate-limit.mjs
+          node tests/test-cloudflare-credential-fallback.mjs
+          node tests/test-cloudflare-outbox-recovery.mjs
+          node tests/test-hck-poll-rate-limit.mjs
+          node tests/test-hck-otp-rate-limit.mjs
+          node tests/test-hck-attachment-path-boundary.mjs
+          node tests/test-attachment-download-integrity.mjs
+          node tests/test-hck-legacy-upload-disabled.mjs
+          node tests/test-hc-helpful-vote-integrity.mjs
+          node tests/test-hc-contact-form-hardening.mjs
+          node tests/test-hc-search-rate-limit.mjs
+          node tests/test-hc-search-click-rate-limit.mjs
+          node tests/test-webmcp-registration.cjs
+
+      - name: Run Cloudflare live-data and tombstone regression tests
+        run: node tests/test-cloudflare-live-worker.mjs
 
       - name: Validate Cloudflare Worker configuration
         run: |
@@ -52,3 +261,40 @@ jobs:
           tomllib.loads(pathlib.Path("helpcenter-hck-platform/cloudflare-worker/wrangler.toml").read_text())
           print("Cloudflare Worker TOML is valid.")
           PY
+
+      - name: Reject runtime customer uploads in the source tree
+        run: |
+          set -euo pipefail
+          leaked="$(git ls-files 'helpcenter-hck-platform/helpcenter/storage/attachments/*' | grep -vE '/(\.htaccess|index\.php|web\.config)$' || true)"
+          if [ -n "$leaked" ]; then
+            echo "Runtime HelpCenter uploads must not be committed:"
+            printf '%s\n' "$leaked"
+            exit 1
+          fi
+
+      - name: Package installable WordPress plugin
+        id: package
+        if: success()
+        run: |
+          set -euo pipefail
+          PLUGIN_FILE="helpcenter-hck-platform/helpcenter-hck-platform.php"
+          test -f "$PLUGIN_FILE"
+          version="$(grep -m1 -F '* Version:' "$PLUGIN_FILE" | sed 's/.*Version: //')"
+          runtime_version="$(sed -n "s/.*define('HC_PLATFORM_VERSION', '\([^']*\)').*/\1/p" "$PLUGIN_FILE" | head -n1)"
+          test -n "$version"
+          test "$runtime_version" = "$version"
+          mkdir -p dist
+          PACKAGE="dist/helpcenter-hck-platform-v${version}.zip"
+          zip -qr "$PACKAGE" helpcenter-hck-platform \
+            -x 'helpcenter-hck-platform/.git/*' '*/.DS_Store' '*/.cache/*'
+          unzip -l "$PACKAGE" | grep -q 'helpcenter-hck-platform/helpcenter-hck-platform.php'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload installable plugin ZIP
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: helpcenter-hck-platform-v${{ steps.package.outputs.version }}
+          path: dist/helpcenter-hck-platform-v${{ steps.package.outputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 30

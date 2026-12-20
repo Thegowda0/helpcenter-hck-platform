@@ -1,0 +1,9 @@
+HELP CENTER v97 — HCK CONVERSION RELIABILITY & AGENT FOLLOW-UP EMAIL
+
+- Added an HCK schema preflight before any live-conversation conversion. It verifies ticket/message tables and required integration columns, repairs missing integration columns, and ensures the yearly ticket-number sequence table exists before the conversion transaction.
+- Conversion now catches PHP runtime errors as well as ordinary exceptions and logs the underlying PHP/database failure with conversation ID, actor and conversion mode. The original HelpCenter conversation is preserved when the transaction fails.
+- Added a “Send follow-up email” action to the Agent Desk right-side Customer Information panel. Agents can enter an email subject and message; only the assigned agent (or an administrator) can send it. The send is recorded as an internal note and is not shown as a customer chat reply.
+- Bumped HelpCenter to 3.9.3, HCK to 2.3.1 and HCK integration to 1.4.0. HCK's normal schema upgrade now runs before the integration preflight.
+- Ticket-created and HelpCenter follow-up emails remain separate attempts. Failures are logged. wp_mail acceptance is not proof of inbox delivery; SMTP/provider logs are required to confirm delivery.
+
+Validation: PHP syntax, relevant inline JavaScript syntax and ZIP integrity checks passed. No live production WordPress database, SMTP, or browser test was performed.

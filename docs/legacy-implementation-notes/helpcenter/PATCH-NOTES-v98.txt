@@ -1,0 +1,20 @@
+HELP CENTER v98 — AUTOMATIC HCK FOLLOW-UP + AGENT DESK SIMPLIFICATION
+
+Versions: HelpCenter 3.9.4 | HCK 2.3.1 | HCK integration 1.5.0
+
+1. Automatic timeout is fixed to five minutes from the original customer human-support request. It does not reset when an agent is assigned or the customer sends additional waiting messages.
+2. Added a recurring overdue-ticket watchdog and a synchronous watchdog call during visitor status polling. Conversion is idempotent and retains the existing database transaction/row-lock protection.
+3. Agent Desk now has only Assigned to Me and Completed by Me tabs. Live HelpCenter conversations appear inline with assigned HCK tickets in Assigned to Me.
+4. Selecting a live conversation displays the transcript and customer information. The only conversion control is Create Follow-up Ticket in the right-side Customer Information panel.
+5. Removed the separate list-card conversion action. One click starts conversion without an extra confirmation prompt. After successful conversion, the agent is redirected to the new HCK ticket.
+6. The original HelpCenter conversation becomes read-only. Customer replies continue only through the HCK ticket portal. Existing HCK customer-ticket and HelpCenter follow-up email attempts are retained.
+7. No destructive table migration was added.
+
+TIMEOUT DELIVERY REQUIREMENT
+WordPress scheduled events require WP-Cron execution. Keep a real server cron active at least once per minute:
+* * * * * curl -fsS 'https://hckimg.site/wp-cron.php?doing_wp_cron' >/dev/null 2>&1
+
+When the visitor keeps the chatbot open, status polling also checks overdue requests and triggers conversion on the next poll. If the visitor closes the browser, server cron is required; a one-minute cron means a maximum expected scheduling delay of about 60 seconds after the five-minute due time.
+
+VALIDATION LIMITATION
+Static PHP/JavaScript syntax and ZIP integrity checks do not verify production database schema, HCK permissions, SMTP delivery, WP-Cron execution, or browser behavior. Run the acceptance tests in INSTALL-v98.txt on staging before production rollout.

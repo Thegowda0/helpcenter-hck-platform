@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const source = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-integration.php','utf8');
+
+function method(signature,nextSignature) {
+  const start=source.indexOf(signature);
+  const end=source.indexOf(nextSignature,start);
+  assert.ok(start>=0&&end>start,signature+' exists and is bounded');
+  return source.slice(start,end);
+}
+const helper=method('private static function claim_guest_access_token(', 'public static function claim_route()');
+const route=method('public static function claim_route()', 'public static function ajax_convert()');
+
+const start=helper.indexOf("$wpdb->query('START TRANSACTION')");
+const tokenLock=helper.indexOf('SELECT * FROM {$tokens} WHERE id=%d AND used_at IS NULL AND expires_at>%s FOR UPDATE');
+const otpCheck=helper.indexOf("password_verify((string)$otp,(string)$locked_claim->otp_hash)");
+const ticketLock=helper.indexOf('SELECT * FROM {$tickets} WHERE id=%d FOR UPDATE');
+assert.ok(start>=0&&tokenLock>start&&otpCheck>tokenLock&&ticketLock>otpCheck,
+  'the token is locked and its OTP verified before the parent HCK ticket is locked');
+assert.match(helper,/if \(\$wpdb->query\('START TRANSACTION'\)===false\)/,
+  'claim fails safely when its transaction cannot start');
+assert.match(helper,/used_at IS NULL AND expires_at>%s FOR UPDATE/,
+  'a concurrent submission cannot read a token already consumed by the winning transaction');
+assert.ok(helper.includes('(int)$locked_claim->otp_attempts<5')
+  && helper.indexOf('password_verify((string)$otp,(string)$locked_claim->otp_hash)') > helper.indexOf('(int)$locked_claim->otp_attempts<5'),
+  'OTP expiry, attempt ceiling and hash verification are checked against the locked token row');
+
+const ticketGuard=helper.indexOf("if (!$ticket || !empty($ticket->merged_into)");
+const sessionInsert=helper.indexOf('$wpdb->insert($sessions',ticketGuard);
+const consume=helper.indexOf('UPDATE {$tokens} SET used_at=%s WHERE id=%d AND used_at IS NULL AND expires_at>%s');
+const audit=helper.indexOf('$wpdb->insert($logs',consume);
+const commit=helper.indexOf("$wpdb->query('COMMIT')",audit);
+assert.ok(ticketGuard>ticketLock&&sessionInsert>ticketGuard&&consume>ticketGuard
+  &&audit>consume&&commit>audit,
+  'ticket validation, session/account changes, token consumption and access audit commit together');
+assert.match(helper,/if \(\$claim_updated!==1\)[\s\S]*ROLLBACK/,
+  'the token must transition from unused to used exactly once or the whole claim is rolled back');
+assert.match(helper,/UPDATE \{\$tokens\} SET used_at=%s WHERE id=%d AND used_at IS NULL AND expires_at>%s/,
+  'token consumption is a compare-and-set rather than an unconditional update by ID');
+assert.match(helper,/hck_guest_sessions.*?token_hash|\$wpdb->insert\(\$sessions/,
+  'anonymous guest claims persist a new high-entropy ticket-scoped session');
+
+const optionalHcCheck=helper.indexOf("if ($linked_ids)");
+const hcStorageCheck=helper.indexOf("SHOW TABLE STATUS WHERE Name = %s",optionalHcCheck);
+const hcRowLock=helper.indexOf('SELECT id,user_id FROM {$hc_tickets} WHERE id=%d FOR UPDATE',hcStorageCheck);
+assert.ok(optionalHcCheck>0&&hcStorageCheck>optionalHcCheck&&hcRowLock>hcStorageCheck,
+  'HelpCenter tables are required only for account claims that actually have linked HelpCenter conversations');
+assert.match(helper,/if \(\$user\) \$required_tables\[\]\=\$links/,
+  'guest-session-only claims do not depend on HelpCenter link tables');
+assert.match(helper,/catch \(Throwable \$error\)[\s\S]*guest_claim_session_token/,
+  'session-token generation failures roll back rather than causing an unhandled exception');
+
+assert.match(helper,/if \(\$wpdb->query\('COMMIT'\)===false\)[\s\S]*SELECT used_at FROM \{\$tokens\}[\s\S]*SELECT id FROM \{\$logs\}/,
+  'ambiguous commits verify the used token and the access audit row before reporting success');
+assert.match(helper,/SELECT id FROM \{\$sessions\} WHERE ticket_id=%d AND token_hash=%s AND expires_at>%s/,
+  'ambiguous guest commits verify the exact newly-created session token');
+assert.match(helper,/SELECT user_id,customer_id FROM \{\$tickets\} WHERE id=%d/,
+  'ambiguous account claims verify the ticket was linked to the intended account');
+
+assert.ok(route.includes('self::claim_guest_access_token((int)$fresh->id,$otp,$user)'),
+  'the public claim route delegates the final OTP decision to the locked single-use helper');
+assert.ok(route.indexOf("SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s")>=0,
+  'POST reloads a still-live token before processing the OTP');
+assert.match(route,/UPDATE \{\$table\} SET otp_attempts=LEAST\(5,otp_attempts\+1\)[\s\S]*WHERE id=%d AND used_at IS NULL AND expires_at>%s/,
+  'invalid OTP attempts are incremented atomically and bounded at five');
+const reserve=route.indexOf('UPDATE {$table} SET otp_hash=%s,otp_expires_at=%s,otp_attempts=0,otp_sent_at=%s');
+const send=route.indexOf("hck_send_template_mail($claim->email, 'email_guest_otp'",reserve);
+const afterSend=route.indexOf('} else {',send);
+assert.ok(reserve>=0&&send>reserve&&route.slice(reserve,send).includes('(otp_sent_at IS NULL OR otp_sent_at<%s)')
+  &&route.slice(reserve,send).includes('$otp_reserved===1')
+  &&afterSend>send,
+  'a one-minute atomic reservation ensures concurrent page loads cannot overwrite or send conflicting OTP codes');
+assert.match(route,/SELECT \* FROM \{\$table\} WHERE id=%d AND used_at IS NULL AND expires_at>%s[\s\S]*wp_die\('This secure ticket link has expired or has already been used/,
+  'consumed or revoked tokens cannot receive another OTP after POST processing');
+assert.doesNotMatch(route,/START TRANSACTION[\s\S]*UPDATE \$wpdb->prefix\.'hck_tickets'/,
+  'ticket, linked conversation, session, used-token marker and log writes are delegated to the one audited transaction helper');
+
+console.log('PASS: HCK guest ticket claims are token-locked, single-use, and OTP resend reservations are race-safe.');

@@ -1,0 +1,53 @@
+HelpCenter + HCK Platform v0.1.77 — Customer chatbot frontend UI/UX audit
+
+Scope
+-----
+This release is limited to the customer-facing HelpCenter chatbot UI. The independent
+Ably/realtime/connectivity audit remains separate and is intentionally deferred.
+
+Findings
+--------
+1. The live customer widget is rendered by HC_AI::widget() in
+   helpcenter/class-hc-ai.php. Its working JavaScript bootstrap is embedded in that
+   rendered PHP method; similarly named standalone widget scripts are not the active
+   bootstrap used by this renderer.
+2. The widget stylesheet had accumulated a long chain of versioned overrides. The
+   final WhatsApp-style human transcript rule also set the shared message canvas, so
+   the normal AI conversation inherited the human-support background.
+3. Several live styling rules used hard-coded colours even though Bot Customization
+   already stores colour tokens and the admin preview changes those values.
+
+Changes
+-------
+- Added a final, coherent customer-facing visual system for the floating launcher,
+  chat panel, header, identity/avatar, welcome state, quick prompts, AI bubbles,
+  sources, feedback controls, composer, send action, history, uploads, handoff,
+  notices, loading/retry states and responsive layouts.
+- AI and human support surfaces are now separated. AI chat uses the configured
+  message canvas; the human transcript retains its row/avatar/grouping/time layout.
+- The live widget consumes saved customizer colours for header, avatar, launcher,
+  AI/customer bubbles, human customer and agent bubbles, composer, send button,
+  quick prompts, handoff, status notices, timestamps and unread divider.
+- Mobile full-screen behaviour uses the already-tracked Visual Viewport offsets
+  and safe-area insets. Added consistent hidden-state handling, focus-visible
+  indicators and reduced-motion support.
+- Preserved conversation/session logic, message send/retry, history switching,
+  human handoff and attachment controls. No Ably, realtime-client, API transport,
+  database, Cloudflare or provider-connectivity code was modified.
+
+Regression coverage
+-------------------
+- Added tests/test-v0177-customer-bot-ui.mjs. It extracts and parses the exact inline
+  script used by HC_AI::widget(), and verifies customer controls, interactions,
+  palette tokens, AI/human style separation, uploads, handoff, accessibility and
+  Bot Customization save control presence.
+- Wired this audit into both development validation and release workflows.
+- The existing HCK transcript parity/Bot Customization and Agent Desk visual checks
+  remain in the validation set.
+
+Validation boundary
+-------------------
+These are repository/source-level checks. A live WordPress browser session was not
+available for this source pass, so real-device visual confirmation, customer end-to-end
+sending and human handoff still require staging/production verification. Connectivity
+is intentionally not tested here and is the next separate audit.

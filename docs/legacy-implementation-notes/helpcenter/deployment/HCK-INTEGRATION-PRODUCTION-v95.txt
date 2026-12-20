@@ -1,0 +1,14 @@
+HCK INTEGRATION v95 — PRODUCTION DEPLOYMENT
+
+- Back up the HelpCenter folder, HCK Ticket System folder and MariaDB database.
+- Extract both folders from the v95 ZIP into the Elessi child-theme root.
+- The version migrations update HelpCenter live-support schema to v14, HCK to 2.3.0 and the HCK integration schema to 1.2.0.
+- Apply the Nginx deny rule for /wp-content/uploads/hck-tickets/. Do not rely on .htaccess.
+- Configure a one-minute server cron for wp-cron.php so the five-minute no-agent timer is reliable on low-traffic periods.
+- Only an assigned agent or authorized supervisor can manually convert a live conversation. Automatic conversion occurs after five minutes without a real agent connection.
+- Customers may send three additional messages while waiting. After an agent opens the conversation, the limit is removed.
+- After conversion, HCK is the sole customer reply channel. The original chatbot transcript is retained read-only.
+- Guest customers use a unique email access link plus six-digit OTP. They may create an account or continue as a guest with a ticket-scoped session.
+- Open follow-up tickets block another human escalation until a public agent reply is posted in HCK. Internal notes do not release the gate.
+- HCK sends the ticket-created email; HelpCenter sends a separate follow-up email. Guest links are unique per notification.
+- No live production test has been performed. Complete INSTALL-v95.txt acceptance tests on staging first.

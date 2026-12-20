@@ -1,0 +1,38 @@
+HelpCenter v76 — Pinecone Retrieval, AI Learning & Response Quality Upgrade
+
+BASE
+- Built on the complete HelpCenter v75 package. Human-support, cross-session AI transcript, realtime event, Agent Desk, and existing chatbot changes are retained.
+
+PINECONE / RETRIEVAL
+- Replaced basic sentence-only chunking with paragraph/heading-aware chunking and configurable overlap.
+- Added configurable chunk size (500–3,000 characters), overlap (0–500), retrieval candidate count (8–30), and context passage count (2–8).
+- Added chunk index/count and content hash metadata to article and manual vectors.
+- Added deterministic lexical/title/phrase reranking on top of the original Pinecone similarity score. Original Pinecone similarity remains the threshold score; reranking does not falsify it.
+- Chat and retrieval tests inspect a wider candidate pool, remove duplicate passages, and prioritize relevant passages before context assembly.
+- Follow-up questions can include the previous customer question in the embedding query when wording is context-dependent; the original question is still sent to the chat model.
+- Re-indexing removes obsolete trailing chunks after successful upsert. A full rebuild also removes vectors for articles that no longer exist in the HelpCenter article table.
+- Index manifest records embedding provider/model/dimension and chunk configuration.
+
+AI LEARNING / FEEDBACK
+- Added admin-approved correction training directly from negative feedback records.
+- Admin enters a verified corrected answer; only after explicit approval is the question + correction embedded and added as searchable Pinecone knowledge.
+- Successful correction training marks feedback as improved and registers the new manual source.
+- Manual training shares one validated indexing path with feedback-approved training.
+- This is retrieval-based learning (RAG knowledge addition), not model-weight fine-tuning. Customer feedback is never silently trained into the knowledge base.
+
+AI RESPONSE QUALITY / MONITORING
+- Strengthened system instructions to ask a concise clarifying question when required details are missing, separate confirmed knowledge from suggestions, and avoid claims of account/order access.
+- Added rolling 30-day retrieval telemetry: request count, no-context count/rate, and average top Pinecone score.
+- Retrieval test shows Pinecone similarity and separate rerank scores.
+
+SETTINGS
+- Added settings to AI Platform and settings-save allowlist/sanitization.
+- Defaults: chunk size 1,400; overlap 180; candidate retrieval 15; context passages 5. Existing score threshold is preserved.
+
+SAFETY / OPERATIONS
+- Embedding dimension checks remain mandatory before writes.
+- Vectors with a different embedding model/provider/dimension are not mixed into answer context.
+- Rebuild the complete index after changing embedding model, vector dimension, chunk size, or overlap.
+- Review every correction before adding it to the knowledge base.
+- Newly added manual sources retain their submitted knowledge text in a non-autoloaded WordPress option so administrators can rebuild those vectors after changing embedding configuration or chunk settings.
+- Added a background-by-request manual-source rebuild control (two sources per AJAX batch). Legacy v75 manual sources did not retain original text and are explicitly skipped with instructions to delete/re-add them; no source text is guessed or reconstructed from vectors.

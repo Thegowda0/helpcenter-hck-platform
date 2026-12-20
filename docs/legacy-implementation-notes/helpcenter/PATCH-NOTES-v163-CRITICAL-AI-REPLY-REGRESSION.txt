@@ -1,0 +1,24 @@
+HelpCenter v3.10.7 / v163 - Critical AI reply regression repair
+
+Root cause:
+- HC_AI::chat() used the WordPress database object ($wpdb) in the newly added
+  client-message retry/idempotency lookup without importing it into method scope.
+- On PHP 8.3, the AJAX request could fail before the user message was saved or
+  the AI provider was called. The customer widget then remained on its three-dot
+  typing indicator while recovery could not find a persisted answer.
+
+Fix:
+- Added `global $wpdb;` at the beginning of HC_AI::chat().
+- Bumped HelpCenter version from 3.10.6 to 3.10.7 to invalidate cached assets.
+- Kept the v162 AI/human conversation changes, message deduplication, database
+  schema version 1.0.5, and existing notification settings intact.
+
+Validation:
+- PHP syntax lint was run against all PHP files in the replacement archive.
+- JavaScript syntax checks were run against all JavaScript assets.
+- The modified inline customer widget JavaScript was checked separately.
+- ZIP archive integrity was checked after packaging.
+
+Important:
+- These checks do not replace a live WordPress/PHP-FPM test. Verify one AI
+  message end-to-end on staging before production rollout.

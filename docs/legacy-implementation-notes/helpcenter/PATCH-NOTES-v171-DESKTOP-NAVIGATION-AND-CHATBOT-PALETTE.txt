@@ -1,0 +1,19 @@
+HelpCenter v171 – Desktop navigation and complete chatbot palette
+
+1. Desktop navigation loading/open state
+- Replaced reliance on Navigation Timing type alone with a same-tab previous-page identity check.
+- The current page identity is stored during pagehide/beforeunload. A different HelpCenter pathname/query on desktop forces the chat closed.
+- On a detected desktop page-to-page navigation, initial hidden-panel ticket restoration is skipped. The active AI/human conversation context remains in sessionStorage and is restored on demand when the visitor clicks the launcher.
+- Same-page refresh continues to restore the previously open panel.
+
+2. Chatbot appearance palette
+- Added separate controls for header background/title/subtitle, panel and message-area backgrounds, AI assistant bubble background/text/border, customer AI-chat bubble background/text, human agent bubble background/text/border, human-chat customer bubble background/text, input background/text/border, send button background/icon, launcher background/text, footer text, quick prompt background/text/border, and handoff notice background/text.
+- Existing primary/accent colour settings remain. New values are stored through the existing AI Platform settings scope and sanitized as hex colours.
+- Palette is applied through CSS custom properties and final priority rules to override legacy styles.
+
+3. Version
+- HelpCenter version bumped to 3.10.15.
+
+Validation
+- PHP lint and JavaScript syntax validation are performed on the package before release.
+- No live production browser, database, or server test is claimed.

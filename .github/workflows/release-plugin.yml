@@ -13,22 +13,60 @@ on:
         type: string
   push:
     branches:
-      - development
+      - main
     paths:
       - "helpcenter-hck-platform/helpcenter-hck-platform.php"
+      - ".github/workflows/release-plugin.yml"
+      - "tests/test-v0151-message-render-paths.php"
+      - "tests/test-v0157-agent-chat-approved-design.php"
+      - "tests/test-v0158-agent-dashboard-reference-design.php"
+      - "tests/test-v0160-agent-chat-standard-reference.php"
+      - "tests/test-v0161-agent-dashboard-polish.php"
+      - "tests/test-v0162-agent-action-audit.php"
+      - "tests/test-v0163-live-agent-workspace.php"
+      - "tests/test-v0164-agent-dashboard-controls.php"
+      - "tests/test-v0165-agent-desk-js-resilience.php"
+      - "tests/test-v0166-agent-controls-audit.php"
+      - "tests/test-v0167-agent-dashboard-init-realtime.php"
+      - "tests/test-v0168-agent-controls-restore-and-races.php"
+      - "tests/test-v0169-agent-selection-claim-composer.php"
+      - "tests/test-v0170-hck-chat-parity-and-bot-save.php"
+      - "tests/test-v0177-customer-bot-ui.mjs"
+      - "tests/test-v0178-customer-realtime-recovery.mjs"
+      - "tests/test-v0180-admin-operations-availability.mjs"
+      - "tests/test-v0181-support-operations-blank-page.mjs"
+      - "tests/test-support-operations-document-structure.mjs"
+      - "tests/test-v0173-support-dashboard-audit.php"
+      - "tests/test-v0174-support-dashboard-toasts.php"
+      - "tests/test-v0175-independent-product-capacity.php"
+      - "tests/test-v0176-agent-readiness.php"
+      - "tests/test-webmcp-registration.cjs"
+      - "tests/test-operations-console-inline-js.mjs"
+      - "tests/test-shared-agent-workload.php"
+      - "tests/test-operations-console.php"
+      - "tests/test-support-agent-directory-inline-js.mjs"
+      - "helpcenter-hck-platform/helpcenter/**"
+      - "helpcenter-hck-platform/includes/theme-integration.php"
+      - "helpcenter-hck-platform/CHANGELOG.md"
+      - "helpcenter-hck-platform/helpcenter/assets/css/hc-agent-workspace-redesign.css"
+      - "helpcenter-hck-platform/helpcenter/class-hc-ai.php"
+      - "helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php"
+      - "helpcenter-hck-platform/hck-ticket/**"
+      - "tests/**"
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-release:
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/development')
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - name: Check out plugin source
         uses: actions/checkout@v4
         with:
-          ref: development
+          ref: main
           fetch-depth: 0
 
       - name: Set up PHP
@@ -62,16 +100,178 @@ jobs:
             echo "Plugin header is $HEADER_VERSION but requested version is $RELEASE_VERSION."
             exit 1
           fi
-          if git rev-parse --verify "refs/tags/v$RELEASE_VERSION" >/dev/null 2>&1; then
-            echo "Version $RELEASE_VERSION is already released; no duplicate release will be created."
-            echo "release_needed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "release_needed=true" >> "$GITHUB_OUTPUT"
+          RUNTIME_VERSION="$(sed -n "s/.*define('HC_PLATFORM_VERSION', '\\([^']*\\)').*/\\1/p" helpcenter-hck-platform/helpcenter-hck-platform.php | head -n1)"
+          if [ "$RUNTIME_VERSION" != "$RELEASE_VERSION" ]; then
+            echo "HC_PLATFORM_VERSION is $RUNTIME_VERSION but requested version is $RELEASE_VERSION."
+            exit 1
           fi
+          if git rev-parse --verify "refs/tags/v$RELEASE_VERSION" >/dev/null 2>&1; then
+            echo "Version $RELEASE_VERSION already has a release; rebuild and replace its install assets."
+          else
+            echo "Preparing a new versioned release."
+          fi
+          echo "release_needed=true" >> "$GITHUB_OUTPUT"
           find helpcenter-hck-platform -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l tests/test-shared-agent-workload.php
+          php -l tests/test-agent-workspace-redesign.php
+          php -l tests/test-agent-profile-uploads.php
+          php -l tests/test-agent-force-logout-and-deletion.php
+          php -l tests/test-agent-account-lifecycle-ownership.php
+          php -l tests/test-agent-access-revocation.php
+          php -l tests/test-cloudflare-settings-section.php
+          php -l tests/test-cloudflare-ajax-diagnostics.php
+          php -l tests/test-human-handoff-and-ai-dedupe.php
+          php -l tests/test-notification-settings-preview.php
+          php -l tests/test-operations-console.php
+          php -l tests/test-assignment-policies.php
+          php -l tests/test-agent-workspace-suite.php
+          php -l tests/test-v0148-agent-quick-replies-customer-portal.php
+          php -l tests/test-v0149-agent-hck-chat-created-notifications.php
+          php -l tests/test-v0151-message-render-paths.php
+          php -l tests/test-v0157-agent-chat-approved-design.php
+          php -l tests/test-v0158-agent-dashboard-reference-design.php
+          php -l tests/test-v0160-agent-chat-standard-reference.php
+          php -l tests/test-v0161-agent-dashboard-polish.php
+          php -l tests/test-v0162-agent-action-audit.php
+          php -l tests/test-v0163-live-agent-workspace.php
+          php -l tests/test-v0164-agent-dashboard-controls.php
+          php -l tests/test-v0165-agent-desk-js-resilience.php
+          php -l tests/test-v0166-agent-controls-audit.php
+          php -l tests/test-v0167-agent-dashboard-init-realtime.php
+          php -l tests/test-v0168-agent-controls-restore-and-races.php
+          php -l tests/test-v0169-agent-selection-claim-composer.php
+          php -l tests/test-v0170-hck-chat-parity-and-bot-save.php
+          php -l tests/test-v0173-support-dashboard-audit.php
+          php -l tests/test-v0174-support-dashboard-toasts.php
+          php -l tests/test-v0175-independent-product-capacity.php
+          php -l tests/test-v0176-agent-readiness.php
+          php -l tests/test-hck-settings-validation.php
+          php -l tests/test-hc-settings-persistence.php
+          php -l tests/test-hck-dispatch-history.php
+          php -l tests/test-web-push-outbox-health.php
+          php -l tests/test-hck-email-outbox.php
+          php -l tests/test-native-operations-configuration.php
           php tests/test-shared-agent-workload.php
+          php tests/test-agent-workspace-redesign.php
+          php tests/test-agent-profile-uploads.php
+          php tests/test-agent-force-logout-and-deletion.php
+          php tests/test-agent-account-lifecycle-ownership.php
+          php tests/test-agent-access-revocation.php
+          php tests/test-cloudflare-settings-section.php
+          php tests/test-cloudflare-ajax-diagnostics.php
+          php tests/test-human-handoff-and-ai-dedupe.php
+          php tests/test-notification-settings-preview.php
+          php tests/test-operations-console.php
+          php tests/test-assignment-policies.php
+          php tests/test-agent-workspace-suite.php
+          php tests/test-v0148-agent-quick-replies-customer-portal.php
+          php tests/test-v0149-agent-hck-chat-created-notifications.php
+          php tests/test-v0151-message-render-paths.php
+          php tests/test-v0157-agent-chat-approved-design.php
+          php tests/test-v0158-agent-dashboard-reference-design.php
+          php tests/test-v0160-agent-chat-standard-reference.php
+          php tests/test-v0161-agent-dashboard-polish.php
+          php tests/test-v0162-agent-action-audit.php
+          php tests/test-v0163-live-agent-workspace.php
+          php tests/test-v0164-agent-dashboard-controls.php
+          php tests/test-v0165-agent-desk-js-resilience.php
+          php tests/test-v0166-agent-controls-audit.php
+          php tests/test-v0167-agent-dashboard-init-realtime.php
+          php tests/test-v0168-agent-controls-restore-and-races.php
+          php tests/test-v0169-agent-selection-claim-composer.php
+          php tests/test-v0170-hck-chat-parity-and-bot-save.php
+          php tests/test-v0173-support-dashboard-audit.php
+          php tests/test-v0174-support-dashboard-toasts.php
+          php tests/test-v0175-independent-product-capacity.php
+          php tests/test-v0176-agent-readiness.php
+          php tests/test-hck-settings-validation.php
+          php tests/test-hc-settings-persistence.php
+          php tests/test-hck-dispatch-history.php
+          php tests/test-web-push-outbox-health.php
+          php tests/test-hck-email-outbox.php
+          php tests/test-native-operations-configuration.php
+          node tests/test-operations-console-inline-js.mjs
+          node tests/test-v0177-customer-bot-ui.mjs
+          node tests/test-v0204-production-rag-upgrades.mjs
+          node tests/test-v0178-customer-realtime-recovery.mjs
+          node tests/test-v0180-admin-operations-availability.mjs
+          node tests/test-v0181-support-operations-blank-page.mjs
+          node tests/test-v0182-early-bootstrap-guard.mjs
+          node tests/test-v0183-admin-route-permissions.mjs
+          node tests/test-v0184-admin-sidebar-support-badge.mjs
+          node tests/test-v0185-helpcenter-contact-ticket-setting.mjs
+          node tests/test-v0186-contact-upload-setting-server-enforced.mjs
+          node tests/test-v0187-hck-customer-attachment-only-replies.mjs
+          node tests/test-v0188-hck-create-ticket-failed-uploads.mjs
+          node tests/test-v0189-hck-customer-safe-dom-rendering.mjs
+          node tests/test-v0190-hck-legacy-settings-route-permissions.mjs
+          node tests/test-v0191-agent-ticket-load-fail-closed.mjs
+          node tests/test-v0192-hck-agent-ticket-load-fail-closed.mjs
+          node tests/test-v0193-hck-history-claim-atomic.mjs
+          node tests/test-v0194-helpcenter-transfer-atomic.mjs
+          node tests/test-v0195-hc-reopen-capacity-fail-closed.mjs
+          node tests/test-v0196-hck-reply-realtime-transaction.mjs
+          node tests/test-v0197-agent-workspace-meta-read-fail-closed.mjs
+          node tests/test-v0198-helpcenter-lifecycle-realtime-atomic.mjs
+          node tests/test-v0199-hck-priority-assignment-lock.mjs
+          node tests/test-v0200-hck-staff-note-assignment-lock.mjs
+          node tests/test-v0201-hc-staged-uploads-converted-guard.mjs
+          node tests/test-v0202-hck-guest-access-rotation-transaction.mjs
+          node tests/test-v0204-hck-guest-claim-single-use-lock.mjs
+          node tests/test-v0205-hck-realtime-relay-assignment-lock.mjs
+          node tests/test-v0206-hck-customer-login-otp-single-use-lock.mjs
+          node tests/test-v0207-support-operations-panel-dom-and-mobile.mjs
+          node tests/test-v0201-helpcenter-legacy-priority-transaction.mjs
+          node tests/test-v0202-helpcenter-supervisor-reply-note-transaction.mjs
+          node tests/test-v0203-hck-upload-response-private-path.mjs
+          node tests/test-v0204-agent-workspace-private-note-realtime-privacy.mjs
+          node tests/test-v0205-agent-workspace-update-transactional-realtime.mjs
+          node tests/test-v0206-hck-create-on-behalf-audit-transaction.mjs
+          node tests/test-v0207-hck-customer-create-audit-transaction.mjs
+          node tests/test-v0208-hck-reply-audit-transaction.mjs
+          node tests/test-support-operations-document-structure.mjs
+          node tests/test-ai-visitor-history-fallback.mjs
+          node tests/test-ai-conversation-creation-lock.mjs
+          node tests/test-ai-rate-limit-cloudflare.mjs
+          node tests/test-hck-attachment-cleanup.mjs
+          node tests/test-hc-attachment-storage-retention.mjs
+          node tests/test-hc-attachment-reconciliation.mjs
+          node tests/test-hc-staged-r2-lifecycle.mjs
+          node tests/test-hc-staged-upload-concurrency.mjs
+          node tests/test-v0211-hck-conversion-attachment-safety.mjs
+          node tests/test-hc-ticket-lifecycle-transactions.mjs
+          node tests/test-hck-ticket-lifecycle-integrity.mjs
+          node tests/test-realtime-notification-outbox-integrity.mjs
+          node tests/test-hck-reply-notification-retries.mjs
+          node tests/test-hck-lifecycle-notification-routing.mjs
+          node tests/test-hck-attachment-authorization.mjs
+          node tests/test-hck-ticket-permissions.mjs
+          node tests/test-hck-status-transition-transaction.mjs
+          node tests/test-hck-auto-close-transaction.mjs
+          node tests/test-hck-ticket-rating-transaction.mjs
+          node tests/test-hck-agent-assignment-transaction.mjs
+          node tests/test-hck-auto-dispatch-transaction.mjs
+          node tests/test-hck-ticket-create-transaction.mjs
+          node tests/test-hck-phase2-transactions.mjs
+          node tests/test-hck-reopen-capacity-guards.mjs
+          node tests/test-agent-availability-consistency.mjs
+          node tests/test-hck-attachment-rollback-cleanup.mjs
+          node tests/test-hck-upload-rate-limit.mjs
+          node tests/test-cloudflare-credential-fallback.mjs
+          node tests/test-cloudflare-outbox-recovery.mjs
+          node tests/test-hck-poll-rate-limit.mjs
+          node tests/test-hck-otp-rate-limit.mjs
+          node tests/test-hck-attachment-path-boundary.mjs
+          node tests/test-attachment-download-integrity.mjs
+          node tests/test-hck-legacy-upload-disabled.mjs
+          node tests/test-hc-helpful-vote-integrity.mjs
+          node tests/test-hc-contact-form-hardening.mjs
+          node tests/test-hc-search-rate-limit.mjs
+          node tests/test-hc-search-click-rate-limit.mjs
+          node tests/test-webmcp-registration.cjs
           find helpcenter-hck-platform -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do node --check "$file"; done
+          node tests/test-agent-inline-script.mjs
+          node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-cloudflare-live-worker.mjs
           python - <<'PY'
           import pathlib, tomllib
@@ -79,6 +279,16 @@ jobs:
           print("Cloudflare Worker TOML is valid.")
           PY
           echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Reject runtime customer uploads in the source tree
+        run: |
+          set -euo pipefail
+          leaked="$(git ls-files 'helpcenter-hck-platform/helpcenter/storage/attachments/*' | grep -vE '/(\.htaccess|index\.php|web\.config)$' || true)"
+          if [ -n "$leaked" ]; then
+            echo "Runtime HelpCenter uploads must not be committed:"
+            printf '%s\n' "$leaked"
+            exit 1
+          fi
 
       - name: Build WordPress install ZIP and checksum
         if: steps.validate.outputs.release_needed == 'true'
@@ -88,7 +298,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           PACKAGE="dist/helpcenter-hck-platform-$RELEASE_VERSION.zip"
-          (cd helpcenter-hck-platform/.. && zip -qr -X "$GITHUB_WORKSPACE/$PACKAGE" helpcenter-hck-platform)
+          (cd helpcenter-hck-platform/.. && zip -qr -X "$GITHUB_WORKSPACE/$PACKAGE" helpcenter-hck-platform -x 'helpcenter-hck-platform/helpcenter/storage/attachments/sent-*')
           unzip -t "$PACKAGE"
           TOP_LEVEL="$(unzip -Z1 "$PACKAGE" | cut -d/ -f1 | sort -u)"
           if [ "$TOP_LEVEL" != "helpcenter-hck-platform" ]; then
@@ -98,16 +308,60 @@ jobs:
           sha256sum "$PACKAGE" | awk '{print $1}' > "$PACKAGE.sha256"
           cat "$PACKAGE.sha256"
 
+      - name: Remove superseded package artifacts
+        if: steps.validate.outputs.release_needed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          mapfile -t ARTIFACT_IDS < <(
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+              --jq ".artifacts[] | select(.name == \"helpcenter-hck-platform-$RELEASE_VERSION\") | .id"
+          )
+          for artifact_id in "${ARTIFACT_IDS[@]}"; do
+            [ -n "$artifact_id" ] || continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id"
+          done
+
+      - name: Upload install package artifact
+        if: steps.validate.outputs.release_needed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}
+          path: |
+            dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip
+            dist/helpcenter-hck-platform-${{ steps.validate.outputs.release_version }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 15
+
       - name: Publish GitHub Release
         if: steps.validate.outputs.release_needed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ steps.validate.outputs.release_version }}
-          RELEASE_NOTES_INPUT: ${{ inputs.release_notes || 'Automated release from the validated development branch. Includes the standalone HelpCenter + HCK platform plugin and SHA-256-verified WordPress updater.' }}
+          RELEASE_NOTES_INPUT: "${{ inputs.release_notes || '' }}"
         run: |
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
           PACKAGE="dist/helpcenter-hck-platform-$RELEASE_VERSION.zip"
           NOTES_FILE="dist/release-notes.md"
-          printf '%s\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"
-          gh release create "$TAG" "$PACKAGE" "$PACKAGE.sha256" --repo "$GITHUB_REPOSITORY" --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" --notes-file "$NOTES_FILE" --target development --latest
+          if [ -n "$RELEASE_NOTES_INPUT" ]; then
+            printf '%s\n' "$RELEASE_NOTES_INPUT" > "$NOTES_FILE"
+          else
+            awk -v version="$RELEASE_VERSION" '
+              $0 ~ "^## " version "([[:space:]]|$)" { found=1; next }
+              found && /^## / { exit }
+              found { print }
+            ' helpcenter-hck-platform/CHANGELOG.md > "$NOTES_FILE"
+          fi
+          if [ ! -s "$NOTES_FILE" ]; then
+            echo "No changelog release notes found for $RELEASE_VERSION."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$PACKAGE" "$PACKAGE.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" --notes-file "$NOTES_FILE" --latest
+          else
+            gh release create "$TAG" "$PACKAGE" "$PACKAGE.sha256" --repo "$GITHUB_REPOSITORY" --title "HelpCenter + HCK Support Platform $RELEASE_VERSION" --notes-file "$NOTES_FILE" --target main --latest
+          fi

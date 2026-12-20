@@ -1,0 +1,19 @@
+HelpCenter v3.10.9 / v165 — Human-support connection status and refresh recovery repair
+
+Source basis: complete v164 child-theme archive supplied in this conversation.
+
+1. Removed the persistent duplicate in-chat “agent is connected” notice. The agent name and ticket number remain in the header. The in-chat presence card is now reserved for actual agent typing, waiting, and terminal support states; a refresh/status poll does not recreate a connection toast.
+2. Added bounded AJAX request handling with AbortController support. The AI reply request retains a generous default timeout; human-support restore/status requests use shorter explicit timeouts.
+3. Made customer support-ticket restoration single-flight. The startup restore and the chat-open restore now share one in-flight request rather than racing each other.
+4. Added a visible retry action when conversation restoration fails. The loading spinner no longer remains indefinitely if the browser-side request stops responding.
+5. Added bounded timeouts to AI history loading, AI conversation sync, human-history loading, support status polling, and selected-ticket hydration.
+6. Kept the existing conversation/session model, ticket authorization checks, transcript merge, notification preferences, sound, volume, browser alerts, push configuration, and realtime transports unchanged apart from the targeted restore/status handling.
+7. Bumped HC_VERSION to 3.10.9 for cache invalidation.
+
+Validation:
+- PHP syntax checks passed for the modified customer AI class and HelpCenter loader.
+- Customer widget inline JavaScript passed node --check.
+- ZIP integrity check passed.
+
+Limitations:
+No live WordPress, MySQL, Ably, or browser session was available. This is source-level validation; it does not prove that a production AJAX endpoint or database query is healthy. The bounded timeout now exposes that failure to the customer with a retry action rather than showing an endless spinner.

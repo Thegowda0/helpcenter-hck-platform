@@ -1,0 +1,13 @@
+HelpCenter v80 (3.7.6)
+
+- Agent portal now requires an explicit manual availability toggle; login and logout set agents offline, while heartbeat only updates last_seen.
+- Added agent directory AJAX loading/search/refresh and multi-select bulk account deletion. Active tickets from deleted agents return to the support queue.
+- Added custom agent forgot-password and reset-password pages; agent reset emails now link to the custom reset screen.
+- Added agent desk light/dark mode, broader AJAX ticket search, improved empty/error states and Markdown rendering for AI transcript messages.
+- Conversation history counts are calculated from actual retained message rows to correct stale zero counts.
+- AI typewriter now renders Markdown incrementally while text is arriving.
+- Short identity questions such as “who is this” receive a brief, conversational introduction rather than the full configured persona.
+- Added bulk article unindexing in batches of 10.
+- Conversation sync now falls back to persistent visitor identity if the session hash lookup misses.
+
+Install the complete helpcenter/ folder. Back up the existing folder first. Rewrite rules may need a one-time flush by opening Settings > Permalinks and clicking Save Changes.

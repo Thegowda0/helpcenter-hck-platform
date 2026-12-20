@@ -1,0 +1,22 @@
+HelpCenter + HCK Support Platform v0.1.44
+
+Agent desk finishing pass
+- Added a dedicated My Profile dashboard for the signed-in agent with account details, member-since date, availability status, last presence, HelpCenter/HCK active split, shared capacity, completed work, public replies, private notes and available time today.
+- Profile data is private to the current signed-in agent and is read from each product's independent tables. No customer transcript data is returned.
+- Finished the agent workspace controls, conversation header, message bubbles, attachments, composer, customer details, modal surfaces, buttons, progress indicators and responsive breakpoints.
+- Added a premium responsive chat visual system with consistent message grouping, sender identity, image/video/PDF preview styling, composer tools, private-note mode and safer mobile keyboard spacing.
+- Profile summary includes the current agent's all-time assigned-work record count across both product stores.
+- Improved phone layouts for the agent toolbar, queue, conversation header, composer, details drawer, profile dashboard and file chips.
+
+Attachment reliability
+- HelpCenter staged uploads and finalization no longer require local WordPress upload storage when R2 is the configured storage target.
+- HCK's agent composer now permits file-only messages without requiring a text body.
+- HCK agent replies now fail explicitly when an attachment upload fails or cannot be linked, rather than committing a reply with the attachment silently omitted.
+- Failed HCK uploads now clean up local protected files and R2 objects, including when a later file in the same reply fails.
+- Upload errors include more useful PHP upload-limit, interrupted upload, temp-folder and disk-write guidance.
+- Preserved per-agent ticket ownership checks and the existing separate HelpCenter/HCK transcript formats.
+
+Validation
+- Added automated regression checks for the personal profile data path, profile privacy, real workload metrics, R2 storage handling, HCK file-only replies and upload failure handling.
+- Full PHP lint, PHP regression suite, JavaScript source checks, Cloudflare Worker regression checks, ZIP integrity and automated release build are required before the package is considered ready.
+- Browser upload behaviour, R2 credentials, server-side PHP/Nginx upload limits and visual rendering still require verification on the authenticated production site.

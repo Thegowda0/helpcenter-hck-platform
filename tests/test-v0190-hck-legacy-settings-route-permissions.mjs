@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const loader = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-loader.php', 'utf8');
+const wrapper = fs.readFileSync('helpcenter-hck-platform/hck-ticket/admin/wrapper.php', 'utf8');
+const core = fs.readFileSync('helpcenter-hck-platform/hck-ticket/hck-core.php', 'utf8');
+const plugin = fs.readFileSync('helpcenter-hck-platform/helpcenter-hck-platform.php', 'utf8');
+
+assert.match(core, /function hck_is_supervisor_user\([\s\S]*?hc_support_manager/,
+  'HCK supervisor role is recognized by the shared supervisor predicate');
+assert.ok(loader.includes("$legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla'), true);"),
+  'only legacy Settings and SLA routes receive the redirect exception');
+assert.match(loader, /\$can_access_legacy_operations_redirect\s*=\s*\$legacy_operations_redirect[\s\S]{0,220}hck_is_supervisor_user\(\);/,
+  'the exception is limited to users who already qualify as HCK supervisors');
+assert.match(loader, /array\('admin-settings','admin-sla'\)[\s\S]{0,180}!current_user_can\('manage_options'\)\s*&&\s*!\$can_access_legacy_operations_redirect/,
+  'non-supervisor non-admins are still blocked while supervisors may reach the redirect');
+assert.match(wrapper, /if\s*\(\$hck_page\s*===\s*'admin-settings'\)[\s\S]{0,260}wp_safe_redirect\(home_url\('\/support-operations\//,
+  'the legacy settings route redirects instead of rendering the old settings template');
+assert.match(wrapper, /\$hck_page\s*===\s*'admin-sla'[\s\S]{0,200}wp_safe_redirect\(home_url\('\/support-operations\/#sla'\)\)/,
+  'the legacy SLA route redirects to the authorized Support Operations destination');
+assert.match(loader, /array\('admin-team','admin-csat','admin-hub','admin-tickets','admin-customers'\), true\) && !hck_is_supervisor_user\(\)/,
+  'other supervisor-only pages retain their existing supervisor check');
+
+const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1];
+const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1];
+assert.ok(header && /^\d+\.\d+\.\d+$/.test(header), 'plugin header contains a semantic version');
+assert.equal(runtime, header, 'plugin header and runtime updater version stay aligned');
+console.log('PASS: HCK supervisors can reach the legacy Settings/SLA redirect handlers without access to their legacy templates.');

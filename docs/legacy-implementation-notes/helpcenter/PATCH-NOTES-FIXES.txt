@@ -1,0 +1,9 @@
+Help Center fixes applied (2026-10-29)
+
+1. Settings form now submits through the hc_save_settings AJAX action, includes nonce and credentials, explicitly sends unchecked feature toggles as 0, disables the save button while processing, and displays success/error feedback.
+2. Shared frontend header is no longer hidden on the homepage. Homepage retains its hero search; shared header search remains restricted to non-home pages.
+3. Removed the duplicate "Mark as Popular" control from the article editor. Featured status is now managed from the dedicated Popular admin page, and saving an article preserves its existing featured status.
+4. Popular admin list now displays contiguous order numbers and updates them after drag/reorder. Search updates the visible match count.
+5. Popular order saving validates published, non-trashed article IDs, persists order and featured state, flushes WordPress cache, and returns a clearer success message.
+
+Validation performed: PHP syntax lint across plugin PHP files; JavaScript syntax check for admin.js; ZIP integrity check after packaging. Runtime WordPress/AJAX integration testing was not possible in this local environment, so install on a staging site and verify Settings save and Popular ordering before production deployment.
