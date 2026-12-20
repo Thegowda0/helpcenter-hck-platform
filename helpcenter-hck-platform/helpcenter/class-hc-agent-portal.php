@@ -3257,7 +3257,7 @@ function setAssignmentControlsEnabled(enabled){
 
  function attachmentItemHTML(attachment){
    let a=attachment||{},rawUrl=String(a.url||''),rawName=String(a.name||a.filename||'Attachment'),mime=String(a.mime||a.mime_type||''),kind=String(a.kind||'');
-   if(!rawUrl||!(/^(?:https?:\\/\\/|\\/)/i.test(rawUrl)))return '';
+   if(!rawUrl||!(rawUrl.indexOf('https://')===0||rawUrl.indexOf('http://')===0||rawUrl.charAt(0)==='/'))return '';
    if(!kind){kind=mime.indexOf('image/')===0?'image':(mime.indexOf('video/')===0?'video':'file');}
    let url=esc(rawUrl),name=esc(rawName),safeMime=esc(mime);
    let download='<a class="hc-attachment-download" href="'+url+'" download="'+name+'" aria-label="Download '+name+'"><i class="fa-solid fa-download" aria-hidden="true"></i><span>Download</span></a>';
