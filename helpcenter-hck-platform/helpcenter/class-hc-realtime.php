@@ -467,6 +467,70 @@ class HC_Realtime {
         return self::publish_channel('hc-support-staff', $event, $payload, true);
     }
 
+    /**
+     * Stable idempotency key for a staff-only HCK private-note invalidation.
+     * The audit row ID is unique for each add/edit/delete operation.
+     */
+    public static function hck_note_event_key($ticket_id, $audit_id) {
+        $ticket_id = absint($ticket_id);
+        $audit_id = absint($audit_id);
+        if (!$ticket_id || !$audit_id) return '';
+        $channel = 'hck-staff-' . $ticket_id;
+        return hash('sha256', $channel . '|hck.note.updated|' . $ticket_id . '|' . $audit_id);
+    }
+
+    /**
+     * Persist content-free private-note invalidation for authorized staff only.
+     * This event uses a separate channel not included in customer realtime tokens.
+     * Call with $schedule_flush=false inside a transaction, then schedule after commit.
+     */
+    public static function publish_hck_note_event($ticket_id, $note_id, $operation, $audit_id, $actor_id = 0, $schedule_flush = true) {
+        $ticket_id = absint($ticket_id);
+        $note_id = absint($note_id);
+        $audit_id = absint($audit_id);
+        $actor_id = absint($actor_id);
+        $operation = sanitize_key($operation);
+        if (!$ticket_id || !$note_id || !$audit_id || !in_array($operation, array('created','edited','deleted'), true)) return false;
+        if (!self::outbox_storage_ready()) return false;
+
+        global $wpdb;
+        $channel = 'hck-staff-' . $ticket_id;
+        $event_key = self::hck_note_event_key($ticket_id, $audit_id);
+        $payload = array(
+            'ticket_id' => $ticket_id,
+            'note_id' => $note_id,
+            'operation' => $operation,
+            'audit_id' => $audit_id,
+            'actor_id' => $actor_id,
+            'occurred_at' => time(),
+        );
+        $encoded = wp_json_encode($payload);
+        if (!is_string($encoded)) return false;
+        $now = current_time('mysql', true);
+        $inserted = $wpdb->insert(self::outbox_table(), array(
+            'channel_name' => $channel,
+            'event_name' => 'hck.note.updated',
+            'payload' => $encoded,
+            'event_key' => $event_key,
+            'attempts' => 0,
+            'next_attempt_at' => $now,
+            'created_at' => $now,
+        ), array('%s','%s','%s','%s','%d','%s','%s'));
+        if (!$inserted) {
+            $wpdb->last_error = '';
+            $existing = $wpdb->get_var($wpdb->prepare(
+                'SELECT id FROM ' . self::outbox_table() . ' WHERE event_key=%s',
+                $event_key
+            ));
+            if (!$existing || !empty($wpdb->last_error)) {
+                error_log('[HelpCenter Realtime] Could not queue HCK private-note invalidation for ticket ' . $ticket_id . ': ' . $wpdb->last_error);
+                return false;
+            }
+        }
+        if ($schedule_flush) self::schedule_outbox_flush();
+        return true;
+    }
+
     /** Publish one public HCK message to the sender-direction channel. */
     public static function publish_hck_message($ticket_id, $sender_type, $payload, $schedule_flush = true) {
         $ticket_id=absint($ticket_id);$sender_type=($sender_type==='agent')?'agent':'customer';
