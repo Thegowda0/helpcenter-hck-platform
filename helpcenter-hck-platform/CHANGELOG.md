@@ -1,3 +1,12 @@
+## 0.1.208 — AI history switching state integrity
+
+- Persist AI isolation per conversation ID in tab-scoped session storage, so switching away from an independent/new conversation and returning to it keeps visitor-history fallback disabled.
+- Restore the isolation marker for the selected AI conversation instead of unconditionally resetting it when the history picker changes.
+- Carry isolation markers through duplicated-tab session rotation, initial tab restoration and return from human support.
+- When an AI response is generating or an attachment is uploading, restore the history picker to the actually active conversation and explain why switching is temporarily unavailable.
+- Preserve ordinary visitor-history fallback, exact-session incremental sync, human-support ticket switching, attachment staging, feedback, RAG citations and Ably recovery.
+- Add regression coverage for per-session isolation persistence, switching back to an isolated conversation, and picker state while busy.
+
 ## 0.1.207 — Isolated AI tab history protection
 
 - Honour the existing `isolated_chat` request flag in the customer AI history endpoint: isolated sessions no longer fall back to the browser-wide visitor history when their own session has no transcript.
