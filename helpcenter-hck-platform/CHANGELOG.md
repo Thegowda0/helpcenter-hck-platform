@@ -1,3 +1,13 @@
+## 0.1.212 — Human Support theme parity and transcript scroll control
+
+- Make Human Support use the saved HelpCenter bot customization palette instead of the hard-coded green/blue support overrides. Header background/text/subtitle, avatar/icon, AI/customer/agent bubbles, system notices, handoff/presence surfaces, attachment controls, upload progress, composer, send button, footer and header actions now resolve through the same CSS custom properties created from the saved settings.
+- Make the AI-return action use the selected bot icon; the live human-support avatar remains a headset but takes its background and icon color from the configured avatar settings.
+- Preserve the existing separate customer, agent, AI, system and handoff color settings so every message role remains independently customizable.
+- Remove the unconditional agent-message auto-scroll. All incoming messages follow the same near-bottom rule; a reader who scrolls up stays at their reading position.
+- Cancel delayed/programmatic auto-scroll when the user wheels, moves a touch gesture or scrolls with the keyboard. Remove the extra forced scroll when reopening an already loaded chat, and avoid duplicate restoration jumps.
+- Hydrate closed/converted ticket transcripts and append the read-only notice before the single initial positioning. Use non-smooth scrolling in the human transcript so browser animation cannot fight a manual gesture.
+- Add regression coverage for theme-token use, configured icon output, initial-vs-live scroll behavior, user gesture cancellation and closed/follow-up transcript restoration.
+
 ## 0.1.211 — HCK conversion and staged attachment safety
 
 - Serialize new HelpCenter staged-upload reservations with the source conversation row lock. The HCK conversion transaction takes the same lock, so a new reservation cannot race past the conversion status change.

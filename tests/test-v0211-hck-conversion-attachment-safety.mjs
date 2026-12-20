@@ -9,8 +9,8 @@ const r2 = read('helpcenter-hck-platform/hck-ticket/hck-r2-storage.php');
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is v0.1.211');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches the plugin header');
+assert.ok(plugin.includes('* Version: 0.1.212'), 'plugin header is v0.1.212');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.212')"), 'runtime updater version matches the plugin header');
 
 function method(source, signature, nextSignature) {
   const start = source.indexOf(signature);
@@ -177,4 +177,4 @@ assert.match(banner.children[0].textContent, /<img src=x onerror=alert\(1\)>\.pd
   'untrusted attachment filenames remain literal text and cannot execute as markup');
 assert.equal(banner.children[0].innerHTML, undefined, 'the notice never assigns HTML from an untrusted filename');
 
-console.log('PASS: v0.1.211 conversion waits for active staging, preserves rollback/idempotency, avoids R2 temp leaks and clearly reports unsent customer attachments.');
+console.log('PASS: v0.1.212 conversion waits for active staging, preserves rollback/idempotency, avoids R2 temp leaks and clearly reports unsent customer attachments.');
