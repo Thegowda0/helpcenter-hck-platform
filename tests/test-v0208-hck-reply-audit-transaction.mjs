@@ -31,7 +31,7 @@ assert.match(fn,/if \(!\$reply_log_saved \|\| \$reply_log_id <= 0\)[\s\S]*ROLLBA
   'audit insert failure rolls back the reply and cleans newly created physical uploads');
 assert.match(fn,/\$reply_log_action = \$internal \? 'internal_note' : 'replied'/,
   'existing public reply and private-note audit action names are retained');
-assert.match(fn,/if \(\$message_verify_error !== '' \|\| \$log_verify_error !== '' \|\| \$ticket_verify_error !== '' \|\| \$attachment_verify_error !== ''\)[\s\S]*503/,
+assert.match(fn,/if \(\$message_verify_error !== '' \|\| \$log_verify_error !== '' \|\| \$note_event_error !== ''[\s\S]*\$ticket_verify_error !== '' \|\| \$attachment_verify_error !== ''\)[\s\S]*503/,
   'ambiguous commit read errors preserve uploads and return a service error');
 assert.match(fn,/\(int\)\$persisted_message === \$msg_id && \(int\)\$persisted_log === \$reply_log_id[\s\S]*\$expected_status/,
   'a lost COMMIT acknowledgement is accepted only when message, audit and ticket status markers all match');
