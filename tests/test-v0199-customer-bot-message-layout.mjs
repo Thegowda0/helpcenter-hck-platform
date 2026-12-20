@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const read = (relative) => fs.readFileSync(new URL('../' + relative, import.meta.url), 'utf8');
+const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
+const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
+const settings = read('helpcenter-hck-platform/helpcenter/admin/operations/config-ai-knowledgebase.php');
+
+const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
+const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
+assert.equal(headerVersion, '0.1.199', 'plugin header is bumped to v0.1.199');
+assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
+
+const widgetStart = ai.indexOf('public static function widget()');
+const styleStart = ai.indexOf('<style>', widgetStart);
+const styleEnd = ai.indexOf('</style>', styleStart);
+const scriptMarker = '<script data-cfasync="false">';
+const scriptStart = ai.indexOf(scriptMarker, styleEnd);
+const scriptEnd = ai.indexOf('</script>', scriptStart);
+assert.ok(widgetStart >= 0 && styleStart > widgetStart && styleEnd > styleStart, 'customer widget contains its active stylesheet');
+assert.ok(scriptStart > styleEnd && scriptEnd > scriptStart, 'customer widget contains its active renderer script');
+
+const widget = ai.slice(widgetStart, styleStart);
+const css = ai.slice(styleStart, styleEnd);
+const script = ai.slice(scriptStart + scriptMarker.length, scriptEnd);
+new vm.Script(script, { filename: 'HC_AI customer widget inline script' });
+
+assert.match(widget, /data-bot-name="<?php echo esc_attr\(\$bot_name\); ?>/,
+  'root exposes Bot Customization display name');
+assert.match(widget, /data-bot-icon="<?php echo esc_attr\(\$bot_icon\); ?>/,
+  'root exposes Bot Customization icon');
+assert.match(widget, /data-customer-name="<?php echo esc_attr\(\$hc_customer_name\); ?>/,
+  'root exposes the signed-in customer display name');
+assert.match(widget, /wp_get_current_user\(\)/,
+  'customer name is sourced from the current WordPress user when available');
+
+assert.match(script, /root\.dataset\.botName/,
+  'AI sender labels and transcript messages use the saved bot name');
+assert.match(script, /root\.dataset\.botIcon/,
+  'AI sender label uses the saved Bot Customization icon');
+assert.match(script, /item\.type==='agent'\?'fa-headset'/,
+  'human agent sender label has a headset icon');
+assert.match(script, /m\.sender_name\|\|'Support specialist'/,
+  'human agent name comes from the actual sender payload');
+assert.match(script, /root\.dataset\.customerName/,
+  'customer sender label uses the resolved customer display name');
+assert.match(script, /hc-ai-sender-label/,
+  'sender labels are rendered inside the message bubble');
+assert.match(script, /if\(!grouped\)\s*\{/,
+  'sender labels appear once at the beginning of a grouped sender sequence');
+assert.doesNotMatch(script, /node\.insertBefore\(avatarNode/,
+  'renderer no longer creates per-message avatars');
+assert.doesNotMatch(script, /node\.insertBefore\(spacer,node\.firstChild\)/,
+  'renderer no longer reserves an avatar spacer');
+assert.match(script, /oldAvatar\)\{oldAvatar\.remove\(\);\}/,
+  'legacy avatar nodes are removed during normalization');
+
+assert.match(css, /width:fit-content!important/,
+  'message bubbles size to their rendered content');
+assert.match(css, /max-width:min\(82%,560px\)!important/,
+  'desktop message bubbles have a readable maximum width');
+assert.match(css, /max-width:min\(90%,560px\)!important/,
+  'mobile message bubbles remain constrained to the viewport');
+assert.match(css, /\.hc-ai-sender-label\{/,
+  'sender labels have a compact visual style');
+assert.match(css, /\.msg-row\.user \.msg-bubble\{align-self:flex-end/,
+  'customer message bubbles align to the right without avatar gutters');
+assert.match(css, /\.msg-row\.other \.msg-bubble\{align-self:flex-start/,
+  'AI and agent message bubbles align to the left without avatar gutters');
+assert.match(css, /#hc-ai-input\{min-height:44px/,
+  'composer input has a consistent desktop control size');
+assert.match(css, /#hc-ai-form button:not\(\[hidden\]\)\{width:42px/,
+  'desktop send and attach controls share normalized dimensions');
+assert.match(css, /#hc-ai-form button:not\(\[hidden\]\)\{width:44px/,
+  'mobile send and attach controls have touch-friendly dimensions');
+
+for (const setting of ['hc_ai_bot_name', 'hc_ai_bot_icon']) {
+  assert.ok(settings.includes('name="settings[' + setting + ']"'),
+    'Bot Customization continues to expose ' + setting);
+}
+console.log('PASS: v0.1.199 customer bot sender identity, compact bubbles, avatar removal and responsive control regression checks.');

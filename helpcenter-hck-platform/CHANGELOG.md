@@ -1,3 +1,12 @@
+## 0.1.199 — Customer bot chat layout and sender identity
+
+- Fix customer-facing AI and human-support messages expanding to the full row: keep the conversation row full-width for alignment, but size each bubble to its content with a responsive maximum width and safe text wrapping.
+- Remove per-message avatars and the reserved avatar gutter from the customer widget. Show a compact sender line at the start of each five-minute sender group instead.
+- Display the customized Bot Customization name and selected Font Awesome icon for AI replies; display the actual agent name with a small headset icon for human replies; display the customer name without an avatar or icon.
+- Keep saved Bot Customization bubble colors, message timestamps, grouping, typing indicators, attachments and message actions intact.
+- Normalize composer, send, header and message-action control dimensions for mobile and desktop, including safe mobile textarea sizing.
+- Add source-level regression coverage for identity data wiring, avatar-free rendering, content-width bubble rules and responsive control sizing.
+
 ## 0.1.198 — HCK private-note privacy and synchronization
 
 - Close a previous-ticket detail privacy gap: ticket ownership and the unassigned-claim preview path expose public messages only; private notes, handoff briefs, private-note audit entries and staff AI summaries require ticket-specific staff visibility.
