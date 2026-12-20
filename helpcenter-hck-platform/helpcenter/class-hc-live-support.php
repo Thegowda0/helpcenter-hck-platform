@@ -3695,12 +3695,27 @@ class HC_Live_Support {
      *
      * true = wait, false = safe to convert, WP_Error = fail closed.
      */
+    /** Prepare the registry schema and expiry state before a conversion transaction starts. */
+    public static function prepare_staged_conversion_guard() {
+        return self::staged_registry_install() && self::staged_registry_cleanup_expired();
+    }
+
+    /**
+     * Return whether upload/send/delete operations are still in flight for a
+     * HelpCenter conversation. This read-only check is called inside the source
+     * conversation transaction after prepare_staged_conversion_guard() has
+     * installed the table outside that transaction.
+     *
+     * true = wait, false = safe to convert, WP_Error = fail closed.
+     */
     public static function staged_conversion_inflight($ticket_id) {
         global $wpdb;
-        if (!self::staged_registry_install() || !self::staged_registry_cleanup_expired()) {
-            return new WP_Error('hc_stage_registry','The staged-upload state could not be verified safely.');
-        }
         $table = self::staged_registry_table();
+        $wpdb->last_error = '';
+        $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+        if (!empty($wpdb->last_error) || $exists !== $table) {
+            return new WP_Error('hc_stage_registry','The staged-upload registry is unavailable.');
+        }
         $wpdb->last_error = '';
         $count = $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM {$table}
