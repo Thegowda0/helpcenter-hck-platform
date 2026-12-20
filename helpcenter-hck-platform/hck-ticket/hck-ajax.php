@@ -795,7 +795,7 @@ function hck_ajax_poll_new_messages() {
         foreach ((array)($attachments_by_message[$id] ?? array()) as $att) {
             $url = function_exists('hck_attachment_url') ? hck_attachment_url($att) : '';
             if (!$url) continue;
-            $attachments[] = array('url'=>esc_url_raw($url),'name'=>sanitize_text_field((string)($att->filename ?? 'Attachment')),'mime'=>sanitize_text_field((string)($att->mime_type ?? $att->file_type ?? '')));
+            $attachments[] = array('url'=>esc_url_raw($url),'name'=>sanitize_text_field((string)($att->filename ?? 'Attachment')),'mime'=>sanitize_text_field(function_exists('hck_attachment_mime_type') ? hck_attachment_mime_type($att) : (string)($att->mime_type ?? $att->file_type ?? '')));
         }
         $messages[] = array('id'=>$id,'client_message_id'=>(string)($row->client_message_id ?? ''),'sender_type'=>$sender,'sender_name'=>sanitize_text_field((string)$row->sender_name),'content'=>wp_strip_all_tags((string)$row->message),'created_at'=>(string)$row->created_at,'is_internal'=>!empty($row->is_internal),'is_system'=>!empty($row->is_system),'attachments'=>$attachments);
     }
@@ -1104,7 +1104,7 @@ function hck_publish_saved_message_realtime($ticket_id, $message_id, $schedule_f
             $attachments[] = array(
                 'url' => esc_url_raw($url),
                 'name' => sanitize_text_field((string)($att->filename ?? 'Attachment')),
-                'mime' => sanitize_text_field((string)($att->mime_type ?? $att->file_type ?? '')),
+                'mime' => sanitize_text_field(function_exists('hck_attachment_mime_type') ? hck_attachment_mime_type($att) : (string)($att->mime_type ?? $att->file_type ?? '')),
             );
         }
     }
