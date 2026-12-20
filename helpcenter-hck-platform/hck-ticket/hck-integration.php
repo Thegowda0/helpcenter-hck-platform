@@ -1658,6 +1658,16 @@ class HCK_HelpCenter_Integration {
             }
         }
 
+        // Install/reconcile the staged registry before opening the HCK
+        // conversion transaction. Schema DDL must never run inside the
+        // all-or-nothing ticket/transcript/attachment transaction below.
+        if (!class_exists('HC_Live_Support')
+            || !method_exists('HC_Live_Support','prepare_staged_conversion_guard')
+            || !HC_Live_Support::prepare_staged_conversion_guard()) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+            return new WP_Error('staged_registry_unavailable','Staged attachment state could not be prepared safely. The original conversation was not changed; please retry.');
+        }
+
         if ($wpdb->query('START TRANSACTION') === false) {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
             return new WP_Error('transaction_start_failed','The database could not start a safe HCK conversion. The original conversation was not changed.');
