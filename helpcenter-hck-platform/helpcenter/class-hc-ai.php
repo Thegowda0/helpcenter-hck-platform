@@ -283,7 +283,7 @@ class HC_AI {
    $score=(float)($hit['_hc_rerank_score']??0);
    $manual=isset($fields['content_type'])&&$fields['content_type']==='manual';
    $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
-   if(empty($fields['text'])||(!$url&&!$manual))continue;
+   if(empty($fields['text'])||!$url||!wp_http_validate_url($url))continue;
    $out[]=array(
     'title'=>(string)($fields['title']??'Untitled knowledge'),
     'url'=>$url,
