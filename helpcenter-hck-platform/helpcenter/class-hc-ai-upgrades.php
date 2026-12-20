@@ -170,7 +170,7 @@ class HC_SEO_AI {
             'item_type' => 'article',
             'item_id' => $article_id,
             'user_id' => get_current_user_id(),
-            'before_data' => wp_json_encode(array('title' => $before->title, 'content' => $before->content)),
+            'before_data' => wp_json_encode(array('title' => $before->title, 'content' => $before->content, 'meta_title' => (string) ($before->meta_title ?? ''), 'meta_description' => (string) ($before->meta_description ?? ''), 'json_ld' => $before->json_ld ?? null)),
             'after_data' => wp_json_encode(array('title' => $title, 'content' => $content_html, 'meta_title' => $meta_title, 'meta_description' => $meta_description, 'json_ld' => $json_ld)),
             'created_at' => current_time('mysql')
         ), array('%s','%d','%d','%s','%s','%s'));
