@@ -219,6 +219,8 @@ class HC_RAG_Enhancements {
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table();
+        $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.0') return;
         $charset = $wpdb->get_charset_collate();
         dbDelta("CREATE TABLE {$table} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -384,8 +386,8 @@ class HC_RAG_Enhancements {
         $data = $reranked['data'] ?? ($reranked['result']['data'] ?? array());
         $ranked = array();
         foreach ((array) $data as $entry) {
-            $index = absint($entry['index'] ?? -1);
-            if (!isset($compatible[$index])) continue;
+            $index = isset($entry['index']) ? (int) $entry['index'] : -1;
+            if ($index < 0 || !isset($compatible[$index])) continue;
             $hit = $compatible[$index];
             $hit['_hc_rerank_score'] = round((float) ($entry['score'] ?? 0), 6);
             $ranked[] = $hit;
