@@ -4074,8 +4074,7 @@ class HC_Live_Support {
         if($text===''&&!$tokens)wp_send_json_error(array('message'=>'Write a message or attach at least one file.'),400);
         if(!$sender||(!$ticket->assigned_agent_id&&$ticket->status!=='queued'))wp_send_json_error(array('message'=>'File and message delivery is not available for this conversation state.'),403);
         if($sender==='visitor'&&in_array($ticket->status,array('pending_email','converted'),true))wp_send_json_error(array('message'=>$ticket->status==='converted'?'This conversation is read-only. Please continue in the ticket portal.':'This conversation has moved to email follow-up.'),403);
-        if(!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner))wp_send_json_error(array('message'=>'Staged uploads could not be reconciled safely. Please refresh and retry.'),503);
-        $staged=array();$has_prior_finalized_attachment=false;
+$staged=array();$has_prior_finalized_attachment=false;
         $claimed_registry_tokens=array();$stage_send_finished=false;
         register_shutdown_function(static function() use (&$claimed_registry_tokens,&$stage_send_finished) {
             if (!$stage_send_finished && $claimed_registry_tokens) self::staged_registry_release_send($claimed_registry_tokens);
