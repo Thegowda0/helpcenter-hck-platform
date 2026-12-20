@@ -88,8 +88,8 @@ assert.match(customerTemplate, /hck_get_messages\(\$ticket_id, false\)/,
 
 const liveSupport = fs.readFileSync(path.join(root, 'helpcenter-hck-platform/helpcenter/class-hc-live-support.php'), 'utf8');
 const stagedContext = liveSupport.slice(
-  liveSupport.indexOf('private static function staged_upload_context()'),
-  liveSupport.indexOf('/** Persistent staging registry', liveSupport.indexOf('private static function staged_upload_context()'))
+  liveSupport.indexOf('private static function staged_upload_context($apply_timeout = true)'),
+  liveSupport.indexOf('/** Persistent staging registry', liveSupport.indexOf('private static function staged_upload_context($apply_timeout = true)'))
 );
 const legacyUploadStart = liveSupport.indexOf('public static function upload_attachment()');
 assert.ok(legacyUploadStart >= 0, 'legacy HelpCenter attachment endpoint exists');

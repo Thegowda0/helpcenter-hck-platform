@@ -8,7 +8,9 @@ function method(signature,nextSignature) {
   assert.ok(start>=0&&end>start,signature+' exists and is bounded');
   return source.slice(start,end);
 }
-const context=method('private static function staged_upload_context()', 'private static function staged_registry_table()');
+const context=method('private static function staged_upload_context($apply_timeout = true)', 'private static function staged_registry_table()');
+assert.match(context,/if \(\$apply_timeout\) \$ticket = self::maybe_timeout\(\$ticket\)/,
+  'normal staging/cancel calls retain timeout evaluation while staged sends can defer it until after their atomic claim');
 const stage=method('public static function stage_attachment()', 'public static function cancel_staged_attachment()');
 const cancel=method('public static function cancel_staged_attachment()', 'public static function send_staged_message()');
 const send=method('public static function send_staged_message()', 'private static function cleanup_local_staged_attachments()');
@@ -23,8 +25,8 @@ assert.match(stage,/This conversation has been converted to an HCK ticket\. Add 
 
 assert.match(context,/in_array\(\$ticket->status,array\('closed','archived'\),true\)/,
   'shared staged context continues to enforce closed and archived ticket guards');
-assert.doesNotMatch(context,/in_array\(\$ticket->status,array\('closed','archived','converted'\),true\)/,
-  'converted tickets remain accessible to ownership-scoped stage cancellation cleanup');
+assert.match(context,/!\(int\)\$ticket->assigned_agent_id && !in_array\(\(string\)\$ticket->status,array\('queued','converted'\),true\)/,
+  'a timeout-converted ticket with no assigned agent remains accessible only through the original visitor session for staged cleanup/recovery');
 assert.ok(cancel.includes('staged_registry_claim_delete(')
   && cancel.includes('staged_registry_delete(')
   && cancel.includes('Staged file removed.'),

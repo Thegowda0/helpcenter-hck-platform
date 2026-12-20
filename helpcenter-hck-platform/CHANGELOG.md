@@ -1,3 +1,14 @@
+## 0.1.211 — HCK conversion and staged attachment safety
+
+- Serialize new HelpCenter staged-upload reservations with the source conversation row lock. The HCK conversion transaction takes the same lock, so a new reservation cannot race past the conversion status change.
+- Refuse manual or automatic conversion while any upload, staged send or staged deletion has an active durable lease. Both upload reservation and staged-send claims take the same source-conversation row lock as conversion, so either the operation commits its lease first or conversion wins and the operation observes the read-only status. Automatic conversion retries through the existing timeout recovery path; the original conversation remains available.
+- Permit the original visitor session to inspect/cancel its unsent staged files after an unassigned timeout conversion, without reopening the converted composer or allowing new uploads/sends.
+- Return safe metadata for ready-but-unsent staged files after conversion and show a clear customer banner explaining those files were not transferred and must be attached again in the HCK portal. No staged chip is treated as a sent message.
+- Check R2 attachment existence with a signed HEAD request while building the conversion timeline instead of downloading to a temporary file that was discarded. The actual copy downloads once.
+- Verify exact byte counts while materializing R2 attachment sources to a temp file; remove partial temp files on short/failed writes and clean temp sources on copy/size failures.
+- Preserve transactional transcript/attachment/link/audit conversion, duplicate-conversion idempotency, rollback reference checks and the commit-unconfirmed rule that retains copied files.
+- Add regression coverage for the shared row-lock ordering, in-flight staged-operation deferral, converted visitor scope, unsent-file notice, private metadata-only responses, R2 HEAD preflight and temporary-file integrity/cleanup.
+
 ## 0.1.210 — Staged customer attachment recovery
 
 - Add an owner- and ticket-scoped restoration endpoint that rebuilds customer staged-file chips from the durable upload registry after a full page refresh.

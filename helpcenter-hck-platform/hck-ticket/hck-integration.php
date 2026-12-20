@@ -1658,6 +1658,16 @@ class HCK_HelpCenter_Integration {
             }
         }
 
+        // Install/reconcile the staged registry before opening the HCK
+        // conversion transaction. Schema DDL must never run inside the
+        // all-or-nothing ticket/transcript/attachment transaction below.
+        if (!class_exists('HC_Live_Support')
+            || !method_exists('HC_Live_Support','prepare_staged_conversion_guard')
+            || !HC_Live_Support::prepare_staged_conversion_guard()) {
+            if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+            return new WP_Error('staged_registry_unavailable','Staged attachment state could not be prepared safely. The original conversation was not changed; please retry.');
+        }
+
         if ($wpdb->query('START TRANSACTION') === false) {
             if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
             return new WP_Error('transaction_start_failed','The database could not start a safe HCK conversion. The original conversation was not changed.');
@@ -1683,6 +1693,24 @@ class HCK_HelpCenter_Integration {
                 return self::response_for_link($existing);
             }
             if (!in_array($hc->status,array('active','waiting_agent','waiting_customer','pending_email','queued'),true)) throw new Exception('This conversation is no longer eligible for conversion.');
+
+            // stage_attachment reserves under this same HelpCenter conversation
+            // row lock. That closes the race where a timeout/agent conversion
+            // could otherwise commit while a multipart upload or attachment send
+            // was still writing local/R2 storage.
+            if (!class_exists('HC_Live_Support') || !method_exists('HC_Live_Support','staged_conversion_inflight')) {
+                throw new Exception('The staged-upload safety check is unavailable. No conversion was made.');
+            }
+            $staged_inflight = HC_Live_Support::staged_conversion_inflight((int)$hc_id);
+            if (is_wp_error($staged_inflight)) {
+                throw new Exception('Staged attachment operations could not be verified safely. '.$staged_inflight->get_error_message());
+            }
+            if ($staged_inflight) {
+                $wpdb->query('ROLLBACK');
+                if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+                return new WP_Error('staged_uploads_in_progress','A file upload, send or removal is still finishing. Your conversation has not been converted; wait for the attachment operation to finish and retry.');
+            }
+
             if (in_array($mode,array('timeout','legacy'),true) && (!empty($hc->assigned_agent_id) || !empty($hc->accepted_at) || !empty($hc->agent_connected_at))) {
                 $wpdb->query('ROLLBACK');
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
@@ -2204,7 +2232,7 @@ class HCK_HelpCenter_Integration {
             if ($m->sender_type === 'visitor' && isset($ai_user_texts[hash('sha256',trim(wp_strip_all_tags((string)$m->content)))])) continue;
             $att=null; $message_content=(string)$m->content;
             if (!empty($m->attachment_path)) {
-                if (self::attachment_source($m)) $att=$m;
+                if (self::attachment_source_available($m)) $att=$m;
                 else $message_content .= ($message_content!==''?"\n\n":'').'[Attachment could not be transferred because the original file is no longer available: '.sanitize_text_field($m->attachment_name ?: basename((string)$m->attachment_path)).']';
             } elseif (!empty($m->attachment_name) && !empty($m->attachment_deleted_at)) {
                 $message_content .= ($message_content!==''?"\n\n":'').'[Attachment expired in HelpCenter storage: '.sanitize_text_field($m->attachment_name).']';
@@ -2224,11 +2252,34 @@ class HCK_HelpCenter_Integration {
         return $out;
     }
 
+    /**
+     * Check availability without materializing an R2 object to a temporary file.
+     * build_timeline() calls this for every attachment before the transactional
+     * copy; using attachment_source() there used to create an unowned temp file
+     * and then download the same R2 object a second time in copy_attachment().
+     */
+    private static function attachment_source_available($m) {
+        $stored=(string)($m->attachment_path??'');
+        if (strpos($stored,'r2://')===0) {
+            if (!function_exists('hck_r2_request')) return false;
+            $response=hck_r2_request('HEAD',substr($stored,5));
+            return !is_wp_error($response) && (int)wp_remote_retrieve_response_code($response)===200;
+        }
+        return (bool)self::attachment_source($m);
+    }
+
     private static function attachment_source($m) {
         $stored=(string)$m->attachment_path;
         if (strpos($stored,'r2://')===0 && function_exists('hck_r2_get_object')) {
-            $bytes=hck_r2_get_object(substr($stored,5)); if(is_wp_error($bytes)) return false;
-            $tmp=wp_tempnam($m->attachment_name ?: 'hc-attachment'); if(!$tmp || file_put_contents($tmp,$bytes)===false) return false;
+            $bytes=hck_r2_get_object(substr($stored,5));
+            if(is_wp_error($bytes)||!is_string($bytes)) return false;
+            $tmp=wp_tempnam($m->attachment_name ?: 'hc-attachment');
+            if(!$tmp) return false;
+            $written=file_put_contents($tmp,$bytes,LOCK_EX);
+            if($written===false || $written!==strlen($bytes)) {
+                @unlink($tmp);
+                return false;
+            }
             return $tmp;
         }
         $file=basename($stored); $uploads=wp_upload_dir();
@@ -2242,7 +2293,7 @@ class HCK_HelpCenter_Integration {
         $file=basename((string)$m->attachment_path); $src=self::attachment_source($m);
         if (!$src) return false;
         $safe=sanitize_file_name($m->attachment_name ?: $file); $new=wp_generate_password(24,false,false).'_'.$safe;
-        $size=filesize($src); $stored_path='';
+        $size=filesize($src); if($size===false||$size<0){if(strpos($src,get_temp_dir())===0)@unlink($src);return false;} $stored_path='';
         if (function_exists('hck_r2_storage_mode') && hck_r2_storage_mode()==='r2') {
             $key='hck-tickets/'.$new;
             if (!function_exists('hck_r2_track_staged') || !hck_r2_track_staged($key, 2 * HOUR_IN_SECONDS)) {

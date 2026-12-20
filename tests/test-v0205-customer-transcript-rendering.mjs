@@ -6,8 +6,8 @@ const read = (relative) => fs.readFileSync(new URL('../' + relative, import.meta
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.210'), 'plugin header is bumped to v0.1.210');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.210')"), 'runtime updater version matches plugin header');
+assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is bumped to v0.1.211');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleStart = ai.indexOf('<style>', widgetStart);
@@ -68,4 +68,4 @@ assert.ok(script.includes('box.__hcAnchorMessage=anchorMessage'));
 assert.ok(script.includes('applyAiRealtimeMessage'));
 assert.ok(script.includes('function sendFeedback'));
 
-console.log('PASS: v0.1.210 transcript label idempotency, empty-message filtering, safe timestamps, New threshold and preserved chat features.');
+console.log('PASS: v0.1.211 transcript label idempotency, empty-message filtering, safe timestamps, New threshold and preserved chat features.');
