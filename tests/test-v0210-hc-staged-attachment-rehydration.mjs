@@ -151,6 +151,9 @@ vm.runInNewContext(helpers, race);
 const oldTicketRestore = race.restoreStagedSupportFiles();
 race.currentTicket = { id: 88, status: 'active' };
 race.sessionId = 'support-session-88';
+// This is the exact production ticket-switch sequence in openHumanTicket():
+// invalidate the old request and clear only the local chip view before restore.
+race.clearStagedSupportView();
 const newTicketRestore = race.restoreStagedSupportFiles();
 pendingResolvers[0]({ success: true, data: { files: [fileA], pending_count: 0 } });
 pendingResolvers[1]({ success: true, data: { files: [fileB], pending_count: 0 } });
