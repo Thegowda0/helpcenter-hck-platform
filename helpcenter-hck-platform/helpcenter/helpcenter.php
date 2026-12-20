@@ -106,6 +106,7 @@ $hc_files = array(
     'class-hc-web-push.php',
     'class-hc-ai.php',
     'class-hc-ai-upgrades.php',
+    'class-hc-production-upgrades.php',
     'class-hc-live-support.php',
     'class-hc-realtime.php',
     'class-hc-agent-portal.php',
@@ -144,6 +145,7 @@ function hc_boot() {
     if (class_exists('HC_AI')) { HC_AI::register(); }
     if (class_exists('HC_SEO_AI')) { HC_SEO_AI::register(); }
     if (class_exists('HC_RAG_Enhancements')) { HC_RAG_Enhancements::register(); }
+    if (class_exists('HC_Production_Upgrades')) { HC_Production_Upgrades::register(); }
     if (class_exists('HC_Live_Support')) { HC_Live_Support::register(); }
     if (class_exists('HC_Realtime')) { HC_Realtime::register(); }
     if (class_exists('HC_Agent_Portal')) { HC_Agent_Portal::register(); }

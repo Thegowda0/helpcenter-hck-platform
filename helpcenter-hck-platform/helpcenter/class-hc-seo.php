@@ -20,6 +20,7 @@ class HC_SEO {
     }
 
     public static function dispatch() {
+        if (class_exists('HC_Production_Upgrades')) HC_Production_Upgrades::serve_markdown_if_requested();
         $page = get_query_var('hc_page');
         if ($page === 'sitemap') self::sitemap();
         if ($page === 'llms') self::llms();

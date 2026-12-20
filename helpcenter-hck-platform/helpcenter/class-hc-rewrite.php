@@ -28,6 +28,7 @@ class HC_Rewrite {
         add_rewrite_rule('(?i)^categories/?$', 'index.php?hc_page=categories-all', 'top');
         add_rewrite_rule('^helpcenter/?$', 'index.php?hc_page=home', 'top');
         add_rewrite_rule('^helpcenter/category/([^/]+)/?$', 'index.php?hc_page=category&hc_category=$matches[1]', 'top');
+        add_rewrite_rule('^helpcenter/article/([^/]+)\.md$', 'index.php?hc_page=article&hc_article=$matches[1]&hc_markdown=1', 'top');
         add_rewrite_rule('^helpcenter/article/([^/]+)/?$',  'index.php?hc_page=article&hc_article=$matches[1]', 'top');
         add_rewrite_rule('^helpcenter/search/?$',           'index.php?hc_page=search', 'top');
         add_rewrite_rule('^helpcenter/latest/?$',           'index.php?hc_page=latest', 'top');
@@ -71,9 +72,9 @@ class HC_Rewrite {
         add_rewrite_rule('^helpcenter/admin/web-push/?$', 'index.php?hc_page=admin-web-push', 'top');
 
         // Flush rewrite rules once after the corrective release adds or changes routes.
-        if (get_option('hc_support_command_rewrite_version') !== '0.1.21') {
+        if (get_option('hc_support_command_rewrite_version') !== '0.1.22') {
             flush_rewrite_rules(false);
-            update_option('hc_support_command_rewrite_version', '0.1.21', false);
+            update_option('hc_support_command_rewrite_version', '0.1.22', false);
         }
 
         // Fallback
@@ -87,6 +88,7 @@ class HC_Rewrite {
         $vars[] = 'hc_support_ticket';
         $vars[] = 'hc_category';
         $vars[] = 'hc_article';
+        $vars[] = 'hc_markdown';
         $vars[] = 'hc_id';
         $vars[] = 'hc_revision_type';
         $vars[] = 'hc_endpoint';
