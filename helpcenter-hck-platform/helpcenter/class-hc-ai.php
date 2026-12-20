@@ -2572,7 +2572,7 @@ function hcParseBubbleTime(value){
    placeAiMessageBySequence(duplicate);
   }else{
    if(m.role==='user')lastQuestion=String(m.content||'');
-   var added=add(m.content,who,m.sources||[],true,who==='bot',id,trackCursor!==false,committedSequence,m.created_at,senderId);
+   var added=add(m.content,who,m.sources||[],true,who==='bot',id,false,committedSequence,m.created_at,senderId);
    if(m.client_message_id&&added)added.setAttribute('data-hc-client-message-id',String(m.client_message_id));
    placeAiMessageBySequence(added);
   }
