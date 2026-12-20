@@ -3577,6 +3577,44 @@ window.addEventListener('popstate',()=>{
   agentPersistenceQueues[ticketId]=next.catch(()=>{});
   return next;
  }
+ function agentAttachmentClientMessageId(token){let value=String(token||'');return /^[a-f0-9]{36}$/i.test(value)?'hcfile-'+value.slice(0,24):'';}
+ function appendPendingAgentAttachments(entry){
+  (entry&&Array.isArray(entry.stagedFiles)?entry.stagedFiles:[]).forEach(file=>{
+   let clientId=agentAttachmentClientMessageId(file.token);if(!clientId)return;
+   appendUnique([{client_message_id:clientId,sender_type:'agent',sender_name:HCAG.agentName||'You',content:'Sending attachment: '+String(file.name||'Attachment'),created_at:'',_hc_pending:true}],false);
+  });
+ }
+ function markAgentAttachmentsUnconfirmed(entry){
+  (entry&&Array.isArray(entry.stagedFiles)?entry.stagedFiles:[]).forEach(file=>{
+   let clientId=agentAttachmentClientMessageId(file.token);if(!clientId)return;
+   let node=$('#messages').querySelector('[data-client-message-id="'+CSS.escape(clientId)+'"]');
+   if(!node||node.dataset.orderPending!=='1')return;
+   node.classList.add('hc-message-delivery-uncertain');
+   let body=node.querySelector('.hck-admin-msg-body');if(!body)return;
+   let status=body.querySelector('.hc-attachment-pending-status');
+   if(!status){status=document.createElement('small');status.className='hc-attachment-pending-status';body.appendChild(status);}
+   status.textContent='Attachment save not confirmed';
+   let retry=body.querySelector('.hc-message-retry');
+   if(!retry){retry=document.createElement('button');retry.type='button';retry.className='hc-message-retry';retry.style.cssText='display:block;margin-top:6px;border:0;background:transparent;color:#a33b28;text-decoration:underline;font-family:inherit;font-size:11px;font-weight:600;padding:0;cursor:pointer';retry.addEventListener('click',()=>retryAgentSave(entry.clientId));body.appendChild(retry);}
+   retry.textContent='Retry saving';
+  });
+ }
+ function restoreUnconfirmedAgentAttachments(entry){
+  let restored=[],alreadyCommitted=0;
+  (entry&&Array.isArray(entry.stagedFiles)?entry.stagedFiles:[]).forEach(file=>{
+   let clientId=agentAttachmentClientMessageId(file.token);if(!clientId){restored.push(file);return;}
+   let node=$('#messages').querySelector('[data-client-message-id="'+CSS.escape(clientId)+'"]');
+   let committed=!!(node&&Number(node.dataset.messageId)>0&&node.dataset.orderPending!=='1');
+   if(committed){alreadyCommitted++;return;}
+   if(node){node.remove();known.delete('client:'+clientId);}
+   restored.push(file);
+  });
+  let staged=new Set(stagedAgentFiles.map(file=>file.token));
+  restored.forEach(file=>{if(!staged.has(file.token)){stagedAgentFiles.push(file);staged.add(file.token);}});
+  renderAgentStaged();
+  requestTicketRefresh();
+  return {restored:restored.length,alreadyCommitted:alreadyCommitted};
+ }
  function setAgentMessageState(clientId,label,failed,retryLabel){let node=$('#messages').querySelector('[data-client-message-id="'+CSS.escape(String(clientId))+'"]');if(!node)return;let who=node.querySelector('.who');if(who)who.textContent=(HCAG.agentName||'You');let retry=node.querySelector('.hc-message-retry');if(failed){node.classList.add('hc-message-delivery-uncertain');if(!retry){retry=document.createElement('button');retry.type='button';retry.className='hc-message-retry';retry.style.cssText='display:block;margin-top:6px;border:0;background:transparent;color:#a33b28;text-decoration:underline;font-family:inherit;font-size:11px;font-weight:600;padding:0;cursor:pointer';retry.addEventListener('click',()=>retryAgentSave(clientId));node.querySelector('.msg-content')?.appendChild(retry);}retry.textContent=retryLabel||'Retry saving';}else if(retry){retry.remove();node.classList.remove('hc-message-delivery-uncertain');}}
  function finishAgentSaveCount(){agentPendingCount=Math.max(0,agentPendingCount-1);agentSendInFlight=agentPendingCount>0;}
  window.addEventListener('beforeunload',function(e){if(Object.keys(agentPendingSends).length){e.preventDefault();e.returnValue='';}});
@@ -3624,12 +3662,18 @@ window.addEventListener('popstate',()=>{
    requestTicketRefresh();return r;
   }).catch(error=>{
    entry.error=error;setAgentMessageState(entry.clientId,'Save failed · retry',true,'Retry saving');
-   if(!entry.text&&entry.stagedFiles&&entry.stagedFiles.length){
-    let known=new Set(stagedAgentFiles.map(file=>file.token));
-    entry.stagedFiles.forEach(file=>{if(!known.has(file.token)){stagedAgentFiles.push(file);known.add(file.token);}});
-    renderAgentStaged();
+   if(entry.ids.length&&entry.text){
+    markAgentAttachmentsUnconfirmed(entry);
+   }else if(!entry.text&&entry.stagedFiles&&entry.stagedFiles.length){
+    const recovery=restoreUnconfirmedAgentAttachments(entry);
     delete agentPendingSends[entry.clientId];
-    showAgentSystemToast('info','Attachments restored to composer','The reply was not confirmed. Your files are back in the composer; press Send to retry safely.');
+    if(recovery.restored&&recovery.alreadyCommitted){
+     showAgentSystemToast('info','Unconfirmed attachments restored',recovery.alreadyCommitted+' saved attachment(s) remain in the transcript; only '+recovery.restored+' unconfirmed file(s) were returned to the composer.');
+    }else if(recovery.restored){
+     showAgentSystemToast('info','Attachments restored to composer','The save was not confirmed. Your files are back in the composer; press Send to retry safely.');
+    }else{
+     showAgentSystemToast('info','Attachments already saved','The attachment messages are already confirmed in the transcript. Refreshing the conversation.');
+    }
    }
    console.error('[HelpCenter] Agent reply could not be saved. The database remains authoritative; retry will reuse the same idempotency key.',{ticket_id:entry.ticketId,client_message_id:entry.clientId,error:error});
    return null;
@@ -3658,7 +3702,7 @@ window.addEventListener('popstate',()=>{
   if(text)appendUnique([{client_message_id:clientId,sender_type:'agent',sender_name:HCAG.agentName||'You',content:text,created_at:'',_hc_pending:true}],false);
   // No pre-save Ably publish: the committed PHP save handler emits the event.
   let entry={ticketId:ticketId,clientId:clientId,text:text,ids:ids.slice(),stagedFiles:stagedAgentFiles.slice(),saving:false,savingPromise:null,error:null};agentPendingSends[clientId]=entry;
-  if(ids.length){agentAttachmentSendBusy=true;stagedAgentFiles=[];renderAgentStaged();}
+  if(ids.length){appendPendingAgentAttachments(entry);agentAttachmentSendBusy=true;stagedAgentFiles=[];renderAgentStaged();}
   // Keep the composer ready for the next text while this message is being
   // published/saved. Each message owns its own promise and idempotency key.
   $('#send').removeAttribute('aria-busy');$('#send').disabled=false;$('#send').innerHTML=crmComposerMode==='note'?'<i class="fa-solid fa-lock"></i> Save private note':'<i class="fa-solid fa-paper-plane"></i> Send reply';
