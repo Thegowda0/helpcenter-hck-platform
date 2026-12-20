@@ -50,6 +50,8 @@ const writeR2 = stage.indexOf('hck_r2_put_file($stage_key', stageCommit);
 const writeLocal = stage.indexOf('move_uploaded_file(', stageCommit);
 assert.ok(stageTransaction >= 0 && stageRowLock > stageTransaction && reservation > stageRowLock && stageCommit > reservation,
   'staged reservation is committed under a lock on the exact HelpCenter conversation row');
+assert.match(stage,/\$sender === 'visitor' && !\(int\)\$locked_ticket->assigned_agent_id && \(string\)\$locked_ticket->status !== 'queued'/,
+  'the locked stage reservation repeats the existing queued/assigned visitor file-sharing rule');
 assert.ok(writeR2 > stageCommit || writeLocal > stageCommit,
   'file bytes are written only after the ticket-locked reservation commits');
 assert.match(stage, /in_array\(\(string\)\$locked_ticket->status,array\('closed','archived','converted','pending_email'\),true\)/,
@@ -61,9 +63,13 @@ const convertStart = integration.indexOf('private static function convert_conver
 const convertEnd = integration.indexOf('/** Keep the original HelpCenter conversation closed', convertStart);
 assert.ok(convertStart >= 0 && convertEnd > convertStart, 'transactional conversation conversion exists');
 const convert = integration.slice(convertStart, convertEnd);
+const prepareGuard = convert.indexOf('HC_Live_Support::prepare_staged_conversion_guard()');
+const transactionStart = convert.indexOf("START TRANSACTION");
 const convertRowLock = convert.indexOf('SELECT * FROM {$hc_table} WHERE id=%d FOR UPDATE');
 const inflightCheck = convert.indexOf('HC_Live_Support::staged_conversion_inflight(');
 const ticketInsert = convert.indexOf("$wpdb->insert($wpdb->prefix.'hck_tickets'");
+assert.ok(prepareGuard >= 0 && prepareGuard < transactionStart,
+  'staged registry schema/cleanup is prepared before the conversion transaction starts');
 assert.ok(convertRowLock >= 0 && inflightCheck > convertRowLock && ticketInsert > inflightCheck,
   'conversion holds the HelpCenter row lock, checks staged operations, then creates the HCK ticket');
 assert.match(convert, /if \(\$staged_inflight\)[\s\S]*staged_uploads_in_progress[\s\S]*Your conversation has not been converted/,
@@ -103,6 +109,15 @@ assert.match(timeline, /attachment_source_available\(\$m\)/,
 assert.doesNotMatch(timeline, /if \(self::attachment_source\(\$m\)\)/,
   'timeline preflight does not materialize an R2 source that copy_attachment will download again');
 
+const send = method(live, 'public static function send_staged_message()', 'private static function cleanup_local_staged_attachments()');
+assert.ok(send.includes('self::staged_upload_context(false)'),
+  'staged send does not run the timeout conversion before it claims the selected files');
+const sendTransaction = send.indexOf("START TRANSACTION");
+const sendRowLock = send.indexOf('SELECT * FROM ".self::table()." WHERE id=%d FOR UPDATE',sendTransaction);
+const sendClaim = send.indexOf('staged_registry_claim_send($registry)',sendRowLock);
+const sendClaimCommit = send.indexOf("COMMIT",sendClaim);
+assert.ok(sendTransaction >= 0 && sendRowLock > sendTransaction && sendClaim > sendRowLock && sendClaimCommit > sendClaim,
+  'send claims all staged file tokens under the same ticket row lock as HCK conversion before writing bytes');
 const restoreStart = live.indexOf('public static function restore_staged_attachments()');
 const restoreEnd = live.indexOf('private static function staged_registry_mark_ready()', restoreStart);
 const restore = live.slice(restoreStart, restoreEnd);
