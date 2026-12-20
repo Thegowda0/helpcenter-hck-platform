@@ -202,6 +202,49 @@ var data = window.hcAdmin || {};
 
         initAutosave(form, 'article');
         initQuickCategoryAdd();
+
+        // SEO and AI optimization is a dedicated administrator-only AJAX action.
+        var optimizeButton = document.getElementById('hcOptimizeSeoAi');
+        var optimizeStatus = document.getElementById('hcSeoAiOptimizeStatus');
+        if (optimizeButton) optimizeButton.addEventListener('click', function() {
+            var articleId = parseInt(form.getAttribute('data-id') || '0', 10);
+            if (!articleId) {
+                toast('Save this article as a draft before optimizing it.', 'warning');
+                return;
+            }
+            var titleField = document.getElementById('hcTitle');
+            var editor = typeof tinymce !== 'undefined' ? tinymce.get('hcContent') : null;
+            var contentField = document.getElementById('hcContent');
+            var contentValue = editor ? editor.getContent() : (contentField ? contentField.value : '');
+            var fd = new FormData();
+            fd.append('action', 'hc_ai_optimize_article');
+            fd.append('nonce', data.nonce || '');
+            fd.append('id', String(articleId));
+            fd.append('title', titleField ? titleField.value : '');
+            fd.append('content', contentValue);
+            optimizeButton.disabled = true;
+            var oldLabel = optimizeButton.innerHTML;
+            optimizeButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Optimizing…';
+            if (optimizeStatus) optimizeStatus.textContent = 'Reviewing the article and published internal links…';
+            ajax(fd).then(function(res) {
+                if (!res || !res.success || !res.data) throw new Error(res && res.data && res.data.message ? res.data.message : 'SEO optimization failed.');
+                if (editor) editor.setContent(res.data.content || '');
+                else if (contentField) contentField.value = res.data.content || '';
+                var metaTitle = document.getElementById('hcMetaTitle');
+                var metaDescription = document.getElementById('hcMetaDescription');
+                if (metaTitle) metaTitle.value = res.data.meta_title || '';
+                if (metaDescription) metaDescription.value = res.data.meta_description || '';
+                if (optimizeStatus) optimizeStatus.textContent = res.data.message || 'SEO metadata and schema saved.';
+                toast(res.data.message || 'SEO optimization saved.', 'success');
+            }).catch(function(error) {
+                var message = error && error.message ? error.message : 'SEO optimization failed.';
+                if (optimizeStatus) optimizeStatus.textContent = message;
+                toast(message, 'error');
+            }).finally(function() {
+                optimizeButton.disabled = false;
+                optimizeButton.innerHTML = oldLabel;
+            });
+        });
         form.addEventListener('submit', function(e) {
             e.preventDefault();
             var id = form.getAttribute('data-id') || 0;
