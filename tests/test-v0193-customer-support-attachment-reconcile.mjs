@@ -50,7 +50,7 @@ assert.equal(box.children[0].children[0].alt, 'receipt.jpg', 'image keeps its ac
 const firstPreview = box.children[0];
 const firstDownload = box.children[1];
 assert.equal(firstDownload.attributes['data-hc-support-attachment-download'], '1', 'download control is marked for reconciliation');
-assert.equal(firstDownload.href, imageMessage.attachment.url + '&download=1', 'download control requests signed attachment mode');
+assert.equal(firstDownload.href, imageMessage.attachment.url + '?download=1', 'download control requests signed attachment mode');
 assert.equal(firstDownload.attributes.download, 'receipt.jpg', 'download control retains the original filename');
 renderAttachment(box, imageMessage);
 assert.equal(box.children.length, 2, 'duplicate Ably/poll delivery does not append a second preview or download link');
@@ -61,7 +61,7 @@ const updatedImage = { attachment: { kind: 'image', mime: 'image/jpeg', name: 'r
 renderAttachment(box, updatedImage);
 assert.equal(box.children.length, 2, 'changed attachment metadata replaces rather than duplicates the preview/download pair');
 assert.equal(box.children[0].children[0].src, updatedImage.attachment.url, 'changed signed URL is applied to the same message');
-assert.equal(box.children[1].href, updatedImage.attachment.url + '&download=1', 'renewed signed URL is applied to the download link');
+assert.equal(box.children[1].href, updatedImage.attachment.url + '?download=1', 'renewed signed URL is applied to the download link');
 
 renderAttachment(box, { attachment: { kind: 'document', mime: 'application/pdf', name: 'invoice.pdf', url: 'https://example.test/invoice.pdf' } });
 assert.equal(box.children.length, 2, 'switching attachment type keeps one preview/download pair');
