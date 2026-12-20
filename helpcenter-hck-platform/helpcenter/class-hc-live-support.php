@@ -45,6 +45,8 @@ class HC_Live_Support {
         add_action('wp_ajax_nopriv_hc_ai_escalation_upload', array(__CLASS__, 'upload_attachment'));
         add_action('wp_ajax_hc_ai_escalation_stage_upload', array(__CLASS__, 'stage_attachment'));
         add_action('wp_ajax_nopriv_hc_ai_escalation_stage_upload', array(__CLASS__, 'stage_attachment'));
+        add_action('wp_ajax_hc_ai_escalation_restore_staged', array(__CLASS__, 'restore_staged_attachments'));
+        add_action('wp_ajax_nopriv_hc_ai_escalation_restore_staged', array(__CLASS__, 'restore_staged_attachments'));
         add_action('wp_ajax_hc_ai_escalation_cancel_staged', array(__CLASS__, 'cancel_staged_attachment'));
         add_action('wp_ajax_nopriv_hc_ai_escalation_cancel_staged', array(__CLASS__, 'cancel_staged_attachment'));
         add_action('wp_ajax_hc_ai_escalation_send_staged', array(__CLASS__, 'send_staged_message'));
@@ -3585,6 +3587,72 @@ class HC_Live_Support {
         ));
         if (!empty($wpdb->last_error)) return new WP_Error('hc_stage_registry', 'The staged upload could not be verified safely.');
         return $row;
+    }
+
+    /**
+     * Rehydrate ready upload chips after a customer or agent reloads the widget.
+     * The caller is scoped by the same ticket/session or assigned-agent check as
+     * upload, send and cancel. File paths and storage keys are never returned.
+     */
+    public static function restore_staged_attachments() {
+        list($ticket,$sender,$owner) = self::staged_upload_context();
+        if ((string)$ticket->status === 'converted') {
+            wp_send_json_success(array('files'=>array(),'pending_count'=>0,'converted'=>true));
+        }
+        if (!self::staged_registry_adopt_legacy((int)$ticket->id,$sender,$owner)) {
+            wp_send_json_error(array('message'=>'Existing staged uploads could not be recovered safely. Please refresh and retry.'),503);
+        }
+
+        global $wpdb;
+        $table = self::staged_registry_table();
+        $owner_hash = self::staged_registry_owner_hash($owner);
+        $now = current_time('mysql');
+        $wpdb->last_error = '';
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT token,stored_path,original_name,file_size,file_kind
+             FROM {$table}
+             WHERE ticket_id=%d AND owner_hash=%s AND sender=%s
+               AND status='ready' AND expires_at >= %s AND stored_path<>''
+             ORDER BY created_at ASC,id ASC LIMIT 3",
+            (int)$ticket->id,$owner_hash,$sender,$now
+        ));
+        if (!empty($wpdb->last_error) || !is_array($rows)) {
+            wp_send_json_error(array('message'=>'The staged attachments could not be verified. Please refresh and retry.'),503);
+        }
+
+        $files = array();
+        foreach ($rows as $row) {
+            $token = (string)($row->token ?? '');
+            $stored_path = (string)($row->stored_path ?? '');
+            if (!preg_match('/^[a-f0-9]{36}$/',$token) || $stored_path === '') continue;
+            // Local paths must still exist inside the private storage; R2 paths
+            // are resolved by the existing send/download storage adapters.
+            if (strpos($stored_path,'r2://') !== 0 && (!is_file($stored_path) || !is_readable($stored_path))) continue;
+            $files[] = array(
+                'token'=>$token,
+                'name'=>sanitize_file_name((string)($row->original_name ?? 'attachment')),
+                'size'=>max(0,(int)($row->file_size ?? 0)),
+                'kind'=>sanitize_key((string)($row->file_kind ?? 'file'))
+            );
+        }
+
+        $wpdb->last_error = '';
+        $pending = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$table}
+             WHERE ticket_id=%d AND owner_hash=%s AND sender=%s
+               AND status IN ('uploading','sending','deleting') AND expires_at >= %s",
+            (int)$ticket->id,$owner_hash,$sender,$now
+        ));
+        if (!empty($wpdb->last_error) || !is_numeric($pending)) {
+            wp_send_json_error(array('message'=>'The staged upload state could not be verified. Please refresh and retry.'),503);
+        }
+
+        self::staged_index_rebuild((int)$ticket->id,$owner);
+        self::send_json_success_fast(array(
+            'files'=>$files,
+            'pending_count'=>(int)$pending,
+            'message'=>$files ? 'Your staged attachments have been restored.' : ''
+        ));
     }
 
     private static function staged_registry_mark_ready($reservation, $path) {
