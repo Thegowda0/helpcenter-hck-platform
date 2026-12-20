@@ -95,7 +95,9 @@ assert.match(rag, /'temperature' => 0/, 'query rewriting uses zero temperature')
 assert.match(ai, /self::opt\('context_passages','4'\)/, 'context passage count is configurable');
 assert.match(ai, /if\(\$source_passages\[\$source_key\]>2\)continue/, 'retrieval limits passages per source');
 assert.match(ai, /private static function filter_current_article_hits\(\$hits\)/, 'customer retrieval performs batched current-article filtering');
-assert.ok((ai.match(/self::filter_current_article_hits\(/g) || []).length >= 2, 'chat and retrieval test both use the same freshness filter');
+assert.ok((ai.match(/self::filter_current_article_hits\(/g) || []).length >= 1, 'legacy retrieval diagnostics keep their current-article freshness filter');
+assert.match(rag, /private static function live_article_hits\(\$hits\)/, 'customer chat uses the shared live-article filter before reranking');
+assert.match(rag, /HC_Lifecycle::sql_article_live\('a'\)/, 'customer CRAG retrieval filters hidden and unpublished articles');
 assert.match(ai, /HC_Lifecycle::sql_article_live\('a'\)/, 'freshness filter only loads currently public articles');
 assert.match(ai, /hash_equals\(\$current\[\$id\]\['content_hash'\],\$stored_hash\)/, 'stale article chunks are rejected when content fingerprints change');
 assert.match(ai, /'content_hash'=>hash\('sha256'/, 'article vectors carry a freshness fingerprint');
