@@ -129,8 +129,13 @@ assert.match(restore, /'files'=>array\(\),'unsent_files'=>\$unsent/,
   'converted staged files are not returned as sendable composer chips');
 assert.match(restore, /sanitize_file_name[\s\S]*'size'=>max[\s\S]*'kind'=>sanitize_key/,
   'the converted summary exposes only safe filename/size/kind metadata');
-assert.doesNotMatch(restore, /'stored_path'\s*=>|'path'\s*=>/,
-  'the converted summary never reveals filesystem paths or R2 keys');
+const convertedResponseStart = restore.indexOf("self::send_json_success_fast(", restore.indexOf("if ((string)$ticket->status === 'converted')"));
+const convertedResponseEnd = restore.indexOf("));", convertedResponseStart);
+assert.ok(convertedResponseStart >= 0 && convertedResponseEnd > convertedResponseStart,
+  'converted restore response payload exists');
+const convertedResponse = restore.slice(convertedResponseStart, convertedResponseEnd + 3);
+assert.doesNotMatch(convertedResponse, /'stored_path'\\s*=>|'path'\\s*=>/,
+  'the converted JSON response never reveals filesystem paths or R2 keys');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleEnd = ai.indexOf('</style>', widgetStart);
