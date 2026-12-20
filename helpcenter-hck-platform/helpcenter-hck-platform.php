@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.1.201
+ * Version: 0.1.202
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.1.201: Add HelpCenter SEO/AI optimization, Pinecone reranking + CRAG, and feedback-driven KB gap drafts.
+// v0.1.202: Finalize HelpCenter SEO/AI optimization, versioned chunk migration, CRAG, citation enforcement, and feedback drafts.
 // v0.1.200: Place subtle sender labels above bubbles and preserve five-minute sender grouping.
 // v0.1.194: Show and reconcile pending Agent Desk attachment messages by stable file identity.
 // v0.1.193: Reconcile customer support attachment previews onto optimistic bubbles.
@@ -231,7 +231,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.1.201');
+    define('HC_PLATFORM_VERSION', '0.1.202');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
