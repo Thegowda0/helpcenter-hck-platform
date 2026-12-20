@@ -87,8 +87,12 @@ class HC_SEO_AI {
         if (empty($word_matches[0]) || count($word_matches[0]) !== 50) self::fail('The optimizer returned a direct answer that was not exactly 50 words. No changes were saved; run the optimizer again.', 502);
         if ($direct_answer === '') self::fail('The optimizer did not produce a direct answer. No changes were saved.', 502);
 
-        $optimized_html = wp_kses_post((string) ($generated['content_html'] ?? ''));
+        $raw_optimized_html = (string) ($generated['content_html'] ?? '');
+        // Internal links are added separately from article IDs we validated above; do not trust model-authored URLs.
+        $raw_optimized_html = preg_replace('#<a\\b[^>]*>(.*?)</a>#is', '$1', $raw_optimized_html);
+        $optimized_html = wp_kses_post($raw_optimized_html);
         if (trim(wp_strip_all_tags($optimized_html)) === '') self::fail('The optimizer returned empty article content. No changes were saved.', 502);
+        if (!preg_match('/<h2\\b/i', $optimized_html)) self::fail('The optimizer did not return a valid H2 section structure. No changes were saved.', 502);
         $meta_title = sanitize_text_field((string) ($generated['meta_title'] ?? $title));
         $meta_title = mb_substr($meta_title !== '' ? $meta_title : $title, 0, 60);
         $meta_description = sanitize_textarea_field((string) ($generated['meta_description'] ?? ''));
@@ -434,7 +438,8 @@ class HC_RAG_Enhancements {
             $candidate = sanitize_textarea_field((string) $candidate);
             if ($candidate !== '' && mb_strlen($candidate) <= 500 && $candidate !== $query) $queries[$candidate] = $candidate;
         }
-        return array_slice(array_values($queries), 0, 2);
+        $queries = array_slice(array_values($queries), 0, 2);
+        return count($queries) === 2 ? $queries : array();
     }
 
     public static function retrieve_with_crag($query, $initial_vector = null) {
