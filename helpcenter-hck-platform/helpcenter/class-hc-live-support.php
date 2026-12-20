@@ -3613,6 +3613,10 @@ class HC_Live_Support {
              ORDER BY created_at ASC,id ASC LIMIT 3",
             (int)$ticket->id,$owner_hash,$sender,$now
         ));
+        if (!empty($wpdb->last_error) || !is_array($rows)) {
+            wp_send_json_error(array('message'=>'The staged attachments could not be verified. Please refresh and retry.'),503);
+        }
+
         if ((string)$ticket->status === 'converted') {
             // These files were selected but never committed as transcript
             // messages. Report safe metadata only; do not restore sendable chips
@@ -3646,10 +3650,6 @@ class HC_Live_Support {
             self::send_json_success_fast(array(
                 'files'=>array(),'unsent_files'=>$unsent,'pending_count'=>(int)$pending,'converted'=>true
             ));
-        }
-
-        if (!empty($wpdb->last_error) || !is_array($rows)) {
-            wp_send_json_error(array('message'=>'The staged attachments could not be verified. Please refresh and retry.'),503);
         }
 
         $files = array();
