@@ -1,3 +1,14 @@
+## 0.1.198 — HCK private-note privacy and synchronization
+
+- Close a previous-ticket detail privacy gap: ticket ownership and the unassigned-claim preview path expose public messages only; private notes, handoff briefs, private-note audit entries and staff AI summaries require ticket-specific staff visibility.
+- Fetch the previous-ticket transcript with the staff-visibility flag at the database query boundary, then retain a defensive internal-row filter before attachments are loaded.
+- Add a dedicated `hck-staff-{ticket}` realtime subscription for staff viewers with access to the internal transcript. Customer realtime tokens never receive this channel.
+- Persist content-free `hck.note.updated` invalidations for private-note add/edit/delete in the same InnoDB transaction as the note and audit row; verify the outbox marker after ambiguous commits and schedule delivery only after commit.
+- Refresh the Agent Desk previous-ticket transcript and private-note panel when a staff-only note invalidation arrives. Note text is never published in the event.
+- Fix the HCK polling recovery notification to use the normalized message row content instead of an undefined variable.
+- Keep public HCK message delivery separate; the customer-facing publisher continues to reject internal notes, and customer polling/initial history continue excluding private messages.
+- Add regression coverage for owner/claim preview privacy, staff-only channel authorization, transactional note events, customer-channel isolation and polling notification recovery.
+
 ## 0.1.197 — HCK multi-attachment previews and downloads
 
 - Preserve every attachment in HCK Agent Desk realtime messages, incremental polls and previous-ticket history instead of reducing each message to its first attachment.
