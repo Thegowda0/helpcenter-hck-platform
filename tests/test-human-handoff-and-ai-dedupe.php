@@ -111,11 +111,23 @@ hc_handoff_check(strpos($ai, 'hcSetHumanTicketRoute(ticketId);') !== false && st
 hc_handoff_check(strpos($ai, 'saveSupportContext();if(currentTicket.id)hcSetHumanTicketRoute(currentTicket.id);') !== false, 'a new AI-to-human escalation also records the ticket URL before refresh');
 hc_handoff_check(strpos($ai, 'hcSetHumanTicketRoute(0);') !== false, 'closing the chat or switching to AI removes the human ticket route marker');
 hc_handoff_check(strpos($ai, "node.classList.add('msg-row')") !== false && strpos($ai, "bubble.className='msg-bubble'") !== false && strpos($ai, "child.classList.add('msg-text')") !== false, 'message renderer uses the requested row, bubble and copyable text structure');
-hc_handoff_check(strpos($ai, "spacer.className='avatar-spacer'") !== false && strpos($ai, "avatarNode.className='chat-avatar '+item.type") !== false, 'grouped rows use fixed avatar spacers and first rows use sender avatars');
+hc_handoff_check(
+    strpos($ai, "senderLabel.className='hc-ai-sender-label '") !== false
+    && strpos($ai, "if(!grouped){") !== false
+    && strpos($ai, "senderIconName=item.type==='bot'?") !== false
+    && strpos($ai, "item.type==='agent'?'fa-headset'") !== false
+    && strpos($ai, "node.insertBefore(avatarNode") === false,
+    'grouped rows show one compact sender label with the configured AI icon or agent icon instead of avatars'
+);
 hc_handoff_check(strpos($ai, '#d9fdd3') !== false && strpos($ai, '#efeae2') !== false && strpos($ai, '#008069') !== false && strpos($ai, '#2563eb') !== false && strpos($ai, '#7c3aed') !== false, 'customer, AI and agent chat colours match the supplied reference design');
 hc_handoff_check(strpos($ai, "time.className='msg-meta';time.textContent=''") !== false && strpos($ai, "time.className='hc-ai-support-time';time.textContent=m.created_at") === false, 'support timestamps are not stored as selectable text nodes');
 hc_handoff_check(strpos($ai, ".msg-meta:after{content:attr(data-time)") !== false && strpos($ai, 'user-select:none;-webkit-user-select:none;pointer-events:none') !== false, 'timestamps render through CSS pseudo-elements and cannot be selected');
 hc_handoff_check(strpos($ai, '#hc-ai-root #hc-ai-messages .msg-row.user .msg-bubble{background:#d9fdd3') !== false && strpos($ai, '#hc-ai-root #hc-ai-messages .msg-row.other .msg-bubble{background:#fff') !== false, 'visitor, AI and agent bubbles match the supplied green/white reference layout');
-hc_handoff_check(strpos($ai, '#hc-ai-root #hc-ai-messages .msg-row .chat-avatar,#hc-ai-root #hc-ai-messages .msg-row .avatar-spacer{width:32px!important;height:32px!important;min-width:32px!important') !== false, 'message avatars and grouped spacers retain a fixed 32px lane');
+hc_handoff_check(
+    strpos($ai, 'width:fit-content!important') !== false
+    && strpos($ai, '.hc-ai-sender-label{') !== false
+    && strpos($ai, '.avatar-spacer{display:none!important') !== false,
+    'customer bot bubbles size to message content and no longer reserve an avatar lane'
+);
 
 echo "All human-handoff and AI duplicate-reply regression checks passed.\n";

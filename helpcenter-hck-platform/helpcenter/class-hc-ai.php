@@ -650,8 +650,8 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
    'hc_ai_handoff_divider_text_color'=>'#3b5d83','hc_ai_handoff_divider_line_color'=>'#c8d4e2','hc_ai_unread_divider_bg_color'=>'#f0efff','hc_ai_unread_divider_text_color'=>'#5547b8'
   );
   foreach($hc_ai_color_defaults as $hc_color_key=>$hc_color_default){$hc_ai_color_defaults[$hc_color_key]=HC_Core::get_setting($hc_color_key,$hc_color_default);}
-  $is_logged_in=is_user_logged_in();?>
- <div id="hc-ai-root" style="--hc-ai-primary:<?php echo esc_attr($bot_primary); ?>;--hc-ai-accent:<?php echo esc_attr($bot_accent); ?>;--hc-ai-panel-bg:<?php echo esc_attr($bot_panel); ?>;--hc-ai-panel-color:<?php echo esc_attr($bot_panel); ?>;<?php foreach($hc_ai_color_defaults as $hc_color_key=>$hc_color_value){echo '--hc-ai-'.str_replace('_','-',substr($hc_color_key,6)).':'.esc_attr($hc_color_value).';';} ?>" data-ajax="<?php echo esc_url($ajax); ?>" data-nonce="<?php echo esc_attr($nonce); ?>" data-session-key="hc_ai_session_v49" data-history-key="hc_ai_sessions_v49" data-visitor-key="hc_ai_visitor_v49" data-retention-hours="<?php echo esc_attr(max(1,absint(HC_Core::get_setting('hc_ai_retention_hours','24')))); ?>" data-logged-in="<?php echo is_user_logged_in()?'1':'0'; ?>" data-input-placeholder="<?php echo esc_attr($input_placeholder); ?>" data-support-poll="<?php echo esc_attr(max(1,min(10,absint(HC_Core::get_setting('hc_ai_support_poll_seconds','2'))))*1000); ?>" data-realtime-ajax="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-max-files="<?php echo esc_attr(max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))))); ?>" data-alerts-enabled="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_notifications_enabled','1')); ?>" data-alert-sound="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>" data-alert-volume="<?php echo esc_attr(max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9')))); ?>" data-browser-notifications="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_browser_notifications','1')); ?>" data-notification-sw="<?php echo esc_url(HC_ASSETS . 'js/hc-ai-notifications-sw.js'); ?>">
+  $is_logged_in=is_user_logged_in();$hc_customer_name='You';if($is_logged_in){$hc_customer_user=wp_get_current_user();$hc_customer_name=trim((string)$hc_customer_user->display_name);if($hc_customer_name==='')$hc_customer_name='You';}?>
+ <div id="hc-ai-root" style="--hc-ai-primary:<?php echo esc_attr($bot_primary); ?>;--hc-ai-accent:<?php echo esc_attr($bot_accent); ?>;--hc-ai-panel-bg:<?php echo esc_attr($bot_panel); ?>;--hc-ai-panel-color:<?php echo esc_attr($bot_panel); ?>;<?php foreach($hc_ai_color_defaults as $hc_color_key=>$hc_color_value){echo '--hc-ai-'.str_replace('_','-',substr($hc_color_key,6)).':'.esc_attr($hc_color_value).';';} ?>" data-ajax="<?php echo esc_url($ajax); ?>" data-nonce="<?php echo esc_attr($nonce); ?>" data-session-key="hc_ai_session_v49" data-history-key="hc_ai_sessions_v49" data-visitor-key="hc_ai_visitor_v49" data-retention-hours="<?php echo esc_attr(max(1,absint(HC_Core::get_setting('hc_ai_retention_hours','24')))); ?>" data-logged-in="<?php echo is_user_logged_in()?'1':'0'; ?>" data-input-placeholder="<?php echo esc_attr($input_placeholder); ?>" data-bot-name="<?php echo esc_attr($bot_name); ?>" data-bot-icon="<?php echo esc_attr($bot_icon); ?>" data-customer-name="<?php echo esc_attr($hc_customer_name); ?>" data-support-poll="<?php echo esc_attr(max(1,min(10,absint(HC_Core::get_setting('hc_ai_support_poll_seconds','2'))))*1000); ?>" data-realtime-ajax="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-max-files="<?php echo esc_attr(max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3'))))); ?>" data-alerts-enabled="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_notifications_enabled','1')); ?>" data-alert-sound="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>" data-alert-volume="<?php echo esc_attr(max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9')))); ?>" data-browser-notifications="<?php echo esc_attr(HC_Core::get_setting('hc_ai_support_browser_notifications','1')); ?>" data-notification-sw="<?php echo esc_url(HC_ASSETS . 'js/hc-ai-notifications-sw.js'); ?>">
  <button id="hc-ai-launch" type="button" aria-label="Open Help Center assistant" aria-controls="hc-ai-panel" aria-expanded="false"><span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid <?php echo esc_attr($launcher_icon); ?>" aria-hidden="true"></i></span><span><?php echo esc_html($launcher_label); ?></span></button>
  <section id="hc-ai-panel" aria-labelledby="hc-ai-dialog-title" aria-modal="false" role="dialog" hidden>
   <header class="hc-ai-header">
@@ -1843,6 +1843,69 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
 #hc-ai-root#hc-ai-root #hc-ai-panel button:focus-visible,
 #hc-ai-root#hc-ai-root #hc-ai-input:focus-visible{outline:2px solid var(--hc-ai-accent-color,var(--hc-ai-accent,#3b5d83))!important;outline-offset:2px!important}
 @media(prefers-reduced-motion:reduce){#hc-ai-root#hc-ai-root *,#hc-ai-root#hc-ai-root *:before,#hc-ai-root#hc-ai-root *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* v0.1.199: customer-facing chat uses compact sender labels and content-width bubbles. */
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row{
+ display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:0!important;
+ width:100%!important;max-width:100%!important;min-width:0!important;margin:14px 0 0!important;
+ padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;
+ color:inherit!important;box-shadow:none!important;overflow:visible!important
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.user{align-items:flex-end!important;flex-direction:column!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.other{align-items:flex-start!important;flex-direction:column!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.grouped{margin-top:3px!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .chat-avatar,
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .avatar-spacer{display:none!important;width:0!important;height:0!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble{
+ display:block!important;box-sizing:border-box!important;flex:0 1 auto!important;width:fit-content!important;
+ max-width:min(82%,560px)!important;min-width:0!important;margin:0!important;padding:9px 12px 7px!important;
+ border-radius:13px!important;line-height:1.45!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ white-space:normal!important
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.user .msg-bubble{align-self:flex-end!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.other .msg-bubble{align-self:flex-start!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-text,
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-text *{max-width:100%!important;overflow-wrap:anywhere!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label{
+ display:flex!important;align-items:center!important;gap:5px!important;max-width:100%!important;
+ margin:0 0 5px!important;padding:0!important;background:transparent!important;border:0!important;
+ color:var(--hc-ai-message-meta-color,#788596)!important;font-size:10px!important;font-weight:700!important;
+ line-height:1.2!important;letter-spacing:.01em!important;white-space:normal!important
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label i{font-size:10px!important;line-height:1!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-ai i{color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-agent i{color:var(--hc-ai-agent-bubble-text-color,#28639f)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-customer{font-weight:650!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-meta{
+ display:block!important;flex:0 0 auto!important;width:auto!important;min-height:0!important;
+ margin:4px 0 0!important;padding:0!important;text-align:right!important;font-size:9px!important;
+ line-height:1.2!important;white-space:nowrap!important
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-meta:after{font-size:9px!important;margin-top:0!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row>.hc-ai-message-actions{
+ display:flex!important;align-self:flex-start!important;gap:5px!important;max-width:100%!important;
+ margin:4px 0 0!important;padding:0!important;border:0!important
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.user>.hc-ai-message-actions{align-self:flex-end!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-message-actions button{
+ display:grid!important;place-items:center!important;width:32px!important;height:32px!important;
+ min-width:32px!important;padding:0!important;border-radius:9px!important;font-size:13px!important
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-form{align-items:flex-end!important;gap:8px!important;padding:10px!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-input{min-height:44px!important;max-height:132px!important;padding:10px 13px!important;line-height:1.4!important;border-radius:14px!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-form button:not([hidden]){width:42px!important;height:42px!important;min-width:42px!important;flex:0 0 42px!important;border-radius:12px!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-header-tools button,
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-close{width:36px!important;height:36px!important;min-width:36px!important;padding:0!important;border-radius:10px!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .hc-ai-message-content{min-width:0!important;max-width:100%!important}
+@media(max-width:700px){
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble{max-width:min(90%,560px)!important;padding:9px 11px 7px!important}
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-form{gap:7px!important;padding:9px!important}
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-input{min-height:46px!important;max-height:120px!important;font-size:16px!important}
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-form button:not([hidden]){width:44px!important;height:44px!important;min-width:44px!important;flex-basis:44px!important}
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-header-tools button,
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-close{width:38px!important;height:38px!important;min-width:38px!important}
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-message-actions button{width:34px!important;height:34px!important;min-width:34px!important}
+}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
@@ -1940,8 +2003,9 @@ function hcParseBubbleTime(value){
    var senderType=isCustomer?'user':(isAgent?'agent':'bot');
    var senderNode=node.querySelector('.hc-ai-support-sender');
    var senderName=String(node.getAttribute('data-sender-name')||(senderNode&&senderNode.textContent)|| (senderType==='user'?'You':senderType==='agent'?'Support specialist':'AI')).trim();
-   if(senderType==='user'&&!senderName)senderName='You';
-   if(senderType==='bot'&&!senderName)senderName='AI';
+   if(senderType==='user')senderName=String(root.dataset.customerName||senderName||'You').trim();
+   if(senderType==='bot')senderName=String(root.dataset.botName||senderName||'AI').trim();
+   if(senderType==='agent'&&!senderName)senderName='Support specialist';
    node.setAttribute('data-sender-name',senderName);
    node.setAttribute('data-sender-type',senderType);
    node.classList.add('msg-row');
@@ -1995,25 +2059,26 @@ function hcParseBubbleTime(value){
    node.classList.toggle('hc-chat-group-gap',gap);
 
    Array.prototype.forEach.call(node.querySelectorAll(':scope > .chat-avatar,:scope > .avatar-spacer'),function(oldAvatar){oldAvatar.remove();});
-   if(grouped){
-    var spacer=document.createElement('div');
-    spacer.className='avatar-spacer';
-    spacer.setAttribute('aria-hidden','true');
-    node.insertBefore(spacer,node.firstChild);
-   }else{
-    var avatarNode=document.createElement('div');
-    avatarNode.className='chat-avatar '+item.type;
-    avatarNode.setAttribute('aria-hidden','true');
-    avatarNode.setAttribute('title',item.name);
-    if(item.type==='bot'){
-     var logo=root.dataset.botLogo||'';
-     if(logo){
-      var imageNode=document.createElement('img');
-      imageNode.src=logo;imageNode.alt='';imageNode.loading='lazy';
-      avatarNode.appendChild(imageNode);
-     }else avatarNode.textContent='AI';
-    }else avatarNode.textContent=(item.name.trim().charAt(0)|| (item.type==='user'?'U':'A')).toUpperCase();
-    node.insertBefore(avatarNode,node.firstChild);
+   var bubbleNode=node.querySelector(':scope > .msg-bubble');
+   if(bubbleNode){
+    var staleSenderLabels=bubbleNode.querySelectorAll(':scope > .hc-ai-sender-label,:scope > .hc-ai-support-sender');
+    Array.prototype.forEach.call(staleSenderLabels,function(staleLabel){staleLabel.remove();});
+    if(!grouped){
+     var senderLabel=document.createElement('div');
+     senderLabel.className='hc-ai-sender-label '+(item.type==='bot'?'is-ai':item.type==='agent'?'is-agent':'is-customer');
+     if(item.type==='bot'||item.type==='agent'){
+      var senderIcon=document.createElement('i');
+      var senderIconName=item.type==='bot'?String(root.dataset.botIcon||'fa-comments'):(item.type==='agent'?'fa-headset':'');
+      senderIconName=senderIconName.replace(/[^a-z0-9-]/gi,'');
+      senderIcon.className='fa-solid '+senderIconName;
+      senderIcon.setAttribute('aria-hidden','true');
+      senderLabel.appendChild(senderIcon);
+     }
+     var senderText=document.createElement('span');
+     senderText.textContent=item.name;
+     senderLabel.appendChild(senderText);
+     bubbleNode.insertBefore(senderLabel,bubbleNode.firstChild);
+    }
    }
    if(gap){
     var divider=document.createElement('div');
@@ -2026,7 +2091,7 @@ function hcParseBubbleTime(value){
    previous={node:node,type:item.type,name:item.name,stamp:item.stamp};
   });
  }
-  function add(text,who,sources,shouldRender,typewriter,messageId,trackCursor,conversationSequence,createdAt,senderId){var follow=hcIsNearBottom();var feedbackQuestion=lastQuestion;var feedbackAnswer=String(text||'');var feedbackSources=Array.isArray(sources)?sources.slice(0,8):[];if(welcome&&welcome.parentNode===msgs){welcome.remove()}hasMessages=true;var el=document.createElement('div');el.className='hc-ai-msg '+who;var bubbleCreatedAt=createdAt||new Date();if(bubbleCreatedAt instanceof Date&&bubbleCreatedAt.toISOString)bubbleCreatedAt=bubbleCreatedAt.toISOString();el.setAttribute('data-created-at',String(bubbleCreatedAt));el.setAttribute('data-sender-id',String(who==='user'?'customer':(senderId||(who==='bot'?'assistant':'system'))));el.setAttribute('data-sender-name',String(who==='user'?'You':(who==='bot'?'AI':(senderId||'Support'))));if(messageId){el.dataset.hcMessageId=String(messageId);if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,parseInt(messageId,10)||0)}if(Number(conversationSequence)>0)el.dataset.hcConversationSequence=String(Number(conversationSequence));var content=document.createElement('div');content.className='hc-ai-message-content';el.appendChild(content);if(who==='bot'&&shouldRender!==false){if(typewriter)typewriteText(content,text);else renderMarkdown(content,text)}else content.textContent=String(text||'');if(sources&&sources.length){var box=document.createElement('div');box.className='hc-ai-sources';box.appendChild(document.createTextNode('Sources'));sources.forEach(function(s){if(!s||!s.url||!/^https?:\/\//i.test(s.url))return;var a=document.createElement('a');a.href=s.url;a.textContent=s.title||'Help article';a.target='_blank';a.rel='noopener noreferrer';box.appendChild(a)});el.appendChild(box)}if(who==='bot'&&String(text||'').trim()&&String(text).indexOf('Searching the Help Center')!==0){var actions=document.createElement('div');actions.className='hc-ai-message-actions';var copy=document.createElement('button');copy.type='button';copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer');copy.addEventListener('click',function(){var value=feedbackAnswer;function copied(){copy.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast('Markdown answer copied');window.setTimeout(function(){copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer')},1250)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(value).then(copied).catch(function(){fallbackCopy(value,copied)})}else fallbackCopy(value,copied)});actions.appendChild(copy);var good=document.createElement('button');good.type='button';good.innerHTML='<i class="fa-regular fa-thumbs-up" aria-hidden="true"></i>';good.title='Helpful';good.setAttribute('aria-label','Mark answer helpful');var notGood=document.createElement('button');notGood.type='button';notGood.innerHTML='<i class="fa-regular fa-thumbs-down" aria-hidden="true"></i>';notGood.title='Not helpful';notGood.setAttribute('aria-label','Mark answer not helpful');good.addEventListener('click',function(){sendFeedback('helpful',good,notGood,feedbackQuestion,feedbackAnswer,feedbackSources)});notGood.addEventListener('click',function(){sendFeedback('not_helpful',notGood,good,feedbackQuestion,feedbackAnswer,feedbackSources)});actions.appendChild(good);actions.appendChild(notGood);el.appendChild(actions)}msgs.appendChild(el);updateHeaderActions();hcApplyChatGrouping();scrollBottom(follow);return el}
+  function add(text,who,sources,shouldRender,typewriter,messageId,trackCursor,conversationSequence,createdAt,senderId){var follow=hcIsNearBottom();var feedbackQuestion=lastQuestion;var feedbackAnswer=String(text||'');var feedbackSources=Array.isArray(sources)?sources.slice(0,8):[];if(welcome&&welcome.parentNode===msgs){welcome.remove()}hasMessages=true;var el=document.createElement('div');el.className='hc-ai-msg '+who;var bubbleCreatedAt=createdAt||new Date();if(bubbleCreatedAt instanceof Date&&bubbleCreatedAt.toISOString)bubbleCreatedAt=bubbleCreatedAt.toISOString();el.setAttribute('data-created-at',String(bubbleCreatedAt));el.setAttribute('data-sender-id',String(who==='user'?'customer':(senderId||(who==='bot'?'assistant':'system'))));el.setAttribute('data-sender-name',String(who==='user'?(root.dataset.customerName||'You'):(who==='bot'?(root.dataset.botName||'AI'):(senderId||'Support'))));if(messageId){el.dataset.hcMessageId=String(messageId);if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,parseInt(messageId,10)||0)}if(Number(conversationSequence)>0)el.dataset.hcConversationSequence=String(Number(conversationSequence));var content=document.createElement('div');content.className='hc-ai-message-content';el.appendChild(content);if(who==='bot'&&shouldRender!==false){if(typewriter)typewriteText(content,text);else renderMarkdown(content,text)}else content.textContent=String(text||'');if(sources&&sources.length){var box=document.createElement('div');box.className='hc-ai-sources';box.appendChild(document.createTextNode('Sources'));sources.forEach(function(s){if(!s||!s.url||!/^https?:\/\//i.test(s.url))return;var a=document.createElement('a');a.href=s.url;a.textContent=s.title||'Help article';a.target='_blank';a.rel='noopener noreferrer';box.appendChild(a)});el.appendChild(box)}if(who==='bot'&&String(text||'').trim()&&String(text).indexOf('Searching the Help Center')!==0){var actions=document.createElement('div');actions.className='hc-ai-message-actions';var copy=document.createElement('button');copy.type='button';copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer');copy.addEventListener('click',function(){var value=feedbackAnswer;function copied(){copy.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast('Markdown answer copied');window.setTimeout(function(){copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer')},1250)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(value).then(copied).catch(function(){fallbackCopy(value,copied)})}else fallbackCopy(value,copied)});actions.appendChild(copy);var good=document.createElement('button');good.type='button';good.innerHTML='<i class="fa-regular fa-thumbs-up" aria-hidden="true"></i>';good.title='Helpful';good.setAttribute('aria-label','Mark answer helpful');var notGood=document.createElement('button');notGood.type='button';notGood.innerHTML='<i class="fa-regular fa-thumbs-down" aria-hidden="true"></i>';notGood.title='Not helpful';notGood.setAttribute('aria-label','Mark answer not helpful');good.addEventListener('click',function(){sendFeedback('helpful',good,notGood,feedbackQuestion,feedbackAnswer,feedbackSources)});notGood.addEventListener('click',function(){sendFeedback('not_helpful',notGood,good,feedbackQuestion,feedbackAnswer,feedbackSources)});actions.appendChild(good);actions.appendChild(notGood);el.appendChild(actions)}msgs.appendChild(el);updateHeaderActions();hcApplyChatGrouping();scrollBottom(follow);return el}
  function showBotToast(message){var t=document.getElementById('hc-ai-toast');if(!t)return;t.textContent=message;t.classList.add('is-visible');clearTimeout(t._timer);t._timer=setTimeout(function(){t.classList.remove('is-visible')},1600)}function showSupportSendNotice(message,kind){var host=document.getElementById('hc-ai-send-status-stack');if(!host){host=document.createElement('div');host.id='hc-ai-send-status-stack';host.className='hc-ai-send-status-stack';host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');panel.appendChild(host);}var item=document.createElement('div');item.className='hc-ai-send-status '+(kind||'');var icon=document.createElement('i');icon.className='fa-solid '+(kind==='success'?'fa-circle-check':kind==='error'?'fa-circle-exclamation':'fa-paper-plane');icon.setAttribute('aria-hidden','true');var label=document.createElement('span');label.textContent=message;item.append(icon,label);host.appendChild(item);window.setTimeout(function(){item.classList.add('is-leaving');window.setTimeout(function(){item.remove();if(!host.children.length)host.remove();},180);},2400)}
  function fallbackCopy(value,done){var ta=document.createElement('textarea');ta.value=value;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);var copied=false;try{ta.focus();ta.select();copied=document.execCommand('copy')===true}catch(e){copied=false}ta.remove();if(copied){if(typeof done==='function')done()}else showBotToast('Could not copy answer')}
  function sendFeedback(rating,button,other,question,answer,sources){var original=button.innerHTML;button.disabled=true;other.disabled=true;button.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast(rating==='helpful'?'Thanks for your feedback':'Feedback received');post('hc_ai_feedback',{session_id:sessionId,rating:rating,question:String(question||''),answer:String(answer||''),source_urls:(sources||[]).map(function(s){return s&&s.url?s.url:''}).filter(Boolean).join('\n'),sources_json:JSON.stringify((sources||[]).slice(0,8).map(function(s){return {title:s.title||'Help article',url:s.url||'',score:typeof s.score==='number'?s.score:null}}))}).then(function(r){if(!r.success)showBotToast('Feedback could not be saved')}).catch(function(){showBotToast('Feedback could not be saved')}).finally(function(){setTimeout(function(){button.disabled=false;other.disabled=false;button.innerHTML=original;},1300)})}
@@ -2648,6 +2713,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   if(existing){
    existing.setAttribute('data-support-message-key',dedupeKey);
    existing.setAttribute('data-sender-id',String(type==='visitor'?'customer':(m.sender_id||m.user_id||m.sender_name||type)));
+   existing.setAttribute('data-sender-name',String(type==='visitor'?(m.sender_name||root.dataset.customerName||'You'):type==='ai'?(root.dataset.botName||m.sender_name||'AI Assistant'):(m.sender_name||'Support specialist')));
    if(type==='agent')existing.classList.add('hc-ai-agent-reply');
    if(type==='visitor')existing.classList.add('user');
    if(type==='ai')existing.classList.add('hc-ai-support-ai');
@@ -2701,8 +2767,8 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    }
   }
   var cls=type==='visitor'?'user':type==='system'?'hc-ai-support-system':type==='ai'?'hc-ai-support-ai':'hc-ai-agent-reply';
-  var box=document.createElement('div');box.className='hc-ai-msg '+(type==='visitor'?'user':'bot')+' hc-ai-support-message '+cls;box.setAttribute('data-created-at',String(m.created_at||''));box.setAttribute('data-sender-id',String(type==='visitor'?'customer':(m.sender_id||m.user_id||m.sender_name||type)));box.setAttribute('data-sender-name',String(type==='visitor'?'You':(m.sender_name||(type==='ai'?'AI':'Support specialist'))));if(m._hc_pending||(!id&&m.client_message_id))box.setAttribute('data-order-pending','1');box.setAttribute('data-support-message-key',dedupeKey);if(id)box.setAttribute('data-ticket-message-id',String(id));if(Number(m.ticket_sequence)>0)box.setAttribute('data-ticket-sequence',String(Number(m.ticket_sequence)));if(Number(m.conversation_sequence)>0)box.setAttribute('data-ai-sequence',String(Number(m.conversation_sequence)));if(m.client_message_id)box.setAttribute('data-client-message-id',String(m.client_message_id));
-  var name=document.createElement('small');name.className='hc-ai-support-sender';name.textContent=type==='visitor'?'You':type==='system'?'Support update':(m.sender_name||(type==='ai'?'AI Assistant':'Support specialist'));box.append(name);
+  var box=document.createElement('div');box.className='hc-ai-msg '+(type==='visitor'?'user':'bot')+' hc-ai-support-message '+cls;box.setAttribute('data-created-at',String(m.created_at||''));box.setAttribute('data-sender-id',String(type==='visitor'?'customer':(m.sender_id||m.user_id||m.sender_name||type)));box.setAttribute('data-sender-name',String(type==='visitor'?(m.sender_name||root.dataset.customerName||'You'):type==='ai'?(root.dataset.botName||m.sender_name||'AI Assistant'):(m.sender_name||'Support specialist')));if(m._hc_pending||(!id&&m.client_message_id))box.setAttribute('data-order-pending','1');box.setAttribute('data-support-message-key',dedupeKey);if(id)box.setAttribute('data-ticket-message-id',String(id));if(Number(m.ticket_sequence)>0)box.setAttribute('data-ticket-sequence',String(Number(m.ticket_sequence)));if(Number(m.conversation_sequence)>0)box.setAttribute('data-ai-sequence',String(Number(m.conversation_sequence)));if(m.client_message_id)box.setAttribute('data-client-message-id',String(m.client_message_id));
+  var name=document.createElement('small');name.className='hc-ai-support-sender';name.textContent=type==='visitor'?(m.sender_name||root.dataset.customerName||'You'):type==='system'?'Support update':(type==='ai'?(root.dataset.botName||m.sender_name||'AI Assistant'):(m.sender_name||'Support specialist'));box.append(name);
   var body=document.createElement('div');body.className='hc-ai-message-content';
   if(type==='ai')renderMarkdown(body,String(m.content||''));else body.textContent=String(m.content||'');
   ensureSupportMessageAttachment(box,m);
