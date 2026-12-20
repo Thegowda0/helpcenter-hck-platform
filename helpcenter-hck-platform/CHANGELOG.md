@@ -1,3 +1,15 @@
+## 0.1.202 — HelpCenter SEO, Pinecone Reranking, CRAG and Feedback Loop
+
+- Preserve the HelpCenter's native `hc_articles` repository and custom editor; no WordPress CPT or parallel article store is introduced.
+- Add administrator-only **Optimize SEO & AI** with OpenAI JSON mode, exactly 50-word direct answer, validated H2 structure, 60-character meta title, 155-character description, published KB internal links, visible FAQ content, and TechArticle + FAQPage JSON-LD.
+- Store metadata on HelpCenter article rows, include it in article revisions, invalidate stale schema on manual edits, and render saved SEO metadata/schema inside the standalone HelpCenter document head.
+- Extend the existing `/llms.txt` endpoint with concise summaries for all currently public articles; retain the existing AI crawler rules in robots.txt.
+- Rebuild article embeddings on H2/H3 boundaries with article/section/URL headers, versioned IDs, explicit legacy ID removal, chunk-version metadata, and trailing-vector cleanup after shorter re-indexes.
+- Route customer chat and HelpCenter search summaries through 20-candidate Pinecone retrieval, `bge-reranker-v2-m3` top-four ranking, a 0.35 confidence gate, and a two-query corrective retrieval pass; answer generation and query rewrites use temperature zero and public source links are enforced.
+- Add the `kb_rag_logs` table, REST nonce + session/network feedback rate limits, customer thumbs feedback, weekly low-confidence/negative feedback clustering, and review-only draft creation in the native HelpCenter article table.
+- Add **Re-Index All KB Articles** and Golden Dataset Accuracy/MRR Benchmark to the existing AI Knowledge Base admin panel.
+- Extend regression coverage for SEO generation, metadata/schema migration, source bootstrap, heading chunk migration, rerank/CRAG, feedback security and draft tooling.
+
 ## 0.1.201 — HelpCenter SEO, Pinecone Reranking, CRAG and RAG Feedback
 
 - Add the administrator-only **Optimize SEO & AI** action to the existing HelpCenter article editor. It uses the configured OpenAI key and JSON mode to generate an exact 50-word direct answer, structured H2/H3 article HTML, bounded meta title/description, validated internal KB links, and TechArticle + FAQPage JSON-LD.
