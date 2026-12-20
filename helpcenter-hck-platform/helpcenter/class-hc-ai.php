@@ -334,6 +334,24 @@ class HC_AI {
   $content_hash=hash('sha256',(string)$a->title."\n".(string)$a->slug."\n".(string)$a->excerpt."\n".(string)$a->content."\n".(int)$a->category_id);
   $old_manifest=get_option('hc_ai_article_index_manifest',array());$old_entry=is_array($old_manifest)?($old_manifest[(string)$a->id]??array()):array();
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
+  $chunker_version='h2h3-v1';
+  // The previous release used hc-{article_id}-{chunk_index} IDs and did not
+  // persist vector_ids. Remove those known legacy IDs even when content_hash
+  // is unchanged, because heading-based segmentation changes the chunk layout.
+  $old_chunker_version=(string)($old_entry['chunker_version']??'legacy');
+  if($old_chunker_version!==$chunker_version){
+   $previous_ids=array();
+   if(!empty($old_entry['vector_ids'])&&is_array($old_entry['vector_ids'])){
+    $previous_ids=array_values(array_filter(array_map('sanitize_text_field',$old_entry['vector_ids'])));
+   }else{
+    $legacy_count=max(0,min(500,max(absint($old_entry['chunks']??0),absint($old_entry['stale_chunks']??0))));
+    for($legacy_index=0;$legacy_index<$legacy_count;$legacy_index++)$previous_ids[]='hc-'.(int)$a->id.'-'.$legacy_index;
+   }
+   if($previous_ids){
+    $legacy_delete=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$previous_ids),'POST');
+    if(is_wp_error($legacy_delete))return $fail($legacy_delete);
+   }
+  }
   // Delete older article revisions before embedding/upserting. The content_hash
   // inequality keeps the new revision safe if Pinecone applies deletes asynchronously.
   $old_delete=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>(int)$a->id),'content_hash'=>array('$ne'=>$content_hash))),'POST');
@@ -343,7 +361,7 @@ class HC_AI {
    $v=self::vector($chunk);if(is_wp_error($v))return $fail($v);
    if(count($v)!==$expected)return $fail(new WP_Error('hc_ai_dimension','Embedding dimension mismatch: received '.count($v).', expected '.$expected.'.'));
    $vector_id='hc-'.(int)$a->id.'-'.substr($content_hash,0,16).'-'.$i;$vector_ids[]=$vector_id;
-   $vectors[]=array('_id'=>$vector_id,self::document_vector_field()=>$v,'article_id'=>(int)$a->id,'chunk_index'=>(int)$i,'content_hash'=>$content_hash,'title'=>(string)$a->title,'slug'=>(string)$a->slug,'url'=>home_url('/helpcenter/article/'.$a->slug.'/'),'text'=>mb_substr($chunk,0,4000),'category_id'=>(int)$a->category_id,'updated_at'=>(string)$a->updated_at,'content_type'=>'article','embedding_provider'=>self::opt('embedding_provider','gemini'),'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),'embedding_dimension'=>count($v));
+   $vectors[]=array('_id'=>$vector_id,self::document_vector_field()=>$v,'article_id'=>(int)$a->id,'chunk_index'=>(int)$i,'content_hash'=>$content_hash,'chunker_version'=>$chunker_version,'title'=>(string)$a->title,'slug'=>(string)$a->slug,'url'=>home_url('/helpcenter/article/'.$a->slug.'/'),'text'=>mb_substr($chunk,0,4000),'category_id'=>(int)$a->category_id,'updated_at'=>(string)$a->updated_at,'content_type'=>'article','embedding_provider'=>self::opt('embedding_provider','gemini'),'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),'embedding_dimension'=>count($v));
   }
   if(!$vectors)return $fail(new WP_Error('hc_ai_empty','Article contains no indexable text.'));
   $res=self::pinecone('/namespaces/'.$ns.'/documents/upsert',array('documents'=>$vectors));
@@ -356,6 +374,7 @@ class HC_AI {
   $cleanup_note=is_wp_error($cleanup)?'Pinecone accepted the new article version, but the stale-version cleanup will need a retry: '.$cleanup->get_error_message():'';
   $stale_chunks=is_wp_error($cleanup)?max(1,absint($old_entry['chunks']??0)):0;
   self::set_article_manifest($a,'indexed',count($vectors),$cleanup_note,$stale_chunks,$vector_ids);
+  $new_manifest=get_option('hc_ai_article_index_manifest',array());if(is_array($new_manifest)&&isset($new_manifest[(string)$a->id])){$new_manifest[(string)$a->id]['chunker_version']=$chunker_version;update_option('hc_ai_article_index_manifest',$new_manifest,false);}
   if(is_wp_error($cleanup))self::queue_article_sync((int)$a->id,90);
   else delete_transient('hc_ai_cleanup_retry_'.(int)$a->id);
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
