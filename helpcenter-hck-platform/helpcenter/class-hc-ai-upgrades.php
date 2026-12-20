@@ -26,7 +26,7 @@ class HC_SEO_AI {
         if (!$article_id) self::fail('Save this article as a draft before optimizing it.');
         $table = $wpdb->prefix . 'hc_articles';
         $article = $wpdb->get_row($wpdb->prepare(
-            "SELECT id,title,slug,excerpt,content,category_id,status,deleted_at,created_at,updated_at FROM {$table} WHERE id=%d",
+            "SELECT id,title,slug,excerpt,content,category_id,status,deleted_at,created_at,updated_at,json_ld FROM {$table} WHERE id=%d",
             $article_id
         ));
         if (!$article || !empty($article->deleted_at)) self::fail('The article was not found or is in the trash.', 404);
@@ -81,9 +81,7 @@ class HC_SEO_AI {
 
         $direct_answer = sanitize_textarea_field((string) ($generated['direct_answer'] ?? ''));
         preg_match_all('/\S+/u', $direct_answer, $word_matches);
-        if (!empty($word_matches[0]) && count($word_matches[0]) > 50) {
-            $direct_answer = implode(' ', array_slice($word_matches[0], 0, 50));
-        }
+        if (empty($word_matches[0]) || count($word_matches[0]) !== 50) self::fail('The optimizer returned a direct answer that was not exactly 50 words. No changes were saved; run the optimizer again.', 502);
         if ($direct_answer === '') self::fail('The optimizer did not produce a direct answer. No changes were saved.', 502);
 
         $optimized_html = wp_kses_post((string) ($generated['content_html'] ?? ''));
@@ -173,7 +171,7 @@ class HC_SEO_AI {
             'item_id' => $article_id,
             'user_id' => get_current_user_id(),
             'before_data' => wp_json_encode(array('title' => $before->title, 'content' => $before->content)),
-            'after_data' => wp_json_encode(array('title' => $title, 'content' => $content_html, 'meta_title' => $meta_title, 'meta_description' => $meta_description)),
+            'after_data' => wp_json_encode(array('title' => $title, 'content' => $content_html, 'meta_title' => $meta_title, 'meta_description' => $meta_description, 'json_ld' => $json_ld)),
             'created_at' => current_time('mysql')
         ), array('%s','%d','%d','%s','%s','%s'));
         if (function_exists('hck_cf_live_enqueue_record')) hck_cf_live_enqueue_record('hc_article', $article_id);
