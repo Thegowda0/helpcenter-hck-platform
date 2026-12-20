@@ -31,6 +31,10 @@ const grouping = script.slice(groupingStart, groupingEnd);
 
 assert.ok(grouping.includes("node.querySelectorAll(':scope > .hc-ai-sender-label,:scope > .msg-bubble > .hc-ai-sender-label"),
   'each render removes sender-label siblings as well as legacy nested labels');
+const labelCleanupIndex = grouping.indexOf("node.querySelectorAll(':scope > .hc-ai-sender-label");
+const labelInsertIndex = grouping.indexOf('node.insertBefore(senderLabel,bubbleNode)');
+assert.ok(labelCleanupIndex >= 0 && labelCleanupIndex < labelInsertIndex,
+  'stale labels are removed before a new sender label is inserted');
 assert.ok(grouping.includes('node.insertBefore(senderLabel,bubbleNode)'),
   'sender label remains immediately above the message bubble');
 assert.ok(grouping.includes('previous.senderId===item.senderId'),
