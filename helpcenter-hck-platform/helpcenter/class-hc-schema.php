@@ -51,7 +51,7 @@ class HC_Schema {
     // =============================================
     private static function print_json($data) {
         echo '<script type="application/ld+json">' . "\n";
-        echo wp_json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        echo wp_json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         echo "\n" . '</script>' . "\n";
     }
 
