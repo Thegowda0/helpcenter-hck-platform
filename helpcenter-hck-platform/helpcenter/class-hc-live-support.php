@@ -3924,6 +3924,7 @@ class HC_Live_Support {
         }
         if (in_array((string)$locked_ticket->status,array('closed','archived','converted','pending_email'),true)
             || ($sender === 'agent' && (int)$locked_ticket->assigned_agent_id !== get_current_user_id())
+            || ($sender === 'visitor' && !(int)$locked_ticket->assigned_agent_id && (string)$locked_ticket->status !== 'queued')
             || ($sender === 'visitor' && !hash_equals((string)$locked_ticket->session_hash,HC_AI_Platform::session_hash($session)))) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>(string)$locked_ticket->status === 'converted'
