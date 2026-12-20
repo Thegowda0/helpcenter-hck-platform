@@ -98,8 +98,8 @@ assert.ok(pageShow.includes('restoreStagedSupportFiles()'),
 assert.ok(script.includes('supportStagePendingCount>0||currentTicket.status===\'pending_email\''),
   'new file selection is blocked while a previous upload is still being reconciled');
 
-const validA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const validB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const validA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const validB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const makeContext = (post) => {
   const counters = { stagedSupportRenderCount: 0, refreshCount: 0 };
   const timers = [];
