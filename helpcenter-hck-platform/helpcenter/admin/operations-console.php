@@ -551,6 +551,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <button type="button" data-ops-tab="indexing"><i class="fa-solid fa-layer-group" title="Knowledge indexing" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Knowledge indexing</span></span></button>
    <button type="button" data-ops-tab="training"><i class="fa-solid fa-graduation-cap" title="AI training" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">AI training</span></span></button>
    <button type="button" data-ops-tab="ai-analytics"><i class="fa-solid fa-chart-pie" title="AI analytics &amp; feedback" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">AI analytics & feedback</span></span></button>
+    <button type="button" data-ops-tab="kb-health"><i class="fa-solid fa-heart-pulse" title="KB Health" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">KB Health</span></span></button>
    <?php endif; ?>
    <button type="button" data-ops-tab="history"><i class="fa-solid fa-clock-rotate-left" title="Conversation history" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Conversation history</span></span></button>
    <div class="hcops-nav-label">PLATFORM SETTINGS</div>
@@ -800,6 +801,10 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <div class="hcops-config-intro"><span class="hcops-eyebrow">QUALITY & CUSTOMER FEEDBACK</span><h2>AI analytics & feedback</h2><p>Review visitor feedback, unanswered questions and available usage indicators from retained HelpCenter AI records.</p></div>
    <div class="hcops-ai-workspace" id="hcops-ai-analytics-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI feedback and analytics…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI analytics and feedback require a site administrator account.</span></div><?php endif; ?></div>
   </section>
+  <section class="hcops-panel" id="hcops-kb-health-panel" data-ops-panel="kb-health">
+   <div class="hcops-config-intro"><span class="hcops-eyebrow">CONTENT QUALITY & ACCURACY</span><h2>KB Health</h2><p>Monthly automated review of published HelpCenter articles. Potential contradictions are advisory and never modify published content.</p></div>
+   <?php if (current_user_can('manage_options') && class_exists('HC_Production_Upgrades')): HC_Production_Upgrades::render_kb_health_panel(); else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>KB Health requires a site administrator account.</span></div><?php endif; ?>
+  </section>
   <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history">
    <div class="hcops-config-intro"><span class="hcops-eyebrow">UNIFIED CONVERSATION RECORDS</span><h2>Conversation history</h2><p>Review HelpCenter live support conversations and HCK tickets from one place. Their transcript storage, visibility rules and ticket workflows remain independent. AI chatbot history opens from the same workspace.</p></div>
    <nav class="hcops-history-tabs" role="tablist" aria-label="Conversation history sources">
@@ -891,7 +896,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var root=document.getElementById('hc-support-command-center');if(!root)return;
  var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
  var snapshot=null,product='all',range=30,assignmentPolicyDirty=false,agentDetailsSelectedId=0;
- var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents','agent-details':'Agent details',workload:'Workload & assignment',performance:'Team analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'Knowledge indexing',training:'AI training','ai-analytics':'AI analytics & feedback',history:'Conversation history','quick-replies':'Quick replies',email:'Email templates & lifecycle',general:'General settings'};
+ var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents','agent-details':'Agent details',workload:'Workload & assignment',performance:'Team analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'Knowledge indexing',training:'AI training','ai-analytics':'AI analytics & feedback','kb-health':'KB Health',history:'Conversation history','quick-replies':'Quick replies',email:'Email templates & lifecycle',general:'General settings'};
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
@@ -918,6 +923,17 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   if(title)title.textContent='Support Command Center · '+names[key];
  }
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
+ var kbHealthButton=document.getElementById('hcKbHealthRunNow');
+ if(kbHealthButton)kbHealthButton.addEventListener('click',function(){
+  var status=document.getElementById('hcKbHealthRunStatus'),fd=new FormData();
+  fd.append('action','hc_kb_health_run_now');fd.append('nonce',root.dataset.hcNonce||'');
+  kbHealthButton.disabled=true;if(status)status.textContent='Queueing scan…';
+  fetch(root.dataset.ajax,{method:'POST',credentials:'same-origin',body:fd}).then(function(response){return response.json()}).then(function(result){
+   if(!result||!result.success)throw new Error(result&&result.data&&result.data.message||'Could not queue KB Health scan');
+   if(status)status.textContent=result.data.message||'Scan queued.';
+   showOpsToast(result.data.message||'KB Health scan queued.','success');
+  }).catch(function(error){if(status)status.textContent=error.message||'Scan could not be queued.';showOpsToast(error.message||'Scan could not be queued.','error')}).finally(function(){kbHealthButton.disabled=false});
+ });
  var mobileMenuToggle=document.getElementById('hcops-mobile-menu-toggle'),mobileSidebar=document.getElementById('hcops-sidebar'),mobileBackdrop=document.getElementById('hcops-mobile-nav-backdrop'),mobileClose=document.getElementById('hcops-mobile-sidebar-close'),mobileMenuOpen=false;
  function setMobileMenu(open,restoreFocus){
   if(!mobileMenuToggle||!mobileSidebar||!mobileBackdrop)return;
