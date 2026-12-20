@@ -6,8 +6,8 @@ const read = (relative) => fs.readFileSync(new URL('../' + relative, import.meta
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is v0.1.211');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches the header');
+assert.ok(plugin.includes('* Version: 0.1.212'), 'plugin header is v0.1.212');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.212')"), 'runtime updater version matches the header');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleEnd = ai.indexOf('</style>', widgetStart);
@@ -105,4 +105,4 @@ assert.ok(script.slice(forkStart, forkEnd).includes('setCurrentAiIsolation(fresh
 assert.ok(script.includes("sessionId=getSession();if(isolatedAiChat)setIsolatedAiSession(sessionId,true)"),
   'initial hydration seeds the active legacy isolated session into the per-session map');
 
-console.log('PASS: v0.1.211 per-conversation isolation survives history switching and reload; busy picker stays truthful.');
+console.log('PASS: v0.1.212 per-conversation isolation survives history switching and reload; busy picker stays truthful.');
