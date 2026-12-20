@@ -33,10 +33,11 @@ assert.ok(begin >= 0 && ticketLock > begin && noteLock > ticketLock && authorize
 assert.ok(mutate.includes("$tickets = $wpdb->prefix.'hck_tickets';")
   && mutate.includes("$messages = $wpdb->prefix.'hck_ticket_messages';")
   && mutate.includes("$logs = $wpdb->prefix.'hck_ticket_logs';")
-  && mutate.includes('foreach (array($tickets,$messages,$logs) as $transaction_table)')
+  && mutate.includes("$realtime_outbox = $wpdb->prefix.'hc_realtime_outbox';")
+  && mutate.includes('foreach (array($tickets,$messages,$logs,$realtime_outbox) as $transaction_table)')
   && mutate.includes('SHOW TABLE STATUS WHERE Name = %s')
   && mutate.includes("strtolower((string)($status->Engine ?? '')) !== 'innodb'"),
-  'ticket, message and log tables must be transactional before a private-note mutation');
+  'ticket, message, log and realtime outbox tables must be transactional before a private-note mutation');
 assert.match(mutate, /if \(!hck_internal_note_authorized\(\$ticket,\$row\)\)[\s\S]*ROLLBACK[\s\S]*403/,
   'the current assignee or supervisor must still have note access at mutation time');
 assert.match(mutate, /if \(!\$logged\)[\s\S]*ROLLBACK/,
