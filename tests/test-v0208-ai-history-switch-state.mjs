@@ -49,25 +49,25 @@ function createTabContext(seed) {
 }
 
 const tab = createTabContext();
-tab.setCurrentAiIsolation('session-independent', true);
+tab.setCurrentAiIsolation('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
 assert.equal(tab.isolatedAiChat, true, 'new independent conversation is isolated');
-assert.equal(tab.isIsolatedAiSession('session-independent'), true, 'new conversation isolation is persisted by ID');
+assert.equal(tab.isIsolatedAiSession('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), true, 'new conversation isolation is persisted by ID');
 
-tab.setCurrentAiIsolation('session-ordinary', false);
+tab.setCurrentAiIsolation('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', false);
 assert.equal(tab.isolatedAiChat, false, 'ordinary conversation remains non-isolated');
-assert.equal(tab.isIsolatedAiSession('session-independent'), true,
+assert.equal(tab.isIsolatedAiSession('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), true,
   'switching to another conversation does not erase the independent conversation marker');
-assert.equal(tab.isIsolatedAiSession('session-ordinary'), false,
+assert.equal(tab.isIsolatedAiSession('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), false,
   'ordinary conversation does not inherit the independent marker');
 
-tab.setCurrentAiIsolation('session-independent', tab.isIsolatedAiSession('session-independent'));
+tab.setCurrentAiIsolation('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', tab.isIsolatedAiSession('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
 assert.equal(tab.isolatedAiChat, true, 'switching back restores the independent conversation isolation');
 assert.equal(tab.hcTabGet('test_isolated_chat'), '1', 'active tab flag is restored with the selected conversation');
 
 const restoredTab = createTabContext(tab.values);
-assert.equal(restoredTab.isIsolatedAiSession('session-independent'), true,
+assert.equal(restoredTab.isIsolatedAiSession('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), true,
   'per-conversation isolation survives a same-tab page reload');
-assert.equal(restoredTab.isIsolatedAiSession('session-ordinary'), false,
+assert.equal(restoredTab.isIsolatedAiSession('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), false,
   'reload does not make ordinary conversations isolated');
 
 const independentStart = script.indexOf('function startIndependentAiChat()');
