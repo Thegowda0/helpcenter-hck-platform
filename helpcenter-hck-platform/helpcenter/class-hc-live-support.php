@@ -4496,7 +4496,10 @@ class HC_Live_Support {
         }
         if ($mime === '') $mime = 'application/octet-stream';
         $previewable = strpos($mime, 'image/') === 0 || in_array($mime, array('application/pdf','video/mp4','video/webm','text/plain','text/csv'), true);
-        if (!$previewable) wp_die('This file type cannot be previewed in chat. Only image, PDF, video and text previews are supported.', 'Preview unavailable', array('response'=>415));
+        // The signed URL already scopes access to this exact ticket/message/viewer.
+        // Allow non-previewable types only through an explicit attachment download.
+        $download_requested = absint(wp_unslash($_GET['download'] ?? 0)) === 1;
+        if (!$previewable && !$download_requested) wp_die('This file type cannot be previewed in chat. Use the download link to save the original file.', 'Preview unavailable', array('response'=>415));
         nocache_headers();
         header('Content-Type: ' . $mime);
         $r2_bytes = null;
@@ -4547,7 +4550,7 @@ class HC_Live_Support {
         header('X-Content-Type-Options: nosniff');
         // CSP sandbox is useful for document previews, but should not be sent on image bytes.
         if (strpos($mime, 'image/') !== 0) header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; media-src \'self\';');
-        header('Content-Disposition: ' . (!empty($_GET['download']) ? 'attachment' : 'inline') . '; filename="' . rawurlencode($row->attachment_name ?: 'preview') . '"');
+        header('Content-Disposition: ' . ($download_requested ? 'attachment' : 'inline') . '; filename="' . rawurlencode($row->attachment_name ?: 'attachment') . '"');
         if ($r2_bytes !== null) echo $r2_bytes; else readfile($path);
         self::release_attachment_storage_operation_lock($storage_lock_path);
         $storage_lock_held = false;
