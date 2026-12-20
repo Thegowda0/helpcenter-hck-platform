@@ -7,8 +7,8 @@ const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const live = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is v0.1.211');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches the header');
+assert.ok(plugin.includes('* Version: 0.1.212'), 'plugin header is v0.1.212');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.212')"), 'runtime updater version matches the header');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleEnd = ai.indexOf('</style>', widgetStart);
@@ -146,4 +146,4 @@ assert.ok(ai.includes('data-hc-support-attachment-download'),
 assert.ok(ai.includes('.hc-ai-support-download{'),
   'download links receive a restrained, usable customer-chat style');
 
-console.log('PASS: v0.1.211 customer attachments expose safe signed downloads, including non-previewable file types.');
+console.log('PASS: v0.1.212 customer attachments expose safe signed downloads, including non-previewable file types.');
