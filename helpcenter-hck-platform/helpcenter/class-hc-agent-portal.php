@@ -3255,8 +3255,36 @@ function setAssignmentControlsEnabled(enabled){
  }
  connectAgentInboxRealtime();
 
- function attachmentHTML(m){let a=m.attachment||{},expired=m.attachment_deleted_at||m.attachment_expired||a.expired;if(expired)return `<div class="attachment-expired"><i class="fa-solid fa-clock-rotate-left"></i><span><strong>Attachment expired.</strong> The file was removed from storage under the administrator’s retention policy. Ask the sender to upload it again if needed.</span></div>`;let rawUrl=m.attachment_url||a.url||'',kind=m.attachment_kind||a.kind||'',mime=m.attachment_mime||a.mime||'',rawName=m.attachment_name||a.name||'Attachment';if(!rawUrl)return '';let url=esc(rawUrl),name=esc(rawName);if(kind==='image'||mime.startsWith('image/'))return `<div class="msg-attachment inline-media hc-image-only"><button type="button" class="hc-image-preview-trigger" data-preview-url="${url}" data-preview-name="${name}" data-preview-kind="image" data-preview-mime="${esc(mime)}" aria-label="View ${name}"><img src="${url}" alt="${name}" loading="eager" decoding="async" referrerpolicy="same-origin"></button></div>`;if(kind==='video'||mime.startsWith('video/'))return `<div class="msg-attachment inline-media"><small>Attachment preview · ${name}</small><video src="${url}" controls preload="metadata" playsinline></video></div>`;if(mime==='application/pdf'||mime==='text/plain'||mime==='text/csv')return `<div class="msg-attachment inline-media"><small>Attachment preview · ${name}</small><iframe src="${url}" title="${name}" loading="lazy" sandbox style="width:min(100%,520px);height:340px;border:1px solid #e1e5ef;border-radius:9px;background:#fff"></iframe></div>`;return `<div class="msg-attachment"><span class="file-link"><i class="fa-solid fa-paperclip"></i>${name} · Preview unavailable</span></div>`}
- function conversationLoadingMarkup(title='Loading conversation',detail='Fetching the conversation and customer context…'){return `<div class="hc-modern-loader hc-ticket-loader" role="status" aria-label="${esc(title)}" aria-live="polite"><span class="hc-loader-orb"><i></i><i></i><i></i></span><strong>${esc(title)}</strong><small>${esc(detail)}</small><div class="hc-loader-skeleton"><i></i><i></i><i></i></div></div>`;}
+ function attachmentItemHTML(attachment){
+   let a=attachment||{},rawUrl=String(a.url||''),rawName=String(a.name||a.filename||'Attachment'),mime=String(a.mime||a.mime_type||''),kind=String(a.kind||'');
+   if(!rawUrl||!(/^(?:https?:\\/\\/|\\/)/i.test(rawUrl)))return '';
+   if(!kind){kind=mime.indexOf('image/')===0?'image':(mime.indexOf('video/')===0?'video':'file');}
+   let url=esc(rawUrl),name=esc(rawName),safeMime=esc(mime);
+   let download='<a class="hc-attachment-download" href="'+url+'" download="'+name+'" aria-label="Download '+name+'"><i class="fa-solid fa-download" aria-hidden="true"></i><span>Download</span></a>';
+   if(kind==='image'||mime.indexOf('image/')===0){
+    return '<div class="msg-attachment inline-media hc-image-only hc-multi-attachment"><button type="button" class="hc-image-preview-trigger" data-preview-url="'+url+'" data-preview-name="'+name+'" data-preview-kind="image" data-preview-mime="'+safeMime+'" aria-label="View '+name+'"><img src="'+url+'" alt="'+name+'" loading="lazy" decoding="async" referrerpolicy="same-origin"></button><small>'+name+'</small>'+download+'</div>';
+   }
+   if(kind==='video'||mime.indexOf('video/')===0){
+    return '<div class="msg-attachment inline-media hc-multi-attachment"><small>Video · '+name+'</small><video src="'+url+'" controls preload="metadata" playsinline></video>'+download+'</div>';
+   }
+   if(mime==='application/pdf'||mime==='text/plain'||mime==='text/csv'){
+    return '<div class="msg-attachment inline-media hc-multi-attachment"><small>Document · '+name+'</small><iframe src="'+url+'" title="'+name+'" loading="lazy" sandbox style="width:min(100%,520px);height:300px;border:1px solid #e1e5ef;border-radius:9px;background:#fff"></iframe>'+download+'</div>';
+   }
+   return '<div class="msg-attachment hc-multi-attachment"><div class="file-link"><i class="fa-solid fa-paperclip" aria-hidden="true"></i><span>'+name+'</span></div>'+download+'</div>';
+  }
+  function attachmentHTML(m){
+   let a=m.attachment||{},expired=m.attachment_deleted_at||m.attachment_expired||a.expired;
+   if(expired)return '<div class="attachment-expired"><i class="fa-solid fa-clock-rotate-left"></i><span><strong>Attachment expired.</strong> The file was removed from storage under the administrator’s retention policy. Ask the sender to upload it again if needed.</span></div>';
+   let attachments=Array.isArray(m.attachments)?m.attachments:[];
+   if(attachments.length){
+    let rendered=attachments.map(attachmentItemHTML).filter(Boolean);
+    return rendered.length?'<div class="hc-message-attachments">'+rendered.join('')+'</div>':'';
+   }
+   let rawUrl=m.attachment_url||a.url||'';
+   if(!rawUrl)return '';
+   return attachmentItemHTML({url:rawUrl,name:m.attachment_name||a.name||'Attachment',mime:m.attachment_mime||a.mime||'',kind:m.attachment_kind||a.kind||''});
+  }
+  function conversationLoadingMarkup(title='Loading conversation',detail='Fetching the conversation and customer context…'){return `<div class="hc-modern-loader hc-ticket-loader" role="status" aria-label="${esc(title)}" aria-live="polite"><span class="hc-loader-orb"><i></i><i></i><i></i></span><strong>${esc(title)}</strong><small>${esc(detail)}</small><div class="hc-loader-skeleton"><i></i><i></i><i></i></div></div>`;}
  function fullMessageTime(value){let raw=String(value||'').trim();if(!raw)return 'Time unavailable';let normalized=raw.indexOf('T')>=0?raw:raw.replace(' ','T');let d=new Date(normalized);if(Number.isNaN(d.getTime()))return raw.replace('T',' ');let months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];let day=d.getDate(),suffix=(day===1||day===21||day===31)?'st':(day===2||day===22)?'nd':(day===3||day===23)?'rd':'th';let hour=d.getHours(),ampm=hour>=12?'pm':'am';hour=hour%12||12;let pad=n=>String(n).padStart(2,'0');return months[d.getMonth()]+' '+day+suffix+' '+String(d.getFullYear()).slice(-2)+', '+hour+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+' '+ampm;}
   function shortMessageTime(value){
    let raw=String(value||'').trim();if(!raw)return '';
@@ -3926,10 +3954,10 @@ function closeHckAgentRealtime(){
  configureHckPreviousFallback();
 }
 function hckAgentMessageRow(message){
- const m=message||{},atts=Array.isArray(m.attachments)?m.attachments:[],first=atts[0]||{};
- let content=String(m.content||'');if(atts.length>1)content+=(content?'\n':'')+atts.slice(1).map(a=>'Attachment: '+String(a.name||'Attachment')).join('\n');
- return {id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+String(m.client_message_id):'hck:'+(Number(m.id)||0),sender_type:'visitor',sender_name:m.sender_name||'Customer',content:content,created_at:m.created_at||'Just now',attachment_name:first.name||'',attachment_url:first.url||'',attachment_mime:first.mime||'',attachment_kind:String(first.mime||'').startsWith('image/')?'image':(String(first.mime||'').startsWith('video/')?'video':'file')};
-}
+  const m=message||{},atts=Array.isArray(m.attachments)?m.attachments:[],first=atts[0]||{};
+  const attachments=atts.map(a=>({url:String(a.url||''),name:String(a.name||a.filename||'Attachment'),mime:String(a.mime||a.mime_type||''),kind:String(a.kind||'')}));
+  return {id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+String(m.client_message_id):'hck:'+(Number(m.id)||0),sender_type:'visitor',sender_name:m.sender_name||'Customer',content:String(m.content||''),created_at:m.created_at||'Just now',attachment_name:first.name||first.filename||'',attachment_url:first.url||'',attachment_mime:first.mime||first.mime_type||'',attachment_kind:first.kind||(String(first.mime||first.mime_type||'').startsWith('image/')?'image':(String(first.mime||first.mime_type||'').startsWith('video/')?'video':'file')),attachments:attachments};
+ }
 function hckAgentReceive(event,eventName,channelName,ticketId,generation){
  if(generation!==hckRealtimeGeneration||Number(activeHck)!==Number(ticketId))return;
  if(eventName==='hck.typing'&&channelName==='hck-customer-'+ticketId){setHckCustomerTypingIndicator(!!(event&&event.typing),ticketId);return;}
@@ -3969,9 +3997,8 @@ async function pollHckAgentMessages(clientMessageId=''){
    if(m.is_internal)return;
    if(m.sender_type!=='agent')setHckCustomerTypingIndicator(false,ticketId);
    const sender=m.sender_type==='agent'?'agent':'visitor',atts=Array.isArray(m.attachments)?m.attachments:[],first=atts[0]||{};
-   let content=String(m.content||'');
-   if(atts.length>1)content+=(content?'\n':'')+atts.slice(1).map(a=>'Attachment: '+String(a.name||'Attachment')).join('\n');
-   const row={id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+m.client_message_id:'hck:'+m.id,sender_type:sender,sender_name:m.sender_name||(sender==='agent'?'Support agent':'Customer'),content:content,created_at:m.created_at||'',attachment_name:first.name||'',attachment_url:first.url||'',attachment_mime:first.mime||'',attachment_kind:String(first.mime||'').startsWith('image/')?'image':(String(first.mime||'').startsWith('video/')?'video':'file')};
+   const attachments=atts.map(a=>({url:String(a.url||''),name:String(a.name||a.filename||'Attachment'),mime:String(a.mime||a.mime_type||''),kind:String(a.kind||'')}));
+   const row={id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+m.client_message_id:'hck:'+m.id,sender_type:sender,sender_name:m.sender_name||(sender==='agent'?'Support agent':'Customer'),content:String(m.content||''),created_at:m.created_at||'',attachment_name:first.name||first.filename||'',attachment_url:first.url||'',attachment_mime:first.mime||first.mime_type||'',attachment_kind:first.kind||(String(first.mime||first.mime_type||'').startsWith('image/')?'image':(String(first.mime||first.mime_type||'').startsWith('video/')?'video':'file')),attachments:attachments};
    const added=appendUnique([row],false);
    if(added&&sender==='visitor')notifyAgent('New customer message','HCK ticket #'+ticketId+' · '+String(content||'New message received').replace(/\s+/g,' ').slice(0,115),ticketId,msgKey(row));
    hckAfterId=Math.max(hckAfterId,Number(m.id)||0);
@@ -4100,13 +4127,13 @@ async function openHckPreviousTicket(ticketId,incremental=false){
    let mime=firstFile.mime||'';
    let kind=mime.startsWith('image/')?'image':(mime.startsWith('video/')?'video':'file');
    let messageKey='hck:'+m.id,clientId=String(m.client_message_id||'');
-   let row={id:m.id,message_key:messageKey,client_message_id:clientId,sender_type:who,sender_name:m.sender_name||m.sender_type,sender_user_id:Number(m.user_id)||0,is_internal_note:!!m.is_internal,is_edited:!!m.edited_at,edited_by_name:m.edited_by_name||'',is_deleted:!!m.is_deleted,deleted_at:m.deleted_at||'',deleted_by_name:m.deleted_by_name||'',can_edit_note:!!m.can_edit_note||!!m.can_edit,content:m.message||'',created_at:m.created_at,attachment_name:firstFile.filename||'',attachment_url:firstFile.url||'',attachment_mime:mime,attachment_kind:kind};
+   const historyAttachments=(m.attachments||[]).map(a=>({url:String(a.url||''),name:String(a.filename||a.name||'Attachment'),mime:String(a.mime||a.mime_type||''),kind:String(a.kind||'')}));
+   let row={id:m.id,message_key:messageKey,client_message_id:clientId,sender_type:who,sender_name:m.sender_name||m.sender_type,sender_user_id:Number(m.user_id)||0,is_internal_note:!!m.is_internal,is_edited:!!m.edited_at,edited_by_name:m.edited_by_name||'',is_deleted:!!m.is_deleted,deleted_at:m.deleted_at||'',deleted_by_name:m.deleted_by_name||'',can_edit_note:!!m.can_edit_note||!!m.can_edit,content:m.message||'',created_at:m.created_at,attachment_name:firstFile.filename||'',attachment_url:firstFile.url||'',attachment_mime:mime,attachment_kind:kind,attachments:historyAttachments};
    if(m.attachments?.length){
-    row.content+='\n'+m.attachments.map(a=>'Attachment: '+a.filename).join('\n');
     m.attachments.forEach((a,index)=>{
      let attachmentKey='hck:'+m.id+':'+index;
      let already=Array.from($('#detailAttachments').querySelectorAll('[data-hck-attachment-key]')).some(el=>el.dataset.hckAttachmentKey===attachmentKey);
-     if(!already){let el=document.createElement('a');el.className='hc-history-card';el.dataset.hckAttachmentKey=attachmentKey;el.href=a.url||'#';el.target='_blank';el.rel='noopener';el.textContent=a.filename||'Attachment';$('#detailAttachments').appendChild(el);}
+     if(!already){let el=document.createElement('a');el.className='hc-history-card';el.dataset.hckAttachmentKey=attachmentKey;el.href=a.url||'#';el.target='_blank';el.rel='noopener';el.download=a.filename||'Attachment';el.textContent=a.filename||'Attachment';$('#detailAttachments').appendChild(el);}
     });
    }
    let existingClient=clientId?box.querySelector('[data-client-message-id="'+CSS.escape(clientId)+'"]'):null;
