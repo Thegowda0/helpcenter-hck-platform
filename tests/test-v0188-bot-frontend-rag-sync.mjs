@@ -149,8 +149,10 @@ const upgrades = read('helpcenter-hck-platform/helpcenter/class-hc-ai-upgrades.p
 const database = read('helpcenter-hck-platform/helpcenter/class-hc-database.php');
 const seo = read('helpcenter-hck-platform/helpcenter/class-hc-seo.php');
 const schema = read('helpcenter-hck-platform/helpcenter/class-hc-schema.php');
-assert.match(plugin, /'class-hc-ai-upgrades\.php'/, 'SEO/RAG module is loaded by the platform bootstrap');
-assert.match(plugin, /HC_SEO_AI::register\(\)/, 'SEO optimizer AJAX handler is registered at runtime');
+const bootstrap = read('helpcenter-hck-platform/helpcenter/helpcenter.php');
+assert.match(bootstrap, /'class-hc-ai-upgrades\\.php'/, 'SEO/RAG module is loaded by the HelpCenter bootstrap');
+assert.match(bootstrap, /HC_SEO_AI::register\\(\\)/, 'SEO optimizer AJAX handler is registered at runtime');
+assert.match(bootstrap, /HC_RAG_Enhancements::register\\(\\)/, 'RAG feedback and weekly draft services are registered at runtime');
 assert.match(editor, /id="hcOptimizeSeoAi"/, 'article editor exposes Optimize SEO & AI');
 assert.match(upgrades, /wp_ajax_hc_ai_optimize_article/, 'optimizer has a dedicated authenticated AJAX action');
 assert.match(upgrades, /current_user_can\('manage_options'\)/, 'optimizer requires administrator capability');
