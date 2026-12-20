@@ -58,7 +58,7 @@ assert.ok(poll.includes('return post(\'hc_ai_conversation_sync\''),
   'polling remains an awaitable recovery operation');
 assert.ok(poll.includes('after_sequence:requestedSequence,after_id:requestedCursor'),
   'HTTP recovery continues from the last successfully committed sequence and ID');
-assert.ok(poll.includes('if(aiSyncAgain){aiSyncAgain=false;window.setTimeout(pollAiConversation,0)}'),
+assert.ok(poll.includes('if(aiSyncAgain){aiSyncAgain=false;window.setTimeout(pollAiConversation,0);}'),
   'a poll requested while another is active is still replayed after completion');
 
 function createPollHarness(responses) {
