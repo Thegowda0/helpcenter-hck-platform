@@ -259,14 +259,21 @@ class HC_Realtime {
             }
             $customer_channel = 'hck-customer-' . $hck_ticket_id;
             $agent_channel = 'hck-agent-' . $hck_ticket_id;
+            $staff_channel = 'hck-staff-' . $hck_ticket_id;
             $channel = $hck_staff ? $customer_channel : $agent_channel;
             $channels = array($customer_channel, $agent_channel);
             $client_id = $hck_staff ? ('hck-staff-' . $uid) : ('hck-customer-' . $hck_ticket_id . ($uid ? '-' . $uid : '-guest'));
             if ($hck_staff) {
                 // Every authorized staff viewer may receive public customer replies.
+                // Private-note invalidations use a third channel that is never granted to customers.
+                // Ticket ownership alone is not sufficient for internal-note visibility.
+                $can_view_staff_transcript = function_exists('hck_user_can_view_staff_ticket')
+                    && hck_user_can_view_staff_ticket($hck_ticket, $uid);
+                if ($can_view_staff_transcript) $channels[] = $staff_channel;
                 // Only the assigned/eligible handler may publish public agent replies.
                 $capability = array($customer_channel => array('subscribe'));
                 $capability[$agent_channel] = $hck_can_reply ? array('publish', 'subscribe') : array('subscribe');
+                if ($can_view_staff_transcript) $capability[$staff_channel] = array('subscribe');
             } else {
                 // Customers publish only their own ticket messages and receive public agent replies.
                 $customer_can_publish = $hck_can_reply && empty($hck_ticket->merged_into);
