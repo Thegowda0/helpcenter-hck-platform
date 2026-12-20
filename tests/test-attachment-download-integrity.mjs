@@ -24,7 +24,7 @@ const hckPath = section(hckCore, 'function hck_attachment_path(', '\n}');
 const hckMigration = section(hckR2, 'function hck_r2_migrate_batch(', '\nadd_action(');
 const hcDownload = section(hcLive, 'public static function download_attachment()', '\n    public static function cleanup_attachments()');
 const hcCleanup = section(hcLive, 'public static function cleanup_attachments()', '\n    public static function manual_cleanup_attachments()');
-const hcVerify = section(hcLive, 'private static function verify_preview_signature(', '\n    private static function staged_upload_context()');
+const hcVerify = section(hcLive, 'private static function verify_preview_signature(', '\n    private static function staged_upload_context($apply_timeout = true)');
 
 // HCK attachment IDs are not public file paths: every fetch rechecks the ticket,
 // uploader ownership, message/ticket relationship and internal-note visibility.
