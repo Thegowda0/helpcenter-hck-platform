@@ -3218,10 +3218,15 @@ function hck_ajax_upload_temp() {
     }
 
     $up = hck_handle_upload($_FILES['file']);
-    if (is_wp_error($up) || !is_array($up) || isset($up['error'])) {
-        $upload_error = is_wp_error($up) ? $up->get_error_message() : (string)($up['error'] ?? 'The file could not be uploaded.');
-        $http_status = is_array($up) && !empty($up['status']) ? absint($up['status']) : 400;
-        wp_send_json_error(array('message' => $upload_error), $http_status);
+    if (is_wp_error($up)) {
+        wp_send_json_error(array('message' => $up->get_error_message()), 400);
+    }
+    if (!is_array($up)) {
+        wp_send_json_error(array('message' => 'The file could not be uploaded.'), 400);
+    }
+    if (isset($up['error'])) {
+        $http_status = !empty($up['status']) ? absint($up['status']) : 400;
+        wp_send_json_error(array('message' => (string)$up['error']), $http_status);
     }
 
     global $wpdb;
