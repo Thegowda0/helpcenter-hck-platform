@@ -32,7 +32,7 @@ assert.ok(agentHtml.includes('<iframe') && agentHtml.includes('invoice.pdf'), 'A
 assert.ok(agentHtml.includes('<video') && agentHtml.includes('clip.mp4'), 'Agent Desk renders video previews');
 assert.equal((agentHtml.match(/class=\"hc-attachment-download\"/g) || []).length, 4, 'Agent Desk provides one download link per attachment');
 const legacyHtml = agentContext.renderAttachments({ attachment_url: '/file/21/', attachment_name: 'legacy.png', attachment_mime: 'image/png', attachment_kind: 'image' });
-assert.ok(legacyHtml.includes('legacy.png') && legacyHtml.includes('hc-attachment-download'), 'legacy single-attachment messages retain support and gain a download action');
+assert.ok(legacyHtml.includes('legacy.png') && legacyHtml.includes('hc-image-preview-trigger'), 'legacy single-attachment HelpCenter messages retain their existing image-preview path');
 
 const realtimeStart = portal.indexOf('function hckAgentMessageRow(message)');
 const realtimeEnd = portal.indexOf('function hckAgentReceive(', realtimeStart);
