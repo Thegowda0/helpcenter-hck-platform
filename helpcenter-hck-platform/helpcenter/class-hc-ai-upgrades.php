@@ -125,7 +125,7 @@ class HC_SEO_AI {
         // Keep the FAQPage structured data grounded in FAQ content that visitors can see.
         $content_html .= "\n<section class=\"hc-ai-generated-faq\"><h2>Frequently asked questions</h2>";
         foreach ($faqs as $faq) {
-            $content_html .= '<div class=\"hc-ai-faq-item\"><h3>' . esc_html($faq['question']) . '</h3><p>' . esc_html($faq['answer']) . '</p></div>';
+            $content_html .= '<div class="hc-ai-faq-item"><h3>' . esc_html($faq['question']) . '</h3><p>' . esc_html($faq['answer']) . '</p></div>';
         }
         $content_html .= '</section>';
         $content_html = wp_kses_post($content_html);
