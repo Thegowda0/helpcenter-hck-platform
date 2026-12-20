@@ -360,7 +360,7 @@ class HC_RAG_Enhancements {
 
     private static function query_once($query, $vector) {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
-        $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
+        $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
         $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, 20, $fields, true);
         if (is_wp_error($matches)) return $matches;
         $candidates = self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
@@ -371,6 +371,8 @@ class HC_RAG_Enhancements {
             $meta = $hit['fields'] ?? $hit;
             if (!empty($meta['embedding_model']) && ((string) ($meta['embedding_provider'] ?? '') !== $provider || (string) $meta['embedding_model'] !== $model || (int) ($meta['embedding_dimension'] ?? 0) !== count($vector))) continue;
             if (empty($meta['text'])) continue;
+            // Old character-count chunks are ignored once H2/H3 indexing is enabled.
+            if (($meta['content_type'] ?? 'article') !== 'manual' && (string) ($meta['chunker_version'] ?? '') !== 'h2h3-v1') continue;
             // Every customer-facing factual passage must have a validated public HelpCenter URL.
             if (empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
             $compatible[] = $hit;
