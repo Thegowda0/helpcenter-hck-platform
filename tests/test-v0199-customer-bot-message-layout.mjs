@@ -9,7 +9,7 @@ const settings = read('helpcenter-hck-platform/helpcenter/admin/operations/confi
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(headerVersion, '0.1.199', 'plugin header is bumped to v0.1.199');
+assert.equal(headerVersion, '0.1.200', 'plugin header is bumped to v0.1.200');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');
@@ -45,8 +45,8 @@ assert.match(script, /m\.sender_name\|\|'Support specialist'/,
   'human agent name comes from the actual sender payload');
 assert.match(script, /root\.dataset\.customerName/,
   'customer sender label uses the resolved customer display name');
-assert.match(script, /hc-ai-sender-label/,
-  'sender labels are rendered inside the message bubble');
+assert.match(script, /node\.insertBefore\(senderLabel,bubbleNode\)/,
+  'sender labels are rendered as siblings immediately above the message bubble');
 assert.match(script, /if\(!grouped\)\s*\{/,
   'sender labels appear once at the beginning of a grouped sender sequence');
 assert.doesNotMatch(script, /node\.insertBefore\(avatarNode/,
@@ -79,4 +79,5 @@ for (const setting of ['hc_ai_bot_name', 'hc_ai_bot_icon']) {
   assert.ok(settings.includes('name="settings[' + setting + ']"'),
     'Bot Customization continues to expose ' + setting);
 }
-console.log('PASS: v0.1.199 customer bot sender identity, compact bubbles, avatar removal and responsive control regression checks.');
+assert.match(css, /opacity:\.48!important/, 'sender labels remain visible but visually subdued outside the bubble');
+console.log('PASS: v0.1.200 customer bot sender identity, subtle outside-bubble labels, five-minute grouping, compact bubbles and responsive controls.');

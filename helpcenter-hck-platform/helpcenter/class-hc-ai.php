@@ -1906,6 +1906,28 @@ if(!$context && $embedding_mismatches>0){self::chat_failure($conversation_id,$se
  #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-close{width:38px!important;height:38px!important;min-width:38px!important}
  #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-message-actions button{width:34px!important;height:34px!important;min-width:34px!important}
 }
+
+/* v0.1.200: sender identity sits above, never inside, the message bubble. */
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label{
+ display:flex!important;align-items:center!important;gap:5px!important;
+ align-self:flex-start!important;width:auto!important;max-width:min(82%,560px)!important;
+ margin:0 0 3px 4px!important;padding:0!important;background:transparent!important;
+ border:0!important;box-shadow:none!important;opacity:.48!important;
+ color:var(--hc-ai-message-meta-color,#788596)!important;
+ font-size:10px!important;font-weight:600!important;line-height:1.2!important;
+ letter-spacing:.01em!important;pointer-events:none!important;user-select:none!important;
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.user>.hc-ai-sender-label{
+ align-self:flex-end!important;margin:0 4px 3px 0!important;
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label i{
+ font-size:10px!important;opacity:.72!important;line-height:1!important;
+}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-ai i{color:var(--hc-ai-avatar-icon-color,#294b70)!important}
+#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-agent i{color:var(--hc-ai-agent-bubble-text-color,#28639f)!important}
+@media(max-width:700px){
+ #hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-sender-label{max-width:min(90%,560px)!important;font-size:9px!important;opacity:.46!important}
+}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
@@ -2077,7 +2099,7 @@ function hcParseBubbleTime(value){
      var senderText=document.createElement('span');
      senderText.textContent=item.name;
      senderLabel.appendChild(senderText);
-     bubbleNode.insertBefore(senderLabel,bubbleNode.firstChild);
+     node.insertBefore(senderLabel,bubbleNode);
     }
    }
    if(gap){
