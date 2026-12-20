@@ -101,9 +101,9 @@ assert.match(ai, /HC_Lifecycle::sql_article_live\('a'\)/, 'freshness filter only
 assert.match(ai, /hash_equals\(\$current\[\$id\]\['content_hash'\],\$stored_hash\)/, 'stale article chunks are rejected when content fingerprints change');
 assert.match(ai, /'content_hash'=>hash\('sha256'/, 'article vectors carry a freshness fingerprint');
 assert.match(ai, /old_chunker_version/, 'reindex removes manifest-recorded vectors from the legacy chunk layout');
-assert.match(ai, /'chunker_version'=>\\$chunker_version/, 'new article vectors identify the H2/H3 chunker version');
+assert.match(ai, /'chunker_version'=>\$chunker_version/, 'new article vectors identify the H2/H3 chunker version');
 assert.match(rag, /chunker_version.*h2h3-v1/, 'customer retrieval excludes legacy chunk layouts during reindex');
-assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\\(\\$q,\\$vector\\)/, 'AI search summaries use the same corrective reranking path as chat');
+assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\(\$q,\$vector\)/, 'AI search summaries use the same corrective reranking path as chat');
 const manualTraining = method(ai, 'train_text');
 assert.match(manualTraining, /self::chunks\("Title: \{\$title\}\\nSource: \{\$source\}\\nContent: \{\$text\}"\)/, 'manual training uses the saved chunk-size and overlap controls');
 assert.match(manualTraining, /mb_substr\(\$chunk,0,4000\)/, 'manual chunk text is not truncated below the maximum chunk size');
