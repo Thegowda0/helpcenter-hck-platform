@@ -9,7 +9,7 @@ const settings = read('helpcenter-hck-platform/helpcenter/admin/operations/confi
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(headerVersion, '0.1.202', 'plugin header is bumped to v0.1.202');
+assert.equal(headerVersion, '0.1.203', 'plugin header is bumped to v0.1.203');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');
