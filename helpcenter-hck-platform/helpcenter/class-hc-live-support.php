@@ -3284,7 +3284,7 @@ class HC_Live_Support {
         global $wpdb;
         $ticket = $wpdb->get_row($wpdb->prepare("SELECT * FROM " . self::table() . " WHERE id=%d", $ticket_id));
         if (!$ticket || in_array($ticket->status,array('closed','archived'),true)) wp_send_json_error(array('message'=>'This support conversation is closed or unavailable.'),403);
-        $ticket = self::maybe_timeout($ticket);
+        if ($apply_timeout) $ticket = self::maybe_timeout($ticket);
         if ($is_admin) {
             if ((int)$ticket->assigned_agent_id !== get_current_user_id()) wp_send_json_error(array('message'=>'Only the assigned agent can exchange files in this ticket.'),403);
             $owner = 'user:' . get_current_user_id(); $sender = 'agent';
