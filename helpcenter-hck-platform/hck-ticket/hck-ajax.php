@@ -697,6 +697,8 @@ function hck_ajax_poll_new_messages() {
     check_ajax_referer('hck_nonce', 'nonce');
     $ticket_id = absint($_POST['ticket_id'] ?? 0);
     $after_id = absint($_POST['after_id'] ?? 0);
+    $client_message_id = sanitize_text_field(wp_unslash($_POST['client_message_id'] ?? ''));
+    if ($client_message_id !== '' && !preg_match('/^[A-Za-z0-9._:-]{8,64}$/', $client_message_id)) wp_send_json_error(array('message'=>'Invalid message reference.'),400);
     if (!$ticket_id) wp_send_json_error(array('message'=>'Invalid ticket.'),400);
     $ticket = hck_get_ticket($ticket_id);
     if (!$ticket || !empty($ticket->merged_into)) wp_send_json_error(array('message'=>'Ticket not found.'),404);
@@ -753,20 +755,32 @@ function hck_ajax_poll_new_messages() {
 
     $table = $wpdb->prefix . 'hck_ticket_messages';
     $rows = null;
-    if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1') {
-        $cloudflare_rows = hck_cf_live_get_records('hck_message', (string)$ticket_id, array(
-            'after_sort'=>$after_id,
-            'limit'=>100,
-            'exclude_internal'=>!$is_staff,
-        ));
-        if (!is_wp_error($cloudflare_rows)) $rows = $cloudflare_rows;
-    }
-    if (!is_array($rows)) {
+    if ($client_message_id !== '') {
+        // Exact optimistic-echo reconciliation must not rely on after_id: a
+        // concurrent participant's later event can already have advanced it.
+        // Use MySQL as the authority for this targeted client identity.
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT id,user_id,message,is_admin,is_internal,is_system,sender_name,sender_type,client_message_id,created_at
-             FROM {$table} WHERE ticket_id=%d AND id>%d ORDER BY id ASC LIMIT 100",
-            $ticket_id,$after_id
+             FROM {$table} WHERE ticket_id=%d AND client_message_id=%s LIMIT 1",
+            $ticket_id,$client_message_id
         ));
+        if (!empty($wpdb->last_error)) wp_send_json_error(array('message'=>'The saved message could not be checked safely.'),503);
+    } else {
+        if (function_exists('hck_cf_live_get_records') && get_option('hck_cf_live_reads_enabled', '0') === '1') {
+            $cloudflare_rows = hck_cf_live_get_records('hck_message', (string)$ticket_id, array(
+                'after_sort'=>$after_id,
+                'limit'=>100,
+                'exclude_internal'=>!$is_staff,
+            ));
+            if (!is_wp_error($cloudflare_rows)) $rows = $cloudflare_rows;
+        }
+        if (!is_array($rows)) {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id,user_id,message,is_admin,is_internal,is_system,sender_name,sender_type,client_message_id,created_at
+                 FROM {$table} WHERE ticket_id=%d AND id>%d ORDER BY id ASC LIMIT 100",
+                $ticket_id,$after_id
+            ));
+        }
     }
     $last_id = $after_id;
     foreach ((array)$rows as $row) $last_id = max($last_id,(int)$row->id);
