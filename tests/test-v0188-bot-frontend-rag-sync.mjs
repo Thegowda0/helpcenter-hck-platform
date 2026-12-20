@@ -184,4 +184,4 @@ assert.match(upgrades, /wp_rest/, 'public RAG feedback requires a REST nonce');
 assert.match(settings, /id="hcAiRunGoldenDataset"/, 'admin dashboard includes Golden Dataset benchmark control');
 assert.match(settings, /id="hcAiIndex"/, 'admin dashboard includes the full KB re-index action');
 console.log('PASS: SEO optimizer, article schema, migration, feedback logs, weekly drafts and admin tools are wired.');
-console.log('All v0.1.201 HelpCenter frontend, SEO and RAG regression checks passed.');
+console.log('All v0.1.202 HelpCenter frontend, SEO and RAG regression checks passed.');
