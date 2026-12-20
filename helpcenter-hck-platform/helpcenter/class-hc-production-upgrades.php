@@ -361,9 +361,18 @@ class HC_Production_Upgrades {
         if (!$updated || $updated > time() - 180 * DAY_IN_SECONDS) return;
         $logs = $wpdb->prefix . 'kb_rag_logs';
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($logs))) !== $logs) return;
+        $article_id = (int) $article->id;
+        // matched_post_ids is stored as a JSON numeric array, e.g. [12,34], not a quoted string array.
+        // Check each exact numeric position so article 12 does not match article 312.
+        $patterns = array(
+            '%[' . $article_id . ']%',
+            '%[' . $article_id . ',%',
+            '%,' . $article_id . ',%',
+            '%,' . $article_id . ']%'
+        );
         $negative = (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM {$logs} WHERE feedback=-1 AND created_at >= %s AND matched_post_ids LIKE %s",
-            wp_date('Y-m-d H:i:s', time() - 180 * DAY_IN_SECONDS), '%"' . (int) $article->id . '"%'
+            "SELECT COUNT(*) FROM {$logs} WHERE feedback=-1 AND created_at >= %s AND (matched_post_ids LIKE %s OR matched_post_ids LIKE %s OR matched_post_ids LIKE %s OR matched_post_ids LIKE %s)",
+            wp_date('Y-m-d H:i:s', time() - 180 * DAY_IN_SECONDS), $patterns[0], $patterns[1], $patterns[2], $patterns[3]
         ));
         if (!$negative) return;
         self::record_finding('stale_negative_feedback', 'warning', (int) $article->id, 0, 'Older article is receiving negative AI feedback',
