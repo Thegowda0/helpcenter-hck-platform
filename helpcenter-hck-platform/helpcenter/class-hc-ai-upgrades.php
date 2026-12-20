@@ -122,6 +122,13 @@ class HC_SEO_AI {
         if (!$faqs) {
             $faqs[] = array('question' => 'What does this article explain?', 'answer' => $direct_answer);
         }
+        // Keep the FAQPage structured data grounded in FAQ content that visitors can see.
+        $content_html .= "\n<section class=\"hc-ai-generated-faq\"><h2>Frequently asked questions</h2>";
+        foreach ($faqs as $faq) {
+            $content_html .= '<div class=\"hc-ai-faq-item\"><h3>' . esc_html($faq['question']) . '</h3><p>' . esc_html($faq['answer']) . '</p></div>';
+        }
+        $content_html .= '</section>';
+        $content_html = wp_kses_post($content_html);
 
         $article_url = home_url('/helpcenter/article/' . rawurlencode($article->slug) . '/');
         $modified = current_time('c');
@@ -355,7 +362,8 @@ class HC_RAG_Enhancements {
             $meta = $hit['fields'] ?? $hit;
             if (!empty($meta['embedding_model']) && ((string) ($meta['embedding_provider'] ?? '') !== $provider || (string) $meta['embedding_model'] !== $model || (int) ($meta['embedding_dimension'] ?? 0) !== count($vector))) continue;
             if (empty($meta['text'])) continue;
-            if (($meta['content_type'] ?? 'article') !== 'manual' && (empty($meta['url']) || !wp_http_validate_url((string) $meta['url']))) continue;
+            // Every customer-facing factual passage must have a validated public HelpCenter URL.
+            if (empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
             $compatible[] = $hit;
         }
         if (!$compatible) return array('hits' => array(), 'max_score' => 0.0);
@@ -427,6 +435,9 @@ class HC_RAG_Enhancements {
         $first['initial_max_score'] = (float) $first['max_score'];
         $first['queries'] = array($query);
         if ((float) $first['max_score'] >= self::CONFIDENCE_THRESHOLD) {
+            $first['hits'] = array_values(array_filter((array) $first['hits'], function($hit) {
+                return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::CONFIDENCE_THRESHOLD;
+            }));
             $first['pass'] = 1;
             return $first;
         }
