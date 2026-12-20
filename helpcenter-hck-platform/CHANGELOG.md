@@ -1,3 +1,12 @@
+## 0.1.194 — Reconcile Agent Desk attachment-only replies
+
+- Render a pending transcript bubble for each staged agent attachment, including attachment-only sends, using the same deterministic `hcfile-` client message ID the server stores.
+- Let the existing message reconciliation path replace each pending file bubble with its committed attachment preview when the send response, Ably event or polling response arrives.
+- For text-plus-attachment failures, show per-file retry state linked to the original idempotent send rather than leaving files looking as though they are still sending.
+- For attachment-only failures, retain already-confirmed attachment rows in the transcript and restore only files whose client IDs are still pending or absent.
+- Preserve the current attachment preview design, signed URLs, storage workflow, server idempotency, and per-ticket ordering.
+- Add regression coverage for deterministic file IDs, optimistic attachment bubbles, server echo replacement, and selective failure recovery.
+
 ## 0.1.193 — Reconcile customer support attachments on optimistic messages
 
 - Keep the existing visitor message bubble when its saved HTTP/realtime echo arrives, and apply the committed attachment metadata to that same bubble.
