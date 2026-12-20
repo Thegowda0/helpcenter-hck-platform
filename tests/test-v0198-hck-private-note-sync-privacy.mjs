@@ -87,7 +87,7 @@ const publicRelay = extract(ajax, 'function hck_publish_saved_message_realtime('
 assert.ok(publicRelay.includes('if (!$row || !empty($row->is_internal)) return false'), 'saved-message relay refuses internal notes');
 const pollEndpoint = extract(ajax, 'function hck_ajax_poll_new_messages()', '/**\n * Publish a public HCK message', 'HCK customer polling endpoint');
 assert.ok(pollEndpoint.includes('if (!$is_staff && !empty($row->is_internal)) continue;'), 'customer polling filters private notes before response serialization');
-assert.match(customerJs, /eventName === 'hck\.message'/, 'customer realtime remains on public message events only');
+assert.ok(customerJs.includes("if (eventName !== 'hck.message') return;") && !customerJs.includes('hck.note.updated'), 'customer realtime accepts only public message events and has no private-note invalidation handler');
 
 const headerLine = plugin.split('\n').find(line => line.trim().startsWith('* Version:')) || '';
 const headerVersion = headerLine.trim().slice('* Version:'.length).trim().split(' ')[0];
