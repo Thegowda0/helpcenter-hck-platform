@@ -122,6 +122,7 @@ assert.match(widget, /var ticketId=Number\(currentTicket\.id\),stagedFiles=stage
 assert.match(widget, /var entry=\{ticketId:ticketId,clientId:clientId,message:message,tokens:tokens,stagedFiles:stagedFiles/, 'customer pending send keeps the original attachment snapshot for retries');
 assert.match(customerSend, /!entry\.message&&entry\.stagedFiles[\s\S]*stagedSupportFiles\.push\(file\)[\s\S]*stagedSupportRender\(\)/, 'attachment-only customer failures restore chips and allow a new safe retry');
 assert.match(agent, /let entry=\{ticketId:ticketId,clientId:clientId,text:text,ids:ids\.slice\(\),stagedFiles:stagedAgentFiles\.slice\(\)/, 'Agent Desk send captures attachment chips before leaving the composer');
-assert.match(agentSend, /!entry\.text&&entry\.stagedFiles[\s\S]*stagedAgentFiles\.push\(file\)[\s\S]*renderAgentStaged\(\)/, 'attachment-only Agent Desk failures restore chips and allow a new safe retry');
+assert.match(agentSend, /!entry\.text&&entry\.stagedFiles[\s\S]*restoreUnconfirmedAgentAttachments\(entry\)/, 'attachment-only Agent Desk failures use selective idempotent recovery');
+assert.match(agent, /function restoreUnconfirmedAgentAttachments\(entry\)[\s\S]*Number\(node\.dataset\.messageId\)>0&&node\.dataset\.orderPending!==\'1\'[\s\S]*restored\.push\(file\)[\s\S]*renderAgentStaged\(\)/, 'already-confirmed files remain in the transcript while unconfirmed chips return to the composer');
 
 console.log('PASS: HelpCenter staged upload atomic limits, upgrade adoption, retry idempotency, send/cancel exclusivity and lost-transient recovery');
