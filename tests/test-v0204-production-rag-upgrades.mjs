@@ -75,7 +75,7 @@ console.log('PASS: Markdown Accept negotiation and .md route emit YAML frontmatt
 new vm.Script(widget, { filename: 'HelpCenter customer widget JavaScript' });
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.1.207');
+assert.equal(header, '0.1.208');
 assert.equal(runtime, header);
-console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.1.207');
-console.log('All v0.1.207 production upgrade regression checks passed.');
+console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.1.208');
+console.log('All v0.1.208 production upgrade regression checks passed.');
