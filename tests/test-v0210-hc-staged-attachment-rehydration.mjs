@@ -100,26 +100,28 @@ assert.ok(script.includes('supportStagePendingCount>0||currentTicket.status===\'
 
 const validA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const validB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const makeContext = (post) => ({
-  supportMode: true,
-  currentTicket: { id: 77, status: 'active' },
-  sessionId: 'support-session-77',
-  supportStageRestoreBusy: false,
-  supportStageRestorePromise: null,
-  supportStageRestoreGeneration: 0,
-  supportStagePendingCount: 0,
-  stagedSupportFiles: [],
-  postSupportStaged: post,
-  stagedSupportRenderCount: 0,
-  refreshCount: 0,
-  toastMessages: [],
-  timers: [],
-  stagedSupportRender() { this.stagedSupportRenderCount += 1; },
-  refreshSupportComposerControls() { this.refreshCount += 1; },
-  showBotToast(message) { this.toastMessages.push(message); },
-  console: { warn() {} },
-  window: { setTimeout(callback) { this.timers.push(callback); return this.timers.length; }, timers: [] }
-});
+const makeContext = (post) => {
+  const counters = { stagedSupportRenderCount: 0, refreshCount: 0 };
+  const timers = [];
+  return {
+    supportMode: true,
+    currentTicket: { id: 77, status: 'active' },
+    sessionId: 'support-session-77',
+    supportStageRestoreBusy: false,
+    supportStageRestorePromise: null,
+    supportStageRestoreGeneration: 0,
+    supportStagePendingCount: 0,
+    stagedSupportFiles: [],
+    postSupportStaged: post,
+    counters,
+    toastMessages: [],
+    stagedSupportRender() { counters.stagedSupportRenderCount += 1; },
+    refreshSupportComposerControls() { counters.refreshCount += 1; },
+    showBotToast(message) { this.toastMessages.push(message); },
+    console: { warn() {} },
+    window: { setTimeout(callback) { timers.push(callback); return timers.length; }, timers }
+  };
+};
 
 const fileA = { token: validA, name: 'receipt.pdf', size: 1234, kind: 'file' };
 const fileB = { token: validB, name: 'photo.jpg', size: 5678, kind: 'image' };
