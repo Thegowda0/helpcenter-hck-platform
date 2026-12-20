@@ -547,7 +547,7 @@ class HC_RAG_Enhancements {
 
         if (class_exists('HC_Lifecycle')) HC_Lifecycle::ensure_default_category();
         $default_category = (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT id FROM " . $wpdb->prefix . "hc_categories WHERE is_default=1 AND deleted_at IS NULL ORDER BY id ASC LIMIT 1"
+            "SELECT id FROM " . $wpdb->prefix . "hc_categories WHERE is_default=%d AND deleted_at IS NULL ORDER BY id ASC LIMIT 1", 1
         ));
         if (!$default_category) {
             $default_category = (int) $wpdb->get_var($wpdb->prepare(
