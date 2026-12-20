@@ -2604,6 +2604,34 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   var ai=Number(a&&(a.source_id||a.id)||0)||0,bi=Number(b&&(b.source_id||b.id)||0)||0;
   return ai===bi?(ak<bk?-1:ak>bk?1:0):ai-bi;
  }
+ function ensureSupportMessageAttachment(box,m){
+  var attachment=m&&m.attachment;
+  if(!box||!attachment)return;
+  var signature=JSON.stringify([String(attachment.name||''),String(attachment.mime||''),String(attachment.kind||''),String(attachment.url||''),!!attachment.expired]);
+  if(box.__hcSupportAttachmentSignature===signature)return;
+  var previous=box.querySelector('[data-hc-support-attachment]');
+  if(previous&&previous.parentNode===box)box.removeChild(previous);
+  box.__hcSupportAttachmentSignature=signature;
+  var node=null;
+  if(attachment.expired){
+   node=document.createElement('div');node.className='hc-ai-support-expired';
+   node.textContent='Attachment expired: this file was automatically removed from HelpCenter storage under the administrator’s retention policy. Please ask the sender to upload it again.';
+  }else if(attachment.url){
+   var mime=String(attachment.mime||''),name=attachment.name||'Shared attachment';
+   if(attachment.kind==='image'||mime.indexOf('image/')===0){
+    node=document.createElement('button');node.type='button';node.className='hc-ai-support-image-open';node.setAttribute('aria-label','Open image '+name);
+    var img=document.createElement('img');img.src=attachment.url;img.alt=name||'Shared image';img.loading='lazy';img.className='hc-ai-support-image-preview';node.appendChild(img);
+    node.addEventListener('click',function(){openCustomerImageLightbox(attachment.url,name||'Shared image')});
+   }else if(attachment.kind==='video'||mime.indexOf('video/')===0){
+    node=document.createElement('video');node.src=attachment.url;node.controls=true;node.preload='metadata';node.className='hc-ai-support-video-preview';
+   }else if(mime==='application/pdf'||mime==='text/plain'||mime==='text/csv'){
+    node=document.createElement('iframe');node.src=attachment.url;node.title=name||'Attachment preview';node.loading='lazy';node.setAttribute('sandbox','');node.className='hc-ai-support-document-preview';
+   }else{
+    node=document.createElement('div');node.className='hc-ai-support-preview-unavailable';node.textContent='Preview is not available for this file type. No download link is provided in chat.';
+   }
+  }
+  if(node){node.setAttribute('data-hc-support-attachment','1');box.appendChild(node);}
+ }
  function appendSupportMessage(m,trackCursor,historical,suppressAlerts){
   var isAiTranscriptMessage=(m.sender_type==='ai'||(m.sender_type==='visitor'&&String(m.message_key||'').indexOf('ai:')===0));
   if(!isAiTranscriptMessage&&!msgs.querySelector('.hc-ai-handoff-divider')){var handoffDivider=document.createElement('div');handoffDivider.className='hc-ai-handoff-divider';handoffDivider.setAttribute('role','separator');handoffDivider.textContent='Human support conversation starts here';msgs.appendChild(handoffDivider);}
@@ -2640,6 +2668,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
     if(type==='ai')renderMarkdown(oldBody,String(m.content||''));
     else oldBody.textContent=String(m.content||'');
    }
+   ensureSupportMessageAttachment(existing,m);
    var legacyTime=existing.querySelector('.hc-ai-support-time');if(legacyTime)legacyTime.remove();
    var timeMeta=existing.querySelector('.msg-meta');
    if(!timeMeta){timeMeta=document.createElement('span');timeMeta.className='msg-meta';existing.appendChild(timeMeta);}
@@ -2675,8 +2704,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   var name=document.createElement('small');name.className='hc-ai-support-sender';name.textContent=type==='visitor'?'You':type==='system'?'Support update':(m.sender_name||(type==='ai'?'AI Assistant':'Support specialist'));box.append(name);
   var body=document.createElement('div');body.className='hc-ai-message-content';
   if(type==='ai')renderMarkdown(body,String(m.content||''));else body.textContent=String(m.content||'');
-  if(m.attachment&&m.attachment.expired){var expired=document.createElement('div');expired.className='hc-ai-support-expired';expired.textContent='Attachment expired: this file was automatically removed from HelpCenter storage under the administrator’s retention policy. Please ask the sender to upload it again.';box.appendChild(expired)}
-  if(m.attachment&&m.attachment.url){if(m.attachment.kind==='image'||String(m.attachment.mime||'').indexOf('image/')===0){var imageButton=document.createElement('button');imageButton.type='button';imageButton.className='hc-ai-support-image-open';imageButton.setAttribute('aria-label','Open image '+(m.attachment.name||'attachment'));var img=document.createElement('img');img.src=m.attachment.url;img.alt=m.attachment.name||'Shared image';img.loading='lazy';img.className='hc-ai-support-image-preview';imageButton.appendChild(img);imageButton.addEventListener('click',function(){openCustomerImageLightbox(m.attachment.url,m.attachment.name||'Shared image')});box.appendChild(imageButton)}else if(m.attachment.kind==='video'||String(m.attachment.mime||'').indexOf('video/')===0){var video=document.createElement('video');video.src=m.attachment.url;video.controls=true;video.preload='metadata';video.className='hc-ai-support-video-preview';box.appendChild(video)}else if(m.attachment.mime==='application/pdf'||m.attachment.mime==='text/plain'||m.attachment.mime==='text/csv'){var frame=document.createElement('iframe');frame.src=m.attachment.url;frame.title=m.attachment.name||'Attachment preview';frame.loading='lazy';frame.setAttribute('sandbox','');frame.className='hc-ai-support-document-preview';box.appendChild(frame)}else{var unavailable=document.createElement('div');unavailable.className='hc-ai-support-preview-unavailable';unavailable.textContent='Preview is not available for this file type. No download link is provided in chat.';box.appendChild(unavailable)}}
+  ensureSupportMessageAttachment(box,m);
   if(m.content)box.appendChild(body);var time=document.createElement('span');time.className='msg-meta';time.textContent='';time.setAttribute('data-time',hcFormatBubbleTime(m.created_at||''));time.setAttribute('data-time-raw',String(m.created_at||''));time.setAttribute('aria-hidden','true');box.appendChild(time);
   var orderMeta=supportMessageOrderMeta(m,false);
   box.setAttribute('data-order-rank',String(orderMeta.rank));box.setAttribute('data-order-sequence',String(orderMeta.sequence));box.setAttribute('data-order-id',String(orderMeta.id));
