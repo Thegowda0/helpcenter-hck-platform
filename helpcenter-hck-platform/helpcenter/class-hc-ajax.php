@@ -860,7 +860,7 @@ class HC_Ajax {
     private static function save_revision($type, $id, $before, $after) {
         global $wpdb;
         if (!$before || !$after) return;
-        $keys = $type === 'article' ? array('title','slug','excerpt','content','status','category_id','subcategory_id','meta_keywords','meta_title','meta_description','schema_type','robots_meta','is_popular','sort_order') : array('question','answer','destination_type','destination_id','status','sort_order');
+        $keys = $type === 'article' ? array('title','slug','excerpt','content','status','category_id','subcategory_id','meta_keywords','meta_title','meta_description','json_ld','schema_type','robots_meta','is_popular','sort_order') : array('question','answer','destination_type','destination_id','status','sort_order');
         $old = array(); $new = array();
         foreach ($keys as $key) { $old[$key] = isset($before->$key) ? $before->$key : null; $new[$key] = isset($after[$key]) ? $after[$key] : null; }
         if (wp_json_encode($old) === wp_json_encode($new)) return;
@@ -907,7 +907,7 @@ class HC_Ajax {
         $current = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND deleted_at IS NULL", (int)$rev->item_id));
         if (!$current) wp_send_json_error(array('message'=>'The item no longer exists'));
         $allowed = $rev->item_type === 'article'
-            ? array('title','slug','excerpt','content','status','category_id','subcategory_id','meta_keywords','schema_type','robots_meta','is_popular','sort_order')
+            ? array('title','slug','excerpt','content','status','category_id','subcategory_id','meta_keywords','meta_title','meta_description','json_ld','schema_type','robots_meta','is_popular','sort_order')
             : array('question','answer','destination_type','destination_id','status','sort_order');
         $update = array();
         $has_changes = false;
@@ -1030,6 +1030,7 @@ class HC_Ajax {
             'robots_meta'    => $robots_meta,
             'meta_title'     => $meta_title,
             'meta_description' => $meta_description,
+            'json_ld'         => null, // Any manual content save invalidates the previously generated article schema.
             'reading_time'   => $reading_time,
             'updated_at'     => current_time('mysql'),
         );
