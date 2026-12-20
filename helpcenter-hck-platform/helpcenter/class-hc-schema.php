@@ -201,6 +201,16 @@ class HC_Schema {
         $article = HC_Core::get_article_by_slug($slug);
         if (!$article) return;
 
+        // Prefer the saved AI-generated TechArticle + FAQPage graph when present.
+        if (!empty($article->json_ld)) {
+            $saved_schema = json_decode((string) $article->json_ld, true);
+            if (is_array($saved_schema) && !empty($saved_schema['@context']) && !empty($saved_schema['@graph'])) {
+                self::print_json($saved_schema);
+                self::print_breadcrumbs();
+                return;
+            }
+        }
+
         // Determine a supported article schema type; keep breadcrumb output even when article schema is disabled.
         $type = $article->schema_type;
         if ($type === 'inherit' || empty($type)) $type = HC_Core::get_setting('hc_schema_article_type', 'TechArticle');
