@@ -1683,6 +1683,24 @@ class HCK_HelpCenter_Integration {
                 return self::response_for_link($existing);
             }
             if (!in_array($hc->status,array('active','waiting_agent','waiting_customer','pending_email','queued'),true)) throw new Exception('This conversation is no longer eligible for conversion.');
+
+            // stage_attachment reserves under this same HelpCenter conversation
+            // row lock. That closes the race where a timeout/agent conversion
+            // could otherwise commit while a multipart upload or attachment send
+            // was still writing local/R2 storage.
+            if (!class_exists('HC_Live_Support') || !method_exists('HC_Live_Support','staged_conversion_inflight')) {
+                throw new Exception('The staged-upload safety check is unavailable. No conversion was made.');
+            }
+            $staged_inflight = HC_Live_Support::staged_conversion_inflight((int)$hc_id);
+            if (is_wp_error($staged_inflight)) {
+                throw new Exception('Staged attachment operations could not be verified safely. '.$staged_inflight->get_error_message());
+            }
+            if ($staged_inflight) {
+                $wpdb->query('ROLLBACK');
+                if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
+                return new WP_Error('staged_uploads_in_progress','A file upload, send or removal is still finishing. Your conversation has not been converted; wait for the attachment operation to finish and retry.');
+            }
+
             if (in_array($mode,array('timeout','legacy'),true) && (!empty($hc->assigned_agent_id) || !empty($hc->accepted_at) || !empty($hc->agent_connected_at))) {
                 $wpdb->query('ROLLBACK');
                 if ($has_capacity_lock) hck_release_agent_capacity_lock($default_agent_id);
