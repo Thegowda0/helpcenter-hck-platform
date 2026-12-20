@@ -68,7 +68,8 @@ assert.ok(appendStart >= 0 && appendEnd > appendStart, 'support message renderer
 const append = ai.slice(appendStart, appendEnd);
 assert.match(append, /var shouldAutoScroll=!historical&&hcIsNearBottom\(\)&&!hcUserScrollIntent/,
   'agent messages use the same near-bottom auto-scroll policy as every other sender');
-assert.doesNotMatch(append, /type==='agent'\s*\|\|/,
+const autoScrollExpression = (append.match(/var shouldAutoScroll=[^;]+;/) || [])[0] || '';
+assert.doesNotMatch(autoScrollExpression, /type==='agent'/,
   'an incoming agent reply cannot force the viewer to the bottom while they read older messages');
 
 const enterStart = ai.indexOf('function enterSupportMode(data,quiet)');
