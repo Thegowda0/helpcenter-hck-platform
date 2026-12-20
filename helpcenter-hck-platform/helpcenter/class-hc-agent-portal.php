@@ -2613,6 +2613,7 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
  window.HCAgentPushGetActiveTicket=function(){return Number(active||activeLive||0)||0;};
  let hckRealtimeConnection=null,hckRealtimeConnectPromise=null,hckRealtimeGeneration=0,hckRealtimeTicketId=0,hckRealtimeConnected=false,hckRealtimePending=0,hckMessagePollBusy=false,hckMessagePollQueued=false,hckMessagePollQueuedClientIds=new Set(),hckMessagePollTimer=null,hckAfterId=0;
  let hckAgentTypingTimer=null,hckAgentTypingLastSentAt=0,hckAgentTypingActiveTicket=0,hckCustomerTypingNode=null,hckCustomerTypingExpiry=null;
+ let hckPrivateNoteSyncTimer=null;
  let hcAgentTypingTimer=null,hcAgentTypingLastSentAt=0,hcAgentTypingActiveTicket=0,hcCustomerTypingNode=null,hcCustomerTypingExpiry=null;
  let nonceRefreshPromise=null;
  const isNonceFailure=(response,raw='')=>/session expired|nonce|security token/i.test(String(response?.data?.message||''))||String(raw).trim()==='-1';
@@ -3952,7 +3953,7 @@ function crmContextTab(name){
 document.querySelectorAll('[data-crm-close]').forEach(b=>b.addEventListener('click',()=>{let m=b.closest('.hc-crm-modal');if(m){m.hidden=true;hcSyncModalLock();}}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('.hc-crm-modal:not([hidden])').forEach(m=>m.hidden=true);hcSyncModalLock();}});
 function closeHckAgentRealtime(){
- stopHckAgentTyping();setHckCustomerTypingIndicator(false,activeHck);
+ stopHckAgentTyping();setHckCustomerTypingIndicator(false,activeHck);if(hckPrivateNoteSyncTimer){clearTimeout(hckPrivateNoteSyncTimer);hckPrivateNoteSyncTimer=null;}
  hckRealtimeGeneration++;hckRealtimeTicketId=0;hckRealtimePending=0;hckRealtimeConnected=false;hckRealtimeConnectPromise=null;
  if(hckRealtimeConnection){try{hckRealtimeConnection.close();}catch(e){}hckRealtimeConnection=null;}
  configureHckPreviousFallback();
@@ -3965,6 +3966,7 @@ function hckAgentMessageRow(message){
 function hckAgentReceive(event,eventName,channelName,ticketId,generation){
  if(generation!==hckRealtimeGeneration||Number(activeHck)!==Number(ticketId))return;
  if(eventName==='hck.typing'&&channelName==='hck-customer-'+ticketId){setHckCustomerTypingIndicator(!!(event&&event.typing),ticketId);return;}
+ if(eventName==='hck.note.updated'&&channelName==='hck-staff-'+ticketId){if(hckPrivateNoteSyncTimer)clearTimeout(hckPrivateNoteSyncTimer);hckPrivateNoteSyncTimer=setTimeout(()=>{hckPrivateNoteSyncTimer=null;if(Number(activeHck)===Number(ticketId))openHckPreviousTicket(ticketId,true);},160);return;}
  if(eventName!=='hck.message'||channelName!=='hck-customer-'+ticketId)return;
  const m=event&&event.message;if(!m||m.is_internal||m.sender_type==='agent')return;
  setHckCustomerTypingIndicator(false,ticketId);
@@ -4004,7 +4006,7 @@ async function pollHckAgentMessages(clientMessageId=''){
    const attachments=atts.map(a=>({url:String(a.url||''),name:String(a.name||a.filename||'Attachment'),mime:String(a.mime||a.mime_type||''),kind:String(a.kind||'')}));
    const row={id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+m.client_message_id:'hck:'+m.id,sender_type:sender,sender_name:m.sender_name||(sender==='agent'?'Support agent':'Customer'),content:String(m.content||''),created_at:m.created_at||'',attachment_name:first.name||first.filename||'',attachment_url:first.url||'',attachment_mime:first.mime||first.mime_type||'',attachment_kind:first.kind||(String(first.mime||first.mime_type||'').startsWith('image/')?'image':(String(first.mime||first.mime_type||'').startsWith('video/')?'video':'file')),attachments:attachments};
    const added=appendUnique([row],false);
-   if(added&&sender==='visitor')notifyAgent('New customer message','HCK ticket #'+ticketId+' · '+String(content||'New message received').replace(/\s+/g,' ').slice(0,115),ticketId,msgKey(row));
+   if(added&&sender==='visitor')notifyAgent('New customer message','HCK ticket #'+ticketId+' · '+String(row.content||'New message received').replace(/\s+/g,' ').slice(0,115),ticketId,msgKey(row));
    hckAfterId=Math.max(hckAfterId,Number(m.id)||0);
   });
   hckAfterId=Math.max(hckAfterId,Number(r.data.last_id)||0);
@@ -6794,19 +6796,26 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $can_handle=function_exists('hck_user_can_handle_ticket')?hck_user_can_handle_ticket($ticket):($agent_id===get_current_user_id());
         $can_claim=($agent_id===0 && absint($ticket->agent_id??0)===0 && absint($ticket->assigned_to??0)===0 && in_array((string)$ticket->status,array('open','in_progress','awaiting_reply'),true));
         if (function_exists('hck_user_can_access_ticket') && !hck_user_can_access_ticket($ticket) && !$can_claim) wp_send_json_error(array('message'=>'You do not have permission to view this ticket.'),403);
-        $messages=hck_get_messages($hck_id,true); $out=array(); $handoff_brief=''; $attachments_by_message=function_exists('hck_get_attachments_for_messages')?hck_get_attachments_for_messages(wp_list_pluck($messages,'id')):array();
+        $can_view_staff_transcript=function_exists('hck_user_can_view_staff_ticket') && hck_user_can_view_staff_ticket($ticket,get_current_user_id());
+        $messages=hck_get_messages($hck_id,true);
+        // Customer ownership and the unassigned-ticket preview path grant access
+        // only to the public transcript. Internal notes and handoff briefs require
+        // explicit ticket-specific staff visibility (assigned agent or supervisor).
+        if(!$can_view_staff_transcript) $messages=array_values(array_filter((array)$messages,static function($message){return empty($message->is_internal);}));
+        $out=array(); $handoff_brief='';
+        $attachments_by_message=function_exists('hck_get_attachments_for_messages')?hck_get_attachments_for_messages(wp_list_pluck($messages,'id')):array();
         foreach ((array)$messages as $m) {
             if (!empty($m->is_internal) && (string)($m->sender_name??'')==='HelpCenter Handoff Brief') $handoff_brief=(string)$m->message;
             $attachments=array(); foreach ((array)($attachments_by_message[(int)$m->id]??(function_exists('hck_get_attachments')?hck_get_attachments((int)$m->id):array())) as $att) $attachments[]=array('filename'=>(string)$att->filename,'mime'=>(string)((wp_check_filetype((string)$att->filename)['type']??'')?:($att->file_type??'')),'size'=>(int)($att->file_size??0),'url'=>function_exists('hck_attachment_url')?hck_attachment_url($att):'');
             $edited_by=!empty($m->edited_by)?get_userdata((int)$m->edited_by):false; $deleted_by=!empty($m->deleted_by)?get_userdata((int)$m->deleted_by):false;
-            $can_edit_note=!empty($m->is_internal) && empty($m->is_system) && empty($m->is_deleted) && ((int)$m->user_id===get_current_user_id() || (function_exists('hck_is_supervisor_user') ? hck_is_supervisor_user() : current_user_can('manage_options'))) && !in_array((string)($m->sender_name??''),array('HelpCenter Handoff Brief','AI Ticket Summary'),true);
+            $can_edit_note=$can_view_staff_transcript && !empty($m->is_internal) && empty($m->is_system) && empty($m->is_deleted) && ((int)$m->user_id===get_current_user_id() || (function_exists('hck_is_supervisor_user') ? hck_is_supervisor_user() : current_user_can('manage_options'))) && !in_array((string)($m->sender_name??''),array('HelpCenter Handoff Brief','AI Ticket Summary'),true);
             $out[]=array('id'=>(int)$m->id,'user_id'=>(int)($m->user_id??0),'sender_type'=>(string)($m->sender_type??(!empty($m->is_admin)?'agent':'customer')),'sender_name'=>(string)($m->sender_name??''),'message'=>(string)$m->message,'created_at'=>(string)$m->created_at,'is_admin'=>(int)$m->is_admin,'is_internal'=>(int)$m->is_internal,'is_system'=>(int)$m->is_system,'edited_at'=>(string)($m->edited_at??''),'edited_by_name'=>$edited_by?($edited_by->display_name?:$edited_by->user_login):'','is_deleted'=>(int)($m->is_deleted??0),'deleted_at'=>(string)($m->deleted_at??''),'deleted_by_name'=>$deleted_by?($deleted_by->display_name?:$deleted_by->user_login):'','can_edit'=>$can_edit_note,'attachments'=>$attachments);
         }
         $due=!empty($ticket->sla_first_responded_at)?(string)($ticket->sla_resolution_due_at??''):(string)(($ticket->sla_first_response_due_at??'')?:($ticket->sla_resolution_due_at??''));
         $due_ts=$due?self::site_datetime_timestamp($due):null; $now=time(); $completed=in_array((string)$ticket->status,array('resolved','closed'),true); $overdue=$due_ts!==null && $due_ts<$now && !$completed;
         update_user_meta(get_current_user_id(),'hck_agent_last_seen_'.$hck_id,current_time('mysql'));
-        $saved_summary=get_option('hck_ticket_ai_summary_'.$hck_id,array()); $ai_summary=is_array($saved_summary)?(string)($saved_summary['summary']??''):'';
-        $logs_table=$wpdb->prefix.'hck_ticket_logs'; $logs=$wpdb->get_results($wpdb->prepare("SELECT id,user_id,action,details,created_at FROM {$logs_table} WHERE ticket_id=%d ORDER BY id ASC LIMIT 100",$hck_id),ARRAY_A); $activity=array(); foreach((array)$logs as $log){$actor=!empty($log['user_id'])?get_userdata((int)$log['user_id']):false;$activity[]=array('title'=>ucwords(str_replace('_',' ',(string)$log['action'])),'detail'=>(string)$log['details'],'actor'=>$actor?($actor->display_name?:$actor->user_login):'System','created_at'=>(string)$log['created_at']);}
+        $saved_summary=get_option('hck_ticket_ai_summary_'.$hck_id,array()); $ai_summary=$can_view_staff_transcript&&is_array($saved_summary)?(string)($saved_summary['summary']??''):'';
+        $logs_table=$wpdb->prefix.'hck_ticket_logs'; $logs=$wpdb->get_results($wpdb->prepare("SELECT id,user_id,action,details,created_at FROM {$logs_table} WHERE ticket_id=%d ORDER BY id ASC LIMIT 100",$hck_id),ARRAY_A); $activity=array(); foreach((array)$logs as $log){if(!$can_view_staff_transcript&&in_array((string)($log['action']??''),array('internal_note','internal_note_edited','internal_note_deleted'),true))continue;$actor=!empty($log['user_id'])?get_userdata((int)$log['user_id']):false;$activity[]=array('title'=>ucwords(str_replace('_',' ',(string)$log['action'])),'detail'=>(string)$log['details'],'actor'=>$actor?($actor->display_name?:$actor->user_login):'System','created_at'=>(string)$log['created_at']);}
         wp_send_json_success(array('ticket'=>array('id'=>$hck_id,'number'=>function_exists('hck_get_ticket_number')?hck_get_ticket_number($ticket):(string)$ticket->ticket_number,'subject'=>(string)$ticket->subject,'status'=>(string)$ticket->status,'priority'=>(string)$ticket->priority,'customer_name'=>(string)($ticket->customer_name??$current->visitor_name),'customer_email'=>(string)($ticket->customer_email??$current->visitor_email),'customer_phone'=>(string)($old_uid?(get_user_meta($old_uid,'billing_phone',true)?:get_user_meta($old_uid,'phone',true)?:get_user_meta($old_uid,'billing_phone_number',true)):''),'ai_summary'=>$ai_summary,'agent_name'=>$agent_id&&get_userdata($agent_id)?get_userdata($agent_id)->display_name:'Unassigned','assigned_agent_id'=>$agent_id,'agent_id'=>absint($ticket->agent_id??0),'assigned_to'=>absint($ticket->assigned_to??0),'updated_at'=>(string)$ticket->updated_at),'messages'=>$out,'handoff_brief'=>$handoff_brief,'activity'=>$activity,'can_handle'=>(bool)$can_handle,'can_claim'=>(bool)$can_claim,'sla'=>array('due_at'=>$due,'remaining_seconds'=>(int)($due_ts!==null?($due_ts-$now):0),'overdue'=>(bool)$overdue,'completed'=>(bool)$completed,'label'=>$completed?'SLA completed':($due?($overdue?'SLA overdue':'SLA due '.$due):'SLA not scheduled'),'detail'=>$completed?'Ticket is resolved or closed.':($due?'HCK ticket '.$ticket->ticket_number:'No HCK SLA deadline is recorded.'))));
     }
 
