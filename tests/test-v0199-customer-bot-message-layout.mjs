@@ -26,12 +26,7 @@ const css = ai.slice(styleStart, styleEnd);
 const script = ai.slice(scriptStart + scriptMarker.length, scriptEnd);
 new vm.Script(script, { filename: 'HC_AI customer widget inline script' });
 
-assert.match(widget, /data-bot-name="<?php echo esc_attr\(\$bot_name\); ?>/,
-  'root exposes Bot Customization display name');
-assert.match(widget, /data-bot-icon="<?php echo esc_attr\(\$bot_icon\); ?>/,
-  'root exposes Bot Customization icon');
-assert.match(widget, /data-customer-name="<?php echo esc_attr\(\$hc_customer_name\); ?>/,
-  'root exposes the signed-in customer display name');
+assert.ok(widget.includes('data-bot-name="<?php echo esc_attr($bot_name); ?>"'),,  'root exposes Bot Customization display name');,assert.ok(widget.includes('data-bot-icon="<?php echo esc_attr($bot_icon); ?>"'),,  'root exposes Bot Customization icon');,assert.ok(widget.includes('data-customer-name="<?php echo esc_attr($hc_customer_name); ?>"'),,  'root exposes the signed-in customer display name');
 assert.match(widget, /wp_get_current_user\(\)/,
   'customer name is sourced from the current WordPress user when available');
 
