@@ -6,8 +6,8 @@ const read = (relative) => fs.readFileSync(new URL('../' + relative, import.meta
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.209'), 'plugin header is v0.1.209');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.209')"), 'runtime updater version matches the header');
+assert.ok(plugin.includes('* Version: 0.1.210'), 'plugin header is v0.1.210');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.210')"), 'runtime updater version matches the header');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleEnd = ai.indexOf('</style>', widgetStart);
@@ -114,4 +114,4 @@ assert.equal(harness.context.aiSyncSequence,2,
 assert.deepEqual(harness.applied,[101,102],
   'the previously skipped row is applied on the next poll');
 
-console.log('PASS: v0.1.209 AI sync commits cursors only after successful message reconciliation and safely retries partial batches.');
+console.log('PASS: v0.1.210 AI sync commits cursors only after successful message reconciliation and safely retries partial batches.');
