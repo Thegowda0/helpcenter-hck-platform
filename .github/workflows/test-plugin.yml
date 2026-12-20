@@ -215,6 +215,7 @@ jobs:
           node tests/test-hc-attachment-reconciliation.mjs
           node tests/test-hc-staged-r2-lifecycle.mjs
           node tests/test-hc-staged-upload-concurrency.mjs
+          node tests/test-v0210-hc-staged-attachment-rehydration.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs
