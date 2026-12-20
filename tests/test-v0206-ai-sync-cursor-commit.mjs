@@ -85,7 +85,7 @@ function createPollHarness(responses) {
       return true;
     }
   };
-  const wrapper=poll.slice(0,poll.lastIndexOf('function startAiConversationSync'));
+  const wrapper=poll;
   vm.runInNewContext(wrapper+';globalThis.runPoll=pollAiConversation;',context);
   return {context,calls,applied,run:()=>context.runPoll()};
 }
