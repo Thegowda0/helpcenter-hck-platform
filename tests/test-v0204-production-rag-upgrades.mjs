@@ -26,6 +26,8 @@ assert.match(production, /hc_ai_article_changed/);
 assert.match(production, /add_action\('save_post'/);
 assert.match(production, /documents\/delete/);
 assert.match(production, /MAX_CONTRADICTION_CHECKS = 250/);
+assert.match(production, /hc_kb_health_contradiction_period/);
+assert.match(production, /current_time\('Y-m'\)/);
 console.log('PASS: semantic cache namespace, similarity gate, article fingerprints, expiry and invalidation');
 
 assert.match(production, /array_slice\(\(array\) \$history, -3\)/);

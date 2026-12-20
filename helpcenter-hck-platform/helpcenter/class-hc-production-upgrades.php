@@ -314,7 +314,6 @@ class HC_Production_Upgrades {
         update_option('hc_kb_health_status', 'running', false);
         update_option('hc_kb_health_cursor', 0, false);
         update_option('hc_kb_health_started_at', current_time('mysql'), false);
-        update_option('hc_kb_health_contradiction_checks', 0, false);
         if (!wp_next_scheduled('hc_kb_health_batch')) wp_schedule_single_event(time() + 5, 'hc_kb_health_batch');
     }
 
@@ -400,6 +399,11 @@ class HC_Production_Upgrades {
         global $wpdb;
         $existing = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM " . self::health_table() . " WHERE finding_key=%s LIMIT 1", $key));
         if ($existing) return;
+        $period = current_time('Y-m');
+        if (get_option('hc_kb_health_contradiction_period') !== $period) {
+            update_option('hc_kb_health_contradiction_period', $period, false);
+            update_option('hc_kb_health_contradiction_checks', 0, false);
+        }
         $checks = absint(get_option('hc_kb_health_contradiction_checks', 0));
         if ($checks >= self::MAX_CONTRADICTION_CHECKS) return;
         update_option('hc_kb_health_contradiction_checks', $checks + 1, false);
