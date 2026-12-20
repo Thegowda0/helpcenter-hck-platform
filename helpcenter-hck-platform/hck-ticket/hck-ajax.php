@@ -1027,10 +1027,17 @@ function hck_render_admin_message_markup($msg, $attachments = array()) {
     $message_body = hck_resolve_imported_helpcenter_message_content($msg);
     $html .= '<div class="hck-admin-msg-body"><div class="hck-msg-text">'.wp_kses_post($message_body).'</div>';
     if (!empty($attachments)) {
-        $html .= function_exists('hck_render_message_attachments_markup')
-            ? hck_render_message_attachments_markup($attachments)
-            : '<div class="hck-admin-msg-files">'.implode('',array_map(static function($att){$url=hck_attachment_url($att);return '<a href="'.esc_url($url).'" target="_blank" rel="noopener" class="hck-file-link" download="'.esc_attr((string)($att->filename??'Attachment')).'"><i class="fas fa-paperclip"></i> <span>'.esc_html((string)($att->filename??'Attachment')).'</span></a>'!=='';
-            },$attachments)).'</div>';
+        if (function_exists('hck_render_message_attachments_markup')) {
+            $html .= hck_render_message_attachments_markup($attachments);
+        } else {
+            $html .= '<div class="hck-admin-msg-files">';
+            foreach ($attachments as $att) {
+                $url = hck_attachment_url($att);
+                $filename = (string)($att->filename ?? 'Attachment');
+                $html .= '<a href="'.esc_url($url).'" target="_blank" rel="noopener" class="hck-file-link" download="'.esc_attr($filename).'"><i class="fas fa-paperclip"></i> <span>'.esc_html($filename).'</span></a>';
+            }
+            $html .= '</div>';
+        }
     }
     $html .= '<span class="hck-msg-time" data-time="'.esc_attr($created).'" title="'.esc_attr($created).'" aria-label="'.esc_attr('Sent '.$display_time).'">'.esc_html($display_time).'</span></div>';
     if ($is_internal && !empty($msg->edited_at)) {
