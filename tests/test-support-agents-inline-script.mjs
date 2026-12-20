@@ -21,8 +21,8 @@ assert.ok(
   'Agent directory rows must expose the data-search property consumed by the search filter'
 );
 assert.ok(
-  phpSource.includes('a.workload_available===false?null') &&
-  phpSource.includes("active===null?'— / '+capacity"),
+  phpSource.includes('a.helpcenter_workload_available===false||a.workload_available===false?null') &&
+  phpSource.includes("active===null?'— / '+(capacity===null?'—':capacity):active+' / '+(capacity===null?'—':capacity)"),
   'Failed workload reads must stay unavailable in the directory instead of rendering as zero'
 );
 assert.ok(
