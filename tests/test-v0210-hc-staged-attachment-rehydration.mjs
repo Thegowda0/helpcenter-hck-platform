@@ -91,7 +91,8 @@ assert.ok(returnStart >= 0 && returnEnd > returnStart, 'return-to-AI handler exi
 assert.ok(script.slice(returnStart, returnEnd).includes('clearStagedSupportView()'),
   'returning to AI clears the human-only chip view without cancelling the server-side files');
 
-const pageShow = script.slice(script.indexOf("window.addEventListener('pageshow'"), script.indexOf('hcInitialPageRestore();'));
+const pageShowStart = script.indexOf("window.addEventListener('pageshow'");
+const pageShow = script.slice(pageShowStart, script.indexOf('hcInitialPageRestore();', pageShowStart));
 assert.ok(pageShow.includes('restoreStagedSupportFiles()'),
   'back-forward-cache restoration also refreshes the staged chip view');
 assert.ok(script.includes('supportStagePendingCount>0||currentTicket.status===\'pending_email\''),
