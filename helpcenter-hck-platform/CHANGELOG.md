@@ -1,3 +1,12 @@
+## 0.1.209 — Customer attachment downloads
+
+- Add a signed download link alongside customer image/video/PDF/text previews and for non-previewable file types in the human-support transcript.
+- Permit non-previewable file types through the existing signed attachment endpoint only when the request explicitly sets `download=1`; ordinary preview requests continue to return the established unsupported-preview response.
+- Preserve ticket/message-specific signatures, visitor session binding, internal-note exclusion, current agent permission checks, post-storage authority rechecks, retention handling, content-length integrity checks, no-store headers and MIME sniffing protection.
+- Replace stale download controls whenever attachment metadata or signed URLs change; duplicate realtime/poll delivery remains idempotent, and expired attachments never receive download links.
+- Keep staged multi-file sends as separate committed message rows and preserve their existing retry/idempotency paths.
+- Add regression coverage for previewable files, non-previewable office documents, expired attachments, renewed signed URLs and download-endpoint authorization ordering.
+
 ## 0.1.208 — AI history switching state integrity
 
 - Persist AI isolation per conversation ID in tab-scoped session storage, so switching away from an independent/new conversation and returning to it keeps visitor-history fallback disabled.
