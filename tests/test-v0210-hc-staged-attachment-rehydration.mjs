@@ -7,8 +7,8 @@ const live = read('helpcenter-hck-platform/helpcenter/class-hc-live-support.php'
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is v0.1.211');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches the header');
+assert.ok(plugin.includes('* Version: 0.1.212'), 'plugin header is v0.1.212');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.212')"), 'runtime updater version matches the header');
 
 assert.ok(live.includes("add_action('wp_ajax_hc_ai_escalation_restore_staged', array(__CLASS__, 'restore_staged_attachments'))"),
   'authenticated staged-attachment restoration action is registered');
@@ -161,4 +161,4 @@ await Promise.all([oldTicketRestore, newTicketRestore]);
 assert.deepEqual(Array.from(race.stagedSupportFiles, item => item.token), [validB],
   'a late response from ticket A cannot leak attachment chips into ticket B');
 
-console.log('PASS: v0.1.211 staged customer attachments recover after refresh and remain scoped to the selected human-support ticket.');
+console.log('PASS: v0.1.212 staged customer attachments recover after refresh and remain scoped to the selected human-support ticket.');
