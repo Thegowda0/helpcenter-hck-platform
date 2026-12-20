@@ -1,3 +1,14 @@
+## 0.1.210 — Staged customer attachment recovery
+
+- Add an owner- and ticket-scoped restoration endpoint that rebuilds customer staged-file chips from the durable upload registry after a full page refresh.
+- Return only ready, unexpired uploads with safe display metadata; never expose filesystem paths or R2 keys. Skip missing local files and report in-flight upload/send reservations separately.
+- Restore staged files when an active human-support ticket is reopened, during initial ticket recovery and on back/forward-cache resume.
+- Deduplicate restored chips by upload token and discard late responses from a previously selected ticket.
+- Clear only the browser's old-ticket chip view when switching human-support tickets or returning to AI; the durable staged uploads remain available when their original ticket is reopened.
+- Briefly retry restoration while an upload/send reservation is still in progress, and prevent a new file selection until that reservation is reconciled.
+- Preserve the converted-ticket cutoff: converted conversations remain read-only in HelpCenter and staged files are not silently promoted to sent HCK ticket messages.
+- Add regression coverage for endpoint authorization scope, ready/expiry filtering, no path disclosure, reload restoration, duplicate tokens and out-of-order ticket-switch responses.
+
 ## 0.1.209 — Customer attachment downloads
 
 - Add a signed download link alongside customer image/video/PDF/text previews and for non-previewable file types in the human-support transcript.
