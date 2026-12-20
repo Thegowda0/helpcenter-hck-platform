@@ -1,3 +1,12 @@
+## 0.1.206 — AI transcript sync cursor safety
+
+- Commit AI message ID and conversation-sequence cursors only after the message has a valid persisted ID and its transcript node has been reconciled successfully.
+- Prevent invalid or partially rendered realtime-sync rows from advancing the sequence cursor past messages that still need recovery.
+- Process incremental HTTP sync batches in order and advance the server high-water sequence only after every returned row has been handled; an invalid row leaves the cursor at the last successfully reconciled message for the next poll.
+- Keep Ably delivery as the instant path and HTTP incremental polling as the durable recovery path, with existing message-ID/client-message-ID deduplication intact.
+- Preserve human-support transport, history switching, attachment rendering, RAG citations, feedback actions and bot customization.
+- Add a regression test that simulates a partially valid batch and verifies the next poll resumes from the last committed sequence.
+
 ## 0.1.205 — Customer chat transcript rendering and controls
 
 - Make sender-label rendering idempotent: remove stale sibling and legacy nested labels before rebuilding message groups, preventing repeated bot/agent names after history hydration and realtime reconciliation.

@@ -2503,11 +2503,19 @@ function hcParseBubbleTime(value){
   }
   return null;
  }
+ function commitAiSyncCursor(messageId,conversationSequence,trackCursor){
+  if(trackCursor===false)return;
+  aiSyncCursor=Math.max(aiSyncCursor,Number(messageId)||0);
+  var sequence=Number(conversationSequence)||0;
+  if(sequence>0)aiSyncSequence=Math.max(aiSyncSequence,sequence);
+ }
  function applyAiRealtimeMessage(m,trackCursor){
-  if(!m)return;
+  if(!m)return false;
   var id=parseInt(m.id,10)||0,committedSequence=parseInt(m.conversation_sequence,10)||0;
-  if(trackCursor!==false&&committedSequence>0)aiSyncSequence=Math.max(aiSyncSequence,committedSequence);
-  if(!id)return;
+  // A sync cursor may only commit after a message has a durable ID and its
+  // transcript node has been reconciled successfully. Invalid rows must be
+  // retried from the previous sequence instead of being skipped permanently.
+  if(!id)return false;
   if(m.role==='assistant'&&aiPendingWaitBubble){if(aiPendingWaitBubble.parentNode)aiPendingWaitBubble.remove();aiPendingWaitBubble=null;}
   var senderId=m.role==='user'?'customer':(m.sender_id||m.user_id||'assistant');
   function ensureSources(target){
@@ -2525,7 +2533,7 @@ function hcParseBubbleTime(value){
   if(existing){
    existing.dataset.hcMessageId=String(id);
    if(m.client_message_id)existing.setAttribute('data-hc-client-message-id',String(m.client_message_id));
-   if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector('.hc-ai-sources')){ensureSources(existing);}
+   if(Array.isArray(m.sources)&&m.sources.length&&!existing.querySelector('.hc-ai-sources'))ensureSources(existing);
    if(m.created_at)existing.setAttribute('data-created-at',String(m.created_at));
    existing.setAttribute('data-sender-id',String(senderId));
    if(committedSequence>0)existing.dataset.hcConversationSequence=String(committedSequence);
@@ -2537,8 +2545,8 @@ function hcParseBubbleTime(value){
    ensureSources(existing);
    placeAiMessageBySequence(existing);
    hcApplyChatGrouping();
-   if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,id);
-   return;
+   commitAiSyncCursor(id,committedSequence,trackCursor);
+   return true;
   }
   var who=m.role==='user'?'user':'bot',duplicate=null,nodes=msgs.querySelectorAll('.hc-ai-msg.'+who);
   // Exact client identity always wins. Text matching is a legacy-only fallback
@@ -2562,16 +2570,15 @@ function hcParseBubbleTime(value){
    }
    ensureSources(duplicate);
    placeAiMessageBySequence(duplicate);
-   hcApplyChatGrouping();
-   if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,id);
   }else{
    if(m.role==='user')lastQuestion=String(m.content||'');
-   var added=add(m.content,who,m.sources||[],true,who==='bot',id,trackCursor!==false,committedSequence,m.created_at,senderId);
+   var added=add(m.content,who,m.sources||[],true,who==='bot',id,false,committedSequence,m.created_at,senderId);
    if(m.client_message_id&&added)added.setAttribute('data-hc-client-message-id',String(m.client_message_id));
    placeAiMessageBySequence(added);
-   hcApplyChatGrouping();
-   if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,id);
   }
+  hcApplyChatGrouping();
+  commitAiSyncCursor(id,committedSequence,trackCursor);
+  return true;
  }
 var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
  function hcRealtimeConnectionIsTerminal(connection){
@@ -2658,7 +2665,32 @@ var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
     scheduleAiRealtimeRestart(null,error||new Error('Ably customer connection failed.'));
    });
   }
-  function pollAiConversation(){if(aiSyncBusy||busy){aiSyncAgain=true;return Promise.resolve()}if(document.hidden||panel.hidden||supportMode||!sessionId)return;aiSyncBusy=true;var requestedSession=sessionId,requestedGeneration=hcConversationGeneration,requestedCursor=aiSyncCursor,requestedSequence=aiSyncSequence;post('hc_ai_conversation_sync',{session_id:requestedSession,visitor_id:visitorId,isolated_chat:isolatedAiChat?1:0,after_sequence:requestedSequence,after_id:requestedCursor}).then(function(r){if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode||!r.success||!r.data)return;if(r.data.conversation_id)activeConversationId=parseInt(r.data.conversation_id,10)||activeConversationId;aiSyncSequence=Math.max(aiSyncSequence,Number(r.data.last_sequence)||0);(r.data.messages||[]).forEach(function(m){if(requestedGeneration===hcConversationGeneration&&requestedSession===sessionId&&!supportMode)applyAiRealtimeMessage(m)});}).catch(function(){}).finally(function(){aiSyncBusy=false;if(aiSyncAgain){aiSyncAgain=false;window.setTimeout(pollAiConversation,0)}})}
+  function pollAiConversation(){
+   if(aiSyncBusy||busy){aiSyncAgain=true;return Promise.resolve(false);}
+   if(document.hidden||panel.hidden||supportMode||!sessionId)return Promise.resolve(false);
+   aiSyncBusy=true;
+   var requestedSession=sessionId,requestedGeneration=hcConversationGeneration,requestedCursor=aiSyncCursor,requestedSequence=aiSyncSequence;
+   return post('hc_ai_conversation_sync',{session_id:requestedSession,visitor_id:visitorId,isolated_chat:isolatedAiChat?1:0,after_sequence:requestedSequence,after_id:requestedCursor}).then(function(r){
+    if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode||!r.success||!r.data)return false;
+    if(r.data.conversation_id)activeConversationId=parseInt(r.data.conversation_id,10)||activeConversationId;
+    var rows=Array.isArray(r.data.messages)?r.data.messages:[];
+    for(var i=0;i<rows.length;i++){
+     if(requestedGeneration!==hcConversationGeneration||requestedSession!==sessionId||supportMode)return false;
+     if(!applyAiRealtimeMessage(rows[i])){
+      if(window.console&&console.warn)console.warn('[HelpCenter AI Sync] A transcript row had no durable message ID; keeping the sequence cursor for retry.',rows[i]);
+      return false;
+     }
+    }
+    // The server cursor is a batch high-water mark. Advance to it only after
+    // every delivered row has been reconciled into the visible transcript.
+    var deliveredSequence=Number(r.data.last_sequence)||0;
+    if(deliveredSequence>aiSyncSequence)aiSyncSequence=deliveredSequence;
+    return true;
+   }).catch(function(){return false;}).finally(function(){
+    aiSyncBusy=false;
+    if(aiSyncAgain){aiSyncAgain=false;window.setTimeout(pollAiConversation,0);}
+   });
+  }
  function startAiConversationSync(){if(supportMode||panel.hidden)return;startAiRealtime();updateAiSyncInterval();pollAiConversation()}
  function showHistoryLoading(){msgs.innerHTML='<div class="hc-ai-history-loading" role="status"><span class="hc-ai-history-progress"><i></i></span><strong>Loading your latest messages</strong><small>Restoring your recent conversation…</small></div>';hasMessages=false;}
  function showHistoryLoadFailure(id,skipSupportRestore,error,retryAction){clearMessages();var box=document.createElement('div');box.className='hc-ai-history-loading hc-ai-history-error';box.setAttribute('role','alert');var title=document.createElement('strong');title.textContent='Your conversation could not be loaded';var detail=document.createElement('small');detail.textContent='The server could not complete this request. Your saved messages have not been deleted. Please try again.';var retry=document.createElement('button');retry.type='button';retry.className='hc-ai-history-retry';retry.textContent='Try again';retry.addEventListener('click',function(){retry.disabled=true;retry.textContent='Retrying…';if(typeof retryAction==='function'){retryAction();}else{loadHistory(id,true,!!skipSupportRestore)}});box.append(title,detail,retry);msgs.appendChild(box);hasMessages=false;if(error)console.warn('[HelpCenter] Conversation restore failed; retry is available.',error);}
