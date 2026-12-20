@@ -28,10 +28,10 @@ assert.match(context, /if \(\$apply_timeout\) \$ticket = self::maybe_timeout\(\$
 assert.match(context, /HC_AI_Platform::session_hash\(\$session\) !== \$ticket->session_hash/,
   'converted visitor recovery still requires the original session hash');
 
-const prepareConversion = method(live, 'public static function prepare_staged_conversion_guard()', 'public static function staged_conversion_inflight()');
+const prepareConversion = method(live, 'public static function prepare_staged_conversion_guard()', 'public static function staged_conversion_inflight($ticket_id)');
 assert.match(prepareConversion, /self::staged_registry_install\(\) && self::staged_registry_cleanup_expired\(\)/,
   'staged registry schema/expiry preparation runs before the conversion transaction');
-const conversionState = method(live, 'public static function staged_conversion_inflight()', 'private static function staged_registry_mark_ready()');
+const conversionState = method(live, 'public static function staged_conversion_inflight($ticket_id)', 'private static function staged_registry_mark_ready($reservation, $path)');
 assert.match(conversionState, /SHOW TABLES LIKE/,
   'the in-transaction conversion check verifies the already-prepared physical registry table without running schema DDL');
 assert.doesNotMatch(conversionState, /self::staged_registry_install\(\)|self::staged_registry_cleanup_expired\(\)/,
