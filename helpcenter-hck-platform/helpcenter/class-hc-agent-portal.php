@@ -3280,9 +3280,13 @@ function setAssignmentControlsEnabled(enabled){
     let rendered=attachments.map(attachmentItemHTML).filter(Boolean);
     return rendered.length?'<div class="hc-message-attachments">'+rendered.join('')+'</div>':'';
    }
-   let rawUrl=m.attachment_url||a.url||'';
+   let rawUrl=m.attachment_url||a.url||'',kind=m.attachment_kind||a.kind||'',mime=m.attachment_mime||a.mime||'',rawName=m.attachment_name||a.name||'Attachment';
    if(!rawUrl)return '';
-   return attachmentItemHTML({url:rawUrl,name:m.attachment_name||a.name||'Attachment',mime:m.attachment_mime||a.mime||'',kind:m.attachment_kind||a.kind||''});
+   let url=esc(rawUrl),name=esc(rawName);
+   if(kind==='image'||mime.startsWith('image/'))return `<div class="msg-attachment inline-media hc-image-only"><button type="button" class="hc-image-preview-trigger" data-preview-url="${url}" data-preview-name="${name}" data-preview-kind="image" data-preview-mime="${esc(mime)}" aria-label="View ${name}"><img src="${url}" alt="${name}" loading="eager" decoding="async" referrerpolicy="same-origin"></button></div>`;
+   if(kind==='video'||mime.startsWith('video/'))return `<div class="msg-attachment inline-media"><small>Attachment preview · ${name}</small><video src="${url}" controls preload="metadata" playsinline></video></div>`;
+   if(mime==='application/pdf'||mime==='text/plain'||mime==='text/csv')return `<div class="msg-attachment inline-media"><small>Attachment preview · ${name}</small><iframe src="${url}" title="${name}" loading="lazy" sandbox style="width:min(100%,520px);height:340px;border:1px solid #e1e5ef;border-radius:9px;background:#fff"></iframe></div>`;
+   return `<div class="msg-attachment"><span class="file-link"><i class="fa-solid fa-paperclip"></i>${name} · Preview unavailable</span></div>`;
   }
   function conversationLoadingMarkup(title='Loading conversation',detail='Fetching the conversation and customer context…'){return `<div class="hc-modern-loader hc-ticket-loader" role="status" aria-label="${esc(title)}" aria-live="polite"><span class="hc-loader-orb"><i></i><i></i><i></i></span><strong>${esc(title)}</strong><small>${esc(detail)}</small><div class="hc-loader-skeleton"><i></i><i></i><i></i></div></div>`;}
  function fullMessageTime(value){let raw=String(value||'').trim();if(!raw)return 'Time unavailable';let normalized=raw.indexOf('T')>=0?raw:raw.replace(' ','T');let d=new Date(normalized);if(Number.isNaN(d.getTime()))return raw.replace('T',' ');let months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];let day=d.getDate(),suffix=(day===1||day===21||day===31)?'st':(day===2||day===22)?'nd':(day===3||day===23)?'rd':'th';let hour=d.getHours(),ampm=hour>=12?'pm':'am';hour=hour%12||12;let pad=n=>String(n).padStart(2,'0');return months[d.getMonth()]+' '+day+suffix+' '+String(d.getFullYear()).slice(-2)+', '+hour+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+' '+ampm;}
