@@ -702,7 +702,19 @@ class HC_AI {
   self::stop_for_human_ticket($session_hash);
   if(is_wp_error($answer)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$answer->get_error_message());
   if(!$answer) $answer='I could not find that information in the Help Center.';
-  $visible_sources=$sources; // Render validated article references after every answer that used retrieved HelpCenter content.
+  $visible_sources=$sources;
+  // Guarantee a clickable citation even if the response model omits the Markdown
+  // link instruction. Only validated public HelpCenter URLs enter this list.
+  if($visible_sources && !preg_match('/\\]\\(https?:\\/\\//i',(string)$answer)){
+   $answer.="\\n\\nSources:\\n";
+   foreach($visible_sources as $source){
+    $source_title=str_replace(array('[',']'),'',sanitize_text_field((string)($source['title']??'Help article')));
+    $source_url=esc_url_raw((string)($source['url']??''));
+    if(!$source_url||!wp_http_validate_url($source_url))continue;
+    $answer.='- ['.$source_title.']('.$source_url.")\\n";
+   }
+  }
+
   $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$answer,$visible_sources,$session_hash):0;
   wp_send_json_success(array('answer'=>wp_kses_post($answer),'sources'=>$visible_sources,'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1)));
  }
