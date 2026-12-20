@@ -3885,7 +3885,7 @@ async function pollHckAgentMessages(clientMessageId=''){
    if(atts.length>1)content+=(content?'\n':'')+atts.slice(1).map(a=>'Attachment: '+String(a.name||'Attachment')).join('\n');
    const row={id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+m.client_message_id:'hck:'+m.id,sender_type:sender,sender_name:m.sender_name||(sender==='agent'?'Support agent':'Customer'),content:content,created_at:m.created_at||'',attachment_name:first.name||'',attachment_url:first.url||'',attachment_mime:first.mime||'',attachment_kind:String(first.mime||'').startsWith('image/')?'image':(String(first.mime||'').startsWith('video/')?'video':'file')};
    const added=appendUnique([row],false);
-   if(added&&sender==='visitor')notifyAgent('New customer message','HCK ticket #'+ticketId+' · '+String(content||'New message received').replace(/\\s+/g,' ').slice(0,115),ticketId,msgKey(row));
+   if(added&&sender==='visitor')notifyAgent('New customer message','HCK ticket #'+ticketId+' · '+String(content||'New message received').replace(/\s+/g,' ').slice(0,115),ticketId,msgKey(row));
    hckAfterId=Math.max(hckAfterId,Number(m.id)||0);
   });
   hckAfterId=Math.max(hckAfterId,Number(r.data.last_id)||0);
