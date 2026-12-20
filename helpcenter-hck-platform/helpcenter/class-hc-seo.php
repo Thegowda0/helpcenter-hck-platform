@@ -62,7 +62,7 @@ class HC_SEO {
         echo "## Categories\n";
         foreach (self::public_categories() as $c) echo '- [' . str_replace(array('[',']'), '', $c->name) . '](' . home_url('/helpcenter/category/' . $c->slug . '/') . ")\n";
         echo "\n## Articles\n";
-        foreach (self::public_articles() as $a) echo '- [' . str_replace(array('[',']'), '', $a->title) . '](' . home_url('/helpcenter/article/' . $a->slug . '/') . ')' . ($a->excerpt ? ' — ' . wp_strip_all_tags($a->excerpt) : '') . "\n";
+        foreach (self::public_articles() as $a) { $summary = trim(wp_strip_all_tags((string) $a->excerpt)); if ($summary === '') { global $wpdb; $summary = (string) $wpdb->get_var($wpdb->prepare('SELECT content FROM ' . $wpdb->prefix . 'hc_articles WHERE id=%d', (int) $a->id)); } echo '- [' . str_replace(array('[',']'), '', $a->title) . '](' . home_url('/helpcenter/article/' . $a->slug . '/') . ')' . ($summary !== '' ? ' — ' . wp_trim_words($summary, 36, '…') : '') . "\n"; }
         exit;
     }
 
@@ -73,7 +73,7 @@ class HC_SEO {
         $url = home_url('/helpcenter/'); $type = 'website'; $image = ''; $not_found = false;
         if ($page === 'article') {
             $a = HC_Core::get_article_by_slug(get_query_var('hc_article'));
-            if ($a) { $title = $a->title . ' | ' . $title; $description = $a->excerpt ?: wp_trim_words(wp_strip_all_tags($a->content), 30); $url = home_url('/helpcenter/article/' . $a->slug . '/'); $type = 'article'; if (preg_match('/<img[^>]+src=["\']([^"\']+)/i', $a->content, $m)) $image = $m[1]; } else { $not_found = true; }
+            if ($a) { $title = !empty($a->meta_title) ? (string) $a->meta_title : $a->title . ' | ' . $title; $description = !empty($a->meta_description) ? (string) $a->meta_description : ($a->excerpt ?: wp_trim_words(wp_strip_all_tags($a->content), 30)); $url = home_url('/helpcenter/article/' . $a->slug . '/'); $type = 'article'; if (preg_match('/<img[^>]+src=["\']([^"\']+)/i', $a->content, $m)) $image = $m[1]; } else { $not_found = true; }
         } elseif ($page === 'category') {
             $c = HC_Core::get_category_by_slug(get_query_var('hc_category'));
             if ($c) { $title = $c->name . ' | ' . $title; $description = $c->description ?: 'Browse help articles in ' . $c->name . '.'; $url = home_url('/helpcenter/category/' . $c->slug . '/'); } else { $not_found = true; }
