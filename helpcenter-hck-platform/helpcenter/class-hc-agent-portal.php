@@ -2612,6 +2612,8 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
   let crmComposerMode='reply', crmCurrentTicket=null, crmPrivateNotes=[], crmSideRows=[], crmCurrentSide=0, activeHckPrivateNotes=[];
  window.HCAgentPushGetActiveTicket=function(){return Number(active||activeLive||0)||0;};
  let hckRealtimeConnection=null,hckRealtimeConnectPromise=null,hckRealtimeGeneration=0,hckRealtimeTicketId=0,hckRealtimeConnected=false,hckRealtimePending=0,hckMessagePollBusy=false,hckMessagePollQueued=false,hckMessagePollQueuedClientIds=new Set(),hckMessagePollTimer=null,hckAfterId=0;
+ let hckAgentTypingTimer=null,hckAgentTypingLastSentAt=0,hckAgentTypingActiveTicket=0,hckCustomerTypingNode=null,hckCustomerTypingExpiry=null;
+ let hcAgentTypingTimer=null,hcAgentTypingLastSentAt=0,hcAgentTypingActiveTicket=0,hcCustomerTypingNode=null,hcCustomerTypingExpiry=null;
  let nonceRefreshPromise=null;
  const isNonceFailure=(response,raw='')=>/session expired|nonce|security token/i.test(String(response?.data?.message||''))||String(raw).trim()==='-1';
  async function refreshPortalNonces(){
@@ -2959,6 +2961,80 @@ function setAssignmentControlsEnabled(enabled){
    }
   }
  }
+ function agentTypingBubble(box,className,label){
+  if(!box)return null;
+  let node=box.querySelector('.'+className);
+  if(!node){
+   node=document.createElement('div');node.className=className;node.setAttribute('role','status');node.setAttribute('aria-live','polite');
+   let text=document.createElement('span');text.className='hc-agent-typing-label';text.textContent=label;node.appendChild(text);
+   let dots=document.createElement('span');dots.className='hc-agent-typing-dots';dots.setAttribute('aria-hidden','true');
+   for(let i=0;i<3;i++){let dot=document.createElement('i');dots.appendChild(dot);}
+   node.appendChild(dots);
+  }
+  box.appendChild(node);
+  return node;
+ }
+ function setHelpCenterCustomerTypingIndicator(typing,ticketId){
+  if(Number(active)!==Number(ticketId))return;
+  const box=$('#messages');
+  if(hcCustomerTypingExpiry){clearTimeout(hcCustomerTypingExpiry);hcCustomerTypingExpiry=null;}
+  if(!typing){if(hcCustomerTypingNode){hcCustomerTypingNode.remove();hcCustomerTypingNode=null;}return;}
+  hcCustomerTypingNode=agentTypingBubble(box,'hc-agent-typing-indicator','Customer is typing');
+  hcCustomerTypingExpiry=setTimeout(()=>setHelpCenterCustomerTypingIndicator(false,ticketId),4800);
+ }
+ function sendHelpCenterAgentTyping(typing,ticketId){
+  ticketId=Number(ticketId)||0;if(!ticketId)return Promise.resolve(false);
+  return post('hc_ai_escalation_admin_typing',{ticket_id:ticketId,typing:typing?1:0}).then(r=>!!(r&&r.success)).catch(()=>false);
+ }
+ function stopHelpCenterAgentTyping(){
+  if(hcAgentTypingTimer){clearTimeout(hcAgentTypingTimer);hcAgentTypingTimer=null;}
+  const ticketId=hcAgentTypingActiveTicket||Number(active||activeLive||0);
+  if(hcAgentTypingActiveTicket)sendHelpCenterAgentTyping(false,ticketId);
+  hcAgentTypingActiveTicket=0;
+ }
+ function pingHelpCenterAgentTyping(hasText){
+  const ticketId=Number(active||activeLive||0);if(!ticketId||activeHck||crmComposerMode==='note')return;
+  if(!hasText){stopHelpCenterAgentTyping();return;}
+  const now=Date.now();
+  if(hcAgentTypingActiveTicket!==ticketId||now-hcAgentTypingLastSentAt>1700){
+   hcAgentTypingLastSentAt=now;hcAgentTypingActiveTicket=ticketId;sendHelpCenterAgentTyping(true,ticketId);
+  }
+  if(hcAgentTypingTimer)clearTimeout(hcAgentTypingTimer);
+  hcAgentTypingTimer=setTimeout(()=>stopHelpCenterAgentTyping(),2700);
+ }
+ function setHckCustomerTypingIndicator(typing,ticketId){
+  if(Number(activeHck)!==Number(ticketId))return;
+  const box=$('#messages');
+  if(hckCustomerTypingExpiry){clearTimeout(hckCustomerTypingExpiry);hckCustomerTypingExpiry=null;}
+  if(!typing){if(hckCustomerTypingNode){hckCustomerTypingNode.remove();hckCustomerTypingNode=null;}return;}
+  hckCustomerTypingNode=agentTypingBubble(box,'hc-hck-typing-indicator','Customer is typing');
+  hckCustomerTypingExpiry=setTimeout(()=>setHckCustomerTypingIndicator(false,ticketId),4800);
+ }
+ function publishHckAgentTyping(ticketId,typing){
+  ticketId=Number(ticketId)||0;if(!ticketId)return Promise.resolve(false);
+  const ready=hckRealtimeConnectPromise||Promise.resolve(hckRealtimeConnection);
+  return Promise.resolve(ready).then(connection=>{
+   if(!connection||Number(activeHck)!==ticketId)return false;
+   return connection.publishTo('hck-agent-'+ticketId,'hck.typing',{ticket_id:ticketId,typing:!!typing,sender_type:'agent'}).then(()=>true).catch(error=>{console.debug('[HCK] Agent typing signal could not be sent.',error);return false;});
+  }).catch(()=>false);
+ }
+ function stopHckAgentTyping(){
+  if(hckAgentTypingTimer){clearTimeout(hckAgentTypingTimer);hckAgentTypingTimer=null;}
+  const ticketId=hckAgentTypingActiveTicket||Number(activeHck)||0;
+  if(hckAgentTypingActiveTicket)publishHckAgentTyping(ticketId,false);
+  hckAgentTypingActiveTicket=0;
+ }
+ function pingHckAgentTyping(hasText){
+  const ticketId=Number(activeHck)||0;if(!ticketId||crmComposerMode==='note')return;
+  if(!hasText){stopHckAgentTyping();return;}
+  const now=Date.now();
+  if(hckAgentTypingActiveTicket!==ticketId||now-hckAgentTypingLastSentAt>1500){
+   hckAgentTypingLastSentAt=now;hckAgentTypingActiveTicket=ticketId;publishHckAgentTyping(ticketId,true);
+  }
+  if(hckAgentTypingTimer)clearTimeout(hckAgentTypingTimer);
+  hckAgentTypingTimer=setTimeout(()=>stopHckAgentTyping(),2700);
+ }
+ function messageSenderIsVisitor(message){return !!message&&['visitor','customer'].includes(String(message.sender_type||''));}
  function publishAgentReady(id){
   id=Number(id)||0;
   if(!id||Number(active)!==id||ticketServerReadyId!==id||!ticketRealtimeConnected||!ticketRealtimeConnection||ticketReadyPublishedId===id)return;
@@ -3008,9 +3084,11 @@ function setAssignmentControlsEnabled(enabled){
    recoveryScope:'helpcenter-agent-ticket:'+id
   },function(ev,eventName,channelName){
    if(generation!==ticketRealtimeGeneration||Number(active)!==id||Number(ev.ticket_id)!==id)return;
+   if(eventName==='typing.visitor'){setHelpCenterCustomerTypingIndicator(!!ev.typing,id);return;}
    if(channelName==='hc-customer-msg-'+id){
     if(!['customer.message','message.created'].includes(eventName)||!ev.message){requestTicketRefresh();return;}
     console.info('[HC Support Realtime] Agent browser received customer message from Ably.',{ticket_id:id,client_message_id:ev.message.client_message_id||''});
+    setHelpCenterCustomerTypingIndicator(false,id);
     let direct=Object.assign({},ev.message,{sender_type:'visitor',sender_name:ev.message.sender_name||'Customer'});
     // The customer's fast-path event is deliberately sent before the database
     // POST finishes and therefore normally has id=0. Render it as a provisional
@@ -3027,6 +3105,7 @@ function setAssignmentControlsEnabled(enabled){
    }
    if(eventName==='ticket.updated'||eventName==='message.updated'||eventName==='message.deleted'){requestTicketRefresh(true);return;}
    if(ev.message){
+    if(messageSenderIsVisitor(ev.message))setHelpCenterCustomerTypingIndicator(false,id);
     let message=ev.message,added=appendUnique([message],false);
     if(added&&message.sender_type==='visitor')notifyAgent('New customer message','#'+id+' · '+String(message.content||'New message received').replace(/\s+/g,' ').slice(0,115),id,'ticket:'+id+':'+msgKey(message));
     // Do not advance after/afterSequence from an individual event.
@@ -3123,7 +3202,7 @@ function setAssignmentControlsEnabled(enabled){
  }
 
  function requestTicketRefresh(forceFull=false){if(activeHck)return;const ticketId=activeSupportTicketId();if(!ticketId)return;if(activeLive&&!active){refreshLiveConversation(ticketId,forceFull);return;}if(pollBusy){ticketRefreshQueued=true;ticketRefreshForceFull=ticketRefreshForceFull||!!forceFull;return;}ticketRefreshForceFull=false;openTicket(ticketId,!forceFull);}
- function goHome(){closeHckAgentRealtime();$('#hcLiveSupportInfoCard').hidden=true;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;layout.classList.remove('details-open','inbox-open','ticket-mode','open');layout.classList.add('home-mode');active=0;syncSelectedTicketCard(0);activeLive=0;liveConversationRefreshQueued=false;liveConversationForceFullQueued=false;liveConversationBusy=false;ticketRefreshQueued=false;ticketRefreshForceFull=false;activeHck=0;tickets=[];ticketSnapshots.clear();listLoaded=false;crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();ticketRealtimeGeneration++;if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}ticketRealtimeId=0;ticketRealtimePending=0;ticketRealtimeConnected=false;ticketRealtimeConnectPromise=null;ticketRealtimeRetryAttempt=0;ticketServerReadyId=0;ticketReadyPublishedId=0;if(ticketRealtimeConnection){ticketRealtimeConnection.close();ticketRealtimeConnection=null;}configureTicketFallback();known.clear();$('#workspace').classList.add('hidden');$('#blank').classList.add('hidden');$('#homeOverview').style.display='block';$('#sideTitle').textContent='Workspace';$('#sideSubtitle').textContent='Choose a ticket queue';$('#messages').innerHTML='';$('#detailName').textContent='—';$('#detailEmail').textContent='—';$('#detailId').textContent='—';$('#detailPriority').textContent='—';$('#detailStatus').textContent='—';$('#detailAssignedTo').textContent='—';$('#detailIssue').textContent='Select a conversation to view its details.';$('#customerHistory').innerHTML='<span class="muted">Customer history will appear when you open a conversation.</span>';$('#detailAttachments').innerHTML='<span class="muted">No conversation selected</span>';$('#summarySide').textContent='Open a conversation to view or generate its summary.';$('#convertLiveToHck').hidden=true;$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');let homeRouteTab=homeTab||tab;let u=agentRouteUrl({tab:homeRouteTab});history.replaceState({tab:homeRouteTab},'',u);tab=homeRouteTab;loadList();}
+ function goHome(){stopHelpCenterAgentTyping();stopHckAgentTyping();setHelpCenterCustomerTypingIndicator(false,active);setHckCustomerTypingIndicator(false,activeHck);closeHckAgentRealtime();$('#hcLiveSupportInfoCard').hidden=true;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;layout.classList.remove('details-open','inbox-open','ticket-mode','open');layout.classList.add('home-mode');active=0;syncSelectedTicketCard(0);activeLive=0;liveConversationRefreshQueued=false;liveConversationForceFullQueued=false;liveConversationBusy=false;ticketRefreshQueued=false;ticketRefreshForceFull=false;activeHck=0;tickets=[];ticketSnapshots.clear();listLoaded=false;crmPrivateNotes=[];crmSideRows=[];renderPrivateNotes();renderSideRows();ticketRealtimeGeneration++;if(ticketRealtimeRetryTimer){clearTimeout(ticketRealtimeRetryTimer);ticketRealtimeRetryTimer=null;}ticketRealtimeId=0;ticketRealtimePending=0;ticketRealtimeConnected=false;ticketRealtimeConnectPromise=null;ticketRealtimeRetryAttempt=0;ticketServerReadyId=0;ticketReadyPublishedId=0;if(ticketRealtimeConnection){ticketRealtimeConnection.close();ticketRealtimeConnection=null;}configureTicketFallback();known.clear();$('#workspace').classList.add('hidden');$('#blank').classList.add('hidden');$('#homeOverview').style.display='block';$('#sideTitle').textContent='Workspace';$('#sideSubtitle').textContent='Choose a ticket queue';$('#messages').innerHTML='';$('#detailName').textContent='—';$('#detailEmail').textContent='—';$('#detailId').textContent='—';$('#detailPriority').textContent='—';$('#detailStatus').textContent='—';$('#detailAssignedTo').textContent='—';$('#detailIssue').textContent='Select a conversation to view its details.';$('#customerHistory').innerHTML='<span class="muted">Customer history will appear when you open a conversation.</span>';$('#detailAttachments').innerHTML='<span class="muted">No conversation selected</span>';$('#summarySide').textContent='Open a conversation to view or generate its summary.';$('#convertLiveToHck').hidden=true;$('#convertLiveStatus').innerHTML='';$('#convertLiveStatus').hidden=true;$('#convertLiveStatus').classList.remove('is-visible');let homeRouteTab=homeTab||tab;let u=agentRouteUrl({tab:homeRouteTab});history.replaceState({tab:homeRouteTab},'',u);tab=homeRouteTab;loadList();}
  let hcRealtimeConnection=null,hcRealtimeConnectPromise=null,hcRealtimeConnected=false,listTimer=null,ticketTimer=null,hcInboxRetryTimer=null,hcInboxRetryAttempt=0,hcInboxGeneration=0;
  function configureRealtimeFallback(connected){
   hcRealtimeConnected=!!connected;
@@ -3353,7 +3432,7 @@ function refreshAgentTranscriptGrouping(){
   let convert=$('#convertLiveStatus');if(convert){convert.innerHTML='';convert.hidden=true;convert.classList.remove('is-visible');}
   $('#hcLiveSupportInfoCard').hidden=true;$('#handoffBanner').hidden=true;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';
  }
- async function openTicket(id,incremental=false){id=Number(id)||0;if(!id)return;if(activeHck&&incremental)return;if(!incremental){if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;clearStagedAgentFiles();activeHck=0;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(layout.classList.contains('home-mode')){homeTab=tab==='closed'?'closed':'assigned';}$('#sideTitle').textContent=tab==='closed'?'Closed by Me':(tab==='created'?'Created by Me':'Assigned to Me');$('#sideSubtitle').textContent=tab==='closed'?'Conversations closed by you':(tab==='created'?'HCK follow-up tickets you created':'Your active conversations');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));layout.classList.remove('home-mode','inbox-open');layout.classList.add('ticket-mode');$('#homeOverview').style.display='none';}if(pollBusy&&incremental){ticketRefreshQueued=true;return;}if(!incremental){if(window.matchMedia('(min-width: 1121px)').matches){layout.classList.remove('details-collapsed');$('#toggleDetails')?.setAttribute('aria-expanded','true');}else{layout.classList.remove('details-open');$('#toggleDetails')?.setAttribute('aria-expanded','false');}}const seq=++requestSeq;if(!incremental){$('#hcLiveSupportInfoCard').hidden=true;activeLive=0;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;$('#workspace').classList.remove('hc-followup-created');$('#convertLiveToHck').hidden=true;$('#convertLiveToHck').disabled=false;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';after=0;aiAfter=0;afterSequence=0;aiAfterSequence=0;olderBefore=0;olderAiBefore=0;hasOlderMessages=false;hasOlderAiMessages=false;loadingOlderMessages=false;active=id;syncSelectedTicketCard(id);activityTimelineRows=[];$('#hcAgentLoadOlder')?.remove();liveAfter=0;liveAiAfter=0;resetTicketDetailsForLoading(id);ticketServerReadyId=0;ticketReadyPublishedId=0;connectTicketRealtime(id).catch(error=>console.warn('[HelpCenter Ably] Ticket connection initialization failed; the send path will retry readiness.',error));known.clear();agentReadPending.clear();agentReadSent.clear();agentAiReadPending.clear();agentAiReadSent.clear();if(agentReadObserver)agentReadObserver.disconnect();let u=agentRouteUrl({ticket:id});if(tab==='closed')u.searchParams.set('tab','closed');history.replaceState({ticket:id,tab:tab},'',u);$('#messages').innerHTML=conversationLoadingMarkup('Loading conversation','Fetching the conversation, latest replies and customer context…');$('#replyText').disabled=true;$('#composer').classList.add('hc-composer-loading');}pollBusy=true;$('#blank').classList.add('hidden');$('#workspace').classList.remove('hidden');layout.classList.add('open','ticket-mode');try{let r=await post('hc_agent_ticket',{ticket_id:id,after_id:incremental?after:0,ai_after_id:incremental?aiAfter:0,after_sequence:incremental?afterSequence:0,ai_after_sequence:incremental?aiAfterSequence:0,search:searchMode?1:0,view_all:(tab==='all'||searchMode||!!(tickets.find(x=>Number(x.id)===Number(id))||{}).view_only)?1:0,initial_latest:!incremental?1:0});searchMode=false;if(seq!==requestSeq)return;if(!r.success){if(incremental)return;$('#replyText').disabled=true;$('#composer').classList.add('hidden');$('#composer').classList.remove('hc-composer-loading');$('#close').hidden=true;$('#messages').innerHTML='<div class="empty"><p>'+esc(r.data?.message||'Unable to open ticket')+'</p><button class="btn" type="button" id="retryTicketLoad">Retry loading</button></div>';$('#retryTicketLoad')?.addEventListener('click',()=>openTicket(id,false));return;}let d=r.data;if(!d||!d.ticket||Number(d.ticket.id)!==Number(id)){throw new Error('The ticket details response was incomplete. Refresh the inbox and open the ticket again.');}if(d.can_handle){ticketServerReadyId=Number(id);publishAgentReady(id);}d.messages=Array.isArray(d.messages)?d.messages:[];d.messages.sort(compareAgentMessages);if(!incremental){hasOlderMessages=!!d.has_older_messages;hasOlderAiMessages=!!d.has_older_ai_messages;olderBefore=Number(d.next_before_sequence)||0;olderAiBefore=Number(d.next_ai_before_sequence)||0;}$('#replyText').disabled=!d.can_handle;$('#composer').classList.toggle('hidden',!d.can_handle);$('#close').hidden=!d.can_handle;$('#composer').classList.remove('hc-composer-loading');if(d.sla)paintAgentSla(d.sla);if(!incremental)setComposerMode('reply');let inboxItem=tickets.find(x=>Number(x.id)===Number(id));let linkedLive=!!(inboxItem&&inboxItem.has_live);
+ async function openTicket(id,incremental=false){id=Number(id)||0;if(!id)return;if(activeHck&&incremental)return;if(!incremental){stopHelpCenterAgentTyping();stopHckAgentTyping();setHelpCenterCustomerTypingIndicator(false,active);setHckCustomerTypingIndicator(false,activeHck);}if(!incremental){if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;clearStagedAgentFiles();activeHck=0;$('#hckHandoffBrief').hidden=true;$('#hckHandoffBriefBody').textContent='';if(layout.classList.contains('home-mode')){homeTab=tab==='closed'?'closed':'assigned';}$('#sideTitle').textContent=tab==='closed'?'Closed by Me':(tab==='created'?'Created by Me':'Assigned to Me');$('#sideSubtitle').textContent=tab==='closed'?'Conversations closed by you':(tab==='created'?'HCK follow-up tickets you created':'Your active conversations');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));layout.classList.remove('home-mode','inbox-open');layout.classList.add('ticket-mode');$('#homeOverview').style.display='none';}if(pollBusy&&incremental){ticketRefreshQueued=true;return;}if(!incremental){if(window.matchMedia('(min-width: 1121px)').matches){layout.classList.remove('details-collapsed');$('#toggleDetails')?.setAttribute('aria-expanded','true');}else{layout.classList.remove('details-open');$('#toggleDetails')?.setAttribute('aria-expanded','false');}}const seq=++requestSeq;if(!incremental){$('#hcLiveSupportInfoCard').hidden=true;activeLive=0;activeHckOriginConverted=false;$('#handoffBanner').hidden=true;$('#workspace').classList.remove('hc-followup-created');$('#convertLiveToHck').hidden=true;$('#convertLiveToHck').disabled=false;$('#convertLiveToHck').innerHTML='<i class="fa-solid fa-ticket" aria-hidden="true"></i><span>Create follow-up ticket</span>';after=0;aiAfter=0;afterSequence=0;aiAfterSequence=0;olderBefore=0;olderAiBefore=0;hasOlderMessages=false;hasOlderAiMessages=false;loadingOlderMessages=false;active=id;syncSelectedTicketCard(id);activityTimelineRows=[];$('#hcAgentLoadOlder')?.remove();liveAfter=0;liveAiAfter=0;resetTicketDetailsForLoading(id);ticketServerReadyId=0;ticketReadyPublishedId=0;connectTicketRealtime(id).catch(error=>console.warn('[HelpCenter Ably] Ticket connection initialization failed; the send path will retry readiness.',error));known.clear();agentReadPending.clear();agentReadSent.clear();agentAiReadPending.clear();agentAiReadSent.clear();if(agentReadObserver)agentReadObserver.disconnect();let u=agentRouteUrl({ticket:id});if(tab==='closed')u.searchParams.set('tab','closed');history.replaceState({ticket:id,tab:tab},'',u);$('#messages').innerHTML=conversationLoadingMarkup('Loading conversation','Fetching the conversation, latest replies and customer context…');$('#replyText').disabled=true;$('#composer').classList.add('hc-composer-loading');}pollBusy=true;$('#blank').classList.add('hidden');$('#workspace').classList.remove('hidden');layout.classList.add('open','ticket-mode');try{let r=await post('hc_agent_ticket',{ticket_id:id,after_id:incremental?after:0,ai_after_id:incremental?aiAfter:0,after_sequence:incremental?afterSequence:0,ai_after_sequence:incremental?aiAfterSequence:0,search:searchMode?1:0,view_all:(tab==='all'||searchMode||!!(tickets.find(x=>Number(x.id)===Number(id))||{}).view_only)?1:0,initial_latest:!incremental?1:0});searchMode=false;if(seq!==requestSeq)return;if(!r.success){if(incremental)return;$('#replyText').disabled=true;$('#composer').classList.add('hidden');$('#composer').classList.remove('hc-composer-loading');$('#close').hidden=true;$('#messages').innerHTML='<div class="empty"><p>'+esc(r.data?.message||'Unable to open ticket')+'</p><button class="btn" type="button" id="retryTicketLoad">Retry loading</button></div>';$('#retryTicketLoad')?.addEventListener('click',()=>openTicket(id,false));return;}let d=r.data;if(!d||!d.ticket||Number(d.ticket.id)!==Number(id)){throw new Error('The ticket details response was incomplete. Refresh the inbox and open the ticket again.');}if(d.can_handle){ticketServerReadyId=Number(id);publishAgentReady(id);}d.messages=Array.isArray(d.messages)?d.messages:[];d.messages.sort(compareAgentMessages);if(!incremental){hasOlderMessages=!!d.has_older_messages;hasOlderAiMessages=!!d.has_older_ai_messages;olderBefore=Number(d.next_before_sequence)||0;olderAiBefore=Number(d.next_ai_before_sequence)||0;}$('#replyText').disabled=!d.can_handle;$('#composer').classList.toggle('hidden',!d.can_handle);$('#close').hidden=!d.can_handle;$('#composer').classList.remove('hc-composer-loading');if(d.sla)paintAgentSla(d.sla);if(!incremental)setComposerMode('reply');let inboxItem=tickets.find(x=>Number(x.id)===Number(id));let linkedLive=!!(inboxItem&&inboxItem.has_live);
  // The issue column is the authoritative copy of the customer's original handoff concern.
  // Always reconcile it into the visible transcript; do not rely on the message-table row existing.
  if(!incremental&&d&&d.ticket){
@@ -3620,6 +3699,7 @@ window.addEventListener('popstate',()=>{
  window.addEventListener('beforeunload',function(e){if(Object.keys(agentPendingSends).length){e.preventDefault();e.returnValue='';}});
  function sendHckAgentMessage(entry){
   if(!entry||entry.saving)return;
+  stopHckAgentTyping();
   entry.saving=true;agentPendingCount++;agentSendInFlight=true;
   // Reserve the persistence slot synchronously in submit order. The direct
   // Ably/relay promises have already started independently for every message.
@@ -3648,6 +3728,7 @@ window.addEventListener('popstate',()=>{
   entry.savingPromise=run;return run;
  }
  function saveAgentMessage(entry){
+  stopHelpCenterAgentTyping();
   if(entry.savingPromise)return entry.savingPromise;
   entry.saving=true;agentPendingCount++;agentSendInFlight=true;
   let task=enqueueAgentPersistence(entry.ticketId,async()=>{
@@ -3717,7 +3798,7 @@ window.addEventListener('popstate',()=>{
   saveAgentMessage(entry).finally(()=>{if(ids.length)agentAttachmentSendBusy=false;});
  });
 
- $('#replyText').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,94)+'px';renderQuickReplySuggestions();});$('#replyText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('#send').disabled)$('#send').click()}});
+ $('#replyText').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,94)+'px';renderQuickReplySuggestions();if(activeHck)pingHckAgentTyping(!!this.value.trim());else pingHelpCenterAgentTyping(!!this.value.trim());});$('#replyText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('#send').disabled)$('#send').click()}});
  $('#close').onclick=async()=>{let id=activeSupportTicketId();if(!id||$('#close').disabled||!confirm('Close this ticket?'))return;$('#close').disabled=true;try{let r=await post('hc_agent_close',{ticket_id:id});if(r.success){goHome();}else return}catch(e){/* post() reports request/API failures through the system toast host. */}finally{$('#close').disabled=false}};$('#claim').onclick=async()=>{if(activeHck){let b=$('#claim'),ticketId=Number(activeHck);if(b.hidden||b.disabled||b.dataset.canClaim!=='1'||Number(b.dataset.ticketId)!==ticketId)return;b.disabled=true;b.dataset.canClaim='0';try{let r=await post('hc_agent_hck_claim',{ticket_id:ticketId,current_hc_ticket_id:Number(active||activeLive||0)});if(!r.success)throw new Error(r.data?.message||'Could not take ticket.');if(Number(activeHck)===ticketId){closeHckAgentRealtime();await openHckPreviousTicket(ticketId,false);}}catch(e){if(Number(activeHck)===ticketId)await openHckPreviousTicket(ticketId,false);}finally{if(Number(activeHck)===ticketId&&b.isConnected&&Number(b.dataset.ticketId)===ticketId)b.disabled=b.dataset.canClaim!=='1';}return;}let ticketId=activeSupportTicketId(),claimButton=$('#claim');if(!ticketId||claimButton.hidden||claimButton.disabled||claimButton.dataset.canClaim!=='1'||Number(claimButton.dataset.ticketId)!==ticketId)return;claimButton.disabled=true;claimButton.dataset.canClaim='0';try{let r=await post('hc_agent_claim',{ticket_id:ticketId});if(!r.success)throw new Error(r.data?.message||'Could not claim ticket.');if(Number(activeSupportTicketId())===ticketId){if(active)await openTicket(ticketId,false);else if(activeLive)await openLiveTicket(ticketId);}await loadList();}catch(error){if(Number(activeSupportTicketId())===ticketId)await openTicket(ticketId,false);}finally{if(claimButton.isConnected&&Number(claimButton.dataset.ticketId)===ticketId)claimButton.disabled=claimButton.hidden||claimButton.dataset.canClaim!=='1';}};
  document.querySelectorAll('[data-assist]').forEach(button=>button.onclick=async()=>{
   const ticketId=Number(activeSupportTicketId())||0,replyBox=$('#replyText'),draft=String(replyBox?.value||'').trim();
@@ -3820,6 +3901,8 @@ window.addEventListener('popstate',()=>{
  const preview=$('#attachmentPreview'),previewContent=$('#previewContent'),previewDownload=$('#previewDownload');let previewUrl='';function closePreview(){preview.hidden=true;previewContent.innerHTML='';previewUrl='';document.body.classList.remove('hc-preview-open');}document.querySelectorAll('[data-preview-close]').forEach(x=>x.addEventListener('click',closePreview));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!preview.hidden)closePreview()});document.addEventListener('click',e=>{let b=e.target.closest('[data-preview-url]');if(!b)return;let url=b.dataset.previewUrl,name=b.dataset.previewName||'Attachment',kind=b.dataset.previewKind,mime=b.dataset.previewMime||'';previewUrl=url;$('#previewTitle').textContent=name;previewContent.innerHTML='';if(kind==='image'||mime.startsWith('image/')){let img=document.createElement('img');img.src=url;img.alt=name;previewContent.appendChild(img);}else if(kind==='video'||mime.startsWith('video/')){let video=document.createElement('video');video.src=url;video.controls=true;video.autoplay=false;video.playsInline=true;previewContent.appendChild(video);}else{let a=document.createElement('a');a.href=url;a.className='preview-download';a.target='_blank';a.rel='noopener';a.textContent='Open attachment';previewContent.appendChild(a);}previewDownload.href=url+(url.indexOf('?')>=0?'&':'?')+'download=1';previewDownload.setAttribute('download',name);preview.hidden=false;document.body.classList.add('hc-preview-open');});
  let heartbeatFailures=0,lastHeartbeatOk=0,connectionSince=0,connectionState='is-checking';const connectionNode=$('#footerNetwork');function paintConnection(state){if(!connectionNode)return;connectionState=state;if(state!=='is-good')connectionSince=0;connectionNode.classList.remove('is-checking','is-good','is-unstable','is-offline');connectionNode.classList.add(state);let label=state==='is-good'?'Internet connected':state==='is-unstable'?'Connection unstable':'Internet disconnected';connectionNode.querySelector('b').textContent=label;let warning=$('#connectionWarning');if(warning){warning.hidden=state==='is-good'||state==='is-checking';warning.textContent=state==='is-offline'?'Internet connection lost. Live updates and new assignments may stop until you reconnect.':'Your internet connection is unstable. Live updates may be delayed; HelpCenter is retrying automatically.';}}let hcAvailableSince=0,hcAvailableAccumulated=0;function updateConnectionUptime(){let clock=$('#footerClock'),session=$('#footerSession');let now=new Date();if(clock)clock.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(now)+' GMT';if(session){let sec=hcAvailableAccumulated+(available&&hcAvailableSince?Math.floor((Date.now()-hcAvailableSince)/1000):0),h=String(Math.floor(sec/3600)).padStart(2,'0'),m=String(Math.floor(sec%3600/60)).padStart(2,'0'),ss=String(sec%60).padStart(2,'0');session.textContent=available?'Available '+h+':'+m+':'+ss:'Available time paused';}}async function heartbeat(){if(!navigator.onLine){heartbeatFailures=Math.max(heartbeatFailures,2);paintConnection('is-offline');return;}try{let r=await post('hc_agent_presence');if(r.success){heartbeatFailures=0;lastHeartbeatOk=Date.now();if(!connectionSince)connectionSince=Date.now();paintConnection('is-good');let wasAvailable=available;available=!!r.data.available;hcAvailableAccumulated=Math.max(0,Number(r.data.available_seconds_today)||0);hcAvailableSince=available?Date.now():0;renderAvailability();if(available!==wasAvailable)configureRealtimeFallback(hcRealtimeConnected);}else{heartbeatFailures++;paintConnection(heartbeatFailures>=3?'is-offline':'is-unstable');}}catch(e){heartbeatFailures++;paintConnection(heartbeatFailures>=3?'is-offline':'is-unstable');}}window.addEventListener('online',()=>{heartbeatFailures=0;paintConnection('is-unstable');heartbeat();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){heartbeat();configureRealtimeFallback(hcRealtimeConnected);}else{if(ticketTimer)clearInterval(ticketTimer);ticketTimer=null;if(listTimer)clearInterval(listTimer);listTimer=null;if(hckPreviousTimer)clearInterval(hckPreviousTimer);hckPreviousTimer=null;if(liveConversationTimer)clearInterval(liveConversationTimer);liveConversationTimer=null;}});window.addEventListener('offline',()=>{heartbeatFailures=3;paintConnection('is-offline');});setInterval(updateConnectionUptime,1000);setInterval(updateRelativeTimes,30000);updateConnectionUptime();document.addEventListener('click',unlockAgentAlerts,{once:true});$('#availability').onclick=async()=>{let next=!available;let b=$('#availability');b.disabled=true;try{let r=await post('hc_agent_presence',{available:next?1:0,manual_toggle:1});if(r.success){available=!!r.data.available;hcAvailableAccumulated=Math.max(0,Number(r.data.available_seconds_today)||0);hcAvailableSince=available?Date.now():0;renderAvailability();configureRealtimeFallback(hcRealtimeConnected);}else return;}catch(e){/* post() reports availability request failures through the Agent Desk toast host. */}finally{b.disabled=false}};
  function syncAgentViewport(){let h=window.visualViewport?window.visualViewport.height:window.innerHeight;document.documentElement.style.setProperty('--hc-agent-vh',Math.max(320,Math.round(h))+'px');}syncAgentViewport();if(window.visualViewport){window.visualViewport.addEventListener('resize',syncAgentViewport);window.visualViewport.addEventListener('scroll',syncAgentViewport);}window.addEventListener('resize',syncAgentViewport);$('#replyText').addEventListener('focus',()=>{syncAgentViewport();setTimeout(()=>{let c=$('#composer');if(c)c.scrollIntoView({block:'end',behavior:'smooth'});},80)});
+ $('#replyText').addEventListener('blur',()=>{if(activeHck)stopHckAgentTyping();else stopHelpCenterAgentTyping();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){stopHelpCenterAgentTyping();stopHckAgentTyping();}});
  renderAvailability();ensureAgentAlertSettings();document.addEventListener('click',unlockAgentAlerts,{once:true});let initialUrl=new URL(window.location.href),initialSearch=initialUrl.searchParams.get('hc_search'),pathTicket=(location.pathname.match(/\/support-agent\/ticket\/(\d+)\/?/)||[])[1],pathQueue=(location.pathname.match(/\/support-agent\/queue\/(assigned|closed|created)\/?/)||[])[1],initialTicket=Number(HCAG.route?.ticket||pathTicket||initialUrl.searchParams.get('ticket')||0),initialTab=HCAG.route?.tab||pathQueue||initialUrl.searchParams.get('tab')||'assigned',initialView=HCAG.route?.view||'';if(['closed','created'].includes(initialTab)){tab=initialTab;homeTab=initialTab;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===initialTab));}if(initialSearch!==null||initialView==='search'){runGlobalSearch(initialSearch||'',{fromHistory:true});}else if(initialTicket&&/^\d+$/.test(String(initialTicket))){searchMode=true;openTicket(initialTicket,false);}else{loadList();}if(initialView==='profile')openAgentProfile();heartbeat();setInterval(heartbeat,10000);configureRealtimeFallback(false);
 
 /* v131 Kapture-style CRM workflows. Private collaboration data is kept outside the customer transcript. */ 
@@ -3837,6 +3920,7 @@ function crmContextTab(name){
 document.querySelectorAll('[data-crm-close]').forEach(b=>b.addEventListener('click',()=>{let m=b.closest('.hc-crm-modal');if(m){m.hidden=true;hcSyncModalLock();}}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('.hc-crm-modal:not([hidden])').forEach(m=>m.hidden=true);hcSyncModalLock();}});
 function closeHckAgentRealtime(){
+ stopHckAgentTyping();setHckCustomerTypingIndicator(false,activeHck);
  hckRealtimeGeneration++;hckRealtimeTicketId=0;hckRealtimePending=0;hckRealtimeConnected=false;hckRealtimeConnectPromise=null;
  if(hckRealtimeConnection){try{hckRealtimeConnection.close();}catch(e){}hckRealtimeConnection=null;}
  configureHckPreviousFallback();
@@ -3847,8 +3931,11 @@ function hckAgentMessageRow(message){
  return {id:Number(m.id)||0,client_message_id:String(m.client_message_id||''),message_key:m.client_message_id?'client:'+String(m.client_message_id):'hck:'+(Number(m.id)||0),sender_type:'visitor',sender_name:m.sender_name||'Customer',content:content,created_at:m.created_at||'Just now',attachment_name:first.name||'',attachment_url:first.url||'',attachment_mime:first.mime||'',attachment_kind:String(first.mime||'').startsWith('image/')?'image':(String(first.mime||'').startsWith('video/')?'video':'file')};
 }
 function hckAgentReceive(event,eventName,channelName,ticketId,generation){
- if(generation!==hckRealtimeGeneration||Number(activeHck)!==Number(ticketId)||eventName!=='hck.message'||channelName!=='hck-customer-'+ticketId)return;
+ if(generation!==hckRealtimeGeneration||Number(activeHck)!==Number(ticketId))return;
+ if(eventName==='hck.typing'&&channelName==='hck-customer-'+ticketId){setHckCustomerTypingIndicator(!!(event&&event.typing),ticketId);return;}
+ if(eventName!=='hck.message'||channelName!=='hck-customer-'+ticketId)return;
  const m=event&&event.message;if(!m||m.is_internal||m.sender_type==='agent')return;
+ setHckCustomerTypingIndicator(false,ticketId);
  const row=hckAgentMessageRow(m),added=appendUnique([row],false);hckAfterId=Math.max(hckAfterId,Number(row.id)||0);
  if(added){notifyAgent('New customer message','HCK ticket #'+ticketId+' · '+String(row.content||'New message received').replace(/\s+/g,' ').slice(0,115),ticketId,msgKey(row));}
 }
@@ -3880,6 +3967,7 @@ async function pollHckAgentMessages(clientMessageId=''){
   if(Number(activeHck)!==ticketId)return;
   (r.data.messages||[]).forEach(m=>{
    if(m.is_internal)return;
+   if(m.sender_type!=='agent')setHckCustomerTypingIndicator(false,ticketId);
    const sender=m.sender_type==='agent'?'agent':'visitor',atts=Array.isArray(m.attachments)?m.attachments:[],first=atts[0]||{};
    let content=String(m.content||'');
    if(atts.length>1)content+=(content?'\n':'')+atts.slice(1).map(a=>'Attachment: '+String(a.name||'Attachment')).join('\n');
@@ -3914,6 +4002,7 @@ function agentCanTakeHckTicket(data){
  return !!data&&!!data.can_claim&&!data.can_handle&&!assigned&&!hasNamedAssignee&&['open','in_progress','awaiting_reply'].includes(status);
 }
 async function openHckPreviousTicket(ticketId,incremental=false){
+ if(!incremental)stopHckAgentTyping();
  const requestedTicketId=Number(ticketId)||0;if(!requestedTicketId)return false;
  const currentHcId=Number(active||activeLive||0);if(!currentHcId)return false;
  const requestGeneration=++hckPreviousRequestSeq;

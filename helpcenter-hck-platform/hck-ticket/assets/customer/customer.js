@@ -29,6 +29,7 @@
         return true;
     }
     var hckRealtimeConnection = null, hckRealtimeConnectPromise = null, hckRealtimeConnected = false;
+    var hckCustomerTypingTimer = null, hckCustomerTypingLastSentAt = 0, hckCustomerTypingActive = false, hckAgentTypingNode = null, hckAgentTypingExpiry = null;
     var hckCustomerThread = document.querySelector('.hck-admin-thread');
     var hckCustomerAfterId = hckCustomerThread ? Number(hckCustomerThread.getAttribute('data-after-id') || 0) : 0;
     var hckCustomerPollBusy = false, hckCustomerPollTimer = null;
@@ -55,6 +56,7 @@
         return parsed.getDate()+' '+months[parsed.getMonth()]+' · '+hour+':'+String(parsed.getMinutes()).padStart(2,'0')+':'+String(parsed.getSeconds()).padStart(2,'0')+' '+ampm;
     }
     function hckCustomerRenderIncoming(message) {
+        hckCustomerSetAgentTyping(false);
         if (!hckCustomerThread || !message || message.is_internal || message.sender_type !== 'agent') return;
         var clientId = String(message.client_message_id || ''), id = Number(message.id) || 0;
         var existing = clientId ? hckCustomerThread.querySelector('[data-client-message-id="' + CSS.escape(clientId) + '"]') : null;
@@ -90,8 +92,68 @@
         hckCustomerAfterId = Math.max(hckCustomerAfterId, id); hckCustomerReflowGroups(); hckCustomerThread.scrollTop = hckCustomerThread.scrollHeight;
     }
     if (hckCustomerThread) hckCustomerReflowGroups();
+    function hckCustomerPublishTyping(typing) {
+        var ticketId = Number(data.ticketId || 0);
+        if (!ticketId || !hckRealtimeConnectPromise) return Promise.resolve(false);
+        return hckRealtimeConnectPromise.then(function(connection) {
+            if (!connection) return false;
+            return connection.publishTo('hck-customer-' + ticketId, 'hck.typing', {
+                ticket_id: ticketId,
+                typing: !!typing,
+                sender_type: 'customer'
+            }).then(function() { return true; }).catch(function(error) {
+                console.debug('[HCK Ably] Customer typing signal could not be sent.', error);
+                return false;
+            });
+        }).catch(function() { return false; });
+    }
+    function hckCustomerStopTyping() {
+        if (hckCustomerTypingTimer) { clearTimeout(hckCustomerTypingTimer); hckCustomerTypingTimer = null; }
+        if (hckCustomerTypingActive) hckCustomerPublishTyping(false);
+        hckCustomerTypingActive = false;
+    }
+    function hckCustomerPingTyping(hasText) {
+        if (!hasText) { hckCustomerStopTyping(); return; }
+        var now = Date.now();
+        if (!hckCustomerTypingActive || now - hckCustomerTypingLastSentAt > 1500) {
+            hckCustomerTypingActive = true;
+            hckCustomerTypingLastSentAt = now;
+            hckCustomerPublishTyping(true);
+        }
+        if (hckCustomerTypingTimer) clearTimeout(hckCustomerTypingTimer);
+        hckCustomerTypingTimer = setTimeout(hckCustomerStopTyping, 2700);
+    }
+    function hckCustomerSetAgentTyping(typing) {
+        if (!hckCustomerThread) return;
+        if (hckAgentTypingExpiry) { clearTimeout(hckAgentTypingExpiry); hckAgentTypingExpiry = null; }
+        if (!typing) {
+            if (hckAgentTypingNode) { hckAgentTypingNode.remove(); hckAgentTypingNode = null; }
+            return;
+        }
+        if (!hckAgentTypingNode || !hckAgentTypingNode.isConnected) {
+            var node = document.createElement('div');
+            node.className = 'hck-typing-indicator hck-typing-agent';
+            node.setAttribute('role', 'status');
+            node.setAttribute('aria-live', 'polite');
+            var label = document.createElement('span');
+            label.className = 'hck-typing-label';
+            label.textContent = 'Support is typing';
+            var dots = document.createElement('span');
+            dots.className = 'hck-typing-dots';
+            dots.setAttribute('aria-hidden', 'true');
+            for (var i = 0; i < 3; i++) { var dot = document.createElement('i'); dots.appendChild(dot); }
+            node.appendChild(label); node.appendChild(dots);
+            hckAgentTypingNode = node;
+        }
+        hckCustomerThread.appendChild(hckAgentTypingNode);
+        hckAgentTypingExpiry = setTimeout(function() { hckCustomerSetAgentTyping(false); }, 4800);
+    }
     function hckCustomerReceive(event, eventName, channelName) {
-        if (eventName !== 'hck.message' || channelName !== 'hck-agent-' + Number(data.ticketId || 0)) return;
+        var ticketChannel = 'hck-agent-' + Number(data.ticketId || 0);
+        if (channelName !== ticketChannel) return;
+        if (eventName === 'hck.typing') { hckCustomerSetAgentTyping(!!(event && event.typing)); return; }
+        if (eventName !== 'hck.message') return;
+        hckCustomerSetAgentTyping(false);
         hckCustomerRenderIncoming(event && event.message);
     }
     if (data.ticketId && data.realtimeEnabled && window.HCRealtimeClient && window.Ably) {
@@ -370,6 +432,12 @@
     var replyForm = document.getElementById('hckReplyForm');
     if (replyForm) {
         var replyTextarea = document.getElementById('hckReplyText');
+        if (replyTextarea) {
+            replyTextarea.addEventListener('input', function() { hckCustomerPingTyping(!!String(replyTextarea.value || '').trim()); });
+            replyTextarea.addEventListener('blur', hckCustomerStopTyping);
+        }
+        document.addEventListener('visibilitychange', function() { if (document.hidden) hckCustomerStopTyping(); });
+        window.addEventListener('pagehide', hckCustomerStopTyping);
         var replyButton = document.getElementById('hckReplyBtn');
         var hckPendingReplies = Object.create(null);
         var hckReplyPersistenceQueue = Promise.resolve();
@@ -541,6 +609,7 @@
         }
         replyForm.addEventListener('submit', function (e) {
             e.preventDefault();
+            hckCustomerStopTyping();
             var message = (replyTextarea && replyTextarea.value || '').trim();
             var uploading = replyFiles.filter(function (f) { return f.status === 'uploading'; });
             if (uploading.length > 0) { toast('Please wait for files to finish uploading', 'info'); return; }

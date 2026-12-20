@@ -262,3 +262,15 @@ body .layout.ticket-mode #composer .hc-quick-reply-chip{border-radius:7px!import
  body .layout.ticket-mode #workspace>.compose{padding-left:9px!important;padding-right:9px!important}
 }
 @media(prefers-reduced-motion:reduce){body .layout.ticket-mode #workspace,body .layout.ticket-mode #workspace *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* v0.1.196: realtime typing bubbles for HelpCenter and HCK incoming customers. */
+body .layout.ticket-mode #messages .hc-agent-typing-indicator,
+body .layout.ticket-mode #messages .hc-hck-typing-indicator{display:inline-flex!important;align-self:flex-start!important;align-items:center!important;gap:9px!important;width:max-content!important;max-width:82%!important;margin:3px 0 9px 47px!important;padding:9px 12px!important;border:1px solid rgba(123,151,181,.24)!important;border-radius:14px 14px 14px 5px!important;background:linear-gradient(135deg,#fff,rgba(242,247,252,.96))!important;color:#586d85!important;box-shadow:0 2px 9px rgba(29,55,87,.055)!important;font-size:10px!important;font-weight:650!important;line-height:1.2!important}
+body .layout.ticket-mode #messages .hc-agent-typing-dots{display:inline-flex!important;align-items:center!important;gap:3px!important;height:12px!important}
+body .layout.ticket-mode #messages .hc-agent-typing-dots i{display:block!important;width:5px!important;height:5px!important;border-radius:50%!important;background:#4e86b6!important;opacity:.45!important;animation:hc-agent-typing-pulse 1.05s ease-in-out infinite!important}
+body .layout.ticket-mode #messages .hc-agent-typing-dots i:nth-child(2){animation-delay:.14s!important}
+body .layout.ticket-mode #messages .hc-agent-typing-dots i:nth-child(3){animation-delay:.28s!important}
+@keyframes hc-agent-typing-pulse{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
+@media(max-width:760px){body .layout.ticket-mode #messages .hc-agent-typing-indicator,body .layout.ticket-mode #messages .hc-hck-typing-indicator{max-width:92%!important;margin-left:39px!important;padding:8px 10px!important}}
+@media(prefers-reduced-motion:reduce){body .layout.ticket-mode #messages .hc-agent-typing-dots i{animation:none!important;opacity:.8!important}}

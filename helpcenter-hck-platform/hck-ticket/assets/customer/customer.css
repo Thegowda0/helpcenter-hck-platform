@@ -4735,3 +4735,14 @@ body.woocommerce-account [class*="floating"][class*="order"] {
 .hck-body .hck-stat-icon,.hck-body .hck-rate-icon,.hck-body .hck-reopen-icon,.hck-body .hck-file-icon,.hck-body .hck-admin-file-chip-icon{display:grid;place-items:center;line-height:1;flex-shrink:0}
 .hck-body .hck-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;white-space:normal;text-align:center;line-height:1.25;box-sizing:border-box}
 .hck-body :is(.hck-btn,.hck-page-header h1,.hck-card-title,.hck-ticket-meta,.hck-alert) > i[class*="fa-"],.hck-body button > svg,.hck-body a > svg{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;vertical-align:middle;color:inherit}
+
+
+/* v0.1.196: ephemeral incoming-agent typing bubble. It is not a transcript message. */
+.hck-page-view .hck-admin-thread .hck-typing-indicator{align-self:flex-start;display:inline-flex;align-items:center;gap:9px;width:max-content;max-width:82%;margin:2px 0 5px 41px;padding:8px 12px;border:1px solid #dce6f0;border-radius:13px 13px 13px 4px;background:linear-gradient(135deg,#fff,#f5f8fc);color:#53657d;font-size:10px;font-weight:650;line-height:1.2;box-shadow:0 2px 8px rgba(29,55,87,.045)}
+.hck-page-view .hck-admin-thread .hck-typing-dots{display:inline-flex;align-items:center;gap:3px;height:12px}
+.hck-page-view .hck-admin-thread .hck-typing-dots i{display:block;width:5px;height:5px;border-radius:50%;background:#4389bd;opacity:.45;animation:hck-typing-pulse 1.05s ease-in-out infinite}
+.hck-page-view .hck-admin-thread .hck-typing-dots i:nth-child(2){animation-delay:.14s}
+.hck-page-view .hck-admin-thread .hck-typing-dots i:nth-child(3){animation-delay:.28s}
+@keyframes hck-typing-pulse{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
+@media(max-width:760px){.hck-page-view .hck-admin-thread .hck-typing-indicator{margin-left:40px;max-width:90%;padding:8px 10px}}
+@media(prefers-reduced-motion:reduce){.hck-page-view .hck-admin-thread .hck-typing-dots i{animation:none;opacity:.8}}
