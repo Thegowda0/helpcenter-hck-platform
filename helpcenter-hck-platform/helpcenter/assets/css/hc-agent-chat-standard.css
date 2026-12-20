@@ -274,3 +274,13 @@ body .layout.ticket-mode #messages .hc-agent-typing-dots i:nth-child(3){animatio
 @keyframes hc-agent-typing-pulse{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
 @media(max-width:760px){body .layout.ticket-mode #messages .hc-agent-typing-indicator,body .layout.ticket-mode #messages .hc-hck-typing-indicator{max-width:92%!important;margin-left:39px!important;padding:8px 10px!important}}
 @media(prefers-reduced-motion:reduce){body .layout.ticket-mode #messages .hc-agent-typing-dots i{animation:none!important;opacity:.8!important}}
+
+
+/* v0.1.197: HCK Agent Desk renders every attachment as a preview/download card. */
+body .layout.ticket-mode #messages .hc-message-attachments{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))!important;gap:8px!important;width:100%!important;margin-top:8px!important}
+body .layout.ticket-mode #messages .hc-multi-attachment{display:flex!important;flex-direction:column!important;gap:7px!important;min-width:0!important;max-width:min(100%,420px)!important;padding:8px!important;border:1px solid rgba(255,255,255,.5)!important;border-radius:10px!important;background:rgba(255,255,255,.55)!important}
+body .layout.ticket-mode #messages .msg.agent .hc-multi-attachment{background:rgba(255,255,255,.18)!important;border-color:rgba(255,255,255,.25)!important}
+body .layout.ticket-mode #messages .hc-multi-attachment .hc-attachment-download{display:inline-flex!important;align-items:center!important;gap:6px!important;width:max-content!important;max-width:100%!important;padding:5px 8px!important;border:1px solid rgba(48,92,142,.2)!important;border-radius:7px!important;background:rgba(255,255,255,.78)!important;color:#285e8e!important;font-size:10px!important;font-weight:700!important;text-decoration:none!important;overflow-wrap:anywhere!important}
+body .layout.ticket-mode #messages .hc-multi-attachment .hc-image-preview-trigger{max-width:260px!important}
+body .layout.ticket-mode #messages .hc-multi-attachment small{display:block!important;color:var(--hc-chat-muted)!important;font-size:10px!important;overflow-wrap:anywhere!important}
+@media(max-width:760px){body .layout.ticket-mode #messages .hc-message-attachments{grid-template-columns:minmax(0,1fr)!important}body .layout.ticket-mode #messages .hc-multi-attachment{max-width:100%!important}}

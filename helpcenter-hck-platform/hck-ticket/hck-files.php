@@ -317,6 +317,10 @@ function hck_serve_attachment($att_id) {
         'gif' => 'image/gif',
         'webp' => 'image/webp',
         'pdf' => 'application/pdf',
+        'mp4' => 'video/mp4',
+        'm4v' => 'video/mp4',
+        'webm' => 'video/webm',
+        'ogv' => 'video/ogg',
     );
 
     $is_inline = isset($inline_types[$ext]);

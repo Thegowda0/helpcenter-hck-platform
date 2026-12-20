@@ -55,6 +55,39 @@
         var hour=parsed.getHours(),ampm=hour>=12?'pm':'am';hour=hour%12||12;
         return parsed.getDate()+' '+months[parsed.getMonth()]+' · '+hour+':'+String(parsed.getMinutes()).padStart(2,'0')+':'+String(parsed.getSeconds()).padStart(2,'0')+' '+ampm;
     }
+    function hckCustomerRenderAttachments(body, attachments) {
+        if (!body) return;
+        var files = body.querySelector('.hck-admin-msg-files');
+        var list = Array.isArray(attachments) ? attachments : [];
+        var valid = list.filter(function(att) {
+            var url = String(att && att.url || '');
+            return url && (/^https?:\/\//i.test(url) || url.charAt(0) === '/');
+        });
+        if (!valid.length) { if (files) files.remove(); return; }
+        if (!files) { files = document.createElement('div'); files.className = 'hck-admin-msg-files hck-attachment-preview-grid'; body.appendChild(files); }
+        files.replaceChildren();
+        valid.forEach(function(att) {
+            var url = String(att.url || ''), name = String(att.name || att.filename || 'Attachment');
+            var mime = String(att.mime || att.mime_type || '').toLowerCase();
+            var card = document.createElement('div'); card.className = 'hck-attachment-preview-card';
+            if (mime.indexOf('image/') === 0) {
+                var imageLink = document.createElement('a'); imageLink.className = 'hck-attachment-image-preview'; imageLink.href = url; imageLink.target = '_blank'; imageLink.rel = 'noopener'; imageLink.setAttribute('aria-label','Open '+name);
+                var image = document.createElement('img'); image.src = url; image.alt = name; image.loading = 'lazy'; image.decoding = 'async'; imageLink.appendChild(image); card.appendChild(imageLink);
+            } else if (mime === 'application/pdf') {
+                var frame = document.createElement('iframe'); frame.className = 'hck-attachment-pdf-preview'; frame.src = url; frame.title = name; frame.loading = 'lazy'; frame.setAttribute('sandbox',''); card.appendChild(frame);
+            } else if (mime.indexOf('video/') === 0) {
+                var video = document.createElement('video'); video.className = 'hck-attachment-video-preview'; video.src = url; video.controls = true; video.preload = 'metadata'; video.playsInline = true; card.appendChild(video);
+            } else {
+                var file = document.createElement('div'); file.className = 'hck-attachment-file-icon'; var icon = document.createElement('i'); icon.className = 'fas fa-paperclip'; icon.setAttribute('aria-hidden','true'); file.appendChild(icon); var label = document.createElement('span'); label.textContent = name; file.appendChild(label); card.appendChild(file);
+            }
+            var meta = document.createElement('div'); meta.className = 'hck-attachment-preview-meta';
+            var filename = document.createElement('span'); filename.className = 'hck-attachment-preview-name'; filename.textContent = name; meta.appendChild(filename);
+            var download = document.createElement('a'); download.className = 'hck-file-download'; download.href = url; download.download = name; download.setAttribute('aria-label','Download '+name);
+            var downloadIcon = document.createElement('i'); downloadIcon.className = 'fas fa-download'; downloadIcon.setAttribute('aria-hidden','true'); download.appendChild(downloadIcon);
+            var downloadText = document.createElement('span'); downloadText.textContent = 'Download'; download.appendChild(downloadText); meta.appendChild(download);
+            card.appendChild(meta); files.appendChild(card);
+        });
+    }
     function hckCustomerRenderIncoming(message) {
         hckCustomerSetAgentTyping(false);
         if (!hckCustomerThread || !message || message.is_internal || message.sender_type !== 'agent') return;
@@ -67,6 +100,7 @@
                 var existingTime=existing.querySelector('.hck-msg-time');
                 if(existingTime){existingTime.setAttribute('data-time',String(message.created_at));existingTime.setAttribute('title',String(message.created_at));existingTime.textContent=hckCustomerFormatMessageTime(message.created_at);}
             }
+            hckCustomerRenderAttachments(existing.querySelector('.hck-admin-msg-body'),message.attachments);
             hckCustomerAfterId=Math.max(hckCustomerAfterId,id);hckCustomerReflowGroups();return;
         }
         if (id && document.getElementById('msg-' + id)) return;
@@ -84,9 +118,7 @@
         head.appendChild(name); head.appendChild(role);
         var body = document.createElement('div'); body.className = 'hck-admin-msg-body';
         var text = document.createElement('div'); text.className = 'hck-msg-text'; text.textContent = message.content || ''; body.appendChild(text);
-        var files = document.createElement('div'); files.className = 'hck-admin-msg-files';
-        (message.attachments || []).forEach(function (att) { if (!att.url) return; var link = document.createElement('a'); link.className = 'hck-file-link'; link.href = att.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = att.name || 'Attachment'; files.appendChild(link); });
-        if(files.childNodes.length)body.appendChild(files);
+        hckCustomerRenderAttachments(body,message.attachments);
         var time = document.createElement('span'); time.className = 'hck-msg-time'; time.setAttribute('data-time',String(message.created_at||new Date().toISOString())); time.setAttribute('title',String(message.created_at||'')); time.textContent=hckCustomerFormatMessageTime(message.created_at||new Date().toISOString());body.appendChild(time);
         content.appendChild(head); content.appendChild(body); row.appendChild(avatar); row.appendChild(content); hckCustomerThread.appendChild(row);
         hckCustomerAfterId = Math.max(hckCustomerAfterId, id); hckCustomerReflowGroups(); hckCustomerThread.scrollTop = hckCustomerThread.scrollHeight;

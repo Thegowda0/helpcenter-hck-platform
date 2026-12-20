@@ -795,7 +795,7 @@ function hck_ajax_poll_new_messages() {
         foreach ((array)($attachments_by_message[$id] ?? array()) as $att) {
             $url = function_exists('hck_attachment_url') ? hck_attachment_url($att) : '';
             if (!$url) continue;
-            $attachments[] = array('url'=>esc_url_raw($url),'name'=>sanitize_text_field((string)($att->filename ?? 'Attachment')),'mime'=>sanitize_text_field((string)($att->mime_type ?? $att->file_type ?? '')));
+            $attachments[] = array('url'=>esc_url_raw($url),'name'=>sanitize_text_field((string)($att->filename ?? 'Attachment')),'mime'=>sanitize_text_field(function_exists('hck_attachment_mime_type') ? hck_attachment_mime_type($att) : (string)($att->mime_type ?? $att->file_type ?? '')));
         }
         $messages[] = array('id'=>$id,'client_message_id'=>(string)($row->client_message_id ?? ''),'sender_type'=>$sender,'sender_name'=>sanitize_text_field((string)$row->sender_name),'content'=>wp_strip_all_tags((string)$row->message),'created_at'=>(string)$row->created_at,'is_internal'=>!empty($row->is_internal),'is_system'=>!empty($row->is_system),'attachments'=>$attachments);
     }
@@ -1027,7 +1027,17 @@ function hck_render_admin_message_markup($msg, $attachments = array()) {
     $message_body = hck_resolve_imported_helpcenter_message_content($msg);
     $html .= '<div class="hck-admin-msg-body"><div class="hck-msg-text">'.wp_kses_post($message_body).'</div>';
     if (!empty($attachments)) {
-        $html .= '<div class="hck-admin-msg-files">'; foreach ($attachments as $att) $html .= '<a href="'.esc_url(hck_attachment_url($att)).'" target="_blank" rel="noopener" class="hck-file-link"><i class="fas fa-paperclip"></i> <span>'.esc_html($att->filename).'</span></a>'; $html .= '</div>';
+        if (function_exists('hck_render_message_attachments_markup')) {
+            $html .= hck_render_message_attachments_markup($attachments);
+        } else {
+            $html .= '<div class="hck-admin-msg-files">';
+            foreach ($attachments as $att) {
+                $url = hck_attachment_url($att);
+                $filename = (string)($att->filename ?? 'Attachment');
+                $html .= '<a href="'.esc_url($url).'" target="_blank" rel="noopener" class="hck-file-link" download="'.esc_attr($filename).'"><i class="fas fa-paperclip"></i> <span>'.esc_html($filename).'</span></a>';
+            }
+            $html .= '</div>';
+        }
     }
     $html .= '<span class="hck-msg-time" data-time="'.esc_attr($created).'" title="'.esc_attr($created).'" aria-label="'.esc_attr('Sent '.$display_time).'">'.esc_html($display_time).'</span></div>';
     if ($is_internal && !empty($msg->edited_at)) {
@@ -1094,7 +1104,7 @@ function hck_publish_saved_message_realtime($ticket_id, $message_id, $schedule_f
             $attachments[] = array(
                 'url' => esc_url_raw($url),
                 'name' => sanitize_text_field((string)($att->filename ?? 'Attachment')),
-                'mime' => sanitize_text_field((string)($att->mime_type ?? $att->file_type ?? '')),
+                'mime' => sanitize_text_field(function_exists('hck_attachment_mime_type') ? hck_attachment_mime_type($att) : (string)($att->mime_type ?? $att->file_type ?? '')),
             );
         }
     }

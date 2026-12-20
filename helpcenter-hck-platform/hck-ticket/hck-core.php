@@ -635,6 +635,61 @@ function hck_attachment_url($att) {
     return hck_customer_url('file/' . (int) $att->id . '/');
 }
 
+function hck_attachment_mime_type($att) {
+    $filename = sanitize_file_name((string)($att->filename ?? ''));
+    $detected = $filename !== '' ? wp_check_filetype($filename) : array();
+    if (!empty($detected['type'])) return strtolower((string)$detected['type']);
+    $stored = strtolower(trim((string)($att->file_type ?? '')));
+    if (strpos($stored, '/') !== false) return $stored;
+    $extension = $stored !== '' ? $stored : strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    $known = array(
+        'jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','gif'=>'image/gif','webp'=>'image/webp',
+        'pdf'=>'application/pdf','mp4'=>'video/mp4','m4v'=>'video/mp4','webm'=>'video/webm','ogv'=>'video/ogg'
+    );
+    return $known[$extension] ?? 'application/octet-stream';
+}
+
+/**
+ * Render one HCK attachment with a safe inline preview (where supported) and
+ * an explicit access-checked download link. The URL always resolves through
+ * hck_attachment_url(), which revalidates ticket ownership/assignment.
+ */
+function hck_render_attachment_preview_markup($att) {
+    if (!$att || empty($att->id) || !function_exists('hck_attachment_url')) return '';
+    $raw_url = hck_attachment_url($att);
+    if (!$raw_url) return '';
+    $url = esc_url($raw_url);
+    $name = sanitize_text_field((string)($att->filename ?? 'Attachment'));
+    if ($name === '') $name = 'Attachment';
+    $safe_name = esc_html($name);
+    $mime = hck_attachment_mime_type($att);
+    $safe_mime = esc_attr($mime);
+    $preview = '';
+    if (strpos($mime, 'image/') === 0) {
+        $preview = '<a class="hck-attachment-image-preview" href="'.$url.'" target="_blank" rel="noopener" aria-label="Open '.esc_attr($name).'"><img src="'.$url.'" alt="'.esc_attr($name).'" loading="lazy" decoding="async" referrerpolicy="same-origin"></a>';
+    } elseif (strpos($mime, 'video/') === 0) {
+        $preview = '<video class="hck-attachment-video-preview" src="'.$url.'" controls preload="metadata" playsinline aria-label="'.esc_attr($name).'"></video>';
+    } elseif ($mime === 'application/pdf') {
+        $preview = '<iframe class="hck-attachment-pdf-preview" src="'.$url.'" title="'.esc_attr($name).'" loading="lazy" sandbox></iframe>';
+    }
+    $size = absint($att->file_size ?? 0);
+    $size_label = $size > 0 ? size_format($size) : '';
+    $download = '<div class="hck-attachment-preview-meta"><span class="hck-attachment-preview-name">'.$safe_name.($size_label !== '' ? ' · '.esc_html($size_label) : '').'</span><a class="hck-file-download" href="'.$url.'" download="'.esc_attr($name).'" aria-label="Download '.esc_attr($name).'"><i class="fas fa-download" aria-hidden="true"></i><span>Download</span></a></div>';
+    if ($preview === '') {
+        return '<div class="hck-attachment-preview-card is-file" data-attachment-mime="'.$safe_mime.'"><div class="hck-attachment-preview-file-icon"><i class="fas fa-paperclip" aria-hidden="true"></i></div>'.$download.'</div>';
+    }
+    return '<div class="hck-attachment-preview-card" data-attachment-mime="'.$safe_mime.'">'.$preview.$download.'</div>';
+}
+
+/** Render all attachments linked to one HCK message in stored order. */
+function hck_render_message_attachments_markup($attachments) {
+    $html = '';
+    foreach ((array)$attachments as $att) {
+        $html .= hck_render_attachment_preview_markup($att);
+    }
+    return $html !== '' ? '<div class="hck-admin-msg-files hck-attachment-preview-grid">'.$html.'</div>' : '';
+}
+
 /** Absolute path of a stored attachment, or '' if it is not inside the ticket upload folder. */
 function hck_attachment_path($att) {
     if (strpos((string)$att->file_path, 'r2://') === 0) return (string)$att->file_path;
