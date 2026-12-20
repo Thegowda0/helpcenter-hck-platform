@@ -252,6 +252,9 @@ class HC_Database {
         self::ensure_column($arts, 'original_category_id', "bigint(20) unsigned DEFAULT NULL");
         self::ensure_column($arts, 'category_hidden_status', "varchar(20) DEFAULT NULL");
         self::ensure_column($arts, 'robots_meta',          "varchar(60) NOT NULL DEFAULT 'inherit'");
+        self::ensure_column($arts, 'meta_title',             "varchar(255) NOT NULL DEFAULT ''");
+        self::ensure_column($arts, 'meta_description',      "varchar(255) NOT NULL DEFAULT ''");
+        self::ensure_column($arts, 'json_ld',                 "longtext DEFAULT NULL");
         self::ensure_column($arts, 'last_action_at',       "datetime DEFAULT NULL");
         self::ensure_column($arts, 'last_action',          "varchar(50) DEFAULT NULL");
 
