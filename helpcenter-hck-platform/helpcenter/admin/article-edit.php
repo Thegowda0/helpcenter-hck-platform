@@ -289,6 +289,22 @@ $all_cats = HC_Core::get_categories(0, 'any', true);
                             <small>Comma separated.</small>
                         </div>
 
+                        <div class="hc-admin-field">
+                            <label>Meta Title <small>(maximum 60 characters)</small></label>
+                            <input type="text" id="hcMetaTitle" name="meta_title" maxlength="60" value="<?php echo $is_edit ? esc_attr($article->meta_title ?? '') : ''; ?>" placeholder="Search-friendly page title">
+                        </div>
+                        <div class="hc-admin-field">
+                            <label>Meta Description <small>(maximum 155 characters)</small></label>
+                            <textarea id="hcMetaDescription" name="meta_description" rows="3" maxlength="155" placeholder="Concise description shown in search results"><?php echo $is_edit ? esc_textarea($article->meta_description ?? '') : ''; ?></textarea>
+                        </div>
+                        <div class="hc-ai-seo-optimizer">
+                            <button type="button" class="hc-admin-btn hc-admin-btn-primary" id="hcOptimizeSeoAi" <?php echo $is_edit ? '' : 'disabled'; ?>>
+                                <i class="fas fa-wand-magic-sparkles"></i> Optimize SEO &amp; AI
+                            </button>
+                            <p class="description">Rebuilds the H2/H3 structure, adds a direct-answer summary, suggests validated links to published Help Center articles and saves TechArticle + FAQPage JSON-LD. OpenAI must be configured.</p>
+                            <div id="hcSeoAiOptimizeStatus" class="hc-muted" role="status" aria-live="polite"></div>
+                        </div>
+
                     </div>
                 </div>
 
