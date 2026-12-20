@@ -322,7 +322,13 @@ class HC_RAG_Enhancements {
         if (!$row_id) return new WP_Error('hc_rag_feedback_missing', 'The retrieval record could not be found. Your chat feedback was still received.', array('status' => 404));
         $updated = $wpdb->update(self::table(), array('feedback' => $rating), array('id' => $row_id), array('%d'), array('%d'));
         if ($updated === false) return new WP_Error('hc_rag_feedback_save', 'The feedback could not be saved.', array('status' => 500));
-        return rest_ensure_response(array('success' => true, 'message' => 'Thank you for rating this answer.'));
+        $response = array('success' => true, 'message' => 'Thank you for rating this answer.');
+        if ($rating === -1 && class_exists('HC_Production_Upgrades')) {
+            $handoff = HC_Production_Upgrades::handoff_for_session($session_hash, $question);
+            $response['handoff_available'] = !empty($handoff['handoff_available']);
+            $response['handoff_summary'] = (string) ($handoff['handoff_summary'] ?? '');
+        }
+        return rest_ensure_response($response);
     }
 
     private static function live_article_hits($hits) {
