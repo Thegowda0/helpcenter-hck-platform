@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.2.14: Release from main; serialize HCK reply retries and temporary-upload ownership across ticket transfers.
+// v0.2.14: Release from main; enforce transfer-safe HCK replies and attachment registration.
 // v0.1.210: Restore owner-scoped staged customer attachments after refresh and isolate chips by ticket.
 // v0.1.209: Add private signed download actions for non-previewable customer attachments.
 // v0.1.208: Persist AI isolation per conversation across history switching and keep busy picker selection honest.
