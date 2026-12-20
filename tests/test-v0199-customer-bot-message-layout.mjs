@@ -9,7 +9,7 @@ const settings = read('helpcenter-hck-platform/helpcenter/admin/operations/confi
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(headerVersion, '0.1.199', 'plugin header is bumped to v0.1.199');
+assert.equal(headerVersion, '0.1.200', 'plugin header is bumped to v0.1.200');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');
@@ -45,8 +45,8 @@ assert.match(script, /m\.sender_name\|\|'Support specialist'/,
   'human agent name comes from the actual sender payload');
 assert.match(script, /root\.dataset\.customerName/,
   'customer sender label uses the resolved customer display name');
-assert.match(script, /hc-ai-sender-label/,
-  'sender labels are rendered inside the message bubble');
+assert.match(script, /node\.insertBefore\(senderLabel,bubbleNode\)/,
+  'sender labels are rendered as siblings immediately above the message bubble');
 assert.match(script, /if\(!grouped\)\s*\{/,
   'sender labels appear once at the beginning of a grouped sender sequence');
 assert.doesNotMatch(script, /node\.insertBefore\(avatarNode/,
@@ -79,4 +79,27 @@ for (const setting of ['hc_ai_bot_name', 'hc_ai_bot_icon']) {
   assert.ok(settings.includes('name="settings[' + setting + ']"'),
     'Bot Customization continues to expose ' + setting);
 }
-console.log('PASS: v0.1.199 customer bot sender identity, compact bubbles, avatar removal and responsive control regression checks.');
+assert.match(css, /opacity:\.48!important/, 'sender labels remain visible but visually subdued outside the bubble');
+
+assert.match(script, /function showEscalationForm\(anchorMessage\)/,
+  'handoff form creation receives the triggering assistant message as its anchor');
+assert.match(script, /showEscalationFormReady\(anchorMessage\)/,
+  'asynchronous follow-up check preserves the handoff message anchor');
+assert.match(script, /if\(anchorMessage&&anchorMessage\.parentNode===msgs\)\{box\.__hcAnchorMessage=anchorMessage;msgs\.insertBefore\(box,anchorMessage\.nextSibling\);\}else\{msgs\.appendChild\(box\);\}/,
+  'connection form is inserted immediately after the connecting assistant message, with a safe fallback');
+assert.match(script, /if\(r\.data&&r\.data\.human_handoff_intent\)\{showEscalationForm\(botMsg\);\}/,
+  'explicit handoff intent anchors the popup after its confirmation message');
+assert.match(script, /cta\.addEventListener\('click',function\(\)\{showEscalationForm\(botMsg\);\}\)/,
+  'manual connect CTA anchors the popup after the assistant message that offered it');
+
+
+assert.match(script, /var anchoredForm=msgs\.querySelector\('\.hc-ai-escalation-form'\)/,
+  'AI history/realtime reconciliation finds the currently anchored handoff form');
+assert.match(script, /anchoredForm&&anchoredForm\.__hcAnchorMessage===node/,
+  'the handoff form remains attached to the exact confirmation message');
+assert.match(script, /if\(keepFormAfterNode\)msgs\.insertBefore\(anchoredForm,node\.nextSibling\)/,
+  'message sequence reordering moves the handoff form with its confirmation instead of separating them');
+assert.match(script, /box\.__hcAnchorMessage=anchorMessage/,
+  'the form stores the message that triggered the connection prompt');
+
+console.log('PASS: v0.1.200 sender identity, five-minute grouping, compact bubbles, and anchored human-handoff form ordering.');

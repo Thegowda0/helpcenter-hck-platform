@@ -116,7 +116,8 @@ hc_handoff_check(
     && strpos($ai, "if(!grouped){") !== false
     && strpos($ai, "senderIconName=item.type==='bot'?") !== false
     && strpos($ai, "item.type==='agent'?'fa-headset'") !== false
-    && strpos($ai, "node.insertBefore(avatarNode") === false,
+    && strpos($ai, "node.insertBefore(avatarNode") === false
+    && strpos($ai, "node.insertBefore(senderLabel,bubbleNode)") !== false,
     'grouped rows show one compact sender label with the configured AI icon or agent icon instead of avatars'
 );
 hc_handoff_check(strpos($ai, '#d9fdd3') !== false && strpos($ai, '#efeae2') !== false && strpos($ai, '#008069') !== false && strpos($ai, '#2563eb') !== false && strpos($ai, '#7c3aed') !== false, 'customer, AI and agent chat colours match the supplied reference design');
