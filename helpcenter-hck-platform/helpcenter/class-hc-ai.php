@@ -744,16 +744,29 @@ class HC_AI {
   if(mb_strlen($q)<3||mb_strlen($q)>500) wp_send_json_error(array('message'=>'Enter a longer search question.'));
   if(preg_match('/^(hi|hello|hey|good morning|good afternoon|good evening)[!.? ]*$/i',$q)) wp_send_json_success(array('enabled'=>true,'summary'=>'Hi! Ask a question and I’ll look for answers in the Help Center.','sources'=>array()));
   if(self::limit_reached()) wp_send_json_success(array('enabled'=>true,'summary'=>'AI search is temporarily unavailable because the usage limit has been reached. You can still browse the article results below.','sources'=>array()));
-  $v=self::vector($q); if(is_wp_error($v)) wp_send_json_success(array('enabled'=>true,'summary'=>'AI search is temporarily unavailable. Browse the matching articles below.','sources'=>array()));
-  $ns=(string)self::opt('namespace','helpcenter');
-  $matches=self::cached_vector_search($ns,$v,5,array('title','url','text','slug','article_id','category_id','updated_at','content_type','source_label','training_id','embedding_provider','embedding_model','embedding_dimension'));
-  if(is_wp_error($matches)) wp_send_json_success(array('enabled'=>true,'summary'=>'I could not retrieve AI matches right now. The regular search results are still available below.','sources'=>array()));
-  $sources=array();$context='';$threshold=(float)self::opt('min_score','0.02');$embedding_provider=(string)self::opt('embedding_provider','gemini');$embedding_model=(string)self::opt($embedding_provider.'_embedding_model',$embedding_provider==='openai'?'text-embedding-3-small':'gemini-embedding-001');
-  foreach(($matches['result']['hits']??$matches['matches']??array()) as $m){$md=$m['fields']??$m;if(!empty($md['embedding_model'])&&((string)($md['embedding_provider']??'')!==$embedding_provider||(string)$md['embedding_model']!==$embedding_model||(int)($md['embedding_dimension']??0)!==count($v)))continue;$score=(float)($m['_score']??$m['score']??0);$manual=isset($md['content_type'])&&$md['content_type']==='manual';if($score<$threshold||empty($md['text']))continue;$url=!empty($md['url'])?esc_url_raw($md['url']):'';if(!$url&&!$manual)continue;$title=(string)($md['title']??($manual?'Manual knowledge':'Help article'));if($url)$sources[]=array('title'=>$title,'url'=>$url,'score'=>round($score,5));$context.="\n\nSOURCE TYPE: ".($manual?'Manual knowledge':'Help Center article')."\nTITLE: ".$title.($url?"\nURL: ".$url:'').($manual&&!empty($md['source_label'])?"\nSOURCE LABEL: ".$md['source_label']:'')."\nPASSAGE: ".mb_substr((string)$md['text'],0,2500);}
-  if(!$context){wp_send_json_success(array('enabled'=>true,'summary'=>'I could not find a relevant answer in the Help Center. Try a different phrase or open one of the search results below.','sources'=>array()));}
-  $messages=array(array('role'=>'system','content'=>'Write a short, helpful search summary (2–4 sentences). Answer only from the supplied Help Center passages. Do not add general knowledge or invent steps. If the passages do not answer the question, say that no clear answer was found. Do not include URLs; related articles are shown separately.\nSOURCES:'.$context),array('role'=>'user','content'=>$q));
-  $answer=self::chat_model($messages);if(is_wp_error($answer)||!$answer)$answer='I found related Help Center articles. Open the results below to see whether they answer your question.';
-  wp_send_json_success(array('enabled'=>true,'summary'=>wp_strip_all_tags($answer),'sources'=>$sources));
+  $vector=self::vector($q);
+  if(is_wp_error($vector)) wp_send_json_success(array('enabled'=>true,'summary'=>'AI search is temporarily unavailable. Browse the matching articles below.','sources'=>array()));
+  if(!class_exists('HC_RAG_Enhancements')) wp_send_json_success(array('enabled'=>true,'summary'=>'AI search is temporarily unavailable. Browse the matching articles below.','sources'=>array()));
+  $retrieval=HC_RAG_Enhancements::retrieve_with_crag($q,$vector);
+  if(is_wp_error($retrieval)) wp_send_json_success(array('enabled'=>true,'summary'=>'I could not retrieve AI matches right now. The regular search results are still available below.','sources'=>array()));
+  $sources=array();$context='';$source_lookup=array();
+  foreach((array)($retrieval['hits']??array()) as $hit){
+   $fields=$hit['fields']??$hit;
+   $score=(float)($hit['_hc_rerank_score']??0);
+   $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
+   if($score<0.35||empty($fields['text'])||!$url||!wp_http_validate_url($url))continue;
+   $title=(string)($fields['title']??'Help article');
+   if(!isset($source_lookup[$url])){$source_lookup[$url]=true;$sources[]=array('title'=>$title,'url'=>$url,'score'=>round($score,5));}
+   $context.="\n\nSOURCE TYPE: Help Center article\nTITLE: ".$title."\nURL: ".$url."\nPASSAGE: ".mb_substr((string)$fields['text'],0,2500);
+  }
+  if(!$context){wp_send_json_success(array('enabled'=>true,'summary'=>'I could not find a relevant answer in the Help Center after a second retrieval pass. Try a different phrase or open one of the search results below.','sources'=>array()));}
+  $messages=array(
+   array('role'=>'system','content'=>'Write a short, helpful search summary (2–4 sentences). Answer only from the supplied published Help Center passages. Do not add general knowledge or invent steps. If the passages do not answer the question, say that no clear answer was found. Do not include URLs; validated related articles are shown separately.\nSOURCES:'.$context),
+   array('role'=>'user','content'=>$q)
+  );
+  $answer=self::chat_model($messages,true,0);
+  if(is_wp_error($answer)||!$answer)$answer='I found related Help Center articles. Open the results below to see whether they answer your question.';
+  wp_send_json_success(array('enabled'=>true,'summary'=>wp_strip_all_tags($answer),'sources'=>$sources,'top_score'=>(float)($retrieval['max_score']??0),'crag_pass'=>(int)($retrieval['pass']??1)));
  }
  public static function delete_manual_training(){
   self::admin_check();if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to delete the vectors for these sources.'));
