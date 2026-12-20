@@ -80,4 +80,16 @@ for (const setting of ['hc_ai_bot_name', 'hc_ai_bot_icon']) {
     'Bot Customization continues to expose ' + setting);
 }
 assert.match(css, /opacity:\.48!important/, 'sender labels remain visible but visually subdued outside the bubble');
-console.log('PASS: v0.1.200 customer bot sender identity, subtle outside-bubble labels, five-minute grouping, compact bubbles and responsive controls.');
+
+assert.match(script, /function showEscalationForm\(anchorMessage\)/,
+  'handoff form creation receives the triggering assistant message as its anchor');
+assert.match(script, /showEscalationFormReady\(anchorMessage\)/,
+  'asynchronous follow-up check preserves the handoff message anchor');
+assert.match(script, /if\(anchorMessage&&anchorMessage\.parentNode===msgs\)\{msgs\.insertBefore\(box,anchorMessage\.nextSibling\);\}else\{msgs\.appendChild\(box\);\}/,
+  'connection form is inserted immediately after the connecting assistant message, with a safe fallback');
+assert.match(script, /if\(r\.data&&r\.data\.human_handoff_intent\)\{showEscalationForm\(botMsg\);\}/,
+  'explicit handoff intent anchors the popup after its confirmation message');
+assert.match(script, /cta\.addEventListener\('click',function\(\)\{showEscalationForm\(botMsg\);\}\)/,
+  'manual connect CTA anchors the popup after the assistant message that offered it');
+
+console.log('PASS: v0.1.200 sender identity, five-minute grouping, compact bubbles, and anchored human-handoff form ordering.');
