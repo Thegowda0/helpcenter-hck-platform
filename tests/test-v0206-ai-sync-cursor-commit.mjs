@@ -39,6 +39,8 @@ assert.equal((apply.match(/commitAiSyncCursor\(id,committedSequence,trackCursor\
   'existing/optimistic and newly-created message paths both commit cursors after reconciliation');
 assert.ok(apply.includes('hcApplyChatGrouping();\n   commitAiSyncCursor(id,committedSequence,trackCursor);'),
   'message cursor is committed after the DOM reconciliation and grouping pass');
+assert.ok(apply.includes("add(m.content,who,m.sources||[],true,who==='bot',id,false,committedSequence,m.created_at,senderId)"),
+  'new sync bubbles do not mutate the cursor inside the generic add() renderer');
 
 const pollStart = script.indexOf('function pollAiConversation(){');
 const pollEnd = script.indexOf('function startAiConversationSync()', pollStart);
