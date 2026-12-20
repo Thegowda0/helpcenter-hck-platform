@@ -6797,7 +6797,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $can_claim=($agent_id===0 && absint($ticket->agent_id??0)===0 && absint($ticket->assigned_to??0)===0 && in_array((string)$ticket->status,array('open','in_progress','awaiting_reply'),true));
         if (function_exists('hck_user_can_access_ticket') && !hck_user_can_access_ticket($ticket) && !$can_claim) wp_send_json_error(array('message'=>'You do not have permission to view this ticket.'),403);
         $can_view_staff_transcript=function_exists('hck_user_can_view_staff_ticket') && hck_user_can_view_staff_ticket($ticket,get_current_user_id());
-        $messages=hck_get_messages($hck_id,true);
+        $messages=hck_get_messages($hck_id,$can_view_staff_transcript);
         // Customer ownership and the unassigned-ticket preview path grant access
         // only to the public transcript. Internal notes and handoff briefs require
         // explicit ticket-specific staff visibility (assigned agent or supervisor).
