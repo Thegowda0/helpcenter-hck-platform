@@ -50,6 +50,10 @@ for (const control of [
 ]) {
   assert.ok(theme.includes(control), 'Human Support theme colors the ' + control + ' control');
 }
+assert.match(theme, /\.hc-ai-alert-settings[\\s\\S]*var\\(--hc-ai-messages-bg-color/,
+  'notification settings use the same saved panel palette');
+assert.match(theme, /\.hc-ai-human-history-closed[\\s\\S]*var\\(--hc-ai-system-notice-bg-color/,
+  'the closed-transcript notice uses the saved system-notice palette');
 assert.doesNotMatch(theme, /#16835f|#278365|#16956b/,
   'the final Human Support theme no longer imposes the hard-coded green avatar, sender or agent accent');
 assert.match(theme, /scroll-behavior:auto!important/,
