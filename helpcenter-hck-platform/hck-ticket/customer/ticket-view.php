@@ -260,19 +260,17 @@ if (!empty($related) && function_exists('wc_get_order')) {
                 <div class="hck-admin-msg-body">
                     <div class="hck-msg-text"><?php echo wp_kses_post($msg->message); ?></div>
                     <?php if (!empty($atts)): ?>
-                    <div class="hck-admin-msg-files">
-                        <?php foreach ($atts as $att):
-                            $ext = strtolower($att->file_type ?: pathinfo($att->file_path, PATHINFO_EXTENSION));
-                            $is_img = in_array($ext, array('jpg','jpeg','png','webp','gif'));
-                            $is_pdf = $ext === 'pdf';
-                            $icon = $is_img ? 'image' : ($is_pdf ? 'file-pdf' : 'file');
-                        ?>
-                        <a href="<?php echo esc_url(hck_attachment_url($att)); ?>" target="_blank" rel="noopener" class="hck-file-link">
-                            <i class="fas fa-<?php echo $icon; ?>"></i>
-                            <span><?php echo esc_html($att->filename); ?></span>
-                        </a>
-                        <?php endforeach; ?>
-                    </div>
+                    <?php
+                        if (function_exists('hck_render_message_attachments_markup')) {
+                            echo hck_render_message_attachments_markup($atts);
+                        } else {
+                            echo '<div class="hck-admin-msg-files">';
+                            foreach ($atts as $att) {
+                                echo '<a href="'.esc_url(hck_attachment_url($att)).'" target="_blank" rel="noopener" class="hck-file-link" download="'.esc_attr((string)($att->filename ?? 'Attachment')).'"><i class="fas fa-paperclip"></i> <span>'.esc_html((string)($att->filename ?? 'Attachment')).'</span></a>';
+                            }
+                            echo '</div>';
+                        }
+                    ?>
                     <?php endif; ?>
                     <span class="hck-msg-time" data-time="<?php echo esc_attr($created_at); ?>" title="<?php echo esc_attr($created_at); ?>" aria-label="<?php echo esc_attr('Sent ' . $display_time); ?>"><?php echo esc_html($display_time); ?></span>
                 </div>
