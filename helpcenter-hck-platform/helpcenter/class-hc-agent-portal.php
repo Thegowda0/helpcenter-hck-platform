@@ -3267,7 +3267,7 @@ function setAssignmentControlsEnabled(enabled){
    if(kind==='video'||mime.indexOf('video/')===0){
     return '<div class="msg-attachment inline-media hc-multi-attachment"><small>Video · '+name+'</small><video src="'+url+'" controls preload="metadata" playsinline></video>'+download+'</div>';
    }
-   if(mime==='application/pdf'||mime==='text/plain'||mime==='text/csv'){
+   if(mime==='application/pdf'){
     return '<div class="msg-attachment inline-media hc-multi-attachment"><small>Document · '+name+'</small><iframe src="'+url+'" title="'+name+'" loading="lazy" sandbox style="width:min(100%,520px);height:300px;border:1px solid #e1e5ef;border-radius:9px;background:#fff"></iframe>'+download+'</div>';
    }
    return '<div class="msg-attachment hc-multi-attachment"><div class="file-link"><i class="fa-solid fa-paperclip" aria-hidden="true"></i><span>'+name+'</span></div>'+download+'</div>';
