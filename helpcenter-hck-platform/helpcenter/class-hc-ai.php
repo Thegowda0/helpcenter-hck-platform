@@ -267,14 +267,48 @@ class HC_AI {
  }
  public static function index_stats(){self::admin_check();$r=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($r))wp_send_json_error(array('message'=>$r->get_error_message()));$ns=$r['namespaces']??array();$count=0;foreach($ns as $v)$count+=(int)($v['vectorCount']??$v['recordCount']??0);$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$manual=get_option('hc_ai_manual_training',array());if(!is_array($manual))$manual=array();$indexed=0;$failed=0;foreach($manifest as $row){if(($row['status']??'')==='indexed')$indexed++;elseif(($row['status']??'')==='failed')$failed++;}wp_send_json_success(array('message'=>'Pinecone index statistics refreshed.','dimension'=>(int)($r['dimension']??0),'total_vector_count'=>(int)($r['totalVectorCount']??$count),'namespaces'=>$ns,'index_fullness'=>$r['indexFullness']??null,'manual_sources'=>count($manual),'indexed_articles'=>$indexed,'failed_articles'=>$failed));}
  public static function test_retrieval(){
-  self::admin_check();if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save settings first.'));$q=sanitize_textarea_field(wp_unslash($_POST['query']??''));if(mb_strlen($q)<3||mb_strlen($q)>500)wp_send_json_error(array('message'=>'Enter a test query between 3 and 500 characters.'));
-  $v=self::vector($q);if(is_wp_error($v))wp_send_json_error(array('message'=>'Query embedding failed: '.$v->get_error_message()));
-  $top_k=max(8,min(32,absint(self::opt('retrieval_candidates','16'))));$hits=self::cached_vector_search((string)self::opt('namespace','helpcenter'),$v,$top_k,array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension'));
-  if(is_wp_error($hits))wp_send_json_error(array('message'=>'Pinecone retrieval failed: '.$hits->get_error_message()));
-  $candidates=self::filter_current_article_hits($hits['result']['hits']??$hits['matches']??array());
-  $ranked=self::rank_retrieval_hits($q,$candidates);$out=array();$threshold=(float)self::opt('min_score','0.02');$provider=(string)self::opt('embedding_provider','gemini');$model=(string)self::opt($provider.'_embedding_model',$provider==='openai'?'text-embedding-3-small':'gemini-embedding-001');
-  foreach(array_slice($ranked,0,32) as $m){$f=$m['fields']??$m;$score=(float)($m['_score']??$m['score']??0);$manual=isset($f['content_type'])&&$f['content_type']==='manual';if(empty($f['text'])||empty($f['url'])&&!$manual)continue;$mismatch=!empty($f['embedding_model'])&&((string)($f['embedding_provider']??'')!==$provider||(string)$f['embedding_model']!==$model||(int)($f['embedding_dimension']??0)!==count($v));$out[]=array('title'=>(string)($f['title']??'Untitled knowledge'),'url'=>(string)($f['url']??''),'type'=>$manual?'Manual knowledge':'Help Center article','score'=>round($score,5),'lexical_score'=>(float)($m['_hc_lexical_score']??0),'rerank_score'=>(float)($m['_hc_rerank_score']??$score),'passes_threshold'=>$score>=$threshold,'threshold'=>$threshold,'embedding_provider'=>(string)($f['embedding_provider']??''),'embedding_model'=>(string)($f['embedding_model']??''),'embedding_dimension'=>(int)($f['embedding_dimension']??0),'embedding_metadata_missing'=>empty($f['embedding_model']),'embedding_model_mismatch'=>$mismatch,'excerpt'=>wp_html_excerpt(wp_strip_all_tags((string)$f['text']),260,'…'));}
-  wp_send_json_success(array('message'=>'Retrieved '.count($out).' candidate matches and ranked them by semantic relevance with a small lexical tie-breaker.','results'=>$out,'threshold'=>$threshold,'dimension'=>count($v),'candidates_requested'=>$top_k));
+  self::admin_check();
+  if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save settings first.'));
+  $q=sanitize_textarea_field(wp_unslash($_POST['query']??''));
+  if(mb_strlen($q)<3||mb_strlen($q)>500)wp_send_json_error(array('message'=>'Enter a test query between 3 and 500 characters.'));
+  if(!class_exists('HC_RAG_Enhancements'))wp_send_json_error(array('message'=>'The Pinecone reranking service is unavailable.'),503);
+  $vector=self::vector($q);
+  if(is_wp_error($vector))wp_send_json_error(array('message'=>'Query embedding failed: '.$vector->get_error_message()));
+  $retrieval=HC_RAG_Enhancements::retrieve_with_crag($q,$vector);
+  if(is_wp_error($retrieval))wp_send_json_error(array('message'=>'Pinecone retrieval/reranking failed: '.$retrieval->get_error_message()));
+  $threshold=0.35;
+  $out=array();
+  foreach((array)($retrieval['hits']??array()) as $hit){
+   $fields=$hit['fields']??$hit;
+   $score=(float)($hit['_hc_rerank_score']??0);
+   $manual=isset($fields['content_type'])&&$fields['content_type']==='manual';
+   $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
+   if(empty($fields['text'])||(!$url&&!$manual))continue;
+   $out[]=array(
+    'title'=>(string)($fields['title']??'Untitled knowledge'),
+    'url'=>$url,
+    'type'=>$manual?'Manual knowledge':'Help Center article',
+    'score'=>round($score,5),
+    'rerank_score'=>round($score,5),
+    'passes_threshold'=>$score >= $threshold,
+    'threshold'=>$threshold,
+    'embedding_provider'=>(string)($fields['embedding_provider']??''),
+    'embedding_model'=>(string)($fields['embedding_model']??''),
+    'embedding_dimension'=>(int)($fields['embedding_dimension']??0),
+    'excerpt'=>wp_html_excerpt(wp_strip_all_tags((string)$fields['text']),260,'…')
+   );
+  }
+  wp_send_json_success(array(
+   'message'=>'Retrieved 20 Pinecone candidates, reranked with bge-reranker-v2-m3, and applied the 0.35 confidence gate.',
+   'results'=>$out,
+   'threshold'=>$threshold,
+   'top_score'=>(float)($retrieval['max_score']??0),
+   'initial_top_score'=>(float)($retrieval['initial_max_score']??0),
+   'crag_pass'=>(int)($retrieval['pass']??1),
+   'rewritten_queries'=>array_values((array)($retrieval['queries']??array($q))),
+   'candidates_requested'=>20,
+   'top_n'=>4
+  ));
  }
  private static function set_article_manifest($article,$status,$chunks=null,$error='',$stale_chunks=null,$vector_ids=null){
   $id=(int)($article->id??0);if(!$id)return;$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$previous=$manifest[(string)$id]??array();$manifest[(string)$id]=array('article_id'=>$id,'title'=>(string)($article->title??''),'slug'=>(string)($article->slug??''),'status'=>$status,'chunks'=>$chunks===null?(int)($previous['chunks']??0):max(0,(int)$chunks),'stale_chunks'=>$stale_chunks===null?(int)($previous['stale_chunks']??0):max(0,(int)$stale_chunks),'content_hash'=>isset($article->title,$article->slug,$article->excerpt,$article->content,$article->category_id)?hash('sha256',(string)$article->title."\n".(string)$article->slug."\n".(string)$article->excerpt."\n".(string)$article->content."\n".(int)$article->category_id):($previous['content_hash']??''),'updated_at'=>(string)($article->updated_at??''),'indexed_at'=>$status==='indexed'?current_time('mysql'):($previous['indexed_at']??''),'error'=>$error,'vector_ids'=>is_array($vector_ids)?array_values(array_map('sanitize_text_field',$vector_ids)):(array)($previous['vector_ids']??array()),'quality_score'=>isset($article->content)?self::article_quality_score($article):($previous['quality_score']??0),'checked_at'=>current_time('mysql'));if(count($manifest)>2000)$manifest=array_slice($manifest,-2000,null,true);update_option('hc_ai_article_index_manifest',$manifest,false);
