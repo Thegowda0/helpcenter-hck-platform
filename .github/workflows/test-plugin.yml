@@ -156,6 +156,7 @@ jobs:
           node tests/test-v0195-hck-agent-self-echo-reconcile.mjs
           node tests/test-v0196-bidirectional-typing-indicators.mjs
           node tests/test-v0197-hck-multi-attachment-previews.mjs
+          node tests/test-v0198-hck-private-note-sync-privacy.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-v0180-admin-operations-availability.mjs
           node tests/test-v0181-support-operations-blank-page.mjs

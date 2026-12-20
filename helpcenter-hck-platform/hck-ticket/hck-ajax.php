@@ -1154,7 +1154,14 @@ function hck_ajax_mutate_internal_note($operation, $message = '') {
     $tickets = $wpdb->prefix.'hck_tickets';
     $messages = $wpdb->prefix.'hck_ticket_messages';
     $logs = $wpdb->prefix.'hck_ticket_logs';
-    foreach (array($tickets,$messages,$logs) as $transaction_table) {
+    $realtime_outbox = $wpdb->prefix.'hc_realtime_outbox';
+    if (!class_exists('HC_Realtime') || !method_exists('HC_Realtime','outbox_storage_ready')
+        || !method_exists('HC_Realtime','publish_hck_note_event')
+        || !method_exists('HC_Realtime','hck_note_event_key')
+        || !HC_Realtime::outbox_storage_ready()) {
+        wp_send_json_error(array('message'=>'Private-note changes are unavailable because staff realtime delivery is not transaction-ready. No change was made.'),503);
+    }
+    foreach (array($tickets,$messages,$logs,$realtime_outbox) as $transaction_table) {
         $wpdb->last_error = '';
         $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s',$transaction_table));
         if (!empty($wpdb->last_error) || !$status || strtolower((string)($status->Engine ?? '')) !== 'innodb') {
@@ -1219,6 +1226,11 @@ function hck_ajax_mutate_internal_note($operation, $message = '') {
         wp_send_json_error(array('message'=>'The private note audit entry could not be saved. No change was committed.'),500);
     }
     $log_id = (int)$wpdb->insert_id;
+    $note_operation = $operation === 'edit' ? 'edited' : 'deleted';
+    if (!HC_Realtime::publish_hck_note_event($ticket_id,$message_id,$note_operation,$log_id,$uid,false)) {
+        $wpdb->query('ROLLBACK');
+        wp_send_json_error(array('message'=>'The private-note change could not be queued for staff synchronization. No change was committed.'),503);
+    }
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
         $wpdb->last_error = '';
@@ -1234,11 +1246,18 @@ function hck_ajax_mutate_internal_note($operation, $message = '') {
         $ticket_error = (string)$wpdb->last_error;
         $wpdb->last_error = '';
         $audit_id = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$logs} WHERE id=%d AND ticket_id=%d AND action=%s",$log_id,$ticket_id,$action));
-        if ($ticket_error !== '' || !$confirmed || (int)$audit_id !== $log_id) {
-            wp_send_json_error(array('message'=>'The database could not confirm whether the private note change completed. Refresh before retrying.'),503);
+        $audit_error = (string)$wpdb->last_error;
+        $wpdb->last_error = '';
+        $event_key = HC_Realtime::hck_note_event_key($ticket_id,$log_id);
+        $event_id = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$realtime_outbox} WHERE event_key=%s",$event_key));
+        $event_error = (string)$wpdb->last_error;
+        if ($ticket_error !== '' || $audit_error !== '' || $event_error !== '' || !$confirmed
+            || (int)$audit_id !== $log_id || (int)$event_id <= 0) {
+            wp_send_json_error(array('message'=>'The database could not confirm whether the private note change and staff sync event completed. Refresh before retrying.'),503);
         }
     }
 
+    HC_Realtime::schedule_outbox_flush();
     if (function_exists('hck_cf_live_enqueue_record')) {
         hck_cf_live_enqueue_record('hck_message',$message_id);
         if ($log_id) hck_cf_live_enqueue_record('hck_log',$log_id);
@@ -1318,6 +1337,15 @@ function hck_ajax_send_reply() {
         if ($existing_row) {
             wp_send_json_success(array('message'=>'Reply was already saved.','message_id'=>(int)$existing_row->id,'created_at'=>(string)($existing_row->created_at ?? ''),'duplicate'=>true));
         }
+    }
+
+    // Private-note changes use a separate staff-only realtime channel. The
+    // durable outbox is part of the same transaction as the note and audit row.
+    if ($internal && (!class_exists('HC_Realtime') || !method_exists('HC_Realtime','outbox_storage_ready')
+        || !method_exists('HC_Realtime','publish_hck_note_event')
+        || !method_exists('HC_Realtime','hck_note_event_key')
+        || !HC_Realtime::outbox_storage_ready())) {
+        wp_send_json_error(array('message'=>'Private-note synchronization is unavailable. No note was saved.'),503);
     }
 
     // Message, attachment rows, ticket state and durable outboxes must share
@@ -1513,6 +1541,11 @@ function hck_ajax_send_reply() {
         foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
         wp_send_json_error(array('message'=>'The reply audit entry could not be saved. No reply was committed; please retry.'),500);
     }
+    if ($internal && !HC_Realtime::publish_hck_note_event($ticket_id,$msg_id,'created',$reply_log_id,$user_id,false)) {
+        $wpdb->query('ROLLBACK');
+        foreach ($new_upload_paths as $new_upload_path) hck_cleanup_failed_agent_upload_file($new_upload_path);
+        wp_send_json_error(array('message'=>'The private note could not be queued for staff synchronization. No note was committed.'),503);
+    }
 
     if ($wpdb->query('COMMIT') === false) {
         $wpdb->query('ROLLBACK');
@@ -1529,6 +1562,17 @@ function hck_ajax_send_reply() {
         ));
         $log_verify_error = (string)$wpdb->last_error;
         $wpdb->last_error = '';
+        $note_event_id = 0;
+        $note_event_error = '';
+        if ($internal) {
+            $note_event_key = HC_Realtime::hck_note_event_key($ticket_id,$reply_log_id);
+            $note_event_id = $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$wpdb->prefix}hc_realtime_outbox WHERE event_key=%s",
+                $note_event_key
+            ));
+            $note_event_error = (string)$wpdb->last_error;
+            $wpdb->last_error = '';
+        }
         $persisted_ticket = $wpdb->get_row($wpdb->prepare(
             "SELECT status FROM {$wpdb->prefix}hck_tickets WHERE id=%d",
             $ticket_id
@@ -1541,11 +1585,13 @@ function hck_ajax_send_reply() {
         ));
         $attachment_verify_error = (string)$wpdb->last_error;
         $expected_status = (string)($update['status'] ?? $ticket->status);
-        if ($message_verify_error !== '' || $log_verify_error !== '' || $ticket_verify_error !== '' || $attachment_verify_error !== '') {
+        if ($message_verify_error !== '' || $log_verify_error !== '' || $note_event_error !== ''
+            || $ticket_verify_error !== '' || $attachment_verify_error !== '') {
             // Do not delete physical files while the database outcome is unknown.
-            wp_send_json_error(array('message'=>'The database could not confirm whether the reply and its audit entry were committed. Refresh before retrying.'),503);
+            wp_send_json_error(array('message'=>'The database could not confirm whether the reply, audit and staff sync event were committed. Refresh before retrying.'),503);
         }
         if ((int)$persisted_message === $msg_id && (int)$persisted_log === $reply_log_id
+            && (!$internal || (int)$note_event_id > 0)
             && $persisted_ticket && (string)$persisted_ticket->status === $expected_status) {
             // The COMMIT acknowledgement was lost, but all durable markers exist.
         } elseif (!(int)$persisted_message && !(int)$persisted_log) {
@@ -1557,8 +1603,8 @@ function hck_ajax_send_reply() {
             wp_send_json_error(array('message'=>'The reply commit outcome is inconsistent and needs verification. Refresh before retrying.'),503);
         }
     }
-    if (!$internal && class_exists('HC_Realtime') && method_exists('HC_Realtime', 'schedule_outbox_flush')) {
-        // The durable HCK event is now committed and can be delivered safely.
+    if (class_exists('HC_Realtime') && method_exists('HC_Realtime', 'schedule_outbox_flush')) {
+        // Public messages and staff-only note invalidations are now committed.
         HC_Realtime::schedule_outbox_flush();
     }
     if (!$internal && (string)$ticket->status==='resolved') {
