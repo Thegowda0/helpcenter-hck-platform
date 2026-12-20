@@ -283,6 +283,11 @@ class HC_RAG_Enhancements {
         if (!$session_hash || $question === '' || !in_array($rating, array(-1, 1), true)) {
             return new WP_Error('hc_rag_feedback_invalid', 'The feedback details are invalid.', array('status' => 400));
         }
+        $ip = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '');
+        $network_key = 'hc_rag_feedback_net_' . substr(hash('sha256', $ip), 0, 24);
+        $network_count = (int) get_transient($network_key);
+        if ($network_count >= 80) return new WP_Error('hc_rag_feedback_network_rate', 'Too many ratings have been submitted from this network. Please try again later.', array('status' => 429));
+        set_transient($network_key, $network_count + 1, 10 * MINUTE_IN_SECONDS);
         $rate_key = 'hc_rag_feedback_' . substr(hash('sha256', $session_hash), 0, 32);
         $count = (int) get_transient($rate_key);
         if ($count >= 8) return new WP_Error('hc_rag_feedback_rate', 'You have already submitted several ratings. Please try again later.', array('status' => 429));
