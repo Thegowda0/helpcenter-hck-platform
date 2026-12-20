@@ -39,7 +39,9 @@ assert.ok(queueBlock.indexOf('hck_publish_saved_message_realtime($ticket_id, $ms
   'the durable HCK event is inserted before the message transaction commits');
 assert.ok(send.indexOf("$wpdb->query('COMMIT')") < send.indexOf('HC_Realtime::schedule_outbox_flush()'),
   'the HCK outbox worker is only launched after commit');
-assert.match(send, /if \(!\$internal && class_exists\('HC_Realtime'\)[\s\S]*schedule_outbox_flush\(\)/,
-  'internal notes remain excluded from public delivery and public messages schedule their committed outbox');
+assert.match(send, /if \(\$internal && !HC_Realtime::publish_hck_note_event\(\$ticket_id,\$msg_id,'created',\$reply_log_id,\$user_id,false\)\)/,
+  'internal notes queue only a separate content-free staff event and never enter public message delivery');
+assert.match(send, /if \(class_exists\('HC_Realtime'\) && method_exists\('HC_Realtime', 'schedule_outbox_flush'\)\)[\s\S]*schedule_outbox_flush\(\)/,
+  'public messages and staff-only note invalidations schedule their committed outbox after commit');
 
 console.log('PASS: HCK public replies atomically persist their durable realtime event and launch delivery only after commit.');
