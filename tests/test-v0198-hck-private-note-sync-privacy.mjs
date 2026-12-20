@@ -44,7 +44,10 @@ assert.ok(token.includes("$staff_channel = 'hck-staff-' . $hck_ticket_id"), 'a t
 assert.ok(token.includes('hck_user_can_view_staff_ticket($hck_ticket, $uid)'), 'staff channel grant requires staff-side visibility rather than customer ownership alone');
 assert.ok(token.includes('if ($can_view_staff_transcript) $channels[] = $staff_channel'), 'staff note channel is returned only to authorized staff viewers');
 assert.ok(token.includes('if ($can_view_staff_transcript) $capability[$staff_channel] = array(\'subscribe\')'), 'staff note channel is subscribe-only to authorized staff');
-const customerBranch = token.slice(token.indexOf('            } else {', token.indexOf('if ($hck_staff)')));
+const customerBranchStart = token.indexOf('$customer_can_publish =');
+const customerBranchEnd = token.indexOf('$token = self::request_token($capability, $client_id, 3600000)', customerBranchStart);
+assert.ok(customerBranchStart >= 0 && customerBranchEnd > customerBranchStart, 'customer capability block is bounded');
+const customerBranch = token.slice(customerBranchStart, customerBranchEnd);
 assert.ok(customerBranch.includes('$customer_channel') && customerBranch.includes('$agent_channel'), 'customer tokens retain only the existing public chat channels');
 assert.ok(!customerBranch.includes('$staff_channel'), 'customer tokens are never granted the private-note staff channel');
 
