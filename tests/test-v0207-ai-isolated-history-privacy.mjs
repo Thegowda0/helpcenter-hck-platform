@@ -7,8 +7,8 @@ const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const platform = read('helpcenter-hck-platform/helpcenter/class-hc-ai-platform.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is v0.1.211');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches the header');
+assert.ok(plugin.includes('* Version: 0.1.212'), 'plugin header is v0.1.212');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.212')"), 'runtime updater version matches the header');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleEnd = ai.indexOf('</style>', widgetStart);
@@ -57,4 +57,4 @@ assert.ok(sync.includes('WHERE c.session_hash=%s'),
 assert.ok(sync.includes('Never substitute another conversation belonging to the same browser.'),
   'realtime sync does not merge neighbouring tabs');
 
-console.log('PASS: v0.1.211 isolated AI tabs cannot inherit another tab transcript; normal visitor recovery remains available.');
+console.log('PASS: v0.1.212 isolated AI tabs cannot inherit another tab transcript; normal visitor recovery remains available.');
