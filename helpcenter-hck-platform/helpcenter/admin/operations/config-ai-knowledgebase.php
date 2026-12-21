@@ -220,7 +220,11 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
                 <h2 data-preview="welcome-title"><?php echo esc_html($s['hc_ai_welcome_title']??'How can we help?'); ?></h2>
                 <p data-preview="welcome-text"><?php echo esc_html($s['hc_ai_welcome_text']??'Ask a question or choose a topic to get started.'); ?></p>
                 <div class="hc-bot-preview-prompts" data-preview="quick-prompts">
-                  <?php foreach(array_slice(array_values(array_filter(array_map('trim',preg_split('/\\r\\n|\\r|\\n/',(string)($s['hc_ai_quick_prompts']??'')))),0,5) as $hc_preview_prompt): ?>
+                  <?php
+                  $hc_preview_prompts = preg_split('/\\r\\n|\\r|\\n/', (string) ($s['hc_ai_quick_prompts'] ?? ''));
+                  $hc_preview_prompts = array_slice(array_values(array_filter(array_map('trim', $hc_preview_prompts))), 0, 5);
+                  foreach ($hc_preview_prompts as $hc_preview_prompt):
+                  ?>
                     <span><?php echo esc_html($hc_preview_prompt); ?> <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></span>
                   <?php endforeach; ?>
                 </div>
