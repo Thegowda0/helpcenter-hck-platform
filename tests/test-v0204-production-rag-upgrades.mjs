@@ -61,6 +61,38 @@ assert.match(widget, /showEscalationForm\(r\.data\.handoff_summary/);
 assert.match(widget, /post\('hc_ai_escalate'/);
 console.log('PASS: low-confidence and negative-feedback handoff uses editable summary and explicit form submission');
 
+// Manual training entries are intentionally URL-less; the RAG filter must not
+// discard them before the main chat pipeline can apply its manual-knowledge rules.
+const queryOnceStart = rag.indexOf('private static function query_once($query, $vector)');
+const queryOnceEnd = rag.indexOf('private static function rewrite_queries(', queryOnceStart);
+assert.ok(queryOnceStart >= 0 && queryOnceEnd > queryOnceStart,
+  'Pinecone candidate validation is present and bounded');
+const queryOnce = rag.slice(queryOnceStart, queryOnceEnd);
+assert.match(queryOnce, /\$is_manual\s*=\s*\(\$meta\['content_type'\]\s*\?\?\s*'article'\)\s*===\s*'manual'/);
+assert.match(queryOnce, /if\s*\(\$is_manual\)\s*\{[\s\S]*?training_id[\s\S]*?hc-manual-/,
+  'manual knowledge is admitted only when it carries a valid admin training ID');
+assert.match(queryOnce, /else\s*\{[\s\S]*?empty\(\$meta\['url'\]\)[\s\S]*?wp_http_validate_url/,
+  'non-manual article candidates still require a validated public URL');
+assert.ok(queryOnce.indexOf('$is_manual =') < queryOnce.indexOf('$compatible[] = $hit'),
+  'manual/article source validation runs before candidates reach the reranker');
+
+const manualTrainStart = ai.indexOf('function train_text()');
+const manualTrainEnd = ai.indexOf('function start_index()', manualTrainStart);
+assert.ok(manualTrainStart >= 0 && manualTrainEnd > manualTrainStart,
+  'administrator manual-training upsert path is present and bounded');
+const manualTrain = ai.slice(manualTrainStart, manualTrainEnd);
+assert.match(manualTrain, /\$id='hc-manual-'\.wp_generate_password\(16,false,false\)/);
+assert.match(manualTrain, /'text'=>mb_substr\(\$chunk,0,4000\)/);
+assert.match(manualTrain, /'content_type'=>'manual'/);
+assert.match(manualTrain, /'training_id'=>\$id/);
+assert.match(manualTrain, /'source_label'=>\$source/);
+assert.doesNotMatch(manualTrain, /'url'\s*=>/,
+  'manual training does not fabricate an article URL');
+assert.match(ai, /Manual knowledge passages may not have public URLs[\s\S]*?without inventing a link or citation/,
+  'the chat prompt requires article citations but forbids invented URLs for manual-only evidence');
+console.log('PASS: URL-less administrator manual knowledge reaches the RAG reranker without weakening article URL validation.');
+
+
 assert.match(rewrite, /hc_markdown=1/);
 assert.match(rewrite, /hc_markdown/);
 assert.match(seo, /serve_markdown_if_requested/);
@@ -81,8 +113,8 @@ const versionParts = (value) => {
   return match.slice(1).map(Number);
 };
 const currentVersion = versionParts(header);
-assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 14),
-  'plugin version is at least v0.2.14');
+assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 19),
+  'plugin version is at least v0.2.19');
 assert.equal(runtime, header);
-console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.15 or newer');
-console.log('All v0.2.14+ production upgrade regression checks passed.');
+console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.19 or newer');
+console.log('All v0.2.19+ production upgrade regression checks passed.');
