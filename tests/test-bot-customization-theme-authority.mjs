@@ -52,8 +52,7 @@ assert.ok(finalPaletteStart > css.lastIndexOf('background:#d9fdd3'),
 assert.ok(finalPaletteStart > css.lastIndexOf('background:#efeae2'),
   'the final theme binding wins after the legacy fixed chat background');
 
-assert.ok(ajax.includes("preg_match('/^linear-gradient\\\\(\\\\s*(\\\\d{1,3})deg"),
-  'settings save validation accepts only the supported two-stop gradient form');
+assert.ok(ajax.includes("preg_match('/^linear-gradient\\(\\s*(\\d{1,3})deg"),
   'settings save validation accepts only the supported two-stop gradient form');
 assert.ok(ajax.includes("HC_Core::update_setting($key, $value)"),
   'validated palette values are persisted to the HelpCenter settings table');
