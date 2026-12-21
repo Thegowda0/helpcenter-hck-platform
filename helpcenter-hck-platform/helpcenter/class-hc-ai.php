@@ -590,7 +590,7 @@ class HC_AI {
    $url=untrailingslashit(html_entity_decode((string)$match[2],ENT_QUOTES,'UTF-8'));
    return isset($allowed[$url])?$match[0]:$match[1];
   },$answer);
-  $answer=preg_replace_callback('~https?://[^\\s<>"\\'()]+~i',function($match)use($allowed){
+  $answer=preg_replace_callback("~https?://[^\\s<>\"'()]+~i",function($match)use($allowed){
    $raw=(string)$match[0];$url=rtrim($raw,'.,;:!?');$suffix=substr($raw,strlen($url));
    $key=untrailingslashit(html_entity_decode($url,ENT_QUOTES,'UTF-8'));
    return isset($allowed[$key])?$raw:$suffix;
