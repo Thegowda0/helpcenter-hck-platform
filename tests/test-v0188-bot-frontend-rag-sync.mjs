@@ -104,7 +104,7 @@ assert.match(ai, /old_chunker_version/, 'reindex removes manifest-recorded vecto
 assert.ok(ai.includes("$trailing_ids=array_values(array_diff(array_map('sanitize_text_field',$old_entry['vector_ids']),$vector_ids));"), 'reindex removes trailing IDs when the chunk count shrinks');
 assert.ok(ai.includes("if(!$cleanup_ok)self::queue_article_sync((int)$a->id,90);"), 'failed stale-vector cleanup schedules a retry');
 assert.match(ai, /'chunker_version'=>\$chunker_version/, 'new article vectors identify the H2/H3 chunker version');
-assert.match(rag, /chunker_version.*h2h3-v1/, 'customer retrieval excludes legacy chunk layouts during reindex');
+assert.match(rag, /array\('legacy', 'h2h3-v1'\)/, 'customer retrieval accepts fingerprint-verified legacy chunks while articles migrate to H2/H3 chunks');
 assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\(\$q,\$vector\)/, 'AI search summaries use the same corrective reranking path as chat');
 const manualTraining = method(ai, 'train_text');
 assert.match(manualTraining, /self::chunks\("Title: \{\$title\}\\nSource: \{\$source\}\\nContent: \{\$text\}"\)/, 'manual training uses the saved chunk-size and overlap controls');
