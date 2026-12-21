@@ -392,6 +392,9 @@ class HC_RAG_Enhancements {
     private static function keyword_article_hits($query, $limit = 20) {
         global $wpdb;
         if (!class_exists('HC_AI') || HC_AI::opt('keyword_retrieval_enabled', '1') !== '1') return array();
+        // Do not run wildcard scans against the 100k-article table. Lexical retrieval
+        // is enabled only after the administrator builds the managed FULLTEXT index.
+        if (!HC_AI::keyword_fulltext_index_ready()) return array();
         $query = sanitize_textarea_field((string) $query);
         $terms = preg_split('/[^\pL\pN_-]+/u', mb_strtolower($query), -1, PREG_SPLIT_NO_EMPTY);
         $stop = array('the','and','for','with','from','that','this','what','when','where','which','how','why','can','could','would','should','please','help','you','your','our','are','is','was','were','have','has','had','does','did','not');
@@ -408,23 +411,33 @@ class HC_RAG_Enhancements {
         $cache_key = 'hc_rag_kw_' . substr(hash('sha256', strtolower($query) . '|' . $limit . '|' . (int) get_option('hc_ai_index_generation', 1)), 0, 36);
         $cached = get_transient($cache_key);
         if (is_array($cached)) return $cached;
-        $where = array();
-        $args = array();
-        foreach ($tokens as $token) {
-            $like = '%' . $wpdb->esc_like($token) . '%';
-            $where[] = "(a.title LIKE %s OR a.slug LIKE %s OR COALESCE(a.meta_keywords,'') LIKE %s OR COALESCE(a.excerpt,'') LIKE %s)";
-            array_push($args, $like, $like, $like, $like);
-        }
         $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
-        $phrase_like = '%' . $wpdb->esc_like($query) . '%';
-        $sql = "SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at,a.meta_keywords
-                FROM {$wpdb->prefix}hc_articles a
-                WHERE {$live_sql} AND (" . implode(' OR ', $where) . ")
-                ORDER BY CASE WHEN a.title LIKE %s THEN 0 WHEN a.slug LIKE %s THEN 1 WHEN a.meta_keywords LIKE %s THEN 2 ELSE 3 END,
-                         a.updated_at DESC,a.id DESC
+        $search_terms = implode(' ', $tokens);
+        $table = $wpdb->prefix . 'hc_articles';
+        $match = "MATCH(a.title, a.slug, a.excerpt, a.meta_keywords, a.content)";
+        $sql = "SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at,a.meta_keywords,
+                       {$match} AGAINST (%s IN NATURAL LANGUAGE MODE) AS lexical_score
+                FROM {$table} a
+                WHERE {$live_sql} AND {$match} AGAINST (%s IN NATURAL LANGUAGE MODE)
+                ORDER BY lexical_score DESC,a.updated_at DESC,a.id DESC
                 LIMIT %d";
-        $args[] = $phrase_like; $args[] = $phrase_like; $args[] = $phrase_like; $args[] = $limit;
-        $rows = $wpdb->get_results($wpdb->prepare($sql, ...$args));
+        $rows = $wpdb->get_results($wpdb->prepare($sql, $search_terms, $search_terms, $limit));
+        if (!is_array($rows)) $rows = array();
+        // Exact slug matching is separately retained for short identifiers that
+        // MySQL FULLTEXT stop-word/minimum-token rules may omit.
+        $exact_slug = sanitize_title($query);
+        if ($exact_slug !== '') {
+            $exact = $wpdb->get_row($wpdb->prepare(
+                "SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at,a.meta_keywords
+                 FROM {$table} a WHERE {$live_sql} AND a.slug=%s LIMIT 1",
+                $exact_slug
+            ));
+            if ($exact) {
+                $already = false;
+                foreach ($rows as $found) if ((int) $found->id === (int) $exact->id) { $already = true; break; }
+                if (!$already) array_unshift($rows, $exact);
+            }
+        }
         $out = array();
         foreach ((array) $rows as $row) {
             $title = sanitize_text_field((string) $row->title);
