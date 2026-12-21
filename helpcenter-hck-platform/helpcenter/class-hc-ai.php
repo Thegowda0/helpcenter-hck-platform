@@ -2273,6 +2273,63 @@ class HC_AI {
 #hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-messages .hc-ai-presence-dots i{
  background:var(--hc-ai-typing-dot-color,var(--hc-ai-accent,#3b5d83))!important;
 }
+
+/* Keep the remaining widget controls on the same saved palette as the message bubbles. */
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-history-row{
+ background:var(--hc-ai-messages-bg-color,#f7f9fc)!important;
+ border-top-color:var(--hc-ai-bot-bubble-border-color,#dce5ee)!important;
+ border-bottom-color:var(--hc-ai-bot-bubble-border-color,#dce5ee)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-history-row button,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-header-tools button{
+ background:var(--hc-ai-prompt-bg-color,#ffffff)!important;
+ color:var(--hc-ai-primary-color,var(--hc-ai-primary,#294b70))!important;
+ border-color:var(--hc-ai-prompt-border-color,#e1e5ed)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-header-history-row button i,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-header-tools button i{
+ color:inherit!important;
+ -webkit-text-fill-color:currentColor!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-close,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-alert-settings-toggle:not([hidden]),
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-attach:not([hidden]){
+ background:var(--hc-ai-avatar-bg-color,#e9eef5)!important;
+ color:var(--hc-ai-avatar-icon-color,#294b70)!important;
+ border-color:var(--hc-ai-input-border-color,#d5dce5)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-close i,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-alert-settings-toggle i,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-attach i{
+ color:var(--hc-ai-avatar-icon-color,#294b70)!important;
+ -webkit-text-fill-color:var(--hc-ai-avatar-icon-color,#294b70)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-staged-files,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-upload-progress,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-alert-settings,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-history-wrap{
+ background:var(--hc-ai-panel-color,#ffffff)!important;
+ color:var(--hc-ai-bot-bubble-text-color,#26384e)!important;
+ border-color:var(--hc-ai-input-border-color,#d5dce5)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-staged-file{
+ background:var(--hc-ai-agent-bubble-bg-color,#edf5ff)!important;
+ color:var(--hc-ai-agent-bubble-text-color,#263d59)!important;
+ border-color:var(--hc-ai-agent-bubble-border-color,#d5e5fb)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel .hc-ai-staged-file button{
+ background:var(--hc-ai-avatar-bg-color,#e9eef5)!important;
+ color:var(--hc-ai-avatar-icon-color,#294b70)!important;
+ border-color:var(--hc-ai-input-border-color,#d5dce5)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-history-wrap label{
+ color:var(--hc-ai-message-meta-color,#858b98)!important;
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-history{
+ background:var(--hc-ai-input-bg-color,#ffffff)!important;
+ color:var(--hc-ai-input-text-color,#263238)!important;
+ border-color:var(--hc-ai-input-border-color,#d5dce5)!important;
+}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
