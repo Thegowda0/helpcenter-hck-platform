@@ -6,8 +6,23 @@ const read = (relative) => fs.readFileSync(new URL('../' + relative, import.meta
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.1.211'), 'plugin header is v0.1.211');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.1.211')"), 'runtime updater version matches the header');
+const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
+const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
+function parsePluginVersion(value) {
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  assert.ok(match, 'plugin version uses three numeric components');
+  return match.slice(1).map(Number);
+}
+function comparePluginVersions(leftValue, rightValue) {
+  const left = parsePluginVersion(leftValue);
+  const right = parsePluginVersion(rightValue);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+assert.ok(comparePluginVersions(headerVersion, '0.1.211') >= 0, 'plugin version is at least v0.1.211');
+assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleEnd = ai.indexOf('</style>', widgetStart);
