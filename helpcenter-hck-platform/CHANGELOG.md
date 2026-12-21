@@ -1,3 +1,10 @@
+## 0.2.20 — RAG article citation provenance
+
+- Tie every article passage selected by RAG to a current published HelpCenter article ID and an exact matching content fingerprint. Missing or stale fingerprints are rejected.
+- Rebuild article title, slug and citation URL from the live database record after the content-hash check. Do not trust a URL supplied by the Pinecone vector record.
+- Reject non-manual candidates without an article ID; keep the separate verified-ID path for URL-less manual training introduced in v0.2.19.
+- Add regression checks for canonical source URLs, missing/stale fingerprints and article-ID requirements.
+
 ## 0.2.19 — Restore administrator manual knowledge in RAG
 
 - Keep administrator-entered manual training passages eligible during Pinecone retrieval even though those records intentionally do not carry public HelpCenter article URLs. Require the generated `hc-manual-` training ID and non-empty text; article passages still require a valid public URL.
