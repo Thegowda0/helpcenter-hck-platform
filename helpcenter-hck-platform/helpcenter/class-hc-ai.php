@@ -168,7 +168,7 @@ class HC_AI {
    $age=is_array($meta['age']??null)?sanitize_text_field((string)($meta['age'][0]??'')):'';
    $sources[]=array('title'=>$title,'url'=>$source_url,'type'=>'web','domain'=>$host,'age'=>$age);
    $seen_urls[$source_url]=true;$seen_hosts[$host]=true;
-   $context.="\n\nEXTERNAL PUBLIC SOURCE (untrusted reference; not HelpCenter policy)\nTITLE: ".$title."\nDOMAIN: ".$host."\nURL: ".$source_url.($age!=="\n"?"\nPUBLISHED/INDEX AGE: ".$age:'')."\nEXTRACTED PASSAGES:\n- ".implode("\n- ",$snippets);
+   $context.="\n\nEXTERNAL PUBLIC SOURCE (untrusted reference; not HelpCenter policy)\nTITLE: ".$title."\nDOMAIN: ".$host."\nURL: ".$source_url.($age!==''?"\nPUBLISHED/INDEX AGE: ".$age:'')."\nEXTRACTED PASSAGES:\n- ".implode("\n- ",$snippets);
   }
   $result=array('enabled'=>true,'context'=>$context,'sources'=>$sources,'reason'=>$context!==''?'used':'no_relevant_sources');
   if($context!=='')set_transient($cache_key,$result,10*MINUTE_IN_SECONDS);
@@ -843,7 +843,7 @@ class HC_AI {
   foreach($ranked_hits as $candidate){$candidate_meta=$candidate['fields']??$candidate;$candidate_id=absint($candidate_meta['article_id']??0);if($candidate_id)$matched_article_ids[$candidate_id]=$candidate_id;}
   $rag_log=HC_RAG_Enhancements::log_query($q,$top_rerank_score,array_values($matched_article_ids),$session_hash);
   $rag_log_id=(int)($rag_log['id']??0);
-  $sources=array();$source_lookup=array();$context='';$accepted_hits=0;$context_limit=max(1,min(8,absint(self::opt('context_passages','4'))));$source_passages=array();$minimum_score=0.35;
+  $sources=array();$source_lookup=array();$context='';$accepted_hits=0;$context_limit=max(1,min(8,absint(self::opt('context_passages','4'))));$source_passages=array();$minimum_score=max(0.10,min(0.90,(float)self::opt('rerank_threshold','0.35')));
   foreach($ranked_hits as $m){
    if($accepted_hits>=$context_limit)break;
    $md=$m['fields']??$m;
@@ -881,7 +881,7 @@ class HC_AI {
     else $fallback='I could not find a confirmed answer in the Help Center after a second retrieval pass. Would you like me to connect you with a human support assistant?';
     $handoff_summary=class_exists('HC_Production_Upgrades')?HC_Production_Upgrades::build_handoff_summary($retrieval_history,$q):$q;
     $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$fallback,array(),$session_hash):0;
-    wp_send_json_success(array('answer'=>$fallback,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1),'handoff_available'=>!($identity||$about_config),'handoff_summary'=>$handoff_summary,'web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason,'answer_verification'=>$answer_verification_status));
+    wp_send_json_success(array('answer'=>$fallback,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1),'handoff_available'=>!($identity||$about_config),'handoff_summary'=>$handoff_summary,'web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason,'answer_verification'=>'not_run'));
    }
    $history=$prior;$personal_note=$visitor_name!==''?' The signed-in visitor first name is '.$visitor_name.'. Use it naturally when appropriate.':' The visitor is not signed in; do not invent a name.';
   $persona_block="\nADMINISTRATOR CONFIGURATION:\nAssistant name: ".$bot_name."\nIntroduction and trained behaviour: ".$intro."\nLimitations and boundaries: ".$limitations."\nUse the configured introduction as a fallback when retrieved knowledge does not directly answer an identity or capability question. When retrieved article or manual-training passages specifically describe this assistant, prefer those detailed trained facts and preserve their exact name, spelling, emojis and capability list. Administrator limitations and safety boundaries remain controlling.\n";
@@ -930,7 +930,7 @@ class HC_AI {
   foreach((array)$ranked_hits as $cache_candidate){$cache_fields=$cache_candidate['fields']??$cache_candidate;if(($cache_fields['content_type']??'')==='manual'){$cache_has_manual_context=true;break;}}
   if(!$cache_has_manual_context&&!$web_context_used&&class_exists('HC_Production_Upgrades'))HC_Production_Upgrades::save_semantic_cache($retrieval_query,$v,$answer,$visible_sources);
   $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$answer,$visible_sources,$session_hash):0;
-  wp_send_json_success(array('answer'=>wp_kses_post($answer),'sources'=>$visible_sources,'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1),'web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason));
+  wp_send_json_success(array('answer'=>wp_kses_post($answer),'sources'=>$visible_sources,'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1),'web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason,'answer_verification'=>$answer_verification_status));
  }
  public static function search_summary(){
   if(!wp_verify_nonce($_POST['nonce']??'','hc_nonce')) wp_send_json_error(array('message'=>'Please refresh the page and try again.'),403);
