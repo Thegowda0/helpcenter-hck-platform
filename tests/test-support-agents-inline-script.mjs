@@ -26,7 +26,7 @@ assert.ok(
   'Failed workload reads must stay unavailable in the directory instead of rendering as zero'
 );
 assert.ok(
-  phpSource.includes("active===null?'Unavailable':active+' / '+capacity"),
+  phpSource.includes("active===null||capacity===null?'Unavailable':active+' / '+capacity"),
   'Agent overview modal must display unavailable workload state'
 );
 
