@@ -470,9 +470,10 @@ class HC_AI {
   if($remaining>0){update_option('hc_ai_index_status','running',false);if(!wp_next_scheduled(self::CRON))wp_schedule_single_event(time()+15,self::CRON);}else{update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_completed',current_time('mysql'),false);}
   return true;
  }
- static function chat_model($messages,$fast=false,$temperature=null){
+ static function chat_model($messages,$fast=false,$temperature=null,$request_profile=array()){
   if(self::limit_reached())return new WP_Error('hc_ai_limit','AI token usage limit reached.');
   $profile=$fast?array('timeout'=>20,'_hc_attempts'=>2,'_hc_max_retry_delay'=>1):array();
+  if(is_array($request_profile)&&$request_profile)$profile=array_merge($profile,$request_profile);
   $provider=self::opt('chat_provider','gemini');
   if($provider==='deepseek'||$provider==='openai'){
    $key=self::opt($provider.'_key');
@@ -710,7 +711,8 @@ class HC_AI {
   $retrieval_history=array_slice((array)$prior,-3);
    $retrieval_query=class_exists('HC_Production_Upgrades')?HC_Production_Upgrades::contextualize_query($q,$retrieval_history):$q;
    if($retrieval_query==='')$retrieval_query=$q;
-   $v=self::vector($retrieval_query,true);
+   $rag_deadline = microtime(true) + 70.0;
+  $v=self::vector($retrieval_query,true);
    if(is_wp_error($v)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$v->get_error_message(),$q);
    if(!class_exists('HC_RAG_Enhancements')) self::chat_failure($conversation_id,$session_hash,$user_message_id,'The RAG reranking service is not available.',$q);
    if(class_exists('HC_Production_Upgrades')){
@@ -721,7 +723,7 @@ class HC_AI {
      wp_send_json_success(array('answer'=>wp_kses_post((string)$cached_answer['answer']),'sources'=>(array)($cached_answer['sources']??array()),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$cached_message_id,'rag_log_id'=>(int)($cache_log['id']??0),'top_score'=>(float)($cached_answer['score']??0),'crag_pass'=>0,'semantic_cache'=>true));
     }
    }
-   $retrieval_result=HC_RAG_Enhancements::retrieve_with_crag($retrieval_query,$v);
+   $retrieval_result=HC_RAG_Enhancements::retrieve_with_crag($retrieval_query,$v,$rag_deadline);
    if(is_wp_error($retrieval_result)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$retrieval_result->get_error_message(),$q);
   $ranked_hits=(array)($retrieval_result['hits']??array());
   $top_rerank_score=(float)($retrieval_result['max_score']??0);
@@ -2354,6 +2356,37 @@ class HC_AI {
  background:var(--hc-ai-input-bg-color,#ffffff)!important;
  color:var(--hc-ai-input-text-color,#263238)!important;
  border-color:var(--hc-ai-input-border-color,#d5dce5)!important;
+}
+
+/* v0.2.23: keep long citation titles and URLs inside the customer chat viewport. */
+#hc-ai-root #hc-ai-messages .hc-ai-sources{
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+ overflow-wrap:anywhere!important;
+}
+#hc-ai-root #hc-ai-messages .hc-ai-sources a{
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ box-sizing:border-box!important;
+ white-space:normal!important;
+ overflow-wrap:anywhere!important;
+ word-break:break-word!important;
+ line-height:1.45!important;
+ align-items:flex-start!important;
+}
+#hc-ai-root #hc-ai-messages .hc-ai-sources a:before{
+ flex:0 0 20px!important;
+ margin-top:1px!important;
+}
+@media(max-width:600px){
+ #hc-ai-root #hc-ai-messages .hc-ai-sources,
+ #hc-ai-root #hc-ai-messages .hc-ai-sources a{
+  max-width:100%!important;
+  overflow-wrap:anywhere!important;
+  word-break:break-word!important;
+ }
 }
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
