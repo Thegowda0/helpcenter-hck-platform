@@ -1427,12 +1427,12 @@ class HC_Ajax {
                 $value = esc_url_raw($value);
             } elseif ($key === 'hc_ai_color_palette') {
                 $value = sanitize_key($value);
-                $allowed_palettes = array('ocean','indigo','forest','complementary','analogous','triadic','split','monochrome','sunset');
+                $allowed_palettes = array('ocean','indigo','forest','sunset','rose','midnight','slate','lavender','emerald','coral','sand','mono','custom','complementary','analogous','triadic','split','monochrome');
                 if (!in_array($value, $allowed_palettes, true)) $value = '';
             } elseif (in_array($key, array('hc_ai_bot_icon','hc_ai_launcher_icon'), true)) {
                 $allowed_icons = array('fa-comments','fa-robot','fa-headset','fa-sparkles','fa-life-ring','fa-message','fa-circle-question','fa-lightbulb','fa-wand-magic-sparkles','fa-brain','fa-book-open','fa-circle-info');
                 $value = sanitize_key($value);
-                if (!in_array($value, $allowed_icons, true)) $value = 'fa-comments';
+                if (!in_array($value, $allowed_icons, true)) $value = 'fa-robot';
             } elseif (in_array($key, array('hc_ai_panel_color','hc_ai_header_bg_color','hc_ai_messages_bg_color','hc_ai_bot_bubble_bg_color','hc_ai_customer_bubble_bg_color','hc_ai_agent_bubble_bg_color','hc_ai_human_customer_bubble_bg_color','hc_ai_input_bg_color','hc_ai_send_bg_color','hc_ai_launcher_bg_color','hc_ai_prompt_bg_color','hc_ai_handoff_bg_color','hc_ai_avatar_bg_color','hc_ai_system_notice_bg_color','hc_ai_unread_divider_bg_color'), true)) {
                 // Backgrounds accept either a normal hex colour or a tightly constrained two-stop linear gradient.
                 $value = trim((string) $value);
