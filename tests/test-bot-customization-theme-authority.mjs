@@ -61,6 +61,13 @@ assert.match(finalPalette, /\.hc-ai-staged-file\{[\s\S]*?background:var\(--hc-ai
   'staged attachment chips use the saved agent-bubble palette');
 assert.match(finalPalette, /#hc-ai-history\{[\s\S]*?background:var\(--hc-ai-input-bg-color/,
   'conversation history selector uses the saved input palette');
+assert.match(finalPalette, /\.hc-ai-sender-label[\s\S]*?background:transparent!important;background-color:transparent!important/,
+  'sender label and timestamp decorations cannot inherit coloured highlight backgrounds');
+assert.match(finalPalette, /\.hc-ai-msg\.msg-row \.msg-bubble&gt;\.hc-ai-sender-label|\.hc-ai-msg\.msg-row \.msg-bubble&gt;\.hc-ai-sender-label/,
+  'the final customizer layer keeps sender identity inside the bubble');
+assert.ok(ai.includes('$launcher_icon=$bot_icon;'), 'launcher and Bot message identity share one icon setting');
+assert.ok(ai.includes("$hc_ai_color_defaults['hc_ai_human_customer_bubble_bg_color']=$hc_ai_color_defaults['hc_ai_customer_bubble_bg_color'];"),
+  'legacy human-customer colors map to the one visible customer palette');
 
 assert.ok(ajax.includes("preg_match('/^linear-gradient\\(\\s*(\\d{1,3})deg"),
   'settings save validation accepts only the supported two-stop gradient form');
@@ -69,6 +76,6 @@ assert.ok(ajax.includes("HC_Core::update_setting($key, $value)"),
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.27');
+assert.equal(header, '0.2.28');
 assert.equal(runtime, header);
-console.log('PASS: v0.2.27: all customer widget palette settings remain tied to saved Bot Customization values.');
+console.log('PASS: v0.2.28: all customer widget palette settings remain tied to saved Bot Customization values.');
