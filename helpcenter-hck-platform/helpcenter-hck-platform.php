@@ -8,7 +8,7 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.2.18: Bind visitor typing timers and stop events to their originating support ticket/session.
+// v0.2.18: Isolate visitor typing by ticket/session and preserve Agent Desk sender identity on rerender.
 // v0.2.17: Remove stale customer-side support presence when its transport is torn down.
 // v0.2.16: Make the saved Bot Customization palette authoritative over legacy customer-chat colours.
 // v0.1.210: Restore owner-scoped staged customer attachments after refresh and isolate chips by ticket.
