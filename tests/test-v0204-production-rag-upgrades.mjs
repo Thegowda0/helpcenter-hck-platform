@@ -64,17 +64,17 @@ console.log('PASS: low-confidence and negative-feedback handoff uses editable su
 
 // Manual training entries are intentionally URL-less; the RAG filter must not
 // discard them before the main chat pipeline can apply its manual-knowledge rules.
-const queryOnceStart = rag.indexOf('private static function query_once($query, $vector)');
-const queryOnceEnd = rag.indexOf('private static function rewrite_queries(', queryOnceStart);
-assert.ok(queryOnceStart >= 0 && queryOnceEnd > queryOnceStart,
+const boundedQueryOnceStart = rag.indexOf('private static function query_once($query, $vector)');
+const boundedQueryOnceEnd = rag.indexOf('private static function rewrite_queries(', boundedQueryOnceStart);
+assert.ok(boundedQueryOnceStart >= 0 && boundedQueryOnceEnd > boundedQueryOnceStart,
   'Pinecone candidate validation is present and bounded');
-const queryOnce = rag.slice(queryOnceStart, queryOnceEnd);
-assert.match(queryOnce, /\$is_manual\s*=\s*\(\$meta\['content_type'\]\s*\?\?\s*'article'\)\s*===\s*'manual'/);
-assert.match(queryOnce, /if\s*\(\$is_manual\)\s*\{[\s\S]*?training_id[\s\S]*?hc-manual-/,
+const boundedQueryOnce = rag.slice(boundedQueryOnceStart, boundedQueryOnceEnd);
+assert.match(boundedQueryOnce, /\$is_manual\s*=\s*\(\$meta\['content_type'\]\s*\?\?\s*'article'\)\s*===\s*'manual'/);
+assert.match(boundedQueryOnce, /if\s*\(\$is_manual\)\s*\{[\s\S]*?training_id[\s\S]*?hc-manual-/,
   'manual knowledge is admitted only when it carries a valid admin training ID');
-assert.match(queryOnce, /else\s*\{[\s\S]*?empty\(\$meta\['url'\]\)[\s\S]*?wp_http_validate_url/,
+assert.match(boundedQueryOnce, /else\s*\{[\s\S]*?empty\(\$meta\['url'\]\)[\s\S]*?wp_http_validate_url/,
   'non-manual article candidates still require a validated public URL');
-assert.ok(queryOnce.indexOf('$is_manual =') < queryOnce.indexOf('$compatible[] = $hit'),
+assert.ok(boundedQueryOnce.indexOf('$is_manual =') < boundedQueryOnce.indexOf('$compatible[] = $hit'),
   'manual/article source validation runs before candidates reach the reranker');
 
 const manualTrainStart = ai.indexOf('function train_text()');
@@ -109,7 +109,7 @@ assert.match(liveHits, /\$fields\['title'\]\s*=\s*\$current\[\$id\]\['title'\]/)
 assert.match(liveHits, /\$fields\['slug'\]\s*=\s*\$current\[\$id\]\['slug'\]/);
 assert.match(liveHits, /\$fields\['url'\]\s*=\s*\$current\[\$id\]\['url'\]/,
   'stored Pinecone title, slug and URL are replaced with the checked live article values');
-assert.match(queryOnce, /!absint\(\$meta\['article_id'\]\s*\?\?\s*0\)/,
+assert.match(boundedQueryOnce, /!absint\(\$meta\['article_id'\]\s*\?\?\s*0\)/,
   'non-manual article candidates without a live article ID are rejected');
 console.log('PASS: every article citation is bound to a live article ID, matching content hash and current canonical URL.');
 
@@ -210,16 +210,16 @@ assert.ok(ragStart >= 0 && ragEnd > ragStart, 'CRAG retrieval function exists');
 const ragHandler = rag.slice(ragStart, ragEnd);
 assert.match(ragHandler, /\$deadline - microtime\(true\)/);
 assert.match(ragHandler, /crag_skipped_deadline/);
-const queryOnceStart = rag.indexOf('private static function query_once(');
-const queryOnceEnd = rag.indexOf('private static function rewrite_queries(', queryOnceStart);
-const queryOnce = rag.slice(queryOnceStart, queryOnceEnd);
-assert.match(queryOnce, /'timeout' => \$deadline > 0 \? 10 : 35/);
-assert.match(queryOnce, /'_hc_attempts' => \$deadline > 0 \? 1 : 4/);
-const rewriteStart = rag.indexOf('private static function rewrite_queries(');
-const rewriteEnd = rag.indexOf('public static function retrieve_with_crag(', rewriteStart);
-const rewriteHandler = rag.slice(rewriteStart, rewriteEnd);
-assert.match(rewriteHandler, /'timeout' => 8/);
-assert.match(rewriteHandler, /'_hc_attempts' => 1/);
+const boundedQueryOnceStart = rag.indexOf('private static function query_once(');
+const boundedQueryOnceEnd = rag.indexOf('private static function rewrite_queries(', boundedQueryOnceStart);
+const boundedQueryOnce = rag.slice(boundedQueryOnceStart, boundedQueryOnceEnd);
+assert.match(boundedQueryOnce, /'timeout' => \$deadline > 0 \? 10 : 35/);
+assert.match(boundedQueryOnce, /'_hc_attempts' => \$deadline > 0 \? 1 : 4/);
+const boundedRewriteStart = rag.indexOf('private static function rewrite_queries(');
+const boundedRewriteEnd = rag.indexOf('public static function retrieve_with_crag(', boundedRewriteStart);
+const boundedRewriteHandler = rag.slice(boundedRewriteStart, boundedRewriteEnd);
+assert.match(boundedRewriteHandler, /'timeout' => 8/);
+assert.match(boundedRewriteHandler, /'_hc_attempts' => 1/);
 console.log('PASS: visitor CRAG requests have an end-to-end deadline and bounded reranker/rewrite timeouts; admin retry defaults remain intact');
 
 const handoffStart = widget.indexOf('function showEscalationForm(prefillSummary)');
