@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.17
+ * Version: 0.2.18
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.2.18: Bind visitor typing timers and stop events to their originating support ticket/session.
 // v0.2.17: Remove stale customer-side support presence when its transport is torn down.
 // v0.2.16: Make the saved Bot Customization palette authoritative over legacy customer-chat colours.
 // v0.1.210: Restore owner-scoped staged customer attachments after refresh and isolate chips by ticket.
@@ -241,7 +242,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.17');
+    define('HC_PLATFORM_VERSION', '0.2.18');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
