@@ -396,8 +396,11 @@ class HC_RAG_Enhancements {
             $meta = $hit['fields'] ?? $hit;
             if (!empty($meta['embedding_model']) && ((string) ($meta['embedding_provider'] ?? '') !== $provider || (string) $meta['embedding_model'] !== $model || (int) ($meta['embedding_dimension'] ?? 0) !== count($vector))) continue;
             if (empty($meta['text'])) continue;
-            // Old character-count chunks are ignored once H2/H3 indexing is enabled.
-            if (($meta['content_type'] ?? 'article') !== 'manual' && (string) ($meta['chunker_version'] ?? '') !== 'h2h3-v1') continue;
+            // Existing character-count chunks remain usable during migration only after
+            // live_article_hits() has verified a current, published article fingerprint.
+            // New indexing still writes h2h3-v1; unknown future layouts stay excluded.
+            $chunker_version = (string) ($meta['chunker_version'] ?? 'legacy');
+            if (($meta['content_type'] ?? 'article') !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1'), true)) continue;
             $is_manual = ($meta['content_type'] ?? 'article') === 'manual';
             if ($is_manual) {
                 // Manual training records intentionally have no public article URL.
@@ -463,8 +466,7 @@ class HC_RAG_Enhancements {
             array('role' => 'user', 'content' => sanitize_textarea_field((string) $query))
         );
         $response = HC_AI::chat_model($messages, true, 0, $deadline > 0 ? array('timeout' => 8, '_hc_attempts' => 1, '_hc_max_retry_delay' => 0) : array());
-        if (is_wp_error($response) || !$response) return array();
-        $decoded = json_decode((string) $response, true);
+        $decoded = (!is_wp_error($response) && $response) ? json_decode((string) $response, true) : array();
         $queries = array();
         foreach ((array) ($decoded['queries'] ?? array()) as $candidate) {
             $candidate = sanitize_textarea_field((string) $candidate);
@@ -495,8 +497,14 @@ class HC_RAG_Enhancements {
         if (is_wp_error($vector)) return $vector;
         if ($deadline > 0 && ($deadline - microtime(true)) < 27) return new WP_Error('hc_rag_deadline', 'The Help Center retrieval budget expired before the first result could be ranked.');
         $first = self::query_once($query, $vector, $deadline);
-        if (is_wp_error($first)) return $first;
-        $first['initial_max_score'] = (float) $first['max_score'];
+        if (is_wp_error($first)) {
+            $first = array(
+                'hits' => array(),
+                'max_score' => 0.0,
+                'initial_retrieval_error' => sanitize_text_field($first->get_error_code())
+            );
+        }
+        $first['initial_max_score'] = (float) ($first['max_score'] ?? 0);
         $first['queries'] = array($query);
         if ((float) $first['max_score'] >= self::CONFIDENCE_THRESHOLD) {
             $first['hits'] = array_values(array_filter((array) $first['hits'], function($hit) {
