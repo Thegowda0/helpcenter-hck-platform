@@ -15,6 +15,7 @@ const bootstrap = read('helpcenter-hck-platform/helpcenter/helpcenter.php');
 const ops = read('helpcenter-hck-platform/helpcenter/admin/operations-console.php');
 const widget = read('helpcenter-hck-platform/helpcenter/assets/js/hc-ai-widget-v202-check.js');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
+const platform = read('helpcenter-hck-platform/helpcenter/class-hc-ai-platform.php');
 
 assert.match(production, /const CACHE_NAMESPACE = 'qa_cache'/);
 assert.match(production, /const CACHE_THRESHOLD = 0\.94/);
@@ -112,6 +113,43 @@ assert.match(queryOnce, /!absint\(\$meta\['article_id'\]\s*\?\?\s*0\)/,
   'non-manual article candidates without a live article ID are rejected');
 console.log('PASS: every article citation is bound to a live article ID, matching content hash and current canonical URL.');
 
+// Customer transcript source metadata is same-site only, even for old persisted
+// rows; model-generated URLs are also constrained to exact verified sources.
+assert.match(platform, /public static function is_public_article_source_url\(\$url\)/);
+const sourceUrlGuardStart = platform.indexOf('public static function is_public_article_source_url(');
+const sourceUrlGuardEnd = platform.indexOf('public static function client_history(', sourceUrlGuardStart);
+const sourceUrlGuard = platform.slice(sourceUrlGuardStart, sourceUrlGuardEnd);
+assert.match(sourceUrlGuard, /wp_http_validate_url/);
+assert.match(sourceUrlGuard, /home_url\('\/helpcenter\/article\/'\)/);
+assert.match(sourceUrlGuard, /\$home\['host'\].*\$source\['host'\]/);
+assert.match(sourceUrlGuard, /\$home\['scheme'\].*\$source\['scheme'\]/);
+assert.match(sourceUrlGuard, /\$home\['port'\].*\$source\['port'\]/);
+assert.match(sourceUrlGuard, /strpos\(\$path,\s*\$prefix\)\s*===\s*0/);
+const clientHistoryStart = platform.indexOf('public static function client_history(');
+const saveMessageStart = platform.indexOf('public static function save_message(', clientHistoryStart);
+const clientHistory = platform.slice(clientHistoryStart, saveMessageStart);
+assert.match(clientHistory, /self::is_public_article_source_url\(\$source\['url'\]\)/);
+assert.match(clientHistory, /sanitize_text_field\(\(string\)\s*\$source\['title'\]\)/);
+assert.match(clientHistory, /array_slice\(\$decoded,\s*0,\s*8\)/);
+const saveMessage = platform.slice(saveMessageStart);
+assert.match(saveMessage, /\$safe_sources\s*=\s*array\(\)/);
+assert.match(saveMessage, /self::is_public_article_source_url\(\$source\['url'\]\)/);
+assert.match(saveMessage, /'sources'\s*=>\s*\$safe_sources\s*\?\s*wp_json_encode\(\$safe_sources\)\s*:\s*null/);
+
+const answerFilterStart = ai.indexOf('private static function filter_answer_citations(');
+const answerFilterEnd = ai.indexOf('private static function chat_failure(', answerFilterStart);
+assert.ok(answerFilterStart >= 0 && answerFilterEnd > answerFilterStart,
+  'final answer citation sanitizer is present and bounded');
+const answerFilter = ai.slice(answerFilterStart, answerFilterEnd);
+assert.match(answerFilter, /HC_AI_Platform::is_public_article_source_url/);
+assert.match(answerFilter, /return isset\(\$allowed\[\$url\]\)\?\$match\[0\]:\$match\[1\]/);
+assert.match(answerFilter, /return isset\(\$allowed\[\$key\]\)\?\$raw:\$suffix/);
+assert.ok(ai.indexOf('$answer=self::filter_answer_citations($answer,$visible_sources);') <
+  ai.indexOf('$has_valid_source_link=false'),
+  'unsupported model URLs are removed before source fallback and response persistence');
+console.log('PASS: customer history and generated answers expose only exact same-site HelpCenter article citations.');
+
+
 
 
 assert.match(rewrite, /hc_markdown=1/);
@@ -134,8 +172,8 @@ const versionParts = (value) => {
   return match.slice(1).map(Number);
 };
 const currentVersion = versionParts(header);
-assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 20),
-  'plugin version is at least v0.2.20');
+assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 21),
+  'plugin version is at least v0.2.21');
 assert.equal(runtime, header);
-console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.20 or newer');
-console.log('All v0.2.20+ production upgrade regression checks passed.');
+console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.21 or newer');
+console.log('All v0.2.21+ production upgrade regression checks passed.');
