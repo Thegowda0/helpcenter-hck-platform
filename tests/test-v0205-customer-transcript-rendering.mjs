@@ -45,11 +45,13 @@ const grouping = script.slice(groupingStart, groupingEnd);
 assert.ok(grouping.includes("node.querySelectorAll(':scope > .hc-ai-sender-label,:scope > .msg-bubble > .hc-ai-sender-label"),
   'each render removes sender-label siblings as well as legacy nested labels');
 const labelCleanupIndex = grouping.indexOf("node.querySelectorAll(':scope > .hc-ai-sender-label");
-const labelInsertIndex = grouping.indexOf('node.insertBefore(senderLabel,bubbleNode)');
+const labelInsertIndex = grouping.indexOf('bubbleNode.insertBefore(senderLabel,bubbleNode.firstChild)');
 assert.ok(labelCleanupIndex >= 0 && labelCleanupIndex < labelInsertIndex,
-  'stale labels are removed before a new sender label is inserted');
-assert.ok(grouping.includes('node.insertBefore(senderLabel,bubbleNode)'),
-  'sender label remains immediately above the message bubble');
+  'stale labels are removed before a new sender label is inserted inside the bubble');
+assert.ok(grouping.includes('bubbleNode.insertBefore(senderLabel,bubbleNode.firstChild)'),
+  'sender label is inserted inside the message bubble before message content');
+assert.ok(!grouping.includes('node.insertBefore(senderLabel,bubbleNode)'),
+  'sender label is no longer rendered as a heading above the message bubble');
 assert.ok(grouping.includes('previous.senderId===item.senderId'),
   'grouping compares stable sender identity, not display name alone');
 assert.ok(grouping.includes('!hasComparableTime||(delta>=0&&delta<=300000)'),
