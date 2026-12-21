@@ -843,11 +843,24 @@ class HC_AI {
    if(class_exists('HC_Production_Upgrades')&&!is_wp_error($v)){
     $cached_answer=HC_Production_Upgrades::lookup_semantic_cache($retrieval_query,$v);
     if(is_array($cached_answer)&&!empty($cached_answer['answer'])){
-     $cache_log=HC_RAG_Enhancements::log_query($q,(float)($cached_answer['score']??0),(array)($cached_answer['article_ids']??array()),$session_hash);
-     $cached_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',(string)$cached_answer['answer'],(array)($cached_answer['sources']??array()),$session_hash):0;
-     wp_send_json_success(array('answer'=>wp_kses_post((string)$cached_answer['answer']),'sources'=>(array)($cached_answer['sources']??array()),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$cached_message_id,'rag_log_id'=>(int)($cache_log['id']??0),'top_score'=>(float)($cached_answer['score']??0),'crag_pass'=>0,'semantic_cache'=>true));
+     // Cache entries created before answer verification existed are not trusted blindly.
+     // Re-verify every cached answer against current fingerprint-validated article passages.
+     $cache_verification_status='not_required';
+     if(self::opt('answer_verification_enabled','1')==='1'){
+      $cache_verification=self::verify_generated_answer($retrieval_query,(string)$cached_answer['answer'],(string)($cached_answer['evidence_context']??''));
+      if(is_wp_error($cache_verification)||empty($cache_verification['answer'])){
+       $cached_answer=null;
+      }else{
+       $cached_answer['answer']=(string)$cache_verification['answer'];
+       $cache_verification_status=sanitize_key((string)($cache_verification['status']??'verified'));
+      }
+     }
+     if(is_array($cached_answer)&&!empty($cached_answer['answer'])){
+      $cache_log=HC_RAG_Enhancements::log_query($q,(float)($cached_answer['score']??0),(array)($cached_answer['article_ids']??array()),$session_hash);
+      $cached_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',(string)$cached_answer['answer'],(array)($cached_answer['sources']??array()),$session_hash):0;
+      wp_send_json_success(array('answer'=>wp_kses_post((string)$cached_answer['answer']),'sources'=>(array)($cached_answer['sources']??array()),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$cached_message_id,'rag_log_id'=>(int)($cache_log['id']??0),'top_score'=>(float)($cached_answer['score']??0),'crag_pass'=>0,'semantic_cache'=>true,'answer_verification'=>$cache_verification_status));
+     }
     }
-   }
    $retrieval_result=HC_RAG_Enhancements::retrieve_with_crag($retrieval_query,$v,$rag_deadline);
    if(is_wp_error($retrieval_result)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$retrieval_result->get_error_message(),$q);
   $ranked_hits=(array)($retrieval_result['hits']??array());
