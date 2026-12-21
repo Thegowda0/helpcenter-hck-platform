@@ -104,7 +104,7 @@ class HC_AI {
   $state=get_option('hc_ai_keyword_fulltext_status',array());
   if(!is_array($state))$state=array();
   if($ready)$state=array_merge($state,array('state'=>'ready','message'=>'Keyword full-text index is ready.'));
-   elseif(in_array((string)($state['state']??''),array('queued','building'),true)&&absint($state['started_at']??0)>0&&(time()-absint($state['started_at']))>1800){
+   elseif(in_array((string)($state['state']??''),array('queued','building'),true)&&absint($state['started_at']??0)>0&&(time()-absint($state['started_at']))>7200){
     $state=array('state'=>'stale','message'=>'The background index build has not completed. You can safely queue it again. Existing Pinecone search is unaffected.');
     update_option('hc_ai_keyword_fulltext_status',$state,false);
    }elseif(empty($state['state'])||$state['state']==='ready')$state=array('state'=>'missing','message'=>'Keyword full-text index has not been built yet. Keyword search stays safely idle until it is ready.');
@@ -117,7 +117,7 @@ class HC_AI {
   $status=get_option('hc_ai_keyword_fulltext_status',array());
   $state=is_array($status)?(string)($status['state']??''):'';
   $started=absint(is_array($status)?($status['started_at']??0):0);
-  if(in_array($state,array('queued','building'),true)&&(!$started||time()-$started<1800)){
+  if(in_array($state,array('queued','building'),true)&&(!$started||time()-$started<7200)){
    wp_send_json_success(array('state'=>$state,'message'=>'Keyword full-text index build is already '.$state.'.'));
   }
   update_option('hc_ai_keyword_fulltext_status',array('state'=>'queued','queued_at'=>current_time('mysql'),'started_at'=>time(),'message'=>'A one-time full-text index build has been queued.'),false);
@@ -132,7 +132,7 @@ class HC_AI {
   @set_time_limit(0);
   $table=$wpdb->prefix.'hc_articles';
    $lock=absint(get_option('hc_ai_keyword_fulltext_lock',0));
-   if($lock&&time()-$lock<1800)return;
+   if($lock&&time()-$lock<7200)return;
    if($lock)delete_option('hc_ai_keyword_fulltext_lock');
    // add_option's unique option_name constraint is the atomic build lock.
    if(!add_option('hc_ai_keyword_fulltext_lock',time(),'',false))return;
