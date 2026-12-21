@@ -124,4 +124,4 @@ assert.match(script, /if\(keepFormAfterNode\)msgs\.insertBefore\(anchoredForm,no
 assert.match(script, /box\.__hcAnchorMessage=anchorMessage/,
   'the form stores the message that triggered the connection prompt');
 
-console.log('PASS: v0.1.211 sender identity, five-minute grouping, compact bubbles, and anchored human-handoff form ordering.');
+console.log('PASS: v0.2.27 in-bubble sender identity, non-copyable agent/Bot labels, five-minute grouping and anchored human handoff.');
