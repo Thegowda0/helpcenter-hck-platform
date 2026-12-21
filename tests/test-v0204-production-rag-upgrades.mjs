@@ -162,8 +162,12 @@ assert.match(failureHandler, /'handoff_available'=>true/);
 assert.match(failureHandler, /'handoff_summary'=>\$handoff_summary/);
 assert.match(failureHandler, /'failure_type'=>'ai_service_unavailable'/);
 assert.match(failureHandler, /Customer question:/);
-assert.equal((ai.match(/self::chat_failure\(\$conversation_id,\$session_hash,\$user_message_id,[^;]+,\$q\);/g)||[]).length, 4,
-  'embedding, missing RAG, retrieval and model errors all carry the original customer question');
+assert.equal((ai.match(/self::chat_failure\(\$conversation_id,\$session_hash,\$user_message_id,[^;]+,\$q\);/g)||[]).length, 3,
+  'missing RAG, exhausted retrieval and model errors preserve the original customer question');
+assert.doesNotMatch(visitorChat, /if\(is_wp_error\(\$v\)\) self::chat_failure/,
+  'an initial embedding error enters CRAG instead of immediately ending the request');
+assert.match(visitorChat, /class_exists\('HC_Production_Upgrades'\)&&!is_wp_error\(\$v\)/,
+  'semantic-cache lookup is attempted only with a usable query embedding');
 
 const widgetAddStart = widget.indexOf('function add(text,who,sources');
 const widgetAddEnd = widget.indexOf('function showBotToast(', widgetAddStart);
