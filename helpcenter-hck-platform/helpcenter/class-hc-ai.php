@@ -135,7 +135,7 @@ class HC_AI {
   try {
    if(self::keyword_fulltext_index_ready(true)){
     update_option('hc_ai_keyword_fulltext_status',array('state'=>'ready','completed_at'=>current_time('mysql'),'message'=>'Keyword full-text index is already ready.'),false);
-    delete_option('hc_ai_keyword_fulltext_lock);
+    delete_option('hc_ai_keyword_fulltext_lock');
     return true;
    }
    $sql="ALTER TABLE `{$table}` ADD FULLTEXT KEY hc_rag_article_fulltext (title, slug, excerpt, meta_keywords, content)";
@@ -151,7 +151,7 @@ class HC_AI {
    set_transient('hc_ai_keyword_fulltext_ready','1',5*MINUTE_IN_SECONDS);
    update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
    update_option('hc_ai_keyword_fulltext_status',array('state'=>'ready','completed_at'=>current_time('mysql'),'message'=>'Keyword full-text index is ready. Dense and keyword candidates can now be fused.'),false);
-   delete_option('hc_ai_keyword_fulltext_lock);
+   delete_option('hc_ai_keyword_fulltext_lock');
    return true;
   } catch (Throwable $error) {
    $message=mb_substr(sanitize_text_field($error->getMessage()),0,700);
