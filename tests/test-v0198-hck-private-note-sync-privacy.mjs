@@ -89,12 +89,22 @@ const pollEndpoint = extract(ajax, 'function hck_ajax_poll_new_messages()', '/**
 assert.ok(pollEndpoint.includes('if (!$is_staff && !empty($row->is_internal)) continue;'), 'customer polling filters private notes before response serialization');
 assert.ok(customerJs.includes("if (eventName !== 'hck.message') return;") && !customerJs.includes('hck.note.updated'), 'customer realtime accepts only public message events and has no private-note invalidation handler');
 
-const headerLine = plugin.split('\n').find(line => line.trim().startsWith('* Version:')) || '';
-const headerVersion = headerLine.trim().slice('* Version:'.length).trim().split(' ')[0];
-const headerParts = headerVersion.split('.').map(Number);
-assert.ok(headerParts.length === 3 && headerParts[0] === 0 && headerParts[1] === 1 && headerParts[2] >= 198, 'plugin header is at least v0.1.198');
+const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-const runtimeParts = runtimeVersion.split('.').map(Number);
-assert.ok(runtimeParts.length === 3 && runtimeParts[0] === 0 && runtimeParts[1] === 1 && runtimeParts[2] >= 198, 'runtime updater version is at least v0.1.198');
+function parsePluginVersion(value) {
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  assert.ok(match, 'plugin version uses three numeric components');
+  return match.slice(1).map(Number);
+}
+function comparePluginVersions(leftValue, rightValue) {
+  const left = parsePluginVersion(leftValue);
+  const right = parsePluginVersion(rightValue);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+assert.ok(comparePluginVersions(headerVersion, '0.1.198') >= 0, 'plugin version is at least v0.1.198');
+assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
 console.log('All v0.1.198 HCK private-note privacy and synchronization checks passed.');
