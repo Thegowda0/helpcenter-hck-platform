@@ -495,14 +495,32 @@ class HC_RAG_Enhancements {
     public static function retrieve_with_crag($query, $initial_vector = null, $deadline = 0) {
         $query = sanitize_textarea_field((string) $query);
         $vector = is_array($initial_vector) && $initial_vector ? $initial_vector : HC_AI::vector($query, true);
-        if (is_wp_error($vector)) return $vector;
-        if ($deadline > 0 && ($deadline - microtime(true)) < 27) return new WP_Error('hc_rag_deadline', 'The Help Center retrieval budget expired before the first result could be ranked.');
-        $first = self::query_once($query, $vector, $deadline);
-        if (is_wp_error($first)) {
+        $initial_embedding_error = null;
+        if (is_wp_error($vector)) {
+            $initial_embedding_error = $vector;
+            $vector = null;
+        }
+        if ($vector && $deadline > 0 && ($deadline - microtime(true)) < 27) {
+            return new WP_Error('hc_rag_deadline', 'The Help Center retrieval budget expired before the first result could be ranked.');
+        }
+        if ($vector) {
+            $first = self::query_once($query, $vector, $deadline);
+            if (is_wp_error($first)) {
+                $first = array(
+                    'hits' => array(),
+                    'max_score' => 0.0,
+                    'initial_retrieval_error' => sanitize_text_field($first->get_error_code())
+                );
+            }
+        } else {
+            // The initial vector provider may be temporarily unavailable. Keep
+            // the query in the CRAG flow so its rewritten variants can still be
+            // embedded and searched before we offer human assistance.
             $first = array(
                 'hits' => array(),
                 'max_score' => 0.0,
-                'initial_retrieval_error' => sanitize_text_field($first->get_error_code())
+                'initial_retrieval_error' => sanitize_text_field($initial_embedding_error ? $initial_embedding_error->get_error_code() : 'hc_ai_embedding_unavailable'),
+                'initial_embedding_failed' => true
             );
         }
         $first['initial_max_score'] = (float) ($first['max_score'] ?? 0);
