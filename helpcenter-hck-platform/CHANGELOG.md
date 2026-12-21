@@ -1,3 +1,12 @@
+## 0.2.28 — Mobile-first Bot Customization and unified customer chat identity
+
+- Rebuild the Bot Customization editor into clear sections for identity/launcher, welcome content, brand/surfaces, Bot/customer/agent bubbles, composer/prompts and status details. Add a responsive AI/Human live preview and accessible Font Awesome icon choices.
+- Remove duplicate launcher, accent, send, avatar, human-customer, footer/meta and handoff colour controls from the visible editor. Keep legacy stored option keys and map them to the new canonical fields so saved values are preserved.
+- Share one selected Bot icon across the launcher, header, welcome screen, Bot messages and AI-return control; use the same custom logo for launcher/header with icon fallback.
+- Share customer bubble colours between AI chat and human-support transcripts. Make launcher/send actions follow one brand colour; move retention and follow-up behaviour into a collapsed Advanced section.
+- Explicitly clear inherited highlight backgrounds, borders, shadows and underlines from sender labels and timestamps without changing enclosing message bubble colours.
+- Add regression coverage for the mobile customizer, palette aliases, unified icon wiring, preview JavaScript and transparent sender/timestamp styling.
+
 ## 0.2.27 — Bot sender identity and saved bubble palette
 
 - Render Bot and human-agent sender names inside the first bubble of each grouped message sequence instead of above the bubble. Keep the Bot's configured name/icon and the actual sender name/icon for human-agent replies.
