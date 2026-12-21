@@ -58,8 +58,16 @@ assert.match(script, /m\.sender_name\|\|'Support specialist'/,
   'human agent name comes from the actual sender payload');
 assert.match(script, /root\.dataset\.customerName/,
   'customer sender label uses the resolved customer display name');
-assert.match(script, /node\.insertBefore\(senderLabel,bubbleNode\)/,
-  'sender labels are rendered as siblings immediately above the message bubble');
+assert.match(script, /bubbleNode\.insertBefore\(senderLabel,bubbleNode\.firstChild\)/,
+  'sender labels are rendered inside the message bubble before its message content');
+assert.doesNotMatch(script, /node\.insertBefore\(senderLabel,bubbleNode\)/,
+  'sender labels are no longer rendered above the message bubble');
+assert.match(script, /if\(item\.type==='bot'\|\|item\.type==='agent'\)\{\s*senderLabel\.classList\.add\('is-uncopyable'\)/,
+  'only bot and agent sender labels are marked as non-copyable');
+assert.match(script, /fragment\.querySelectorAll\('\.hc-ai-sender-label\.is-uncopyable'\)/,
+  'the clipboard handler strips protected bot and agent sender labels from copied selections');
+assert.match(script, /msgs\.addEventListener\('copy',hcCopyChatWithoutProtectedSenderLabels\)/,
+  'copy filtering is delegated to the customer chat message region');
 assert.match(script, /if\(!grouped\)\s*\{/,
   'sender labels appear once at the beginning of a grouped sender sequence');
 assert.doesNotMatch(script, /node\.insertBefore\(avatarNode/,
@@ -92,7 +100,8 @@ for (const setting of ['hc_ai_bot_name', 'hc_ai_bot_icon']) {
   assert.ok(settings.includes('name="settings[' + setting + ']"'),
     'Bot Customization continues to expose ' + setting);
 }
-assert.match(css, /opacity:\.48!important/, 'sender labels remain visible but visually subdued outside the bubble');
+assert.match(css, /\.hc-ai-sender-label\.is-uncopyable,\s*#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages \.hc-ai-sender-label\.is-uncopyable \*\{[\s\S]*?user-select:none!important/,
+  'bot and agent sender labels are not selectable while message text remains selectable');
 
 assert.match(script, /function showEscalationForm\(anchorMessage\)/,
   'handoff form creation receives the triggering assistant message as its anchor');
