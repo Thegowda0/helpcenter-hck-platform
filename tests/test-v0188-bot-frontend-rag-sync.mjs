@@ -89,7 +89,7 @@ assert.match(rag, /cached_vector_search\([^;]*, 20, \$fields, true\)/, 'customer
 assert.match(rag, /'model' => 'bge-reranker-v2-m3'/, 'customer chat uses Pinecone bge reranker');
 assert.match(rag, /'top_n' => 4/, 'Pinecone reranker returns four top passages');
 assert.match(rag, /CONFIDENCE_THRESHOLD = 0\.35/, 'RAG confidence threshold is fixed at 0.35');
-assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\(\$retrieval_query,\$v\)/, 'customer chat uses corrective RAG retrieval');
+assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\(\$retrieval_query,\$v,\$rag_deadline\)/, 'customer chat uses deadline-bounded corrective RAG retrieval');
 assert.match(ai, /self::chat_model\(\$messages,true,0\)/, 'customer answer generation uses zero temperature');
 assert.match(rag, /'temperature' => 0/, 'query rewriting uses zero temperature');
 assert.match(ai, /self::opt\('context_passages','4'\)/, 'context passage count is configurable');
