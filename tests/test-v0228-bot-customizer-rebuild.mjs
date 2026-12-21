@@ -52,7 +52,7 @@ assert.ok(config.includes('font-size:16px!important;min-height:44px!important'),
 assert.ok(config.includes('grid-template-columns:minmax(0,1fr)!important'),
   'mobile colour fields collapse to one column');
 
-const previewStart = config.indexOf('/* v0.2.28: unified Bot identity, colour controls and responsive preview. */');
+const previewStart = config.indexOf('/* v0.2.29: all customizer controls, presets and preview screens share one canonical field map. */');
 const previewEnd = config.indexOf('if(exp)panels.experience.appendChild(exp);', previewStart);
 assert.ok(previewStart >= 0 && previewEnd > previewStart, 'new live preview script is installed');
 new vm.Script(config.slice(previewStart, previewEnd), { filename: 'Bot Customization live preview' });
@@ -80,6 +80,6 @@ assert.ok(ajax.includes('HC_Core::update_setting($key, $value)'),
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.28');
+assert.equal(header, '0.2.29');
 assert.equal(runtime, header);
-console.log('PASS: v0.2.28 mobile-first Bot Customization, unified icon/palette, transparent labels, preview and save wiring.');
+console.log('PASS: v0.2.29 mobile-first Bot Customization, unified icon/palette, transparent labels, preview and save wiring.');
