@@ -54,8 +54,10 @@ console.log('PASS: established widget markup and interaction handlers remain int
 
 assert.ok(settings.includes('id="hcOpsAiSettingsForm"'), 'Bot Customization settings form remains present');
 assert.ok(settings.includes('id="hcOpsAiSettingsSaveBtn"'), 'Save AI Settings control remains present');
-assert.ok(settings.includes('hc_ai_human_customer_bubble_bg_color'), 'human customer palette remains configurable');
-assert.ok(settings.includes('hc_ai_agent_bubble_bg_color'), 'agent palette remains configurable');
+assert.ok(settings.includes('name="settings[hc_ai_customer_bubble_bg_color]"'), 'one customer bubble palette is shared across AI and human support');
+assert.ok(settings.includes('name="settings[hc_ai_agent_bubble_bg_color]"'), 'agent palette remains independently configurable');
+assert.ok(settings.includes('data-bot-icon='), 'one accessible icon picker drives the customer-facing Bot identity');
+assert.ok(!settings.includes('name="settings[hc_ai_launcher_icon]"'), 'separate launcher icon setting is removed from the editor');
 assert.ok(settings.includes('Leave blank to use the selected Font Awesome icon.'), 'Bot Customization explicitly defines the blank-logo fallback');
 assert.ok(php.includes("$bot_logo=HC_Core::get_setting('hc_ai_bot_logo','');"), 'live widget reads the saved custom logo URL');
 assert.ok(!php.includes("get_theme_mod('custom_logo')"), 'live widget does not silently substitute the WordPress site logo when the custom logo field is blank');
