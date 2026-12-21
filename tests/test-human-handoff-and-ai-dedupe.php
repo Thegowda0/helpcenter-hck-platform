@@ -117,8 +117,11 @@ hc_handoff_check(
     && strpos($ai, "senderIconName=item.type==='bot'?") !== false
     && strpos($ai, "item.type==='agent'?'fa-headset'") !== false
     && strpos($ai, "node.insertBefore(avatarNode") === false
-    && strpos($ai, "node.insertBefore(senderLabel,bubbleNode)") !== false,
-    'grouped rows show one compact sender label with the configured AI icon or agent icon instead of avatars'
+    && strpos($ai, "bubbleNode.insertBefore(senderLabel,bubbleNode.firstChild)") !== false
+    && strpos($ai, "node.insertBefore(senderLabel,bubbleNode)") === false
+    && strpos($ai, "senderLabel.classList.add('is-uncopyable')") !== false
+    && strpos($ai, "fragment.querySelectorAll('.hc-ai-sender-label.is-uncopyable')") !== false,
+    'grouped rows place one configured sender label inside the bubble and keep Bot/agent labels out of copied text'
 );
 hc_handoff_check(strpos($ai, '#d9fdd3') !== false && strpos($ai, '#efeae2') !== false && strpos($ai, '#008069') !== false && strpos($ai, '#2563eb') !== false && strpos($ai, '#7c3aed') !== false, 'customer, AI and agent chat colours match the supplied reference design');
 hc_handoff_check(strpos($ai, "time.className='msg-meta';time.textContent=''") !== false && strpos($ai, "time.className='hc-ai-support-time';time.textContent=m.created_at") === false, 'support timestamps are not stored as selectable text nodes');
