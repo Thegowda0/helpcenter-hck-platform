@@ -64,4 +64,4 @@ const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 assert.equal(header, '0.2.16');
 assert.equal(runtime, header);
-console.log('PASS: plugin header and runtime updater versions align at v0.2.15.');
+console.log('PASS: plugin header and runtime updater versions align at v0.2.16.');
