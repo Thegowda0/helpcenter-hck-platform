@@ -132,7 +132,7 @@ assert.match(rag, /HC_AI::opt\('rerank_threshold', '0.35'\)/);
 assert.match(rag, /HC_AI::opt\('context_passages', '4'\)/);
 assert.match(rag, /dense_retrieval_error[\s\S]*keyword_candidates/,
   'keyword retrieval remains available when dense Pinecone search fails');
-assert.match(rag, /live_article_hits\\(self::keyword_article_hits/,
+assert.match(rag, /live_article_hits\(self::keyword_article_hits/,
   'cached keyword candidates are revalidated against current published article fingerprints');
 
 assert.match(ai, /add_action\('wp_ajax_hc_ai_test_web_search'/,
