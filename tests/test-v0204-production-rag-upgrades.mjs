@@ -64,7 +64,7 @@ console.log('PASS: low-confidence and negative-feedback handoff uses editable su
 
 // Manual training entries are intentionally URL-less; the RAG filter must not
 // discard them before the main chat pipeline can apply its manual-knowledge rules.
-const boundedQueryOnceStart = rag.indexOf('private static function query_once($query, $vector)');
+const boundedQueryOnceStart = rag.indexOf('private static function query_once($query, $vector, $deadline = 0)');
 const boundedQueryOnceEnd = rag.indexOf('private static function rewrite_queries(', boundedQueryOnceStart);
 assert.ok(boundedQueryOnceStart >= 0 && boundedQueryOnceEnd > boundedQueryOnceStart,
   'Pinecone candidate validation is present and bounded');
@@ -210,11 +210,11 @@ assert.ok(ragStart >= 0 && ragEnd > ragStart, 'CRAG retrieval function exists');
 const ragHandler = rag.slice(ragStart, ragEnd);
 assert.match(ragHandler, /\$deadline - microtime\(true\)/);
 assert.match(ragHandler, /crag_skipped_deadline/);
-const boundedQueryOnceStart = rag.indexOf('private static function query_once(');
-const boundedQueryOnceEnd = rag.indexOf('private static function rewrite_queries(', boundedQueryOnceStart);
-const boundedQueryOnce = rag.slice(boundedQueryOnceStart, boundedQueryOnceEnd);
-assert.match(boundedQueryOnce, /'timeout' => \$deadline > 0 \? 10 : 35/);
-assert.match(boundedQueryOnce, /'_hc_attempts' => \$deadline > 0 \? 1 : 4/);
+const visitorDeadlineQueryOnceStart = rag.indexOf('private static function query_once(');
+const visitorDeadlineQueryOnceEnd = rag.indexOf('private static function rewrite_queries(', visitorDeadlineQueryOnceStart);
+const visitorDeadlineQueryOnce = rag.slice(visitorDeadlineQueryOnceStart, visitorDeadlineQueryOnceEnd);
+assert.match(visitorDeadlineQueryOnce, /'timeout' => \$deadline > 0 \? 10 : 35/);
+assert.match(visitorDeadlineQueryOnce, /'_hc_attempts' => \$deadline > 0 \? 1 : 4/);
 const boundedRewriteStart = rag.indexOf('private static function rewrite_queries(');
 const boundedRewriteEnd = rag.indexOf('public static function retrieve_with_crag(', boundedRewriteStart);
 const boundedRewriteHandler = rag.slice(boundedRewriteStart, boundedRewriteEnd);
