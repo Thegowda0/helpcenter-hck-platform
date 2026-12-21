@@ -197,6 +197,45 @@ assert.match(bootstrap, /class-hc-production-upgrades\.php/);
 assert.match(bootstrap, /HC_Production_Upgrades::register\(\)/);
 console.log('PASS: Markdown Accept negotiation and .md route emit YAML frontmatter from native HelpCenter articles');
 
+
+const visitorChatStart = ai.indexOf('public static function chat(){');
+const visitorChatEnd = ai.indexOf('public static function history()', visitorChatStart);
+assert.ok(visitorChatStart >= 0 && visitorChatEnd > visitorChatStart, 'visitor chat handler exists');
+const visitorChat = ai.slice(visitorChatStart, visitorChatEnd);
+assert.match(visitorChat, /\$rag_deadline = microtime\(true\) \+ 70\.0/);
+assert.match(visitorChat, /retrieve_with_crag\(\$retrieval_query,\$v,\$rag_deadline\)/);
+const ragStart = rag.indexOf('public static function retrieve_with_crag(');
+const ragEnd = rag.indexOf('public static function golden_benchmark(', ragStart);
+assert.ok(ragStart >= 0 && ragEnd > ragStart, 'CRAG retrieval function exists');
+const ragHandler = rag.slice(ragStart, ragEnd);
+assert.match(ragHandler, /\$deadline - microtime\(true\)/);
+assert.match(ragHandler, /crag_skipped_deadline/);
+const queryOnceStart = rag.indexOf('private static function query_once(');
+const queryOnceEnd = rag.indexOf('private static function rewrite_queries(', queryOnceStart);
+const queryOnce = rag.slice(queryOnceStart, queryOnceEnd);
+assert.match(queryOnce, /'timeout' => \$deadline > 0 \? 10 : 35/);
+assert.match(queryOnce, /'_hc_attempts' => \$deadline > 0 \? 1 : 4/);
+const rewriteStart = rag.indexOf('private static function rewrite_queries(');
+const rewriteEnd = rag.indexOf('public static function retrieve_with_crag(', rewriteStart);
+const rewriteHandler = rag.slice(rewriteStart, rewriteEnd);
+assert.match(rewriteHandler, /'timeout' => 8/);
+assert.match(rewriteHandler, /'_hc_attempts' => 1/);
+console.log('PASS: visitor CRAG requests have an end-to-end deadline and bounded reranker/rewrite timeouts; admin retry defaults remain intact');
+
+const handoffStart = widget.indexOf('function showEscalationForm(prefillSummary)');
+const handoffEnd = widget.indexOf('function showEscalationFormReady(', handoffStart);
+assert.ok(handoffStart >= 0 && handoffEnd > handoffStart, 'handoff check function exists');
+const handoffCheck = widget.slice(handoffStart, handoffEnd);
+assert.match(handoffCheck, /requestSession/);
+assert.match(handoffCheck, /requestGeneration/);
+assert.match(handoffCheck, /hcEscalationCheck/);
+assert.match(handoffCheck, /!supportMode/);
+assert.match(widget, /showEscalationFormReady\(prefillSummary,expectedSession,expectedGeneration\)/);
+assert.match(widget, /if\(msgs\.querySelector\('\.hc-ai-support-handoff'\)\)return/);
+assert.match(ai, /#hc-ai-root #hc-ai-messages \.hc-ai-sources a\{[^}]*word-break:break-word!important/s);
+assert.match(ai, /overflow-wrap:anywhere!important/);
+console.log('PASS: handoff checks are session/generation scoped and mobile citation links wrap safely');
+
 new vm.Script(widget, { filename: 'HelpCenter customer widget JavaScript' });
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
@@ -206,8 +245,8 @@ const versionParts = (value) => {
   return match.slice(1).map(Number);
 };
 const currentVersion = versionParts(header);
-assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 22),
+assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 23),
   'plugin version is at least v0.2.22');
 assert.equal(runtime, header);
-console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.22 or newer');
-console.log('All v0.2.22+ production upgrade regression checks passed.');
+console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.23 or newer');
+console.log('All v0.2.23+ production upgrade regression checks passed.');
