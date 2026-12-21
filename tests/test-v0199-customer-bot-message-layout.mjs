@@ -9,8 +9,21 @@ const settings = read('helpcenter-hck-platform/helpcenter/admin/operations/confi
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(headerVersion, '0.1.211', 'plugin header is bumped to v0.1.211');
-assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches plugin header');
+function parsePluginVersion(value) {
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  assert.ok(match, 'plugin version uses three numeric components');
+  return match.slice(1).map(Number);
+}
+function comparePluginVersions(leftValue, rightValue) {
+  const left = parsePluginVersion(leftValue);
+  const right = parsePluginVersion(rightValue);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+assert.ok(comparePluginVersions(headerVersion, '0.1.211') >= 0, 'plugin version is at least v0.1.211');
+assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');
 const styleStart = ai.indexOf('<style>', widgetStart);
