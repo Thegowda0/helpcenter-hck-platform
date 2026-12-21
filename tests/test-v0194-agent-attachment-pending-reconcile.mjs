@@ -67,8 +67,20 @@ assert.ok(recovery.includes('restoreUnconfirmedAgentAttachments(entry)'), 'attac
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-const versionParts = headerVersion.split('.').map(Number);
-assert.ok(versionParts.length === 3 && versionParts[0] === 0 && versionParts[1] === 1 && versionParts[2] >= 194, 'plugin version is at least v0.1.194');
+function parsePluginVersion(value) {
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  assert.ok(match, 'plugin version uses three numeric components');
+  return match.slice(1).map(Number);
+}
+function comparePluginVersions(leftValue, rightValue) {
+  const left = parsePluginVersion(leftValue);
+  const right = parsePluginVersion(rightValue);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+assert.ok(comparePluginVersions(headerVersion, '0.1.194') >= 0, 'plugin version is at least v0.1.194');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
 console.log('All v0.1.194 Agent Desk attachment pending/reconciliation checks passed.');
