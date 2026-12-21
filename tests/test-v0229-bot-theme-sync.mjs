@@ -68,7 +68,7 @@ const savePalettes = ajax.match(/\$allowed_palettes\s*=\s*array\(([^;]+)\);/);
 assert.ok(savePalettes, 'server-side palette allowlist exists');
 for (const id of [...expectedThemes,'custom']) assert.ok(savePalettes[1].includes("'" + id + "'"),
   'save endpoint allows selected palette ID ' + id);
-assert.ok(ajax.includes("if (!in_array($value, $allowed_icons, true)) $value = 'fa-robot';'),
+assert.ok(ajax.includes("if (!in_array($value, $allowed_icons, true)) $value = 'fa-robot';"),
   'save endpoint uses the same Bot icon default');
 
 const canonicalStart = ai.indexOf('/* v0.2.29: canonical Bot Customization contract');
