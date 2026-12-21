@@ -209,6 +209,11 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
           <div class="hc-bot-preview-modes" role="group" aria-label="Preview screen"><button type="button" class="is-active" data-bot-preview-mode="welcome" aria-pressed="true"><i class="fa-solid fa-hand-sparkles"></i> Welcome</button><button type="button" data-bot-preview-mode="ai" aria-pressed="false"><i class="fa-solid fa-robot"></i> AI chat</button><button type="button" data-bot-preview-mode="human" aria-pressed="false"><i class="fa-solid fa-headset"></i> Human</button></div>
           <div class="hc-bot-preview-widget">
             <header class="hc-bot-preview-header"><span class="hc-bot-preview-avatar" data-preview="avatar"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>"></i></span><span class="hc-bot-preview-identity"><strong data-preview="name"><?php echo esc_html($s['hc_ai_bot_name']??'Help Center Assistant'); ?></strong><small data-preview="subtitle"><?php echo esc_html($s['hc_ai_bot_subtitle']??'Here to help you find answers'); ?></small></span><i class="fa-solid fa-xmark hc-bot-preview-close"></i></header>
+          <div class="hc-bot-preview-tools" aria-label="Chat action toolbar">
+            <button type="button"><i class="fa-solid fa-robot"></i><span>AI chat</span></button>
+            <button type="button"><i class="fa-solid fa-volume-high"></i><span>Sound</span></button>
+            <button type="button"><i class="fa-solid fa-bell"></i><span>Alerts</span></button>
+          </div>
             <div class="hc-bot-preview-messages">
               <div class="hc-bot-preview-welcome" data-preview-message="welcome">
                 <span class="hc-bot-preview-welcome-mark"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>" data-preview="welcome-icon"></i></span>
@@ -220,12 +225,12 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
                   <?php endforeach; ?>
                 </div>
               </div>
-              <article class="hc-bot-preview-message is-bot" data-preview-message="bot" hidden><div class="hc-bot-preview-sender"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>" data-preview="bot-icon"></i><strong data-preview="name-copy"><?php echo esc_html($s['hc_ai_bot_name']??'Help Center Assistant'); ?></strong></div><p>Hello! How can I help you today?</p><time>10:42</time></article>
+              <article class="hc-bot-preview-message is-bot" data-preview-message="bot" hidden><div class="hc-bot-preview-sender"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>" data-preview="bot-icon"></i><strong data-preview="name-copy"><?php echo esc_html($s['hc_ai_bot_name']??'Help Center Assistant'); ?></strong></div><p>Hello! How can I help you today? <a href="#" tabindex="-1">Browse help articles</a></p><div class="hc-bot-preview-typing" data-preview-message="typing" hidden><i></i><i></i><i></i></div><time>10:42</time></article>
               <article class="hc-bot-preview-message is-customer" data-preview-message="customer" hidden><div class="hc-bot-preview-sender">You</div><p>I need help with my order.</p><time>10:43</time></article>
               <article class="hc-bot-preview-message is-agent" data-preview-message="agent" hidden><div class="hc-bot-preview-sender"><i class="fa-solid fa-headset"></i><strong>Support agent</strong></div><p>I'll be happy to help you with that.</p><time>10:44</time></article>
-              <div class="hc-bot-preview-system" data-preview-message="system" hidden><i class="fa-solid fa-circle-info"></i> You are now connected to human support.</div>
+              <div class="hc-bot-preview-system" data-preview-message="system" hidden><i class="fa-solid fa-circle-info"></i> You are now connected to human support.</div><div class="hc-bot-preview-divider" data-preview-message="divider" hidden>Conversation handoff</div>
             </div>
-            <div class="hc-bot-preview-composer"><span data-preview="placeholder"><?php echo esc_html($s['hc_ai_input_placeholder']??'Ask anything about our Help Center…'); ?></span><span><i class="fa-solid fa-paper-plane"></i></span></div>
+            <div class="hc-bot-preview-composer"><span class="hc-bot-preview-attach" data-preview-message="attachment" hidden><i class="fa-solid fa-paperclip"></i></span><span data-preview="placeholder"><?php echo esc_html($s['hc_ai_input_placeholder']??'Ask anything about our Help Center…'); ?></span><span><i class="fa-solid fa-paper-plane"></i></span></div>
             <div class="hc-bot-preview-footer" data-preview="footer"><?php echo esc_html($s['hc_ai_footer_text']??'Answers are based on published Help Center articles.'); ?></div>
           </div>
           <div class="hc-bot-preview-launcher"><span data-preview="launcher-icon"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>"></i></span><strong data-preview="launcher-label"><?php echo esc_html($s['hc_ai_launcher_label']??'Ask us'); ?></strong></div>
@@ -391,7 +396,7 @@ var panelCopy={experience:['Assistant experience','Control what visitors see and
    var active=button.getAttribute('data-bot-theme')===current;
    button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',active?'true':'false');
   });
-  var currentText=preview.parentNode.querySelector('[data-preview="theme-name"]');
+  var currentText=root.querySelector('[data-preview="theme-name"]');
   if(currentText)currentText.textContent='Current: '+(themes[current]?themes[current].label:'Custom');
  }
  function renderPrompts(){
@@ -483,8 +488,7 @@ var panelCopy={experience:['Assistant experience','Control what visitors see and
    root.querySelectorAll('[data-bot-preview-mode]').forEach(function(item){var active=item===button;item.classList.toggle('is-active',active);item.setAttribute('aria-pressed',active?'true':'false');});
    root.querySelectorAll('[data-preview-message]').forEach(function(message){
     var kind=message.getAttribute('data-preview-message');
-    message.hidden=mode==='welcome'?kind!=='welcome':mode==='ai'?(kind==='welcome'||kind==='agent'||kind==='system'):(kind==='welcome'||kind==='bot');
-    if(mode==='human'&&kind==='customer')message.hidden=false;
+    message.hidden=mode==='welcome'?kind!=='welcome':mode==='ai'?(kind==='welcome'||kind==='agent'||kind==='system'||kind==='divider'||kind==='attachment'):(kind==='welcome'||kind==='bot'||kind==='typing');
    });
   });
  });
@@ -1148,3 +1152,18 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
 @media(max-width:800px){#hc-ai-experience-card .hc-bot-theme-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media(max-width:650px){#hc-ai-experience-card .hc-bot-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#hc-ai-experience-card .hc-bot-theme-block{padding:9px!important}}
 </style>
+
+<style id="hc-ai-bot-preview-parity-v029">
+#hc-ai-experience-card .hc-bot-preview-tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:6px!important;padding:7px 9px!important;border-bottom:1px solid var(--pv-bot-border,#dce5ee)!important;background:var(--pv-messages,#f7f9fc)!important}
+#hc-ai-experience-card .hc-bot-preview-tools button{display:flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;min-width:0!important;min-height:34px!important;padding:0 5px!important;border:1px solid var(--pv-prompt-border,#e1e5ed)!important;border-radius:10px!important;background:var(--pv-prompt-bg,#fff)!important;color:var(--pv-prompt-text,#343153)!important;font:700 9px Inter,Arial,sans-serif!important}
+#hc-ai-experience-card .hc-bot-preview-tools button i{flex:0 0 auto!important;color:inherit!important}
+#hc-ai-experience-card .hc-bot-preview-tools button span{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+#hc-ai-experience-card .hc-bot-preview-typing{display:flex!important;align-items:center!important;gap:4px!important;width:max-content!important;margin-top:7px!important;padding:6px 8px!important;border-radius:10px!important;background:var(--pv-bot-bg,#fff)!important;border:1px solid var(--pv-bot-border,#dce5ee)!important}
+#hc-ai-experience-card .hc-bot-preview-typing[hidden],#hc-ai-experience-card .hc-bot-preview-divider[hidden],#hc-ai-experience-card [data-preview-message][hidden]{display:none!important}
+#hc-ai-experience-card .hc-bot-preview-typing i{display:block!important;width:5px!important;height:5px!important;border-radius:50%!important;background:var(--pv-typing,#3b5d83)!important}
+#hc-ai-experience-card .hc-bot-preview-divider{justify-self:center!important;width:max-content!important;max-width:90%!important;padding:4px 10px!important;border:1px solid var(--pv-divider,#c8d4e2)!important;border-radius:999px!important;background:var(--pv-system-bg,#eff8f4)!important;color:var(--pv-system-text,#366d59)!important;font-size:8px!important;text-align:center!important}
+#hc-ai-experience-card .hc-bot-preview-composer{gap:7px!important}
+#hc-ai-experience-card .hc-bot-preview-attach{display:grid!important;place-items:center!important;flex:0 0 25px!important;width:25px!important;height:25px!important;border-radius:50%!important;background:var(--pv-prompt-bg,#fff)!important;color:var(--pv-link,#294b70)!important;border:1px solid var(--pv-prompt-border,#e1e5ed)!important}
+#hc-ai-experience-card .hc-bot-preview-attach[hidden]{display:none!important}
+#hc-ai-experience-card .hc-bot-preview-composer>span[data-preview="placeholder"]{flex:1 1 auto!important;min-width:0!important}
+#hc-ai-experience-card .hc-bot-preview-message .hc-bot-preview-typing{color:var(--pv-typing,#3b5d83)!important}
