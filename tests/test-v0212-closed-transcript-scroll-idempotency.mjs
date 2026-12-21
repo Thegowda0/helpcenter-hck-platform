@@ -27,7 +27,8 @@ console.log('PASS: closed and converted conversation status notices are ticket-s
 const appendSupport = extract('function appendSupportMessage(', 'function ensureOlderMessagesControl(');
 assert.match(appendSupport, /var shouldAutoScroll=!historical&&hcIsNearBottom\(\)/,
   'new agent replies auto-scroll only when the visitor was already at the transcript end');
-assert.doesNotMatch(appendSupport, /type===['"]agent['"]\s*\|\|/,
+const autoScrollDeclaration = (appendSupport.match(/var shouldAutoScroll=[^;]+;/) || [])[0] || '';
+assert.equal(autoScrollDeclaration, 'var shouldAutoScroll=!historical&&hcIsNearBottom();',
   'agent message type alone cannot override a visitor reading earlier transcript messages');
 console.log('PASS: terminal/historical transcript updates respect manual upward scrolling.');
 
