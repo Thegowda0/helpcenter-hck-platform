@@ -777,7 +777,7 @@ class HC_AI {
    $answer='Certainly. I will connect you with our human support team. I will include the conversation you have already shared so you do not need to explain it again.';
    $handoff_summary=class_exists('HC_Production_Upgrades')?HC_Production_Upgrades::build_handoff_summary(array_slice((array)$prior,-10),$q):$q;
    $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$answer,array(),$session_hash):0;
-   wp_send_json_success(array('answer'=>$answer,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'human_handoff_intent'=>true,'handoff_summary'=>$handoff_summary,'web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason));
+   wp_send_json_success(array('answer'=>$answer,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'human_handoff_intent'=>true,'handoff_summary'=>$handoff_summary));
   }
 
   $wp_user=wp_get_current_user();$visitor_name='';
@@ -863,7 +863,7 @@ class HC_AI {
     else $fallback='I could not find a confirmed answer in the Help Center after a second retrieval pass. Would you like me to connect you with a human support assistant?';
     $handoff_summary=class_exists('HC_Production_Upgrades')?HC_Production_Upgrades::build_handoff_summary($retrieval_history,$q):$q;
     $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$fallback,array(),$session_hash):0;
-    wp_send_json_success(array('answer'=>$fallback,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1),'handoff_available'=>!($identity||$about_config),'handoff_summary'=>$handoff_summary));
+    wp_send_json_success(array('answer'=>$fallback,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1),'handoff_available'=>!($identity||$about_config),'handoff_summary'=>$handoff_summary,'web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason));
    }
    $history=$prior;$personal_note=$visitor_name!==''?' The signed-in visitor first name is '.$visitor_name.'. Use it naturally when appropriate.':' The visitor is not signed in; do not invent a name.';
   $persona_block="\nADMINISTRATOR CONFIGURATION:\nAssistant name: ".$bot_name."\nIntroduction and trained behaviour: ".$intro."\nLimitations and boundaries: ".$limitations."\nUse the configured introduction as a fallback when retrieved knowledge does not directly answer an identity or capability question. When retrieved article or manual-training passages specifically describe this assistant, prefer those detailed trained facts and preserve their exact name, spelling, emojis and capability list. Administrator limitations and safety boundaries remain controlling.\n";
@@ -900,7 +900,7 @@ class HC_AI {
   foreach((array)$ranked_hits as $cache_candidate){$cache_fields=$cache_candidate['fields']??$cache_candidate;if(($cache_fields['content_type']??'')==='manual'){$cache_has_manual_context=true;break;}}
   if(!$cache_has_manual_context&&!$web_context_used&&class_exists('HC_Production_Upgrades'))HC_Production_Upgrades::save_semantic_cache($retrieval_query,$v,$answer,$visible_sources);
   $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$answer,$visible_sources,$session_hash):0;
-  wp_send_json_success(array('answer'=>wp_kses_post($answer),'sources'=>$visible_sources,'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1)));
+  wp_send_json_success(array('answer'=>wp_kses_post($answer),'sources'=>$visible_sources,'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$assistant_message_id,'rag_log_id'=>$rag_log_id,'top_score'=>$top_rerank_score,'crag_pass'=>(int)($retrieval_result['pass']??1),'web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason));
  }
  public static function search_summary(){
   if(!wp_verify_nonce($_POST['nonce']??'','hc_nonce')) wp_send_json_error(array('message'=>'Please refresh the page and try again.'),403);
