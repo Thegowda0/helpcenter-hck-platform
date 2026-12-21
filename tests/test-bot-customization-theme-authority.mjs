@@ -47,6 +47,10 @@ assert.match(finalPalette, /\.hc-ai-msg\.user:not\(\.hc-ai-support-message\) \.m
   'AI-chat customer bubbles use the configured customer background');
 assert.match(finalPalette, /\.hc-ai-msg\.msg-row\.other:not\(\.hc-ai-agent-reply\):not\(\.hc-ai-support-message\) \.msg-bubble\{[\s\S]*?background:var\(--hc-ai-bot-bubble-bg-color/,
   'AI assistant bubbles use the configured assistant background');
+assert.match(finalPalette, /\.hc-ai-support-message\.hc-ai-support-ai \.msg-bubble\{[\s\S]*?background:var\(--hc-ai-bot-bubble-bg-color/,
+  'AI replies inside human-support mode also use the saved Bot bubble background');
+assert.match(finalPalette, /\.hc-ai-msg\.hc-ai-agent-reply \.msg-bubble\{[\s\S]*?background:var\(--hc-ai-agent-bubble-bg-color/,
+  'human-agent replies use the saved agent bubble background in the final palette layer');
 assert.ok(finalPaletteStart > css.lastIndexOf('background:#d9fdd3'),
   'the final theme binding wins after the legacy fixed customer green');
 assert.ok(finalPaletteStart > css.lastIndexOf('background:#efeae2'),
@@ -65,6 +69,6 @@ assert.ok(ajax.includes("HC_Core::update_setting($key, $value)"),
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.26');
+assert.equal(header, '0.2.27');
 assert.equal(runtime, header);
 console.log('PASS: v0.2.26: all customer widget palette settings remain tied to saved Bot Customization values.');
