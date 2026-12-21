@@ -85,10 +85,11 @@ assert.match(ai, /self::opt\('chunk_overlap','180'\)/, 'chunk overlap reads save
 assert.match(ai, /private static function rank_retrieval_hits\(\$query,\$hits\)/, 'shared lexical reranker exists');
 assert.match(ai, /_hc_lexical_score/, 'lexical score is available for diagnostics');
 assert.match(ai, /_hc_rerank_score/, 'rerank score is available for diagnostics');
-assert.match(rag, /cached_vector_search\([^;]*, 20, \$fields, true\)/, 'customer chat retrieves exactly 20 Pinecone candidates before reranking');
+assert.match(rag, /HC_AI::opt\('retrieval_candidates', '20'\)/, 'customer chat reads the saved retrieval candidate setting (default 20)');
+assert.match(rag, /max\(8, min\(50, absint\(HC_AI::opt\('retrieval_candidates'/, 'configured candidate count is bounded to 8–50 before Pinecone search');
 assert.match(rag, /'model' => 'bge-reranker-v2-m3'/, 'customer chat uses Pinecone bge reranker');
-assert.match(rag, /'top_n' => 4/, 'Pinecone reranker returns four top passages');
-assert.match(rag, /CONFIDENCE_THRESHOLD = 0\.35/, 'RAG confidence threshold is fixed at 0.35');
+assert.match(rag, /'top_n' => max\(1, min\(8, absint\(HC_AI::opt\('context_passages'/, 'Pinecone reranker uses the configured context-passage limit');
+assert.match(rag, /HC_AI::opt\('rerank_threshold', '0.35'\)/, 'RAG evidence threshold is controlled by the saved setting (default 0.35)');
 assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\(\$retrieval_query,\$v,\$rag_deadline\)/, 'customer chat uses deadline-bounded corrective RAG retrieval');
 assert.match(ai, /self::chat_model\(\$messages,true,0\)/, 'customer answer generation uses zero temperature');
 assert.match(rag, /'temperature' => 0/, 'query rewriting uses zero temperature');
