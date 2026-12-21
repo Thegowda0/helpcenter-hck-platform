@@ -225,6 +225,7 @@ jobs:
           node tests/test-v0212-closed-transcript-scroll-idempotency.mjs
           node tests/test-bot-customization-theme-authority.mjs
           node tests/test-v0228-bot-customizer-rebuild.mjs
+          node tests/test-v0229-bot-theme-sync.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs
