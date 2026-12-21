@@ -74,7 +74,7 @@ for (const pattern of [
   /\[A-Z0-9\._%\+\-\]+\@/,
   /sensitive_patterns/,
   /privacy_or_policy_query/,
-  /\b(?:refund\|return\|cancellation\|cancel\|billing\|shipping\|delivery/
+  /\b(?:refund|return|cancellation|cancel|billing|shipping|delivery)/
 ]) assert.match(web, pattern, 'external query privacy guard is present');
 assert.match(web, /set_transient\(\$cache_key,\$result,10\*MINUTE_IN_SECONDS\)/,
   'external context has a short-lived cache');
