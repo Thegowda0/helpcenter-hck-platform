@@ -12,7 +12,7 @@ const sectionStart = config.indexOf('<!-- BOT CUSTOMIZATION -->');
 const sectionEnd = config.indexOf('<!-- AI KNOWLEDGE BASE -->', sectionStart);
 assert.ok(sectionStart >= 0 && sectionEnd > sectionStart, 'new Bot Customization section is present');
 const section = config.slice(sectionStart, sectionEnd);
-const previewStart = config.indexOf('/* v0.2.29: all customizer controls, presets and preview screens share one canonical field map. */');
+const previewStart = config.indexOf('/* v0.2.30: all customizer controls, presets and preview screens share one canonical field map. */');
 const previewEnd = config.indexOf('if(exp)panels.experience.appendChild(exp);', previewStart);
 assert.ok(previewStart >= 0 && previewEnd > previewStart, 'canonical preview script is present');
 const previewScript = config.slice(previewStart, previewEnd);
@@ -71,7 +71,7 @@ for (const id of [...expectedThemes,'custom']) assert.ok(savePalettes[1].include
 assert.ok(ajax.includes("if (!in_array($value, $allowed_icons, true)) $value = 'fa-robot';"),
   'save endpoint uses the same Bot icon default');
 
-const canonicalStart = ai.indexOf('/* v0.2.29: canonical Bot Customization contract');
+const canonicalStart = ai.indexOf('/* v0.2.30: canonical Bot Customization contract');
 const canonicalEnd = ai.indexOf('</style>', canonicalStart);
 assert.ok(canonicalStart >= 0 && canonicalEnd > canonicalStart, 'final canonical live-widget style layer exists');
 const finalCss = ai.slice(canonicalStart, canonicalEnd);
@@ -108,6 +108,6 @@ assert.ok(ai.includes("$hc_ai_color_defaults['hc_ai_human_customer_bubble_text_c
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.29');
+assert.equal(header, '0.2.30');
 assert.equal(runtime, header);
-console.log('PASS: v0.2.29 12 themes, mobile toolbar, circular icons, role-aware metadata and preview/frontend settings wiring.');
+console.log('PASS: v0.2.30 12 themes, mobile toolbar, circular icons, role-aware metadata and preview/frontend settings wiring.');
