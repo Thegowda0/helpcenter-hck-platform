@@ -164,10 +164,6 @@ assert.match(failureHandler, /'failure_type'=>'ai_service_unavailable'/);
 assert.match(failureHandler, /Customer question:/);
 assert.equal((ai.match(/self::chat_failure\(\$conversation_id,\$session_hash,\$user_message_id,[^;]+,\$q\);/g)||[]).length, 3,
   'missing RAG, exhausted retrieval and model errors preserve the original customer question');
-assert.doesNotMatch(visitorChat, /if\(is_wp_error\(\$v\)\) self::chat_failure/,
-  'an initial embedding error enters CRAG instead of immediately ending the request');
-assert.match(visitorChat, /class_exists\('HC_Production_Upgrades'\)&&!is_wp_error\(\$v\)/,
-  'semantic-cache lookup is attempted only with a usable query embedding');
 
 const widgetAddStart = widget.indexOf('function add(text,who,sources');
 const widgetAddEnd = widget.indexOf('function showBotToast(', widgetAddStart);
@@ -208,6 +204,11 @@ assert.ok(visitorChatStart >= 0 && visitorChatEnd > visitorChatStart, 'visitor c
 const visitorChat = ai.slice(visitorChatStart, visitorChatEnd);
 assert.match(visitorChat, /\$rag_deadline = microtime\(true\) \+ 95\.0/);
 assert.match(visitorChat, /retrieve_with_crag\(\$retrieval_query,\$v,\$rag_deadline\)/);
+assert.doesNotMatch(visitorChat, /if\(is_wp_error\(\$v\)\) self::chat_failure/,
+  'an initial embedding error enters CRAG instead of immediately ending the request');
+assert.match(visitorChat, /class_exists\('HC_Production_Upgrades'\)&&!is_wp_error\(\$v\)/,
+  'semantic-cache lookup is attempted only with a usable query embedding');
+
 const ragStart = rag.indexOf('public static function retrieve_with_crag(');
 const ragEnd = rag.indexOf('public static function golden_benchmark(', ragStart);
 assert.ok(ragStart >= 0 && ragEnd > ragStart, 'CRAG retrieval function exists');
