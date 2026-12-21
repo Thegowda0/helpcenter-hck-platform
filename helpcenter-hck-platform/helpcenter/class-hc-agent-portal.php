@@ -3317,7 +3317,7 @@ function setAssignmentControlsEnabled(enabled){
   let rawMessageContent=String(m.content||m.message||m.body||m.text||'');
   let content=(cls==='ai'||isAiSummary)?renderMarkdown(isAiSummary?rawMessageContent.replace(/^(?:AI Ticket Summary|AI handover summary):\s*/i,''):rawMessageContent):esc(rawMessageContent).replace(/\n/g,'<br>');
   let grouped=messageWithinGroup(previous,m),key=messageGroupKey(m);
-  let userId=Number(m.sender_user_id||m.user_id||0),internal=senderKind==='internal';
+  let userId=Number(m.sender_user_id||m.user_id||m.sender_id||0),internal=senderKind==='internal';
   let role=cls==='visitor'?'Customer':cls==='agent'?'Agent':cls==='ai'?'AI assistant':cls==='note'?'Private note':'System';
   let roleClass=cls==='visitor'?'hck-role-customer':(cls==='note'?'hck-role-internal':'hck-role-admin');
   let hckClass=cls==='visitor'?'hck-admin-msg-customer':(cls==='note'?'hck-admin-msg-internal':(cls==='system'?'hck-admin-msg-system':'hck-admin-msg-admin'));
