@@ -148,9 +148,7 @@ assert.match(ai, /wp_schedule_single_event\(time\(\)\+5,'hc_ai_build_keyword_ful
   'the index build is scheduled in the background rather than run in a customer request');
 assert.match(ai, /wp_ajax_hc_ai_keyword_index_status/);
 assert.match(ai, /wp_ajax_hc_ai_build_keyword_index/);
-assert.match(rag, /if \\(!HC_AI::keyword_fulltext_index_ready\\(\\)\\) return array\\(\\)/,
 assert.match(rag, /if \(!HC_AI::keyword_fulltext_index_ready\(\)\) return array\(\)/,
-assert.match(rag, /MATCH\\(a\\.title, a\\.slug, a\\.excerpt, a\\.meta_keywords, a\\.content\\) AGAINST/,
 assert.match(rag, /MATCH\(a\.title, a\.slug, a\.excerpt, a\.meta_keywords, a\.content\) AGAINST/,
 assert.doesNotMatch(rag.slice(rag.indexOf('private static function keyword_article_hits('),rag.indexOf('private static function fuse_candidates(')), /LIKE %s/,
   'customer keyword retrieval has no wildcard LIKE scans');
