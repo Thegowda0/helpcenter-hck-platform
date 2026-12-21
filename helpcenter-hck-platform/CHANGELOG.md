@@ -1,3 +1,9 @@
+## 0.2.19 — Restore administrator manual knowledge in RAG
+
+- Keep administrator-entered manual training passages eligible during Pinecone retrieval even though those records intentionally do not carry public HelpCenter article URLs. Require the generated `hc-manual-` training ID and non-empty text; article passages still require a valid public URL.
+- Preserve the distinction between public article citations and URL-less administrator training context. The chat instruction now requires links for article-backed facts but forbids fabricating links for manual-only evidence.
+- Add regression coverage proving URL-less manual records pass the source gate, article records remain URL-validated, and the manual training schema is not changed.
+
 ## 0.2.18 — Visitor typing state isolation
 
 - Capture the ticket ID and support session ID when visitor typing begins. Idle-stop callbacks and transport teardown now target that original ticket even if the visitor switches conversations before the timeout fires.
