@@ -395,7 +395,7 @@ var panelCopy={experience:['Assistant experience','Control what visitors see and
   if(currentText)currentText.textContent='Current: '+(themes[current]?themes[current].label:'Custom');
  }
  function renderPrompts(){
-  var host=preview.querySelector('[data-preview="quick-prompts]');
+  var host=preview.querySelector('[data-preview="quick-prompts"]');
   if(!host)return;
   host.textContent='';
   var prompts=value('hc_ai_quick_prompts','How do I get started?\nHelp me find an article about my issue.\nI need help troubleshooting a problem.').split(/\r?\n/).map(function(p){return p.trim()}).filter(Boolean).slice(0,5);
