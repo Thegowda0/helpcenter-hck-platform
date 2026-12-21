@@ -140,6 +140,7 @@ assert.match(rag, /HC_AI::opt\('context_passages', '4'\)/);
 assert.match(rag, /dense_retrieval_error[\s\S]*keyword_candidates/,
   'keyword retrieval remains available when dense Pinecone search fails');
 assert.match(rag, /live_article_hits\(self::keyword_article_hits/,
+  'cached keyword candidates are revalidated against current published article fingerprints');
 assert.match(ai, /public static function keyword_fulltext_index_ready\(/,
   'keyword retrieval checks the managed FULLTEXT index readiness');
 assert.match(ai, /ADD FULLTEXT KEY hc_rag_article_fulltext \(title, slug, excerpt, meta_keywords, content\)/,
@@ -149,13 +150,13 @@ assert.match(ai, /wp_schedule_single_event\(time\(\)\+5,'hc_ai_build_keyword_ful
 assert.match(ai, /wp_ajax_hc_ai_keyword_index_status/);
 assert.match(ai, /wp_ajax_hc_ai_build_keyword_index/);
 assert.match(rag, /if \(!HC_AI::keyword_fulltext_index_ready\(\)\) return array\(\)/,
+  'keyword retrieval stays safely idle until the FULLTEXT index is ready');
 assert.match(rag, /MATCH\(a\.title, a\.slug, a\.excerpt, a\.meta_keywords, a\.content\) AGAINST/,
+  'keyword retrieval uses the FULLTEXT index instead of wildcard LIKE table scans');
 assert.doesNotMatch(rag.slice(rag.indexOf('private static function keyword_article_hits('),rag.indexOf('private static function fuse_candidates(')), /LIKE %s/,
   'customer keyword retrieval has no wildcard LIKE scans');
 assert.match(settings, /hcAiBuildKeywordIndex/);
 assert.match(settings, /hcAiKeywordIndexStatus/);
-  'cached keyword candidates are revalidated against current published article fingerprints');
-
 assert.match(ai, /add_action\('wp_ajax_hc_ai_test_web_search'/,
   'connection-test endpoint is registered');
 assert.match(settings, /hcAiWebSearchTestStatus/,
