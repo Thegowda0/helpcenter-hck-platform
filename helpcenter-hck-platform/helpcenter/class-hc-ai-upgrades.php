@@ -383,8 +383,16 @@ class HC_RAG_Enhancements {
             if (empty($meta['text'])) continue;
             // Old character-count chunks are ignored once H2/H3 indexing is enabled.
             if (($meta['content_type'] ?? 'article') !== 'manual' && (string) ($meta['chunker_version'] ?? '') !== 'h2h3-v1') continue;
-            // Every customer-facing factual passage must have a validated public HelpCenter URL.
-            if (empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
+            $is_manual = ($meta['content_type'] ?? 'article') === 'manual';
+            if ($is_manual) {
+                // Manual training records intentionally have no public article URL.
+                // Accept only IDs created by the administrator-only train_text() flow.
+                $training_id = sanitize_text_field((string) ($meta['training_id'] ?? ''));
+                if (!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/', $training_id)) continue;
+            } else {
+                // Customer-facing article passages must resolve to a validated public URL.
+                if (empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
+            }
             $compatible[] = $hit;
         }
         if (!$compatible) return array('hits' => array(), 'max_score' => 0.0);
