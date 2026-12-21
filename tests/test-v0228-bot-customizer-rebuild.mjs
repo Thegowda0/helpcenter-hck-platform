@@ -58,6 +58,8 @@ assert.ok(previewStart >= 0 && previewEnd > previewStart, 'new live preview scri
 new vm.Script(config.slice(previewStart, previewEnd), { filename: 'Bot Customization live preview' });
 
 assert.ok(ai.includes('$launcher_icon=$bot_icon;'), 'launcher uses the selected Bot icon');
+assert.ok(ai.includes('class="hc-ai-orb" aria-hidden="true"><?php if($bot_logo): ?><img src="<?php echo esc_url($bot_logo); ?>"'), 'the floating launcher uses the configured logo when available');
+assert.ok(ai.includes("if(!in_array($bot_icon,$allowed_bot_icons,true))$bot_icon='fa-robot';"), 'invalid Bot icon settings fall back to the same default icon');
 assert.ok(ai.includes("String(root.dataset.botIcon||'fa-robot')"), 'Bot message labels use the same default icon when no data attribute is present');
 assert.ok(ai.includes("$hc_ai_color_defaults['hc_ai_human_customer_bubble_bg_color']=$hc_ai_color_defaults['hc_ai_customer_bubble_bg_color'];"),
   'legacy human-customer colours map to the shared customer palette');
