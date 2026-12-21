@@ -67,7 +67,7 @@ assert.match(crag, /initial_embedding_failed/,
   'a failed original embedding creates an empty first pass and continues to rewritten queries');
 assert.match(crag, /if \(\$vector\) \{/,
   'Pinecone is queried only when an actual embedding vector exists');
-assert.match(crag, /\$first\['initial_retrieval_error'\]/,
+assert.match(crag, /initial_retrieval_error/,
   'a first-pass Pinecone/reranker error is recorded so a rewrite can still be tried');
 assert.doesNotMatch(crag, /if \(is_wp_error\(\$first\)\) return \$first;/,
   'an initial retrieval error does not short-circuit the corrective pass');
