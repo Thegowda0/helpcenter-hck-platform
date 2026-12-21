@@ -45,12 +45,18 @@ assert.match(finalPalette, /\.hc-ai-msg\.msg-row\.hc-ai-agent-reply \.msg-bubble
   'human agent bubbles use the configured agent background');
 assert.match(finalPalette, /\.hc-ai-msg\.user:not\(\.hc-ai-support-message\) \.msg-bubble\{[\s\S]*?background:var\(--hc-ai-customer-bubble-bg-color/,
   'AI-chat customer bubbles use the configured customer background');
-assert.match(finalPalette, /\.hc-ai-msg\.bot:not\(\.hc-ai-support-message\) \.msg-bubble\{[\s\S]*?background:var\(--hc-ai-bot-bubble-bg-color/,
+assert.match(finalPalette, /\.hc-ai-msg\.msg-row\.other:not\(\.hc-ai-agent-reply\):not\(\.hc-ai-support-message\) \.msg-bubble\{[\s\S]*?background:var\(--hc-ai-bot-bubble-bg-color/,
   'AI assistant bubbles use the configured assistant background');
 assert.ok(finalPaletteStart > css.lastIndexOf('background:#d9fdd3'),
   'the final theme binding wins after the legacy fixed customer green');
 assert.ok(finalPaletteStart > css.lastIndexOf('background:#efeae2'),
   'the final theme binding wins after the legacy fixed chat background');
+assert.match(finalPalette, /\.hc-ai-header-history-row\{[\s\S]*?background:var\(--hc-ai-messages-bg-color/,
+  'history controls use the saved message-area palette');
+assert.match(finalPalette, /\.hc-ai-staged-file\{[\s\S]*?background:var\(--hc-ai-agent-bubble-bg-color/,
+  'staged attachment chips use the saved agent-bubble palette');
+assert.match(finalPalette, /#hc-ai-history\{[\s\S]*?background:var\(--hc-ai-input-bg-color/,
+  'conversation history selector uses the saved input palette');
 
 assert.ok(ajax.includes("preg_match('/^linear-gradient\\(\\s*(\\d{1,3})deg"),
   'settings save validation accepts only the supported two-stop gradient form');
