@@ -427,7 +427,7 @@ class HC_RAG_Enhancements {
         }
         $reranked = HC_AI::request('https://api.pinecone.io/rerank', array(
             'method' => 'POST',
-            'timeout' => $deadline > 0 ? 10 : 35,
+            'timeout' => $deadline > 0 ? 8 : 35,
             '_hc_attempts' => $deadline > 0 ? 1 : 4,
             '_hc_max_retry_delay' => $deadline > 0 ? 0 : 15,
             'headers' => array(
