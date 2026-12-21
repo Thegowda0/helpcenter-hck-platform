@@ -226,6 +226,7 @@ jobs:
           node tests/test-bot-customization-theme-authority.mjs
           node tests/test-v0228-bot-customizer-rebuild.mjs
           node tests/test-v0229-bot-theme-sync.mjs
+          node tests/test-v0230-rag-retry-typing.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs
