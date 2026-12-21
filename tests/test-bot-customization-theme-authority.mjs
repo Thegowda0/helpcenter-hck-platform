@@ -65,6 +65,6 @@ assert.ok(ajax.includes("HC_Core::update_setting($key, $value)"),
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.16');
+assert.equal(header, '0.2.17');
 assert.equal(runtime, header);
-console.log('PASS: all customer widget palette settings remain tied to saved Bot Customization values.');
+console.log('PASS: v0.2.17: all customer widget palette settings remain tied to saved Bot Customization values.');
