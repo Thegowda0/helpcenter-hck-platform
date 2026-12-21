@@ -16,7 +16,7 @@ class HC_AI {
   add_action('wp_ajax_hc_ai_conversation_sync',array(__CLASS__,'conversation_sync')); add_action('wp_ajax_nopriv_hc_ai_conversation_sync',array(__CLASS__,'conversation_sync'));
   add_action('wp_ajax_hc_ai_search_summary',array(__CLASS__,'search_summary')); add_action('wp_ajax_nopriv_hc_ai_search_summary',array(__CLASS__,'search_summary'));
   add_action('wp_ajax_hc_ai_index_start',array(__CLASS__,'start_index')); add_action('wp_ajax_hc_ai_test',array(__CLASS__,'test_connection'));
-  add_action('wp_ajax_hc_ai_index_selected',array(__CLASS__,'index_selected')); add_action('wp_ajax_hc_ai_unindex_article',array(__CLASS__,'unindex_article')); add_action('wp_ajax_hc_ai_unindex_articles',array(__CLASS__,'unindex_articles'));  add_action('wp_ajax_hc_ai_train_text',array(__CLASS__,'train_text')); add_action('wp_ajax_hc_ai_delete_training',array(__CLASS__,'delete_manual_training')); add_action('wp_ajax_hc_ai_models',array(__CLASS__,'list_models')); add_action('wp_ajax_hc_ai_test_web_search',array(__CLASS__,'test_web_search')); add_action('wp_ajax_hc_ai_index_stats',array(__CLASS__,'index_stats')); add_action('wp_ajax_hc_ai_test_retrieval',array(__CLASS__,'test_retrieval'));
+  add_action('wp_ajax_hc_ai_index_selected',array(__CLASS__,'index_selected')); add_action('wp_ajax_hc_ai_unindex_article',array(__CLASS__,'unindex_article')); add_action('wp_ajax_hc_ai_unindex_articles',array(__CLASS__,'unindex_articles'));  add_action('wp_ajax_hc_ai_train_text',array(__CLASS__,'train_text')); add_action('wp_ajax_hc_ai_delete_training',array(__CLASS__,'delete_manual_training')); add_action('wp_ajax_hc_ai_models',array(__CLASS__,'list_models')); add_action('wp_ajax_hc_ai_test_web_search',array(__CLASS__,'test_web_search')); add_action('wp_ajax_hc_ai_keyword_index_status',array(__CLASS__,'keyword_index_status_ajax')); add_action('wp_ajax_hc_ai_build_keyword_index',array(__CLASS__,'queue_keyword_index_build')); add_action('hc_ai_build_keyword_fulltext',array(__CLASS__,'build_keyword_fulltext_index')); add_action('wp_ajax_hc_ai_index_stats',array(__CLASS__,'index_stats')); add_action('wp_ajax_hc_ai_test_retrieval',array(__CLASS__,'test_retrieval'));
   // The isolated Help Center wrapper renders the widget directly. Avoid wp_footer
   // so the active theme cannot inject its own footer content into this standalone view.
  }
@@ -86,6 +86,82 @@ class HC_AI {
   * It is never called unless the administrator explicitly enables it and local
   * HelpCenter evidence is below the configured minimum.
   */
+ public static function keyword_fulltext_index_ready($refresh=false) {
+  global $wpdb;
+  if(!$refresh){$cached=get_transient('hc_ai_keyword_fulltext_ready');if($cached==='1')return true;if($cached==='0')return false;}
+  $table=$wpdb->prefix.'hc_articles';
+  $rows=$wpdb->get_results("SHOW INDEX FROM `{$table}`");
+  $ready=false;
+  foreach((array)$rows as $row){if(($row->Key_name??'')==='hc_rag_article_fulltext'&&strtoupper((string)($row->Index_type??''))==='FULLTEXT'){$ready=true;break;}}
+  set_transient('hc_ai_keyword_fulltext_ready',$ready?'1':'0',5*MINUTE_IN_SECONDS);
+  if($ready){update_option('hc_ai_keyword_fulltext_status',array('state'=>'ready','checked_at'=>current_time('mysql')),false);}
+  return $ready;
+ }
+
+ public static function keyword_index_status_ajax() {
+  self::admin_check();
+  $ready=self::keyword_fulltext_index_ready(true);
+  $state=get_option('hc_ai_keyword_fulltext_status',array());
+  if(!is_array($state))$state=array();
+  if($ready)$state=array_merge($state,array('state'=>'ready','message'=>'Keyword full-text index is ready.'));
+  elseif(empty($state['state'])||$state['state']==='ready')$state=array('state'=>'missing','message'=>'Keyword full-text index has not been built yet. Keyword search stays safely idle until it is ready.');
+  wp_send_json_success($state);
+ }
+
+ public static function queue_keyword_index_build() {
+  self::admin_check();
+  if(self::keyword_fulltext_index_ready(true))wp_send_json_success(array('state'=>'ready','message'=>'Keyword full-text index is already ready.'));
+  $status=get_option('hc_ai_keyword_fulltext_status',array());
+  $state=is_array($status)?(string)($status['state']??''):'';
+  $started=absint(is_array($status)?($status['started_at']??0):0);
+  if(in_array($state,array('queued','building'),true)&&(!$started||time()-$started<1800)){
+   wp_send_json_success(array('state'=>$state,'message'=>'Keyword full-text index build is already '.$state.'.'));
+  }
+  update_option('hc_ai_keyword_fulltext_status',array('state'=>'queued','queued_at'=>current_time('mysql'),'started_at'=>time(),'message'=>'A one-time full-text index build has been queued.'),false);
+  if(!wp_next_scheduled('hc_ai_build_keyword_fulltext'))wp_schedule_single_event(time()+5,'hc_ai_build_keyword_fulltext');
+  if(function_exists('spawn_cron'))spawn_cron(time());
+  wp_send_json_success(array('state'=>'queued','message'=>'Keyword full-text index build queued. It will run in the background; current Pinecone retrieval remains available.'));
+ }
+
+ public static function build_keyword_fulltext_index() {
+  global $wpdb;
+  @set_time_limit(0);
+  $table=$wpdb->prefix.'hc_articles';
+  $lock=absint(get_option('hc_ai_keyword_fulltext_lock',0));
+  if($lock&&time()-$lock<1800)return;
+  update_option('hc_ai_keyword_fulltext_lock',time(),false);
+  update_option('hc_ai_keyword_fulltext_status',array('state'=>'building','started_at'=>time(),'started_at_local'=>current_time('mysql'),'message'=>'Building the HelpCenter article full-text index.'),false);
+  delete_transient('hc_ai_keyword_fulltext_ready');
+  try {
+   if(self::keyword_fulltext_index_ready(true)){
+    update_option('hc_ai_keyword_fulltext_status',array('state'=>'ready','completed_at'=>current_time('mysql'),'message'=>'Keyword full-text index is already ready.'),false);
+    delete_option('hc_ai_keyword_fulltext_lock);
+    return true;
+   }
+   $sql="ALTER TABLE `{$table}` ADD FULLTEXT KEY hc_rag_article_fulltext (title, slug, excerpt, meta_keywords, content)";
+   $result=$wpdb->query($sql);
+   if($result===false&&!self::keyword_fulltext_index_ready(true)){
+    $error=mb_substr(sanitize_text_field((string)$wpdb->last_error),0,700);
+    update_option('hc_ai_keyword_fulltext_status',array('state'=>'failed','failed_at'=>current_time('mysql'),'message'=>'The keyword full-text index could not be created: '.$error),false);
+    delete_transient('hc_ai_keyword_fulltext_ready');
+    delete_option('hc_ai_keyword_fulltext_lock');
+    return new WP_Error('hc_ai_keyword_index_failed','The keyword full-text index could not be created: '.$error);
+   }
+   delete_transient('hc_ai_keyword_fulltext_ready');
+   set_transient('hc_ai_keyword_fulltext_ready','1',5*MINUTE_IN_SECONDS);
+   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
+   update_option('hc_ai_keyword_fulltext_status',array('state'=>'ready','completed_at'=>current_time('mysql'),'message'=>'Keyword full-text index is ready. Dense and keyword candidates can now be fused.'),false);
+   delete_option('hc_ai_keyword_fulltext_lock);
+   return true;
+  } catch (Throwable $error) {
+   $message=mb_substr(sanitize_text_field($error->getMessage()),0,700);
+   update_option('hc_ai_keyword_fulltext_status',array('state'=>'failed','failed_at'=>current_time('mysql'),'message'=>'The keyword full-text index build failed: '.$message),false);
+   delete_transient('hc_ai_keyword_fulltext_ready');
+   delete_option('hc_ai_keyword_fulltext_lock');
+   return new WP_Error('hc_ai_keyword_index_exception',$message);
+  }
+ }
+
  public static function test_web_search() {
   if (!current_user_can('manage_options') || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), 'hc_nonce')) {
    wp_send_json_error(array('message' => 'Administrator permission is required.'), 403);
