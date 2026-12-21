@@ -111,6 +111,13 @@ assert.match(chat, /verify_generated_answer\(\$q,\$answer,\$context\)/);
 assert.match(chat, /answer_verification'=>'not_verified'/,
   'an answer that cannot be verified is withheld and handed to human support');
 assert.match(chat, /answer_verification_status/);
+const production = read('helpcenter-hck-platform/helpcenter/class-hc-production-upgrades.php');
+assert.match(production, /'evidence_context' => mb_substr\(\$evidence_context, 0, 14000\)/,
+  'semantic cache hits carry fingerprint-validated current article passages for verification');
+assert.match(chat, /verify_generated_answer\(\$retrieval_query,\(string\)\$cached_answer\['answer'\]/,
+  'legacy semantic cache answers are checked before customer delivery');
+assert.match(chat, /if\(is_wp_error\(\$cache_verification\)\|\|empty\(\$cache_verification\['answer'\]\)\)\{\s*\$cached_answer=null/s,
+  'unverified cache hits fall through to normal retrieval');
 
 // Adaptive controls must all affect retrieval, not just display in the settings form.
 assert.match(rag, /HC_AI::opt\('adaptive_retrieval_enabled', '1'\) !== '1'/,
