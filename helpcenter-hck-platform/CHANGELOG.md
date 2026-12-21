@@ -1,3 +1,10 @@
+## 0.2.22 — Actionable AI failure handoff
+
+- Include the original customer question and an editable handoff summary when embedding, RAG retrieval, reranking or model generation fails after the user message has been saved.
+- Mark these saved AI failure responses as human-handoff eligible. The customer widget now adds a Connect to a human action to matching failure replies in live chat and restored history.
+- Apply the same handoff affordance when bounded retry/reconciliation cannot recover a generated answer, rather than leaving the visitor with a dead-end retry message.
+- Add PHP and JavaScript regression checks for the failure payload, original-question context, saved-transcript CTA and editable prefilled escalation form.
+
 ## 0.2.21 — Customer citation origin and allow-list
 
 - Persist and return only same-origin HTTP(S) URLs under the canonical `/helpcenter/article/` route. History records are revalidated and sanitized before they reach the customer widget.
