@@ -152,11 +152,12 @@ hc_suite_check(
 );
 
 hc_suite_check(
-    strpos($source['customizer'], "['Chat header','Chat launcher'") !== false
-    && strpos($source['customizer'], 'hc-ai-customizer-gradient-layout-repair') !== false
-    && strpos($source['customizer'], '.hc-ai-bg-stops') !== false
-    && strpos($source['customizer'], '@media(max-width:900px)') !== false,
-    'bot customization separates header and launcher groups and repairs gradient controls responsively'
+    strpos($source['customizer'], '<h4>Identity & launcher</h4>') !== false
+    && strpos($source['customizer'], "hc_ai_bot_color_field('hc_ai_header_bg_color'") !== false
+    && strpos($source['customizer'], "hc_ai_bot_color_field('hc_ai_customer_bubble_bg_color'") !== false
+    && strpos($source['customizer'], '.hc-bot-gradient-controls') !== false
+    && strpos($source['customizer'], '@media(max-width:650px)') !== false,
+    'Bot Customization uses the unified identity group, canonical customer palette and mobile gradient controls'
 );
 
 hc_suite_check(
