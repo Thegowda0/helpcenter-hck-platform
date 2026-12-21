@@ -92,6 +92,27 @@ assert.match(ai, /Manual knowledge passages may not have public URLs[\s\S]*?with
   'the chat prompt requires article citations but forbids invented URLs for manual-only evidence');
 console.log('PASS: URL-less administrator manual knowledge reaches the RAG reranker without weakening article URL validation.');
 
+// Citation URLs must be derived from the current live article row, not trusted
+// from Pinecone metadata. Stale or missing fingerprints are rejected.
+const liveHitsStart = rag.indexOf('private static function live_article_hits($hits)');
+const liveHitsEnd = rag.indexOf('private static function query_once(', liveHitsStart);
+assert.ok(liveHitsStart >= 0 && liveHitsEnd > liveHitsStart,
+  'live article provenance validation is present and bounded');
+const liveHits = rag.slice(liveHitsStart, liveHitsEnd);
+assert.match(liveHits, /'hash'\s*=>\s*hash\('sha256'/);
+assert.match(liveHits, /'url'\s*=>\s*home_url\('\/helpcenter\/article\/'\s*\.\s*rawurlencode\(\(string\)\s*\$row->slug\)/,
+  'article citation URL is reconstructed from the current published slug');
+assert.match(liveHits, /\$stored_hash\s*===\s*''\s*\|\|\s*!hash_equals\(\$current\[\$id\]\['hash'\],\s*\$stored_hash\)/,
+  'article chunks without an exact live content fingerprint are rejected');
+assert.match(liveHits, /\$fields\['title'\]\s*=\s*\$current\[\$id\]\['title'\]/);
+assert.match(liveHits, /\$fields\['slug'\]\s*=\s*\$current\[\$id\]\['slug'\]/);
+assert.match(liveHits, /\$fields\['url'\]\s*=\s*\$current\[\$id\]\['url'\]/,
+  'stored Pinecone title, slug and URL are replaced with the checked live article values');
+assert.match(queryOnce, /!absint\(\$meta\['article_id'\]\s*\?\?\s*0\)/,
+  'non-manual article candidates without a live article ID are rejected');
+console.log('PASS: every article citation is bound to a live article ID, matching content hash and current canonical URL.');
+
+
 
 assert.match(rewrite, /hc_markdown=1/);
 assert.match(rewrite, /hc_markdown/);
@@ -113,8 +134,8 @@ const versionParts = (value) => {
   return match.slice(1).map(Number);
 };
 const currentVersion = versionParts(header);
-assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 19),
-  'plugin version is at least v0.2.19');
+assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 20),
+  'plugin version is at least v0.2.20');
 assert.equal(runtime, header);
-console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.19 or newer');
-console.log('All v0.2.19+ production upgrade regression checks passed.');
+console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.20 or newer');
+console.log('All v0.2.20+ production upgrade regression checks passed.');
