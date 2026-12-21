@@ -1,3 +1,8 @@
+## 0.2.17 — Human-support typing presence lifecycle
+
+- Remove the customer-side agent-typing/presence node when the support realtime transport is stopped. This prevents a stale typing indicator from remaining in closed, converted, follow-up, restored, or switched-away transcripts after its expiry timer is cancelled.
+- Extend typing regression coverage to verify transport teardown clears the visible presence node and that Agent Desk continues to reuse a single typing bubble per transcript.
+
 ## 0.2.16 — Customer transcript scroll stability and Bot Customization theme parity
 
 - Keep closed, converted and follow-up human-support status notices ticket-scoped and idempotent during repeated status polling. Refreshes update the existing notice rather than appending duplicates.
