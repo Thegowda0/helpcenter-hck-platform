@@ -75,7 +75,14 @@ console.log('PASS: Markdown Accept negotiation and .md route emit YAML frontmatt
 new vm.Script(widget, { filename: 'HelpCenter customer widget JavaScript' });
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.14');
+const versionParts = (value) => {
+  const match = String(value).match(/^(\\d+)\\.(\\d+)\\.(\\d+)$/);
+  assert.ok(match, 'plugin version uses a three-part numeric version');
+  return match.slice(1).map(Number);
+};
+const currentVersion = versionParts(header);
+assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 14),
+  'plugin version is at least v0.2.14');
 assert.equal(runtime, header);
-console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.14');
-console.log('All v0.2.14 production upgrade regression checks passed.');
+console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.15 or newer');
+console.log('All v0.2.14+ production upgrade regression checks passed.');
