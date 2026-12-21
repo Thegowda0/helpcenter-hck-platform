@@ -149,6 +149,12 @@ assert.match(ai, /wp_schedule_single_event\(time\(\)\+5,'hc_ai_build_keyword_ful
   'the index build is scheduled in the background rather than run in a customer request');
 assert.match(ai, /wp_ajax_hc_ai_keyword_index_status/);
 assert.match(ai, /wp_ajax_hc_ai_build_keyword_index/);
+assert.match(ai, /add_option\('hc_ai_keyword_fulltext_lock'/,
+  'FULLTEXT build uses an atomic WordPress option lock');
+assert.match(ai, /state'=>'stale'/,
+  'a stalled background index job becomes retryable');
+assert.match(ai, /wp_clear_scheduled_hook\('hc_ai_build_keyword_fulltext'\)/,
+  'stale scheduled events are cleared before retry');
 assert.match(rag, /if \(!HC_AI::keyword_fulltext_index_ready\(\)\) return array\(\)/,
   'keyword retrieval stays safely idle until the FULLTEXT index is ready');
 assert.match(rag, /\$match = "MATCH\(a\.title, a\.slug, a\.excerpt, a\.meta_keywords, a\.content\)"/);
