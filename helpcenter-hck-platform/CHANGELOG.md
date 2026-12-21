@@ -1,3 +1,10 @@
+## 0.2.16 — Customer transcript scroll stability and Bot Customization theme parity
+
+- Keep closed, converted and follow-up human-support status notices ticket-scoped and idempotent during repeated status polling. Refreshes update the existing notice rather than appending duplicates.
+- Preserve a visitor's manual upward transcript position. Agent replies only auto-scroll when the reader was already at the latest message, and delayed scroll settling stops when the visitor changes the scroll position.
+- Make saved Bot Customization colours authoritative after the legacy reference-chat layout styles. Bind AI/customer/human-customer/agent bubbles, transcript surfaces, metadata, avatar, launcher, composer, handoff/system notices, dividers and typing indicators to the configured palette.
+- Preserve the existing two-stop gradient settings validation and header/runtime version matching. Add regression coverage for closed transcript scrolling and theme precedence over legacy hard-coded styles.
+
 ## 0.2.14 — HCK reply and attachment ownership safety
 
 - Move HCK reply idempotency handling behind the ticket-row lock and current ownership recheck. A former assignee cannot use a retry with an old client message ID to bypass the current assignment boundary.
