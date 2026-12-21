@@ -149,6 +149,40 @@ assert.ok(ai.indexOf('$answer=self::filter_answer_citations($answer,$visible_sou
   'unsupported model URLs are removed before source fallback and response persistence');
 console.log('PASS: customer history and generated answers expose only exact same-site HelpCenter article citations.');
 
+// AI/RAG service failures are saved assistant transcript rows, not dead-end
+// text. They must carry a reusable handoff summary into customer history.
+const failureStart = ai.indexOf('private static function chat_failure(');
+const failureEnd = ai.indexOf('public static function chat()', failureStart);
+assert.ok(failureStart >= 0 && failureEnd > failureStart,
+  'server-side AI failure fallback is present and bounded');
+const failureHandler = ai.slice(failureStart, failureEnd);
+assert.match(failureHandler, /\$question=''/);
+assert.match(failureHandler, /sanitize_textarea_field\(\(string\)\$question\)/);
+assert.match(failureHandler, /'handoff_available'=>true/);
+assert.match(failureHandler, /'handoff_summary'=>\$handoff_summary/);
+assert.match(failureHandler, /'failure_type'=>'ai_service_unavailable'/);
+assert.match(failureHandler, /Customer question:/);
+assert.equal((ai.match(/self::chat_failure\(\$conversation_id,\$session_hash,\$user_message_id,[^;]+,\$q\);/g)||[]).length, 4,
+  'embedding, missing RAG, retrieval and model errors all carry the original customer question');
+
+const widgetAddStart = widget.indexOf('function add(text,who,sources');
+const widgetAddEnd = widget.indexOf('function showBotToast(', widgetAddStart);
+assert.ok(widgetAddStart >= 0 && widgetAddEnd > widgetAddStart,
+  'shared customer message renderer is present and bounded');
+const widgetAdd = widget.slice(widgetAddStart, widgetAddEnd);
+assert.match(widgetAdd, /couldn.t complete that answer right now/);
+assert.match(widgetAdd, /assistant did not finish its reply/);
+assert.match(widgetAdd, /offerHumanHandoff\([\s\S]*?el\)/,
+  'live and restored failure bubbles automatically receive a human-support CTA');
+const recoverStart = widget.indexOf('function recoverAiSend(');
+const recoverEnd = widget.indexOf('function sendQuestion(', recoverStart);
+const recover = widget.slice(recoverStart, recoverEnd);
+assert.match(recover, /assistant did not finish its reply/);
+assert.match(widget, /function showEscalationFormReady\([\s\S]*?issueField\.value=preparedSummary\.slice\(0,4500\)/,
+  'the handoff action opens the editable form with its prepared summary');
+console.log('PASS: AI service failures and exhausted recovery responses offer human support with the original customer question.');
+
+
 
 
 
@@ -172,8 +206,8 @@ const versionParts = (value) => {
   return match.slice(1).map(Number);
 };
 const currentVersion = versionParts(header);
-assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 21),
-  'plugin version is at least v0.2.21');
+assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 22),
+  'plugin version is at least v0.2.22');
 assert.equal(runtime, header);
-console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.21 or newer');
-console.log('All v0.2.21+ production upgrade regression checks passed.');
+console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.22 or newer');
+console.log('All v0.2.22+ production upgrade regression checks passed.');
