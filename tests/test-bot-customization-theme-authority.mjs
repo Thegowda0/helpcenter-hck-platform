@@ -63,7 +63,7 @@ assert.match(finalPalette, /#hc-ai-history\{[\s\S]*?background:var\(--hc-ai-inpu
   'conversation history selector uses the saved input palette');
 assert.match(finalPalette, /\.hc-ai-sender-label[\s\S]*?background:transparent!important;background-color:transparent!important/,
   'sender label and timestamp decorations cannot inherit coloured highlight backgrounds');
-assert.match(finalPalette, /\.hc-ai-msg\.msg-row \.msg-bubble&gt;\.hc-ai-sender-label|\.hc-ai-msg\.msg-row \.msg-bubble&gt;\.hc-ai-sender-label/,
+assert.ok(finalPalette.includes('.hc-ai-msg.msg-row .msg-bubble>.hc-ai-sender-label'),
   'the final customizer layer keeps sender identity inside the bubble');
 assert.ok(ai.includes('$launcher_icon=$bot_icon;'), 'launcher and Bot message identity share one icon setting');
 assert.ok(ai.includes("$hc_ai_color_defaults['hc_ai_human_customer_bubble_bg_color']=$hc_ai_color_defaults['hc_ai_customer_bubble_bg_color'];"),
