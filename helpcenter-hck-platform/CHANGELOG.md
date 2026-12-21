@@ -1,3 +1,13 @@
+## 0.2.30 — RAG corrective retrieval and assistant typing indicator
+
+- Increase the visitor RAG time budget and bound each fast embedding, Pinecone candidate search and reranking stage so the first pass no longer consumes the time reserved for corrective retrieval.
+- When the initial rerank is weak or the first search/rerank fails, attempt query rewriting and a second retrieval pass before returning the no-confirmed-answer response.
+- Accept one valid rewrite when the rewrite model returns incomplete output, and generate bounded deterministic query variants when the model returns malformed output or a provider error.
+- Preserve the strict 0.35 relevance gate and source-grounded answer policy. The bot still offers human help when the corrective passes cannot find a verified answer; it does not turn weak matches into unsupported answers.
+- Allow legacy article chunks during index migration only when the source is still live and the stored content fingerprint matches the current published article. Hidden, deleted, stale or unverified article chunks remain excluded.
+- Fix the empty Bot thinking bubble lifecycle: attach its typing state before transcript grouping, render the animated dots in the live customer widget, announce the state accessibly, and respect reduced-motion preferences. The existing answer text reveal animation remains enabled.
+- Add regression coverage for the visitor retry budget, rewrite fallback, initial retrieval failures, legacy chunk verification, strict grounding and typing animation rendering.
+
 ## 0.2.29 — Bot theme presets, role-aware message contrast and preview/frontend parity
 
 - Add 12 ready-made colour themes (Ocean, Indigo, Forest, Sunset, Rose, Midnight, Slate, Lavender, Emerald, Coral, Sand and Monochrome). Selecting a preset populates the individual saved settings; every field remains editable and is persisted by the existing AI settings save action.
