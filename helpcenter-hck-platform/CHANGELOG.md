@@ -2,6 +2,7 @@
 
 - Capture the ticket ID and support session ID when visitor typing begins. Idle-stop callbacks and transport teardown now target that original ticket even if the visitor switches conversations before the timeout fires.
 - Reset the typing heartbeat throttle when the active support ticket/session changes so the first keystrokes in a newly opened conversation are not suppressed.
+- Preserve fallback `sender_id` values in Agent Desk transcript DOM metadata so post-render regrouping keeps different same-name agents separate. Add behavior checks for sender identity and five-minute grouping boundaries.
 - Clear pending visitor typing timers and send a stop state for the original ticket when leaving or stopping a support session.
 - Add executable regression checks for cross-ticket stop events, timer cancellation and first-event throttle reset.
 
