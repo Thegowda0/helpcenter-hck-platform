@@ -168,6 +168,82 @@ assert.equal(teardownContext.supportTypingTicket, 0);
 assert.equal(teardownContext.supportTypingSession, '');
 assert.equal(teardownContext.supportTypingSentAt, 0);
 
+// Agent Desk grouping must survive realtime rerenders and use stable sender identity.
+const groupingStart = portal.indexOf('function messageSenderType(m)');
+const groupingEnd = portal.indexOf('function handoffRead(', groupingStart);
+assert.ok(groupingStart >= 0 && groupingEnd > groupingStart,
+  'Agent Desk sender normalization and five-minute grouping helpers are present');
+const groupingCode = portal.slice(groupingStart, groupingEnd);
+const groupingRuntime = {};
+vm.runInNewContext(groupingCode, groupingRuntime);
+const groupedMessage = (senderType, senderId, name, time) => ({
+  sender_type: senderType,
+  sender_user_id: senderId,
+  sender_name: name,
+  created_at: time
+});
+assert.equal(
+  groupingRuntime.messageWithinGroup(
+    groupedMessage('agent', 14, 'Alex Smith', '2026-12-21 10:00:00'),
+    groupedMessage('staff', 14, 'Alex Smith', '2026-12-21 10:05:00')
+  ),
+  true,
+  'the same agent groups messages at the five-minute boundary'
+);
+assert.equal(
+  groupingRuntime.messageWithinGroup(
+    groupedMessage('agent', 14, 'Alex Smith', '2026-12-21 10:00:00'),
+    groupedMessage('agent', 14, 'Alex Smith', '2026-12-21 10:05:01')
+  ),
+  false,
+  'the same sender does not group messages more than five minutes apart'
+);
+assert.equal(
+  groupingRuntime.messageWithinGroup(
+    groupedMessage('agent', 14, 'Alex Smith', '2026-12-21 10:00:00'),
+    groupedMessage('agent', 25, 'Alex Smith', '2026-12-21 10:01:00')
+  ),
+  false,
+  'two different agents with identical display names are never grouped when their IDs differ'
+);
+assert.equal(
+  groupingRuntime.messageWithinGroup(
+    groupedMessage('agent', 0, '  Alex   Smith ', '2026-12-21 10:00:00'),
+    groupedMessage('agent', 0, 'alex smith', '2026-12-21 10:04:00')
+  ),
+  true,
+  'legacy messages without sender IDs use normalized display names as a fallback'
+);
+assert.equal(
+  groupingRuntime.messageWithinGroup(
+    groupedMessage('agent', 14, 'Alex Smith', '2026-12-21 10:00:00'),
+    groupedMessage('customer', 14, 'Alex Smith', '2026-12-21 10:01:00')
+  ),
+  false,
+  'customer and agent rows never collapse into one sender group'
+);
+assert.equal(
+  groupingRuntime.messageWithinGroup(
+    groupedMessage('system', 0, 'System', '2026-12-21 10:00:00'),
+    groupedMessage('system', 0, 'System', '2026-12-21 10:01:00')
+  ),
+  false,
+  'system notices remain standalone rows'
+);
+assert.equal(
+  groupingRuntime.messageGroupKey({ sender_type: 'agent', sender_id: 42, sender_name: 'Alex Smith' }),
+  'agent:id:42',
+  'group identity supports the legacy sender_id field'
+);
+const messageHtmlStart = portal.indexOf('function messageHTML(m,previous)');
+const messageHtmlEnd = portal.indexOf('function refreshAgentTranscriptGrouping()', messageHtmlStart);
+assert.ok(messageHtmlStart >= 0 && messageHtmlEnd > messageHtmlStart,
+  'Agent Desk message HTML renderer is bounded');
+assert.ok(
+  portal.slice(messageHtmlStart, messageHtmlEnd).includes('let userId=Number(m.sender_user_id||m.user_id||m.sender_id||0)'),
+  'Agent Desk DOM retains sender_id so later regrouping does not merge different same-name agents'
+);
+
 // The shared Agent Desk renderer is intentionally idempotent: repeated heartbeats
 // reuse the existing status node rather than appending another one.
 const typingBubbleStart = portal.indexOf('function agentTypingBubble(');
