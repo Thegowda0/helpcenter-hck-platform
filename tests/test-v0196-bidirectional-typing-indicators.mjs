@@ -85,6 +85,89 @@ assert.ok(syncSupport.includes("['closed','converted','pending_email','archived'
   syncSupport.includes('stopSupportTransport()'),
   'closed, converted, email-follow-up and archived conversations tear down their typing presence');
 
+// Visitor stop timers are bound to the ticket/session where typing began.
+// A ticket switch must never send the old ticket's stop event to the new ticket.
+const visitorTypingStart = aiPhp.indexOf('function stopVisitorTyping()');
+const visitorTypingEnd = aiPhp.indexOf('function syncSupportData(', visitorTypingStart);
+assert.ok(visitorTypingStart >= 0 && visitorTypingEnd > visitorTypingStart,
+  'visitor typing lifecycle helpers are present and bounded');
+const visitorTypingCode = aiPhp.slice(visitorTypingStart, visitorTypingEnd);
+assert.ok(visitorTypingCode.includes("var ticketId=Number(supportTypingTicket)||0,typingSession=String(supportTypingSession||'')"),
+  'visitor typing teardown captures the last active ticket and session');
+assert.ok(visitorTypingCode.includes('session_id:typingSession,ticket_id:ticketId,typing:0'),
+  'visitor typing stop events use the captured ticket/session');
+const pingVisitorFn = visitorTypingCode.slice(visitorTypingCode.indexOf('function pingVisitorTyping('));
+assert.ok(pingVisitorFn.includes("var ticketId=Number(currentTicket.id)||0,typingSession=String(sessionId||'')"),
+  'visitor typing captures the active ticket/session before scheduling its idle timer');
+assert.ok(pingVisitorFn.includes('session_id:typingSession,ticket_id:ticketId,typing:0'),
+  'visitor typing idle timeout does not read a later currentTicket/sessionId');
+assert.ok(pingVisitorFn.includes('supportTypingTicket!==ticketId||supportTypingSession!==typingSession') &&
+  pingVisitorFn.includes('supportTypingSentAt=0'),
+  'switching ticket/session resets the heartbeat throttle so first input is delivered');
+assert.ok(stopTransport.includes('stopVisitorTyping();'),
+  'support transport teardown sends a stop event for the ticket that was actually typing');
+
+function makeVisitorTypingContext(ticketId, session) {
+  const requests = [];
+  const timers = new Map();
+  const cleared = [];
+  let nextTimer = 0;
+  return {
+    requests,
+    timers,
+    cleared,
+    currentTicket: { id: ticketId },
+    supportMode: true,
+    sessionId: session,
+    supportTypingTimer: null,
+    supportTypingSentAt: 0,
+    supportTypingTicket: 0,
+    supportTypingSession: '',
+    Date: { now: () => 5000 },
+    post(action, payload) {
+      requests.push({ action, payload: { ...payload } });
+      return Promise.resolve({ success: true });
+    },
+    setTimeout(callback, delay) {
+      const id = ++nextTimer;
+      timers.set(id, { callback, delay });
+      return id;
+    },
+    clearTimeout(id) {
+      cleared.push(id);
+      timers.delete(id);
+    }
+  };
+}
+const timerContext = makeVisitorTypingContext(101, 'session-A');
+vm.runInNewContext(visitorTypingCode + '\\npingVisitorTyping(true);', timerContext);
+assert.equal(timerContext.requests[0].payload.ticket_id, 101);
+assert.equal(timerContext.requests[0].payload.session_id, 'session-A');
+assert.equal(timerContext.requests[0].payload.typing, 1);
+const idleTimer = Array.from(timerContext.timers.values())[0];
+timerContext.currentTicket.id = 202;
+timerContext.sessionId = 'session-B';
+idleTimer.callback();
+assert.equal(timerContext.requests[1].payload.ticket_id, 101,
+  'a delayed stop event remains bound to the ticket where typing began');
+assert.equal(timerContext.requests[1].payload.session_id, 'session-A',
+  'a delayed stop event remains bound to the original support session');
+assert.equal(timerContext.requests[1].payload.typing, 0);
+
+const teardownContext = makeVisitorTypingContext(303, 'session-C');
+teardownContext.supportTypingTicket = 303;
+teardownContext.supportTypingSession = 'session-C';
+teardownContext.supportTypingTimer = 77;
+vm.runInNewContext(visitorTypingCode + '\\nstopVisitorTyping();', teardownContext);
+assert.deepEqual(teardownContext.cleared, [77], 'support teardown cancels its pending visitor typing timer');
+assert.equal(teardownContext.requests[0].payload.ticket_id, 303);
+assert.equal(teardownContext.requests[0].payload.session_id, 'session-C');
+assert.equal(teardownContext.requests[0].payload.typing, 0,
+  'support teardown sends a stop state for the original ticket');
+assert.equal(teardownContext.supportTypingTicket, 0);
+assert.equal(teardownContext.supportTypingSession, '');
+assert.equal(teardownContext.supportTypingSentAt, 0);
+
 // The shared Agent Desk renderer is intentionally idempotent: repeated heartbeats
 // reuse the existing status node rather than appending another one.
 const typingBubbleStart = portal.indexOf('function agentTypingBubble(');
@@ -109,7 +192,7 @@ function comparePluginVersions(leftValue, rightValue) {
   }
   return 0;
 }
-assert.ok(comparePluginVersions(headerVersion, '0.2.17') >= 0, 'plugin version is at least v0.1.196');
+assert.ok(comparePluginVersions(headerVersion, '0.2.18') >= 0, 'plugin version is at least v0.2.18');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
-console.log('All v0.2.17 bidirectional typing indicator and teardown checks passed.');
+console.log('All v0.2.18 bidirectional typing, ticket-switch and teardown checks passed.');
