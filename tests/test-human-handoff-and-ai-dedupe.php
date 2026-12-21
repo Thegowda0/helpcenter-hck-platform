@@ -108,7 +108,7 @@ hc_handoff_check(strpos($ai, "previous.node.nextElementSibling===node") !== fals
 hc_handoff_check(strpos($ai, 'divider.textContent=hcFormatBubbleTime(item.raw)') !== false, 'long message gaps show the full timestamp in the reference-style divider');
 hc_handoff_check(strpos($ai, 'function hcSetHumanTicketRoute(ticketId)') !== false && strpos($ai, "url.searchParams.set('hc_support_ticket',String(id))") !== false && strpos($ai, "window.history.replaceState") !== false, 'opening a human ticket writes a durable same-page refresh route');
 hc_handoff_check(strpos($ai, 'hcSetHumanTicketRoute(ticketId);') !== false && strpos($ai, 'var savedTicketId=Number(hcRequestedTicketId)||Number(supportTicketId)||0;') !== false, 'opening and refreshing restore the exact selected human ticket before stored AI state');
-hc_handoff_check(strpos($ai, 'saveSupportContext();if(currentTicket.id)hcSetHumanTicketRoute(currentTicket.id);') !== false, 'a new AI-to-human escalation also records the ticket URL before refresh');
+hc_handoff_check(preg_match('/saveSupportContext\\(\\);\\s*if\\(currentTicket\\.id\\)hcSetHumanTicketRoute\\(currentTicket\\.id\\);/', $ai) === 1, 'a new AI-to-human escalation also records the ticket URL before refresh');
 hc_handoff_check(strpos($ai, 'hcSetHumanTicketRoute(0);') !== false, 'closing the chat or switching to AI removes the human ticket route marker');
 hc_handoff_check(strpos($ai, "node.classList.add('msg-row')") !== false && strpos($ai, "bubble.className='msg-bubble'") !== false && strpos($ai, "child.classList.add('msg-text')") !== false, 'message renderer uses the requested row, bubble and copyable text structure');
 hc_handoff_check(
