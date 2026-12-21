@@ -199,7 +199,7 @@ console.log('PASS: Markdown Accept negotiation and .md route emit YAML frontmatt
 
 
 const visitorChatStart = ai.indexOf('public static function chat(){');
-const visitorChatEnd = ai.indexOf('public static function history()', visitorChatStart);
+const visitorChatEnd = ai.indexOf('public static function search_summary()', visitorChatStart);
 assert.ok(visitorChatStart >= 0 && visitorChatEnd > visitorChatStart, 'visitor chat handler exists');
 const visitorChat = ai.slice(visitorChatStart, visitorChatEnd);
 assert.match(visitorChat, /\$rag_deadline = microtime\(true\) \+ 70\.0/);
@@ -246,7 +246,7 @@ const versionParts = (value) => {
 };
 const currentVersion = versionParts(header);
 assert.ok(currentVersion[0] > 0 || currentVersion[1] > 2 || (currentVersion[1] === 2 && currentVersion[2] >= 23),
-  'plugin version is at least v0.2.22');
+  'plugin version is at least v0.2.23');
 assert.equal(runtime, header);
 console.log('PASS: customer widget JavaScript parses and plugin/runtime versions align at v0.2.23 or newer');
 console.log('All v0.2.23+ production upgrade regression checks passed.');
