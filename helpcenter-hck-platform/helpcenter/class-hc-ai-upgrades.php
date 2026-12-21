@@ -461,9 +461,9 @@ class HC_RAG_Enhancements {
         return array('hits' => $ranked, 'max_score' => $max);
     }
 
-    private static function rewrite_queries($query, $deadline = 0) {
+    private static function rewrite_queries($query, $deadline = 0, $max_queries = 2) {
         $messages = array(
-            array('role' => 'system', 'content' => 'Rewrite the user question into exactly two distinct, specific search queries for a Help Center knowledge base. Preserve product names, error codes and intent. Return JSON only as {"queries":["query one","query two"]}.'),
+            array('role' => 'system', 'content' => 'Rewrite the customer question into up to ' . max(1, min(4, (int) $max_queries)) . ' distinct, specific search queries for a Help Center knowledge base. Preserve product names, error codes and intent. When multi-part query decomposition is enabled, ensure each independent question is represented by at least one query. Return JSON only as {"queries":["query one","query two"]}.'),
             array('role' => 'user', 'content' => sanitize_textarea_field((string) $query))
         );
         $response = HC_AI::chat_model($messages, true, 0, $deadline > 0 ? array('timeout' => 8, '_hc_attempts' => 1, '_hc_max_retry_delay' => 0) : array());
@@ -473,11 +473,12 @@ class HC_RAG_Enhancements {
             $candidate = sanitize_textarea_field((string) $candidate);
             if ($candidate !== '' && mb_strlen($candidate) <= 500 && $candidate !== $query) $queries[$candidate] = $candidate;
         }
-        $queries = array_slice(array_values($queries), 0, 2);
+        $max_queries = max(1, min(4, (int) $max_queries));
+        $queries = array_slice(array_values($queries), 0, $max_queries);
         // A rewrite provider may return one usable query, malformed partial JSON,
         // or no output during a transient failure. Do not turn that into a skipped
         // CRAG pass: add bounded, meaning-preserving search variants locally.
-        if (count($queries) < 2) {
+        if (count($queries) < $max_queries) {
             $plain = trim(preg_replace('/\\s+/u', ' ', wp_strip_all_tags((string) $query)));
             $compact = trim(preg_replace('/\\b(?:please|could you|can you|tell me|help me|i want to know|i need to know)\\b/iu', ' ', $plain));
             $compact = trim(preg_replace('/\\s+/u', ' ', $compact));
@@ -486,10 +487,10 @@ class HC_RAG_Enhancements {
                 if ($fallback !== '' && strcasecmp($fallback, $plain) !== 0 && !in_array($fallback, $queries, true)) {
                     $queries[] = $fallback;
                 }
-                if (count($queries) >= 2) break;
+                if (count($queries) >= $max_queries) break;
             }
         }
-        return array_slice(array_values($queries), 0, 2);
+        return array_slice(array_values($queries), 0, $max_queries);
     }
 
     public static function retrieve_with_crag($query, $initial_vector = null, $deadline = 0) {
@@ -533,13 +534,20 @@ class HC_RAG_Enhancements {
             return $first;
         }
 
+        if (HC_AI::opt('adaptive_retrieval_enabled', '1') !== '1') {
+            $first['pass'] = 1;
+            $first['crag_attempted'] = false;
+            $first['adaptive_retrieval_disabled'] = true;
+            return $first;
+        }
+        $rewrite_limit = max(1, min(4, absint(HC_AI::opt('rag_max_rewrites', '2')) ?: 2));
         if ($deadline > 0 && ($deadline - microtime(true)) < 40) {
             $first['pass'] = 1;
             $first['crag_skipped_deadline'] = true;
             $first['crag_attempted'] = false;
             return $first;
         }
-        $rewrites = self::rewrite_queries($query, $deadline);
+        $rewrites = self::rewrite_queries($query, $deadline, $rewrite_limit);
         if (!$rewrites) {
             $first['pass'] = 1;
             $first['crag_rewrite_unavailable'] = true;
