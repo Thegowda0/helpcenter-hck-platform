@@ -9,8 +9,13 @@ const r2 = read('helpcenter-hck-platform/hck-ticket/hck-r2-storage.php');
 const ai = read('helpcenter-hck-platform/helpcenter/class-hc-ai.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.2.14'), 'plugin header matches current release v0.2.14');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.14')"), 'runtime updater version matches the current plugin header');
+const headerVersion = (plugin.match(/^\\s*\\* Version:\\s*([^\\s]+)/m) || [])[1] || '';
+const runtimeVersion = (plugin.match(/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/) || [])[1] || '';
+assert.match(headerVersion, /^\\d+\\.\\d+\\.\\d+$/, 'plugin header uses a semantic version');
+assert.match(runtimeVersion, /^\\d+\\.\\d+\\.\\d+$/, 'runtime updater uses a semantic version');
+assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the current plugin header');
+const [major, minor, patch] = headerVersion.split('.').map(Number);
+assert.ok(major > 0 || minor > 2 || (minor === 2 && patch >= 14), 'plugin remains at or above the v0.2.14 baseline');
 
 function method(source, signature, nextSignature) {
   const start = source.indexOf(signature);
