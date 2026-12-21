@@ -1,3 +1,10 @@
+## 0.2.24 — Reliable AI recovery and turn-aware loading
+
+- Make timeout recovery reconcile transcript rows in conversation-sequence order and commit the server high-water cursor only after every delivered row has been applied. A malformed row now remains eligible for the next retry instead of being silently skipped.
+- Tie the AI waiting bubble to the exact optimistic user message and its persisted conversation sequence. Older/replayed assistant events cannot clear a newer question's loading state.
+- Cancel the slow-wait timer and clear pending-turn identity when the matching answer arrives or the request is dismissed.
+- Add executable recovery tests for partial batches, retry cursor position, saved-answer recovery, and out-of-order assistant replay.
+
 ## 0.2.23 — Bounded RAG latency and race-safe handoff
 
 - Bound the visitor-facing CRAG path to a 70-second retrieval budget; skip additional rewrites when time is low while preserving the first ranked result. Administrator/indexing request retry profiles remain unchanged.
