@@ -28,6 +28,23 @@ function untrailingslashit(string $value): string {
     return rtrim($value, '/');
 }
 
+function sanitize_text_field(string $value): string {
+    return trim(strip_tags($value));
+}
+function sanitize_textarea_field(string $value): string {
+    return trim(strip_tags($value));
+}
+class CapturedJsonError extends RuntimeException {
+    public array $payload;
+    public function __construct(array $payload) {
+        parent::__construct('Captured wp_send_json_error');
+        $this->payload = $payload;
+    }
+}
+function wp_send_json_error(array $payload, ?int $status_code = null): void {
+    throw new CapturedJsonError($payload);
+}
+
 require __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-ai-platform.php';
 require __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-ai.php';
 
@@ -66,3 +83,22 @@ if (strpos($clean, '[shipping policy](' . $allowed . ')') === false
 }
 echo "PASS: source URLs must be same-origin HelpCenter article routes.\n";
 echo "PASS: answer Markdown and bare URLs are restricted to the exact verified source list.\n";
+
+$failure = new ReflectionMethod('HC_AI', 'chat_failure');
+$failure->setAccessible(true);
+try {
+    $failure->invoke(null, 0, '', 77, 'simulated embedding provider error', 'The customer cannot access the billing page.');
+    fwrite(STDERR, "FAIL: chat_failure did not return its JSON error payload.\n");
+    exit(1);
+} catch (CapturedJsonError $error) {
+    $payload = $error->payload;
+    if (empty($payload['handoff_available'])
+        || ($payload['failure_type'] ?? '') !== 'ai_service_unavailable'
+        || (int) ($payload['user_message_id'] ?? 0) !== 77
+        || strpos((string) ($payload['handoff_summary'] ?? ''), 'The customer cannot access the billing page.') === false) {
+        fwrite(STDERR, "FAIL: AI service failure did not preserve the original question and enable human handoff.\n");
+        var_export($payload);
+        exit(1);
+    }
+}
+echo "PASS: saved AI service failures return an editable human-handoff summary with the original question.\n";
