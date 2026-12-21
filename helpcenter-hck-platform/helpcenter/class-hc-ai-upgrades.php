@@ -503,8 +503,10 @@ class HC_RAG_Enhancements {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
         $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
         $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20)), $fields, true);
-        if (is_wp_error($matches)) return $matches;
-        $dense_candidates = self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
+        $dense_retrieval_error = is_wp_error($matches) ? sanitize_key($matches->get_error_code()) : '';
+        // Keep lexical retrieval alive when Pinecone's dense search is temporarily
+        // unavailable. The same cross-encoder still reranks the merged candidates.
+        $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
         $keyword_candidates = self::keyword_article_hits($query, HC_AI::opt('keyword_candidates', '20'));
         $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
         $candidates = self::fuse_candidates($dense_candidates, $keyword_candidates, $candidate_limit);
@@ -534,7 +536,7 @@ class HC_RAG_Enhancements {
             }
             $compatible[] = $hit;
         }
-        if (!$compatible) return array('hits' => array(), 'max_score' => 0.0);
+        if (!$compatible) return $dense_retrieval_error ? new WP_Error('hc_rag_dense_search', 'Vector search failed and keyword retrieval found no usable article candidates.', array('source_error' => $dense_retrieval_error)) : array('hits' => array(), 'max_score' => 0.0);
 
         $documents = array();
         foreach ($compatible as $hit) {
@@ -577,7 +579,7 @@ class HC_RAG_Enhancements {
             return (float) ($b['_hc_rerank_score'] ?? 0) <=> (float) ($a['_hc_rerank_score'] ?? 0);
         });
         $max = $ranked ? (float) ($ranked[0]['_hc_rerank_score'] ?? 0) : 0.0;
-        return array('hits' => $ranked, 'max_score' => $max);
+        return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error);
     }
 
     private static function rewrite_queries($query, $deadline = 0, $max_queries = 2) {
