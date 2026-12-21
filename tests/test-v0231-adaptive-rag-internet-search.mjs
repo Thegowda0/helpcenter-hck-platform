@@ -70,9 +70,6 @@ assert.match(web, /wp_http_validate_url\(\$source_url\)[\s\S]*scheme[\s\S]*https
 assert.match(web, /web_search_domains/);
 assert.match(web, /substr\(\$host,-strlen\('\.'\.\$domain\)\)/,
   'allowlisted hostnames include only the exact host or its subdomains');
-for (const pattern of [
-  /\[A-Z0-9\._%\+\-\]+\@/,
-  /sensitive_patterns/,
 assert.ok(web.includes('[A-Z0-9._%+-]+@'), 'email address filter is present');
 assert.ok(web.includes('sensitive_patterns') && web.includes('privacy_or_policy_query'), 'sensitive account/policy questions are screened before external search');
 assert.match(web, /'type'=>'web'/, 'external sources are tagged separately from HelpCenter sources');
