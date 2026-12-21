@@ -8,7 +8,8 @@
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.2.28: Rebuild mobile-first Bot Customization, unify icon/palette behaviour and remove label/time highlight strips.\n// v0.2.27: Put agent/bot sender identity inside bubbles, exclude it from copied text, and enforce saved bubble palettes.
+// v0.2.28: Rebuild mobile-first Bot Customization, unify icon/palette behaviour and remove label/time highlight strips.
+// v0.2.27: Put agent/bot sender identity inside bubbles, exclude it from copied text, and enforce saved bubble palettes.
 // v0.2.26: Distinguish unconfirmed AI sends from saved turns and expose explicit safe new-message retries.
 // v0.2.25: Guard active inline human-handoff checks against stale sessions and duplicate requests.
 // v0.2.24: Reconcile AI timeout recovery rows before cursor commit and protect current-turn loading state.
