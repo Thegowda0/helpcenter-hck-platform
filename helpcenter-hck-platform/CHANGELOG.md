@@ -1,3 +1,10 @@
+## 0.2.21 — Customer citation origin and allow-list
+
+- Persist and return only same-origin HTTP(S) URLs under the canonical `/helpcenter/article/` route. History records are revalidated and sanitized before they reach the customer widget.
+- Restrict assistant-generated Markdown and bare URLs to the exact verified source URLs selected by RAG. Unsupported external links and non-article links are rendered as plain text or removed.
+- Keep public article sources capped at eight, normalize source titles, and validate source scores before persisting.
+- Add PHP behavior tests for same-site origin/path checks, scheme/port mismatches, lookalike routes and filtering of unsupported model links.
+
 ## 0.2.20 — RAG article citation provenance
 
 - Tie every article passage selected by RAG to a current published HelpCenter article ID and an exact matching content fingerprint. Missing or stale fingerprints are rejected.
