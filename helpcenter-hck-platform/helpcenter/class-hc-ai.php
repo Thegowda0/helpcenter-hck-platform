@@ -597,11 +597,14 @@ class HC_AI {
   },(string)$answer);
   return trim((string)$answer);
  }
- private static function chat_failure($conversation_id,$session_hash,$user_message_id,$technical_message=''){
+ private static function chat_failure($conversation_id,$session_hash,$user_message_id,$technical_message='',$question=''){
   if($technical_message!=='') error_log('[HelpCenter AI] Chat request failed: '.sanitize_text_field($technical_message));
   $answer='I’m sorry, I couldn’t complete that answer right now. Your question has been saved. Please try again in a moment, or ask to speak with our support team.';
+  $question=mb_substr(sanitize_textarea_field((string)$question),0,2500);
+  $handoff_summary='The automated assistant could not complete the latest response because of a temporary service problem. Please review the customer question and continue with human support.';
+  if($question!=='')$handoff_summary.="\nCustomer question: ".$question;
   $assistant_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$answer,array(),$session_hash):0;
-  wp_send_json_error(array('message'=>$answer,'answer'=>$answer,'conversation_id'=>(int)$conversation_id,'user_message_id'=>(int)$user_message_id,'assistant_message_id'=>(int)$assistant_message_id));
+  wp_send_json_error(array('message'=>$answer,'answer'=>$answer,'conversation_id'=>(int)$conversation_id,'user_message_id'=>(int)$user_message_id,'assistant_message_id'=>(int)$assistant_message_id,'handoff_available'=>true,'handoff_summary'=>$handoff_summary,'failure_type'=>'ai_service_unavailable'));
  }
  public static function chat(){
   // WordPress database access must be imported into this method scope.
@@ -708,8 +711,8 @@ class HC_AI {
    $retrieval_query=class_exists('HC_Production_Upgrades')?HC_Production_Upgrades::contextualize_query($q,$retrieval_history):$q;
    if($retrieval_query==='')$retrieval_query=$q;
    $v=self::vector($retrieval_query,true);
-   if(is_wp_error($v)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$v->get_error_message());
-   if(!class_exists('HC_RAG_Enhancements')) self::chat_failure($conversation_id,$session_hash,$user_message_id,'The RAG reranking service is not available.');
+   if(is_wp_error($v)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$v->get_error_message(),$q);
+   if(!class_exists('HC_RAG_Enhancements')) self::chat_failure($conversation_id,$session_hash,$user_message_id,'The RAG reranking service is not available.',$q);
    if(class_exists('HC_Production_Upgrades')){
     $cached_answer=HC_Production_Upgrades::lookup_semantic_cache($retrieval_query,$v);
     if(is_array($cached_answer)&&!empty($cached_answer['answer'])){
@@ -719,7 +722,7 @@ class HC_AI {
     }
    }
    $retrieval_result=HC_RAG_Enhancements::retrieve_with_crag($retrieval_query,$v);
-   if(is_wp_error($retrieval_result)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$retrieval_result->get_error_message());
+   if(is_wp_error($retrieval_result)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$retrieval_result->get_error_message(),$q);
   $ranked_hits=(array)($retrieval_result['hits']??array());
   $top_rerank_score=(float)($retrieval_result['max_score']??0);
   $matched_article_ids=array();
@@ -758,7 +761,7 @@ class HC_AI {
   $messages[]=array('role'=>'user','content'=>$q);
   $answer=self::chat_model($messages,true,0);
   self::stop_for_human_ticket($session_hash);
-  if(is_wp_error($answer)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$answer->get_error_message());
+  if(is_wp_error($answer)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$answer->get_error_message(),$q);
   if(!$answer) $answer='I could not find that information in the Help Center.';
   $visible_sources=$sources;
   // A model may still emit an unsupported URL. Keep only exact same-site article URLs
