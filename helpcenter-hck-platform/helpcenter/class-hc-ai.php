@@ -16,7 +16,7 @@ class HC_AI {
   add_action('wp_ajax_hc_ai_conversation_sync',array(__CLASS__,'conversation_sync')); add_action('wp_ajax_nopriv_hc_ai_conversation_sync',array(__CLASS__,'conversation_sync'));
   add_action('wp_ajax_hc_ai_search_summary',array(__CLASS__,'search_summary')); add_action('wp_ajax_nopriv_hc_ai_search_summary',array(__CLASS__,'search_summary'));
   add_action('wp_ajax_hc_ai_index_start',array(__CLASS__,'start_index')); add_action('wp_ajax_hc_ai_test',array(__CLASS__,'test_connection'));
-  add_action('wp_ajax_hc_ai_index_selected',array(__CLASS__,'index_selected')); add_action('wp_ajax_hc_ai_unindex_article',array(__CLASS__,'unindex_article')); add_action('wp_ajax_hc_ai_unindex_articles',array(__CLASS__,'unindex_articles'));  add_action('wp_ajax_hc_ai_train_text',array(__CLASS__,'train_text')); add_action('wp_ajax_hc_ai_delete_training',array(__CLASS__,'delete_manual_training')); add_action('wp_ajax_hc_ai_models',array(__CLASS__,'list_models')); add_action('wp_ajax_hc_ai_index_stats',array(__CLASS__,'index_stats')); add_action('wp_ajax_hc_ai_test_retrieval',array(__CLASS__,'test_retrieval'));
+  add_action('wp_ajax_hc_ai_index_selected',array(__CLASS__,'index_selected')); add_action('wp_ajax_hc_ai_unindex_article',array(__CLASS__,'unindex_article')); add_action('wp_ajax_hc_ai_unindex_articles',array(__CLASS__,'unindex_articles'));  add_action('wp_ajax_hc_ai_train_text',array(__CLASS__,'train_text')); add_action('wp_ajax_hc_ai_delete_training',array(__CLASS__,'delete_manual_training')); add_action('wp_ajax_hc_ai_models',array(__CLASS__,'list_models')); add_action('wp_ajax_hc_ai_test_web_search',array(__CLASS__,'test_web_search')); add_action('wp_ajax_hc_ai_index_stats',array(__CLASS__,'index_stats')); add_action('wp_ajax_hc_ai_test_retrieval',array(__CLASS__,'test_retrieval'));
   // The isolated Help Center wrapper renders the widget directly. Avoid wp_footer
   // so the active theme cannot inject its own footer content into this standalone view.
  }
@@ -86,8 +86,21 @@ class HC_AI {
   * It is never called unless the administrator explicitly enables it and local
   * HelpCenter evidence is below the configured minimum.
   */
- public static function web_search_context($query){
-  if(self::opt('web_search_enabled','0')!=='1')return array('enabled'=>false,'context'=>'','sources'=>array(),'reason'=>'disabled');
+ public static function test_web_search() {
+  if (!current_user_can('manage_options') || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), 'hc_nonce')) {
+   wp_send_json_error(array('message' => 'Administrator permission is required.'), 403);
+  }
+  $result = self::web_search_context('WordPress official developer documentation for HTTP API requests', true);
+  if (is_wp_error($result)) wp_send_json_error(array('message' => $result->get_error_message()), 502);
+  if (empty($result['sources'])) wp_send_json_error(array('message' => 'The search provider connected, but no usable sources were returned. Check the trusted-domain allowlist and search region.'), 404);
+  $sources = array();
+  foreach ((array) $result['sources'] as $source) {
+   $sources[] = array('title' => sanitize_text_field((string) ($source['title'] ?? 'External source')), 'domain' => sanitize_text_field((string) ($source['domain'] ?? '')));
+  }
+  wp_send_json_success(array('message' => 'Internet search connection successful. Customer-facing Internet-assisted answers remain ' . (self::opt('web_search_enabled','0') === '1' ? 'enabled' : 'disabled') . '.', 'sources' => $sources, 'source_count' => count($sources)));
+ }
+ public static function web_search_context($query, $force = false){
+  if(!$force&&self::opt('web_search_enabled','0')!=='1')return array('enabled'=>false,'context'=>'','sources'=>array(),'reason'=>'disabled');
   $key=trim((string)self::opt('web_search_key',''));
   if($key==='')return new WP_Error('hc_web_search_key','Internet-assisted answers are enabled but the Brave Search API key is missing.');
   $query=sanitize_textarea_field((string)$query);
