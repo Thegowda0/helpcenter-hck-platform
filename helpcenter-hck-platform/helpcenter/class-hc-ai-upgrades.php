@@ -451,7 +451,7 @@ class HC_RAG_Enhancements {
                     'slug' => sanitize_title((string) $row->slug),
                     'article_id' => (int) $row->id, 'category_id' => (int) $row->category_id,
                     'updated_at' => (string) $row->updated_at, 'content_type' => 'article',
-                    'chunker_version' => 'h2h3-v1', 'chunk_index' => (int) $chunk['chunk_index'],
+                    'chunker_version' => 'keyword-v1', 'chunk_index' => (int) $chunk['chunk_index'],
                     'content_hash' => hash('sha256', $title . "\n" . (string) $row->slug . "\n" . (string) $row->excerpt . "\n" . (string) $row->content . "\n" . (int) $row->category_id)
                 );
                 $out[] = array('id' => $fields['_id'], 'score' => round($chunk['score'] / max(1, count($tokens)), 5), 'fields' => $fields);
@@ -507,7 +507,7 @@ class HC_RAG_Enhancements {
         // Keep lexical retrieval alive when Pinecone's dense search is temporarily
         // unavailable. The same cross-encoder still reranks the merged candidates.
         $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
-        $keyword_candidates = self::keyword_article_hits($query, HC_AI::opt('keyword_candidates', '20'));
+        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, HC_AI::opt('keyword_candidates', '20')));
         $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
         $candidates = self::fuse_candidates($dense_candidates, $keyword_candidates, $candidate_limit);
         $provider = (string) HC_AI::opt('embedding_provider', 'gemini');
@@ -522,7 +522,7 @@ class HC_RAG_Enhancements {
             // New indexing still writes h2h3-v1; unknown future layouts stay excluded.
             $chunker_version = trim((string) ($meta['chunker_version'] ?? ''));
             if ($chunker_version === '') $chunker_version = 'legacy';
-            if (($meta['content_type'] ?? 'article') !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1'), true)) continue;
+            if (($meta['content_type'] ?? 'article') !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1', 'keyword-v1'), true)) continue;
             $is_manual = ($meta['content_type'] ?? 'article') === 'manual';
             if ($is_manual) {
                 // Manual training records intentionally have no public article URL.
