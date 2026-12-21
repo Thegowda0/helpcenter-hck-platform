@@ -2214,7 +2214,7 @@ class HC_AI {
  function isTableRow(line){return /^\s*\|?.+\|.+\|?\s*$/.test(line)&&line.indexOf('|')!==-1}
  function renderMarkdown(el,text){var lines=String(text||'').replace(/\r/g,'').split('\n'),html='',para=[],list='',code=false,codeLines=[],table=[];function flushPara(){if(para.length){html+='<p>'+para.map(inlineMd).join('<br>')+'</p>';para=[]}}function flushList(){if(list){html+='</'+list+'>';list=''}}function flushTable(){if(table.length){var rows=table.filter(function(r){return !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(r)});if(rows.length){html+='<table>';rows.forEach(function(row,i){var cells=row.trim().replace(/^\|/,'').replace(/\|$/,'').split('|');html+='<tr>'+cells.map(function(c){return i===0?'<th>'+inlineMd(c.trim())+'</th>':'<td>'+inlineMd(c.trim())+'</td>'}).join('')+'</tr>'});html+='</table>'}table=[]}}
  lines.forEach(function(line,i){if(/^\s*```/.test(line)){flushPara();flushList();flushTable();if(!code){code=true;codeLines=[]}else{html+='<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>';code=false}return}if(code){codeLines.push(line);return}if(isTableRow(line)){flushPara();flushList();table.push(line);return}else flushTable();if(!line.trim()){flushPara();flushList();return}var h=line.match(/^\s*(#{1,4})\s+(.+)$/);if(h){flushPara();flushList();html+='<h'+h[1].length+'>'+inlineMd(h[2])+'</h'+h[1].length+'>';return}var li=line.match(/^\s*[-*+]\s+(.+)$/);var oi=line.match(/^\s*\d+[.)]\s+(.+)$/);if(li||oi){flushPara();var typ=li?'ul':'ol';if(list!==typ){flushList();list=typ;html+='<'+list+'>'}html+='<li>'+inlineMd((li||oi)[1])+'</li>';return}var bq=line.match(/^\s*&gt;\s?(.*)$/)||line.match(/^\s*>\s?(.*)$/);if(bq){flushPara();flushList();html+='<blockquote>'+inlineMd(bq[1])+'</blockquote>';return}flushList();para.push(line)});if(code)html+='<pre><code>'+esc(codeLines.join('\n'))+'</code></pre>';flushPara();flushList();flushTable();el.innerHTML=html||'<p></p>'}
- function hcIsNearBottom(){return !!msgs&&((msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight)<90)}function scrollBottom(force){if(!msgs||force===false)return;var jump=function(){msgs.scrollTop=msgs.scrollHeight};jump();window.requestAnimationFrame(jump);window.setTimeout(jump,80);}
+ function hcIsNearBottom(){return !!msgs&&((msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight)<90)}function scrollBottom(force){if(!msgs||force===false)return;var jump=function(){if(msgs)msgs.scrollTop=msgs.scrollHeight};jump();var expectedTop=msgs.scrollTop;var settle=function(){if(!msgs||msgs.scrollTop!==expectedTop)return;jump();expectedTop=msgs.scrollTop};window.requestAnimationFrame(settle);window.setTimeout(settle,80);}
  function typewriteText(target,text,done){var follow=hcIsNearBottom(),value=String(text||''),i=0,step=Math.max(1,Math.ceil(value.length/520));target.textContent='';function tick(){i=Math.min(value.length,i+step);renderMarkdown(target,value.slice(0,i));if(i%24===0)scrollBottom(follow);if(i<value.length){target._typeTimer=setTimeout(tick,Math.max(7,Math.min(18,950/Math.max(1,value.length))))}else{renderMarkdown(target,value);if(done)done();scrollBottom(follow)}}tick()}
 function hcParseBubbleTime(value){
   if(value instanceof Date){var dateValue=value.getTime();return isFinite(dateValue)&&dateValue>0?dateValue:0;}
@@ -2908,7 +2908,80 @@ var aiRealtimeRestartTimer=null,aiRealtimeRetryAttempt=0;
  if(footer&&!footer.dataset.originalText)footer.dataset.originalText=footer.textContent;
  function supportStatusLabel(status){return status==='queued'?'Waiting for a support specialist':status==='pending_email'?'Legacy email follow-up':status==='converted'?'Moved to support ticket · read-only':status==='closed'?'Ticket closed':(status==='waiting_agent'||status==='waiting_customer'||status==='active')?'Connected to human support':'Human support';}
 function updateSupportNotificationControls(){var connected=!!(supportMode&&currentTicket&&Number(currentTicket.id)>0&&(currentTicket.agent_connected||currentTicket.agent_joined)),enabled=connected;if(muteToggle){muteToggle.hidden=!connected;if(connected)muteToggle.style.setProperty('display','inline-flex','important');else muteToggle.style.setProperty('display','none','important');}if(alertSettingsToggle){alertSettingsToggle.hidden=!enabled;alertSettingsToggle.disabled=!enabled;if(!enabled&&alertSettings)alertSettings.hidden=true;}if(alertEnable)alertEnable.disabled=!enabled;if(alertTest)alertTest.disabled=!enabled;}
- function enterSupportMode(data,quiet){var status=data.status||'queued';if(status==='converted'&&currentTicket&&currentTicket.id&&currentTicket.status!=='converted')clearStagedSupportView();supportMode=true;if(supportMode)stopAiRealtime();if(supportMode&&aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null}currentTicket={id:parseInt(data.ticket_id||data.id,10)||0,status:status,agent_name:data.agent_name||'',agent_id:parseInt(data.agent_id,10)||0,agent_joined:!!data.agent_joined,agent_connected:!!(data.agent_connected||data.agent_joined),agent_assigned:!!(data.agent_assigned||data.agent_id),ticket_portal_url:data.ticket_portal_url||'',guest_access_pending:!!data.guest_access_pending,guest_access_url:data.guest_access_url||'',guest_contact_email:data.guest_contact_email||'',hck_ticket_number:data.hck_ticket_number||'',auto_created:!!data.auto_created,queue_started_at:data.queue_started_at||'',wait_seconds_remaining:Math.max(0,parseInt(data.wait_seconds_remaining,10)||0)};updateSupportNotificationControls();if(currentTicket.agent_connected)hcMaybeShowPermissionPrompt();/* Agent connectivity is refreshed from WordPress; direct_publish=false is not a reason to reconnect. */queuedExtra=parseInt(data.queued_extra_messages,10)||0;maxWaitMessages=parseInt(data.max_wait_messages,10);if(!Number.isFinite(maxWaitMessages))maxWaitMessages=3;root.classList.toggle('hc-ai-human-mode',supportMode);if(headingName)headingName.textContent=supportMode?(status==='converted'?'Ticket Follow-up':(status==='pending_email'?'Email Support':(currentTicket.agent_name||'Human Support'))):originalBotName;if(headingSubtitle)headingSubtitle.textContent=supportMode?(status==='queued'||status==='pending_email'||status==='converted'?supportStatusLabel(status):(currentTicket.agent_connected?'Connected with '+(currentTicket.agent_name||'admin')+' · Ticket #'+currentTicket.id:(currentTicket.agent_assigned?'Assigned to '+(currentTicket.agent_name||'a support specialist')+' · Ticket #'+currentTicket.id:'Waiting for a support specialist · Ticket #'+currentTicket.id))):originalBotSubtitle;if(avatar)avatar.innerHTML='<i class="fa-solid fa-headset" aria-hidden="true"></i>';if(footer)footer.textContent=supportMode?'Human support · Ticket #'+currentTicket.id:'Your human-support conversation is saved in history.';input.placeholder=supportMode?(status==='closed'?'This human-support conversation is closed and read-only.':(status==='converted'?'This conversation is read-only. Continue in your support ticket.':(status==='pending_email'?'Chat closed · support will email you':('Message '+(currentTicket.agent_name||'the support team')+'…')))):(root.dataset.inputPlaceholder||'Ask anything about our Help Center…');input.maxLength=5000;input.required=!supportMode;var waitingForAgent=(status==='queued'||status==='active'||status==='waiting_agent'||status==='waiting_customer')&&!currentTicket.agent_connected;if(waitingForAgent&&queuedExtra>=maxWaitMessages)input.placeholder='You have used all 3 messages allowed before an agent connects. Please wait.';else if(waitingForAgent)input.placeholder='Message the support team… (2 more messages while waiting)';input.disabled=status==='pending_email'||status==='converted'||status==='closed'||status==='archived'||(waitingForAgent&&queuedExtra>=maxWaitMessages);send.disabled=input.disabled;if(attachBtn)attachBtn.disabled=input.disabled;saveSupportContext();if(currentTicket.id)hcSetHumanTicketRoute(currentTicket.id);updateSupportPresence(data);if(attachBtn)attachBtn.hidden=!(supportMode&&status!=='pending_email'&&status!=='closed'&&status!=='converted'&&status!=='archived');if(status==='pending_email'){input.value='';input.placeholder='This chat is closed. Please reply to the support email.';}if(status==='converted'){var handoff=document.getElementById('hc-ai-converted-banner');if(status==='converted'&&handoff){handoff.remove();}handoff=document.createElement('div');handoff.className='hc-ai-support-handoff';if(status==='converted')handoff.id='hc-ai-converted-banner';if(status==='converted'){var title=document.createElement('strong');title.textContent='This chat is now read-only · '+(currentTicket.hck_ticket_number||('HCK ticket #'+(data.hck_ticket_id||'')));handoff.appendChild(title);var detail=document.createElement('p');detail.textContent=(currentTicket.auto_created?'No support agent connected within five minutes, so we have recorded your concern as a follow-up ticket. ':'This conversation has been moved to a follow-up ticket. ')+(currentTicket.guest_access_pending?'Use the secure ticket link below. Enter the one-time code sent to '+(currentTicket.guest_contact_email||'your email address')+' and choose whether to create a website account. You can reply without creating an account. If the link is missing, use your ticket email or ask support to resend access.':'All further replies must be sent through the HCK ticket portal. This original chatbot conversation is read-only.');handoff.appendChild(detail);if(currentTicket.ticket_portal_url||currentTicket.guest_access_url){var link=document.createElement('a');link.href=currentTicket.ticket_portal_url||currentTicket.guest_access_url;link.target='_blank';link.rel='noopener';link.className='hc-ai-escalate-cta';link.textContent='View and reply to support ticket';handoff.appendChild(link);}}else handoff.textContent=status==='pending_email'?'No agent was available. This chat is now closed; we will reply to your email within 24 hours.':'Your request is with Human Support · Ticket #'+currentTicket.id;msgs.appendChild(handoff);scrollBottom(true);if(status==='converted')restoreStagedSupportFiles();}}
+ function enterSupportMode(data,quiet){
+ var status=String(data.status||'queued'),wasAtBottom=hcIsNearBottom();
+ if(status==='converted'&&currentTicket&&currentTicket.id&&currentTicket.status!=='converted')clearStagedSupportView();
+ supportMode=true;
+ if(supportMode)stopAiRealtime();
+ if(supportMode&&aiSyncTimer){clearInterval(aiSyncTimer);aiSyncTimer=null}
+ currentTicket={id:parseInt(data.ticket_id||data.id,10)||0,status:status,agent_name:data.agent_name||'',agent_id:parseInt(data.agent_id,10)||0,agent_joined:!!data.agent_joined,agent_connected:!!(data.agent_connected||data.agent_joined),agent_assigned:!!(data.agent_assigned||data.agent_id),ticket_portal_url:data.ticket_portal_url||'',guest_access_pending:!!data.guest_access_pending,guest_access_url:data.guest_access_url||'',guest_contact_email:data.guest_contact_email||'',hck_ticket_number:data.hck_ticket_number||'',auto_created:!!data.auto_created,queue_started_at:data.queue_started_at||'',wait_seconds_remaining:Math.max(0,parseInt(data.wait_seconds_remaining,10)||0)};
+ updateSupportNotificationControls();
+ if(currentTicket.agent_connected)hcMaybeShowPermissionPrompt();
+ /* Agent connectivity is refreshed from WordPress; direct_publish=false is not a reason to reconnect. */
+ queuedExtra=parseInt(data.queued_extra_messages,10)||0;
+ maxWaitMessages=parseInt(data.max_wait_messages,10);
+ if(!Number.isFinite(maxWaitMessages))maxWaitMessages=3;
+ root.classList.toggle('hc-ai-human-mode',supportMode);
+ if(headingName)headingName.textContent=supportMode?(status==='converted'?'Ticket Follow-up':(status==='pending_email'?'Email Support':(currentTicket.agent_name||'Human Support'))):originalBotName;
+ if(headingSubtitle)headingSubtitle.textContent=supportMode?(status==='queued'||status==='pending_email'||status==='converted'?supportStatusLabel(status):(currentTicket.agent_connected?'Connected with '+(currentTicket.agent_name||'admin')+' · Ticket #'+currentTicket.id:(currentTicket.agent_assigned?'Assigned to '+(currentTicket.agent_name||'a support specialist')+' · Ticket #'+currentTicket.id:'Waiting for a support specialist · Ticket #'+currentTicket.id))):originalBotSubtitle;
+ if(avatar)avatar.innerHTML='<i class="fa-solid fa-headset" aria-hidden="true"></i>';
+ if(footer)footer.textContent=supportMode?'Human support · Ticket #'+currentTicket.id:'Your human-support conversation is saved in history.';
+ input.placeholder=supportMode?(status==='closed'?'This human-support conversation is closed and read-only.':(status==='converted'?'This conversation is read-only. Continue in your support ticket.':(status==='pending_email'?'Chat closed · support will email you':('Message '+(currentTicket.agent_name||'the support team')+'…')))):(root.dataset.inputPlaceholder||'Ask anything about our Help Center…');
+ input.maxLength=5000;
+ input.required=!supportMode;
+ var waitingForAgent=(status==='queued'||status==='active'||status==='waiting_agent'||status==='waiting_customer')&&!currentTicket.agent_connected;
+ if(waitingForAgent&&queuedExtra>=maxWaitMessages)input.placeholder='You have used all 3 messages allowed before an agent connects. Please wait.';
+ else if(waitingForAgent)input.placeholder='Message the support team… (2 more messages while waiting)';
+ input.disabled=status==='pending_email'||status==='converted'||status==='closed'||status==='archived'||(waitingForAgent&&queuedExtra>=maxWaitMessages);
+ send.disabled=input.disabled;
+ if(attachBtn)attachBtn.disabled=input.disabled;
+ saveSupportContext();
+ if(currentTicket.id)hcSetHumanTicketRoute(currentTicket.id);
+ updateSupportPresence(data);
+ if(attachBtn)attachBtn.hidden=!(supportMode&&status!=='pending_email'&&status!=='closed'&&status!=='converted'&&status!=='archived');
+ if(status==='pending_email'){input.value='';input.placeholder='This chat is closed. Please reply to the support email.';}
+
+ // Status polling re-enters this function. Reuse one ticket-scoped handoff node
+ // and only rebuild it when the visible state or destination details change.
+ var handoffTicketId=Number(currentTicket.id)||0;
+ var handoff=msgs.querySelector('[data-hc-support-handoff-ticket="'+handoffTicketId+'"]');
+ if(!handoff&&status==='converted')handoff=document.getElementById('hc-ai-converted-banner');
+ var handoffIsNew=!handoff;
+ if(!handoff)handoff=document.createElement('div');
+ handoff.className='hc-ai-support-handoff';
+ handoff.setAttribute('data-hc-support-handoff-ticket',String(handoffTicketId));
+ var handoffSignature=JSON.stringify([status,currentTicket.hck_ticket_number,currentTicket.auto_created?1:0,currentTicket.guest_access_pending?1:0,currentTicket.guest_contact_email,currentTicket.ticket_portal_url,currentTicket.guest_access_url]);
+ if(handoff.getAttribute('data-hc-render-key')!==handoffSignature){
+  handoff.textContent='';
+  if(status==='converted'){
+   handoff.id='hc-ai-converted-banner';
+   var title=document.createElement('strong');
+   title.textContent='This chat is now read-only · '+(currentTicket.hck_ticket_number||('HCK ticket #'+(data.hck_ticket_id||'')));
+   handoff.appendChild(title);
+   var detail=document.createElement('p');
+   detail.textContent=(currentTicket.auto_created?'No support agent connected within five minutes, so we have recorded your concern as a follow-up ticket. ':'This conversation has been moved to a follow-up ticket. ')+(currentTicket.guest_access_pending?'Use the secure ticket link below. Enter the one-time code sent to '+(currentTicket.guest_contact_email||'your email address')+' and choose whether to create a website account. You can reply without creating an account. If the link is missing, use your ticket email or ask support to resend access.':'All further replies must be sent through the HCK ticket portal. This original chatbot conversation is read-only.');
+   handoff.appendChild(detail);
+   if(currentTicket.ticket_portal_url||currentTicket.guest_access_url){
+    var link=document.createElement('a');
+    link.href=currentTicket.ticket_portal_url||currentTicket.guest_access_url;
+    link.target='_blank';
+    link.rel='noopener';
+    link.className='hc-ai-escalate-cta';
+    link.textContent='View and reply to support ticket';
+    handoff.appendChild(link);
+   }
+  }else{
+   if(handoff.id==='hc-ai-converted-banner')handoff.removeAttribute('id');
+   handoff.textContent=status==='pending_email'?'No agent was available. This chat is now closed; we will reply to your email within 24 hours.':'Your request is with Human Support · Ticket #'+currentTicket.id;
+  }
+  handoff.setAttribute('data-hc-render-key',handoffSignature);
+ }
+ if(handoff.parentNode!==msgs)msgs.appendChild(handoff);
+ // Only a newly-created notice may follow the visitor, and only when they were
+ // already at the transcript end. Repeated polls never pull a reader downward.
+ if(handoffIsNew&&wasAtBottom)scrollBottom(true);
+ if(status==='converted')restoreStagedSupportFiles();
+}
  function openCustomerImageLightbox(url,name){
   if(!url)return;var modal=document.getElementById('hc-ai-customer-lightbox');
   if(!modal){modal=document.createElement('div');modal.id='hc-ai-customer-lightbox';modal.className='hc-ai-customer-lightbox';modal.hidden=true;modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','Image preview');modal.innerHTML='<div class="hc-customer-lightbox-backdrop" data-customer-lightbox-close></div><div class="hc-customer-lightbox-panel"><div class="hc-customer-lightbox-head"><strong class="hc-customer-lightbox-title">Image preview</strong><button type="button" data-customer-lightbox-close aria-label="Close image preview" title="Close"><i class="fa-solid fa-xmark"></i></button></div><div class="hc-customer-lightbox-stage"><img alt="Attachment preview"></div><div class="hc-customer-lightbox-actions"><a class="hc-customer-lightbox-download" href="#" download><i class="fa-solid fa-download"></i> Download</a><button type="button" data-customer-lightbox-close>Cancel</button></div></div>';document.body.appendChild(modal);
@@ -3046,7 +3119,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
  function appendSupportMessage(m,trackCursor,historical,suppressAlerts){
   var isAiTranscriptMessage=(m.sender_type==='ai'||(m.sender_type==='visitor'&&String(m.message_key||'').indexOf('ai:')===0));
   if(!isAiTranscriptMessage&&!msgs.querySelector('.hc-ai-handoff-divider')){var handoffDivider=document.createElement('div');handoffDivider.className='hc-ai-handoff-divider';handoffDivider.setAttribute('role','separator');handoffDivider.textContent='Human support conversation starts here';msgs.appendChild(handoffDivider);}
-  var type=m.sender_type||'system';var shouldAutoScroll=!historical&&(type==='agent'||(msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight)<90);var id=parseInt(m.id,10)||0;
+  var type=m.sender_type||'system';var shouldAutoScroll=!historical&&hcIsNearBottom();var id=parseInt(m.id,10)||0;
   var messageKey=String(m.message_key||''),clientKey=m.client_message_id?'ticket-client-'+String(m.client_message_id):'',dedupeKey=(messageKey.indexOf('ai:')===0)?messageKey:(id?'ticket-message-'+id:(clientKey||('ticket-message-'+String(type)+'-'+String(m.created_at||'')+'-'+String(m.content||'').slice(0,120))));
   var existing=msgs.querySelector('[data-support-message-key="'+CSS.escape(dedupeKey)+'"]');
   if(!existing&&m.client_message_id)existing=msgs.querySelector('[data-client-message-id="'+CSS.escape(String(m.client_message_id))+'"]');
