@@ -1,3 +1,10 @@
+## 0.2.27 — Bot sender identity and saved bubble palette
+
+- Render Bot and human-agent sender names inside the first bubble of each grouped message sequence instead of above the bubble. Keep the Bot's configured name/icon and the actual sender name/icon for human-agent replies.
+- Make only Bot/agent sender labels non-selectable and remove those labels from copied selections; the message body, links and customer sender labels remain copyable.
+- Apply the saved Bot Customization background, text and border settings as the final authority for AI replies, human-agent replies, AI-chat customer messages and human-support customer messages, including AI replies inside human-support mode.
+- Extend transcript-layout and Bot Customization regression tests to cover in-bubble labels, clipboard filtering and the final palette selectors.
+
 ## 0.2.26 — Honest AI timeout outcomes and explicit retry
 
 - Distinguish a question confirmed in the saved transcript from a send whose persistence could not be confirmed; avoid telling customers that an unconfirmed question was saved.
