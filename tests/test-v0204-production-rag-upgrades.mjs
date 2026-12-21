@@ -76,7 +76,7 @@ new vm.Script(widget, { filename: 'HelpCenter customer widget JavaScript' });
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const versionParts = (value) => {
-  const match = String(value).match(/^(\\d+)\\.(\\d+)\\.(\\d+)$/);
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
   assert.ok(match, 'plugin version uses a three-part numeric version');
   return match.slice(1).map(Number);
 };
