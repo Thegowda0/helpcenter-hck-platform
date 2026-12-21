@@ -13,6 +13,10 @@ assert.ok(visitorStart >= 0 && visitorEnd > visitorStart, 'visitor AI chat handl
 const visitorChat = ai.slice(visitorStart, visitorEnd);
 assert.match(visitorChat, /\$rag_deadline = microtime\(true\) \+ 95\.0/);
 assert.match(visitorChat, /retrieve_with_crag\(\$retrieval_query,\$v,\$rag_deadline\)/);
+assert.doesNotMatch(visitorChat, /if\(is_wp_error\(\$v\)\) self::chat_failure/,
+  'a failed initial embedding is delegated to CRAG rather than immediately offering handoff');
+assert.match(visitorChat, /class_exists\('HC_Production_Upgrades'\)&&!is_wp_error\(\$v\)/,
+  'semantic cache is skipped when the initial embedding is unavailable');
 assert.ok(visitorChat.indexOf('retrieve_with_crag($retrieval_query,$v,$rag_deadline)') <
           visitorChat.indexOf('if(!$context)'),
   'the empty-context handoff is evaluated only after corrective retrieval has run');
@@ -57,6 +61,12 @@ assert.match(rewrite, /Help Center article instructions/,
 assert.match(rewrite, /!is_wp_error\(\$response\)/,
   'rewrite-provider errors fall back to local query variants rather than aborting the retry');
 
+assert.match(crag, /\$initial_embedding_error/,
+  'the original query embedding failure is retained as a diagnostic');
+assert.match(crag, /initial_embedding_failed/,
+  'a failed original embedding creates an empty first pass and continues to rewritten queries');
+assert.match(crag, /if \(\$vector\) \{/,
+  'Pinecone is queried only when an actual embedding vector exists');
 assert.match(crag, /\$first\['initial_retrieval_error'\]/,
   'a first-pass Pinecone/reranker error is recorded so a rewrite can still be tried');
 assert.doesNotMatch(crag, /if \(is_wp_error\(\$first\)\) return \$first;/,
