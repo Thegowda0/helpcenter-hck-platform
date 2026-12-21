@@ -22,7 +22,7 @@ function comparePluginVersions(leftValue, rightValue) {
   }
   return 0;
 }
-assert.ok(comparePluginVersions(headerVersion, '0.1.211') >= 0, 'plugin version is at least v0.1.211');
+assert.ok(comparePluginVersions(headerVersion, '0.2.26') >= 0, 'plugin version is at least v0.2.26');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
 const widgetStart = ai.indexOf('public static function widget()');

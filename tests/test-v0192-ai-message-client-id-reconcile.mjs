@@ -172,6 +172,6 @@ function comparePluginVersions(leftValue, rightValue) {
   }
   return 0;
 }
-assert.ok(comparePluginVersions(headerVersion, '0.2.25') >= 0, 'plugin version is at least v0.2.25');
+assert.ok(comparePluginVersions(headerVersion, '0.2.26') >= 0, 'plugin version is at least v0.2.26');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 console.log('All v0.1.192 AI message identity reconciliation checks passed.');

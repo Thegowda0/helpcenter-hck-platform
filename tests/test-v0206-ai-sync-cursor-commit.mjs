@@ -245,4 +245,48 @@ assert.deepEqual(turnHarness.cleared,[77],
   'the slow-wait timeout is cancelled when the matching assistant response arrives');
 console.log('PASS: realtime assistant replay cannot prematurely clear a newer customer turn loading state');
 
+function createExhaustedRecoveryHarness(savedUserId) {
+  const calls=[],buttons=[],toasts=[],retryQuestions=[],failureBubbles=[];
+  const waitBubble={parentNode:{},removed:false,remove(){this.removed=true;this.parentNode=null;}};
+  const context={
+    sessionId:'session-a',supportMode:false,currentTicket:null,busy:false,
+    visitorId:'visitor-a',isolatedAiChat:false,activeConversationId:55,
+    aiSyncSequence:0,aiSyncCursor:0,aiSlowWaitTimer:77,
+    aiPendingWaitBubble:waitBubble,aiPendingClientMessageId:'send-original',aiPendingUserSequence:0,
+    console:{warn(){}},
+    window:{clearTimeout(){},setTimeout(fn,ms){assert.equal(ms,3000);Promise.resolve().then(fn);return 99;}},
+    msgs:{querySelectorAll(){return [];}},
+    post(action,fields){calls.push({action,fields:Object.assign({},fields)});return Promise.resolve({success:true,data:{conversation_id:55,messages:[],last_sequence:0}});},
+    applyAiRealtimeMessage(){return true;},
+    add(content){const bubble={content,children:[],appendChild(child){this.children.push(child);}};failureBubbles.push(bubble);return bubble;},
+    document:{createElement(tag){const handlers={};const button={tag,handlers,disabled:false,setAttribute(){},addEventListener(name,fn){handlers[name]=fn;}};buttons.push(button);return button;}},
+    showBotToast(message){toasts.push(message);},
+    sendQuestion(question){retryQuestions.push(question);}
+  };
+  vm.runInNewContext(recoverySource+';globalThis.runRecovery=recoverAiSend;',context);
+  const userBubble={dataset:{hcMessageId:savedUserId?'100':''}};
+  return {context,calls,buttons,toasts,retryQuestions,failureBubbles,waitBubble,
+    run:()=>context.runRecovery('session-a',userBubble,waitBubble,0,'How do I update my order?')};
+}
+const unknownRecovery=createExhaustedRecoveryHarness(false);
+await unknownRecovery.run();
+assert.equal(unknownRecovery.calls.length,45,'bounded recovery makes no more than 45 incremental checks');
+assert.match(unknownRecovery.failureBubbles[0].content,/could not confirm whether your question was saved or answered/,
+  'a timeout with no persisted user echo is not falsely described as saved');
+assert.equal(unknownRecovery.toasts[0],'The send could not be confirmed. Check your conversation before trying again.');
+assert.equal(unknownRecovery.buttons[0].textContent,'Send as new message');
+unknownRecovery.buttons[0].handlers.click();
+assert.deepEqual(unknownRecovery.retryQuestions,['How do I update my order?'],
+  'the deliberate retry preserves the original question text');
+const savedRecovery=createExhaustedRecoveryHarness(true);
+await savedRecovery.run();
+assert.match(savedRecovery.failureBubbles[0].content,/Your question was saved, but the assistant did not finish its reply/,
+  'a persisted user message is distinguished from an unconfirmed transport failure');
+assert.equal(savedRecovery.buttons[0].title,'Creates a new message; it does not resend the uncertain request.');
+savedRecovery.buttons[0].handlers.click();
+assert.deepEqual(savedRecovery.retryQuestions,['How do I update my order?'],
+  'a saved-but-unanswered retry is explicitly sent as a new turn');
+assert.equal(savedRecovery.waitBubble.removed,true,'the wait bubble is removed after bounded recovery');
+console.log('PASS: AI timeout recovery distinguishes saved from unconfirmed questions and offers an explicit new-message retry');
+
 console.log('PASS: v0.1.211 AI sync commits cursors only after successful message reconciliation and safely retries partial batches.');

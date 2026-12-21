@@ -1,3 +1,9 @@
+## 0.2.26 — Honest AI timeout outcomes and explicit retry
+
+- Distinguish a question confirmed in the saved transcript from a send whose persistence could not be confirmed; avoid telling customers that an unconfirmed question was saved.
+- After bounded transcript recovery expires, offer an explicit “Send as new message” action using the original question text and a fresh client message ID. Do not automatically replay the uncertain POST or silently create a duplicate turn.
+- Preserve session/support-mode guards on the retry action and add executable tests for saved and unconfirmed outcomes, retry text and bounded recovery attempts.
+
 ## 0.2.25 — Active-widget handoff race protection
 
 - Apply the session and conversation-generation guard to the PHP-generated customer widget, which is the live visitor script; delayed eligibility checks can no longer open a form after the customer changes conversations or enters support mode.

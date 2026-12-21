@@ -3943,8 +3943,9 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
   saveSupportMessage(entry);
  }
 
- function recoverAiSend(sessionAtSend,userBubble,waitBubble,attempt){
+ function recoverAiSend(sessionAtSend,userBubble,waitBubble,attempt,questionText){
   attempt=attempt||0;
+  questionText=String(questionText||'');
   function clearWait(){if(aiSlowWaitTimer){window.clearTimeout(aiSlowWaitTimer);aiSlowWaitTimer=null;}if(waitBubble&&waitBubble.parentNode)waitBubble.remove();if(aiPendingWaitBubble===waitBubble){aiPendingWaitBubble=null;aiPendingClientMessageId='';aiPendingUserSequence=0;}}
   function hasAnswer(){
    var userId=parseInt(userBubble&&userBubble.dataset?userBubble.dataset.hcMessageId:'0',10)||0;
@@ -3967,7 +3968,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
      }
     }
     // Like the normal poller, recovery may advance to the batch high-water mark
-    // only after every delivered transcript row has been reconciled successfully.
+    // only after every delivered row has been reconciled.
     if(recoveryRowsReconciled){
      var deliveredSequence=Number(r.data.last_sequence)||0;
      if(deliveredSequence>aiSyncSequence)aiSyncSequence=deliveredSequence;
@@ -3978,14 +3979,33 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    if(hasAnswer()){clearWait();return true;}
    // The server may still be completing a provider request. Keep the composer
    // locked while reconciling instead of leaving an orphaned typing bubble.
-   if(attempt<44)return new Promise(function(resolve){window.setTimeout(resolve,3000)}).then(function(){return recoverAiSend(sessionAtSend,userBubble,waitBubble,attempt+1)});
+   if(attempt<44)return new Promise(function(resolve){window.setTimeout(resolve,3000)}).then(function(){return recoverAiSend(sessionAtSend,userBubble,waitBubble,attempt+1,questionText)});
+   var persistedUserId=parseInt(userBubble&&userBubble.dataset?userBubble.dataset.hcMessageId:'0',10)||0;
    clearWait();
-   add('I saved your question, but the assistant did not finish its reply. Please try again. Your earlier messages are still available.','bot',[],true,true,0,false);
-   showBotToast('The reply is taking too long. Your question is saved.');
+   var failureText=persistedUserId
+    ?'Your question was saved, but the assistant did not finish its reply. Check this conversation before asking again.'
+    :'I could not confirm whether your question was saved or answered. Check this conversation before retrying.';
+   var failureBubble=add(failureText,'bot',[],true,true,0,false);
+   if(failureBubble&&questionText){
+    var safeRetry=document.createElement('button');
+    safeRetry.type='button';
+    safeRetry.className='hc-ai-slow-wait-view hc-ai-safe-retry';
+    safeRetry.textContent='Send as new message';
+    safeRetry.title='Creates a new message; it does not resend the uncertain request.';
+    safeRetry.setAttribute('aria-label','Send this question as a new message');
+    safeRetry.addEventListener('click',function(){
+     if(sessionId!==sessionAtSend||supportMode||currentTicket||busy)return;
+     safeRetry.disabled=true;
+     sendQuestion(questionText);
+    });
+    failureBubble.appendChild(safeRetry);
+   }
+   showBotToast(persistedUserId
+    ?'The reply is taking too long. Your question was saved.'
+    :'The send could not be confirmed. Check your conversation before trying again.');
    return false;
   });
  }
-
  function sendQuestion(q){
   if(!q||busy)return;if(currentTicket&&supportMode){sendSupportMessage();return;}
   lastQuestion=q;busy=true;send.disabled=true;send.setAttribute('aria-busy','true');send.innerHTML='<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i>';
@@ -3998,7 +4018,7 @@ function updateSupportNotificationControls(){var connected=!!(supportMode&&curre
    if(!r.success){if(aiSlowWaitTimer){window.clearTimeout(aiSlowWaitTimer);aiSlowWaitTimer=null;}if(wait.parentNode)wait.remove();if(aiPendingWaitBubble===wait){aiPendingWaitBubble=null;aiPendingClientMessageId='';aiPendingUserSequence=0;}var msg=(r.data&&(r.data.answer||r.data.message))||'The assistant could not complete this reply. Your question may be saved; please check this conversation before sending it again.';var failedAssistantId=Number(r.data&&r.data.assistant_message_id)||0;if(failedAssistantId){applyAiRealtimeMessage({id:failedAssistantId,role:'assistant',content:msg,sources:[]},true);}else{add(msg,'bot',[],true,true,0,false);}if(r.data&&r.data.user_message_id){userBubble.dataset.hcMessageId=String(r.data.user_message_id);aiSyncCursor=Math.max(aiSyncCursor,Number(r.data.user_message_id)||0);}return;}
    if(r.data&&r.data.conversation_id)activeConversationId=parseInt(r.data.conversation_id,10)||activeConversationId;
    if(r.data&&r.data.user_message_id){userBubble.dataset.hcMessageId=String(r.data.user_message_id);aiSyncCursor=Math.max(aiSyncCursor,Number(r.data.user_message_id)||0);}
-   if(r.data&&r.data.processing){return recoverAiSend(sessionAtSend,userBubble,wait,0);}
+   if(r.data&&r.data.processing){return recoverAiSend(sessionAtSend,userBubble,wait,0,q);}
    if(aiSlowWaitTimer){window.clearTimeout(aiSlowWaitTimer);aiSlowWaitTimer=null;}if(wait.parentNode)wait.remove();if(aiPendingWaitBubble===wait){aiPendingWaitBubble=null;aiPendingClientMessageId='';aiPendingUserSequence=0;}
    if(r.data&&r.data.human_takeover){window.hcAiHumanTakeover=true;if(r.data.conversation_read_only)userBubble.remove();var takeoverAssistantId=Number(r.data.assistant_message_id)||0;if(takeoverAssistantId){applyAiRealtimeMessage({id:takeoverAssistantId,role:'assistant',content:r.data.answer,sources:[]},true);}else{add(r.data.answer,'bot',[],true);}loadHumanHistory();restoreSupportTicket();return;}
    var answer=(r.data&&r.data.answer)||'I could not find that information in the Help Center.';
