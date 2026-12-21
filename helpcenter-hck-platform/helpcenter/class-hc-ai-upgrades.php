@@ -495,6 +495,10 @@ class HC_RAG_Enhancements {
         return $out;
     }
 
+    private static function confidence_threshold() {
+        return max(0.10, min(0.90, (float) HC_AI::opt('rerank_threshold', '0.35')));
+    }
+
     private static function query_once($query, $vector, $deadline = 0) {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
         $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
@@ -555,7 +559,7 @@ class HC_RAG_Enhancements {
                 'query' => (string) $query,
                 'documents' => $documents,
                 'rank_fields' => array('text'),
-                'top_n' => 4,
+                'top_n' => max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4)),
                 'return_documents' => true
             ))
         ));
@@ -578,7 +582,7 @@ class HC_RAG_Enhancements {
 
     private static function rewrite_queries($query, $deadline = 0, $max_queries = 2) {
         $messages = array(
-            array('role' => 'system', 'content' => 'Rewrite the customer question into up to ' . max(1, min(4, (int) $max_queries)) . ' distinct, specific search queries for a Help Center knowledge base. Preserve product names, error codes and intent. When multi-part query decomposition is enabled, ensure each independent question is represented by at least one query. Return JSON only as {"queries":["query one","query two"]}.'),
+            array('role' => 'system', 'content' => 'Rewrite the customer question into up to ' . max(1, min(4, (int) $max_queries)) . ' distinct, specific search queries for a Help Center knowledge base. Preserve product names, error codes and intent. ' . (HC_AI::opt('query_decomposition_enabled', '1') === '1' ? 'Decompose multi-part questions so each independent sub-question has a focused search query; also include a broad query preserving the complete customer intent.' : 'Keep rewrites focused on the full original question and do not split it into independent sub-questions.') . ' Return JSON only as {"queries":["query one","query two"]}.'),
             array('role' => 'user', 'content' => sanitize_textarea_field((string) $query))
         );
         $response = HC_AI::chat_model($messages, true, 0, $deadline > 0 ? array('timeout' => 8, '_hc_attempts' => 1, '_hc_max_retry_delay' => 0) : array());
@@ -641,7 +645,7 @@ class HC_RAG_Enhancements {
         }
         $first['initial_max_score'] = (float) ($first['max_score'] ?? 0);
         $first['queries'] = array($query);
-        if ((float) $first['max_score'] >= self::CONFIDENCE_THRESHOLD) {
+        if ((float) $first['max_score'] >= self::confidence_threshold()) {
             $first['hits'] = array_values(array_filter((array) $first['hits'], function($hit) {
                 return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::CONFIDENCE_THRESHOLD;
             }));
