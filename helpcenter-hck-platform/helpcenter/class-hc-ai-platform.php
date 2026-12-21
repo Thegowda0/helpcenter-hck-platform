@@ -282,6 +282,21 @@ class HC_AI_Platform {
         return array_reverse(is_array($rows) ? $rows : array());
     }
 
+    public static function is_public_article_source_url($url) {
+        $url = esc_url_raw((string) $url);
+        if (!$url || !wp_http_validate_url($url) || !preg_match('#^https?://#i', $url)) return false;
+        $home = wp_parse_url(home_url('/'));
+        $source = wp_parse_url($url);
+        $article_base = wp_parse_url(home_url('/helpcenter/article/'), PHP_URL_PATH);
+        if (!is_array($home) || !is_array($source) || empty($home['host']) || empty($source['host'])) return false;
+        if (strtolower((string) ($home['scheme'] ?? '')) !== strtolower((string) ($source['scheme'] ?? ''))) return false;
+        if (strtolower((string) $home['host']) !== strtolower((string) $source['host'])) return false;
+        if ((int) ($home['port'] ?? 0) !== (int) ($source['port'] ?? 0)) return false;
+        $prefix = rtrim((string) $article_base, '/') . '/';
+        $path = (string) ($source['path'] ?? '');
+        return $prefix !== '/' && strpos($path, $prefix) === 0 && strlen($path) > strlen($prefix);
+    }
+
     public static function client_history($session_hash, $limit = 80, $visitor_hash = '') {
         if (!$session_hash && !$visitor_hash) return array('conversation_id' => 0, 'messages' => array());
         global $wpdb;
@@ -312,9 +327,14 @@ class HC_AI_Platform {
                 'role' => $row['role'] === 'user' ? 'user' : 'assistant',
                 'content' => (string) $row['content'],
                 'client_message_id' => (string) ($row['client_message_id'] ?? ''),
-                'sources' => is_array($decoded) ? array_values(array_filter($decoded, function($source) {
-                    return is_array($source) && !empty($source['title']) && !empty($source['url']) && wp_http_validate_url($source['url']);
-                })) : array(),
+                'sources' => is_array($decoded) ? array_values(array_filter(array_map(function($source) {
+                    if (!is_array($source) || empty($source['title']) || empty($source['url']) || !self::is_public_article_source_url($source['url'])) return null;
+                    return array(
+                        'title' => sanitize_text_field((string) $source['title']),
+                        'url' => esc_url_raw((string) $source['url']),
+                        'score' => isset($source['score']) && is_numeric($source['score']) ? round((float) $source['score'], 5) : null
+                    );
+                }, array_slice($decoded, 0, 8)))) : array(),
                 'created_at' => (string) $row['created_at'],
             );
         }
@@ -341,12 +361,21 @@ class HC_AI_Platform {
         $parent = $wpdb->get_row($wpdb->prepare("SELECT id,title,last_committed_sequence FROM {$conversations} WHERE id=%d FOR UPDATE", $conversation_id), ARRAY_A);
         if (!$parent) { $wpdb->query('ROLLBACK'); return 0; }
         $sequence = (int) $parent['last_committed_sequence'] + 1;
+        $safe_sources = array();
+        foreach (array_slice((array) $sources, 0, 8) as $source) {
+            if (!is_array($source) || empty($source['title']) || empty($source['url']) || !self::is_public_article_source_url($source['url'])) continue;
+            $safe_sources[] = array(
+                'title' => sanitize_text_field((string) $source['title']),
+                'url' => esc_url_raw((string) $source['url']),
+                'score' => isset($source['score']) && is_numeric($source['score']) ? round((float) $source['score'], 5) : null
+            );
+        }
         $insert_data = array(
             'conversation_id' => $conversation_id,
             'conversation_sequence' => $sequence,
             'role' => $role,
             'content' => $safe_content,
-            'sources' => $sources ? wp_json_encode($sources) : null,
+            'sources' => $safe_sources ? wp_json_encode($safe_sources) : null,
             'client_message_id' => $client_message_id !== '' ? $client_message_id : null,
             'created_at' => current_time('mysql')
         );
