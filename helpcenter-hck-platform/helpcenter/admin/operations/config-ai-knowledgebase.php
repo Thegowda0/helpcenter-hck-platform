@@ -94,6 +94,8 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
       $hc_bot_icon=sanitize_key((string)($s['hc_ai_bot_icon']??'fa-robot'));
       $hc_bot_icons=array('fa-robot'=>'Robot','fa-comments'=>'Chat bubbles','fa-message'=>'Message','fa-circle-question'=>'Question','fa-lightbulb'=>'Lightbulb','fa-wand-magic-sparkles'=>'Magic wand','fa-headset'=>'Headset','fa-life-ring'=>'Life ring','fa-book-open'=>'Help articles','fa-circle-info'=>'Information');
       if(!isset($hc_bot_icons[$hc_bot_icon]))$hc_bot_icon='fa-robot';
+      $hc_bot_palette=sanitize_key((string)($s['hc_ai_color_palette']??'custom'));
+      $hc_bot_palette=in_array($hc_bot_palette,array('ocean','indigo','forest','sunset','rose','midnight','slate','lavender','emerald','coral','sand','mono','custom'),true)?$hc_bot_palette:'custom';
     ?>
     <div class="hc-admin-card" id="hc-ai-experience-card">
       <div class="hc-admin-card-head"><h3><i class="fa-solid fa-palette"></i> Bot Customization</h3><span class="hc-bot-head-note">Customer-facing appearance</span></div>
@@ -124,6 +126,26 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
           </section>
           <section class="hc-bot-card">
             <div class="hc-bot-card-heading"><i class="fa-solid fa-swatchbook"></i><div><h4>Brand & chat surfaces</h4><p>One brand colour drives the launcher and send action. Header, panel and conversation backgrounds remain separately adjustable.</p></div></div>
+            <input type="hidden" name="settings[hc_ai_color_palette]" value="<?php echo esc_attr($hc_bot_palette); ?>">
+            <div class="hc-bot-theme-block">
+              <div class="hc-bot-theme-title"><strong>Default colour themes</strong><span>12 ready-made palettes</span></div>
+              <div class="hc-bot-theme-grid" role="group" aria-label="Choose a default chatbot colour theme">
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='ocean'?'is-selected':''; ?>" data-bot-theme="ocean" aria-pressed="<?php echo $hc_bot_palette==='ocean'?'true':'false'; ?>" style="--theme-a:#075985;--theme-b:#0f766e"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Ocean</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='indigo'?'is-selected':''; ?>" data-bot-theme="indigo" aria-pressed="<?php echo $hc_bot_palette==='indigo'?'true':'false'; ?>" style="--theme-a:#3730a3;--theme-b:#6d28d9"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Indigo</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='forest'?'is-selected':''; ?>" data-bot-theme="forest" aria-pressed="<?php echo $hc_bot_palette==='forest'?'true':'false'; ?>" style="--theme-a:#14532d;--theme-b:#047857"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Forest</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='sunset'?'is-selected':''; ?>" data-bot-theme="sunset" aria-pressed="<?php echo $hc_bot_palette==='sunset'?'true':'false'; ?>" style="--theme-a:#9a3412;--theme-b:#db2777"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Sunset</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='rose'?'is-selected':''; ?>" data-bot-theme="rose" aria-pressed="<?php echo $hc_bot_palette==='rose'?'true':'false'; ?>" style="--theme-a:#9f1239;--theme-b:#be185d"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Rose</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='midnight'?'is-selected':''; ?>" data-bot-theme="midnight" aria-pressed="<?php echo $hc_bot_palette==='midnight'?'true':'false'; ?>" style="--theme-a:#172554;--theme-b:#334155"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Midnight</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='slate'?'is-selected':''; ?>" data-bot-theme="slate" aria-pressed="<?php echo $hc_bot_palette==='slate'?'true':'false'; ?>" style="--theme-a:#334155;--theme-b:#64748b"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Slate</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='lavender'?'is-selected':''; ?>" data-bot-theme="lavender" aria-pressed="<?php echo $hc_bot_palette==='lavender'?'true':'false'; ?>" style="--theme-a:#5b21b6;--theme-b:#a21caf"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Lavender</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='emerald'?'is-selected':''; ?>" data-bot-theme="emerald" aria-pressed="<?php echo $hc_bot_palette==='emerald'?'true':'false'; ?>" style="--theme-a:#047857;--theme-b:#0f766e"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Emerald</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='coral'?'is-selected':''; ?>" data-bot-theme="coral" aria-pressed="<?php echo $hc_bot_palette==='coral'?'true':'false'; ?>" style="--theme-a:#c2410c;--theme-b:#e11d48"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Coral</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='sand'?'is-selected':''; ?>" data-bot-theme="sand" aria-pressed="<?php echo $hc_bot_palette==='sand'?'true':'false'; ?>" style="--theme-a:#92400e;--theme-b:#a16207"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Sand</strong></button>
+                <button type="button" class="hc-bot-theme <?php echo $hc_bot_palette==='mono'?'is-selected':''; ?>" data-bot-theme="mono" aria-pressed="<?php echo $hc_bot_palette==='mono'?'true':'false'; ?>" style="--theme-a:#27272a;--theme-b:#52525b"><span class="hc-bot-theme-swatches"><i></i><i></i><i></i></span><strong>Monochrome</strong></button>
+              </div>
+              <small class="hc-bot-theme-help">Choosing a theme fills the settings below. You can still customise every colour individually afterwards.</small>
+              <span class="hc-bot-theme-current" data-preview="theme-name">Current: <?php echo esc_html(ucfirst($hc_bot_palette)); ?></span>
+            </div>
             <div class="hc-bot-colours">
               <?php echo $hc_ai_bot_color_field('hc_ai_primary_color','Brand / action colour','#294b70'); ?>
               <?php echo $hc_ai_bot_color_field('hc_ai_header_bg_color','Chat header background','#294b70',true); ?>
@@ -184,12 +206,22 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
         </div>
         <aside class="hc-bot-preview" aria-label="Live chatbot preview">
           <div class="hc-bot-preview-head"><div><span class="hc-bot-eyebrow">LIVE PREVIEW</span><strong>Customer chat</strong></div><span class="hc-bot-preview-live"><i></i> Preview</span></div>
-          <div class="hc-bot-preview-modes" role="group" aria-label="Preview conversation type"><button type="button" class="is-active" data-bot-preview-mode="ai" aria-pressed="true"><i class="fa-solid fa-robot"></i> AI chat</button><button type="button" data-bot-preview-mode="human" aria-pressed="false"><i class="fa-solid fa-headset"></i> Human support</button></div>
+          <div class="hc-bot-preview-modes" role="group" aria-label="Preview screen"><button type="button" class="is-active" data-bot-preview-mode="welcome" aria-pressed="true"><i class="fa-solid fa-hand-sparkles"></i> Welcome</button><button type="button" data-bot-preview-mode="ai" aria-pressed="false"><i class="fa-solid fa-robot"></i> AI chat</button><button type="button" data-bot-preview-mode="human" aria-pressed="false"><i class="fa-solid fa-headset"></i> Human</button></div>
           <div class="hc-bot-preview-widget">
             <header class="hc-bot-preview-header"><span class="hc-bot-preview-avatar" data-preview="avatar"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>"></i></span><span class="hc-bot-preview-identity"><strong data-preview="name"><?php echo esc_html($s['hc_ai_bot_name']??'Help Center Assistant'); ?></strong><small data-preview="subtitle"><?php echo esc_html($s['hc_ai_bot_subtitle']??'Here to help you find answers'); ?></small></span><i class="fa-solid fa-xmark hc-bot-preview-close"></i></header>
             <div class="hc-bot-preview-messages">
-              <article class="hc-bot-preview-message is-bot" data-preview-message="bot"><div class="hc-bot-preview-sender"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>" data-preview="bot-icon"></i><strong data-preview="name-copy"><?php echo esc_html($s['hc_ai_bot_name']??'Help Center Assistant'); ?></strong></div><p>Hello! How can I help you today?</p><time>10:42</time></article>
-              <article class="hc-bot-preview-message is-customer" data-preview-message="customer"><div class="hc-bot-preview-sender">You</div><p>I need help with my order.</p><time>10:43</time></article>
+              <div class="hc-bot-preview-welcome" data-preview-message="welcome">
+                <span class="hc-bot-preview-welcome-mark"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>" data-preview="welcome-icon"></i></span>
+                <h2 data-preview="welcome-title"><?php echo esc_html($s['hc_ai_welcome_title']??'How can we help?'); ?></h2>
+                <p data-preview="welcome-text"><?php echo esc_html($s['hc_ai_welcome_text']??'Ask a question or choose a topic to get started.'); ?></p>
+                <div class="hc-bot-preview-prompts" data-preview="quick-prompts">
+                  <?php foreach(array_slice(array_values(array_filter(array_map('trim',preg_split('/\\r\\n|\\r|\\n/',(string)($s['hc_ai_quick_prompts']??'')))),0,5) as $hc_preview_prompt): ?>
+                    <span><?php echo esc_html($hc_preview_prompt); ?> <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></span>
+                  <?php endforeach; ?>
+                </div>
+              </div>
+              <article class="hc-bot-preview-message is-bot" data-preview-message="bot" hidden><div class="hc-bot-preview-sender"><i class="fa-solid <?php echo esc_attr($hc_bot_icon); ?>" data-preview="bot-icon"></i><strong data-preview="name-copy"><?php echo esc_html($s['hc_ai_bot_name']??'Help Center Assistant'); ?></strong></div><p>Hello! How can I help you today?</p><time>10:42</time></article>
+              <article class="hc-bot-preview-message is-customer" data-preview-message="customer" hidden><div class="hc-bot-preview-sender">You</div><p>I need help with my order.</p><time>10:43</time></article>
               <article class="hc-bot-preview-message is-agent" data-preview-message="agent" hidden><div class="hc-bot-preview-sender"><i class="fa-solid fa-headset"></i><strong>Support agent</strong></div><p>I'll be happy to help you with that.</p><time>10:44</time></article>
               <div class="hc-bot-preview-system" data-preview-message="system" hidden><i class="fa-solid fa-circle-info"></i> You are now connected to human support.</div>
             </div>
@@ -301,42 +333,163 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
 
     <script>(function(){function init(){var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,status=document.getElementById('hcAiStatus');function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}function req(action,extra){var d=new FormData();d.append('action',action);d.append('nonce',nonce);Object.keys(extra||{}).forEach(function(k){if(Array.isArray(extra[k]))extra[k].forEach(function(v){d.append(k+'[]',v)});else d.append(k,extra[k])});return fetch(ajax,{method:'POST',body:d,credentials:'same-origin'}).then(function(r){return r.json()})}/* Human Support uses the dedicated live-support console below. */function run(action){status.textContent='Working…';req(action).then(function(r){var message=r.success?(r.data.message||'Done'):(r.data&&r.data.message||'Request failed');status.textContent=message;notify(message,r.success?'success':'error');}).catch(function(error){var message=error&&error.message?error.message:'Connection failed';status.textContent=message;notify(message,'error');})}document.getElementById('hcAiTest').onclick=function(){run('hc_ai_test')};document.getElementById('hcAiIndex').onclick=function(){if(confirm('Start or rebuild indexing for all published articles?'))run('hc_ai_index_start')};
 var tabs=document.querySelector('.hc-ai-tabs'),panels={};document.querySelectorAll('[data-hc-panel]').forEach(function(p){panels[p.dataset.hcPanel]=p});function chooseTab(key,updateHash){if(!panels[key])key='experience';document.getElementById('hcOpsAiSettingsForm').classList.add('hc-ai-tabs-ready');document.querySelectorAll('[data-hc-tab]').forEach(function(b){var on=b.dataset.hcTab===key;b.classList.toggle('is-active',on);b.setAttribute('aria-selected',on?'true':'false');b.setAttribute('tabindex',on?'0':'-1')});Object.keys(panels).forEach(function(k){panels[k].classList.toggle('is-active',k===key)});if(updateHash!==false&&history.replaceState)history.replaceState(null,'','#hc-ai-tab-'+key)}document.querySelectorAll('[data-hc-tab]').forEach(function(b){b.addEventListener('click',function(){chooseTab(b.dataset.hcTab)})});function tabFromLocation(){var match=String(location.hash||'').match(/^#hc-ai-tab-([a-z-]+)$/);return match&&panels[match[1]]?match[1]:'experience'}chooseTab(tabFromLocation(),false);window.addEventListener('hashchange',function(){chooseTab(tabFromLocation(),false)});
-var panelCopy={experience:['Assistant experience','Control what visitors see and how the assistant behaves during a conversation.'],knowledge:['Providers & models','Connect model providers, select chat and embedding models, and verify retrieval infrastructure.'],indexing:['Knowledge index','Choose which published HelpCenter articles are available to retrieval.'],training:['Train AI','Add approved reference material as searchable knowledge; this does not fine-tune the model.'],feedback:['Analytics & feedback','Review customer feedback and answer quality signals to identify missing or weak content.'],conversations:['Conversation history','Inspect saved conversations and review the assistant’s previous responses.']};Object.keys(panelCopy).forEach(function(k){var p=panels[k];if(!p)return;var h=document.createElement('div');h.className='hc-ai-panel-heading';var title=document.createElement('h3');title.textContent=panelCopy[k][0];var desc=document.createElement('p');desc.textContent=panelCopy[k][1];h.appendChild(title);h.appendChild(desc);p.insertBefore(h,p.firstChild)});var exp=document.getElementById('hc-ai-experience-card'),know=document.getElementById('hc-ai-knowledge-card'),idx=document.getElementById('hc-ai-indexing-card'),train=document.getElementById('hc-ai-training-card'),foot=document.querySelector('.hc-admin-settings-foot');/* v0.2.28: unified Bot identity, colour controls and responsive preview. */
+var panelCopy={experience:['Assistant experience','Control what visitors see and how the assistant behaves during a conversation.'],knowledge:['Providers & models','Connect model providers, select chat and embedding models, and verify retrieval infrastructure.'],indexing:['Knowledge index','Choose which published HelpCenter articles are available to retrieval.'],training:['Train AI','Add approved reference material as searchable knowledge; this does not fine-tune the model.'],feedback:['Analytics & feedback','Review customer feedback and answer quality signals to identify missing or weak content.'],conversations:['Conversation history','Inspect saved conversations and review the assistant’s previous responses.']};Object.keys(panelCopy).forEach(function(k){var p=panels[k];if(!p)return;var h=document.createElement('div');h.className='hc-ai-panel-heading';var title=document.createElement('h3');title.textContent=panelCopy[k][0];var desc=document.createElement('p');desc.textContent=panelCopy[k][1];h.appendChild(title);h.appendChild(desc);p.insertBefore(h,p.firstChild)});var exp=document.getElementById('hc-ai-experience-card'),know=document.getElementById('hc-ai-knowledge-card'),idx=document.getElementById('hc-ai-indexing-card'),train=document.getElementById('hc-ai-training-card'),foot=document.querySelector('.hc-admin-settings-foot');/* v0.2.29: all customizer controls, presets and preview screens share one canonical field map. */
 (function(){
- var card=document.getElementById('hc-ai-experience-card');if(!card||card.dataset.hcBotCustomizerReady==='1')return;
- card.dataset.hcBotCustomizerReady='1';var root=card.querySelector('.hc-bot-customizer'),preview=card.querySelector('.hc-bot-preview');if(!root||!preview)return;
- var field=function(k){return root.querySelector('[name="settings['+k+']"]')},value=function(k,d){var e=field(k);return e&&String(e.value||'').trim()?String(e.value).trim():d};
- var vars={hc_ai_primary_color:'--pv-brand',hc_ai_header_bg_color:'--pv-header',hc_ai_header_text_color:'--pv-header-text',hc_ai_panel_color:'--pv-panel',hc_ai_messages_bg_color:'--pv-messages',hc_ai_bot_bubble_bg_color:'--pv-bot-bg',hc_ai_bot_bubble_text_color:'--pv-bot-text',hc_ai_bot_bubble_border_color:'--pv-bot-border',hc_ai_customer_bubble_bg_color:'--pv-customer-bg',hc_ai_customer_bubble_text_color:'--pv-customer-text',hc_ai_agent_bubble_bg_color:'--pv-agent-bg',hc_ai_agent_bubble_text_color:'--pv-agent-text',hc_ai_agent_bubble_border_color:'--pv-agent-border',hc_ai_input_bg_color:'--pv-input-bg',hc_ai_input_text_color:'--pv-input-text',hc_ai_input_border_color:'--pv-input-border',hc_ai_message_meta_color:'--pv-meta',hc_ai_message_link_color:'--pv-link',hc_ai_typing_dot_color:'--pv-typing',hc_ai_system_notice_bg_color:'--pv-system-bg',hc_ai_system_notice_text_color:'--pv-system-text'};
+ var card=document.getElementById('hc-ai-experience-card');
+ if(!card||card.dataset.hcBotCustomizerReady==='1')return;
+ card.dataset.hcBotCustomizerReady='1';
+ var root=card.querySelector('.hc-bot-customizer'),preview=card.querySelector('.hc-bot-preview');
+ if(!root||!preview)return;
+ var field=function(k){return root.querySelector('[name="settings['+k+']"]');};
+ var value=function(k,d){var e=field(k);return e&&String(e.value||'').trim()?String(e.value).trim():d;};
+ var applyingTheme=false;
+ var vars={
+  hc_ai_primary_color:'--pv-brand',
+  hc_ai_header_bg_color:'--pv-header',
+  hc_ai_header_text_color:'--pv-header-text',
+  hc_ai_panel_color:'--pv-panel',
+  hc_ai_messages_bg_color:'--pv-messages',
+  hc_ai_bot_bubble_bg_color:'--pv-bot-bg',
+  hc_ai_bot_bubble_text_color:'--pv-bot-text',
+  hc_ai_bot_bubble_border_color:'--pv-bot-border',
+  hc_ai_customer_bubble_bg_color:'--pv-customer-bg',
+  hc_ai_customer_bubble_text_color:'--pv-customer-text',
+  hc_ai_agent_bubble_bg_color:'--pv-agent-bg',
+  hc_ai_agent_bubble_text_color:'--pv-agent-text',
+  hc_ai_agent_bubble_border_color:'--pv-agent-border',
+  hc_ai_input_bg_color:'--pv-input-bg',
+  hc_ai_input_text_color:'--pv-input-text',
+  hc_ai_input_border_color:'--pv-input-border',
+  hc_ai_prompt_bg_color:'--pv-prompt-bg',
+  hc_ai_prompt_text_color:'--pv-prompt-text',
+  hc_ai_prompt_border_color:'--pv-prompt-border',
+  hc_ai_message_meta_color:'--pv-meta',
+  hc_ai_message_link_color:'--pv-link',
+  hc_ai_typing_dot_color:'--pv-typing',
+  hc_ai_system_notice_bg_color:'--pv-system-bg',
+  hc_ai_system_notice_text_color:'--pv-system-text',
+  hc_ai_handoff_divider_line_color:'--pv-divider'
+ };
  var gradient=/^linear-gradient\(\s*(\d{1,3})deg\s*,\s*(#[0-9a-fA-F]{6})\s+0%\s*,\s*(#[0-9a-fA-F]{6})\s+100%\s*\)$/i;
+ var themes={
+  ocean:{label:'Ocean',hc_ai_primary_color:'#0f766e',hc_ai_header_bg_color:'linear-gradient(120deg, #075985 0%, #0f766e 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#f8fcff',hc_ai_messages_bg_color:'#eef6fb',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#20384d',hc_ai_bot_bubble_border_color:'#d8e7f0',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #0f766e 0%, #0e7490 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#e8f5f3',hc_ai_agent_bubble_text_color:'#174e48',hc_ai_agent_bubble_border_color:'#c5e6df',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#20384d',hc_ai_input_border_color:'#cbdfe9',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#075985',hc_ai_prompt_border_color:'#d5e4ee',hc_ai_message_meta_color:'#63798b',hc_ai_message_link_color:'#087e8b',hc_ai_typing_dot_color:'#0f766e',hc_ai_system_notice_bg_color:'#e5f5ef',hc_ai_system_notice_text_color:'#145b4b',hc_ai_handoff_divider_line_color:'#b8dcd5'},
+  indigo:{label:'Indigo',hc_ai_primary_color:'#5146b8',hc_ai_header_bg_color:'linear-gradient(120deg, #3730a3 0%, #6d28d9 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#ffffff',hc_ai_messages_bg_color:'#f6f5ff',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#29264f',hc_ai_bot_bubble_border_color:'#e1def7',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#efedff',hc_ai_agent_bubble_text_color:'#302b68',hc_ai_agent_bubble_border_color:'#d9d4fb',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#29264f',hc_ai_input_border_color:'#dedaf1',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#4c3faf',hc_ai_prompt_border_color:'#e3def8',hc_ai_message_meta_color:'#74708f',hc_ai_message_link_color:'#5146b8',hc_ai_typing_dot_color:'#6d5bd0',hc_ai_system_notice_bg_color:'#eeecff',hc_ai_system_notice_text_color:'#39317b',hc_ai_handoff_divider_line_color:'#d0c9f2'},
+  forest:{label:'Forest',hc_ai_primary_color:'#166534',hc_ai_header_bg_color:'linear-gradient(120deg, #14532d 0%, #047857 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#fbfefc',hc_ai_messages_bg_color:'#f0f8f2',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#1f3a2c',hc_ai_bot_bubble_border_color:'#dceade',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #166534 0%, #0f766e 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#e8f5e9',hc_ai_agent_bubble_text_color:'#1c5130',hc_ai_agent_bubble_border_color:'#cde8d2',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#1f3a2c',hc_ai_input_border_color:'#d5e5d8',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#14532d',hc_ai_prompt_border_color:'#d8e8dc',hc_ai_message_meta_color:'#67806d',hc_ai_message_link_color:'#16734c',hc_ai_typing_dot_color:'#15803d',hc_ai_system_notice_bg_color:'#e7f5e9',hc_ai_system_notice_text_color:'#1d5c35',hc_ai_handoff_divider_line_color:'#c5e2cd'},
+  sunset:{label:'Sunset',hc_ai_primary_color:'#c2410c',hc_ai_header_bg_color:'linear-gradient(120deg, #9a3412 0%, #db2777 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#fffdfb',hc_ai_messages_bg_color:'#fff5f1',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#4a2b28',hc_ai_bot_bubble_border_color:'#f2ddd6',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #ea580c 0%, #db2777 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#fff0e8',hc_ai_agent_bubble_text_color:'#71321e',hc_ai_agent_bubble_border_color:'#f5d4c4',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#4a2b28',hc_ai_input_border_color:'#efd8ce',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#9a3412',hc_ai_prompt_border_color:'#f2ded4',hc_ai_message_meta_color:'#8a6b61',hc_ai_message_link_color:'#c2410c',hc_ai_typing_dot_color:'#ea580c',hc_ai_system_notice_bg_color:'#fff0e6',hc_ai_system_notice_text_color:'#854018',hc_ai_handoff_divider_line_color:'#edcfbf'},
+  rose:{label:'Rose',hc_ai_primary_color:'#be185d',hc_ai_header_bg_color:'linear-gradient(120deg, #9f1239 0%, #be185d 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#fffdfd',hc_ai_messages_bg_color:'#fff4f7',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#4b2333',hc_ai_bot_bubble_border_color:'#f0dce4',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #be185d 0%, #a21caf 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#fff0f5',hc_ai_agent_bubble_text_color:'#6e2849',hc_ai_agent_bubble_border_color:'#f0d3e0',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#4b2333',hc_ai_input_border_color:'#efd9e2',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#9d174d',hc_ai_prompt_border_color:'#f1dce5',hc_ai_message_meta_color:'#8c6c7b',hc_ai_message_link_color:'#be185d',hc_ai_typing_dot_color:'#be185d',hc_ai_system_notice_bg_color:'#fff0f5',hc_ai_system_notice_text_color:'#7f1d48',hc_ai_handoff_divider_line_color:'#ebcbd9'},
+  midnight:{label:'Midnight',hc_ai_primary_color:'#1e40af',hc_ai_header_bg_color:'linear-gradient(120deg, #172554 0%, #334155 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#f8fafc',hc_ai_messages_bg_color:'#eef2f7',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#1e293b',hc_ai_bot_bubble_border_color:'#d8e0eb',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #1e40af 0%, #334155 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#e9eff8',hc_ai_agent_bubble_text_color:'#24364f',hc_ai_agent_bubble_border_color:'#d3dfef',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#1e293b',hc_ai_input_border_color:'#d5deea',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#1e40af',hc_ai_prompt_border_color:'#dbe3ee',hc_ai_message_meta_color:'#69798e',hc_ai_message_link_color:'#1d4ed8',hc_ai_typing_dot_color:'#3b5d83',hc_ai_system_notice_bg_color:'#e8eef7',hc_ai_system_notice_text_color:'#334155',hc_ai_handoff_divider_line_color:'#ccd7e5'},
+  slate:{label:'Slate',hc_ai_primary_color:'#475569',hc_ai_header_bg_color:'linear-gradient(120deg, #334155 0%, #64748b 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#ffffff',hc_ai_messages_bg_color:'#f5f7fa',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#273449',hc_ai_bot_bubble_border_color:'#e1e6ed',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #475569 0%, #64748b 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#edf1f6',hc_ai_agent_bubble_text_color:'#344257',hc_ai_agent_bubble_border_color:'#dbe2eb',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#273449',hc_ai_input_border_color:'#dbe2eb',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#475569',hc_ai_prompt_border_color:'#e0e5ec',hc_ai_message_meta_color:'#748093',hc_ai_message_link_color:'#475569',hc_ai_typing_dot_color:'#64748b',hc_ai_system_notice_bg_color:'#eef2f6',hc_ai_system_notice_text_color:'#3f4b5e',hc_ai_handoff_divider_line_color:'#d5dde7'},
+  lavender:{label:'Lavender',hc_ai_primary_color:'#7e22ce',hc_ai_header_bg_color:'linear-gradient(120deg, #5b21b6 0%, #a21caf 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#fffefe',hc_ai_messages_bg_color:'#faf5ff',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#39234f',hc_ai_bot_bubble_border_color:'#eadcf5',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #7e22ce 0%, #a21caf 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#f5edff',hc_ai_agent_bubble_text_color:'#4b2b68',hc_ai_agent_bubble_border_color:'#e4d4f4',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#39234f',hc_ai_input_border_color:'#e5d9ef',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#6b21a8',hc_ai_prompt_border_color:'#eadcf5',hc_ai_message_meta_color:'#7c698b',hc_ai_message_link_color:'#7e22ce',hc_ai_typing_dot_color:'#9333ea',hc_ai_system_notice_bg_color:'#f4eefe',hc_ai_system_notice_text_color:'#5b277f',hc_ai_handoff_divider_line_color:'#dfcef0'},
+  emerald:{label:'Emerald',hc_ai_primary_color:'#059669',hc_ai_header_bg_color:'linear-gradient(120deg, #047857 0%, #0f766e 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#fbfffd',hc_ai_messages_bg_color:'#effcf7',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#183e35',hc_ai_bot_bubble_border_color:'#d2eee3',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #059669 0%, #0d9488 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#e8faf4',hc_ai_agent_bubble_text_color:'#155445',hc_ai_agent_bubble_border_color:'#c9ecdf',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#183e35',hc_ai_input_border_color:'#cfebe0',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#047857',hc_ai_prompt_border_color:'#d7efe5',hc_ai_message_meta_color:'#5e8277',hc_ai_message_link_color:'#059669',hc_ai_typing_dot_color:'#059669',hc_ai_system_notice_bg_color:'#e6f8f0',hc_ai_system_notice_text_color:'#145b45',hc_ai_handoff_divider_line_color:'#bfe7d8'},
+  coral:{label:'Coral',hc_ai_primary_color:'#e11d48',hc_ai_header_bg_color:'linear-gradient(120deg, #c2410c 0%, #e11d48 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#fffdfc',hc_ai_messages_bg_color:'#fff5f1',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#4a2b2c',hc_ai_bot_bubble_border_color:'#f2dedb',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #e11d48 0%, #f97316 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#fff0eb',hc_ai_agent_bubble_text_color:'#71312b',hc_ai_agent_bubble_border_color:'#f4d6cd',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#4a2b2c',hc_ai_input_border_color:'#f0dcd6',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#c2410c',hc_ai_prompt_border_color:'#f3ddd5',hc_ai_message_meta_color:'#8a6d67',hc_ai_message_link_color:'#d9480f',hc_ai_typing_dot_color:'#ea580c',hc_ai_system_notice_bg_color:'#fff0e8',hc_ai_system_notice_text_color:'#843d24',hc_ai_handoff_divider_line_color:'#efd0c6'},
+  sand:{label:'Sand',hc_ai_primary_color:'#a16207',hc_ai_header_bg_color:'linear-gradient(120deg, #92400e 0%, #a16207 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#fffefa',hc_ai_messages_bg_color:'#faf7f0',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#453625',hc_ai_bot_bubble_border_color:'#ece3d4',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #a16207 0%, #b45309 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#f8f2e8',hc_ai_agent_bubble_text_color:'#5b4322',hc_ai_agent_bubble_border_color:'#eadcc4',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#453625',hc_ai_input_border_color:'#e7dcc9',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#92400e',hc_ai_prompt_border_color:'#ece1d1',hc_ai_message_meta_color:'#87765e',hc_ai_message_link_color:'#a16207',hc_ai_typing_dot_color:'#a16207',hc_ai_system_notice_bg_color:'#f7f0e2',hc_ai_system_notice_text_color:'#6f4a13',hc_ai_handoff_divider_line_color:'#e4d6bf'},
+  mono:{label:'Monochrome',hc_ai_primary_color:'#3f3f46',hc_ai_header_bg_color:'linear-gradient(120deg, #27272a 0%, #52525b 100%)',hc_ai_header_text_color:'#ffffff',hc_ai_panel_color:'#ffffff',hc_ai_messages_bg_color:'#f4f4f5',hc_ai_bot_bubble_bg_color:'#ffffff',hc_ai_bot_bubble_text_color:'#27272a',hc_ai_bot_bubble_border_color:'#e4e4e7',hc_ai_customer_bubble_bg_color:'linear-gradient(135deg, #3f3f46 0%, #71717a 100%)',hc_ai_customer_bubble_text_color:'#ffffff',hc_ai_agent_bubble_bg_color:'#f0f0f2',hc_ai_agent_bubble_text_color:'#3f3f46',hc_ai_agent_bubble_border_color:'#dedee2',hc_ai_input_bg_color:'#ffffff',hc_ai_input_text_color:'#27272a',hc_ai_input_border_color:'#dedee2',hc_ai_prompt_bg_color:'#ffffff',hc_ai_prompt_text_color:'#3f3f46',hc_ai_prompt_border_color:'#e4e4e7',hc_ai_message_meta_color:'#71717a',hc_ai_message_link_color:'#52525b',hc_ai_typing_dot_color:'#52525b',hc_ai_system_notice_bg_color:'#ededf0',hc_ai_system_notice_text_color:'#3f3f46',hc_ai_handoff_divider_line_color:'#d4d4d8'}
+ };
+ function updateThemeButtons(){
+  var current=value('hc_ai_color_palette','custom');
+  root.querySelectorAll('[data-bot-theme]').forEach(function(button){
+   var active=button.getAttribute('data-bot-theme')===current;
+   button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',active?'true':'false');
+  });
+  var currentText=preview.parentNode.querySelector('[data-preview="theme-name"]');
+  if(currentText)currentText.textContent='Current: '+(themes[current]?themes[current].label:'Custom');
+ }
+ function renderPrompts(){
+  var host=preview.querySelector('[data-preview="quick-prompts]');
+  if(!host)return;
+  host.textContent='';
+  var prompts=value('hc_ai_quick_prompts','How do I get started?\nHelp me find an article about my issue.\nI need help troubleshooting a problem.').split(/\r?\n/).map(function(p){return p.trim()}).filter(Boolean).slice(0,5);
+  prompts.forEach(function(prompt){
+   var item=document.createElement('span');item.textContent=prompt;
+   var icon=document.createElement('i');icon.className='fa-solid fa-arrow-up-right-from-square';icon.setAttribute('aria-hidden','true');item.appendChild(icon);host.appendChild(item);
+  });
+ }
  function paint(){
-  Object.keys(vars).forEach(function(k){var e=field(k);if(e)preview.style.setProperty(vars[k],e.value)});
-  var icon=field('hc_ai_bot_icon'),iconClass=icon?icon.value:'fa-robot',logo=value('hc_ai_bot_logo',''),name=value('hc_ai_bot_name','Help Center Assistant');
-  var names=preview.querySelectorAll('[data-preview="name"],[data-preview="name-copy"]');names.forEach(function(e){e.textContent=name});
-  var el=preview.querySelector('[data-preview="subtitle"]');if(el)el.textContent=value('hc_ai_bot_subtitle','Here to help you find answers');
-  el=preview.querySelector('[data-preview="launcher-label"]');if(el)el.textContent=value('hc_ai_launcher_label','Ask us');
-  el=preview.querySelector('[data-preview="placeholder"]');if(el)el.textContent=value('hc_ai_input_placeholder','Ask anything about our Help Center…');
-  el=preview.querySelector('[data-preview="footer"]');if(el)el.textContent=value('hc_ai_footer_text','Answers are based on published Help Center articles.');
-  function fill(host){if(!host)return;host.textContent='';var src='';try{var u=new URL(logo,window.location.href);if(u.protocol==='http:'||u.protocol==='https:')src=u.href}catch(e){}if(src){var img=document.createElement('img');img.alt='';img.loading='lazy';img.src=src;img.addEventListener('error',function(){logo='';paint()},{once:true});host.appendChild(img)}else{var i=document.createElement('i');i.className='fa-solid '+iconClass;i.setAttribute('aria-hidden','true');host.appendChild(i)}}
-  fill(preview.querySelector('[data-preview="avatar"]'));fill(preview.querySelector('[data-preview="launcher-icon"]'));
-  var iconPreview=preview.querySelector('[data-preview="bot-icon"]');if(iconPreview)iconPreview.className='fa-solid '+iconClass;
-  root.querySelectorAll('[data-bot-icon]').forEach(function(b){var on=b.getAttribute('data-bot-icon')===iconClass;b.classList.toggle('is-selected',on);b.setAttribute('aria-pressed',on?'true':'false')});
+  Object.keys(vars).forEach(function(key){var input=field(key);if(input)preview.style.setProperty(vars[key],input.value)});
+  var brand=value('hc_ai_primary_color','#5146b8');
+  preview.style.setProperty('--pv-brand',brand);
+  var botName=value('hc_ai_bot_name','Help Center Assistant'),iconField=field('hc_ai_bot_icon');
+  var iconClass=iconField?iconField.value:'fa-robot',logo=value('hc_ai_bot_logo','');
+  var nameNodes=preview.querySelectorAll('[data-preview="name"],[data-preview="name-copy"]');nameNodes.forEach(function(node){node.textContent=botName});
+  var textNodes={
+   subtitle:['hc_ai_bot_subtitle','Here to help you find answers'],
+   launcherLabel:['hc_ai_launcher_label','Ask us'],
+   placeholder:['hc_ai_input_placeholder','Ask anything about our Help Center…'],
+   footer:['hc_ai_footer_text','Answers are based on published Help Center articles.'],
+   welcomeTitle:['hc_ai_welcome_title','How can we help?'],
+   welcomeText:['hc_ai_welcome_text','Ask a question or choose a topic to get started.']
+  };
+  Object.keys(textNodes).forEach(function(key){
+   var node=preview.querySelector('[data-preview="'+key+'"]');if(node)node.textContent=value(textNodes[key][0],textNodes[key][1]);
+  });
+  function iconOrLogo(host,allowLogo){
+   if(!host)return;host.textContent='';
+   var src='';if(allowLogo&&logo){try{var parsed=new URL(logo,window.location.href);if(parsed.protocol==='http:'||parsed.protocol==='https:')src=parsed.href}catch(error){}}
+   if(src){var img=document.createElement('img');img.alt='';img.loading='lazy';img.src=src;img.addEventListener('error',function(){iconOrLogo(host,false)},{once:true});host.appendChild(img);}
+   else{var icon=document.createElement('i');icon.className='fa-solid '+iconClass;icon.setAttribute('aria-hidden','true');host.appendChild(icon);}
+  }
+  iconOrLogo(preview.querySelector('[data-preview="avatar"]'),true);
+  iconOrLogo(preview.querySelector('[data-preview="launcher-icon"]'),true);
+  var senderIcon=preview.querySelector('[data-preview="bot-icon"]');if(senderIcon)senderIcon.className='fa-solid '+iconClass;
+  var welcomeIcon=preview.querySelector('[data-preview="welcome-icon"]');if(welcomeIcon)welcomeIcon.className='fa-solid '+iconClass;
+  renderPrompts();updateThemeButtons();
  }
- function initColour(control){
-  var source=control.querySelector('.hc-bot-color-value'),picker=control.querySelector('.hc-bot-color-picker'),end=control.querySelector('.hc-bot-gradient-end'),angle=control.querySelector('.hc-bot-gradient-angle'),toggle=control.querySelector('.hc-bot-gradient-toggle'),extra=control.querySelector('.hc-bot-gradient-controls');
+ function syncColour(control){
+  var source=control.querySelector('.hc-bot-color-value'),picker=control.querySelector('.hc-bot-color-picker');
+  var end=control.querySelector('.hc-bot-gradient-end'),angle=control.querySelector('.hc-bot-gradient-angle');
+  var toggle=control.querySelector('.hc-bot-gradient-toggle'),extra=control.querySelector('.hc-bot-gradient-controls');
   if(!source||!picker)return;
-  var m=gradient.exec(source.value||'');if(m){picker.value=m[2];if(end)end.value=m[3];if(angle)angle.value=m[1];if(extra)extra.hidden=false;if(toggle){toggle.textContent='Gradient on';toggle.setAttribute('aria-expanded','true')}}else if(/^#[0-9a-fA-F]{6}$/.test(source.value||''))picker.value=source.value;
-  function write(){if(toggle&&extra&&!extra.hidden){var deg=Math.max(0,Math.min(360,Number(angle&&angle.value)||135));source.value='linear-gradient('+deg+'deg, '+picker.value.toUpperCase()+' 0%, '+(end?end.value:'#5146bd').toUpperCase()+' 100%)'}else source.value=picker.value.toUpperCase();source.dispatchEvent(new Event('input',{bubbles:true}));source.dispatchEvent(new Event('change',{bubbles:true}))}
+  var initial=gradient.exec(source.value||'');
+  if(initial){picker.value=initial[2];if(end)end.value=initial[3];if(angle)angle.value=initial[1];if(extra)extra.hidden=false;if(toggle){toggle.textContent='Gradient on';toggle.setAttribute('aria-expanded','true');}}
+  else if(/^#[0-9a-fA-F]{6}$/.test(source.value||''))picker.value=source.value;
+  function write(){
+   if(toggle&&extra&&!extra.hidden){var degrees=Math.max(0,Math.min(360,Number(angle&&angle.value)||135));source.value='linear-gradient('+degrees+'deg, '+picker.value.toUpperCase()+' 0%, '+(end?end.value:'#5146b8').toUpperCase()+' 100%)';}
+   else source.value=picker.value.toUpperCase();
+   source.dispatchEvent(new Event('input',{bubbles:true}));source.dispatchEvent(new Event('change',{bubbles:true}));
+  }
   picker.addEventListener('input',write);if(end)end.addEventListener('input',write);if(angle)angle.addEventListener('input',write);
-  source.addEventListener('input',function(){var n=gradient.exec(source.value||'');if(n){picker.value=n[2];if(end)end.value=n[3];if(angle)angle.value=n[1];if(extra)extra.hidden=false;if(toggle){toggle.textContent='Gradient on';toggle.setAttribute('aria-expanded','true')}}else if(/^#[0-9a-fA-F]{6}$/.test(source.value||'')){picker.value=source.value;if(extra)extra.hidden=true;if(toggle){toggle.textContent='Gradient';toggle.setAttribute('aria-expanded','false')}}paint()});
-  if(toggle&&extra)toggle.addEventListener('click',function(){var enable=extra.hidden;extra.hidden=!enable;toggle.textContent=enable?'Gradient on':'Gradient';toggle.setAttribute('aria-expanded',enable?'true':'false');write()});
+  source.addEventListener('input',function(){
+   var parsed=gradient.exec(source.value||'');
+   if(parsed){picker.value=parsed[2];if(end)end.value=parsed[3];if(angle)angle.value=parsed[1];}
+   else if(/^#[0-9a-fA-F]{6}$/.test(source.value||''))picker.value=source.value;
+   if(!applyingTheme){var palette=field('hc_ai_color_palette');if(palette)palette.value='custom';}
+   paint();
+  });
+  if(toggle&&extra)toggle.addEventListener('click',function(){
+   var enable=extra.hidden;extra.hidden=!enable;toggle.textContent=enable?'Gradient on':'Gradient';toggle.setAttribute('aria-expanded',enable?'true':'false');write();
+  });
  }
- root.querySelectorAll('.hc-bot-color-setting').forEach(initColour);
- root.querySelectorAll('input[name^="settings["],textarea[name^="settings["]').forEach(function(e){if(e.classList.contains('hc-bot-color-value')||e.type==='hidden')return;e.addEventListener('input',paint);e.addEventListener('change',paint)});
- root.querySelectorAll('[data-bot-icon]').forEach(function(b){b.addEventListener('click',function(){var e=field('hc_ai_bot_icon');if(e){e.value=b.getAttribute('data-bot-icon')||'fa-robot';e.dispatchEvent(new Event('change',{bubbles:true}));paint()}})});
- root.querySelectorAll('[data-bot-preview-mode]').forEach(function(b){b.addEventListener('click',function(){var mode=b.getAttribute('data-bot-preview-mode');root.querySelectorAll('[data-bot-preview-mode]').forEach(function(x){var active=x===b;x.classList.toggle('is-active',active);x.setAttribute('aria-pressed',active?'true':'false')});root.querySelectorAll('[data-preview-message]').forEach(function(m){var kind=m.getAttribute('data-preview-message');m.hidden=mode==='ai'?(kind==='agent'||kind==='system'):(kind==='bot')})})});
+ root.querySelectorAll('.hc-bot-color-setting').forEach(syncColour);
+ root.querySelectorAll('input[name^="settings["],textarea[name^="settings["]').forEach(function(input){
+  if(input.classList.contains('hc-bot-color-value')||input.type==='hidden')return;
+  input.addEventListener('input',function(){if(!applyingTheme&&input.name!=='settings[hc_ai_color_palette]'){var palette=field('hc_ai_color_palette');if(palette)palette.value='custom';}paint();});
+  input.addEventListener('change',paint);
+ });
+ root.querySelectorAll('[data-bot-icon]').forEach(function(button){
+  button.addEventListener('click',function(){var hidden=field('hc_ai_bot_icon');if(hidden){hidden.value=button.getAttribute('data-bot-icon')||'fa-robot';hidden.dispatchEvent(new Event('change',{bubbles:true}));paint();}});
+ });
+ root.querySelectorAll('[data-bot-theme]').forEach(function(button){
+  button.addEventListener('click',function(){
+   var id=button.getAttribute('data-bot-theme'),theme=themes[id];if(!theme)return;
+   applyingTheme=true;
+   Object.keys(theme).forEach(function(key){if(key==='label')return;var input=field(key);if(input){input.value=theme[key];input.dispatchEvent(new Event('input',{bubbles:true}));}});
+   var palette=field('hc_ai_color_palette');if(palette)palette.value=id;
+   applyingTheme=false;paint();
+  });
+ });
+ root.querySelectorAll('[data-bot-preview-mode]').forEach(function(button){
+  button.addEventListener('click',function(){
+   var mode=button.getAttribute('data-bot-preview-mode');
+   root.querySelectorAll('[data-bot-preview-mode]').forEach(function(item){var active=item===button;item.classList.toggle('is-active',active);item.setAttribute('aria-pressed',active?'true':'false');});
+   root.querySelectorAll('[data-preview-message]').forEach(function(message){
+    var kind=message.getAttribute('data-preview-message');
+    message.hidden=mode==='welcome'?kind!=='welcome':mode==='ai'?(kind==='welcome'||kind==='agent'||kind==='system'):(kind==='welcome'||kind==='bot');
+    if(mode==='human'&&kind==='customer')message.hidden=false;
+   });
+  });
+ });
  paint();
-})();
-if(exp)panels.experience.appendChild(exp);if(know)panels.knowledge.appendChild(know);if(idx)panels.indexing.appendChild(idx);if(train)panels.training.appendChild(train);if(foot)document.getElementById('hcOpsAiSettingsForm').appendChild(foot);var feedback=document.getElementById('hc-ai-feedback-review');if(feedback)panels.feedback.appendChild(feedback);var conversations=document.getElementById('hc-ai-conversations-card');if(conversations)panels.conversations.appendChild(conversations);var hashTab=(location.hash.match(/^#hc-ai-tab-(experience|knowledge|indexing|training|feedback|conversations)$/)||[])[1];chooseTab(hashTab||(location.hash==='#hc-ai-feedback-review'?'feedback':(location.hash==='#hc-ai-conversations-card'?'conversations':'experience')),false);document.querySelector('.hc-ai-tabs').addEventListener('keydown',function(e){if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;var list=Array.prototype.slice.call(document.querySelectorAll('[data-hc-tab]')),current=list.indexOf(document.activeElement),next=e.key==='Home'?0:(e.key==='End'?list.length-1:(current+(e.key==='ArrowRight'?1:-1)+list.length)%list.length);e.preventDefault();list[next].focus();chooseTab(list[next].dataset.hcTab)});
+})();if(exp)panels.experience.appendChild(exp);if(know)panels.knowledge.appendChild(know);if(idx)panels.indexing.appendChild(idx);if(train)panels.training.appendChild(train);if(foot)document.getElementById('hcOpsAiSettingsForm').appendChild(foot);var feedback=document.getElementById('hc-ai-feedback-review');if(feedback)panels.feedback.appendChild(feedback);var conversations=document.getElementById('hc-ai-conversations-card');if(conversations)panels.conversations.appendChild(conversations);var hashTab=(location.hash.match(/^#hc-ai-tab-(experience|knowledge|indexing|training|feedback|conversations)$/)||[])[1];chooseTab(hashTab||(location.hash==='#hc-ai-feedback-review'?'feedback':(location.hash==='#hc-ai-conversations-card'?'conversations':'experience')),false);document.querySelector('.hc-ai-tabs').addEventListener('keydown',function(e){if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;var list=Array.prototype.slice.call(document.querySelectorAll('[data-hc-tab]')),current=list.indexOf(document.activeElement),next=e.key==='Home'?0:(e.key==='End'?list.length-1:(current+(e.key==='ArrowRight'?1:-1)+list.length)%list.length);e.preventDefault();list[next].focus();chooseTab(list[next].dataset.hcTab)});
 var filter=document.getElementById('hcAiArticleFilter'),picker=document.getElementById('hcAiArticlePicker');function visibleOptions(){return Array.prototype.slice.call(picker.querySelectorAll('.hc-ai-article-option')).filter(function(el){return !el.hidden})}filter.addEventListener('input',function(){var q=filter.value.toLowerCase();picker.querySelectorAll('.hc-ai-article-option').forEach(function(el){el.hidden=el.textContent.toLowerCase().indexOf(q)<0})});document.getElementById('hcAiSelectVisible').onclick=function(){visibleOptions().forEach(function(el){el.querySelector('input').checked=true})};document.getElementById('hcAiClearSelection').onclick=function(){picker.querySelectorAll('input').forEach(function(el){el.checked=false})};
 document.getElementById('hcAiIndexSelected').onclick=async function(){var ids=Array.prototype.slice.call(picker.querySelectorAll('input:checked')).map(function(el){return el.value});var out=document.getElementById('hcAiSelectedStatus');if(!ids.length){out.textContent='Select at least one article.';notify(out.textContent,'warning');return}if(!confirm('Index '+ids.length+' selected articles in sequential batches of 10?'))return;var done=0;for(var i=0;i<ids.length;i+=10){var batch=ids.slice(i,i+10);out.textContent='Indexing '+Math.min(i+batch.length,ids.length)+' of '+ids.length+' articles…';try{var r=await req('hc_ai_index_selected',{article_ids:batch});if(!r.success){done+=Number(r.data&&r.data.indexed||0);out.textContent='Indexed '+done+' of '+ids.length+'. Paused: '+(r.data&&r.data.message||'Indexing failed');notify(out.textContent,'error');window.setTimeout(function(){window.location.reload()},1200);return}done+=batch.length}catch(e){out.textContent='Indexed '+done+' of '+ids.length+'. Request failed; remaining articles were not submitted.';notify(out.textContent,'error');return}}out.textContent='Successfully indexed '+done+' articles.';notify(out.textContent,'success');window.setTimeout(function(){window.location.reload()},900)};
 document.getElementById('hcAiTrainText').onclick=function(){var out=document.getElementById('hcAiTrainingStatus'),title=document.getElementById('hcAiTrainingTitle').value,text=document.getElementById('hcAiTrainingText').value,source=document.getElementById('hcAiTrainingSource').value;if(!title.trim()||text.trim().length<20){out.textContent='Enter a title and at least 20 characters of knowledge text.';return}if(!confirm('Add this text to the configured Pinecone namespace as searchable AI knowledge?'))return;out.textContent='Embedding and indexing knowledge…';req('hc_ai_train_text',{title:title,training_text:text,source_label:source}).then(function(r){out.textContent=r.success?r.data.message:(r.data&&r.data.message||'Training failed');notify(out.textContent,r.success?'success':'error');if(r.success){document.getElementById('hcAiTrainingTitle').value='';document.getElementById('hcAiTrainingText').value='';window.setTimeout(function(){window.location.reload()},700)}}).catch(function(error){out.textContent='Request failed. Check server logs and Pinecone settings.';notify(error&&error.message?error.message:out.textContent,'error');})};
@@ -955,4 +1108,43 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
 @media(max-width:1100px){#hc-ai-experience-card .hc-bot-layout{grid-template-columns:minmax(0,1fr)!important}#hc-ai-experience-card .hc-bot-preview{position:relative!important;top:auto!important;order:-1!important}#hc-ai-experience-card .hc-bot-preview-widget{max-width:460px!important;margin:auto!important}}
 @media(max-width:650px){#hc-ai-experience-card .hc-admin-card-body{padding:10px!important}#hc-ai-experience-card .hc-bot-intro{display:grid!important;padding:12px!important}#hc-ai-experience-card .hc-bot-settings{gap:9px!important}#hc-ai-experience-card .hc-bot-card{padding:11px!important}#hc-ai-experience-card .hc-bot-fields,#hc-ai-experience-card .hc-bot-colours{grid-template-columns:minmax(0,1fr)!important}#hc-ai-experience-card .hc-bot-icons{grid-template-columns:repeat(3,minmax(0,1fr))!important}#hc-ai-experience-card .hc-bot-field input:not([type=checkbox]),#hc-ai-experience-card .hc-bot-field textarea{font-size:16px!important;min-height:44px!important}#hc-ai-experience-card .hc-bot-color-value{height:42px!important;font-size:16px!important}#hc-ai-experience-card .hc-bot-color-picker{height:42px!important}#hc-ai-experience-card .hc-bot-preview-messages{max-height:260px!important}}
 @media(max-width:390px){#hc-ai-experience-card .hc-bot-icons{grid-template-columns:repeat(2,minmax(0,1fr))!important}#hc-ai-experience-card .hc-bot-color-control{grid-template-columns:minmax(0,1fr) 40px!important}#hc-ai-experience-card .hc-bot-gradient-toggle{grid-column:1/-1!important}}
+</style>
+<style id="hc-ai-bot-customizer-v029">
+#hc-ai-experience-card .hc-bot-theme-block{display:grid!important;gap:8px!important;margin:0 0 13px!important;padding:11px!important;border:1px solid #e7eaf2!important;border-radius:11px!important;background:#fafbff!important}
+#hc-ai-experience-card .hc-bot-theme-title{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important}
+#hc-ai-experience-card .hc-bot-theme-title strong{color:#38465d!important;font-size:10px!important;font-weight:800!important}
+#hc-ai-experience-card .hc-bot-theme-title span,.hc-bot-theme-help{color:#8994a6!important;font-size:9px!important;line-height:1.4!important}
+#hc-ai-experience-card .hc-bot-theme-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important}
+#hc-ai-experience-card .hc-bot-theme{display:flex!important;align-items:center!important;gap:7px!important;min-width:0!important;min-height:42px!important;padding:6px 7px!important;border:1px solid #e4e8f0!important;border-radius:9px!important;background:#fff!important;color:#556176!important;font:700 9px Inter,Arial,sans-serif!important;text-align:left!important;cursor:pointer!important}
+#hc-ai-experience-card .hc-bot-theme strong{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+#hc-ai-experience-card .hc-bot-theme.is-selected{border-color:#7770cf!important;background:#f4f3ff!important;color:#403796!important;box-shadow:0 0 0 2px rgba(91,82,192,.09)!important}
+#hc-ai-experience-card .hc-bot-theme-swatches{display:flex!important;align-items:center!important;gap:0!important;flex:0 0 30px!important;width:30px!important}
+#hc-ai-experience-card .hc-bot-theme-swatches i{display:block!important;width:15px!important;height:15px!important;margin-left:-3px!important;border:2px solid #fff!important;border-radius:50%!important;background:var(--theme-a)!important;box-shadow:0 0 0 1px rgba(30,45,70,.1)!important}
+#hc-ai-experience-card .hc-bot-theme-swatches i:nth-child(2){background:var(--theme-b)!important}
+#hc-ai-experience-card .hc-bot-theme-swatches i:nth-child(3){background:#edf1f7!important}
+#hc-ai-experience-card .hc-bot-theme-current{color:#5f58b4!important;font-size:9px!important;font-weight:750!important}
+#hc-ai-experience-card .hc-bot-preview-modes{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#hc-ai-experience-card .hc-bot-preview-modes button{min-width:0!important;white-space:nowrap!important;overflow:hidden!important}
+#hc-ai-experience-card .hc-bot-preview-avatar{width:40px!important;height:40px!important;flex:0 0 40px!important;aspect-ratio:1/1!important;border-radius:50%!important;padding:0!important;border:2px solid rgba(255,255,255,.25)!important;box-shadow:none!important}
+#hc-ai-experience-card .hc-bot-preview-avatar img{border-radius:50%!important}
+#hc-ai-experience-card .hc-bot-preview-welcome{display:grid!important;align-content:center!important;justify-items:center!important;gap:8px!important;min-height:200px!important;padding:13px 8px!important;text-align:center!important}
+#hc-ai-experience-card .hc-bot-preview-welcome-mark{display:grid!important;place-items:center!important;width:54px!important;height:54px!important;aspect-ratio:1/1!important;margin:0 auto 4px!important;padding:0!important;border-radius:50%!important;background:linear-gradient(135deg,var(--pv-brand,#5146b8),var(--pv-brand,#5146b8))!important;color:var(--pv-header-text,#fff)!important;font-size:23px!important}
+#hc-ai-experience-card .hc-bot-preview-welcome h2{margin:0!important;color:var(--pv-bot-text,#26384e)!important;font-size:16px!important;line-height:1.25!important;font-weight:800!important}
+#hc-ai-experience-card .hc-bot-preview-welcome p{max-width:260px!important;margin:0 auto 5px!important;color:var(--pv-meta,#858b98)!important;font-size:10px!important;line-height:1.45!important}
+#hc-ai-experience-card .hc-bot-preview-prompts{display:grid!important;gap:6px!important;width:100%!important;max-width:300px!important;text-align:left!important}
+#hc-ai-experience-card .hc-bot-preview-prompts:empty{display:none!important}
+#hc-ai-experience-card .hc-bot-preview-prompts span{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;min-width:0!important;padding:8px 9px!important;border:1px solid var(--pv-prompt-border,#e1e5ed)!important;border-radius:9px!important;background:var(--pv-prompt-bg,#fff)!important;color:var(--pv-prompt-text,#343153)!important;font-size:9px!important;line-height:1.35!important}
+#hc-ai-experience-card .hc-bot-preview-prompts span i{flex:0 0 auto!important;color:var(--pv-link,#294b70)!important;font-size:9px!important}
+#hc-ai-experience-card .hc-bot-preview-message.is-customer .hc-bot-preview-sender,
+#hc-ai-experience-card .hc-bot-preview-message.is-customer time{color:var(--pv-customer-text,#fff)!important;-webkit-text-fill-color:var(--pv-customer-text,#fff)!important}
+#hc-ai-experience-card .hc-bot-preview-message.is-agent .hc-bot-preview-sender,
+#hc-ai-experience-card .hc-bot-preview-message.is-agent time{color:var(--pv-agent-text,#263d59)!important;-webkit-text-fill-color:var(--pv-agent-text,#263d59)!important}
+#hc-ai-experience-card .hc-bot-preview-message.is-bot .hc-bot-preview-sender,
+#hc-ai-experience-card .hc-bot-preview-message.is-bot time{color:var(--pv-bot-text,#26384e)!important;-webkit-text-fill-color:var(--pv-bot-text,#26384e)!important}
+#hc-ai-experience-card .hc-bot-preview-message time{opacity:.74!important}
+#hc-ai-experience-card .hc-bot-preview-launcher>span{width:40px!important;height:40px!important;flex:0 0 40px!important;aspect-ratio:1/1!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.25)!important;padding:0!important}
+#hc-ai-experience-card .hc-bot-preview-launcher>span img{display:block!important;border-radius:50%!important}
+#hc-ai-experience-card .hc-bot-preview-launcher>span i{color:var(--pv-header-text,#fff)!important}
+@media(max-width:800px){#hc-ai-experience-card .hc-bot-theme-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:650px){#hc-ai-experience-card .hc-bot-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#hc-ai-experience-card .hc-bot-theme-block{padding:9px!important}}
 </style>
