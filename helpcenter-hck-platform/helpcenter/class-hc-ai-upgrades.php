@@ -471,7 +471,22 @@ class HC_RAG_Enhancements {
             if ($candidate !== '' && mb_strlen($candidate) <= 500 && $candidate !== $query) $queries[$candidate] = $candidate;
         }
         $queries = array_slice(array_values($queries), 0, 2);
-        return count($queries) === 2 ? $queries : array();
+        // A rewrite provider may return one usable query, malformed partial JSON,
+        // or no output during a transient failure. Do not turn that into a skipped
+        // CRAG pass: add bounded, meaning-preserving search variants locally.
+        if (count($queries) < 2) {
+            $plain = trim(preg_replace('/\\s+/u', ' ', wp_strip_all_tags((string) $query)));
+            $compact = trim(preg_replace('/\\b(?:please|could you|can you|tell me|help me|i want to know|i need to know)\\b/iu', ' ', $plain));
+            $compact = trim(preg_replace('/\\s+/u', ' ', $compact));
+            foreach (array($compact, $plain . ' Help Center article instructions') as $fallback) {
+                $fallback = sanitize_textarea_field((string) $fallback);
+                if ($fallback !== '' && strcasecmp($fallback, $plain) !== 0 && !in_array($fallback, $queries, true)) {
+                    $queries[] = $fallback;
+                }
+                if (count($queries) >= 2) break;
+            }
+        }
+        return array_slice(array_values($queries), 0, 2);
     }
 
     public static function retrieve_with_crag($query, $initial_vector = null, $deadline = 0) {
@@ -491,17 +506,26 @@ class HC_RAG_Enhancements {
             return $first;
         }
 
-        if ($deadline > 0 && ($deadline - microtime(true)) < 59) {
+        if ($deadline > 0 && ($deadline - microtime(true)) < 40) {
             $first['pass'] = 1;
             $first['crag_skipped_deadline'] = true;
+            $first['crag_attempted'] = false;
             return $first;
         }
         $rewrites = self::rewrite_queries($query, $deadline);
+        if (!$rewrites) {
+            $first['pass'] = 1;
+            $first['crag_rewrite_unavailable'] = true;
+            $first['crag_attempted'] = false;
+            return $first;
+        }
+        $first['crag_attempted'] = true;
         $second_hits = array();
         $second_max = 0.0;
         $executed_rewrites = array();
         foreach ($rewrites as $rewrite) {
-            if ($deadline > 0 && ($deadline - microtime(true)) < 51) {
+            // A fast rewritten pass is bounded to an 8s embedding, a retryable 7s Pinecone search and an 8s rerank.
+            if ($deadline > 0 && ($deadline - microtime(true)) < 32) {
                 if (!$second_hits) {
                     $first['pass'] = 1;
                     $first['crag_skipped_deadline'] = true;
@@ -509,9 +533,9 @@ class HC_RAG_Enhancements {
                 }
                 break;
             }
-            $executed_rewrites[] = $rewrite;
             $rewrite_vector = HC_AI::vector($rewrite, true);
             if (is_wp_error($rewrite_vector)) continue;
+            $executed_rewrites[] = $rewrite;
             $result = self::query_once($rewrite, $rewrite_vector, $deadline);
             if (is_wp_error($result)) continue;
             $second_max = max($second_max, (float) $result['max_score']);
@@ -529,10 +553,11 @@ class HC_RAG_Enhancements {
             return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::CONFIDENCE_THRESHOLD;
         }));
         $first['hits'] = array_slice($merged, 0, 4);
-        $first['max_score'] = $second_max;
+        $first['max_score'] = max((float) ($first['initial_max_score'] ?? 0), $second_max);
         $first['queries'] = array_merge(array($query), $executed_rewrites);
         $first['pass'] = 2;
-        $first['crag_rewritten'] = true;
+        $first['crag_attempt_count'] = count($executed_rewrites);
+        $first['crag_rewritten'] = !empty($executed_rewrites);
         return $first;
     }
 
