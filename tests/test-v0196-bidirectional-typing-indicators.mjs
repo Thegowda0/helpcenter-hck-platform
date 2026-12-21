@@ -268,7 +268,7 @@ function comparePluginVersions(leftValue, rightValue) {
   }
   return 0;
 }
-assert.ok(comparePluginVersions(headerVersion, '0.2.18') >= 0, 'plugin version is at least v0.2.18');
+assert.ok(comparePluginVersions(headerVersion, '0.2.19') >= 0, 'plugin version is at least v0.2.19');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
-console.log('All v0.2.18 bidirectional typing, ticket-switch and teardown checks passed.');
+console.log('All v0.2.19 bidirectional typing, ticket-switch and teardown checks passed.');
