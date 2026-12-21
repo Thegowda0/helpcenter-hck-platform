@@ -104,7 +104,10 @@ class HC_AI {
   $state=get_option('hc_ai_keyword_fulltext_status',array());
   if(!is_array($state))$state=array();
   if($ready)$state=array_merge($state,array('state'=>'ready','message'=>'Keyword full-text index is ready.'));
-  elseif(empty($state['state'])||$state['state']==='ready')$state=array('state'=>'missing','message'=>'Keyword full-text index has not been built yet. Keyword search stays safely idle until it is ready.');
+   elseif(in_array((string)($state['state']??''),array('queued','building'),true)&&absint($state['started_at']??0)>0&&(time()-absint($state['started_at']))>1800){
+    $state=array('state'=>'stale','message'=>'The background index build has not completed. You can safely queue it again. Existing Pinecone search is unaffected.');
+    update_option('hc_ai_keyword_fulltext_status',$state,false);
+   }elseif(empty($state['state'])||$state['state']==='ready')$state=array('state'=>'missing','message'=>'Keyword full-text index has not been built yet. Keyword search stays safely idle until it is ready.');
   wp_send_json_success($state);
  }
 
@@ -118,6 +121,7 @@ class HC_AI {
    wp_send_json_success(array('state'=>$state,'message'=>'Keyword full-text index build is already '.$state.'.'));
   }
   update_option('hc_ai_keyword_fulltext_status',array('state'=>'queued','queued_at'=>current_time('mysql'),'started_at'=>time(),'message'=>'A one-time full-text index build has been queued.'),false);
+   if($state==='stale'&&wp_next_scheduled('hc_ai_build_keyword_fulltext'))wp_clear_scheduled_hook('hc_ai_build_keyword_fulltext');
   if(!wp_next_scheduled('hc_ai_build_keyword_fulltext'))wp_schedule_single_event(time()+5,'hc_ai_build_keyword_fulltext');
   if(function_exists('spawn_cron'))spawn_cron(time());
   wp_send_json_success(array('state'=>'queued','message'=>'Keyword full-text index build queued. It will run in the background; current Pinecone retrieval remains available.'));
@@ -127,9 +131,11 @@ class HC_AI {
   global $wpdb;
   @set_time_limit(0);
   $table=$wpdb->prefix.'hc_articles';
-  $lock=absint(get_option('hc_ai_keyword_fulltext_lock',0));
-  if($lock&&time()-$lock<1800)return;
-  update_option('hc_ai_keyword_fulltext_lock',time(),false);
+   $lock=absint(get_option('hc_ai_keyword_fulltext_lock',0));
+   if($lock&&time()-$lock<1800)return;
+   if($lock)delete_option('hc_ai_keyword_fulltext_lock');
+   // add_option's unique option_name constraint is the atomic build lock.
+   if(!add_option('hc_ai_keyword_fulltext_lock',time(),'',false))return;
   update_option('hc_ai_keyword_fulltext_status',array('state'=>'building','started_at'=>time(),'started_at_local'=>current_time('mysql'),'message'=>'Building the HelpCenter article full-text index.'),false);
   delete_transient('hc_ai_keyword_fulltext_ready');
   try {
