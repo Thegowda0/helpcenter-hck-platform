@@ -2687,6 +2687,7 @@ function hcParseBubbleTime(value){
  function openHumanTicket(ticketId){
   ticketId=Number(ticketId)||0;if(!ticketId)return;
   if(busy||supportSending||supportUploadBusy||supportPendingCount>0||Object.keys(supportPendingSends).length){hcPendingHumanTicket=ticketId;showBotToast('Your support conversation is saved. It will open as soon as the current message or upload finishes.');if(!hcPendingHumanTimer){var waitAttempts=0;var retryPendingHuman=function(){if(!hcPendingHumanTicket){hcPendingHumanTimer=null;return;}if(!busy&&!supportSending&&!supportUploadBusy&&supportPendingCount<=0&&!Object.keys(supportPendingSends).length){var pendingTicket=hcPendingHumanTicket;hcPendingHumanTicket=0;hcPendingHumanTimer=null;openHumanTicket(pendingTicket);return;}if(++waitAttempts>=60){hcPendingHumanTimer=null;showBotToast('The current upload or message is taking longer than expected. Your support conversation is saved; tap Human to retry.');return;}hcPendingHumanTimer=window.setTimeout(retryPendingHuman,250);};hcPendingHumanTimer=window.setTimeout(retryPendingHuman,250);}return;}
+  var previousActiveView=hcTabGet(supportActiveViewKey)||'ai',previousSupportSessionId=supportSessionId,previousSupportTicketId=supportTicketId;
   hcTabSet(supportActiveViewKey,'human');
   var requestGeneration=++hcHumanOpenGeneration;hcUserScrollIntent=false;hcCancelPendingAutoScroll(false);hcConversationGeneration++;hcHistoryGeneration++;hcPendingHumanTicket=0;if(hcPendingHumanTimer){clearTimeout(hcPendingHumanTimer);hcPendingHumanTimer=null;}
   var previousSession=sessionId,previousIsolated=isolatedAiChat,previousSupportMode=supportMode,previousTicket=currentTicket?Object.assign({},currentTicket):null,previousAiReturnSession=aiSessionBeforeSupportView,previousAiReturnIsolated=aiIsolatedBeforeSupportView;
@@ -2697,7 +2698,14 @@ function hcParseBubbleTime(value){
    var linkedAiForTicket=ticketAiSession(ticketId);if(linkedAiForTicket){aiSessionBeforeSupportView=linkedAiForTicket;aiIsolatedBeforeSupportView=false;hcTabSet(supportAiSessionKey,linkedAiForTicket);hcTabSet(supportAiIsolatedKey,'0');}
   }
   var ticketHumanSession=humanSessionForTicket(ticketId);
-  if(!ticketHumanSession){showHistoryLoadFailure('',true,new Error('The support session could not be saved in this browser. Enable site storage and retry.'));return;}
+  if(!ticketHumanSession){
+   if(previousActiveView)hcTabSet(supportActiveViewKey,previousActiveView);else hcTabRemove(supportActiveViewKey);
+   aiSessionBeforeSupportView=previousAiReturnSession;aiIsolatedBeforeSupportView=previousAiReturnIsolated;
+   if(previousAiReturnSession)hcTabSet(supportAiSessionKey,previousAiReturnSession);else hcTabRemove(supportAiSessionKey);
+   hcTabSet(supportAiIsolatedKey,previousAiReturnIsolated?'1':'0');
+   showHistoryLoadFailure('',true,new Error('The support session could not be saved in this browser. Enable site storage and retry.'));
+   return;
+  }
   supportSessionId=ticketHumanSession;supportTicketId=ticketId;
   hcSetHumanTicketRoute(ticketId);
   persistSession(ticketHumanSession);hcTabSet(supportSessionKey,ticketHumanSession);hcTabSet(supportTicketKey,String(ticketId));try{if(localStorage.getItem(ticketHumanActiveKey)!==String(ticketId))localStorage.setItem(ticketHumanActiveKey,String(ticketId));}catch(storageError){}updateTicketReturnButton();isolatedAiChat=false;hcTabRemove(isolatedChatKey);
@@ -2719,8 +2727,19 @@ function hcParseBubbleTime(value){
    if(previousSupportMode&&previousTicket){
     aiSessionBeforeSupportView=previousAiReturnSession;aiIsolatedBeforeSupportView=previousAiReturnIsolated;hcTabSet(supportAiSessionKey,aiSessionBeforeSupportView);hcTabSet(supportAiIsolatedKey,aiIsolatedBeforeSupportView?'1':'0');persistSession(previousSession);supportMode=false;openHumanTicket(previousTicket.id);return;
    }
-   persistSession(previousSession);isolatedAiChat=previousIsolated;if(previousIsolated)hcTabSet(isolatedChatKey,'1');else hcTabRemove(isolatedChatKey);restoreBotIdentity();
-   showHistoryLoadFailure('',true,error,function(){openHumanTicket(ticketId)});
+   // Roll back the attempted ticket selection completely. A failed history
+   // request must not leave a stale Human-return target or deep-link route.
+   persistSession(previousSession);isolatedAiChat=previousIsolated;if(previousIsolated)hcTabSet(isolatedChatKey,'1');else hcTabRemove(isolatedChatKey);
+   supportSessionId=previousSupportSessionId;supportTicketId=previousSupportTicketId;
+   if(previousSupportSessionId)hcTabSet(supportSessionKey,previousSupportSessionId);else hcTabRemove(supportSessionKey);
+   if(previousSupportTicketId)hcTabSet(supportTicketKey,String(previousSupportTicketId));else hcTabRemove(supportTicketKey);
+   if(previousActiveView)hcTabSet(supportActiveViewKey,previousActiveView);else hcTabRemove(supportActiveViewKey);
+   aiSessionBeforeSupportView=previousAiReturnSession;aiIsolatedBeforeSupportView=previousAiReturnIsolated;
+   if(previousAiReturnSession)hcTabSet(supportAiSessionKey,previousAiReturnSession);else hcTabRemove(supportAiSessionKey);
+   hcTabSet(supportAiIsolatedKey,previousAiReturnIsolated?'1':'0');
+   hcSetHumanTicketRoute(0);restoreBotIdentity();updateTicketReturnButton();updateHeaderActions();
+   if(previousSession){loadHistory(previousSession,true,true);showBotToast('Could not open support conversation #'+ticketId+'. Your previous conversation has been restored.');}
+   else showHistoryLoadFailure('',true,error,function(){openHumanTicket(ticketId)});
    console.warn('[HelpCenter] Selected human ticket load failed:',error);
   });
  }
