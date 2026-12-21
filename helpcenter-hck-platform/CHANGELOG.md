@@ -6,6 +6,7 @@
 - Protect privacy by excluding likely personal identifiers and account-specific or company-policy questions from external search. External snippets are treated as untrusted data, clearly labelled and cited separately from HelpCenter sources.
 - Keep external-search failures non-fatal: the normal grounded HelpCenter fallback and human-handoff path remain available.
 - Add regression coverage for settings allowlisting, default-off behaviour, secret preservation, external citation filtering, privacy suppression and failure fallback.
+- Replace wildcard article-table scans with a managed composite MySQL FULLTEXT index for lexical candidates. Add background build/refresh/status controls; keyword retrieval remains idle until the index is ready, and Pinecone semantic retrieval continues unchanged.
 
 ## 0.2.30 — RAG corrective retrieval and assistant typing indicator
 
