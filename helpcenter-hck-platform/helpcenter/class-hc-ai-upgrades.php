@@ -349,7 +349,13 @@ class HC_RAG_Enhancements {
         $rows = $wpdb->get_results($sql);
         $current = array();
         foreach ((array) $rows as $row) {
-            $current[(int) $row->id] = hash('sha256', (string) $row->title . "\n" . (string) $row->slug . "\n" . (string) $row->excerpt . "\n" . (string) $row->content . "\n" . (int) $row->category_id);
+            $id = (int) $row->id;
+            $current[$id] = array(
+                'hash' => hash('sha256', (string) $row->title . "\n" . (string) $row->slug . "\n" . (string) $row->excerpt . "\n" . (string) $row->content . "\n" . (int) $row->category_id),
+                'title' => (string) $row->title,
+                'slug' => (string) $row->slug,
+                'url' => home_url('/helpcenter/article/' . rawurlencode((string) $row->slug) . '/')
+            );
         }
         $out = array();
         foreach ((array) $hits as $hit) {
@@ -362,7 +368,16 @@ class HC_RAG_Enhancements {
             }
             if (!isset($current[$id])) continue;
             $stored_hash = (string) ($fields['content_hash'] ?? '');
-            if ($stored_hash !== '' && !hash_equals($current[$id], $stored_hash)) continue;
+            // H2/H3 article chunks are usable only when their fingerprint matches
+            // the current published article. Missing hashes are not trusted.
+            if ($stored_hash === '' || !hash_equals($current[$id]['hash'], $stored_hash)) continue;
+            // Never trust a URL copied from a vector record. Rebuild title, slug
+            // and citation URL from the live MySQL row that passed the hash check.
+            $fields['title'] = $current[$id]['title'];
+            $fields['slug'] = $current[$id]['slug'];
+            $fields['url'] = $current[$id]['url'];
+            if (isset($hit['fields']) && is_array($hit['fields'])) $hit['fields'] = $fields;
+            else $hit = $fields;
             $out[] = $hit;
         }
         return $out;
@@ -390,8 +405,9 @@ class HC_RAG_Enhancements {
                 $training_id = sanitize_text_field((string) ($meta['training_id'] ?? ''));
                 if (!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/', $training_id)) continue;
             } else {
-                // Customer-facing article passages must resolve to a validated public URL.
-                if (empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
+                // Public article passages must map to a live HelpCenter record and
+                // use its server-derived citation URL, never an unverified vector URL.
+                if (!absint($meta['article_id'] ?? 0) || empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
             }
             $compatible[] = $hit;
         }
