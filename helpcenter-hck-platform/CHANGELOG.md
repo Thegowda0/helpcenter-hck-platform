@@ -1,3 +1,9 @@
+## 0.2.25 — Active-widget handoff race protection
+
+- Apply the session and conversation-generation guard to the PHP-generated customer widget, which is the live visitor script; delayed eligibility checks can no longer open a form after the customer changes conversations or enters support mode.
+- Deduplicate concurrent follow-up eligibility checks for the same transcript and suppress repeated handoff form/notice insertion.
+- Add an executable regression harness against the active inline widget covering duplicate clicks, stale responses after conversation switches, and correct anchoring in the current transcript.
+
 ## 0.2.24 — Reliable AI recovery and turn-aware loading
 
 - Make timeout recovery reconcile transcript rows in conversation-sequence order and commit the server high-water cursor only after every delivered row has been applied. A malformed row now remains eligible for the next retry instead of being silently skipped.
