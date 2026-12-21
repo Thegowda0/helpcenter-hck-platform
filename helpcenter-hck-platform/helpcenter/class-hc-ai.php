@@ -713,9 +713,10 @@ class HC_AI {
    if($retrieval_query==='')$retrieval_query=$q;
    $rag_deadline = microtime(true) + 95.0;
   $v=self::vector($retrieval_query,true);
-   if(is_wp_error($v)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$v->get_error_message(),$q);
    if(!class_exists('HC_RAG_Enhancements')) self::chat_failure($conversation_id,$session_hash,$user_message_id,'The RAG reranking service is not available.',$q);
-   if(class_exists('HC_Production_Upgrades')){
+   // A transient first embedding error is passed into CRAG; rewritten questions
+   // get their own bounded embedding attempts before the visitor is offered handoff.
+   if(class_exists('HC_Production_Upgrades')&&!is_wp_error($v)){
     $cached_answer=HC_Production_Upgrades::lookup_semantic_cache($retrieval_query,$v);
     if(is_array($cached_answer)&&!empty($cached_answer['answer'])){
      $cache_log=HC_RAG_Enhancements::log_query($q,(float)($cached_answer['score']??0),(array)($cached_answer['article_ids']??array()),$session_hash);
