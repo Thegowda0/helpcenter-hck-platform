@@ -1,3 +1,11 @@
+## 0.2.23 — Bounded RAG latency and race-safe handoff
+
+- Bound the visitor-facing CRAG path to a 70-second retrieval budget; skip additional rewrites when time is low while preserving the first ranked result. Administrator/indexing request retry profiles remain unchanged.
+- Give visitor reranker requests a single bounded attempt and give CRAG query rewriting its own short timeout, avoiding the general four-attempt indexing retry policy on interactive requests.
+- Bind handoff eligibility checks and form insertion to the originating session and conversation generation, preventing delayed checks from opening a form in a different transcript.
+- Suppress duplicate open-follow-up notices and repeated in-flight checks for the same conversation.
+- Harden mobile citation links against long unbroken titles and URLs without overriding the saved Bot Customization palette.
+
 ## 0.2.22 — Actionable AI failure handoff
 
 - Include the original customer question and an editable handoff summary when embedding, RAG retrieval, reranking or model generation fails after the user message has been saved.
