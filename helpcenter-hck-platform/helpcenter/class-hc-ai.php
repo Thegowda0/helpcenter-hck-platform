@@ -2388,6 +2388,64 @@ class HC_AI {
   word-break:break-word!important;
  }
 }
+
+/* v0.2.27: final authority for sender placement, copy rules, and every configured message-bubble palette. */
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble>.hc-ai-sender-label{
+ display:flex!important;align-items:center!important;gap:5px!important;align-self:flex-start!important;
+ width:auto!important;max-width:100%!important;margin:0 0 6px!important;padding:0 0 4px!important;
+ border:0!important;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;
+ border-radius:0!important;background:transparent!important;box-shadow:none!important;opacity:.82!important;
+ font-size:10px!important;font-weight:750!important;line-height:1.2!important;letter-spacing:.01em!important;
+ text-align:left!important;white-space:normal!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row.user .msg-bubble>.hc-ai-sender-label{
+ align-self:flex-end!important;text-align:right!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-ai{color:var(--hc-ai-bot-bubble-text-color,#26384e)!important}
+#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-agent{color:var(--hc-ai-agent-bubble-text-color,#263d59)!important}
+#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-customer{color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important}
+#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages .hc-ai-support-message.user .hc-ai-sender-label.is-customer{color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important}
+#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages .hc-ai-sender-label i{color:inherit!important;-webkit-text-fill-color:currentColor!important;font-size:10px!important;line-height:1!important}
+#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-uncopyable,
+#hc-ai-root#hc-ai-root#hc-ai-panel #hc-ai-messages .hc-ai-sender-label.is-uncopyable *{
+ user-select:none!important;-webkit-user-select:none!important;-moz-user-select:none!important;-ms-user-select:none!important;
+ pointer-events:none!important
+}
+/* These four message classes are the single source of truth for saved Bot Customization colours. */
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.bot:not(.hc-ai-support-message) .msg-bubble,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-message.hc-ai-support-ai .msg-bubble{
+ background:var(--hc-ai-bot-bubble-bg-color,#ffffff)!important;
+ color:var(--hc-ai-bot-bubble-text-color,#26384e)!important;
+ border:1px solid var(--hc-ai-bot-bubble-border-color,#dce5ee)!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.user:not(.hc-ai-support-message) .msg-bubble{
+ background:var(--hc-ai-customer-bubble-bg-color,#294b70)!important;
+ color:var(--hc-ai-customer-bubble-text-color,#ffffff)!important;
+ border:1px solid var(--hc-ai-customer-bubble-bg-color,#294b70)!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-root.hc-ai-human-mode #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-support-message.user:not(.hc-ai-agent-reply) .msg-bubble{
+ background:var(--hc-ai-human-customer-bubble-bg-color,#e8eef5)!important;
+ color:var(--hc-ai-human-customer-bubble-text-color,#263e57)!important;
+ border:1px solid var(--hc-ai-human-customer-bubble-bg-color,#e8eef5)!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.hc-ai-agent-reply .msg-bubble{
+ background:var(--hc-ai-agent-bubble-bg-color,#edf5ff)!important;
+ color:var(--hc-ai-agent-bubble-text-color,#263d59)!important;
+ border:1px solid var(--hc-ai-agent-bubble-border-color,#d5e5fb)!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble .msg-text,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble .msg-text *{
+ background:transparent!important;color:inherit!important;-webkit-text-fill-color:currentColor!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble .msg-text a{
+ color:var(--hc-ai-message-link-color,var(--hc-ai-primary,#294b70))!important;
+ -webkit-text-fill-color:var(--hc-ai-message-link-color,var(--hc-ai-primary,#294b70))!important
+}
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble .msg-meta,
+#hc-ai-root#hc-ai-root#hc-ai-root #hc-ai-panel #hc-ai-messages .hc-ai-msg.msg-row .msg-bubble .msg-meta:after{
+ color:var(--hc-ai-message-meta-color,#858b98)!important
+}
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){
@@ -2591,28 +2649,31 @@ function hcParseBubbleTime(value){
    node.classList.toggle('hc-chat-group-start',!grouped);
    node.classList.toggle('hc-chat-group-gap',gap);
 
-   // Labels are siblings of the bubble since v0.1.200. Remove both the current
-   // sibling and any legacy nested label before rebuilding this row. This makes
-   // repeated hydration/realtime reconciliation idempotent.
+   // Sender identity belongs inside the message bubble, never as a heading above it.
+   // Agent/bot labels are presentation-only and must not enter copied message text.
    Array.prototype.forEach.call(node.querySelectorAll(':scope > .hc-ai-sender-label,:scope > .msg-bubble > .hc-ai-sender-label,:scope > .msg-bubble > .hc-ai-support-sender'),function(staleLabel){staleLabel.remove();});
    Array.prototype.forEach.call(node.querySelectorAll(':scope > .chat-avatar,:scope > .avatar-spacer'),function(oldAvatar){oldAvatar.remove();});
    var bubbleNode=node.querySelector(':scope > .msg-bubble');
    if(bubbleNode){
     if(!grouped){
-    var senderLabel=document.createElement('div');
-    senderLabel.className='hc-ai-sender-label '+(item.type==='bot'?'is-ai':item.type==='agent'?'is-agent':'is-customer');
-    if(item.type==='bot'||item.type==='agent'){
-     var senderIcon=document.createElement('i');
-     var senderIconName=item.type==='bot'?String(root.dataset.botIcon||'fa-comments'):(item.type==='agent'?'fa-headset':'');
-     senderIconName=senderIconName.replace(/[^a-z0-9-]/gi,'');
-     senderIcon.className='fa-solid '+senderIconName;
-     senderIcon.setAttribute('aria-hidden','true');
-     senderLabel.appendChild(senderIcon);
-    }
-    var senderText=document.createElement('span');
-    senderText.textContent=item.name;
-    senderLabel.appendChild(senderText);
-    node.insertBefore(senderLabel,bubbleNode);
+     var senderLabel=document.createElement('div');
+     senderLabel.className='hc-ai-sender-label '+(item.type==='bot'?'is-ai':item.type==='agent'?'is-agent':'is-customer');
+     if(item.type==='bot'||item.type==='agent'){
+      senderLabel.classList.add('is-uncopyable');
+      senderLabel.setAttribute('data-hc-uncopyable','1');
+     }
+     if(item.type==='bot'||item.type==='agent'){
+      var senderIcon=document.createElement('i');
+      var senderIconName=item.type==='bot'?String(root.dataset.botIcon||'fa-comments'):(item.type==='agent'?'fa-headset':'');
+      senderIconName=senderIconName.replace(/[^a-z0-9-]/gi,'');
+      senderIcon.className='fa-solid '+senderIconName;
+      senderIcon.setAttribute('aria-hidden','true');
+      senderLabel.appendChild(senderIcon);
+     }
+     var senderText=document.createElement('span');
+     senderText.textContent=item.name;
+     senderLabel.appendChild(senderText);
+     bubbleNode.insertBefore(senderLabel,bubbleNode.firstChild);
     }
    }
    if(gap){
@@ -2626,6 +2687,23 @@ function hcParseBubbleTime(value){
    previous={node:node,type:item.type,senderId:item.senderId,stamp:item.stamp};
   });
  }
+ function hcCopyChatWithoutProtectedSenderLabels(event){
+  if(!event.clipboardData)return;
+  var selection=window.getSelection();
+  if(!selection||selection.isCollapsed||!selection.rangeCount)return;
+  var range=selection.getRangeAt(0);
+  if(!msgs.contains(range.commonAncestorContainer))return;
+  var fragment=range.cloneContents();
+  if(fragment&&fragment.querySelectorAll){
+   Array.prototype.forEach.call(fragment.querySelectorAll('.hc-ai-sender-label.is-uncopyable'),function(label){label.remove();});
+  }
+  var holder=document.createElement('div');
+  holder.appendChild(fragment);
+  event.clipboardData.setData('text/plain',holder.innerText||holder.textContent||'');
+  event.clipboardData.setData('text/html',holder.innerHTML);
+  event.preventDefault();
+ }
+ msgs.addEventListener('copy',hcCopyChatWithoutProtectedSenderLabels);
   function add(text,who,sources,shouldRender,typewriter,messageId,trackCursor,conversationSequence,createdAt,senderId){var follow=hcIsNearBottom();var feedbackQuestion=lastQuestion;var feedbackAnswer=String(text||'');var feedbackSources=Array.isArray(sources)?sources.slice(0,8):[];var hasRenderableContent=hcHasRenderablePayload(feedbackAnswer,feedbackSources);if(shouldRender!==false&&!hasRenderableContent)return null;if(welcome&&welcome.parentNode===msgs){welcome.remove()}hasMessages=true;var el=document.createElement('div');el.className='hc-ai-msg '+who;var bubbleCreatedAt=createdAt||new Date();if(bubbleCreatedAt instanceof Date&&bubbleCreatedAt.toISOString)bubbleCreatedAt=bubbleCreatedAt.toISOString();el.setAttribute('data-created-at',String(bubbleCreatedAt));el.setAttribute('data-sender-id',String(who==='user'?'customer':(senderId||(who==='bot'?'assistant':'system'))));el.setAttribute('data-sender-name',String(who==='user'?(root.dataset.customerName||'You'):(who==='bot'?(root.dataset.botName||'AI'):(senderId||'Support'))));if(messageId){el.dataset.hcMessageId=String(messageId);if(trackCursor!==false)aiSyncCursor=Math.max(aiSyncCursor,parseInt(messageId,10)||0)}if(Number(conversationSequence)>0)el.dataset.hcConversationSequence=String(Number(conversationSequence));var content=document.createElement('div');content.className='hc-ai-message-content';el.appendChild(content);if(who==='bot'&&shouldRender!==false){if(typewriter)typewriteText(content,text);else renderMarkdown(content,text)}else content.textContent=String(text||'');if(sources&&sources.length){var box=document.createElement('div');box.className='hc-ai-sources';box.appendChild(document.createTextNode('Sources'));sources.forEach(function(s){if(!s||!s.url||!/^https?:\/\//i.test(s.url))return;var a=document.createElement('a');a.href=s.url;a.textContent=s.title||'Help article';a.target='_blank';a.rel='noopener noreferrer';box.appendChild(a)});el.appendChild(box)}if(who==='bot'&&String(text||'').trim()&&String(text).indexOf('Searching the Help Center')!==0){var actions=document.createElement('div');actions.className='hc-ai-message-actions';var copy=document.createElement('button');copy.type='button';copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer');copy.addEventListener('click',function(){var value=feedbackAnswer;function copied(){copy.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';showBotToast('Markdown answer copied');window.setTimeout(function(){copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';copy.setAttribute('aria-label','Copy this answer')},1250)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(value).then(copied).catch(function(){fallbackCopy(value,copied)})}else fallbackCopy(value,copied)});actions.appendChild(copy);var good=document.createElement('button');good.type='button';good.innerHTML='<i class="fa-regular fa-thumbs-up" aria-hidden="true"></i>';good.title='Helpful';good.setAttribute('aria-label','Mark answer helpful');var notGood=document.createElement('button');notGood.type='button';notGood.innerHTML='<i class="fa-regular fa-thumbs-down" aria-hidden="true"></i>';notGood.title='Not helpful';notGood.setAttribute('aria-label','Mark answer not helpful');good.addEventListener('click',function(){sendFeedback('helpful',good,notGood,feedbackQuestion,feedbackAnswer,feedbackSources)});notGood.addEventListener('click',function(){sendFeedback('not_helpful',notGood,good,feedbackQuestion,feedbackAnswer,feedbackSources)});actions.appendChild(good);actions.appendChild(notGood);el.appendChild(actions)}msgs.appendChild(el);updateHeaderActions();hcApplyChatGrouping();scrollBottom(follow);return el}
  function showBotToast(message){var t=document.getElementById('hc-ai-toast');if(!t)return;t.textContent=message;t.classList.add('is-visible');clearTimeout(t._timer);t._timer=setTimeout(function(){t.classList.remove('is-visible')},1600)}function showSupportSendNotice(message,kind){var host=document.getElementById('hc-ai-send-status-stack');if(!host){host=document.createElement('div');host.id='hc-ai-send-status-stack';host.className='hc-ai-send-status-stack';host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');panel.appendChild(host);}var item=document.createElement('div');item.className='hc-ai-send-status '+(kind||'');var icon=document.createElement('i');icon.className='fa-solid '+(kind==='success'?'fa-circle-check':kind==='error'?'fa-circle-exclamation':'fa-paper-plane');icon.setAttribute('aria-hidden','true');var label=document.createElement('span');label.textContent=message;item.append(icon,label);host.appendChild(item);window.setTimeout(function(){item.classList.add('is-leaving');window.setTimeout(function(){item.remove();if(!host.children.length)host.remove();},180);},2400)}
  function fallbackCopy(value,done){var ta=document.createElement('textarea');ta.value=value;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);var copied=false;try{ta.focus();ta.select();copied=document.execCommand('copy')===true}catch(e){copied=false}ta.remove();if(copied){if(typeof done==='function')done()}else showBotToast('Could not copy answer')}
