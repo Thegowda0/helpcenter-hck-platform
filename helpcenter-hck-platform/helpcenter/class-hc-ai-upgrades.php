@@ -383,7 +383,7 @@ class HC_RAG_Enhancements {
         return $out;
     }
 
-    private static function query_once($query, $vector) {
+    private static function query_once($query, $vector, $deadline = 0) {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
         $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
         $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, 20, $fields, true);
@@ -423,7 +423,9 @@ class HC_RAG_Enhancements {
         }
         $reranked = HC_AI::request('https://api.pinecone.io/rerank', array(
             'method' => 'POST',
-            'timeout' => 35,
+            'timeout' => $deadline > 0 ? 10 : 35,
+            '_hc_attempts' => $deadline > 0 ? 1 : 4,
+            '_hc_max_retry_delay' => $deadline > 0 ? 0 : 15,
             'headers' => array(
                 'Api-Key' => HC_AI::opt('pinecone_key'),
                 'Content-Type' => 'application/json',
@@ -455,12 +457,12 @@ class HC_RAG_Enhancements {
         return array('hits' => $ranked, 'max_score' => $max);
     }
 
-    private static function rewrite_queries($query) {
+    private static function rewrite_queries($query, $deadline = 0) {
         $messages = array(
             array('role' => 'system', 'content' => 'Rewrite the user question into exactly two distinct, specific search queries for a Help Center knowledge base. Preserve product names, error codes and intent. Return JSON only as {"queries":["query one","query two"]}.'),
             array('role' => 'user', 'content' => sanitize_textarea_field((string) $query))
         );
-        $response = HC_AI::chat_model($messages, true, 0);
+        $response = HC_AI::chat_model($messages, true, 0, $deadline > 0 ? array('timeout' => 8, '_hc_attempts' => 1, '_hc_max_retry_delay' => 0) : array());
         if (is_wp_error($response) || !$response) return array();
         $decoded = json_decode((string) $response, true);
         $queries = array();
@@ -472,11 +474,12 @@ class HC_RAG_Enhancements {
         return count($queries) === 2 ? $queries : array();
     }
 
-    public static function retrieve_with_crag($query, $initial_vector = null) {
+    public static function retrieve_with_crag($query, $initial_vector = null, $deadline = 0) {
         $query = sanitize_textarea_field((string) $query);
         $vector = is_array($initial_vector) && $initial_vector ? $initial_vector : HC_AI::vector($query, true);
         if (is_wp_error($vector)) return $vector;
-        $first = self::query_once($query, $vector);
+        if ($deadline > 0 && ($deadline - microtime(true)) < 27) return new WP_Error('hc_rag_deadline', 'The Help Center retrieval budget expired before the first result could be ranked.');
+        $first = self::query_once($query, $vector, $deadline);
         if (is_wp_error($first)) return $first;
         $first['initial_max_score'] = (float) $first['max_score'];
         $first['queries'] = array($query);
@@ -488,13 +491,28 @@ class HC_RAG_Enhancements {
             return $first;
         }
 
-        $rewrites = self::rewrite_queries($query);
+        if ($deadline > 0 && ($deadline - microtime(true)) < 59) {
+            $first['pass'] = 1;
+            $first['crag_skipped_deadline'] = true;
+            return $first;
+        }
+        $rewrites = self::rewrite_queries($query, $deadline);
         $second_hits = array();
         $second_max = 0.0;
+        $executed_rewrites = array();
         foreach ($rewrites as $rewrite) {
+            if ($deadline > 0 && ($deadline - microtime(true)) < 51) {
+                if (!$second_hits) {
+                    $first['pass'] = 1;
+                    $first['crag_skipped_deadline'] = true;
+                    return $first;
+                }
+                break;
+            }
+            $executed_rewrites[] = $rewrite;
             $rewrite_vector = HC_AI::vector($rewrite, true);
             if (is_wp_error($rewrite_vector)) continue;
-            $result = self::query_once($rewrite, $rewrite_vector);
+            $result = self::query_once($rewrite, $rewrite_vector, $deadline);
             if (is_wp_error($result)) continue;
             $second_max = max($second_max, (float) $result['max_score']);
             foreach ((array) $result['hits'] as $hit) {
@@ -512,7 +530,7 @@ class HC_RAG_Enhancements {
         }));
         $first['hits'] = array_slice($merged, 0, 4);
         $first['max_score'] = $second_max;
-        $first['queries'] = array_merge(array($query), $rewrites);
+        $first['queries'] = array_merge(array($query), $executed_rewrites);
         $first['pass'] = 2;
         $first['crag_rewritten'] = true;
         return $first;
