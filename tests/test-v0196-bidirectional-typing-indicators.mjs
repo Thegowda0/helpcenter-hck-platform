@@ -140,7 +140,7 @@ function makeVisitorTypingContext(ticketId, session) {
   };
 }
 const timerContext = makeVisitorTypingContext(101, 'session-A');
-vm.runInNewContext(visitorTypingCode + '\\npingVisitorTyping(true);', timerContext);
+vm.runInNewContext(visitorTypingCode + '\npingVisitorTyping(true);', timerContext);
 assert.equal(timerContext.requests[0].payload.ticket_id, 101);
 assert.equal(timerContext.requests[0].payload.session_id, 'session-A');
 assert.equal(timerContext.requests[0].payload.typing, 1);
@@ -158,7 +158,7 @@ const teardownContext = makeVisitorTypingContext(303, 'session-C');
 teardownContext.supportTypingTicket = 303;
 teardownContext.supportTypingSession = 'session-C';
 teardownContext.supportTypingTimer = 77;
-vm.runInNewContext(visitorTypingCode + '\\nstopVisitorTyping();', teardownContext);
+vm.runInNewContext(visitorTypingCode + '\nstopVisitorTyping();', teardownContext);
 assert.deepEqual(teardownContext.cleared, [77], 'support teardown cancels its pending visitor typing timer');
 assert.equal(teardownContext.requests[0].payload.ticket_id, 303);
 assert.equal(teardownContext.requests[0].payload.session_id, 'session-C');
