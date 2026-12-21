@@ -70,12 +70,22 @@ assert.ok(agentCss.includes('@media(prefers-reduced-motion:reduce)'), 'Agent Des
 assert.ok(aiPhp.includes('msgs.appendChild(supportTypingNode)'), 'HelpCenter customer agent-typing bubble appears after the latest message');
 assert.ok(aiPhp.includes('supportAgentTypingExpiry=setTimeout'), 'HelpCenter customer typing state has a timeout fallback');
 
-const headerLine = plugin.split('\n').find(line => line.trim().startsWith('* Version:')) || '';
-const headerVersion = headerLine.trim().slice('* Version:'.length).trim().split(' ')[0];
-const versionParts = headerVersion.split('.').map(Number);
-assert.ok(versionParts.length === 3 && versionParts[0] === 0 && versionParts[1] === 1 && versionParts[2] >= 196, 'plugin header is at least v0.1.196');
+const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-const runtimeVersionParts = runtimeVersion.split('.').map(Number);
-assert.ok(runtimeVersionParts.length === 3 && runtimeVersionParts[0] === 0 && runtimeVersionParts[1] === 1 && runtimeVersionParts[2] >= 196, 'runtime updater version is at least v0.1.196');
+function parsePluginVersion(value) {
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  assert.ok(match, 'plugin version uses three numeric components');
+  return match.slice(1).map(Number);
+}
+function comparePluginVersions(leftValue, rightValue) {
+  const left = parsePluginVersion(leftValue);
+  const right = parsePluginVersion(rightValue);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+assert.ok(comparePluginVersions(headerVersion, '0.1.196') >= 0, 'plugin version is at least v0.1.196');
+assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
 console.log('All v0.1.196 bidirectional typing indicator checks passed.');
