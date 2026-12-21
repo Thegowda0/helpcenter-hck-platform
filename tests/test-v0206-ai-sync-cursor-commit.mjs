@@ -129,4 +129,120 @@ assert.equal(harness.context.aiSyncSequence,2,
 assert.deepEqual(harness.applied,[101,102],
   'the previously skipped row is applied on the next poll');
 
+
+const recoveryStart = script.indexOf('function recoverAiSend(');
+const recoveryEnd = script.indexOf('function sendQuestion(', recoveryStart);
+assert.ok(recoveryStart >= 0 && recoveryEnd > recoveryStart, 'AI timeout recovery function exists');
+const recoverySource = script.slice(recoveryStart, recoveryEnd);
+assert.match(recoverySource, /for\(var recoveryIndex=0;recoveryIndex<recoveryRows\.length;recoveryIndex\+\+\)/);
+assert.match(recoverySource, /if\(!applyAiRealtimeMessage\(recoveryRows\[recoveryIndex\],true\)\)/);
+assert.match(recoverySource, /if\(recoveryRowsReconciled\)[\s\S]*?aiSyncSequence=deliveredSequence/);
+assert.doesNotMatch(recoverySource, /aiSyncSequence=Math\.max\(aiSyncSequence,Number\(r\.data\.last_sequence\)/,
+  'timeout recovery must not advance the batch cursor before validating its rows');
+
+function createRecoveryHarness(responses) {
+  const calls = [];
+  const applied = [];
+  const botNodes = [];
+  const waitBubble = {parentNode:{},removed:false,remove(){this.removed=true;this.parentNode=null;}};
+  const userBubble = {dataset:{hcMessageId:'100'}};
+  const context = {
+    sessionId:'session-a',supportMode:false,visitorId:'visitor-a',isolatedAiChat:false,
+    activeConversationId:55,aiSyncSequence:0,aiSyncCursor:0,aiSlowWaitTimer:77,
+    aiPendingWaitBubble:waitBubble,console:{warn(){}},
+    window:{
+      clearTimeout(){},
+      setTimeout(fn){Promise.resolve().then(fn);return 1;}
+    },
+    msgs:{
+      querySelectorAll(selector){
+        assert.equal(selector,'.hc-ai-msg.bot[data-hc-message-id]');
+        return botNodes;
+      }
+    },
+    post(action,fields){
+      calls.push({action,fields:Object.assign({},fields)});
+      const response=responses.shift();
+      if(!response)throw new Error('No mocked timeout-recovery response remains');
+      return Promise.resolve(response);
+    },
+    applyAiRealtimeMessage(message){
+      const id=Number(message&&message.id)||0;
+      if(!id)return false;
+      applied.push(id);
+      const sequence=Number(message.conversation_sequence)||0;
+      context.aiSyncCursor=Math.max(context.aiSyncCursor,id);
+      if(sequence>0)context.aiSyncSequence=Math.max(context.aiSyncSequence,sequence);
+      if(message.role==='assistant')botNodes.push({dataset:{hcMessageId:String(id)}});
+      return true;
+    },
+    add(){throw new Error('Recovery test should reconcile the saved answer, not add a timeout fallback');},
+    showBotToast(){}
+  };
+  vm.runInNewContext(recoverySource+';globalThis.runRecovery=recoverAiSend;',context);
+  return {context,calls,applied,waitBubble,userBubble,run:()=>context.runRecovery('session-a',userBubble,waitBubble,0)};
+}
+
+const recoveryHarness=createRecoveryHarness([
+ {success:true,data:{conversation_id:55,messages:[
+  {id:100,conversation_sequence:1,role:'user',client_message_id:'send-current',content:'question'},
+  {conversation_sequence:2,role:'assistant',content:'malformed assistant row'}
+ ],last_sequence:2}},
+ {success:true,data:{conversation_id:55,messages:[
+  {id:101,conversation_sequence:2,role:'assistant',content:'saved answer'}
+ ],last_sequence:2}}
+]);
+await recoveryHarness.run();
+assert.deepEqual(recoveryHarness.calls.map(call=>call.fields.after_sequence),[0,1],
+  'timeout recovery retries from the last reconciled row, not the server batch high-water mark');
+assert.deepEqual(recoveryHarness.applied,[100,101],
+  'timeout recovery applies the malformed-row retry after the valid earlier row');
+assert.equal(recoveryHarness.context.aiSyncSequence,2,
+  'timeout recovery advances the sequence after the retried row is reconciled');
+assert.equal(recoveryHarness.waitBubble.removed,true,
+  'the pending loading bubble is cleaned up after the saved answer is recovered');
+console.log('PASS: timeout recovery commits its sequence only after every returned row is reconciled');
+
+const applyStartForWait = script.indexOf('function applyAiRealtimeMessage(');
+const applyEndForWait = script.indexOf('var aiRealtimeRestartTimer=null',applyStartForWait);
+assert.ok(applyStartForWait>=0&&applyEndForWait>applyStartForWait,'live AI message reconciler exists');
+const applyForWait = script.slice(applyStartForWait,applyEndForWait);
+assert.match(applyForWait,/m\.role==='user'&&aiPendingWaitBubble&&m\.client_message_id[\s\S]*?aiPendingUserSequence=committedSequence/,
+  'the pending turn boundary comes from the exact optimistic client-message echo');
+assert.match(applyForWait,/m\.role==='assistant'&&aiPendingWaitBubble&&aiPendingUserSequence>0&&committedSequence>aiPendingUserSequence/,
+  'an older assistant event cannot clear the current turn loading bubble');
+assert.match(applyForWait,/window\.clearTimeout\(aiSlowWaitTimer\);aiSlowWaitTimer=null;/,
+  'clearing the current loading bubble also clears its slow-wait timer');
+
+function createTurnWaitHarness() {
+  const cleared=[];
+  const pending={parentNode:{},removed:false,remove(){this.removed=true;this.parentNode=null;}};
+  const optimistic={dataset:{},setAttribute(){},querySelector(){return null;}};
+  const context={
+    aiPendingWaitBubble:pending,aiPendingClientMessageId:'send-current',aiPendingUserSequence:0,
+    aiSlowWaitTimer:77,aiSyncCursor:0,aiSyncSequence:0,lastQuestion:'',
+    window:{clearTimeout(id){cleared.push(id);}},
+    msgs:{querySelector(){return null;},querySelectorAll(){return [];}},
+    findAiOptimisticMessageByClientId(){return optimistic;},
+    placeAiMessageBySequence(){},hcApplyChatGrouping(){},commitAiSyncCursor(){},
+    add(){return {};},document:{createElement(){throw new Error('No source node expected');}}
+  };
+  vm.runInNewContext(applyForWait+';globalThis.applyMessage=applyAiRealtimeMessage;',context);
+  return {context,pending,cleared,apply:(message)=>context.applyMessage(message,true)};
+}
+const turnHarness=createTurnWaitHarness();
+assert.equal(turnHarness.apply({id:200,conversation_sequence:6,role:'user',client_message_id:'send-current',content:'pending question'}),true);
+assert.equal(turnHarness.context.aiPendingUserSequence,6,
+  'the pending user turn is linked to its own persisted conversation sequence');
+assert.equal(turnHarness.apply({id:201,conversation_sequence:5,role:'assistant',content:'older replayed answer'}),true);
+assert.equal(turnHarness.pending.removed,false,
+  'an assistant event older than the pending user turn leaves the typing bubble visible');
+assert.equal(turnHarness.context.aiPendingWaitBubble,turnHarness.pending);
+assert.equal(turnHarness.apply({id:202,conversation_sequence:7,role:'assistant',content:'current answer'}),true);
+assert.equal(turnHarness.pending.removed,true,
+  'the assistant response after the matching user turn removes the typing bubble');
+assert.deepEqual(turnHarness.cleared,[77],
+  'the slow-wait timeout is cancelled when the matching assistant response arrives');
+console.log('PASS: realtime assistant replay cannot prematurely clear a newer customer turn loading state');
+
 console.log('PASS: v0.1.211 AI sync commits cursors only after successful message reconciliation and safely retries partial batches.');
