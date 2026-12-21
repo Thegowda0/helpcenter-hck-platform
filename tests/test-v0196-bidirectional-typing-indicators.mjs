@@ -70,6 +70,30 @@ assert.ok(agentCss.includes('@media(prefers-reduced-motion:reduce)'), 'Agent Des
 assert.ok(aiPhp.includes('msgs.appendChild(supportTypingNode)'), 'HelpCenter customer agent-typing bubble appears after the latest message');
 assert.ok(aiPhp.includes('supportAgentTypingExpiry=setTimeout'), 'HelpCenter customer typing state has a timeout fallback');
 
+// A transport stop cancels the receiver expiry, so it must also remove the visible node.
+// This path is used when a ticket becomes terminal and when the visitor changes conversations.
+const stopTransportStart = aiPhp.indexOf('function stopSupportTransport()');
+const stopTransportEnd = aiPhp.indexOf('function startIndependentAiChat()', stopTransportStart);
+assert.ok(stopTransportStart >= 0 && stopTransportEnd > stopTransportStart, 'support transport teardown is bounded');
+const stopTransport = aiPhp.slice(stopTransportStart, stopTransportEnd);
+assert.ok(stopTransport.includes('if(supportTypingNode){supportTypingNode.remove();supportTypingNode=null;}'),
+  'stopping support transport removes and clears the customer-side presence node');
+const syncSupportStart = aiPhp.indexOf('function syncSupportData(');
+const syncSupportEnd = aiPhp.indexOf('function pollSupport()', syncSupportStart);
+const syncSupport = aiPhp.slice(syncSupportStart, syncSupportEnd);
+assert.ok(syncSupport.includes("['closed','converted','pending_email','archived'].indexOf(status)!==-1") &&
+  syncSupport.includes('stopSupportTransport()'),
+  'closed, converted, email-follow-up and archived conversations tear down their typing presence');
+
+// The shared Agent Desk renderer is intentionally idempotent: repeated heartbeats
+// reuse the existing status node rather than appending another one.
+const typingBubbleStart = portal.indexOf('function agentTypingBubble(');
+const typingBubbleEnd = portal.indexOf('function setHelpCenterCustomerTypingIndicator', typingBubbleStart);
+const typingBubble = portal.slice(typingBubbleStart, typingBubbleEnd);
+assert.ok(typingBubble.includes("box.querySelector('.'+className)") && typingBubble.includes('if(!node){'),
+  'Agent Desk typing heartbeat reuses one existing bubble per transcript');
+
+
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 function parsePluginVersion(value) {
@@ -85,7 +109,7 @@ function comparePluginVersions(leftValue, rightValue) {
   }
   return 0;
 }
-assert.ok(comparePluginVersions(headerVersion, '0.1.196') >= 0, 'plugin version is at least v0.1.196');
+assert.ok(comparePluginVersions(headerVersion, '0.2.17') >= 0, 'plugin version is at least v0.1.196');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 
-console.log('All v0.1.196 bidirectional typing indicator checks passed.');
+console.log('All v0.2.17 bidirectional typing indicator and teardown checks passed.');
