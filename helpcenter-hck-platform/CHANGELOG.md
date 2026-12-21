@@ -1,3 +1,13 @@
+## 0.2.29 — Bot theme presets, role-aware message contrast and preview/frontend parity
+
+- Add 12 ready-made colour themes (Ocean, Indigo, Forest, Sunset, Rose, Midnight, Slate, Lavender, Emerald, Coral, Sand and Monochrome). Selecting a preset populates the individual saved settings; every field remains editable and is persisted by the existing AI settings save action.
+- Correct customer sender names and timestamps to inherit the actual customer-bubble foreground instead of a low-contrast neutral metadata colour. Agent and Bot metadata likewise inherit their own bubble text colours.
+- Remove the old human-customer colour override from the final styling contract so the one visible customer palette controls AI and human-support messages consistently.
+- Rebuild the customer widget header into a two-row structure and center action controls in a responsive grid. Fix the clipped Alerts/toolbar controls on narrow screens.
+- Enforce circular icon holders for launcher, header avatar, welcome mark and message avatars; remove rectangular icon backing plates.
+- Expand the customizer preview to Welcome, AI chat and Human support modes, including quick prompts, toolbar, typing state, handoff divider, input, links, status and footer. Wire every visible colour field to the preview and live widget CSS variables.
+- Add regression coverage for preset completeness, palette allowlisting, role-specific metadata contrast, responsive toolbar layout, circular icon geometry and preview script parsing.
+
 ## 0.2.28 — Mobile-first Bot Customization and unified customer chat identity
 
 - Rebuild the Bot Customization editor into clear sections for identity/launcher, welcome content, brand/surfaces, Bot/customer/agent bubbles, composer/prompts and status details. Add a responsive AI/Human live preview and accessible Font Awesome icon choices.
