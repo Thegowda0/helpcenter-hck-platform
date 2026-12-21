@@ -83,8 +83,20 @@ console.log('PASS: clipboard fallback distinguishes successful and rejected brow
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-const versionParts = headerVersion.split('.').map(Number);
-assert.ok(versionParts.length === 3 && versionParts[0] === 0 && versionParts[1] === 1 && versionParts[2] >= 190,
-  'plugin version is at least v0.1.190');
+function parseVersion(value) {
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  assert.ok(match, 'plugin version uses a three-part numeric version');
+  return match.slice(1).map(Number);
+}
+function compareVersions(leftValue, rightValue) {
+  const left = parseVersion(leftValue);
+  const right = parseVersion(rightValue);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+assert.ok(compareVersions(headerVersion, '0.1.190') >= 0,
+  'plugin version is at least v0.1.190, including newer minor releases');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 console.log('All v0.1.190+ customer history recovery checks passed.');
