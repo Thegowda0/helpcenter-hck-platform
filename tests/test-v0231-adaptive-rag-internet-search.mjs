@@ -151,8 +151,8 @@ assert.match(ai, /wp_ajax_hc_ai_keyword_index_status/);
 assert.match(ai, /wp_ajax_hc_ai_build_keyword_index/);
 assert.match(rag, /if \(!HC_AI::keyword_fulltext_index_ready\(\)\) return array\(\)/,
   'keyword retrieval stays safely idle until the FULLTEXT index is ready');
-assert.match(rag, /MATCH\(a\.title, a\.slug, a\.excerpt, a\.meta_keywords, a\.content\) AGAINST/,
-  'keyword retrieval uses the FULLTEXT index instead of wildcard LIKE table scans');
+assert.match(rag, /\$match = "MATCH\(a\.title, a\.slug, a\.excerpt, a\.meta_keywords, a\.content\)"/);
+assert.match(rag, /\{\$match\} AGAINST/ ,
 assert.doesNotMatch(rag.slice(rag.indexOf('private static function keyword_article_hits('),rag.indexOf('private static function fuse_candidates(')), /LIKE %s/,
   'customer keyword retrieval has no wildcard LIKE scans');
 assert.match(settings, /hcAiBuildKeywordIndex/);
