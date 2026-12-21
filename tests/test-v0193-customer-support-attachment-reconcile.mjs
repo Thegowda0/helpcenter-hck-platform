@@ -91,7 +91,19 @@ assert.ok(!append.includes('if(m.attachment&&m.attachment.url)'), 'new-message r
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-const releaseVersionParts = headerVersion.split('.').map(Number);
-assert.ok(releaseVersionParts.length === 3 && releaseVersionParts[0] === 0 && releaseVersionParts[1] === 1 && releaseVersionParts[2] >= 193, 'plugin version is at least v0.1.193');
+function parsePluginVersion(value) {
+  const match = String(value).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  assert.ok(match, 'plugin version uses three numeric components');
+  return match.slice(1).map(Number);
+}
+function comparePluginVersions(leftValue, rightValue) {
+  const left = parsePluginVersion(leftValue);
+  const right = parsePluginVersion(rightValue);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+assert.ok(comparePluginVersions(headerVersion, '0.1.193') >= 0, 'plugin version is at least v0.1.193');
 assert.equal(runtimeVersion, headerVersion, 'runtime updater version matches the plugin header');
 console.log('All v0.1.193 customer support attachment reconciliation checks passed.');
