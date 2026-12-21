@@ -2724,7 +2724,7 @@ function hcParseBubbleTime(value){
      }
      if(item.type==='bot'||item.type==='agent'){
       var senderIcon=document.createElement('i');
-      var senderIconName=item.type==='bot'?String(root.dataset.botIcon||'fa-comments'):(item.type==='agent'?'fa-headset':'');
+      var senderIconName=item.type==='bot'?String(root.dataset.botIcon||'fa-robot'):(item.type==='agent'?'fa-headset':'');
       senderIconName=senderIconName.replace(/[^a-z0-9-]/gi,'');
       senderIcon.className='fa-solid '+senderIconName;
       senderIcon.setAttribute('aria-hidden','true');
