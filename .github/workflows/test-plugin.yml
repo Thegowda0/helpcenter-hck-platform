@@ -75,6 +75,7 @@ jobs:
           php -l tests/test-v0176-agent-readiness.php
           php -l tests/test-hck-settings-validation.php
           php -l tests/test-hc-settings-persistence.php
+          php -l tests/test-v0213-ai-source-url-origin.php
 
       - name: Run PHP regression tests
         run: |
@@ -118,6 +119,7 @@ jobs:
           php tests/test-v0176-agent-readiness.php
           php tests/test-hck-settings-validation.php
           php tests/test-hc-settings-persistence.php
+          php tests/test-v0213-ai-source-url-origin.php
 
       - name: Validate JavaScript syntax
         run: |
