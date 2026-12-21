@@ -52,7 +52,7 @@ assert.ok(config.includes('font-size:16px!important;min-height:44px!important'),
 assert.ok(config.includes('grid-template-columns:minmax(0,1fr)!important'),
   'mobile colour fields collapse to one column');
 
-const previewStart = config.indexOf('/* v0.2.29: unified Bot identity, colour controls and responsive preview. */');
+const previewStart = config.indexOf('/* v0.2.28: unified Bot identity, colour controls and responsive preview. */');
 const previewEnd = config.indexOf('if(exp)panels.experience.appendChild(exp);', previewStart);
 assert.ok(previewStart >= 0 && previewEnd > previewStart, 'new live preview script is installed');
 new vm.Script(config.slice(previewStart, previewEnd), { filename: 'Bot Customization live preview' });
