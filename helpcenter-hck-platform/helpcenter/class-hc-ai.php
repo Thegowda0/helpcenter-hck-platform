@@ -578,6 +578,25 @@ class HC_AI {
    wp_send_json_success(array('human_takeover'=>true,'conversation_read_only'=>$converted,'answer'=>$answer,'sources'=>array(),'ticket_id'=>(int)$ticket->id,'ticket_status'=>(string)$ticket->status,'conversation_id'=>(int)$ticket->conversation_id));
   }
  }
+ private static function filter_answer_citations($answer,$sources){
+  $answer=(string)$answer;$allowed=array();
+  foreach(array_slice((array)$sources,0,8) as $source){
+   if(!is_array($source)||empty($source['url']))continue;
+   $url=esc_url_raw((string)$source['url']);
+   if(!$url||!class_exists('HC_AI_Platform')||!HC_AI_Platform::is_public_article_source_url($url))continue;
+   $allowed[untrailingslashit($url)]=true;
+  }
+  $answer=preg_replace_callback('/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/i',function($match)use($allowed){
+   $url=untrailingslashit(html_entity_decode((string)$match[2],ENT_QUOTES,'UTF-8'));
+   return isset($allowed[$url])?$match[0]:$match[1];
+  },$answer);
+  $answer=preg_replace_callback('~https?://[^\\s<>"\\'()]+~i',function($match)use($allowed){
+   $raw=(string)$match[0];$url=rtrim($raw,'.,;:!?');$suffix=substr($raw,strlen($url));
+   $key=untrailingslashit(html_entity_decode($url,ENT_QUOTES,'UTF-8'));
+   return isset($allowed[$key])?$raw:$suffix;
+  },(string)$answer);
+  return trim((string)$answer);
+ }
  private static function chat_failure($conversation_id,$session_hash,$user_message_id,$technical_message=''){
   if($technical_message!=='') error_log('[HelpCenter AI] Chat request failed: '.sanitize_text_field($technical_message));
   $answer='I’m sorry, I couldn’t complete that answer right now. Your question has been saved. Please try again in a moment, or ask to speak with our support team.';
@@ -742,6 +761,9 @@ class HC_AI {
   if(is_wp_error($answer)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$answer->get_error_message());
   if(!$answer) $answer='I could not find that information in the Help Center.';
   $visible_sources=$sources;
+  // A model may still emit an unsupported URL. Keep only exact same-site article URLs
+  // present in the verified source list before returning or storing the answer.
+  $answer=self::filter_answer_citations($answer,$visible_sources);
   // Guarantee a clickable citation even if the response model omits the Markdown
   // link instruction. Only validated public HelpCenter URLs enter this list.
   $has_valid_source_link=false;
