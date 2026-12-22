@@ -103,7 +103,7 @@ const liveHits = rag.slice(liveHitsStart, liveHitsEnd);
 assert.match(liveHits, /'hash'\s*=>\s*hash\('sha256'/);
 assert.match(liveHits, /'url'\s*=>\s*home_url\('\/helpcenter\/article\/'\s*\.\s*rawurlencode\(\(string\)\s*\$row->slug\)/,
   'article citation URL is reconstructed from the current published slug');
-assert.match(liveHits, /if \(\$stored_hash === '' \|\| !hash_equals\(\$current_articles\[\$article_id\]\['hash'\],\s*\$stored_hash\)\) \{,
+assert.match(liveHits, /if \(\$stored_hash === '' \|\| !hash_equals\(\$current_articles\[\$article_id\]\['hash'\],\s*\$stored_hash\)\) \{/,
   'article chunks without an exact live content fingerprint are rejected by the shared integrity guard');
 assert.match(liveHits, /missing_content_fingerprint_ids/);
 assert.match(liveHits, /stale_content_fingerprint_ids/);
