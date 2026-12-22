@@ -19,7 +19,8 @@ for(const field of [
 assert.ok(manager.includes("'vector_audit_start'=>'ajax_vector_audit_start'"),'Audit start endpoint must be registered.');
 assert.ok(manager.includes("'vector_audit_status'=>'ajax_vector_audit_status'"),'Audit status endpoint must be registered.');
 assert.ok(manager.includes('hc_ai_vector_audit_batch'),'Read-only audit continuation hook must exist.');
-assert.ok(manager.includes('fetch_article_documents_for_audit'),'Manager must fetch actual Pinecone document records.');
+assert.ok(manager.includes('HC_AI::fetch_source_documents_for_audit($type'),'Manager must fetch actual Pinecone document records for each registered source family.');
+assert.ok(ai.includes("'/namespaces/'.$namespace.'/documents/fetch'"),'Audit must use the Pinecone Documents API fetch endpoint.');
 assert.ok(manager.includes('array_diff($expected,$actual_ids)'),'Audit must detect missing expected IDs.');
 assert.ok(manager.includes('array_diff($actual_ids,$expected)'),'Audit must detect unexpected document IDs.');
 assert.ok(manager.includes("SUM(status=%s) verified,SUM(status=%s) recent,SUM(status=%s) unverifiable"),'Audit results must separately count verified, recently written and unverifiable documents.');
