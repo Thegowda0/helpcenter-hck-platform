@@ -1,3 +1,13 @@
+## 0.2.40 — Explain RAG retrieval failures by stage
+
+- Extend the administrator-only Golden Dataset benchmark to retain per-pass article-ID evidence for dense vector candidates, MySQL keyword candidates, live-content fingerprint validation, embedding compatibility, compatible candidates and reranker output.
+- Capture stale-content fingerprints, missing legacy fingerprints and article-specific embedding model/dimension mismatches when the corresponding dense vector was actually returned.
+- Capture the full compatible reranker candidate list only during Golden Dataset runs, then reapply the saved top-K passage limit before calculating real hit-rate and ranking metrics. Normal customer retrieval keeps its existing top-K request and does not retain article-ID sidecars.
+- Classify expected-target misses as confidence-gate filtering, context top-K displacement, stale indexed content, missing legacy metadata, embedding mismatch, candidate-compatibility rejection, reranker failure, dense/keyword retrieval gaps, embedding/provider unavailability or a dual-source candidate-recall gap.
+- Show aggregate cause counts, evidence and recommended review steps in the AI Knowledge Base dashboard, plus per-case root-cause explanations.
+- Explicitly distinguish a candidate-recall gap from a missing/incomplete article claim: the expected article is validated as published before the run, but this benchmark cannot prove whether absent source candidates mean a missing vector or insufficient article wording.
+- Keep the live confidence threshold unchanged; the benchmark remains administrator-only and diagnostic.
+
 ## 0.2.39 — Evidence-based RAG confidence threshold sweep
 
 - Extend the administrator-only Golden Dataset benchmark with an optional benchmark-only capture of unfiltered reranked candidates before the live confidence gate filters them. Ordinary customer retrieval does not retain or expose this candidate sidecar.
