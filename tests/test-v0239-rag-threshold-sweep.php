@@ -50,6 +50,18 @@ $all_misses = array_fill(0, 20, array(
 $no_signal = HC_RAG_Enhancements::calculate_threshold_sweep($all_misses, 0.35);
 $check(!$no_signal['recommendation_available'] && $no_signal['recommendation'] === null, 'no recommendation is emitted when every threshold has zero F1');
 
+$passage_limited = HC_RAG_Enhancements::calculate_threshold_sweep(array(
+    array('expected_article_id' => 505, 'candidate_scores' => array(
+        array('article_id' => 101, 'score' => 0.95),
+        array('article_id' => 101, 'score' => 0.90),
+        array('article_id' => 202, 'score' => 0.85),
+        array('article_id' => 303, 'score' => 0.84),
+        array('article_id' => 505, 'score' => 0.83)
+    ))
+), 0.80, 4);
+$passage_row = array_values(array_filter($passage_limited['rows'], function($row) { return !empty($row['is_current']); }))[0];
+$check($passage_row['accepted_count'] === 1 && $passage_row['target_eligible_count'] === 0, 'top-K calibration counts passage slots, including repeated chunks from one article');
+
 $inserted = HC_RAG_Enhancements::calculate_threshold_sweep($cases, 0.375);
 $inserted_rows = array_filter($inserted['rows'], function($row) { return !empty($row['is_current']); });
 $check(count($inserted_rows) === 1 && abs((float) array_values($inserted_rows)[0]['threshold'] - 0.375) < 0.0001, 'non-step-aligned live thresholds are included exactly once');
