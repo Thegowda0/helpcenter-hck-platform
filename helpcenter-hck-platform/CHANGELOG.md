@@ -1,3 +1,10 @@
+## 0.2.43 — Live Pinecone vector integrity audit
+
+- Add a read-only background audit that fetches actual Pinecone Documents API records for batches of indexed HelpCenter articles and compares document IDs and metadata with the durable source registry.
+- Report verified, missing, unexpected, metadata-mismatched, recently written and legacy/unverifiable sources separately. Recent writes receive an eventual-consistency grace period to avoid false missing-vector reports.
+- Persist per-source audit counts and the last audit result, with job history, progress and discrepancy samples in AI Index Manager.
+- Preserve the existing Pinecone upsert/delete format, namespace, embeddings and customer retrieval path. The audit never mutates Pinecone documents.
+
 ## 0.2.42 — Index automation and operational analytics
 
 - Add optional daily, weekly or monthly WP-Cron full re-index scheduling with safe checks that skip runs while another index job is active or needs resuming.

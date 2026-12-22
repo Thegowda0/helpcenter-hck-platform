@@ -60,7 +60,7 @@ new vm.Script(js, { filename: 'AI Index Manager admin.js' });
 const headerLine = plugin.split('\n').find((line) => line.includes('* Version:'));
 const version = headerLine.split('Version:')[1].trim();
 const runtimeVersion = plugin.split("define('HC_PLATFORM_VERSION', '")[1]?.split("'")[0];
-assert.equal(version, '0.2.42');
+assert.equal(version, '0.2.43');
 assert.equal(runtimeVersion, version);
 
 assert.ok(manager.includes("'schedule'=>'ajax_schedule'"), 'Admin schedule endpoint must be registered.');

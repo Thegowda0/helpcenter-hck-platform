@@ -591,7 +591,7 @@ class HC_AI {
   $cleanup_note=$cleanup_ok?'':'Pinecone accepted the new article version, but stale-vector cleanup needs a retry: '.$cleanup_error;
   $stale_chunks=$cleanup_ok?0:max(1,absint($old_entry['chunks']??0));
   self::set_article_manifest($a,'indexed',count($vectors),$cleanup_note,$stale_chunks,$vector_ids);
-  $new_manifest=get_option('hc_ai_article_index_manifest',array());if(is_array($new_manifest)&&isset($new_manifest[(string)$a->id])){$new_manifest[(string)$a->id]['chunker_version']=$chunker_version;update_option('hc_ai_article_index_manifest',$new_manifest,false);}
+  $new_manifest=get_option('hc_ai_article_index_manifest',array());if(is_array($new_manifest)&&isset($new_manifest[(string)$a->id])){$new_manifest[(string)$a->id]['chunker_version']=$chunker_version;update_option('hc_ai_article_index_manifest',$new_manifest,false);if(class_exists('HC_AI_Index_Manager'))do_action('hc_ai_index_manifest_updated',$a,$new_manifest[(string)$a->id]);}
   if(!$cleanup_ok)self::queue_article_sync((int)$a->id,90);
   else delete_transient('hc_ai_cleanup_retry_'.(int)$a->id);
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
@@ -669,6 +669,17 @@ class HC_AI {
   }
   return true;
  }
+ /** Fetch live HelpCenter document metadata for the read-only Index Manager audit. */
+ public static function fetch_article_documents_for_audit($article_ids,$pagination_token=''){
+  $ids=array_values(array_unique(array_filter(array_map('absint',(array)$article_ids))));
+  if(!$ids)return new WP_Error('hc_ai_audit_ids','No article IDs were supplied for the Pinecone audit.');
+  $body=array('filter'=>array('article_id'=>array('$in'=>$ids)),'include_fields'=>array('article_id','chunk_index','content_hash','chunker_version','embedding_dimension'),'limit'=>10000);
+  if(is_string($pagination_token)&&$pagination_token!=='')$body['pagination_token']=$pagination_token;
+  $namespace=rawurlencode((string)self::opt('namespace','helpcenter'));
+  return self::pinecone('/namespaces/'.$namespace.'/documents/fetch',$body,'POST');
+ }
+ public static function configured_vector_dimension_for_audit(){return absint(self::opt('vector_dimension','768'));}
+
  /** Start a scheduled full re-index without requiring an admin AJAX request. */
  public static function start_index_scheduled(){
   global $wpdb;

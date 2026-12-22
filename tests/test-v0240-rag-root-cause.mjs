@@ -9,7 +9,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.42');
+assert.equal(header, '0.2.43');
 assert.equal(runtime, header);
 
 assert.match(rag, /live_article_hits\(\$hits, &\$filter_diagnostics = null\)/);
@@ -42,4 +42,4 @@ for (const term of ['d.root_cause_summary','cause.explanation','cause.next_step'
 assert.match(handler, /escapeHtml\(cause\.label/);
 assert.match(handler, /escapeHtml\(root\.explanation/);
 
-console.log('PASS: v0.2.42 retains benchmark-only RAG stage evidence, classifies expected-target misses and renders escaped aggregate/per-case guidance.');
+console.log('PASS: v0.2.43 retains benchmark-only RAG stage evidence, classifies expected-target misses and renders escaped aggregate/per-case guidance.');

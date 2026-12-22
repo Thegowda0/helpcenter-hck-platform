@@ -247,6 +247,7 @@ jobs:
           node tests/test-v0239-rag-threshold-sweep.mjs
           node tests/test-v0240-rag-root-cause.mjs
           node tests/test-v0241-ai-index-manager.mjs
+          node tests/test-v0243-pinecone-vector-audit.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs
