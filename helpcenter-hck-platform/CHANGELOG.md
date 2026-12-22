@@ -1,3 +1,12 @@
+## 0.2.34 — Retrieval-stage diagnostics and configurable test parity
+
+- Add a versioned retrieval_meta_json field to the existing RAG quality log; existing feedback and weekly-improvement query fields remain unchanged.
+- Record bounded dense, keyword, fused, compatible and reranked candidate counts, FULLTEXT readiness, CRAG passes/rewrites, local evidence acceptance, reranker threshold, optional web-search outcome and answer-verification state.
+- Keep diagnostics metadata free of raw question text, session hashes, source URLs, article IDs and passage contents.
+- Aggregate diagnostic counts across corrective retrieval passes and label semantic-cache hits separately.
+- Align the administrator retrieval test with the saved candidate, passage and reranker settings; show stage counts and FULLTEXT readiness, and retain URL-less manual-knowledge results.
+- Expand regression coverage for schema migration, diagnostics privacy, metrics aggregation and admin/runtime setting parity.
+
 ## 0.2.33 — Safer Internet fallback and language controls
 
 - Add administrator-selectable Brave Search language preferences for English, Hindi, Kannada, Tamil, Telugu, Bengali, Marathi and Gujarati.
