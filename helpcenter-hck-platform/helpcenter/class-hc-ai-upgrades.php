@@ -218,6 +218,11 @@ class HC_RAG_Enhancements {
         add_action('rest_api_init', array(__CLASS__, 'register_rest_routes'));
         add_action('wp_ajax_hc_ai_golden_benchmark', array(__CLASS__, 'golden_benchmark'));
         add_action('wp_ajax_hc_ai_rag_feedback_calibration', array(__CLASS__, 'feedback_calibration'));
+        add_action('wp_ajax_hc_ai_rag_review_queue', array(__CLASS__, 'review_queue'));
+        add_action('wp_ajax_hc_ai_rag_review_search_articles', array(__CLASS__, 'review_search_articles'));
+        add_action('wp_ajax_hc_ai_rag_review_save', array(__CLASS__, 'review_save'));
+        add_action('wp_ajax_hc_ai_rag_review_dismiss', array(__CLASS__, 'review_dismiss'));
+        add_action('wp_ajax_hc_ai_rag_review_export', array(__CLASS__, 'review_export'));
         if (!wp_next_scheduled('hc_rag_weekly_improve')) {
             wp_schedule_event(time() + 2 * HOUR_IN_SECONDS, 'weekly', 'hc_rag_weekly_improve');
         }
@@ -233,7 +238,7 @@ class HC_RAG_Enhancements {
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table();
         $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
-        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.2') return;
+        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.3') return;
         $charset = $wpdb->get_charset_collate();
         dbDelta("CREATE TABLE {$table} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -245,15 +250,21 @@ class HC_RAG_Enhancements {
             feedback_token char(64) NOT NULL DEFAULT '',
             draft_article_id bigint(20) unsigned NOT NULL DEFAULT 0,
             drafted tinyint(1) NOT NULL DEFAULT 0,
+            golden_review_status tinyint(1) unsigned NOT NULL DEFAULT 0,
+            golden_question text DEFAULT NULL,
+            golden_expected_article_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            golden_reviewed_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            golden_reviewed_at datetime DEFAULT NULL,
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY confidence_created (top_score, created_at),
             KEY created_at_lookup (created_at),
+            KEY golden_review_queue (golden_review_status, created_at),
             KEY feedback_created (feedback, created_at),
             KEY session_lookup (session_hash, created_at),
             KEY draft_lookup (drafted, created_at)
         ) {$charset};");
-        update_option('hc_rag_logs_db_version', '1.0.2', false);
+        update_option('hc_rag_logs_db_version', '1.0.3', false);
     }
 
     public static function cron_schedules($schedules) {
@@ -1197,6 +1208,289 @@ class HC_RAG_Enhancements {
             'feedback_suppressed' => !$feedback_visible,
             'bands' => $report_bands
         );
+    }
+
+
+
+    /**
+     * Remove common personal, account, payment and credential identifiers
+     * before any logged customer question is displayed in the review queue.
+     * The original query column is never returned by the review endpoints.
+     */
+    public static function redact_review_question($raw_question) {
+        $question = trim(sanitize_textarea_field((string) $raw_question));
+        $patterns = array(
+            '/[A-Z0-9._%+\\-]+@[A-Z0-9.\\-]+\\.[A-Z]{2,}/iu',
+            '/\\b(?:https?:\\/\\/|www\\.)[^\\s<]+/iu',
+            '/\\b(?:bearer\\s+[A-Z0-9._~+\\/-]{12,}|(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password|passcode|otp|one[ -]?time[ -]?password|pin)\\s*[:=]\\s*[^\\s,;]+)/iu',
+            '/\\b(?:my\\s+)?(?:password|passcode|otp|pin|secret)\\s+(?:is|equals)\\s+[^\\s,;]+/iu',
+            '/\\b(?:order|ticket|case|invoice|tracking|shipment|reference|ref|customer|account|transaction|payment)\\s*(?:(?:id|no\\.?|number|#|:)\\s*[#:=\\-]?\\s*)?(?=[A-Z0-9\\-]{1,}\\b)(?=[A-Z0-9\\-]*\\d)[A-Z0-9][A-Z0-9\\-]*\\b/iu',
+            '/\\b\\d{1,6}\\s+[A-Z0-9.\'-]+(?:\\s+[A-Z0-9.\'-]+){0,3}\\s+(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|apartment|apt|suite|unit)\\b[^\\n,]*/iu',
+            '/(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)/u',
+            '/(?<![A-Z0-9])(?:\\+?\\d[\\d\\s().-]{6,}\\d)(?![A-Z0-9])/iu',
+            '/(?<![A-Z0-9])(?=[A-Z0-9-]{8,}\\b)(?=[A-Z0-9-]*\\d)[A-Z0-9][A-Z0-9-]{7,}(?![A-Z0-9])/iu',
+            '/(?i:my\\s+name\\s+is|name\\s*:)\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2}\\b/u'
+        );
+        $redacted = false;
+        foreach ($patterns as $pattern) {
+            $updated = preg_replace($pattern, ' [REDACTED] ', $question);
+            if (is_string($updated) && $updated !== $question) $redacted = true;
+            if (is_string($updated)) $question = $updated;
+        }
+        $question = trim(preg_replace('/\\s+/u', ' ', $question));
+        $question = preg_replace('/\\s+([,.;!?])/u', '$1', $question);
+        return array(
+            'question' => mb_substr($question, 0, 500),
+            'redacted' => $redacted
+        );
+    }
+
+    private static function review_question_is_meaningful($question) {
+        $meaningful = preg_replace('/\\[REDACTED\\]/i', '', (string) $question);
+        $meaningful = preg_replace('/[^\\p{L}\\p{N}]+/u', '', (string) $meaningful);
+        return mb_strlen((string) $meaningful) >= 3;
+    }
+
+    private static function review_admin_authorized() {
+        if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Administrator permission is required. Refresh the AI Operations page and try again.'), 403);
+        }
+    }
+
+    /**
+     * Return up to 30 low-confidence or negatively rated retrievals. Raw text is
+     * redacted before serialization; session hashes, feedback tokens and
+     * retrieved article IDs are intentionally excluded from this response.
+     */
+    public static function review_queue() {
+        self::review_admin_authorized();
+        $days = absint($_POST['days'] ?? 30);
+        if (!in_array($days, array(7, 30, 90), true)) {
+            wp_send_json_error(array('message' => 'Choose a review period of 7, 30 or 90 days.'), 400);
+        }
+
+        global $wpdb;
+        $since = wp_date('Y-m-d H:i:s', time() - ($days * DAY_IN_SECONDS));
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,query,top_score,feedback,created_at
+             FROM " . self::table() . "
+             WHERE golden_review_status=0
+               AND (top_score < %f OR feedback=-1)
+               AND created_at >= %s
+             ORDER BY (feedback=-1) DESC, top_score ASC, created_at DESC, id DESC
+             LIMIT %d",
+            self::confidence_threshold(),
+            $since,
+            30
+        ), ARRAY_A);
+        if (!is_array($rows)) {
+            wp_send_json_error(array('message' => 'The RAG review queue could not be loaded.'), 500);
+        }
+
+        $items = array();
+        foreach ($rows as $row) {
+            $clean = self::redact_review_question($row['query'] ?? '');
+            if (trim($clean['question']) === '') continue;
+            $items[] = array(
+                'id' => (int) $row['id'],
+                'question' => $clean['question'],
+                'redacted' => (bool) $clean['redacted'],
+                'top_score' => round(max(0, min(1, (float) ($row['top_score'] ?? 0))), 4),
+                'feedback' => (int) ($row['feedback'] ?? 0),
+                'created_at' => sanitize_text_field((string) ($row['created_at'] ?? ''))
+            );
+        }
+
+        wp_send_json_success(array(
+            'days' => $days,
+            'count' => count($items),
+            'items' => $items,
+            'message' => 'Review only the redacted question text. Verify the correct published article before approving a case.'
+        ));
+    }
+
+    /**
+     * Search only currently published HelpCenter articles for a review target.
+     */
+    public static function review_search_articles() {
+        self::review_admin_authorized();
+        $query = sanitize_text_field(wp_unslash($_POST['q'] ?? ''));
+        $query = mb_substr(trim($query), 0, 100);
+        if (mb_strlen($query) < 2) {
+            wp_send_json_success(array('articles' => array()));
+        }
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'hc_articles';
+        $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
+        $like = '%' . $wpdb->esc_like($query) . '%';
+        $numeric_id = ctype_digit($query) ? (int) $query : 0;
+        $articles = $wpdb->get_results($wpdb->prepare(
+            "SELECT a.id,a.title,a.slug
+             FROM {$table} a
+             WHERE {$live_sql}
+               AND (a.id=%d OR a.title LIKE %s OR a.slug LIKE %s)
+             ORDER BY (a.id=%d) DESC, a.updated_at DESC
+             LIMIT %d",
+            $numeric_id,
+            $like,
+            $like,
+            $numeric_id,
+            15
+        ), ARRAY_A);
+        if (!is_array($articles)) {
+            wp_send_json_error(array('message' => 'Published article search failed.'), 500);
+        }
+
+        $results = array();
+        foreach ($articles as $article) {
+            $results[] = array(
+                'id' => (int) $article['id'],
+                'title' => sanitize_text_field((string) $article['title']),
+                'url' => home_url('/helpcenter/article/' . rawurlencode((string) $article['slug']) . '/')
+            );
+        }
+        wp_send_json_success(array('articles' => $results));
+    }
+
+    /**
+     * Store a manually verified, redacted question and a live published target.
+     * This does not alter the original retrieval query or any existing feedback.
+     */
+    public static function review_save() {
+        self::review_admin_authorized();
+        $log_id = absint($_POST['log_id'] ?? 0);
+        $article_id = absint($_POST['expected_article_id'] ?? 0);
+        $raw_question = wp_unslash($_POST['question'] ?? '');
+        if (!$log_id || !$article_id || !is_string($raw_question)) {
+            wp_send_json_error(array('message' => 'Select a queue item, enter a question and choose a published article.'), 400);
+        }
+
+        $clean = self::redact_review_question($raw_question);
+        $question = trim((string) $clean['question']);
+        if (mb_strlen($question) < 3 || mb_strlen($question) > 500 || !self::review_question_is_meaningful($question)) {
+            wp_send_json_error(array('message' => 'The redacted question must contain at least three meaningful characters and be no longer than 500 characters.'), 400);
+        }
+        // A second redaction pass must make no further changes. This blocks
+        // accidental raw identifiers from being persisted in the benchmark set.
+        $verified_clean = self::redact_review_question($question);
+        if ($verified_clean['redacted'] || $verified_clean['question'] !== $question) {
+            wp_send_json_error(array('message' => 'The question still contains a sensitive identifier. Remove it and save again.'), 400);
+        }
+
+        global $wpdb;
+        $articles_table = $wpdb->prefix . 'hc_articles';
+        $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
+        $live_article_id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT a.id FROM {$articles_table} a WHERE a.id=%d AND {$live_sql} LIMIT 1",
+            $article_id
+        ));
+        if (!$live_article_id) {
+            wp_send_json_error(array('message' => 'The selected target is no longer a published HelpCenter article.'), 400);
+        }
+
+        $existing = $wpdb->get_row($wpdb->prepare(
+            "SELECT id FROM " . self::table() . "
+             WHERE id=%d AND golden_review_status=0
+               AND (top_score < %f OR feedback=-1)
+             LIMIT 1",
+            $log_id,
+            self::confidence_threshold()
+        ), ARRAY_A);
+        if (!$existing) {
+            wp_send_json_error(array('message' => 'This review item has already been processed or is no longer eligible. Refresh the queue.'), 409);
+        }
+
+        $updated = $wpdb->update(
+            self::table(),
+            array(
+                'golden_review_status' => 1,
+                'golden_question' => $question,
+                'golden_expected_article_id' => $live_article_id,
+                'golden_reviewed_by' => get_current_user_id(),
+                'golden_reviewed_at' => current_time('mysql')
+            ),
+            array('id' => $log_id, 'golden_review_status' => 0),
+            array('%d', '%s', '%d', '%d', '%s'),
+            array('%d', '%d')
+        );
+        if ($updated === false) {
+            wp_send_json_error(array('message' => 'The verified review case could not be saved.'), 500);
+        }
+        if ($updated !== 1) {
+            wp_send_json_error(array('message' => 'Another administrator already processed this item. Refresh the queue.'), 409);
+        }
+
+        wp_send_json_success(array(
+            'message' => $clean['redacted'] ? 'Sensitive details were redacted and the verified case was saved.' : 'The verified case was saved.',
+            'redacted' => (bool) $clean['redacted']
+        ));
+    }
+
+    /**
+     * Dismiss an unsuitable signal without deleting the source log or feedback.
+     */
+    public static function review_dismiss() {
+        self::review_admin_authorized();
+        $log_id = absint($_POST['log_id'] ?? 0);
+        if (!$log_id) wp_send_json_error(array('message' => 'Choose a valid review item.'), 400);
+
+        global $wpdb;
+        $updated = $wpdb->update(
+            self::table(),
+            array(
+                'golden_review_status' => 2,
+                'golden_reviewed_by' => get_current_user_id(),
+                'golden_reviewed_at' => current_time('mysql')
+            ),
+            array('id' => $log_id, 'golden_review_status' => 0),
+            array('%d', '%d', '%s'),
+            array('%d', '%d')
+        );
+        if ($updated === false) wp_send_json_error(array('message' => 'The review item could not be dismissed.'), 500);
+        if ($updated !== 1) wp_send_json_error(array('message' => 'The review item was already processed. Refresh the queue.'), 409);
+        wp_send_json_success(array('message' => 'Review item dismissed. Original retrieval log and feedback were retained.'));
+    }
+
+    /**
+     * Export only administrator-approved question/article pairs. Stale targets
+     * and any question that no longer passes redaction are excluded.
+     */
+    public static function review_export() {
+        self::review_admin_authorized();
+        global $wpdb;
+        $logs = self::table();
+        $articles = $wpdb->prefix . 'hc_articles';
+        $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
+        $rows = $wpdb->get_results(
+            "SELECT l.golden_question,l.golden_expected_article_id
+             FROM {$logs} l
+             INNER JOIN {$articles} a ON a.id=l.golden_expected_article_id AND {$live_sql}
+             WHERE l.golden_review_status=1
+               AND l.golden_question IS NOT NULL
+               AND l.golden_question<>''
+             ORDER BY l.golden_reviewed_at DESC,l.id DESC
+             LIMIT 25",
+            ARRAY_A
+        );
+        if (!is_array($rows)) {
+            wp_send_json_error(array('message' => 'Verified Golden Dataset cases could not be exported.'), 500);
+        }
+
+        $dataset = array();
+        foreach ($rows as $row) {
+            $clean = self::redact_review_question($row['golden_question'] ?? '');
+            $question = trim((string) $clean['question']);
+            $article_id = absint($row['golden_expected_article_id'] ?? 0);
+            if (!$article_id || $clean['redacted'] || !self::review_question_is_meaningful($question) || mb_strlen($question) > 500) continue;
+            $dataset[] = array('question' => $question, 'expected_article_id' => $article_id);
+        }
+
+        wp_send_json_success(array(
+            'dataset' => $dataset,
+            'count' => count($dataset),
+            'message' => 'Export contains only manually approved cases whose target articles are still published.'
+        ));
     }
 
     /**
