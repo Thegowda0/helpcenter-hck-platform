@@ -3,6 +3,13 @@
 - Add administrator-selectable Brave Search language preferences for English, Hindi, Kannada, Tamil, Telugu, Bengali, Marathi and Gujarati.
 - Expand privacy gating so personal order, package, parcel, shipment, delivery, tracking, ticket, case, invoice, payment and subscription lookups stay on the private HelpCenter path.
 - Validate the chosen search language against a strict supported-code allowlist on save and again at runtime.
+- Extend regression coverage for language persistence and privacy suppression of package/order lookups.
+
+## 0.2.33 — Safer Internet fallback and language controls
+
+- Add administrator-selectable Brave Search language preferences for English, Hindi, Kannada, Tamil, Telugu, Bengali, Marathi and Gujarati.
+- Expand privacy gating so personal order, package, parcel, shipment, delivery, tracking, ticket, case, invoice, payment and subscription lookups stay on the private HelpCenter path.
+- Validate the chosen search language against a strict supported-code allowlist on save and again at runtime.
 - Extend regression coverage for language persistence and privacy suppression of package/order lookup queries.
 
 ## 0.2.32 — Internet-assisted search settings hardening
