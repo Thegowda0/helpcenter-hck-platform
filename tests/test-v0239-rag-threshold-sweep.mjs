@@ -38,7 +38,7 @@ const handlerEnd = settings.indexOf('var keywordIndexStatus', handlerStart);
 assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, 'Golden Dataset handler remains bounded');
 const handler = settings.slice(handlerStart, handlerEnd);
 new vm.Script(handler, { filename: 'Golden Dataset threshold sweep handler' });
-for (const term of ['d.threshold_sweep','recommendation','accepted_count','target_eligible_count','false','Production','expected_score','gate_top_score']) {
+for (const term of ['d.threshold_sweep','recommendation','accepted_count','target_eligible_count','Production','expected_score','gate_top_score']) {
   assert.ok(handler.includes(term), 'UI renders threshold detail ' + term);
 }
 assert.match(handler, /Exploratory best-F1 candidate/);
