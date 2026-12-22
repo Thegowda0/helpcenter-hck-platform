@@ -15,7 +15,7 @@ assert.equal(runtime, header);
 assert.match(rag, /live_article_hits\(\$hits, &\$filter_diagnostics = null\)/);
 assert.match(rag, /stale_content_fingerprint_ids/);
 assert.match(rag, /missing_content_fingerprint_ids/);
-assert.match(rag, /query_once\(\$query, \$vector, \$deadline, \$retain_benchmark_diagnostics = false\)/);
+assert.match(rag, /query_once\(\$query, \$vector, \$deadline = 0, \$retain_benchmark_diagnostics = false\)/);
 assert.match(rag, /'dense_article_ids' => self::article_ids_from_hits\(\$raw_dense_hits\)/);
 assert.match(rag, /'compatible_article_ids' => self::article_ids_from_hits\(\$compatible\)/);
 assert.match(rag, /'reranked_article_scores'/);
