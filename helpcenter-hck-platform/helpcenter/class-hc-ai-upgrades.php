@@ -404,12 +404,11 @@ class HC_RAG_Enhancements {
             $stored_hash = (string) ($fields['content_hash'] ?? '');
             // H2/H3 article chunks are usable only when their fingerprint matches
             // the current published article. Missing hashes are not trusted.
-            if ($stored_hash === '') {
-                if ($track_filter_diagnostics) $filter_diagnostics['missing_content_fingerprint_ids'][] = $id;
-                continue;
-            }
-            if (!hash_equals($current[$id]['hash'], $stored_hash)) {
-                if ($track_filter_diagnostics) $filter_diagnostics['stale_content_fingerprint_ids'][] = $id;
+            if ($stored_hash === '' || !hash_equals($current[$id]['hash'], $stored_hash)) {
+                if ($track_filter_diagnostics) {
+                    if ($stored_hash === '') $filter_diagnostics['missing_content_fingerprint_ids'][] = $id;
+                    else $filter_diagnostics['stale_content_fingerprint_ids'][] = $id;
+                }
                 continue;
             }
             // Never trust a URL copied from a vector record. Rebuild title, slug
