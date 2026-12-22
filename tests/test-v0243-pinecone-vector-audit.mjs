@@ -9,7 +9,7 @@ const ai=read(root+'helpcenter/class-hc-ai.php');
 const config=read(root+'helpcenter/admin/operations/config-ai-knowledgebase.php');
 const plugin=read(root+'helpcenter-hck-platform.php');
 
-assert.match(manager,/const DB_VERSION='1\\.1\\.0'/);
+assert.ok(manager.includes("const DB_VERSION='1.1.0'"), 'Vector audit schema upgrade must be version 1.1.0.');
 for(const field of [
  'chunker_version','expected_vector_count','actual_vector_count','missing_vector_count',
  'unexpected_vector_count','metadata_mismatch_count','vector_health_status','vector_audit_at',
