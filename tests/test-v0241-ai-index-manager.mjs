@@ -23,7 +23,7 @@ for (const token of [
 }
 assert.ok(manager.includes('LIMIT %d OFFSET %d'), 'Source registry must use server-side pagination.');
 assert.ok(manager.includes("An index job ("), 'Targeted jobs must not take ownership of any active indexing job.');
-assert.ok(manager.includes("job['job_type']==='full_reindex'"), 'Full-index jobs must not inherit targeted-job status.');
+assert.ok(manager.includes("array('full_reindex','scheduled_full_reindex')"), 'Manual and scheduled full-index jobs must share the full-job status lifecycle.');
 assert.ok(ai.includes('hc_ai_index_manifest_updated'), 'Article manifest writes must synchronize the source registry.');
 assert.ok(ai.includes('hc_ai_index_batch_updated'), 'Full indexing must publish job progress updates.');
 assert.ok(ai.includes('index_article_for_manager'), 'Targeted re-index must reuse the production article indexer.');
