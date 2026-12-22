@@ -160,6 +160,7 @@ jobs:
           php -l tests/test-v0237-rag-verified-review-queue.php
           php -l tests/test-v0238-golden-rag-topic-diagnostics.php
           php -l tests/test-v0239-rag-threshold-sweep.php
+          php -l tests/test-v0240-rag-root-cause.php
           php tests/test-shared-agent-workload.php
           php tests/test-agent-workspace-redesign.php
           php tests/test-agent-profile-uploads.php
@@ -202,6 +203,7 @@ jobs:
           php tests/test-v0237-rag-verified-review-queue.php
           php tests/test-v0238-golden-rag-topic-diagnostics.php
           php tests/test-v0239-rag-threshold-sweep.php
+          php tests/test-v0240-rag-root-cause.php
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
           node tests/test-v0228-bot-customizer-rebuild.mjs
@@ -211,6 +213,7 @@ jobs:
           node tests/test-v0237-rag-verified-review-queue.mjs
           node tests/test-v0238-golden-rag-topic-diagnostics.mjs
           node tests/test-v0239-rag-threshold-sweep.mjs
+          node tests/test-v0240-rag-root-cause.mjs
           node tests/test-v0204-production-rag-upgrades.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-v0180-admin-operations-availability.mjs
