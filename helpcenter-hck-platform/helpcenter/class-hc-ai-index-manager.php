@@ -61,7 +61,17 @@ class HC_AI_Index_Manager {
   }
   $live=self::live_sql('a');
   $content=$wpdb->get_row("SELECT COUNT(*) AS total,COALESCE(SUM(CHAR_LENGTH(COALESCE(a.title,''))+CHAR_LENGTH(COALESCE(a.slug,''))+CHAR_LENGTH(COALESCE(a.excerpt,''))+CHAR_LENGTH(COALESCE(a.content,''))),0) AS characters FROM {$wpdb->prefix}hc_articles a WHERE {$live}",ARRAY_A);
-  $characters=absint($content['characters']??0);$tokens=(int)ceil($characters/4);$rate=(float)get_option('hc_ai_embedding_cost_per_million',0);
+  $faq_article_live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('la'):"la.status='published' AND la.deleted_at IS NULL";
+  $faq_category_live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_category_live('lc'):"lc.status='published' AND lc.deleted_at IS NULL";
+  $faq_where="f.status='published' AND f.deleted_at IS NULL AND f.destination_type IN ('global','home','contact','article','category') AND (f.destination_type NOT IN ('article','category') OR (f.destination_type='article' AND EXISTS (SELECT 1 FROM {$wpdb->prefix}hc_articles la WHERE la.id=f.destination_id AND {$faq_article_live})) OR (f.destination_type='category' AND EXISTS (SELECT 1 FROM {$wpdb->prefix}hc_categories lc WHERE lc.id=f.destination_id AND {$faq_category_live})))";
+  $faq_content=$wpdb->get_row("SELECT COUNT(*) AS total,COALESCE(SUM(CHAR_LENGTH(COALESCE(f.question,''))+CHAR_LENGTH(COALESCE(f.answer,''))),0) AS characters FROM {$wpdb->prefix}hc_faqs f WHERE {$faq_where}",ARRAY_A);
+  $enabled_types=class_exists('HC_AI')?HC_AI::enabled_ai_post_types():array();$wp_content=array('total'=>0,'characters'=>0);
+  if($enabled_types){
+   $marks=implode(',',array_fill(0,count($enabled_types),'%s'));
+   $wp_content=$wpdb->get_row($wpdb->prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CHAR_LENGTH(COALESCE(p.post_title,''))+CHAR_LENGTH(COALESCE(p.post_excerpt,''))+CHAR_LENGTH(COALESCE(p.post_content,''))),0) AS characters FROM {$wpdb->posts} p WHERE p.post_status='publish' AND p.post_password='' AND p.post_type IN ({$marks})",$enabled_types),ARRAY_A);
+  }
+  $characters=absint($content['characters']??0)+absint($faq_content['characters']??0)+absint($wp_content['characters']??0);
+  $tokens=(int)ceil($characters/4);$rate=(float)get_option('hc_ai_embedding_cost_per_million',0);
   $jobs=$wpdb->get_results('SELECT id,job_type,status,total,processed,started_at,updated_at,completed_at FROM '.self::table('jobs').' ORDER BY id DESC LIMIT 20',ARRAY_A);
   $now=time();$last_rate=0.0;$average_rate=0.0;$rates=array();$active_eta=null;$active_elapsed=0;
   foreach((array)$jobs as &$job){
@@ -76,7 +86,7 @@ class HC_AI_Index_Manager {
   if($rates){$last_rate=$rates[0];$average_rate=round(array_sum($rates)/count($rates),2);}
   $cost=$rate>0?round(($tokens/1000000)*$rate,6):null;
   wp_send_json_success(array(
-   'published_articles'=>absint($content['total']??0),'estimated_characters'=>$characters,'estimated_tokens'=>$tokens,
+   'published_articles'=>absint($content['total']??0),'published_faqs'=>absint($faq_content['total']??0),'public_wordpress_posts'=>absint($wp_content['total']??0),'estimated_characters'=>$characters,'estimated_tokens'=>$tokens,
    'cost_per_million_usd'=>$rate,'estimated_embedding_cost_usd'=>$cost,'last_job_articles_per_minute'=>$last_rate,
    'average_job_articles_per_minute'=>$average_rate,'active_job_eta_seconds'=>$active_eta,'active_job_elapsed_seconds'=>$active_elapsed,
    'jobs'=>$jobs?:array(),'schedule_frequency'=>sanitize_key((string)get_option('hc_ai_index_schedule_frequency','off')),
@@ -154,7 +164,7 @@ class HC_AI_Index_Manager {
    'source_type'=>$type,'source_id'=>$id,'title'=>sanitize_text_field((string)($record['title']??'')),
    'category_id'=>absint($record['category_id']??0),'status'=>$status,
    'chunks'=>max(0,absint($chunks)),'stale_chunks'=>max(0,absint($stale_chunks)),
-   'content_hash'=>sanitize_text_field((string)($record['content_hash']??($old['content_hash']??''))),
+   'content_hash'=>sanitize_text_field((string)(in_array($status,array('failed','retry_wait'),true)?($old['content_hash']??''):($record['content_hash']??''))),
    'source_updated_at'=>self::datetime($record['updated_at']??($old['source_updated_at']??'')),
    'indexed_at'=>$status==='indexed'?current_time('mysql'):($status==='not_indexed'?null:self::datetime($old['indexed_at']??'')),
    'error'=>sanitize_textarea_field((string)$error),
@@ -210,7 +220,7 @@ class HC_AI_Index_Manager {
   $s='';switch($status){
    case 'indexed':$s="s.status='indexed' AND s.source_updated_at IS NOT NULL AND s.source_updated_at>=a.updated_at";break;
    case 'outdated':$s="s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)";break;
-   case 'failed':$s="s.status IN ('failed','retry_wait')";break;case 'retry_wait':$s="s.status='retry_wait'";break;
+   case 'failed':$s="s.status='failed'";break;case 'retry_wait':$s="s.status='retry_wait'";break;
    case 'not_indexed':$s="(s.id IS NULL OR s.status='not_indexed')";break;
    case 'needs_attention':$s="(s.status IN ('failed','retry_wait') OR (s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)))";break;
   }if($s!=='')$w[]=$s;if($category){$w[]='a.category_id=%d';$p[]=$category;}if($after){$w[]='a.id>%d';$p[]=$after;}
@@ -226,7 +236,7 @@ class HC_AI_Index_Manager {
   $sql="SELECT a.id,a.title,a.slug,a.category_id,a.updated_at,c.name category_name,COALESCE(s.status,'not_indexed') stored_status,s.chunks,s.stale_chunks,s.error,s.indexed_at,s.vector_health_status,s.expected_vector_count,s.actual_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count,s.vector_audit_at,s.vector_health_error,
    CASE WHEN s.id IS NULL OR s.status='not_indexed' THEN 'not_indexed' WHEN s.status IN ('failed','retry_wait') THEN s.status
    WHEN s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at) THEN 'outdated' ELSE s.status END index_status,
-   CASE WHEN s.chunks>0 OR s.status='indexed' THEN 1 ELSE 0 END can_unindex
+   CASE WHEN s.id IS NULL OR s.chunks>0 OR s.status='indexed' THEN 1 ELSE 0 END can_unindex
    {$from} LEFT JOIN {$wpdb->prefix}hc_categories c ON c.id=a.category_id WHERE {$where}
    ORDER BY a.updated_at DESC,a.id DESC LIMIT %d OFFSET %d";
   $params2=$params;$params2[]=$per;$params2[]=($page-1)*$per;$rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A);
@@ -269,7 +279,7 @@ class HC_AI_Index_Manager {
    $where_sql=implode(' AND ',$where);
    $count_sql="SELECT COUNT(*) FROM {$faq_table} f {$join} WHERE {$where_sql}";
    $total=(int)($params?$wpdb->get_var($wpdb->prepare($count_sql,$params)):$wpdb->get_var($count_sql));
-   $sql="SELECT f.id,f.question title,f.destination_type,f.destination_id,f.updated_at,COALESCE(s.status,'not_indexed') stored_status,s.chunks,s.stale_chunks,s.error,s.indexed_at,s.content_hash registry_hash,s.vector_health_status,s.actual_vector_count,s.expected_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count
+   $sql="SELECT f.id,f.question title,f.destination_type,f.destination_id,f.updated_at,COALESCE(s.status,'not_indexed') stored_status,s.chunks,s.stale_chunks,s.error,s.indexed_at,s.content_hash registry_hash,s.vector_ids,s.vector_health_status,s.actual_vector_count,s.expected_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count
     FROM {$faq_table} f {$join} WHERE {$where_sql} ORDER BY f.updated_at DESC,f.id DESC LIMIT %d OFFSET %d";
    $args=$params;$args[]=$per;$args[]=($page-1)*$per;$rows=$wpdb->get_results($wpdb->prepare($sql,$args),ARRAY_A);
    foreach((array)$rows as $row){
@@ -277,7 +287,7 @@ class HC_AI_Index_Manager {
     if(is_wp_error($record))continue;
     $status=(string)$row['stored_status'];if($status==='indexed'&&(!hash_equals((string)$row['registry_hash'],(string)$record['content_hash'])||(string)$row['updated_at']!==(string)$record['updated_at']))$status='outdated';
     if($filter!=='all'&&$filter!==$status)continue;
-    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['id'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']),'stale_chunks'=>absint($row['stale_chunks']),'indexed_at'=>(string)$row['indexed_at'],'error'=>(string)$row['error'],'vector_health_status'=>(string)$row['vector_health_status'],'actual_vector_count'=>absint($row['actual_vector_count']),'expected_vector_count'=>absint($row['expected_vector_count']),'missing_vector_count'=>absint($row['missing_vector_count']),'unexpected_vector_count'=>absint($row['unexpected_vector_count']),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']));
+    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['id'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']),'stale_chunks'=>absint($row['stale_chunks']),'indexed_at'=>(string)$row['indexed_at'],'error'=>(string)$row['error'],'vector_health_status'=>(string)$row['vector_health_status'],'actual_vector_count'=>absint($row['actual_vector_count']),'expected_vector_count'=>absint($row['expected_vector_count']),'missing_vector_count'=>absint($row['missing_vector_count']),'unexpected_vector_count'=>absint($row['unexpected_vector_count']),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']),'can_unindex'=>is_array(json_decode((string)($row['vector_ids']??''),true))&&!empty(json_decode((string)($row['vector_ids']??''),true))?1:0);
    }
   }else{
    if(!$enabled_types){wp_send_json_success(array('items'=>array(),'total'=>0,'page'=>$page,'per_page'=>$per,'pages'=>1,'post_types'=>$public_types,'enabled_post_types'=>array(),'message'=>'Enable one or more public WordPress post types before listing them.'));}
@@ -303,7 +313,7 @@ class HC_AI_Index_Manager {
     $status=(string)($row['stored_status']??'not_indexed');
     if($status==='indexed'&&(!hash_equals((string)$row['registry_hash'],(string)$record['content_hash'])||(string)$row['post_modified']!==(string)$record['updated_at']))$status='outdated';
     if($filter!=='all'&&$filter!==$status)continue;
-    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['ID'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']??0),'stale_chunks'=>absint($row['stale_chunks']??0),'indexed_at'=>(string)($row['indexed_at']??''),'error'=>(string)($row['error']??''),'vector_health_status'=>(string)($row['vector_health_status']??'unknown'),'actual_vector_count'=>absint($row['actual_vector_count']??0),'expected_vector_count'=>absint($row['expected_vector_count']??0),'missing_vector_count'=>absint($row['missing_vector_count']??0),'unexpected_vector_count'=>absint($row['unexpected_vector_count']??0),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']??0),'post_type'=>$record['post_type']);
+    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['ID'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']??0),'stale_chunks'=>absint($row['stale_chunks']??0),'indexed_at'=>(string)($row['indexed_at']??''),'error'=>(string)($row['error']??''),'vector_health_status'=>(string)($row['vector_health_status']??'unknown'),'actual_vector_count'=>absint($row['actual_vector_count']??0),'expected_vector_count'=>absint($row['expected_vector_count']??0),'missing_vector_count'=>absint($row['missing_vector_count']??0),'unexpected_vector_count'=>absint($row['unexpected_vector_count']??0),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']??0),'can_unindex'=>!empty($registry_row['vector_ids'])?1:0,'post_type'=>$record['post_type']);
    }
 
   }
@@ -341,10 +351,14 @@ class HC_AI_Index_Manager {
   }elseif($op==='resume'){if(!class_exists('HC_AI')||!HC_AI::enabled())wp_send_json_error(array('message'=>'Enable AI search and verify Pinecone settings before resuming.'));
    if(!in_array((string)get_option('hc_ai_index_status'),array('paused','error'),true))wp_send_json_error(array('message'=>'Only a paused or interrupted full-index job can be resumed.'));
    update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',0,false);update_option('hc_ai_index_status','running',false);update_option('hc_ai_index_last_error','',false);if(!wp_next_scheduled($hook))wp_schedule_single_event(time()+5,$hook);
+  }elseif($op==='continue'){
+   if(!class_exists('HC_AI')||!HC_AI::enabled())wp_send_json_error(array('message'=>'Enable AI search and verify Pinecone settings before continuing.'));
+   if((string)get_option('hc_ai_index_status')!=='running')wp_send_json_error(array('message'=>'Run next batch is available only while a full index is running.'));
+   $result=HC_AI::index_batch(5);if(is_wp_error($result))wp_send_json_error(array('message'=>'The next batch stopped: '.$result->get_error_message()));
   }elseif($op==='cancel'){if(!in_array((string)get_option('hc_ai_index_status'),array('running','paused','error'),true))wp_send_json_error(array('message'=>'There is no active full-index job to cancel.'));
    update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',1,false);update_option('hc_ai_index_status','cancelled',false);wp_clear_scheduled_hook($hook);
   }else wp_send_json_error(array('message'=>'Unsupported index operation.'),400);
-  do_action('hc_ai_index_batch_updated');$messages=array('pause'=>'Indexing paused. Last successful cursor preserved.','resume'=>'Indexing resumed from the last successful article.','cancel'=>'Full indexing cancelled; existing vectors were retained.');
+  do_action('hc_ai_index_batch_updated');$messages=array('pause'=>'Indexing paused. Last successful cursor preserved.','resume'=>'Indexing resumed from the last successful article.','continue'=>'Ran the next batch. If records remain, the next background batch is scheduled.','cancel'=>'Full indexing cancelled; existing vectors were retained.');
   wp_send_json_success(array('message'=>$messages[$op]));
  }
  public static function ajax_retry_batch(){
@@ -361,6 +375,7 @@ class HC_AI_Index_Manager {
   $done=0;$ok=0;$fail=0;$last=$after;$error='';foreach((array)$ids as $id){$id=absint($id);$r=HC_AI::index_article_for_manager($id);$done++;$last=$id;if(is_wp_error($r)){$fail++;$error='Article #'.$id.': '.$r->get_error_message();if($r->get_error_code()==='hc_ai_rate_limited')break;}else $ok++;}
   list($rw,$ra)=self::conditions('',$mode,$cat,$last);$rs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$rw}";
   $remaining=(int)($ra?$wpdb->get_var($wpdb->prepare($rs,$ra)):$wpdb->get_var($rs));$counts=$wpdb->get_row($wpdb->prepare('SELECT COUNT(*) processed,SUM(status=%s) succeeded,SUM(status IN (%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d','indexed','failed','retry_wait',$job),ARRAY_A);
+  if(!$ids&&$remaining>0)$error='The retry query returned no rows although the remaining count is non-zero. The job was closed instead of being left active; refresh the source list and start a new retry.';
   $status=$error?'error':($remaining?'running':'complete');$now=current_time('mysql');$wpdb->update(self::table('jobs'),array('status'=>$status,'processed'=>absint($counts['processed']??0),'succeeded'=>absint($counts['succeeded']??0),'failed'=>absint($counts['failed']??0),'cursor'=>$last,'last_error'=>$error,'updated_at'=>$now,'completed_at'=>in_array($status,array('complete','error'),true)?$now:null),array('id'=>$job));
   if(in_array($status,array('complete','error'),true))delete_option(self::ACTIVE_JOB);
   wp_send_json_success(array('job_id'=>$job,'processed'=>$done,'succeeded'=>$ok,'failed'=>$fail,'after_id'=>$last,'remaining'=>$remaining,'status'=>$status,'message'=>$error?:($remaining?'Batch complete; more articles remain.':'Re-index job completed.')));
@@ -380,7 +395,8 @@ class HC_AI_Index_Manager {
    FROM ".self::table('sources')." WHERE source_type IN ('helpcenter_article','helpcenter_faq','wordpress_post') AND status='indexed'",ARRAY_A);
   $extended_summary=$wpdb->get_results("SELECT source_type,COUNT(*) total,SUM(status='indexed') indexed,SUM(status='failed') failed,SUM(status='retry_wait') retry_wait FROM ".self::table('sources')." WHERE source_type IN ('helpcenter_faq','wordpress_post') GROUP BY source_type",ARRAY_A);
   $extended_counts=array();foreach((array)$extended_summary as $source_row)$extended_counts[sanitize_key((string)$source_row['source_type'])]=array_map('absint',$source_row);
-  wp_send_json_success(array('summary'=>array_map('absint',(array)$summary),'extended_sources'=>$extended_counts,'vector_health'=>array_map('absint',(array)$vector_summary),'orphaned_registry_rows'=>$orphan,'message'=>'Local article and extended-source state plus last recorded Pinecone audit results checked. Run a fresh vector audit to verify live documents.'));
+  $orphaned_extended=(int)$wpdb->get_var("SELECT COUNT(*) FROM ".self::table('sources')." s LEFT JOIN {$wpdb->prefix}hc_faqs f ON s.source_type='helpcenter_faq' AND f.id=CAST(s.source_id AS UNSIGNED) LEFT JOIN {$wpdb->posts} p ON s.source_type='wordpress_post' AND p.ID=CAST(s.source_id AS UNSIGNED) WHERE (s.source_type='helpcenter_faq' AND f.id IS NULL) OR (s.source_type='wordpress_post' AND p.ID IS NULL)");
+  wp_send_json_success(array('summary'=>array_map('absint',(array)$summary),'extended_sources'=>$extended_counts,'vector_health'=>array_map('absint',(array)$vector_summary),'orphaned_registry_rows'=>$orphan,'orphaned_extended_source_rows'=>$orphaned_extended,'message'=>'Local article and extended-source state plus last recorded Pinecone audit results checked. Run a fresh vector audit to verify live documents.'));
  }
  /** Start a read-only comparison between source manifests and live Pinecone documents. */
  public static function ajax_vector_audit_start(){
@@ -403,7 +419,7 @@ class HC_AI_Index_Manager {
   $job_id=(int)$wpdb->insert_id;
   if(!$job_id)wp_send_json_error(array('message'=>'Could not create the Pinecone vector-audit job.'));
   update_option('hc_ai_index_vector_audit_last_job_id',$job_id,false);
-  if(!$total)wp_send_json_success(array('job'=>array('id'=>$job_id,'status'=>'complete','total'=>0,'processed'=>0,'succeeded'=>0,'failed'=>0,'progress_percent'=>100),'message'=>'No indexed HelpCenter article sources need verification.'));
+  if(!$total)wp_send_json_success(array('job'=>array('id'=>$job_id,'status'=>'complete','total'=>0,'processed'=>0,'succeeded'=>0,'failed'=>0,'progress_percent'=>100),'message'=>'No indexed HelpCenter article, FAQ or WordPress sources need verification.'));
   update_option('hc_ai_index_vector_audit_active_job_id',$job_id,false);
   $result=self::run_vector_audit_batch($job_id,5);
   if(is_wp_error($result))wp_send_json_error(array('message'=>$result->get_error_message(),'job_id'=>$job_id));

@@ -297,6 +297,12 @@ class HC_AI_Platform {
         return $prefix !== '/' && strpos($path, $prefix) === 0 && strlen($path) > strlen($prefix);
     }
 
+    /** Validate any current same-site public knowledge citation, not only HelpCenter article URLs. */
+    public static function is_public_knowledge_source_url($url) {
+        if (self::is_public_article_source_url($url)) return true;
+        return class_exists('HC_AI') && HC_AI::is_current_public_extended_source_url($url);
+    }
+
     public static function client_history($session_hash, $limit = 80, $visitor_hash = '') {
         if (!$session_hash && !$visitor_hash) return array('conversation_id' => 0, 'messages' => array());
         global $wpdb;
@@ -328,7 +334,7 @@ class HC_AI_Platform {
                 'content' => (string) $row['content'],
                 'client_message_id' => (string) ($row['client_message_id'] ?? ''),
                 'sources' => is_array($decoded) ? array_values(array_filter(array_map(function($source) {
-                    if (!is_array($source) || empty($source['title']) || empty($source['url']) || !self::is_public_article_source_url($source['url'])) return null;
+                    if (!is_array($source) || empty($source['title']) || empty($source['url']) || !self::is_public_knowledge_source_url($source['url'])) return null;
                     return array(
                         'title' => sanitize_text_field((string) $source['title']),
                         'url' => esc_url_raw((string) $source['url']),
@@ -363,7 +369,7 @@ class HC_AI_Platform {
         $sequence = (int) $parent['last_committed_sequence'] + 1;
         $safe_sources = array();
         foreach (array_slice((array) $sources, 0, 8) as $source) {
-            if (!is_array($source) || empty($source['title']) || empty($source['url']) || !self::is_public_article_source_url($source['url'])) continue;
+            if (!is_array($source) || empty($source['title']) || empty($source['url']) || !self::is_public_knowledge_source_url($source['url'])) continue;
             $safe_sources[] = array(
                 'title' => sanitize_text_field((string) $source['title']),
                 'url' => esc_url_raw((string) $source['url']),

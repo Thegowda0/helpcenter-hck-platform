@@ -423,6 +423,7 @@ class HC_AI {
   }
   $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$entry=$manifest[(string)$id]??array();$chunks=max(0,min(500,max(absint($entry['chunks']??0),absint($entry['stale_chunks']??0))));if(!$chunks)return;
   $vector_ids=is_array($entry['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$entry['vector_ids']))):array();if(!$vector_ids){for($i=0;$i<$chunks;$i++)$vector_ids[]='hc-'.$id.'-'.$i;}
+  $previous_entry=$old_entry;
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
   $result=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');
   if(is_wp_error($result)){
@@ -517,11 +518,36 @@ class HC_AI {
    'retrieval_diagnostics'=>array_values((array)($retrieval['retrieval_diagnostics']??array()))
   ));
  }
- private static function set_article_manifest($article,$status,$chunks=null,$error='',$stale_chunks=null,$vector_ids=null){
-  $id=(int)($article->id??0);if(!$id)return;$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$previous=$manifest[(string)$id]??array();$manifest[(string)$id]=array('article_id'=>$id,'title'=>(string)($article->title??''),'slug'=>(string)($article->slug??''),'status'=>$status,'chunks'=>$chunks===null?(int)($previous['chunks']??0):max(0,(int)$chunks),'stale_chunks'=>$stale_chunks===null?(int)($previous['stale_chunks']??0):max(0,(int)$stale_chunks),'content_hash'=>isset($article->title,$article->slug,$article->excerpt,$article->content,$article->category_id)?hash('sha256',(string)$article->title."\n".(string)$article->slug."\n".(string)$article->excerpt."\n".(string)$article->content."\n".(int)$article->category_id):($previous['content_hash']??''),'updated_at'=>(string)($article->updated_at??''),'indexed_at'=>$status==='indexed'?current_time('mysql'):($previous['indexed_at']??''),'error'=>$error,'vector_ids'=>is_array($vector_ids)?array_values(array_map('sanitize_text_field',$vector_ids)):(array)($previous['vector_ids']??array()),'quality_score'=>isset($article->content)?self::article_quality_score($article):($previous['quality_score']??0),'checked_at'=>current_time('mysql'));if(count($manifest)>2000)$manifest=array_slice($manifest,-2000,null,true);update_option('hc_ai_article_index_manifest',$manifest,false);
+ private static function set_article_manifest($article,$status,$chunks=null,$error='',$stale_chunks=null,$vector_ids=null,$fallback_entry=array()){
+  $id=(int)($article->id??0);if(!$id)return;
+  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();
+  $previous=is_array($manifest[(string)$id]??null)?$manifest[(string)$id]:array();
+  if(is_array($fallback_entry)){
+   foreach(array('vector_ids','content_hash','chunker_version','indexed_at','chunks','stale_chunks') as $key){
+    if((!isset($previous[$key])||$previous[$key]===''||$previous[$key]===array()||$previous[$key]===0)&&isset($fallback_entry[$key]))$previous[$key]=$fallback_entry[$key];
+   }
+  }
+  $computed_hash=isset($article->title,$article->slug,$article->excerpt,$article->content,$article->category_id)
+   ?hash('sha256',(string)$article->title."\n".(string)$article->slug."\n".(string)$article->excerpt."\n".(string)$article->content."\n".(int)$article->category_id)
+   :(string)($previous['content_hash']??'');
+  $preserve_success_hash=in_array((string)$status,array('failed','retry_wait'),true)&&!empty($previous['vector_ids'])&&!empty($previous['content_hash']);
+  $manifest[(string)$id]=array(
+   'article_id'=>$id,'title'=>(string)($article->title??''),'slug'=>(string)($article->slug??''),'status'=>$status,
+   'chunks'=>$chunks===null?(int)($previous['chunks']??0):max(0,(int)$chunks),
+   'stale_chunks'=>$stale_chunks===null?(int)($previous['stale_chunks']??0):max(0,(int)$stale_chunks),
+   'content_hash'=>$preserve_success_hash?(string)$previous['content_hash']:$computed_hash,
+   'updated_at'=>(string)($article->updated_at??''),
+   'indexed_at'=>$status==='indexed'?current_time('mysql'):($previous['indexed_at']??''),
+   'error'=>$error,
+   'vector_ids'=>is_array($vector_ids)?array_values(array_map('sanitize_text_field',$vector_ids)):(array)($previous['vector_ids']??array()),
+   'quality_score'=>isset($article->content)?self::article_quality_score($article):($previous['quality_score']??0),
+   'checked_at'=>current_time('mysql')
+  );
+  if(count($manifest)>2000)$manifest=array_slice($manifest,-2000,null,true);
+  update_option('hc_ai_article_index_manifest',$manifest,false);
   if(class_exists('HC_AI_Index_Manager'))do_action('hc_ai_index_manifest_updated',$article,$manifest[(string)$id]);
  }
- private static function article_quality_score($article){
+private static function article_quality_score($article){
   $title=trim(wp_strip_all_tags((string)($article->title??'')));$excerpt=trim(wp_strip_all_tags((string)($article->excerpt??'')));$content=trim(wp_strip_all_tags(strip_shortcodes((string)($article->content??''))));$plain=preg_replace('/\s+/u',' ',$content);$len=mb_strlen($plain);$score=0;
   if($title!=='')$score+=15;if(mb_strlen($title)>=12)$score+=5;if($excerpt!=='')$score+=10;if(mb_strlen($excerpt)>=40)$score+=5;
   if($len>=100)$score+=10;if($len>=300)$score+=10;if($len>=700)$score+=10;if($len>=1200)$score+=10;
@@ -530,7 +556,7 @@ class HC_AI {
  }
  public static function index_selected(){
   self::admin_check();
-  $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))wp_send_json_error(array('message'=>$audit_guard->get_error_message()),409);global $wpdb;if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save Pinecone settings first.'));
+  $job_guard=self::index_job_guard();if(is_wp_error($job_guard))wp_send_json_error(array('message'=>$job_guard->get_error_message()),409);global $wpdb;if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save Pinecone settings first.'));
   $dim_check=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($dim_check))wp_send_json_error(array('message'=>'Pinecone connection failed: '.$dim_check->get_error_message()));$actual_dim=(int)($dim_check['dimension']??0);$configured_dim=absint(self::opt('vector_dimension','768'));if($actual_dim&&$actual_dim!==$configured_dim)wp_send_json_error(array('message'=>'Dimension mismatch: configured '.$configured_dim.', Pinecone index '.$actual_dim.'. Correct the dimension before indexing.'));
   $raw=wp_unslash($_POST['article_ids']??'');$raw_ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$raw_ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one published article.'));if(count($ids)>10)wp_send_json_error(array('message'=>'This endpoint accepts 10 articles per request. The admin interface automatically divides larger selections into safe batches.'));  
   $placeholders=implode(',',array_fill(0,count($ids),'%d'));$live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";$rows=$wpdb->get_results($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id IN ({$placeholders})",$ids));if(!$rows)wp_send_json_error(array('message'=>'No selected published articles were found.'));
@@ -540,32 +566,39 @@ class HC_AI {
  }
  private static function index_one_article($a){
   $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))return $audit_guard;
-  $fail=function($error)use($a){$status=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';self::set_article_manifest($a,$status,null,is_wp_error($error)?$error->get_error_message():(string)$error);return $error instanceof WP_Error?$error:new WP_Error('hc_ai_index_failed',(string)$error);};
+  $previous_entry=array();
+  $fail=function($error)use($a,&$previous_entry){$status=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';self::set_article_manifest($a,$status,null,is_wp_error($error)?$error->get_error_message():(string)$error,null,null,$previous_entry);return $error instanceof WP_Error?$error:new WP_Error('hc_ai_index_failed',(string)$error);};
   $content_hash=hash('sha256',(string)$a->title."\n".(string)$a->slug."\n".(string)$a->excerpt."\n".(string)$a->content."\n".(int)$a->category_id);
   $old_manifest=get_option('hc_ai_article_index_manifest',array());$old_entry=is_array($old_manifest)?($old_manifest[(string)$a->id]??array()):array();
+  if(class_exists('HC_AI_Index_Manager')){
+   $registry_entry=HC_AI_Index_Manager::get_source_record('helpcenter_article',(string)$a->id);
+   if(is_array($registry_entry)){
+    if(empty($old_entry['vector_ids'])&&!empty($registry_entry['vector_ids']))$old_entry['vector_ids']=$registry_entry['vector_ids'];
+    if(empty($old_entry['content_hash'])&&!empty($registry_entry['content_hash']))$old_entry['content_hash']=$registry_entry['content_hash'];
+    if(empty($old_entry['chunker_version'])&&!empty($registry_entry['chunker_version']))$old_entry['chunker_version']=$registry_entry['chunker_version'];
+    $old_entry['chunks']=max(absint($old_entry['chunks']??0),absint($registry_entry['chunks']??0));
+    $old_entry['stale_chunks']=max(absint($old_entry['stale_chunks']??0),absint($registry_entry['stale_chunks']??0));
+   }
+  }
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
   $chunker_version='h2h3-v1';
   // The previous release used hc-{article_id}-{chunk_index} IDs and did not
   // persist vector_ids. Remove those known legacy IDs even when content_hash
   // is unchanged, because heading-based segmentation changes the chunk layout.
   $old_chunker_version=(string)($old_entry['chunker_version']??'legacy');
-  if($old_chunker_version!==$chunker_version){
-   $previous_ids=array();
-   if(!empty($old_entry['vector_ids'])&&is_array($old_entry['vector_ids'])){
-    $previous_ids=array_values(array_filter(array_map('sanitize_text_field',$old_entry['vector_ids'])));
-   }else{
-    $legacy_count=max(0,min(500,max(absint($old_entry['chunks']??0),absint($old_entry['stale_chunks']??0))));
-    for($legacy_index=0;$legacy_index<$legacy_count;$legacy_index++)$previous_ids[]='hc-'.(int)$a->id.'-'.$legacy_index;
-   }
-   if($previous_ids){
-    $legacy_delete=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$previous_ids),'POST');
-    if(is_wp_error($legacy_delete))return $fail($legacy_delete);
+  $previous_ids=array();
+  if(!empty($old_entry['vector_ids'])&&is_array($old_entry['vector_ids'])){
+   $previous_ids=array_values(array_filter(array_map('sanitize_text_field',$old_entry['vector_ids'])));
+  }else{
+   $legacy_count=max(0,min(500,max(absint($old_entry['chunks']??0),absint($old_entry['stale_chunks']??0))));
+   $previous_hash=(string)($old_entry['content_hash']??'');
+   for($legacy_index=0;$legacy_index<$legacy_count;$legacy_index++){
+    $previous_ids[]=$old_chunker_version===$chunker_version&&preg_match('/^[a-f0-9]{64}$/',$previous_hash)
+     ?'hc-'.(int)$a->id.'-'.substr($previous_hash,0,16).'-'.$legacy_index
+     :'hc-'.(int)$a->id.'-'.$legacy_index;
    }
   }
-  // Delete older article revisions before embedding/upserting. The content_hash
-  // inequality keeps the new revision safe if Pinecone applies deletes asynchronously.
-  $old_delete=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>(int)$a->id),'content_hash'=>array('$ne'=>$content_hash))),'POST');
-  if(is_wp_error($old_delete))return $fail($old_delete);
+  if($previous_ids)$previous_entry['vector_ids']=$previous_ids;
   $chunks=self::article_chunks($a);$vectors=array();$vector_ids=array();$expected=absint(self::opt('vector_dimension','768'));
   foreach($chunks as $i=>$chunk){
    $v=self::vector($chunk);if(is_wp_error($v))return $fail($v);
@@ -578,22 +611,20 @@ class HC_AI {
   if(is_wp_error($res))return $fail($res);
   $accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));
   if($accepted!==count($vectors))return $fail(new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' vectors.'));
-  // Remove trailing IDs when a chunk-size/overlap change produces fewer chunks
-  // while the source content hash remains the same.
-  $trailing_ids=array();
-  if($old_chunker_version===$chunker_version&&!empty($old_entry['vector_ids'])&&is_array($old_entry['vector_ids'])){
-   $trailing_ids=array_values(array_diff(array_map('sanitize_text_field',$old_entry['vector_ids']),$vector_ids));
+  // Remove old chunk IDs only after every replacement chunk has been accepted.
+  // Exact ID comparison also removes pre-fingerprint legacy IDs, but never removes
+  // deterministic IDs that were reused by an unchanged-content re-index.
+  $obsolete_ids=array_values(array_diff($previous_ids,$vector_ids));
+  $obsolete_cleanup=true;$obsolete_error='';
+  if($obsolete_ids){
+   $obsolete_result=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$obsolete_ids),'POST');
+   if(is_wp_error($obsolete_result)){$obsolete_cleanup=false;$obsolete_error=$obsolete_result->get_error_message();}
   }
-  $trailing_cleanup=true;
-  if($trailing_ids){
-   $trailing_result=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$trailing_ids),'POST');
-   $trailing_cleanup=!is_wp_error($trailing_result);
-  }
-  // Remove content versions that do not match the current hash. Newly upserted
-  // IDs carry the current hash and are therefore safe if deletion is asynchronous.
+  // Remove older content fingerprints after successful upsert. This also catches
+  // stale legacy documents whose original exact ID list was never recorded.
   $cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>(int)$a->id),'content_hash'=>array('$ne'=>$content_hash))),'POST');
-  $cleanup_ok=!is_wp_error($cleanup)&&$trailing_cleanup;
-  $cleanup_error=is_wp_error($cleanup)?$cleanup->get_error_message():(!$trailing_cleanup?'Pinecone did not accept deletion of trailing chunk IDs.':'');
+  $cleanup_ok=!is_wp_error($cleanup)&&$obsolete_cleanup;
+  $cleanup_error=is_wp_error($cleanup)?$cleanup->get_error_message():(!$obsolete_cleanup?$obsolete_error:'');
   $cleanup_note=$cleanup_ok?'':'Pinecone accepted the new article version, but stale-vector cleanup needs a retry: '.$cleanup_error;
   $stale_chunks=$cleanup_ok?0:max(1,absint($old_entry['chunks']??0));
   self::set_article_manifest($a,'indexed',count($vectors),$cleanup_note,$stale_chunks,$vector_ids);
@@ -605,29 +636,57 @@ class HC_AI {
  }
  public static function unindex_article(){
   self::admin_check();
-  $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))wp_send_json_error(array('message'=>$audit_guard->get_error_message()),409);
+  $job_guard=self::index_job_guard();if(is_wp_error($job_guard))wp_send_json_error(array('message'=>$job_guard->get_error_message()),409);
 if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to remove vectors.'));
   global $wpdb;$id=absint($_POST['article_id']??0);if(!$id)wp_send_json_error(array('message'=>'Invalid article ID.'),400);
   $a=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$wpdb->prefix}hc_articles WHERE id=%d",$id));
-  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$row=$manifest[(string)$id]??array();$chunks=max(0,min(500,max(absint($row['chunks']??0),absint($row['stale_chunks']??0))));
-  if(!$chunks){wp_send_json_error(array('message'=>'No indexed chunk manifest exists for this article. Re-index it once before using unindex, or remove legacy vectors from Pinecone by ID.')) ;}
-  $ids=is_array($row['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$row['vector_ids']))):array();if(!$ids){for($i=0;$i<$chunks;$i++)$ids[]='hc-'.$id.'-'.$i;}
+  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$row=$manifest[(string)$id]??array();
+  $registry=class_exists('HC_AI_Index_Manager')?HC_AI_Index_Manager::get_source_record('helpcenter_article',(string)$id):null;
+  if(is_array($registry)){
+   $row['chunks']=max(absint($row['chunks']??0),absint($registry['chunks']??0));
+   $row['stale_chunks']=max(absint($row['stale_chunks']??0),absint($registry['stale_chunks']??0));
+   if(empty($row['vector_ids'])&&!empty($registry['vector_ids']))$row['vector_ids']=$registry['vector_ids'];
+  }
+  $chunks=max(0,min(500,max(absint($row['chunks']??0),absint($row['stale_chunks']??0))));
+  $ids=is_array($row['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$row['vector_ids']))):array();
+  if(!$ids&&$chunks){for($i=0;$i<$chunks;$i++)$ids[]='hc-'.$id.'-'.$i;}
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));$res=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');
   if(is_wp_error($res))wp_send_json_error(array('message'=>'Pinecone rejected article deletion; local index status was kept. '.$res->get_error_message()));
-  if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());else{unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);}
+  if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());else{
+   unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);
+   if(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array('status'=>'not_indexed','chunks'=>0,'stale_chunks'=>0,'vector_ids'=>wp_json_encode(array()),'expected_vector_count'=>0,'actual_vector_count'=>0,'missing_vector_count'=>0,'unexpected_vector_count'=>0,'metadata_mismatch_count'=>0,'vector_health_status'=>'unknown','vector_audit_at'=>null,'vector_health_error'=>'','error'=>'','checked_at'=>current_time('mysql)'),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
+  }
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);wp_send_json_success(array('message'=>'Unindexed article #'.$id.'; Pinecone accepted deletion of '.$chunks.' vector IDs.','article_id'=>$id,'deleted_chunks'=>$chunks));
  }
 
  public static function unindex_articles(){
   self::admin_check();
-  $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))wp_send_json_error(array('message'=>$audit_guard->get_error_message()),409);
+  $job_guard=self::index_job_guard();if(is_wp_error($job_guard))wp_send_json_error(array('message'=>$job_guard->get_error_message()),409);
 if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to remove vectors.'));
   $raw=wp_unslash($_POST['article_ids']??array());$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$ids))));
   if(!$ids)wp_send_json_error(array('message'=>'Select at least one indexed article.'),400);if(count($ids)>10)wp_send_json_error(array('message'=>'Unindex accepts 10 articles per request. The admin interface divides larger selections into batches.'),400);
   global $wpdb;$table=$wpdb->prefix.'hc_articles';$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$done=0;$errors=array();$ns=rawurlencode((string)self::opt('namespace','helpcenter'));
-  foreach($ids as $id){$row=$manifest[(string)$id]??array();$chunks=max(0,min(500,max(absint($row['chunks']??0),absint($row['stale_chunks']??0))));if(!$chunks&&!empty($row['status'])&&$row['status']==='not_indexed'){$errors[]='Article #'.$id.': article is not indexed';continue;}$vector_ids=is_array($row['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$row['vector_ids']))):array();if(!$vector_ids){for($i=0;$i<$chunks;$i++)$vector_ids[]='hc-'.$id.'-'.$i;}
-   $res=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');if(is_wp_error($res)){$errors[]='Article #'.$id.': '.$res->get_error_message();continue;}
-   $a=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$table} WHERE id=%d",$id));if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());else{unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);} $done++;
+  foreach($ids as $id){
+   $row=$manifest[(string)$id]??array();
+   $registry=class_exists('HC_AI_Index_Manager')?HC_AI_Index_Manager::get_source_record('helpcenter_article',(string)$id):null;
+   if(is_array($registry)){
+    $row['chunks']=max(absint($row['chunks']??0),absint($registry['chunks']??0));
+    $row['stale_chunks']=max(absint($row['stale_chunks']??0),absint($registry['stale_chunks']??0));
+    if(empty($row['vector_ids'])&&!empty($registry['vector_ids']))$row['vector_ids']=$registry['vector_ids'];
+    if(empty($row['status'])&&!empty($registry['status']))$row['status']=$registry['status'];
+   }
+   $chunks=max(0,min(500,max(absint($row['chunks']??0),absint($row['stale_chunks']??0))));
+   if(!$chunks&&!empty($row['status'])&&$row['status']==='not_indexed'){$errors[]='Article #'.$id.': article is not indexed';continue;}
+   $vector_ids=is_array($row['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$row['vector_ids']))):array();
+   $res=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');
+   if(is_wp_error($res)){$errors[]='Article #'.$id.': '.$res->get_error_message();continue;}
+   $a=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$table} WHERE id=%d",$id));
+   if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());
+   else{
+    unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);
+    if(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array('status'=>'not_indexed','chunks'=>0,'stale_chunks'=>0,'vector_ids'=>wp_json_encode(array()),'expected_vector_count'=>0,'actual_vector_count'=>0,'missing_vector_count'=>0,'unexpected_vector_count'=>0,'metadata_mismatch_count'=>0,'vector_health_status'=>'unknown','vector_audit_at'=>null,'vector_health_error'=>'','error'=>'','checked_at'=>current_time('mysql)'),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
+   }
+   $done++;
   }
   if($done)update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
   if($errors)wp_send_json_error(array('message'=>'Unindexed '.$done.' articles. '.implode(' | ',array_slice($errors,0,4)),'unindexed'=>$done,'errors'=>$errors));
@@ -636,7 +695,7 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials ar
 
  public static function train_text(){
   self::admin_check();
-  $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))wp_send_json_error(array('message'=>$audit_guard->get_error_message()),409);
+  $job_guard=self::index_job_guard();if(is_wp_error($job_guard))wp_send_json_error(array('message'=>$job_guard->get_error_message()),409);
 if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save Pinecone settings first.'));$dim_check=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($dim_check))wp_send_json_error(array('message'=>'Pinecone connection failed: '.$dim_check->get_error_message()));$actual_dim=(int)($dim_check['dimension']??0);$configured_dim=absint(self::opt('vector_dimension','768'));if($actual_dim&&$actual_dim!==$configured_dim)wp_send_json_error(array('message'=>'Dimension mismatch: configured '.$configured_dim.', Pinecone index '.$actual_dim.'. Correct the dimension before adding knowledge.'));
   $title=sanitize_text_field(wp_unslash($_POST['title']??''));$text=sanitize_textarea_field(wp_unslash($_POST['training_text']??''));$source=sanitize_text_field(wp_unslash($_POST['source_label']??'Manual knowledge'));
   if(mb_strlen($title)<2||mb_strlen($title)>180)wp_send_json_error(array('message'=>'Enter a title between 2 and 180 characters.'));if(mb_strlen($text)<20||mb_strlen($text)>20000)wp_send_json_error(array('message'=>'Training text must be between 20 and 20,000 characters.'));
@@ -732,6 +791,37 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   $body=($excerpt!==''?"Excerpt: ".$excerpt."\n":'').$content;
   $hash=hash('sha256',$type."\n".$post_type."\n".$title."\n".$excerpt."\n".$content."\n".$url);
   return array('source_type'=>$type,'source_id'=>(string)$id,'title'=>$title,'text'=>$body,'url'=>$url,'updated_at'=>(string)$post->post_modified,'content_hash'=>$hash,'category_id'=>0,'post_type'=>$post_type,'chunker_version'=>'extended-v1','source_label'=>'WordPress '.(string)$available[$post_type]['label']);
+ }
+
+ /** Validate an exact live FAQ or enabled public WordPress permalink for citations/history. */
+ public static function is_current_public_extended_source_url($url){
+  $url=self::same_site_public_url($url);if(!$url)return false;
+  $canonical=untrailingslashit($url);$cache_key='hc_ai_public_source_'.substr(hash('sha256',$canonical),0,36);$cached=get_transient($cache_key);if($cached!==false)return (int)$cached===1;$home_path=untrailingslashit((string)wp_parse_url(home_url('/'),PHP_URL_PATH));
+  $path=untrailingslashit((string)wp_parse_url($url,PHP_URL_PATH));
+  if($home_path!==''&&$path!==$home_path&&strpos($path,$home_path.'/')!==0)return false;
+  $relative=ltrim(substr($path,strlen($home_path)),'/');
+  global $wpdb;$faq_table=$wpdb->prefix.'hc_faqs';$faq_ids=array();
+  if($relative==='helpcenter'){
+   $faq_ids=$wpdb->get_col("SELECT id FROM {$faq_table} WHERE status='published' AND deleted_at IS NULL AND destination_type IN ('global','home') ORDER BY id DESC");
+  }elseif($relative==='helpcenter/contact'){
+   $faq_ids=$wpdb->get_col("SELECT id FROM {$faq_table} WHERE status='published' AND deleted_at IS NULL AND destination_type='contact' ORDER BY id DESC");
+  }elseif(preg_match('~^helpcenter/category/([^/]+)$~',$relative,$match)){
+   $slug=sanitize_title(rawurldecode($match[1]));
+   $category_live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_category_live('c'):"c.status='published' AND c.deleted_at IS NULL";
+   $category_id=(int)$wpdb->get_var($wpdb->prepare("SELECT c.id FROM {$wpdb->prefix}hc_categories c WHERE {$category_live} AND c.slug=%s LIMIT 1",$slug));
+   if($category_id)$faq_ids=$wpdb->get_col($wpdb->prepare("SELECT id FROM {$faq_table} WHERE status='published' AND deleted_at IS NULL AND destination_type='category' AND destination_id=%d ORDER BY id DESC",$category_id));
+  }
+  foreach((array)$faq_ids as $faq_id){
+   $record=self::extended_source_for_manager('helpcenter_faq',$faq_id);
+   if(!is_wp_error($record)&&untrailingslashit((string)$record['url'])===$canonical){set_transient($cache_key,1,30);return true;}
+  }
+  $post_id=function_exists('url_to_postid')?absint(url_to_postid($url)):0;
+  if($post_id){
+   $record=self::extended_source_for_manager('wordpress_post',$post_id);
+   if(!is_wp_error($record)&&untrailingslashit((string)$record['url'])===$canonical){set_transient($cache_key,1,30);return true;}
+  }
+  set_transient($cache_key,0,30);
+  return false;
  }
 
  /** Rebuild the current approved source records for RAG validation in one bounded batch. */
@@ -838,6 +928,11 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
   $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>array_values($row['vector_ids'])),'POST');
   if(is_wp_error($deleted))return $deleted;
+  // Remove source-scoped partial/orphaned vectors left by a previously interrupted upsert.
+  $source_cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array(
+   'source_type'=>array('$eq'=>$type),'source_id'=>array('$eq'=>$id)
+  )),'POST');
+  if(is_wp_error($source_cleanup))return new WP_Error('hc_ai_extended_unindex_partial','The exact recorded vectors were removed, but source-scoped cleanup did not finish: '.$source_cleanup->get_error_message());
   $record=self::extended_source_for_manager($type,$id);
   if(is_wp_error($record))$record=array('source_type'=>$type,'source_id'=>$id,'title'=>(string)($row['title']??''),'updated_at'=>(string)($row['source_updated_at']??''),'content_hash'=>(string)($row['content_hash']??''),'category_id'=>0,'chunker_version'=>(string)($row['chunker_version']??'extended-v1'));
   if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::record_extended_source($record,'not_indexed',0,'',0,array());
@@ -1096,7 +1191,7 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   foreach(array_slice((array)$sources,0,8) as $source){
    if(!is_array($source)||empty($source['url']))continue;
    $url=esc_url_raw((string)$source['url']);
-   if(!$url)continue; $is_web=($source['type']??'')==='web'; if($is_web){if(!wp_http_validate_url($url)||strtolower((string)wp_parse_url($url,PHP_URL_SCHEME))!=='https')continue;}elseif(!class_exists('HC_AI_Platform')||!HC_AI_Platform::is_public_article_source_url($url))continue;
+   if(!$url)continue; $is_web=($source['type']??'')==='web'; if($is_web){if(!wp_http_validate_url($url)||strtolower((string)wp_parse_url($url,PHP_URL_SCHEME))!=='https')continue;}elseif(!class_exists('HC_AI_Platform')||!HC_AI_Platform::is_public_knowledge_source_url($url))continue;
    $allowed[untrailingslashit($url)]=true;
   }
   $answer=preg_replace_callback('/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/i',function($match)use($allowed){
@@ -1386,7 +1481,7 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
  }
  public static function delete_manual_training(){
   self::admin_check();
-  $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))wp_send_json_error(array('message'=>$audit_guard->get_error_message()),409);if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to delete the vectors for these sources.'));
+  $job_guard=self::index_job_guard();if(is_wp_error($job_guard))wp_send_json_error(array('message'=>$job_guard->get_error_message()),409);if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to delete the vectors for these sources.'));
   $raw=wp_unslash($_POST['training_ids']??array());$ids=is_array($raw)?$raw:array($raw);
   if(!$ids){$single=sanitize_text_field(wp_unslash($_POST['training_id']??''));if($single!=='')$ids=array($single);}
   $ids=array_values(array_unique(array_filter(array_map('sanitize_text_field',$ids))));

@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.44
+ * Version: 0.2.45
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.2.45: Repair index operation safety, last-good vector preservation, failed-source retrieval gating, registry-aware Unindex, retry/manual continuation and source citation history.
 // v0.2.44: Add managed HelpCenter FAQ and opt-in public WordPress sources with live fingerprint validation, source-specific Pinecone audit and AI Index UI controls.
 // v0.2.43: Add read-only Pinecone Documents API audit for exact document IDs, chunk metadata, missing/extra vectors and eventual-consistency handling.
 // v0.2.42: Add optional scheduled re-indexing, throughput/ETA analytics, manual-rate embedding cost estimates and category/rate-limit retry controls.
@@ -257,7 +258,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.44');
+    define('HC_PLATFORM_VERSION', '0.2.45');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

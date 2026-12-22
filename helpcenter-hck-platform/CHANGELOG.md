@@ -1,3 +1,13 @@
+## 0.2.45 — Index operation reliability and recovery
+
+- Re-index HelpCenter articles with an upsert-first sequence: old/legacy vectors are removed only after every replacement chunk is accepted, and reused deterministic IDs are never deleted.
+- Preserve the last successful article/FAQ/WordPress source fingerprint and vector IDs on failed or rate-limited re-indexes. Customer RAG rejects partial new writes and only keeps serving prior vectors when their fingerprint still matches the current live content.
+- Gate native article retrieval against durable source status, fingerprint and chunker metadata; failed first-time partial upserts and unindexed sources cannot enter customer answers.
+- Repair single and bulk article Unindex for the scalable registry, including records absent from the legacy 2,000-entry compatibility manifest. Successful unindex clears the durable source state.
+- Separate failed and retry-wait filters, close zero-row retry jobs instead of leaving them active, and add a manual Run next batch action when WP-Cron is delayed.
+- Prevent duplicate UI requests with single-flight guards and restore bulk buttons after errors. Restrict FAQ/WordPress Unindex to records with exact stored vector IDs.
+- Validate FAQ and opted-in WordPress citations in chat responses and saved conversation history against current public same-site records. Include all managed source families in integrity and embedding-volume estimates.
+
 ## 0.2.44 — FAQ and managed WordPress knowledge sources
 
 - Add FAQ indexing with lifecycle visibility checks, safe same-site citations and exact source-specific Pinecone vector IDs.

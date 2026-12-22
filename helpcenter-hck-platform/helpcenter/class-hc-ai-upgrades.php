@@ -395,6 +395,21 @@ class HC_RAG_Enhancements {
         if (class_exists('HC_AI') && ($extended_groups['helpcenter_faq'] || $extended_groups['wordpress_post'])) {
             $extended_current = HC_AI::validate_extended_sources_for_retrieval($extended_groups);
         }
+        $article_registry = array();
+        if ($article_ids) {
+            $marks = implode(',', array_fill(0, count($article_ids), '%s'));
+            $registry_table = $wpdb->prefix . 'hc_ai_index_sources';
+            $registry_rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT source_id,status,content_hash,chunker_version,vector_ids FROM {$registry_table} WHERE source_type=%s AND source_id IN ({$marks})",
+                array_merge(array('helpcenter_article'), array_map('strval', array_values($article_ids)))
+            ), ARRAY_A);
+            foreach ((array) $registry_rows as $registry_row) {
+                $registry_row['vector_ids'] = json_decode((string) ($registry_row['vector_ids'] ?? ''), true);
+                $registry_row['vector_ids'] = is_array($registry_row['vector_ids']) ? array_values(array_filter(array_map('sanitize_text_field', $registry_row['vector_ids']))) : array();
+                $article_registry[(string) $registry_row['source_id']] = $registry_row;
+            }
+        }
+
         $track = is_array($filter_diagnostics);
         if ($track) {
             $filter_diagnostics = array(
@@ -417,6 +432,16 @@ class HC_RAG_Enhancements {
                     continue;
                 }
                 $stored_hash = (string) ($fields['content_hash'] ?? '');
+                $registry = $article_registry[(string) $article_id] ?? null;
+                if (is_array($registry)) {
+                    $registry_status = sanitize_key((string) ($registry['status'] ?? ''));
+                    if (!in_array($registry_status, array('indexed','failed','retry_wait'), true)) continue;
+                    if (!hash_equals((string) ($registry['content_hash'] ?? ''), (string) $current_articles[$article_id]['hash'])) continue;
+                    if (in_array($registry_status, array('failed','retry_wait'), true) && empty($registry['vector_ids'])) continue;
+                    $registry_chunker = (string) ($registry['chunker_version'] ?? '');
+                    $hit_chunker = (string) ($fields['chunker_version'] ?? '');
+                    if ($registry_chunker !== '' && $hit_chunker !== '' && $registry_chunker !== $hit_chunker) continue;
+                }
                 if ($stored_hash === '' || !hash_equals($current_articles[$article_id]['hash'], $stored_hash)) {
                     if ($track) {
                         if ($stored_hash === '') $filter_diagnostics['missing_content_fingerprint_ids'][] = $article_id;
