@@ -4,6 +4,21 @@
  * Run from repository root: php tests/test-v0237-rag-verified-review-queue.php
  */
 define('ABSPATH', __DIR__ . '/../');
+if (!function_exists('sanitize_textarea_field')) {
+    function sanitize_textarea_field($value) {
+        return trim(strip_tags((string) $value));
+    }
+}
+if (!function_exists('mb_substr')) {
+    function mb_substr($value, $start, $length = null) {
+        return $length === null ? substr((string) $value, $start) : substr((string) $value, $start, $length);
+    }
+}
+if (!function_exists('mb_strlen')) {
+    function mb_strlen($value) {
+        return strlen((string) $value);
+    }
+}
 require_once __DIR__ . '/../helpcenter-hck-platform/helpcenter/class-hc-ai-upgrades.php';
 
 $check = function($condition, $message) {
