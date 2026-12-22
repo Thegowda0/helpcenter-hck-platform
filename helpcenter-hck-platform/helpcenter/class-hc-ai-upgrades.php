@@ -1131,14 +1131,44 @@ class HC_RAG_Enhancements {
             $negative_total += (int) $band['negative_count'];
         }
         $rated = $positive_total + $negative_total;
+
+        // Complementary suppression prevents a single hidden band being
+        // reconstructed by subtracting all visible bands from the total.
+        $hidden_query_bands = array();
+        $hidden_feedback_bands = array();
+        foreach ($bands as $key => $band) {
+            if ((int) $band['query_count'] < 5) $hidden_query_bands[] = $key;
+            $rated_count = (int) $band['positive_count'] + (int) $band['negative_count'];
+            if ($rated_count < 5) $hidden_feedback_bands[] = $key;
+        }
+        if (count($hidden_query_bands) === 1) {
+            foreach ($bands as $key => $band) {
+                if ($key === $hidden_query_bands[0]) continue;
+                if (!in_array($key, $hidden_query_bands, true)) {
+                    $hidden_query_bands[] = $key;
+                    break;
+                }
+            }
+        }
+        if (count($hidden_feedback_bands) === 1) {
+            foreach ($bands as $key => $band) {
+                if ($key === $hidden_feedback_bands[0]) continue;
+                $rated_count = (int) $band['positive_count'] + (int) $band['negative_count'];
+                if ($rated_count >= 5) {
+                    $hidden_feedback_bands[] = $key;
+                    break;
+                }
+            }
+        }
+
         $report_bands = array();
         foreach ($bands as $band) {
             $count = (int) $band['query_count'];
             $positive = (int) $band['positive_count'];
             $negative = (int) $band['negative_count'];
             $rated_count = $positive + $negative;
-            $sample_visible = $count >= 5;
-            $feedback_visible = $rated_count >= 5;
+            $sample_visible = !in_array($band['key'], $hidden_query_bands, true) && $count >= 5;
+            $feedback_visible = !in_array($band['key'], $hidden_feedback_bands, true) && $rated_count >= 5;
             $report_bands[] = array(
                 'key' => $band['key'],
                 'label' => $band['label'],
