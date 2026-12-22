@@ -59,6 +59,9 @@ foreach ($cases as $index => $case) {
     foreach ($case['contains'] as $secret) {
         $check(stripos($clean['question'], $secret) === false, 'sensitive value is absent from sanitized case ' . ($index + 1));
     }
+    if ($index === 2) {
+        $check(stripos($clean['question'], 'payment card') !== false, 'ordinary payment-card wording is retained while the card number is redacted');
+    }
     $second = HC_RAG_Enhancements::redact_review_question($clean['question']);
     $check($second['redacted'] === false && $second['question'] === $clean['question'], 'redaction is stable and idempotent in case ' . ($index + 1));
 }
