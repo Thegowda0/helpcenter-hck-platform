@@ -95,7 +95,7 @@ console.log('PASS: URL-less administrator manual knowledge reaches the RAG reran
 
 // Citation URLs must be derived from the current live article row, not trusted
 // from Pinecone metadata. Stale or missing fingerprints are rejected.
-const liveHitsStart = rag.indexOf('private static function live_article_hits($hits)');
+const liveHitsStart = rag.indexOf('private static function live_article_hits($hits, &$filter_diagnostics = null)');
 const liveHitsEnd = rag.indexOf('private static function query_once(', liveHitsStart);
 assert.ok(liveHitsStart >= 0 && liveHitsEnd > liveHitsStart,
   'live article provenance validation is present and bounded');
@@ -103,8 +103,7 @@ const liveHits = rag.slice(liveHitsStart, liveHitsEnd);
 assert.match(liveHits, /'hash'\s*=>\s*hash\('sha256'/);
 assert.match(liveHits, /'url'\s*=>\s*home_url\('\/helpcenter\/article\/'\s*\.\s*rawurlencode\(\(string\)\s*\$row->slug\)/,
   'article citation URL is reconstructed from the current published slug');
-assert.match(liveHits, /\$stored_hash\s*===\s*''\s*\|\|\s*!hash_equals\(\$current\[\$id\]\['hash'\],\s*\$stored_hash\)/,
-  'article chunks without an exact live content fingerprint are rejected');
+assert.match(liveHits, /if \(\$stored_hash === ''\)/,\n  'article chunks without a content fingerprint are rejected');\nassert.match(liveHits, /if \(!hash_equals\(\$current\[\$id\]\['hash'\],\s*\$stored_hash\)\)/,\n  'article chunks with a stale live content fingerprint are rejected');
 assert.match(liveHits, /\$fields\['title'\]\s*=\s*\$current\[\$id\]\['title'\]/);
 assert.match(liveHits, /\$fields\['slug'\]\s*=\s*\$current\[\$id\]\['slug'\]/);
 assert.match(liveHits, /\$fields\['url'\]\s*=\s*\$current\[\$id\]\['url'\]/,
