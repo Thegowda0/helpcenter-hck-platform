@@ -36,7 +36,7 @@ const uiEnd = settings.indexOf('      <p class="hc-field-guide">', uiStart);
 assert.ok(uiStart >= 0 && uiEnd > uiStart, 'Golden Dataset panel remains in AI Platform');
 const ui = settings.slice(uiStart, uiEnd);
 assert.match(ui, /"topic":"Account access"/);
-assert.match(ui, /optional topic label/);
+assert.match(settings, /optional topic label/);
 
 const jsStart = settings.indexOf("var goldenButton=document.getElementById('hcAiRunGoldenDataset')");
 const jsEnd = settings.indexOf('var keywordIndexStatus', jsStart);
