@@ -462,23 +462,31 @@ class HC_AI {
   if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save settings first.'));
   $q=sanitize_textarea_field(wp_unslash($_POST['query']??''));
   if(mb_strlen($q)<3||mb_strlen($q)>500)wp_send_json_error(array('message'=>'Enter a test query between 3 and 500 characters.'));
-  if(!class_exists('HC_RAG_Enhancements'))wp_send_json_error(array('message'=>'The Pinecone reranking service is unavailable.'),503);
+  if(!class_exists('HC_RAG_Enhancements'))wp_send_json_error(array('message'=>'The hybrid retrieval service is unavailable.'),503);
   $vector=self::vector($q);
   if(is_wp_error($vector))wp_send_json_error(array('message'=>'Query embedding failed: '.$vector->get_error_message()));
   $retrieval=HC_RAG_Enhancements::retrieve_with_crag($q,$vector);
-  if(is_wp_error($retrieval))wp_send_json_error(array('message'=>'Pinecone retrieval/reranking failed: '.$retrieval->get_error_message()));
-  $threshold=0.35;
+  if(is_wp_error($retrieval))wp_send_json_error(array('message'=>'Hybrid retrieval/reranking failed: '.$retrieval->get_error_message()));
+  $threshold=HC_RAG_Enhancements::confidence_threshold();
+  $candidate_limit=max(8,min(50,absint(self::opt('retrieval_candidates','20'))?:20));
+  $keyword_candidate_limit=max(10,min(50,(int)self::opt('keyword_candidates','20')));
+  $top_n=max(1,min(8,absint(self::opt('context_passages','4'))?:4));
   $out=array();
   foreach((array)($retrieval['hits']??array()) as $hit){
    $fields=$hit['fields']??$hit;
    $score=(float)($hit['_hc_rerank_score']??0);
    $manual=isset($fields['content_type'])&&$fields['content_type']==='manual';
    $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
-   if(empty($fields['text'])||!$url||!wp_http_validate_url($url))continue;
+   if(empty($fields['text']))continue;
+   if($manual){
+    $training_id=sanitize_text_field((string)($fields['training_id']??''));
+    if(!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/',$training_id))continue;
+   }elseif(!$url||!wp_http_validate_url($url))continue;
    $out[]=array(
     'title'=>(string)($fields['title']??'Untitled knowledge'),
-    'url'=>$url,
+    'url'=>$manual?'':$url,
     'type'=>$manual?'Manual knowledge':'Help Center article',
+    'source_id'=>$manual?$training_id:absint($fields['article_id']??0),
     'score'=>round($score,5),
     'rerank_score'=>round($score,5),
     'passes_threshold'=>$score >= $threshold,
@@ -486,19 +494,22 @@ class HC_AI {
     'embedding_provider'=>(string)($fields['embedding_provider']??''),
     'embedding_model'=>(string)($fields['embedding_model']??''),
     'embedding_dimension'=>(int)($fields['embedding_dimension']??0),
+    'embedding_metadata_missing'=>!empty($hit['_hc_embedding_metadata_missing']),
     'excerpt'=>wp_html_excerpt(wp_strip_all_tags((string)$fields['text']),260,'…')
    );
   }
   wp_send_json_success(array(
-   'message'=>'Retrieved 20 Pinecone candidates, reranked with bge-reranker-v2-m3, and applied the 0.35 confidence gate.',
+   'message'=>'Hybrid retrieval completed. Semantic and (when enabled and ready) MySQL FULLTEXT candidates are merged, then reranked.',
    'results'=>$out,
    'threshold'=>$threshold,
    'top_score'=>(float)($retrieval['max_score']??0),
    'initial_top_score'=>(float)($retrieval['initial_max_score']??0),
    'crag_pass'=>(int)($retrieval['pass']??1),
    'rewritten_queries'=>array_values((array)($retrieval['queries']??array($q))),
-   'candidates_requested'=>20,
-   'top_n'=>4
+   'candidates_requested'=>$candidate_limit,
+   'keyword_candidates_requested'=>$keyword_candidate_limit,
+   'top_n'=>$top_n,
+   'retrieval_diagnostics'=>array_values((array)($retrieval['retrieval_diagnostics']??array()))
   ));
  }
  private static function set_article_manifest($article,$status,$chunks=null,$error='',$stale_chunks=null,$vector_ids=null){
