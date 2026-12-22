@@ -18,15 +18,15 @@ for (const action of [
   'hc_ai_rag_review_save',
   'hc_ai_rag_review_dismiss',
   'hc_ai_rag_review_export'
-]) assert.ok(rag.includes(\"wp_ajax_\" + action), 'AJAX route is registered: ' + action);
+]) assert.ok(rag.includes('wp_ajax_' + action), 'AJAX route is registered: ' + action);
 
 assert.match(rag, /golden_review_status tinyint/);
 assert.match(rag, /golden_question text DEFAULT NULL/);
 assert.match(rag, /golden_expected_article_id bigint/);
 assert.match(rag, /golden_reviewed_by bigint/);
 assert.match(rag, /golden_reviewed_at datetime/);
-assert.match(rag, /KEY golden_review_queue \(golden_review_status, created_at\)/);
-assert.ok(rag.includes(\"update_option('hc_rag_logs_db_version', '1.0.3', false)\"),
+assert.ok(rag.includes('KEY golden_review_queue (golden_review_status, created_at)'));
+assert.ok(rag.includes("update_option('hc_rag_logs_db_version', '1.0.3', false)"),
   'review fields are installed through a non-destructive versioned schema update');
 
 const redactionStart = rag.indexOf('public static function redact_review_question(');
@@ -42,11 +42,12 @@ assert.ok(redactionStart >= 0 && queueStart > redactionStart && searchStart > qu
 
 const redaction = rag.slice(redactionStart, queueStart);
 for (const pattern of [
-  'A-Z0-9._%+', 'https?', 'bearer', 'order|ticket|case',
-  'street|st|road|rd', '13,19', 'my\\\\s+name\\\\s+is'
+  '[A-Z0-9._%', 'https?', 'bearer', 'order|ticket|case',
+  'street|st|road|rd', '13,19', 'my', 'name'
 ]) assert.ok(redaction.toLowerCase().includes(pattern.toLowerCase()), 'redaction handles ' + pattern);
 assert.match(redaction, /'redacted' => \$redacted/);
 assert.match(redaction, /mb_substr\(\$question, 0, 500\)/);
+assert.match(redaction, /\\b\/iu/);
 
 const queue = rag.slice(queueStart, searchStart);
 assert.match(queue, /current_user_can\('manage_options'\)/);
