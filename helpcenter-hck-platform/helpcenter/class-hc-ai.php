@@ -195,15 +195,16 @@ class HC_AI {
    '/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i',
    '/(?:\+?\d[\d .()\-]{7,}\d)/',
    '/\b(?:order|ticket|invoice|account|tracking|customer|payment)\s*(?:id|number|no\.?|#|:)?\s*[A-Z0-9-]{5,}\b/i',
-   '/\b(?:my|our)\s+(?:order|account|invoice|ticket|payment|subscription)\b/i',
+    '/\b(?:my|our|the)\s+(?:order|package|parcel|shipment|delivery|tracking|ticket|case|invoice|account|payment|subscription)\b/i',
+    '/\b(?:track|check|lookup|look up|where is|update|cancel)\s+(?:(?:my|our|the)\s+)?(?:order|package|parcel|shipment|delivery|tracking|ticket|case|invoice|payment|subscription)\b/i',
    '/\b(?:refund|return|cancellation|cancel|billing|shipping|delivery|warranty|company policy|our policy|support policy|account access|password reset)\b/i'
   );
   foreach($sensitive_patterns as $pattern){if(preg_match($pattern,$query))return array('enabled'=>true,'context'=>'','sources'=>array(),'reason'=>'privacy_or_policy_query');}
   $query=trim(preg_replace('/\s+/u',' ',$query));
   if($query===''||mb_strlen($query)<4)return array('enabled'=>true,'context'=>'','sources'=>array(),'reason'=>'query_too_short');
   $country=strtoupper(sanitize_text_field(self::opt('web_search_country','IN')));
-  if(!in_array($country,array('IN','US','GB','AU','CA','SG','ALL'),true))$country='IN';
-  $language=sanitize_text_field(self::opt('web_search_language','en'));
+   $language=strtolower(sanitize_text_field(self::opt('web_search_language','en')));
+   if(!in_array($language,array('en','hi','kn','ta','te','bn','mr','gu'),true))$language='en';
   if(!preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/',$language))$language='en';
   $domains_raw=(string)self::opt('web_search_domains','');
   $domains=array();
