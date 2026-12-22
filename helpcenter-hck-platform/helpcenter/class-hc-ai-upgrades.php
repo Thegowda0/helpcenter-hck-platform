@@ -1134,7 +1134,7 @@ class HC_RAG_Enhancements {
             'current_threshold' => $current_threshold,
             'current_metrics' => $current_row,
             'rows' => $rows,
-            'caveat' => 'Exploratory re-scoring of the candidates observed in this run, with threshold filtering and top-K refill. CRAG retry decisions are not replayed separately at each threshold; do not apply a candidate without a larger, representative holdout evaluation.'
+            'caveat' => 'Exploratory re-scoring of the passage candidates observed in this run, with threshold filtering and the configured top-K passage limit. CRAG retry decisions are not replayed separately at each threshold; do not apply a candidate without a larger, representative holdout evaluation.'
         );
     }
 
@@ -1307,30 +1307,23 @@ class HC_RAG_Enhancements {
             }
 
             $benchmark_hits = array_values((array) ($retrieval['_hc_benchmark_ranked_candidates'] ?? $ranked_hits));
-            $score_by_article = array();
-            foreach ($benchmark_hits as $hit) {
+            // Keep passage-level candidates here because the runtime context
+            // limit is applied to passages, not unique articles. Article-level
+            // benchmark ranks are calculated separately above.
+            $candidate_scores = array();
+            $gate_top_score = 0.0;
+            $expected_score = 0.0;
+            $gate_rank = 0;
+            foreach ($benchmark_hits as $candidate_position => $hit) {
                 $meta = $hit['fields'] ?? $hit;
                 $article_id = absint($meta['article_id'] ?? 0);
                 if (!$article_id) continue;
                 $score = max(0.0, min(1.0, (float) ($hit['_hc_rerank_score'] ?? 0)));
-                if (!isset($score_by_article[$article_id]) || $score > $score_by_article[$article_id]) {
-                    $score_by_article[$article_id] = $score;
-                }
-            }
-            $candidate_scores = array();
-            foreach ($score_by_article as $article_id => $score) {
-                $candidate_scores[] = array('article_id' => (int) $article_id, 'score' => (float) $score);
-            }
-            usort($candidate_scores, function($a, $b) {
-                return (float) $b['score'] <=> (float) $a['score'];
-            });
-            $gate_top_score = $candidate_scores ? (float) $candidate_scores[0]['score'] : 0.0;
-            $expected_score = isset($score_by_article[(int) $case['expected_article_id']]) ? (float) $score_by_article[(int) $case['expected_article_id']] : 0.0;
-            $gate_rank = 0;
-            foreach ($candidate_scores as $candidate_position => $candidate) {
-                if ((int) $candidate['article_id'] === (int) $case['expected_article_id']) {
-                    $gate_rank = $candidate_position + 1;
-                    break;
+                $candidate_scores[] = array('article_id' => $article_id, 'score' => $score);
+                $gate_top_score = max($gate_top_score, $score);
+                if ($article_id === (int) $case['expected_article_id']) {
+                    $expected_score = max($expected_score, $score);
+                    if (!$gate_rank) $gate_rank = count($candidate_scores);
                 }
             }
 
