@@ -567,13 +567,17 @@ class HC_RAG_Enhancements {
     private static function query_once($query, $vector, $deadline = 0) {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
         $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
-        $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20)), $fields, true);
+        $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
+        $keyword_limit = max(10, min(50, absint(HC_AI::opt('keyword_candidates', '20')) ?: 20));
+        $context_passage_limit = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
+        $rerank_threshold = self::confidence_threshold();
+        $keyword_index_ready = method_exists('HC_AI', 'keyword_fulltext_index_ready') ? HC_AI::keyword_fulltext_index_ready() : false;
+        $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, $candidate_limit, $fields, true);
         $dense_retrieval_error = is_wp_error($matches) ? sanitize_key($matches->get_error_code()) : '';
         // Keep lexical retrieval alive when Pinecone's dense search is temporarily
         // unavailable. The same cross-encoder still reranks the merged candidates.
         $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
-        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, HC_AI::opt('keyword_candidates', '20')));
-        $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
+        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, $keyword_limit));
         $candidates = self::fuse_candidates($dense_candidates, $keyword_candidates, $candidate_limit);
         $provider = (string) HC_AI::opt('embedding_provider', 'gemini');
         $model = (string) HC_AI::opt($provider . '_embedding_model', $provider === 'openai' ? 'text-embedding-3-small' : 'gemini-embedding-001');
@@ -601,7 +605,25 @@ class HC_RAG_Enhancements {
             }
             $compatible[] = $hit;
         }
-        if (!$compatible) return $dense_retrieval_error ? new WP_Error('hc_rag_dense_search', 'Vector search failed and keyword retrieval found no usable article candidates.', array('source_error' => $dense_retrieval_error)) : array('hits' => array(), 'max_score' => 0.0);
+        $retrieval_metrics = array(
+            'dense_candidates' => count($dense_candidates),
+            'keyword_candidates' => count($keyword_candidates),
+            'fused_candidates' => count($candidates),
+            'compatible_candidates' => count($compatible),
+            'reranked_candidates' => 0,
+            'retrieval_queries' => 1,
+            'keyword_index_ready' => (bool) $keyword_index_ready,
+            'dense_search_error' => $dense_retrieval_error,
+            'candidate_limit' => $candidate_limit,
+            'keyword_candidate_limit' => $keyword_limit,
+            'context_passages_limit' => $context_passage_limit,
+            'rerank_threshold' => $rerank_threshold
+        );
+        if (!$compatible) {
+            return $dense_retrieval_error
+                ? new WP_Error('hc_rag_dense_search', 'Vector search failed and keyword retrieval found no usable article candidates.', array('source_error' => $dense_retrieval_error, 'retrieval_metrics' => $retrieval_metrics))
+                : array('hits' => array(), 'max_score' => 0.0, 'retrieval_metrics' => $retrieval_metrics);
+        }
 
         $documents = array();
         foreach ($compatible as $hit) {
@@ -630,7 +652,12 @@ class HC_RAG_Enhancements {
                 'return_documents' => true
             ))
         ));
-        if (is_wp_error($reranked)) return $reranked;
+        if (is_wp_error($reranked)) {
+            $error_data = $reranked->get_error_data();
+            $error_data = is_array($error_data) ? $error_data : array();
+            $error_data['retrieval_metrics'] = $retrieval_metrics;
+            return new WP_Error($reranked->get_error_code(), $reranked->get_error_message(), $error_data);
+        }
         $data = $reranked['data'] ?? ($reranked['result']['data'] ?? array());
         $ranked = array();
         foreach ((array) $data as $entry) {
@@ -644,7 +671,8 @@ class HC_RAG_Enhancements {
             return (float) ($b['_hc_rerank_score'] ?? 0) <=> (float) ($a['_hc_rerank_score'] ?? 0);
         });
         $max = $ranked ? (float) ($ranked[0]['_hc_rerank_score'] ?? 0) : 0.0;
-        return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error);
+        $retrieval_metrics['reranked_candidates'] = count($ranked);
+        return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error, 'retrieval_metrics' => $retrieval_metrics);
     }
 
     private static function rewrite_queries($query, $deadline = 0, $max_queries = 2) {
@@ -679,6 +707,22 @@ class HC_RAG_Enhancements {
         return array_slice(array_values($queries), 0, $max_queries);
     }
 
+    private static function combine_retrieval_metrics($left, $right) {
+        $left = is_array($left) ? $left : array();
+        $right = is_array($right) ? $right : array();
+        $combined = $left;
+        foreach (array('dense_candidates','keyword_candidates','fused_candidates','compatible_candidates','reranked_candidates','retrieval_queries') as $key) {
+            $combined[$key] = max(0, (int) ($left[$key] ?? 0)) + max(0, (int) ($right[$key] ?? 0));
+        }
+        $combined['keyword_index_ready'] = !empty($left['keyword_index_ready']) || !empty($right['keyword_index_ready']);
+        if (!empty($right['dense_search_error'])) $combined['dense_search_error'] = sanitize_key((string) $right['dense_search_error']);
+        foreach (array('candidate_limit','keyword_candidate_limit','context_passages_limit','rerank_threshold') as $key) {
+            if (array_key_exists($key, $right)) $combined[$key] = $right[$key];
+            elseif (array_key_exists($key, $left)) $combined[$key] = $left[$key];
+        }
+        return $combined;
+    }
+
     public static function retrieve_with_crag($query, $initial_vector = null, $deadline = 0) {
         $query = sanitize_textarea_field((string) $query);
         $vector = is_array($initial_vector) && $initial_vector ? $initial_vector : HC_AI::vector($query, true);
@@ -693,10 +737,12 @@ class HC_RAG_Enhancements {
         if ($vector) {
             $first = self::query_once($query, $vector, $deadline);
             if (is_wp_error($first)) {
+                $first_error_data = $first->get_error_data();
                 $first = array(
                     'hits' => array(),
                     'max_score' => 0.0,
-                    'initial_retrieval_error' => sanitize_text_field($first->get_error_code())
+                    'initial_retrieval_error' => sanitize_key($first->get_error_code()),
+                    'retrieval_metrics' => is_array($first_error_data) && is_array($first_error_data['retrieval_metrics'] ?? null) ? $first_error_data['retrieval_metrics'] : array()
                 );
             }
         } else {
@@ -707,9 +753,11 @@ class HC_RAG_Enhancements {
                 'hits' => array(),
                 'max_score' => 0.0,
                 'initial_retrieval_error' => sanitize_text_field($initial_embedding_error ? $initial_embedding_error->get_error_code() : 'hc_ai_embedding_unavailable'),
-                'initial_embedding_failed' => true
+                'initial_embedding_failed' => true,
+                'retrieval_metrics' => array()
             );
         }
+        $first['retrieval_metrics'] = is_array($first['retrieval_metrics'] ?? null) ? $first['retrieval_metrics'] : array();
         $first['initial_max_score'] = (float) ($first['max_score'] ?? 0);
         $first['queries'] = array($query);
         if ((float) $first['max_score'] >= self::confidence_threshold()) {
@@ -717,6 +765,7 @@ class HC_RAG_Enhancements {
                 return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
             }));
             $first['pass'] = 1;
+            $first['crag_attempted'] = false;
             return $first;
         }
 
@@ -744,6 +793,7 @@ class HC_RAG_Enhancements {
         $second_hits = array();
         $second_max = 0.0;
         $executed_rewrites = array();
+        $combined_metrics = (array) ($first['retrieval_metrics'] ?? array());
         foreach ($rewrites as $rewrite) {
             // A fast rewritten pass is bounded to an 8s embedding, a retryable 7s Pinecone search and an 8s rerank.
             if ($deadline > 0 && ($deadline - microtime(true)) < 32) {
@@ -758,7 +808,14 @@ class HC_RAG_Enhancements {
             if (is_wp_error($rewrite_vector)) continue;
             $executed_rewrites[] = $rewrite;
             $result = self::query_once($rewrite, $rewrite_vector, $deadline);
-            if (is_wp_error($result)) continue;
+            if (is_wp_error($result)) {
+                $rewrite_error_data = $result->get_error_data();
+                if (is_array($rewrite_error_data) && is_array($rewrite_error_data['retrieval_metrics'] ?? null)) {
+                    $combined_metrics = self::combine_retrieval_metrics($combined_metrics, $rewrite_error_data['retrieval_metrics']);
+                }
+                continue;
+            }
+            $combined_metrics = self::combine_retrieval_metrics($combined_metrics, $result['retrieval_metrics'] ?? array());
             $second_max = max($second_max, (float) $result['max_score']);
             foreach ((array) $result['hits'] as $hit) {
                 $meta = $hit['fields'] ?? $hit;
@@ -779,6 +836,8 @@ class HC_RAG_Enhancements {
         $first['pass'] = 2;
         $first['crag_attempt_count'] = count($executed_rewrites);
         $first['crag_rewritten'] = !empty($executed_rewrites);
+        $first['retrieval_metrics'] = $combined_metrics;
+        $first['crag_attempted'] = true;
         return $first;
     }
 
