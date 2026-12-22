@@ -12,7 +12,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 
-assert.equal(headerVersion, '0.2.36', 'plugin header carries the current adaptive RAG version');
+assert.equal(headerVersion, '0.2.37', 'plugin header carries the current adaptive RAG version');
 assert.equal(runtimeVersion, headerVersion, 'runtime and header versions match');
 
 // Settings must be visible in AI Platform and persist through the existing scoped settings form.
@@ -273,4 +273,4 @@ assert.match(rag, /array_slice\(\$merged, 0, \$context_limit\)/,
 assert.match(settings, /diagnosticSummary=.*retrieval_diagnostics/,
   'AI Platform displays the actual hybrid candidate pipeline for every pass');
 
-console.log('PASS: v0.2.36 adaptive hybrid RAG, external-search privacy, and accurate retrieval diagnostics.');
+console.log('PASS: v0.2.37 adaptive hybrid RAG, external-search privacy, and accurate retrieval diagnostics.');
