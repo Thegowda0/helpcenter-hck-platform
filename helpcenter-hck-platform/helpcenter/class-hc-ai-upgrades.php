@@ -652,7 +652,7 @@ class HC_RAG_Enhancements {
             $chunker_version = trim((string) ($meta['chunker_version'] ?? ''));
             if ($chunker_version === '') $chunker_version = 'legacy';
             if ($content_type !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1', 'keyword-v1', 'extended-v1'), true)) continue;
-            if ($content_type === 'manual') {
+            if ($is_manual) {
                 // Manual training records intentionally have no public article URL.
                 // Accept only IDs created by the administrator-only train_text() flow.
                 $training_id = sanitize_text_field((string) ($meta['training_id'] ?? ''));
