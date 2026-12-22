@@ -11,9 +11,9 @@ const bootstrap = read(root + 'helpcenter/helpcenter.php');
 const plugin = read(root + 'helpcenter-hck-platform.php');
 
 for (const token of [
-  'hc_ai_index_sources',
-  'hc_ai_index_jobs',
-  'hc_ai_index_job_items',
+  "self::table('sources')",
+  "self::table('jobs')",
+  "self::table('job_items')",
   'ajax_list_sources',
   'ajax_retry_batch',
   'ajax_integrity',
