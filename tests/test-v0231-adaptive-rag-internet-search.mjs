@@ -243,6 +243,10 @@ const diagnosticStart = ai.indexOf('public static function test_retrieval(){');
 const diagnosticEnd = ai.indexOf('private static function set_article_manifest(', diagnosticStart);
 assert.ok(diagnosticStart >= 0 && diagnosticEnd > diagnosticStart, 'admin retrieval diagnostic endpoint exists');
 const diagnosticEndpoint = ai.slice(diagnosticStart, diagnosticEnd);
+assert.match(diagnosticEndpoint, /retrieve_with_crag\(\$q\)/,
+  'the admin tester lets CRAG handle initial embedding failures and corrective rewrites');
+assert.doesNotMatch(diagnosticEndpoint, /\$vector=self::vector\(\$q\)/,
+  'the diagnostic endpoint does not abort before a corrective pass when the first embedding fails');
 assert.match(diagnosticEndpoint, /HC_RAG_Enhancements::confidence_threshold\(\)/,
   'the diagnostic endpoint shares the runtime confidence threshold');
 assert.match(diagnosticEndpoint, /retrieval_candidates/);
