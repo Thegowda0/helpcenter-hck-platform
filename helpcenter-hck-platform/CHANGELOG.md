@@ -1,3 +1,11 @@
+## 0.2.38 — Verified RAG topic and article diagnostics
+
+- Capture the expected article's first-pass rank before CRAG rewrites replace the initial retrieval list, so retry recovery is measured only when the target was genuinely absent initially and appears after rewriting.
+- Add optional, administrator-supplied topic labels to Golden Dataset cases and group benchmark quality by topic without changing existing case formats.
+- Add expected-article gap summaries with case volume, hit/miss counts, hit rate, top-1 rate and CRAG recovery/persistent-miss counts, ordered to surface the weakest documented areas first.
+- Expand per-case diagnostics to show initial rank, final rank and whether CRAG recovered the expected article or the target remained missing.
+- Keep the live confidence threshold unchanged; the new report is diagnostic evidence, not an automatic production calibration.
+
 ## 0.2.37 — Verified real-query RAG review queue
 
 - Add an administrator-only review queue for low-confidence and negatively rated retrieval records.
