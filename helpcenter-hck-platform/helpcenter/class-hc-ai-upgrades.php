@@ -719,6 +719,17 @@ class HC_RAG_Enhancements {
         }
         $first['initial_max_score'] = (float) ($first['max_score'] ?? 0);
         $first['queries'] = array($query);
+        $first['_hc_initial_article_ids'] = array();
+        foreach ((array) ($first['hits'] ?? array()) as $initial_hit) {
+            // A candidate below the live confidence gate was not actually
+            // available to the answering path and must not count as an initial hit.
+            if ((float) ($initial_hit['_hc_rerank_score'] ?? 0) < self::confidence_threshold()) continue;
+            $initial_meta = $initial_hit['fields'] ?? $initial_hit;
+            $initial_article_id = absint($initial_meta['article_id'] ?? 0);
+            if ($initial_article_id && !in_array($initial_article_id, $first['_hc_initial_article_ids'], true)) {
+                $first['_hc_initial_article_ids'][] = $initial_article_id;
+            }
+        }
         $first['retrieval_diagnostics'] = array();
         if (!empty($first['diagnostics'])) {
             $first['retrieval_diagnostics'][] = array_merge(array('pass' => 'initial'), (array) $first['diagnostics']);
@@ -835,19 +846,34 @@ class HC_RAG_Enhancements {
         $threshold_correct = 0;
         $second_pass_count = 0;
         $second_pass_success_count = 0;
+        $crag_initial_miss_count = 0;
+        $crag_recovered_count = 0;
+        $crag_persisted_miss_count = 0;
+        $initial_hit_count = 0;
         $rewrite_attempts = 0;
 
         foreach ($results as $result) {
             $rank = max(0, (int) ($result['rank'] ?? 0));
             $score = max(0.0, min(1.0, (float) ($result['top_score'] ?? 0)));
             $pass = max(1, (int) ($result['crag_pass'] ?? 1));
+            $initial_rank = max(0, (int) ($result['initial_rank'] ?? 0));
             $rewrites = max(0, (int) ($result['rewrite_count'] ?? 0));
             $is_hit = $rank > 0;
 
             $score_sum += $score;
             $rewrite_attempts += $rewrites;
-            if ($pass >= 2) $second_pass_count++;
-            if ($pass >= 2 && $is_hit) $second_pass_success_count++;
+            if ($initial_rank > 0) $initial_hit_count++;
+            $crag_retried = $pass >= 2 && $rewrites > 0;
+            if ($crag_retried) $second_pass_count++;
+            if ($crag_retried && $initial_rank === 0) {
+                $crag_initial_miss_count++;
+                if ($is_hit) {
+                    $crag_recovered_count++;
+                    $second_pass_success_count++;
+                } else {
+                    $crag_persisted_miss_count++;
+                }
+            }
             if ($score >= $threshold) {
                 $threshold_passed++;
                 if ($is_hit) $threshold_correct++;
@@ -892,9 +918,101 @@ class HC_RAG_Enhancements {
             'mean_incorrect_score' => $ratio($miss_score_sum, $miss_score_count),
             'second_pass_count' => $second_pass_count,
             'second_pass_success_count' => $second_pass_success_count,
+            'initial_hit_count' => $initial_hit_count,
+            'crag_initial_miss_count' => $crag_initial_miss_count,
+            'crag_recovered_count' => $crag_recovered_count,
+            'crag_persisted_miss_count' => $crag_persisted_miss_count,
             'rewrite_attempts' => $rewrite_attempts,
             'mean_rewrites' => $ratio($rewrite_attempts, $total)
         );
+    }
+
+    /**
+     * Group a verified benchmark by its administrator-supplied topic and
+     * expected HelpCenter article. This keeps aggregate diagnosis separate
+     * from raw live customer logs and never changes the production threshold.
+     */
+    public static function calculate_benchmark_segments($results, $threshold, $top_k) {
+        $topic_groups = array();
+        $article_groups = array();
+
+        foreach (array_values((array) $results) as $result) {
+            if (!is_array($result)) continue;
+
+            $topic = trim((string) ($result['topic'] ?? ''));
+            if ($topic === '') $topic = 'Unlabelled';
+            $topic_key = function_exists('mb_strtolower') ? mb_strtolower($topic) : strtolower($topic);
+            if (!isset($topic_groups[$topic_key])) {
+                $topic_groups[$topic_key] = array('topic' => $topic, 'results' => array());
+            }
+            $topic_groups[$topic_key]['results'][] = $result;
+
+            $article_id = max(0, (int) ($result['expected_article_id'] ?? 0));
+            if ($article_id < 1) continue;
+            if (!isset($article_groups[$article_id])) {
+                $article_groups[$article_id] = array(
+                    'expected_article_id' => $article_id,
+                    'article' => (string) ($result['expected'] ?? ('Article #' . $article_id)),
+                    'results' => array()
+                );
+            }
+            $article_groups[$article_id]['results'][] = $result;
+        }
+
+        $topics = array();
+        foreach ($topic_groups as $group) {
+            $metrics = self::calculate_benchmark_metrics($group['results'], $threshold, $top_k);
+            $topics[] = array(
+                'topic' => $group['topic'],
+                'cases' => (int) $metrics['total'],
+                'hits' => (int) $metrics['correct'],
+                'misses' => max(0, (int) $metrics['total'] - (int) $metrics['correct']),
+                'accuracy' => (float) $metrics['accuracy'],
+                'hit_at_1' => (float) $metrics['hit_at_1'],
+                'hit_at_3' => (float) $metrics['hit_at_3'],
+                'hit_at_k' => (float) $metrics['hit_at_k'],
+                'mean_top_score' => (float) $metrics['mean_top_score'],
+                'crag_attempts' => (int) $metrics['second_pass_count'],
+                'crag_initial_misses' => (int) $metrics['crag_initial_miss_count'],
+                'crag_recovered' => (int) $metrics['crag_recovered_count'],
+                'crag_persisted_misses' => (int) $metrics['crag_persisted_miss_count']
+            );
+        }
+
+        $articles = array();
+        foreach ($article_groups as $group) {
+            $metrics = self::calculate_benchmark_metrics($group['results'], $threshold, $top_k);
+            $articles[] = array(
+                'expected_article_id' => (int) $group['expected_article_id'],
+                'article' => $group['article'],
+                'cases' => (int) $metrics['total'],
+                'hits' => (int) $metrics['correct'],
+                'misses' => max(0, (int) $metrics['total'] - (int) $metrics['correct']),
+                'hit_rate' => (float) $metrics['accuracy'],
+                'hit_at_1' => (float) $metrics['hit_at_1'],
+                'mean_top_score' => (float) $metrics['mean_top_score'],
+                'crag_attempts' => (int) $metrics['second_pass_count'],
+                'crag_initial_misses' => (int) $metrics['crag_initial_miss_count'],
+                'crag_recovered' => (int) $metrics['crag_recovered_count'],
+                'crag_persisted_misses' => (int) $metrics['crag_persisted_miss_count']
+            );
+        }
+
+        // Put the weakest, repeatedly tested topics/articles first so that the
+        // report leads with the largest documented knowledge gaps.
+        usort($topics, function($a, $b) {
+            if ($a['accuracy'] !== $b['accuracy']) return $a['accuracy'] <=> $b['accuracy'];
+            if ($a['cases'] !== $b['cases']) return $b['cases'] <=> $a['cases'];
+            return strcasecmp($a['topic'], $b['topic']);
+        });
+        usort($articles, function($a, $b) {
+            if ($a['hit_rate'] !== $b['hit_rate']) return $a['hit_rate'] <=> $b['hit_rate'];
+            if ($a['misses'] !== $b['misses']) return $b['misses'] <=> $a['misses'];
+            if ($a['cases'] !== $b['cases']) return $b['cases'] <=> $a['cases'];
+            return $a['expected_article_id'] <=> $b['expected_article_id'];
+        });
+
+        return array('topics' => $topics, 'article_gaps' => $articles);
     }
 
     public static function golden_benchmark() {
@@ -931,6 +1049,18 @@ class HC_RAG_Enhancements {
                 $invalid_cases[] = array('case' => $case_number, 'message' => 'Question must contain 3 to 500 characters.');
                 continue;
             }
+
+            $raw_topic = $case['topic'] ?? '';
+            if ($raw_topic !== '' && !is_string($raw_topic)) {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Optional topic must be text.');
+                continue;
+            }
+            $topic = trim(preg_replace('/\\s+/u', ' ', sanitize_text_field((string) $raw_topic)));
+            if (mb_strlen($topic) > 48) {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Optional topic must be 48 characters or fewer.');
+                continue;
+            }
+            if ($topic === '') $topic = 'Unlabelled';
 
             $raw_id = $case['expected_article_id'] ?? null;
             $id_provided = $raw_id !== null && $raw_id !== '';
@@ -1000,6 +1130,7 @@ class HC_RAG_Enhancements {
             $article = $id_article ?: $url_article;
             $validated[] = array(
                 'question' => $query,
+                'topic' => $topic,
                 'expected_article_id' => (int) $article->id,
                 'expected' => 'Article #' . (int) $article->id . ' · ' . sanitize_text_field((string) $article->title)
             );
@@ -1020,9 +1151,11 @@ class HC_RAG_Enhancements {
             if (is_wp_error($retrieval)) {
                 $results[] = array(
                     'question' => $case['question'],
+                    'topic' => $case['topic'],
                     'expected' => $case['expected'],
                     'expected_article_id' => (int) $case['expected_article_id'],
                     'rank' => 0,
+                    'initial_rank' => 0,
                     'top_score' => 0.0,
                     'returned_top_score' => 0.0,
                     'initial_top_score' => 0.0,
@@ -1044,15 +1177,24 @@ class HC_RAG_Enhancements {
                 }
             }
 
+            $initial_rank = 0;
+            foreach ((array) ($retrieval['_hc_initial_article_ids'] ?? array()) as $initial_position => $initial_article_id) {
+                if (absint($initial_article_id) === (int) $case['expected_article_id']) {
+                    $initial_rank = $initial_position + 1;
+                    break;
+                }
+            }
             $top_score = max(0.0, min(1.0, (float) ($retrieval['max_score'] ?? 0)));
             $returned_top_score = $ranked_hits ? max(0.0, min(1.0, (float) ($ranked_hits[0]['_hc_rerank_score'] ?? 0))) : 0.0;
             $crag_pass = max(1, (int) ($retrieval['pass'] ?? 1));
             $rewrite_count = max(0, count((array) ($retrieval['queries'] ?? array())) - 1);
             $results[] = array(
                 'question' => $case['question'],
+                'topic' => $case['topic'],
                 'expected' => $case['expected'],
                 'expected_article_id' => (int) $case['expected_article_id'],
                 'rank' => $rank,
+                'initial_rank' => $initial_rank,
                 'top_score' => $top_score,
                 'returned_top_score' => $returned_top_score,
                 'initial_top_score' => max(0.0, min(1.0, (float) ($retrieval['initial_max_score'] ?? 0))),
@@ -1065,6 +1207,7 @@ class HC_RAG_Enhancements {
         $threshold = self::confidence_threshold();
         $top_k = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
         $metrics = self::calculate_benchmark_metrics($results, $threshold, $top_k);
+        $segments = self::calculate_benchmark_segments($results, $threshold, $top_k);
         wp_send_json_success(array(
             'message' => 'Golden Dataset benchmark completed. Reranker scores are ranking signals, not probabilities.',
             'total' => (int) $metrics['total'],
@@ -1086,8 +1229,14 @@ class HC_RAG_Enhancements {
             'mean_incorrect_score' => (float) $metrics['mean_incorrect_score'],
             'second_pass_count' => (int) $metrics['second_pass_count'],
             'second_pass_success_count' => (int) $metrics['second_pass_success_count'],
+            'initial_hit_count' => (int) $metrics['initial_hit_count'],
+            'crag_initial_miss_count' => (int) $metrics['crag_initial_miss_count'],
+            'crag_recovered_count' => (int) $metrics['crag_recovered_count'],
+            'crag_persisted_miss_count' => (int) $metrics['crag_persisted_miss_count'],
             'rewrite_attempts' => (int) $metrics['rewrite_attempts'],
             'mean_rewrites' => (float) $metrics['mean_rewrites'],
+            'topics' => $segments['topics'],
+            'article_gaps' => $segments['article_gaps'],
             'results' => $results
         ));
     }

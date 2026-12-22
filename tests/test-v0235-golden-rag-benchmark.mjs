@@ -10,7 +10,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.37');
+assert.equal(header, '0.2.38');
 assert.equal(runtime, header);
 
 const benchmarkStart = rag.indexOf('public static function golden_benchmark()');
@@ -39,7 +39,7 @@ const metrics = rag.slice(metricsStart, metricsEnd);
 for (const key of [
   'hit_at_1','hit_at_3','hit_at_k','mrr','ndcg','threshold_precision',
   'threshold_recall','mean_correct_score','mean_incorrect_score',
-  'second_pass_count','second_pass_success_count','rewrite_attempts'
+  'second_pass_count','second_pass_success_count','initial_hit_count','crag_initial_miss_count','crag_recovered_count','crag_persisted_miss_count','rewrite_attempts'
 ]) assert.ok(metrics.includes("'" + key + "'"), 'metrics helper returns ' + key);
 
 const uiStart = settings.indexOf('<div class="hc-ai-golden-benchmark"');
@@ -59,6 +59,8 @@ assert.match(handler, /invalid_cases/);
 assert.match(handler, /threshold_precision/);
 assert.match(handler, /mean_correct_score/);
 assert.match(handler, /mean_incorrect_score/);
-assert.match(handler, /second_pass_success_count/);
+assert.match(handler, /crag_recovered_count/);
+assert.match(handler, /crag_initial_miss_count/);
+assert.match(handler, /crag_persisted_miss_count/);
 
-console.log('PASS: v0.2.37 Golden Dataset validation, published-target checks, top-K/MRR/nDCG, score separation and CRAG metrics.');
+console.log('PASS: v0.2.38 Golden Dataset validation, published-target checks, top-K/MRR/nDCG, score separation and CRAG metrics.');
