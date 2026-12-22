@@ -314,6 +314,20 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
              </div>
            </div>
          </section>
+         <section class="hc-admin-card hc-ai-semantic-cache-card" style="margin-top:18px">
+           <div class="hc-admin-card-head"><h3><i class="fa-solid fa-bolt"></i> Semantic Q&A cache</h3><span class="hc-muted">First-party answers only</span></div>
+           <div class="hc-admin-card-body">
+             <p class="hc-muted">The <code>qa_cache</code> Pinecone namespace can return a previously verified HelpCenter answer before full retrieval. Every hit is checked against the current published article records and their content fingerprints, then re-verified against current source text. Manual-training and Internet-derived answers are not stored in this cache.</p>
+             <div class="hc-admin-field-row">
+               <div class="hc-admin-field"><label class="hc-admin-switch"><input type="checkbox" name="settings[hc_ai_semantic_cache_enabled]" value="1" <?php checked(($s['hc_ai_semantic_cache_enabled'] ?? '1') === '1'); ?>><span></span><strong>Enable semantic Q&A cache</strong></label><small>Default ON. Disable to bypass cache lookup and cache writes without deleting existing entries.</small></div>
+               <div class="hc-admin-field"><label>Minimum semantic similarity</label><select name="settings[hc_ai_semantic_cache_threshold]"><?php foreach(array('0.90','0.92','0.94','0.95','0.96','0.97','0.98','0.99') as $score): ?><option value="<?php echo esc_attr($score); ?>" <?php selected((string)($s['hc_ai_semantic_cache_threshold'] ?? '0.94'),$score); ?>><?php echo esc_html($score); ?></option><?php endforeach; ?></select><small>Default 0.94. Higher values reduce false cache matches; tune with the golden dataset.</small></div>
+               <div class="hc-admin-field"><label>Cache retention</label><select name="settings[hc_ai_semantic_cache_ttl_days]"><?php foreach(array(7,14,30,60,90) as $days): ?><option value="<?php echo $days; ?>" <?php selected((int)($s['hc_ai_semantic_cache_ttl_days'] ?? 30),$days); ?>><?php echo $days; ?> days</option><?php endforeach; ?></select><small>Expired records are removed by the scheduled cache cleanup.</small></div>
+               <div class="hc-admin-field"><label>Maximum cache candidates</label><select name="settings[hc_ai_semantic_cache_candidates]"><?php foreach(array(4,8,12,16,24) as $count): ?><option value="<?php echo $count; ?>" <?php selected((int)($s['hc_ai_semantic_cache_candidates'] ?? 12),$count); ?>><?php echo $count; ?> candidates</option><?php endforeach; ?></select><small>Top matching records checked before normal RAG retrieval.</small></div>
+               <div class="hc-admin-field"><label>Cache namespace</label><input type="text" value="qa_cache" readonly disabled><small>Fixed namespace; it does not share or overwrite the article-vector namespace.</small></div>
+             </div>
+             <p class="hc-field-guide">Safety: cached answers are not trusted solely because their vector score is high. The system verifies article visibility, content hashes and answer support before returning a hit. When the cache is unavailable or verification fails, the request falls through to normal CRAG retrieval.</p>
+           </div>
+         </section>
          <section class="hc-admin-card hc-ai-web-search-card" style="margin-top:18px">
            <div class="hc-admin-card-head"><h3><i class="fa-solid fa-globe"></i> Optional Internet-assisted answers</h3><span class="hc-muted">Disabled by default</span></div>
            <div class="hc-admin-card-body">
