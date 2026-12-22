@@ -233,7 +233,7 @@ class HC_RAG_Enhancements {
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table();
         $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
-        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.1') return;
+        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.2') return;
         $charset = $wpdb->get_charset_collate();
         dbDelta("CREATE TABLE {$table} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -248,11 +248,12 @@ class HC_RAG_Enhancements {
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY confidence_created (top_score, created_at),
+            KEY created_at_lookup (created_at),
             KEY feedback_created (feedback, created_at),
             KEY session_lookup (session_hash, created_at),
             KEY draft_lookup (drafted, created_at)
         ) {$charset};");
-        update_option('hc_rag_logs_db_version', '1.0.1', false);
+        update_option('hc_rag_logs_db_version', '1.0.2', false);
     }
 
     public static function cron_schedules($schedules) {
