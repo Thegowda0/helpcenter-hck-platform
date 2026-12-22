@@ -1224,7 +1224,7 @@ class HC_RAG_Enhancements {
             '/\\b(?:https?:\\/\\/|www\\.)[^\\s<]+/iu',
             '/\\b(?:bearer\\s+[A-Z0-9._~+\\/-]{12,}|(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password|passcode|otp|one[ -]?time[ -]?password|pin)\\s*[:=]\\s*[^\\s,;]+)/iu',
             '/\\b(?:my\\s+)?(?:password|passcode|otp|pin|secret)\\s+(?:is|equals)\\s+[^\\s,;]+/iu',
-            '/\\b(?:order|ticket|case|invoice|tracking|shipment|reference|ref|customer|account|transaction|payment)\\s*(?:id|no\\.?|number|#|:)?\\s*[#:=\\-]?\\s*[A-Z0-9][A-Z0-9\\-]{3,}\\b/iu',
+            '/\\b(?:order|ticket|case|invoice|tracking|shipment|reference|ref|customer|account|transaction|payment)\\s*(?:(?:id|no\\.?|number|#|:)\\s*[#:=\\-]?\\s*)?(?=[A-Z0-9\\-]{1,}\\b)(?=[A-Z0-9\\-]*\\d)[A-Z0-9][A-Z0-9\\-]*\\b/iu',
             '/\\b\\d{1,6}\\s+[A-Z0-9.\'-]+(?:\\s+[A-Z0-9.\'-]+){0,3}\\s+(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|apartment|apt|suite|unit)\\b[^\\n,]*/iu',
             '/(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)/u',
             '/(?<![A-Z0-9])(?:\\+?\\d[\\d\\s().-]{6,}\\d)(?![A-Z0-9])/iu',
@@ -1233,7 +1233,7 @@ class HC_RAG_Enhancements {
         );
         $redacted = false;
         foreach ($patterns as $pattern) {
-            $updated = preg_replace($pattern, '[REDACTED]', $question);
+            $updated = preg_replace($pattern, ' [REDACTED] ', $question);
             if (is_string($updated) && $updated !== $question) $redacted = true;
             if (is_string($updated)) $question = $updated;
         }
