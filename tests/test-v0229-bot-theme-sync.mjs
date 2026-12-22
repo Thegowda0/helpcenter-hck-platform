@@ -108,6 +108,6 @@ assert.ok(ai.includes("$hc_ai_color_defaults['hc_ai_human_customer_bubble_text_c
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.31');
+assert.equal(header, '0.2.32');
 assert.equal(runtime, header);
-console.log('PASS: v0.2.31 12 themes, mobile toolbar, circular icons, role-aware metadata and preview/frontend settings wiring.');
+console.log('PASS: v0.2.32 12 themes, mobile toolbar, circular icons, role-aware metadata and preview/frontend settings wiring.');
