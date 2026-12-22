@@ -1,6 +1,6 @@
 ## 0.2.39 — Evidence-based RAG confidence threshold sweep
 
-- Extend the administrator-only Golden Dataset benchmark with an optional benchmark-only capture of the raw reranked top-K candidates before the live confidence gate filters them. Ordinary customer retrieval does not retain or expose this candidate sidecar.
+- Extend the administrator-only Golden Dataset benchmark with an optional benchmark-only capture of unfiltered reranked candidates before the live confidence gate filters them. Ordinary customer retrieval does not retain or expose this candidate sidecar.
 - Record the observed top candidate score and the expected article's best candidate score for each verified test case, counting article ranks uniquely rather than counting multiple chunks from one article as separate articles.
 - Add a 0.10–0.90 threshold sweep with accepted-query coverage, expected-article eligibility, precision, recall, false accepts and F1 at each candidate setting.
 - Include the exact current production threshold even when it falls between the standard sweep increments.
