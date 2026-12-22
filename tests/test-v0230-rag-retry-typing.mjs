@@ -47,9 +47,9 @@ const rewrite = rag.slice(rewriteStart, retrievalStart);
 const crag = rag.slice(retrievalStart, retrievalEnd);
 assert.match(queryOnce, /'timeout' => \$deadline > 0 \? 8 : 35/);
 assert.match(queryOnce, /'_hc_attempts' => \$deadline > 0 \? 1 : 4/);
-assert.match(queryOnce, /array\('legacy', 'h2h3-v1', 'keyword-v1'\)/,
+assert.match(queryOnce, /array\('legacy', 'h2h3-v1', 'keyword-v1', 'extended-v1'\)/,
   'legacy chunks can be ranked while a live index migrates to the current chunker');
-assert.match(rag, /if \(\$stored_hash === '' \|\| !hash_equals\(\$current\[\$id\]\['hash'\], \$stored_hash\)\) \{/,
+assert.match(rag, /if \(\$stored_hash === '' \|\| !hash_equals\(\$current_articles\[\$article_id\]\['hash'\], \$stored_hash\)\) \{/,
   'legacy chunks are still rejected unless their content hash matches the live article');
 assert.match(rag, /missing_content_fingerprint_ids/);
 assert.match(rag, /stale_content_fingerprint_ids/);
