@@ -344,7 +344,17 @@ class HC_RAG_Enhancements {
         return rest_ensure_response($response);
     }
 
-    private static function live_article_hits($hits) {
+    private static function article_ids_from_hits($hits) {
+        $ids = array();
+        foreach ((array) $hits as $hit) {
+            $fields = $hit['fields'] ?? $hit;
+            $id = absint($fields['article_id'] ?? 0);
+            if ($id) $ids[$id] = $id;
+        }
+        return array_values($ids);
+    }
+
+    private static function live_article_hits($hits, &$filter_diagnostics = null) {
         global $wpdb;
         $ids = array();
         foreach ((array) $hits as $hit) {
@@ -370,6 +380,14 @@ class HC_RAG_Enhancements {
                 'url' => home_url('/helpcenter/article/' . rawurlencode((string) $row->slug) . '/')
             );
         }
+        $track_filter_diagnostics = is_array($filter_diagnostics);
+        if ($track_filter_diagnostics) {
+            $filter_diagnostics = array(
+                'missing_live_article_ids' => array(),
+                'missing_content_fingerprint_ids' => array(),
+                'stale_content_fingerprint_ids' => array()
+            );
+        }
         $out = array();
         foreach ((array) $hits as $hit) {
             if (!is_array($hit)) continue;
@@ -379,11 +397,21 @@ class HC_RAG_Enhancements {
                 $out[] = $hit;
                 continue;
             }
-            if (!isset($current[$id])) continue;
+            if (!isset($current[$id])) {
+                if ($track_filter_diagnostics) $filter_diagnostics['missing_live_article_ids'][] = $id;
+                continue;
+            }
             $stored_hash = (string) ($fields['content_hash'] ?? '');
             // H2/H3 article chunks are usable only when their fingerprint matches
             // the current published article. Missing hashes are not trusted.
-            if ($stored_hash === '' || !hash_equals($current[$id]['hash'], $stored_hash)) continue;
+            if ($stored_hash === '') {
+                if ($track_filter_diagnostics) $filter_diagnostics['missing_content_fingerprint_ids'][] = $id;
+                continue;
+            }
+            if (!hash_equals($current[$id]['hash'], $stored_hash)) {
+                if ($track_filter_diagnostics) $filter_diagnostics['stale_content_fingerprint_ids'][] = $id;
+                continue;
+            }
             // Never trust a URL copied from a vector record. Rebuild title, slug
             // and citation URL from the live MySQL row that passed the hash check.
             $fields['title'] = $current[$id]['title'];
@@ -392,6 +420,13 @@ class HC_RAG_Enhancements {
             if (isset($hit['fields']) && is_array($hit['fields'])) $hit['fields'] = $fields;
             else $hit = $fields;
             $out[] = $hit;
+        }
+        if ($track_filter_diagnostics) {
+            foreach ($filter_diagnostics as $key => $values) {
+                $values = array_values(array_unique(array_filter(array_map('absint', (array) $values))));
+                sort($values, SORT_NUMERIC);
+                $filter_diagnostics[$key] = $values;
+            }
         }
         return $out;
     }
@@ -525,16 +560,19 @@ class HC_RAG_Enhancements {
         return max(0.10, min(0.90, (float) HC_AI::opt('rerank_threshold', '0.35')));
     }
 
-    private static function query_once($query, $vector, $deadline = 0) {
+    private static function query_once($query, $vector, $deadline = 0, $retain_benchmark_diagnostics = false) {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
         $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
         $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20)), $fields, true);
         $dense_retrieval_error = is_wp_error($matches) ? sanitize_key($matches->get_error_code()) : '';
         // Keep lexical retrieval alive when Pinecone's dense search is temporarily
         // unavailable. The same cross-encoder still reranks the merged candidates.
-        $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
+        $raw_dense_hits = $dense_retrieval_error ? array() : array_values((array) ($matches['result']['hits'] ?? $matches['matches'] ?? array()));
+        $dense_filter_diagnostics = array();
+        $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($raw_dense_hits, $dense_filter_diagnostics);
         $keyword_candidate_limit = max(10, min(50, (int) HC_AI::opt('keyword_candidates', '20')));
-        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, $keyword_candidate_limit));
+        $raw_keyword_hits = self::keyword_article_hits($query, $keyword_candidate_limit);
+        $keyword_candidates = self::live_article_hits($raw_keyword_hits);
         $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
         $context_limit = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
         $candidates = self::fuse_candidates($dense_candidates, $keyword_candidates, $candidate_limit);
@@ -543,6 +581,7 @@ class HC_RAG_Enhancements {
         $compatible = array();
         $embedding_model_mismatch_count = 0;
         $embedding_metadata_missing_count = 0;
+        $embedding_model_mismatch_article_ids = array();
         foreach ($candidates as $hit) {
             $meta = $hit['fields'] ?? $hit;
             $has_dense_vector = !empty($hit['_hc_dense_rank']);
@@ -552,6 +591,8 @@ class HC_RAG_Enhancements {
                     && (int) ($meta['embedding_dimension'] ?? 0) === count($vector);
                 if (!$model_matches) {
                     $embedding_model_mismatch_count++;
+                    $mismatch_article_id = absint($meta['article_id'] ?? 0);
+                    if ($retain_benchmark_diagnostics && $mismatch_article_id) $embedding_model_mismatch_article_ids[$mismatch_article_id] = $mismatch_article_id;
                     continue;
                 }
             } elseif ($has_dense_vector) {
@@ -582,6 +623,7 @@ class HC_RAG_Enhancements {
         }
         $diagnostics = array(
             'semantic_candidates' => count($dense_candidates),
+            'vector_raw_candidates' => count($raw_dense_hits),
             'keyword_candidates' => count($keyword_candidates),
             'fused_candidates' => count($candidates),
             'compatible_candidates' => count($compatible),
@@ -590,11 +632,21 @@ class HC_RAG_Enhancements {
             'embedding_metadata_missing_count' => $embedding_metadata_missing_count,
             'candidate_limit' => $candidate_limit,
             'keyword_candidate_limit' => $keyword_candidate_limit,
-            'top_n' => $context_limit,
+            'top_n' => $retain_benchmark_diagnostics ? max(1, count($compatible)) : $context_limit,
             'keyword_retrieval_enabled' => HC_AI::opt('keyword_retrieval_enabled', '1') === '1',
             'keyword_index_ready' => HC_AI::keyword_fulltext_index_ready(),
             'dense_retrieval_error' => $dense_retrieval_error
         );
+        if ($retain_benchmark_diagnostics) {
+            $diagnostics['dense_article_ids'] = self::article_ids_from_hits($raw_dense_hits);
+            $diagnostics['dense_live_article_ids'] = self::article_ids_from_hits($dense_candidates);
+            $diagnostics['keyword_article_ids'] = self::article_ids_from_hits($keyword_candidates);
+            $diagnostics['compatible_article_ids'] = self::article_ids_from_hits($compatible);
+            $diagnostics['embedding_model_mismatch_article_ids'] = array_values($embedding_model_mismatch_article_ids);
+            $diagnostics['missing_live_article_ids'] = array_values((array) ($dense_filter_diagnostics['missing_live_article_ids'] ?? array()));
+            $diagnostics['missing_content_fingerprint_ids'] = array_values((array) ($dense_filter_diagnostics['missing_content_fingerprint_ids'] ?? array()));
+            $diagnostics['stale_content_fingerprint_ids'] = array_values((array) ($dense_filter_diagnostics['stale_content_fingerprint_ids'] ?? array()));
+        }
         if (!$compatible) {
             return $dense_retrieval_error
                 ? new WP_Error('hc_rag_dense_search', 'Vector search failed and keyword retrieval found no usable article candidates.', array('source_error' => $dense_retrieval_error, 'diagnostics' => $diagnostics))
@@ -624,17 +676,19 @@ class HC_RAG_Enhancements {
                 'query' => (string) $query,
                 'documents' => $documents,
                 'rank_fields' => array('text'),
-                'top_n' => $context_limit,
+                'top_n' => $rerank_top_n,
                 'return_documents' => true
             ))
         ));
         if (is_wp_error($reranked)) {
             $error_data = $reranked->get_error_data();
             $error_data = is_array($error_data) ? $error_data : array();
+            $diagnostics['rerank_error'] = sanitize_key($reranked->get_error_code());
             $error_data['diagnostics'] = $diagnostics;
             return new WP_Error($reranked->get_error_code(), $reranked->get_error_message(), $error_data);
         }
         $data = $reranked['data'] ?? ($reranked['result']['data'] ?? array());
+        $rerank_top_n = $retain_benchmark_diagnostics ? max(1, count($compatible)) : $context_limit;
         $ranked = array();
         foreach ((array) $data as $entry) {
             $index = isset($entry['index']) ? (int) $entry['index'] : -1;
@@ -649,6 +703,7 @@ class HC_RAG_Enhancements {
         $max = $ranked ? (float) ($ranked[0]['_hc_rerank_score'] ?? 0) : 0.0;
         $diagnostics['reranked_candidates'] = count($ranked);
         $diagnostics['top_rerank_score'] = $max;
+        if ($retain_benchmark_diagnostics) $diagnostics['reranked_article_ids'] = self::article_ids_from_hits($ranked);
         return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error, 'diagnostics' => $diagnostics);
     }
 
@@ -696,7 +751,7 @@ class HC_RAG_Enhancements {
             return new WP_Error('hc_rag_deadline', 'The Help Center retrieval budget expired before the first result could be ranked.');
         }
         if ($vector) {
-            $first = self::query_once($query, $vector, $deadline);
+            $first = self::query_once($query, $vector, $deadline, $retain_benchmark_candidates);
             if (is_wp_error($first)) {
                 $first_error_data = $first->get_error_data();
                 $first = array(
@@ -789,7 +844,7 @@ class HC_RAG_Enhancements {
                 continue;
             }
             $executed_rewrites[] = $rewrite;
-            $result = self::query_once($rewrite, $rewrite_vector, $deadline);
+            $result = self::query_once($rewrite, $rewrite_vector, $deadline, $retain_benchmark_candidates);
             if (is_wp_error($result)) {
                 $rewrite_error_data = $result->get_error_data();
                 if (is_array($rewrite_error_data) && !empty($rewrite_error_data['diagnostics']) && is_array($rewrite_error_data['diagnostics'])) {
@@ -1138,6 +1193,142 @@ class HC_RAG_Enhancements {
         );
     }
 
+    /**
+     * Classify why a verified article target was not present in the returned context.
+     * Article-ID evidence is collected only during the administrator-only benchmark.
+     * A missing candidate is not treated as proof that an article is absent or incomplete.
+     */
+    public static function classify_benchmark_root_cause($result, $threshold, $top_k = 4) {
+        $result = is_array($result) ? $result : array();
+        $threshold = max(0.10, min(0.90, (float) $threshold));
+        $top_k = max(1, min(8, (int) $top_k));
+        $expected_id = absint($result['expected_article_id'] ?? 0);
+        $diagnostics = array_values((array) ($result['retrieval_diagnostics'] ?? array()));
+        $candidate_scores = array_values((array) ($result['candidate_scores'] ?? array()));
+        $success = !empty($result['success']) || absint($result['rank'] ?? 0) > 0;
+
+        $details = array(
+            'retrieved' => array('label' => 'Expected article retrieved', 'severity' => 'success', 'explanation' => 'The expected article reached the returned context.', 'next_step' => 'No retrieval correction is indicated by this case.'),
+            'crag_recovered' => array('label' => 'Recovered by query rewrite', 'severity' => 'success', 'explanation' => 'The initial query missed the expected article, but a CRAG rewrite surfaced it.', 'next_step' => 'Keep the rewrite path; review the original phrasing and common customer synonyms to improve first-pass recall.'),
+            'confidence_gate' => array('label' => 'Filtered by confidence threshold', 'severity' => 'warning', 'explanation' => 'The expected article was reranked, but its best observed passage score was below the live threshold.', 'next_step' => 'Review the passage text, query wording and reranker ordering. Do not lower the production threshold from this case alone.'),
+            'context_top_k' => array('label' => 'Outside the context top-K', 'severity' => 'warning', 'explanation' => 'The expected article had an eligible reranker score, but higher-ranked passages filled the configured context slots first.', 'next_step' => 'Inspect competing passages and duplicate chunks. Consider chunk quality or top-K only after a larger holdout evaluation.'),
+            'stale_vector_fingerprint' => array('label' => 'Stale indexed article content', 'severity' => 'danger', 'explanation' => 'A vector for the expected article was found, but its stored content fingerprint no longer matches the current published article. The live-safety filter rejected it.', 'next_step' => 'Re-index the expected article and verify the full index generation completes.'),
+            'legacy_vector_metadata' => array('label' => 'Legacy vector missing fingerprint', 'severity' => 'warning', 'explanation' => 'A dense vector for the expected article lacks the content fingerprint required by the live-safety filter.', 'next_step' => 'Re-index the article with the current indexer so the live content fingerprint is stored.'),
+            'embedding_model_mismatch' => array('label' => 'Embedding model mismatch', 'severity' => 'danger', 'explanation' => 'The expected article was returned by dense search, but its provider, model or vector dimension did not match the configured query embedding.', 'next_step' => 'Confirm the configured embedding provider/model/dimension, then rebuild the affected vectors with that exact configuration.'),
+            'live_article_missing' => array('label' => 'Indexed target is no longer live', 'severity' => 'warning', 'explanation' => 'Dense search returned a vector for the expected article ID, but the current published-article lookup did not return a live record.', 'next_step' => 'Verify the article publication/deletion state and remove or rebuild obsolete vector records.'),
+            'candidate_compatibility' => array('label' => 'Candidate rejected as incompatible', 'severity' => 'warning', 'explanation' => 'A source returned the expected article, but the candidate did not pass the current compatibility checks (content, chunker metadata, or public citation metadata).', 'next_step' => 'Inspect the article vector metadata and re-index using the current HelpCenter indexer.'),
+            'reranker_failure' => array('label' => 'Reranking failed or dropped the target', 'severity' => 'danger', 'explanation' => 'The expected article reached compatible candidates but no ranked passage for it was returned.', 'next_step' => 'Check the Pinecone reranker response/error and request limits before changing retrieval thresholds.'),
+            'dense_retrieval_gap' => array('label' => 'Dense retrieval missed the target', 'severity' => 'warning', 'explanation' => 'Keyword retrieval surfaced the expected article, but the vector search did not return it for this query.', 'next_step' => 'Review embedding configuration, indexing coverage and the article/query semantic alignment.'),
+            'keyword_retrieval_gap' => array('label' => 'Keyword retrieval missed the target', 'severity' => 'warning', 'explanation' => 'Vector retrieval surfaced the expected article, but the MySQL keyword path did not return it.', 'next_step' => 'Check the FULLTEXT index state and whether the article title, slug, excerpt or body contains the query terms.'),
+            'embedding_unavailable' => array('label' => 'Query embedding unavailable', 'severity' => 'danger', 'explanation' => 'The query could not be embedded in one or more attempted passes, so vector retrieval could not run for those passes.', 'next_step' => 'Verify the configured embedding provider, API key, model access and provider health.'),
+            'source_unavailable' => array('label' => 'Retrieval sources unavailable', 'severity' => 'danger', 'explanation' => 'No usable candidates were produced and the available vector/keyword retrieval paths reported an error or were not ready.', 'next_step' => 'Check Pinecone connectivity and the MySQL FULLTEXT index status, then rerun the benchmark.'),
+            'candidate_recall_gap' => array('label' => 'Neither candidate source surfaced target', 'severity' => 'warning', 'explanation' => 'Neither dense retrieval nor keyword retrieval returned the expected published article. This is a candidate-recall gap; the benchmark cannot prove whether the article is unindexed or its content is insufficient.', 'next_step' => 'Verify the article is included in the current index generation and that its title/body cover the customer wording, synonyms and intent. Check the keyword index state as well.'),
+            'unclassified' => array('label' => 'Insufficient diagnostic evidence', 'severity' => 'warning', 'explanation' => 'The benchmark did not collect enough stage evidence to assign a reliable root cause.', 'next_step' => 'Rerun this case with the current benchmark and inspect provider/index health.')
+        );
+        $make = function($code) use ($details) {
+            $entry = $details[$code] ?? $details['unclassified'];
+            return array_merge(array('code' => isset($details[$code]) ? $code : 'unclassified'), $entry);
+        };
+
+        if ($success) {
+            return $make(absint($result['initial_rank'] ?? 0) === 0 && absint($result['crag_pass'] ?? 1) >= 2 ? 'crag_recovered' : 'retrieved');
+        }
+
+        $expected_candidate_seen = false;
+        $expected_score = null;
+        foreach ($candidate_scores as $candidate) {
+            if (!is_array($candidate) || absint($candidate['article_id'] ?? 0) !== $expected_id) continue;
+            $expected_candidate_seen = true;
+            $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
+            if ($expected_score === null || $score > $expected_score) $expected_score = $score;
+        }
+        if ($expected_candidate_seen) {
+            if ($expected_score < $threshold) return $make('confidence_gate');
+            $selected = 0;
+            $target_selected = false;
+            foreach ($candidate_scores as $candidate) {
+                if (!is_array($candidate)) continue;
+                $article_id = absint($candidate['article_id'] ?? 0);
+                $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
+                if (!$article_id || $score < $threshold) continue;
+                if ($selected >= $top_k) break;
+                $selected++;
+                if ($article_id === $expected_id) {
+                    $target_selected = true;
+                    break;
+                }
+            }
+            if (!$target_selected) return $make('context_top_k');
+            return $make('unclassified');
+        }
+
+        $has_dense = $has_dense_live = $has_keyword = $has_compatible = $has_reranked = false;
+        $is_stale = $missing_fingerprint = $missing_live = $is_model_mismatch = false;
+        $has_embedding_failure = $has_rerank_error = $has_dense_error = false;
+        $keyword_ready = $keyword_enabled = $any_candidates = false;
+        foreach ($diagnostics as $pass) {
+            if (!is_array($pass)) continue;
+            $has_dense = $has_dense || in_array($expected_id, array_map('absint', (array) ($pass['dense_article_ids'] ?? array())), true);
+            $has_dense_live = $has_dense_live || in_array($expected_id, array_map('absint', (array) ($pass['dense_live_article_ids'] ?? array())), true);
+            $has_keyword = $has_keyword || in_array($expected_id, array_map('absint', (array) ($pass['keyword_article_ids'] ?? array())), true);
+            $has_compatible = $has_compatible || in_array($expected_id, array_map('absint', (array) ($pass['compatible_article_ids'] ?? array())), true);
+            $has_reranked = $has_reranked || in_array($expected_id, array_map('absint', (array) ($pass['reranked_article_ids'] ?? array())), true);
+            $is_stale = $is_stale || in_array($expected_id, array_map('absint', (array) ($pass['stale_content_fingerprint_ids'] ?? array())), true);
+            $missing_fingerprint = $missing_fingerprint || in_array($expected_id, array_map('absint', (array) ($pass['missing_content_fingerprint_ids'] ?? array())), true);
+            $missing_live = $missing_live || in_array($expected_id, array_map('absint', (array) ($pass['missing_live_article_ids'] ?? array())), true);
+            $is_model_mismatch = $is_model_mismatch || in_array($expected_id, array_map('absint', (array) ($pass['embedding_model_mismatch_article_ids'] ?? array())), true);
+            $has_embedding_failure = $has_embedding_failure || !empty($pass['embedding_failed']);
+            $has_rerank_error = $has_rerank_error || !empty($pass['rerank_error']);
+            $has_dense_error = $has_dense_error || !empty($pass['dense_retrieval_error']);
+            $keyword_ready = $keyword_ready || !empty($pass['keyword_index_ready']);
+            $keyword_enabled = $keyword_enabled || !empty($pass['keyword_retrieval_enabled']);
+            $any_candidates = $any_candidates || absint($pass['semantic_candidates'] ?? 0) > 0 || absint($pass['keyword_candidates'] ?? 0) > 0;
+        }
+
+        if ($is_stale) return $make('stale_vector_fingerprint');
+        if ($missing_fingerprint) return $make('legacy_vector_metadata');
+        if ($is_model_mismatch) return $make('embedding_model_mismatch');
+        if ($missing_live) return $make('live_article_missing');
+        if ($has_compatible && !$has_reranked) return $make('reranker_failure');
+        if ($has_rerank_error) return $make('reranker_failure');
+        if ($has_dense && !$has_dense_live && !$has_keyword) return $make('candidate_compatibility');
+        if (($has_dense_live || $has_keyword) && !$has_compatible) return $make('candidate_compatibility');
+        if ($has_keyword && !$has_dense) return $make('dense_retrieval_gap');
+        if ($has_dense && !$has_keyword) return $make('keyword_retrieval_gap');
+        if ($has_embedding_failure && !$any_candidates) return $make('embedding_unavailable');
+        if (!$any_candidates && ($has_dense_error || !$keyword_ready || !$keyword_enabled)) return $make('source_unavailable');
+        if (!$has_dense && !$has_keyword) return $make('candidate_recall_gap');
+        return $make('unclassified');
+    }
+
+    public static function summarize_benchmark_root_causes($results) {
+        $counts = array();
+        $details = array();
+        foreach (array_values((array) $results) as $result) {
+            if (!is_array($result)) continue;
+            $cause = is_array($result['root_cause'] ?? null) ? $result['root_cause'] : self::classify_benchmark_root_cause($result, 0.35, 4);
+            $code = sanitize_key((string) ($cause['code'] ?? 'unclassified'));
+            if (!isset($counts[$code])) {
+                $counts[$code] = 0;
+                $details[$code] = $cause;
+            }
+            $counts[$code]++;
+        }
+        $rows = array();
+        foreach ($counts as $code => $count) {
+            $rows[] = array_merge(array('count' => (int) $count), $details[$code]);
+        }
+        usort($rows, function($a, $b) {
+            if ($a['count'] !== $b['count']) return $b['count'] <=> $a['count'];
+            return strcmp((string) $a['label'], (string) $b['label']);
+        });
+        return array(
+            'total' => count($rows),
+            'case_count' => count(array_values((array) $results)),
+            'rows' => $rows
+        );
+    }
+
     public static function golden_benchmark() {
         if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
             wp_send_json_error(array('message' => 'Unauthorized'), 403);
@@ -1269,9 +1460,12 @@ class HC_RAG_Enhancements {
         }
 
         $results = array();
+        $benchmark_top_k = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
         foreach ($validated as $case) {
             $retrieval = self::retrieve_with_crag($case['question'], null, 0, true);
             if (is_wp_error($retrieval)) {
+                $retrieval_error_data = $retrieval->get_error_data();
+                $retrieval_error_data = is_array($retrieval_error_data) ? $retrieval_error_data : array();
                 $results[] = array(
                     'question' => $case['question'],
                     'topic' => $case['topic'],
@@ -1288,12 +1482,15 @@ class HC_RAG_Enhancements {
                     'crag_pass' => 1,
                     'rewrite_count' => 0,
                     'success' => false,
+                    'retrieval_diagnostics' => array_values((array) ($retrieval_error_data['diagnostics'] ?? array())),
                     'error' => sanitize_key($retrieval->get_error_code())
                 );
                 continue;
             }
 
-            $ranked_hits = array_values((array) ($retrieval['hits'] ?? array()));
+            // Benchmark-only reranking captures all compatible candidate passages;
+            // apply the real context-passage limit here for comparable hit metrics.
+            $ranked_hits = array_slice(array_values((array) ($retrieval['hits'] ?? array())), 0, $benchmark_top_k);
             $rank = 0;
             $seen_final_articles = array();
             foreach ($ranked_hits as $hit) {
@@ -1330,7 +1527,8 @@ class HC_RAG_Enhancements {
             $initial_rank = 0;
             foreach ((array) ($retrieval['_hc_initial_article_ids'] ?? array()) as $initial_position => $initial_article_id) {
                 if (absint($initial_article_id) === (int) $case['expected_article_id']) {
-                    $initial_rank = $initial_position + 1;
+                    $candidate_initial_rank = $initial_position + 1;
+                    $initial_rank = $candidate_initial_rank <= $benchmark_top_k ? $candidate_initial_rank : 0;
                     break;
                 }
             }
@@ -1355,12 +1553,17 @@ class HC_RAG_Enhancements {
                 'initial_top_score' => max(0.0, min(1.0, (float) ($retrieval['initial_max_score'] ?? 0))),
                 'crag_pass' => $crag_pass,
                 'rewrite_count' => $rewrite_count,
+                'retrieval_diagnostics' => array_values((array) ($retrieval['retrieval_diagnostics'] ?? array())),
                 'success' => $rank > 0
             );
         }
 
         $threshold = self::confidence_threshold();
-        $top_k = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
+        $top_k = $benchmark_top_k;
+        foreach ($results as &$benchmark_result) {
+            $benchmark_result['root_cause'] = self::classify_benchmark_root_cause($benchmark_result, $threshold, $top_k);
+        }
+        unset($benchmark_result);
         $metrics = self::calculate_benchmark_metrics($results, $threshold, $top_k);
         $segments = self::calculate_benchmark_segments($results, $threshold, $top_k);
         $threshold_sweep = self::calculate_threshold_sweep($results, $threshold, $top_k);
@@ -1394,6 +1597,7 @@ class HC_RAG_Enhancements {
             'topics' => $segments['topics'],
             'article_gaps' => $segments['article_gaps'],
             'threshold_sweep' => $threshold_sweep,
+            'root_cause_summary' => self::summarize_benchmark_root_causes($results),
             'results' => $results
         ));
     }
