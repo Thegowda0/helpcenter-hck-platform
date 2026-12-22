@@ -217,6 +217,7 @@ class HC_RAG_Enhancements {
         add_action('hc_rag_weekly_improve', array(__CLASS__, 'weekly_improve'));
         add_action('rest_api_init', array(__CLASS__, 'register_rest_routes'));
         add_action('wp_ajax_hc_ai_golden_benchmark', array(__CLASS__, 'golden_benchmark'));
+        add_action('wp_ajax_hc_ai_rag_feedback_calibration', array(__CLASS__, 'feedback_calibration'));
         if (!wp_next_scheduled('hc_rag_weekly_improve')) {
             wp_schedule_event(time() + 2 * HOUR_IN_SECONDS, 'weekly', 'hc_rag_weekly_improve');
         }
@@ -232,7 +233,7 @@ class HC_RAG_Enhancements {
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table();
         $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
-        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.1') return;
+        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.2') return;
         $charset = $wpdb->get_charset_collate();
         dbDelta("CREATE TABLE {$table} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -247,11 +248,12 @@ class HC_RAG_Enhancements {
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY confidence_created (top_score, created_at),
+            KEY created_at_lookup (created_at),
             KEY feedback_created (feedback, created_at),
             KEY session_lookup (session_hash, created_at),
             KEY draft_lookup (drafted, created_at)
         ) {$charset};");
-        update_option('hc_rag_logs_db_version', '1.0.1', false);
+        update_option('hc_rag_logs_db_version', '1.0.2', false);
     }
 
     public static function cron_schedules($schedules) {
@@ -1077,6 +1079,168 @@ class HC_RAG_Enhancements {
             'mean_rewrites' => (float) $metrics['mean_rewrites'],
             'results' => $results
         ));
+    }
+
+
+
+    /**
+     * Summarize only aggregate retrieval-score/voluntary-feedback groups.
+     * No customer text, session identifiers or article identifiers are accepted
+     * or returned. Any segment smaller than five is suppressed.
+     */
+    public static function calculate_feedback_calibration($groups) {
+        $definitions = array(
+            'under_020' => '0.00–0.19',
+            '020_034' => '0.20–0.34',
+            '035_049' => '0.35–0.49',
+            '050_069' => '0.50–0.69',
+            '070_plus' => '0.70–1.00'
+        );
+        $bands = array();
+        foreach ($definitions as $key => $label) {
+            $bands[$key] = array(
+                'key' => $key,
+                'label' => $label,
+                'query_count' => 0,
+                'positive_count' => 0,
+                'negative_count' => 0,
+                'score_sum' => 0.0
+            );
+        }
+
+        foreach ((array) $groups as $group) {
+            if (!is_array($group)) continue;
+            $key = (string) ($group['score_band'] ?? '');
+            if (!isset($bands[$key])) continue;
+            $count = max(0, (int) ($group['query_count'] ?? 0));
+            $positive = max(0, min($count, (int) ($group['positive_count'] ?? 0)));
+            $negative = max(0, min($count - $positive, (int) ($group['negative_count'] ?? 0)));
+            $mean = max(0.0, min(1.0, (float) ($group['mean_score'] ?? 0)));
+            $bands[$key]['query_count'] += $count;
+            $bands[$key]['positive_count'] += $positive;
+            $bands[$key]['negative_count'] += $negative;
+            $bands[$key]['score_sum'] += $mean * $count;
+        }
+
+        $total = 0;
+        $positive_total = 0;
+        $negative_total = 0;
+        foreach ($bands as $band) {
+            $total += (int) $band['query_count'];
+            $positive_total += (int) $band['positive_count'];
+            $negative_total += (int) $band['negative_count'];
+        }
+        $rated = $positive_total + $negative_total;
+
+        // Complementary suppression prevents a single hidden band being
+        // reconstructed by subtracting all visible bands from the total.
+        $hidden_query_bands = array();
+        $hidden_feedback_bands = array();
+        foreach ($bands as $key => $band) {
+            if ((int) $band['query_count'] < 5) $hidden_query_bands[] = $key;
+            $rated_count = (int) $band['positive_count'] + (int) $band['negative_count'];
+            if ($rated_count < 5) $hidden_feedback_bands[] = $key;
+        }
+        if (count($hidden_query_bands) === 1) {
+            foreach ($bands as $key => $band) {
+                if ($key === $hidden_query_bands[0]) continue;
+                if (!in_array($key, $hidden_query_bands, true)) {
+                    $hidden_query_bands[] = $key;
+                    break;
+                }
+            }
+        }
+        if (count($hidden_feedback_bands) === 1) {
+            foreach ($bands as $key => $band) {
+                if ($key === $hidden_feedback_bands[0]) continue;
+                $rated_count = (int) $band['positive_count'] + (int) $band['negative_count'];
+                if ($rated_count >= 5) {
+                    $hidden_feedback_bands[] = $key;
+                    break;
+                }
+            }
+        }
+
+        $report_bands = array();
+        foreach ($bands as $band) {
+            $count = (int) $band['query_count'];
+            $positive = (int) $band['positive_count'];
+            $negative = (int) $band['negative_count'];
+            $rated_count = $positive + $negative;
+            $sample_visible = !in_array($band['key'], $hidden_query_bands, true) && $count >= 5;
+            $feedback_visible = !in_array($band['key'], $hidden_feedback_bands, true) && $rated_count >= 5;
+            $report_bands[] = array(
+                'key' => $band['key'],
+                'label' => $band['label'],
+                'query_count' => $sample_visible ? $count : null,
+                'mean_score' => ($sample_visible && $count > 0) ? round($band['score_sum'] / $count, 4) : null,
+                'feedback_count' => $feedback_visible ? $rated_count : null,
+                'positive_count' => $feedback_visible ? $positive : null,
+                'negative_count' => $feedback_visible ? $negative : null,
+                'positive_share' => $feedback_visible ? round($positive / $rated_count, 4) : null,
+                'negative_share' => $feedback_visible ? round($negative / $rated_count, 4) : null,
+                'sample_suppressed' => !$sample_visible,
+                'feedback_suppressed' => !$feedback_visible
+            );
+        }
+
+        $feedback_visible = $rated >= 5;
+        $sample_visible = $total >= 5;
+        return array(
+            'has_data' => $total > 0,
+            'total_queries' => $sample_visible ? $total : null,
+            'rated_queries' => $feedback_visible ? $rated : null,
+            'feedback_coverage' => ($sample_visible && $feedback_visible) ? round($rated / $total, 4) : null,
+            'positive_share' => $feedback_visible ? round($positive_total / $rated, 4) : null,
+            'negative_share' => $feedback_visible ? round($negative_total / $rated, 4) : null,
+            'sample_suppressed' => !$sample_visible,
+            'feedback_suppressed' => !$feedback_visible,
+            'bands' => $report_bands
+        );
+    }
+
+    /**
+     * Administrator-only, aggregate feedback report. The SQL intentionally
+     * selects grouped counts and average scores only, never customer questions,
+     * session hashes, feedback tokens or matched article IDs.
+     */
+    public static function feedback_calibration() {
+        if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Unauthorized'), 403);
+        }
+
+        $days = absint($_POST['days'] ?? 30);
+        if (!in_array($days, array(7, 30, 90), true)) {
+            wp_send_json_error(array('message' => 'Choose a report period of 7, 30 or 90 days.'), 400);
+        }
+
+        global $wpdb;
+        $band_case = "CASE
+            WHEN top_score < 0.20 THEN 'under_020'
+            WHEN top_score < 0.35 THEN '020_034'
+            WHEN top_score < 0.50 THEN '035_049'
+            WHEN top_score < 0.70 THEN '050_069'
+            ELSE '070_plus'
+        END";
+        $since = wp_date('Y-m-d H:i:s', time() - ($days * DAY_IN_SECONDS));
+        $sql = "SELECT {$band_case} AS score_band,
+                    COUNT(*) AS query_count,
+                    SUM(CASE WHEN feedback = 1 THEN 1 ELSE 0 END) AS positive_count,
+                    SUM(CASE WHEN feedback = -1 THEN 1 ELSE 0 END) AS negative_count,
+                    AVG(top_score) AS mean_score
+                FROM " . self::table() . "
+                WHERE created_at >= %s
+                GROUP BY score_band
+                ORDER BY MIN(top_score) ASC";
+        $groups = $wpdb->get_results($wpdb->prepare($sql, $since), ARRAY_A);
+        if (!is_array($groups)) {
+            wp_send_json_error(array('message' => 'The aggregate retrieval report could not be read.'), 500);
+        }
+
+        $report = self::calculate_feedback_calibration($groups);
+        $report['days'] = $days;
+        $report['generated_at'] = current_time('mysql');
+        wp_send_json_success($report);
     }
 
     public static function weekly_improve() {

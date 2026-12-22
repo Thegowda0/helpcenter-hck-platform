@@ -1,3 +1,11 @@
+## 0.2.36 — Privacy-safe live RAG feedback signals
+
+- Add an administrator-only live report that groups retrieval scores against voluntary helpful/unhelpful feedback for 7, 30 or 90 days.
+- Return aggregate counts and score means only; do not expose customer questions, session hashes, feedback tokens or matched article IDs.
+- Suppress score-band details below five retrievals and suppress sentiment splits below five ratings.
+- Add a non-destructive `created_at` index to the existing RAG log table so date-filtered reports remain efficient as logs grow.
+- Clearly distinguish voluntary feedback trends from verified relevance; keep Golden Dataset evaluation as the ground-truth benchmark.
+
 ## 0.2.35 — Golden Dataset evaluation and score calibration
 
 - Reject malformed, stale, unpublished, cross-site or mismatched expected article targets before the benchmark makes any provider calls.
