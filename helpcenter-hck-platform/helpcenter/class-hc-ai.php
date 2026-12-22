@@ -187,6 +187,8 @@ class HC_AI {
   if($key==='')return new WP_Error('hc_web_search_key','Internet-assisted answers are enabled but the Brave Search API key is missing.');
   $query=sanitize_textarea_field((string)$query);
   if(mb_strlen($query)>550)$query=mb_substr($query,0,550);
+  $query_words=preg_split('/\\s+/u',trim($query),-1,PREG_SPLIT_NO_EMPTY);
+  if(is_array($query_words)&&count($query_words)>75)$query=implode(' ',array_slice($query_words,0,75));
   // Never send identity, contact, order, ticket or policy/account-specific data
   // to a third-party search provider. These questions must be answered locally.
   $sensitive_patterns=array(
