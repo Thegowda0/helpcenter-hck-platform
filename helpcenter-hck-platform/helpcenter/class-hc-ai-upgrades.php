@@ -508,7 +508,7 @@ class HC_RAG_Enhancements {
         return $out;
     }
 
-    private static function confidence_threshold() {
+    public static function confidence_threshold() {
         return max(0.10, min(0.90, (float) HC_AI::opt('rerank_threshold', '0.35')));
     }
 
@@ -520,15 +520,33 @@ class HC_RAG_Enhancements {
         // Keep lexical retrieval alive when Pinecone's dense search is temporarily
         // unavailable. The same cross-encoder still reranks the merged candidates.
         $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
-        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, HC_AI::opt('keyword_candidates', '20')));
+        $keyword_candidate_limit = max(10, min(50, (int) HC_AI::opt('keyword_candidates', '20')));
+        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, $keyword_candidate_limit));
         $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
+        $context_limit = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
         $candidates = self::fuse_candidates($dense_candidates, $keyword_candidates, $candidate_limit);
         $provider = (string) HC_AI::opt('embedding_provider', 'gemini');
         $model = (string) HC_AI::opt($provider . '_embedding_model', $provider === 'openai' ? 'text-embedding-3-small' : 'gemini-embedding-001');
         $compatible = array();
+        $embedding_model_mismatch_count = 0;
+        $embedding_metadata_missing_count = 0;
         foreach ($candidates as $hit) {
             $meta = $hit['fields'] ?? $hit;
-            if (!empty($meta['embedding_model']) && ((string) ($meta['embedding_provider'] ?? '') !== $provider || (string) $meta['embedding_model'] !== $model || (int) ($meta['embedding_dimension'] ?? 0) !== count($vector))) continue;
+            $has_dense_vector = !empty($hit['_hc_dense_rank']);
+            if (!empty($meta['embedding_model'])) {
+                $model_matches = (string) ($meta['embedding_provider'] ?? '') === $provider
+                    && (string) $meta['embedding_model'] === $model
+                    && (int) ($meta['embedding_dimension'] ?? 0) === count($vector);
+                if (!$model_matches) {
+                    $embedding_model_mismatch_count++;
+                    continue;
+                }
+            } elseif ($has_dense_vector) {
+                // Legacy dense vectors without provenance remain eligible during migration,
+                // but the administrator retrieval diagnostic must make that risk visible.
+                $embedding_metadata_missing_count++;
+                $hit['_hc_embedding_metadata_missing'] = true;
+            }
             if (empty($meta['text'])) continue;
             // Existing character-count chunks remain usable during migration only after
             // live_article_hits() has verified a current, published article fingerprint.
@@ -549,7 +567,26 @@ class HC_RAG_Enhancements {
             }
             $compatible[] = $hit;
         }
-        if (!$compatible) return $dense_retrieval_error ? new WP_Error('hc_rag_dense_search', 'Vector search failed and keyword retrieval found no usable article candidates.', array('source_error' => $dense_retrieval_error)) : array('hits' => array(), 'max_score' => 0.0);
+        $diagnostics = array(
+            'semantic_candidates' => count($dense_candidates),
+            'keyword_candidates' => count($keyword_candidates),
+            'fused_candidates' => count($candidates),
+            'compatible_candidates' => count($compatible),
+            'reranked_candidates' => 0,
+            'embedding_model_mismatch_count' => $embedding_model_mismatch_count,
+            'embedding_metadata_missing_count' => $embedding_metadata_missing_count,
+            'candidate_limit' => $candidate_limit,
+            'keyword_candidate_limit' => $keyword_candidate_limit,
+            'top_n' => $context_limit,
+            'keyword_retrieval_enabled' => HC_AI::opt('keyword_retrieval_enabled', '1') === '1',
+            'keyword_index_ready' => HC_AI::keyword_fulltext_index_ready(),
+            'dense_retrieval_error' => $dense_retrieval_error
+        );
+        if (!$compatible) {
+            return $dense_retrieval_error
+                ? new WP_Error('hc_rag_dense_search', 'Vector search failed and keyword retrieval found no usable article candidates.', array('source_error' => $dense_retrieval_error, 'diagnostics' => $diagnostics))
+                : array('hits' => array(), 'max_score' => 0.0, 'diagnostics' => $diagnostics);
+        }
 
         $documents = array();
         foreach ($compatible as $hit) {
@@ -574,11 +611,16 @@ class HC_RAG_Enhancements {
                 'query' => (string) $query,
                 'documents' => $documents,
                 'rank_fields' => array('text'),
-                'top_n' => max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4)),
+                'top_n' => $context_limit,
                 'return_documents' => true
             ))
         ));
-        if (is_wp_error($reranked)) return $reranked;
+        if (is_wp_error($reranked)) {
+            $error_data = $reranked->get_error_data();
+            $error_data = is_array($error_data) ? $error_data : array();
+            $error_data['diagnostics'] = $diagnostics;
+            return new WP_Error($reranked->get_error_code(), $reranked->get_error_message(), $error_data);
+        }
         $data = $reranked['data'] ?? ($reranked['result']['data'] ?? array());
         $ranked = array();
         foreach ((array) $data as $entry) {
@@ -592,7 +634,9 @@ class HC_RAG_Enhancements {
             return (float) ($b['_hc_rerank_score'] ?? 0) <=> (float) ($a['_hc_rerank_score'] ?? 0);
         });
         $max = $ranked ? (float) ($ranked[0]['_hc_rerank_score'] ?? 0) : 0.0;
-        return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error);
+        $diagnostics['reranked_candidates'] = count($ranked);
+        $diagnostics['top_rerank_score'] = $max;
+        return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error, 'diagnostics' => $diagnostics);
     }
 
     private static function rewrite_queries($query, $deadline = 0, $max_queries = 2) {
@@ -641,10 +685,12 @@ class HC_RAG_Enhancements {
         if ($vector) {
             $first = self::query_once($query, $vector, $deadline);
             if (is_wp_error($first)) {
+                $first_error_data = $first->get_error_data();
                 $first = array(
                     'hits' => array(),
                     'max_score' => 0.0,
-                    'initial_retrieval_error' => sanitize_text_field($first->get_error_code())
+                    'initial_retrieval_error' => sanitize_text_field($first->get_error_code()),
+                    'diagnostics' => is_array($first_error_data) && !empty($first_error_data['diagnostics']) && is_array($first_error_data['diagnostics']) ? $first_error_data['diagnostics'] : array()
                 );
             }
         } else {
@@ -660,6 +706,12 @@ class HC_RAG_Enhancements {
         }
         $first['initial_max_score'] = (float) ($first['max_score'] ?? 0);
         $first['queries'] = array($query);
+        $first['retrieval_diagnostics'] = array();
+        if (!empty($first['diagnostics'])) {
+            $first['retrieval_diagnostics'][] = array_merge(array('pass' => 'initial'), (array) $first['diagnostics']);
+        } elseif (!empty($first['initial_embedding_failed'])) {
+            $first['retrieval_diagnostics'][] = array('pass' => 'initial', 'embedding_failed' => true, 'retrieval_error' => (string) ($first['initial_retrieval_error'] ?? ''));
+        }
         if ((float) $first['max_score'] >= self::confidence_threshold()) {
             $first['hits'] = array_values(array_filter((array) $first['hits'], function($hit) {
                 return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
@@ -703,10 +755,24 @@ class HC_RAG_Enhancements {
                 break;
             }
             $rewrite_vector = HC_AI::vector($rewrite, true);
-            if (is_wp_error($rewrite_vector)) continue;
+            if (is_wp_error($rewrite_vector)) {
+                $first['retrieval_diagnostics'][] = array('pass' => 'rewrite', 'embedding_failed' => true);
+                continue;
+            }
             $executed_rewrites[] = $rewrite;
             $result = self::query_once($rewrite, $rewrite_vector, $deadline);
-            if (is_wp_error($result)) continue;
+            if (is_wp_error($result)) {
+                $rewrite_error_data = $result->get_error_data();
+                if (is_array($rewrite_error_data) && !empty($rewrite_error_data['diagnostics']) && is_array($rewrite_error_data['diagnostics'])) {
+                    $first['retrieval_diagnostics'][] = array_merge(array('pass' => 'rewrite'), (array) $rewrite_error_data['diagnostics']);
+                } else {
+                    $first['retrieval_diagnostics'][] = array('pass' => 'rewrite', 'retrieval_error' => sanitize_text_field($result->get_error_code()));
+                }
+                continue;
+            }
+            if (!empty($result['diagnostics'])) {
+                $first['retrieval_diagnostics'][] = array_merge(array('pass' => 'rewrite'), (array) $result['diagnostics']);
+            }
             $second_max = max($second_max, (float) $result['max_score']);
             foreach ((array) $result['hits'] as $hit) {
                 $meta = $hit['fields'] ?? $hit;
@@ -721,7 +787,8 @@ class HC_RAG_Enhancements {
         $merged = array_values(array_filter($merged, function($hit) {
             return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
         }));
-        $first['hits'] = array_slice($merged, 0, 4);
+        $context_limit = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
+        $first['hits'] = array_slice($merged, 0, $context_limit);
         $first['max_score'] = max((float) ($first['initial_max_score'] ?? 0), $second_max);
         $first['queries'] = array_merge(array($query), $executed_rewrites);
         $first['pass'] = 2;
