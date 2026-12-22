@@ -1251,35 +1251,41 @@ class HC_RAG_Enhancements {
             if ($expected_score === null || $score > $expected_score) $expected_score = $score;
         }
         $observed_target_scores = array();
+        $observed_pass_groups = array();
         foreach ($diagnostics as $pass) {
             if (!is_array($pass)) continue;
+            $pass_scores = array();
+            $pass_has_target = false;
             foreach ((array) ($pass['reranked_article_scores'] ?? array()) as $observed_candidate) {
-                if (!is_array($observed_candidate) || max(0, (int) ($observed_candidate['article_id'] ?? 0)) !== $expected_id) continue;
-                $observed_target_scores[] = array('article_id' => $expected_id, 'score' => max(0.0, min(1.0, (float) ($observed_candidate['score'] ?? 0))));
+                if (!is_array($observed_candidate)) continue;
+                $article_id = max(0, (int) ($observed_candidate['article_id'] ?? 0));
+                if (!$article_id) continue;
+                $score = max(0.0, min(1.0, (float) ($observed_candidate['score'] ?? 0)));
+                $pass_scores[] = array('article_id' => $article_id, 'score' => $score);
+                if ($article_id === $expected_id) {
+                    $pass_has_target = true;
+                    $observed_target_scores[] = $score;
+                }
             }
+            if ($pass_has_target) $observed_pass_groups[] = $pass_scores;
         }
-        $effective_scores = $candidate_scores ? $candidate_scores : $observed_target_scores;
         if ($expected_candidate_seen || $observed_target_scores) {
             $best_score = $expected_score;
-            if ($best_score === null && $observed_target_scores) {
-                $best_score = max(array_column($observed_target_scores, 'score'));
-            }
+            if ($best_score === null && $observed_target_scores) $best_score = max($observed_target_scores);
             if ($best_score !== null && $best_score < $threshold) return $make('confidence_gate');
+
+            $score_groups = $candidate_scores ? array($candidate_scores) : $observed_pass_groups;
             $eligible_target_seen = false;
-            foreach ($effective_scores as $candidate) {
-                if (!is_array($candidate)) continue;
-                $article_id = max(0, (int) ($candidate['article_id'] ?? 0));
-                $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
-                if ($article_id === $expected_id && $score >= $threshold) $eligible_target_seen = true;
-            }
-            if ($eligible_target_seen) {
+            $target_selected_in_any_pass = false;
+            foreach ($score_groups as $score_group) {
                 $selected = 0;
                 $target_selected = false;
-                foreach ($effective_scores as $candidate) {
+                foreach ((array) $score_group as $candidate) {
                     if (!is_array($candidate)) continue;
                     $article_id = max(0, (int) ($candidate['article_id'] ?? 0));
                     $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
                     if (!$article_id || $score < $threshold) continue;
+                    if ($article_id === $expected_id) $eligible_target_seen = true;
                     if ($selected >= $top_k) break;
                     $selected++;
                     if ($article_id === $expected_id) {
@@ -1287,8 +1293,9 @@ class HC_RAG_Enhancements {
                         break;
                     }
                 }
-                if (!$target_selected) return $make('context_top_k');
+                if ($target_selected) $target_selected_in_any_pass = true;
             }
+            if ($eligible_target_seen && !$target_selected_in_any_pass) return $make('context_top_k');
         }
 
         $has_dense = $has_dense_live = $has_keyword = $has_compatible = $has_reranked = false;
@@ -1325,7 +1332,7 @@ class HC_RAG_Enhancements {
         if ($has_keyword && !$has_dense) return $make('dense_retrieval_gap');
         if ($has_dense && !$has_keyword) return $make('keyword_retrieval_gap');
         if ($has_embedding_failure && !$any_candidates) return $make('embedding_unavailable');
-        if (!$any_candidates && ($has_dense_error || !$keyword_ready || !$keyword_enabled)) return $make('source_unavailable');
+        if (!$any_candidates && ($has_dense_error || ($keyword_enabled && !$keyword_ready))) return $make('source_unavailable');
         if (!$has_dense && !$has_keyword) return $make('candidate_recall_gap');
         return $make('unclassified');
     }
@@ -1352,7 +1359,8 @@ class HC_RAG_Enhancements {
             return strcmp((string) $a['label'], (string) $b['label']);
         });
         return array(
-            'total' => count($rows),
+            'total' => count(array_values((array) $results)),
+            'category_count' => count($rows),
             'case_count' => count(array_values((array) $results)),
             'rows' => $rows
         );
