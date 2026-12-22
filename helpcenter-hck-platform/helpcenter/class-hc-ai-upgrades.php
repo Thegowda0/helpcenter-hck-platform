@@ -568,7 +568,7 @@ class HC_RAG_Enhancements {
         // Keep lexical retrieval alive when Pinecone's dense search is temporarily
         // unavailable. The same cross-encoder still reranks the merged candidates.
         $raw_dense_hits = $dense_retrieval_error ? array() : array_values((array) ($matches['result']['hits'] ?? $matches['matches'] ?? array()));
-        $dense_filter_diagnostics = array();
+        $dense_filter_diagnostics = $retain_benchmark_diagnostics ? array() : null;
         $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($raw_dense_hits, $dense_filter_diagnostics);
         $keyword_candidate_limit = max(10, min(50, (int) HC_AI::opt('keyword_candidates', '20')));
         $raw_keyword_hits = self::keyword_article_hits($query, $keyword_candidate_limit);
