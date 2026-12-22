@@ -193,7 +193,7 @@ assert.ok(rag.indexOf('self::fuse_candidates(') < rag.indexOf("'model' => 'bge-r
 assert.match(rag, /HC_AI::opt\('keyword_candidates', '20'\)/);
 assert.match(rag, /HC_AI::opt\('retrieval_candidates', '20'\)/);
 assert.match(rag, /HC_AI::opt\('rerank_threshold', '0.35'\)/);
-assert.match(rag, /private static function confidence_threshold\(\)/,
+assert.match(rag, /public static function confidence_threshold\(\)/,
   'the configured reranker threshold is resolved centrally');
 assert.doesNotMatch(rag.replace(/const CONFIDENCE_THRESHOLD = 0\\.35;/, ''), /self::CONFIDENCE_THRESHOLD/,
   'all retrieval filtering uses the configured threshold rather than a hard-coded constant');
