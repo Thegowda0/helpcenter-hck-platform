@@ -721,6 +721,9 @@ class HC_RAG_Enhancements {
         $first['queries'] = array($query);
         $first['_hc_initial_article_ids'] = array();
         foreach ((array) ($first['hits'] ?? array()) as $initial_hit) {
+            // A candidate below the live confidence gate was not actually
+            // available to the answering path and must not count as an initial hit.
+            if ((float) ($initial_hit['_hc_rerank_score'] ?? 0) < self::confidence_threshold()) continue;
             $initial_meta = $initial_hit['fields'] ?? $initial_hit;
             $initial_article_id = absint($initial_meta['article_id'] ?? 0);
             if ($initial_article_id && !in_array($initial_article_id, $first['_hc_initial_article_ids'], true)) {
