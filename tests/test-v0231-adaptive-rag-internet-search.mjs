@@ -12,7 +12,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 
-assert.equal(headerVersion, '0.2.33', 'plugin header carries the current adaptive RAG version');
+assert.equal(headerVersion, '0.2.34', 'plugin header carries the current adaptive RAG version');
 assert.equal(runtimeVersion, headerVersion, 'runtime and header versions match');
 
 // Settings must be visible in AI Platform and persist through the existing scoped settings form.
@@ -238,4 +238,35 @@ assert.match(web, /in_array\(\$language,array\('en','hi','kn','ta','te','bn','mr
   'runtime search language is validated before calling Brave');
 assert.match(web, /package\|parcel\|shipment\|delivery\|tracking\|ticket\|case\|invoice\|account\|payment\|subscription/,
   'package and account-specific lookup terms are screened before external search');
-console.log('PASS: v0.2.33 Internet fallback, adaptive hybrid RAG settings, RRF, privacy, citations and fail-closed answer verification.');
+// Admin retrieval diagnostics must reflect actual runtime settings and all candidate stages.
+const diagnosticStart = ai.indexOf('public static function test_retrieval(){');
+const diagnosticEnd = ai.indexOf('private static function set_article_manifest(', diagnosticStart);
+assert.ok(diagnosticStart >= 0 && diagnosticEnd > diagnosticStart, 'admin retrieval diagnostic endpoint exists');
+const diagnosticEndpoint = ai.slice(diagnosticStart, diagnosticEnd);
+assert.match(diagnosticEndpoint, /HC_RAG_Enhancements::confidence_threshold\(\)/,
+  'the diagnostic endpoint shares the runtime confidence threshold');
+assert.match(diagnosticEndpoint, /retrieval_candidates/);
+assert.match(diagnosticEndpoint, /keyword_candidates/);
+assert.match(diagnosticEndpoint, /context_passages/);
+assert.match(diagnosticEndpoint, /hc-manual-\[A-Za-z0-9\]\{16\}/,
+  'URL-less administrator manual knowledge is accepted only with the managed ID format');
+assert.match(diagnosticEndpoint, /retrieval_diagnostics/);
+
+const queryOnceStart = rag.indexOf('private static function query_once(');
+const queryOnceEnd = rag.indexOf('private static function rewrite_queries(', queryOnceStart);
+assert.ok(queryOnceStart >= 0 && queryOnceEnd > queryOnceStart);
+const queryOnce = rag.slice(queryOnceStart, queryOnceEnd);
+for (const key of ['semantic_candidates','keyword_candidates','fused_candidates','compatible_candidates',
+  'reranked_candidates','embedding_model_mismatch_count','embedding_metadata_missing_count']) {
+  assert.ok(queryOnce.includes("'" + key + "'"), 'retrieval diagnostics expose ' + key);
+}
+assert.match(rag, /public static function confidence_threshold\(\)/,
+  'the shared confidence threshold accessor is public for diagnostics');
+assert.match(rag, /retrieval_diagnostics/,
+  'CRAG preserves per-pass diagnostics across corrective queries');
+assert.match(rag, /array_slice\(\$merged, 0, \$context_limit\)/,
+  'the configured context passage limit also applies after corrective merge');
+assert.match(settings, /diagnosticSummary=.*retrieval_diagnostics/,
+  'AI Platform displays the actual hybrid candidate pipeline for every pass');
+
+console.log('PASS: v0.2.34 adaptive hybrid RAG, external-search privacy, and accurate retrieval diagnostics.');
