@@ -653,7 +653,11 @@ class HC_RAG_Enhancements {
                 : array('hits' => array(), 'max_score' => 0.0, 'diagnostics' => $diagnostics);
         }
 
-        $rerank_top_n = $retain_benchmark_diagnostics ? max(1, count($compatible)) : $context_limit;
+        // Preserve the customer rerank top-N expression and expand it only
+        // for the administrator-only benchmark's full candidate measurement.
+        if ($retain_benchmark_diagnostics) {
+            $context_limit = max(1, count($compatible));
+        }
         $documents = array();
         foreach ($compatible as $hit) {
             $meta = $hit['fields'] ?? $hit;
@@ -677,7 +681,7 @@ class HC_RAG_Enhancements {
                 'query' => (string) $query,
                 'documents' => $documents,
                 'rank_fields' => array('text'),
-                'top_n' => $rerank_top_n,
+                'top_n' => $context_limit,
                 'return_documents' => true
             ))
         ));
