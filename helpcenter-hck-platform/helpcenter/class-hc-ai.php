@@ -1181,7 +1181,8 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   wp_send_json_success(array('enabled'=>true,'summary'=>wp_strip_all_tags($answer),'sources'=>$sources,'top_score'=>(float)($retrieval['max_score']??0),'crag_pass'=>(int)($retrieval['pass']??1)));
  }
  public static function delete_manual_training(){
-  self::admin_check();if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to delete the vectors for these sources.'));
+  self::admin_check();
+  $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))wp_send_json_error(array('message'=>$audit_guard->get_error_message()),409);if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials are required to delete the vectors for these sources.'));
   $raw=wp_unslash($_POST['training_ids']??array());$ids=is_array($raw)?$raw:array($raw);
   if(!$ids){$single=sanitize_text_field(wp_unslash($_POST['training_id']??''));if($single!=='')$ids=array($single);}
   $ids=array_values(array_unique(array_filter(array_map('sanitize_text_field',$ids))));

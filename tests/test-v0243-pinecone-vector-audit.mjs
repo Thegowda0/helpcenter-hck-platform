@@ -60,8 +60,8 @@ const end=config.indexOf('</script>',start);
 assert.ok(end>start,'Index Manager script must close.');
 new vm.Script(config.slice(start,end).replace(/<\?php[\s\S]*?\?>/g,'""'),{filename:'AI Index Manager admin.js'});
 
-const header=(plugin.match(/^\\s*\\* Version:\\s*([^\\s]+)/m)||[])[1]||'';
-const runtime=(plugin.match(/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/)||[])[1]||'';
+const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
+const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
 assert.equal(header,'0.2.43');
 assert.equal(runtime,header);
 
