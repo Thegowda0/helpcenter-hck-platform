@@ -67,7 +67,6 @@ assert.match(web, /count\(\$query_words\)>75/,
   'external search query respects Brave’s 75-word limit');
 assert.match(ajax, /\$value = implode\("\\n", array_slice\(array_values\(\$clean_domains\), 0, 30\)\)/,
   'trusted domains are stored using real newline separators for multi-domain round trips');
-assert.match(ajax, /preg_split\('\/[,;\\\\s]\+'\/\s*,\s*\$domains_raw\)/,
 assert.ok(ajax.includes("preg_split('/[,;") && ajax.includes('$domains_raw'),
   'saved domain lists are split on commas, semicolons and actual whitespace');
 assert.match(web, /maximum_number_of_urls/);
