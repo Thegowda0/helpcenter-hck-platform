@@ -119,6 +119,7 @@ assert.match(chat, /answer_verification'=>'not_verified'/,
   'an answer that cannot be verified is withheld and handed to human support');
 assert.match(chat, /answer_verification_status/);
 
+const production = read('helpcenter-hck-platform/helpcenter/class-hc-production-upgrades.php');
 // Semantic Q&A cache invariants: first-party article provenance, expiry and lifecycle invalidation.
 const cacheLookupStart = production.indexOf('public static function lookup_semantic_cache(');
 const cacheSaveStart = production.indexOf('public static function save_semantic_cache(', cacheLookupStart);
@@ -168,7 +169,6 @@ for (const [name, next] of [
 assert.match(ajax, /do_action\('hc_ai_article_changed', \(int\) \$id\)/,
   'the HelpCenter article save path invalidates after the database update');
 
-const production = read('helpcenter-hck-platform/helpcenter/class-hc-production-upgrades.php');
 assert.match(production, /'evidence_context' => mb_substr\(\$evidence_context, 0, 14000\)/,
   'semantic cache hits carry fingerprint-validated current article passages for verification');
 assert.match(chat, /verify_generated_answer\(\$retrieval_query,\(string\)\$cached_answer\['answer'\]/,
