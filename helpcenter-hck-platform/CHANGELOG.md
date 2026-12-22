@@ -1,3 +1,12 @@
+## 0.2.39 — Evidence-based RAG confidence threshold sweep
+
+- Extend the administrator-only Golden Dataset benchmark with an optional benchmark-only capture of unfiltered reranked candidates before the live confidence gate filters them. Ordinary customer retrieval does not retain or expose this candidate sidecar.
+- Record the observed top candidate score and the expected article's best candidate score for each verified test case, counting article ranks uniquely rather than counting multiple chunks from one article as separate articles.
+- Add a 0.10–0.90 threshold sweep with accepted-query coverage, expected-article eligibility, precision, recall, false accepts and F1 at each candidate setting.
+- Include the exact current production threshold even when it falls between the standard sweep increments.
+- Show an exploratory best-F1 candidate only when at least 20 verified cases are present and at least one threshold has a non-zero F1. The candidate is advisory and is never applied automatically.
+- Explicitly document that the score sweep re-scores candidates observed in the benchmark run; it does not re-run retrieval or simulate a different CRAG retry trigger for every candidate threshold.
+
 ## 0.2.38 — Verified RAG topic and article diagnostics
 
 - Capture the expected article's first-pass rank before CRAG rewrites replace the initial retrieval list, so retry recovery is measured only when the target was genuinely absent initially and appears after rewriting.
