@@ -80,6 +80,6 @@ assert.ok(ajax.includes('HC_Core::update_setting($key, $value)'),
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.32');
+assert.equal(header, '0.2.33');
 assert.equal(runtime, header);
-console.log('PASS: v0.2.32 mobile-first Bot Customization, unified icon/palette, transparent labels, preview and save wiring.');
+console.log('PASS: v0.2.33 mobile-first Bot Customization, unified icon/palette, transparent labels, preview and save wiring.');
