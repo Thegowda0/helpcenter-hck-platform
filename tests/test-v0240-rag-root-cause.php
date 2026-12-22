@@ -79,6 +79,8 @@ $check($classify(array(
     'retrieval_diagnostics' => array(array(
         'dense_article_ids' => array(124),
         'dense_live_article_ids' => array(124),
+        'compatible_article_ids' => array(124),
+        'reranked_article_ids' => array(124),
         'semantic_candidates' => 1,
         'keyword_candidates' => 0,
         'keyword_index_ready' => true,
