@@ -29,6 +29,9 @@ assert.ok(ai.includes("$post->post_status!=='publish'"),'Only published WordPres
 assert.ok(ai.includes("trim((string)$post->post_password)"),'Password-protected WordPress posts must be excluded.');
 assert.ok(ai.includes("in_array((string)$faq->destination_type,array('global','home','contact','category','article'),true)"),'Only supported public FAQ destinations may be indexed.');
 assert.ok(ai.includes('HC_Lifecycle::faq_hidden_reason($faq)'), 'FAQ indexing must honor the canonical lifecycle visibility rules.');
+assert.ok(ai.includes("in_array($row['status'],array('failed','retry_wait'),true)&&$has_safe_previous_vectors"),'Failed re-indexes may reuse only a complete prior vector ID set.');
+assert.ok(ai.includes("!hash_equals($registered[$key],(string)$record['content_hash'])"),'Prior vectors from older content revisions must remain excluded.');
+assert.ok(ai.includes("in_array($row['status'],array('failed','retry_wait'),true)&&$has_safe_previous_vectors"),'Previously indexed vectors may remain usable after a transient retry failure only when their exact current fingerprint still matches.');
 assert.ok(ai.includes('HC_Lifecycle::sql_article_live'), 'FAQ/article destinations must be public.');
 assert.ok(ai.includes('HC_Lifecycle::sql_category_live'), 'FAQ/category destinations must be public.');
 assert.ok(ai.includes('private static function same_site_public_url'), 'Public citations must be restricted to the current site.');

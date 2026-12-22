@@ -742,8 +742,16 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
    if(!$ids)continue;
    $registry=$wpdb->prefix.'hc_ai_index_sources';$ph=implode(',',array_fill(0,count($ids),'%s'));
    $args=array_merge(array($type),array_map('strval',$ids));
-   $rows=$wpdb->get_results($wpdb->prepare("SELECT source_id,status,content_hash FROM {$registry} WHERE source_type=%s AND source_id IN ({$ph})",$args),ARRAY_A);
-   $registered=array();foreach((array)$rows as $row)if($row['status']==='indexed')$registered[(string)$row['source_id']]=(string)$row['content_hash'];
+   $rows=$wpdb->get_results($wpdb->prepare("SELECT source_id,status,content_hash,vector_ids FROM {$registry} WHERE source_type=%s AND source_id IN ({$ph})",$args),ARRAY_A);
+   $registered=array();
+   foreach((array)$rows as $row){
+    $stored_ids=json_decode((string)($row['vector_ids']??''),true);
+    $has_safe_previous_vectors=is_array($stored_ids)&&!empty($stored_ids);
+    // A failed/retry-wait re-index may still have a complete prior ID set.
+    // It remains eligible only if that set's source fingerprint still matches the live record.
+    if($row['status']==='indexed'||(in_array($row['status'],array('failed','retry_wait'),true)&&$has_safe_previous_vectors))
+     $registered[(string)$row['source_id']]=(string)$row['content_hash'];
+   }
    foreach($ids as $id){
     $key=(string)$id;if(!isset($registered[$key]))continue;
     $record=self::extended_source_for_manager($type,$id);if(is_wp_error($record))continue;
