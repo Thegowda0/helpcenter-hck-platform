@@ -118,6 +118,56 @@ assert.match(chat, /verify_generated_answer\(\$q,\$answer,\$context\)/);
 assert.match(chat, /answer_verification'=>'not_verified'/,
   'an answer that cannot be verified is withheld and handed to human support');
 assert.match(chat, /answer_verification_status/);
+
+// Semantic Q&A cache invariants: first-party article provenance, expiry and lifecycle invalidation.
+const cacheLookupStart = production.indexOf('public static function lookup_semantic_cache(');
+const cacheSaveStart = production.indexOf('public static function save_semantic_cache(', cacheLookupStart);
+const cacheDeleteStart = production.indexOf('public static function delete_article_cache(', cacheSaveStart);
+const cacheCleanupStart = production.indexOf('public static function cleanup_expired_cache(', cacheDeleteStart);
+assert.ok(cacheLookupStart >= 0 && cacheSaveStart > cacheLookupStart && cacheDeleteStart > cacheSaveStart);
+const cacheLookup = production.slice(cacheLookupStart, cacheSaveStart);
+const cacheSave = production.slice(cacheSaveStart, cacheDeleteStart);
+assert.match(cacheLookup, /\$score < self::CACHE_THRESHOLD/,
+  'semantic cache requires the configured 0.94 similarity threshold');
+assert.match(cacheLookup, /expires_at[\s\S]*< time\(\)/,
+  'expired cache entries are rejected before returning an answer');
+assert.match(cacheLookup, /source_hashes_json/);
+assert.match(cacheLookup, /live_article_rows\(\$ids\)/);
+assert.match(cacheLookup, /hash_equals\(/,
+  'all cited article fingerprints must match live content');
+assert.match(cacheLookup, /evidence_context/,
+  'cache hits carry current source text for evidence verification');
+assert.match(cacheSave, /source_hashes_json/);
+assert.match(cacheSave, /CACHE_TTL_DAYS \* DAY_IN_SECONDS/,
+  'new cache entries receive a bounded expiry');
+assert.match(cacheSave, /source_article_ids\(\$sources\)/,
+  'only identifiable first-party HelpCenter article citations can be cached');
+assert.match(production, /add_action\('hc_ai_article_changed'/);
+assert.match(production, /add_action\('save_post'/);
+assert.match(production, /wp_schedule_single_event\(time\(\) \+ 3, 'hc_production_cache_invalidate_article'/);
+assert.match(production, /hc_production_cache_invalidate_article[\s\S]*?array\('article_id' => array\('\$eq'/,
+  'article changes delete QA-cache vectors filtered by article_id');
+assert.match(production, /cleanup_expired_cache[\s\S]*?expires_at[\s\S]*?\$lt/,
+  'the scheduled cleanup removes expired QA-cache documents');
+
+const lifecycleMethod = (name, next) => {
+  const start = lifecycle.indexOf('public static function ' + name + '(');
+  const end = lifecycle.indexOf('public static function ' + next + '(', start + 1);
+  assert.ok(start >= 0 && end > start, name + ' lifecycle method exists');
+  return lifecycle.slice(start, end);
+};
+for (const [name, next] of [
+  ['set_articles_status', 'trash_articles'],
+  ['trash_articles', 'restore_articles'],
+  ['restore_articles', 'hard_delete_articles'],
+  ['hard_delete_articles', 'set_faqs_status']
+]) {
+  assert.match(lifecycleMethod(name, next), /notify_ai_article_changed/,
+    name + ' triggers semantic-cache and retrieval invalidation');
+}
+assert.match(ajax, /do_action\('hc_ai_article_changed', \(int\) \$id\)/,
+  'the HelpCenter article save path invalidates after the database update');
+
 const production = read('helpcenter-hck-platform/helpcenter/class-hc-production-upgrades.php');
 assert.match(production, /'evidence_context' => mb_substr\(\$evidence_context, 0, 14000\)/,
   'semantic cache hits carry fingerprint-validated current article passages for verification');
