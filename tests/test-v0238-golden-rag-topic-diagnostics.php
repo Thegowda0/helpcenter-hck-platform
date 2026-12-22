@@ -38,11 +38,13 @@ $check($articles[202]['crag_recovered'] === 1 && $articles[202]['crag_persisted_
 $check($report['article_gaps'][count($report['article_gaps']) - 1]['expected_article_id'] === 303, 'article results are ordered with weakest hit rates first');
 
 $recovery = HC_RAG_Enhancements::calculate_benchmark_metrics(array(
-    array('rank' => 1, 'initial_rank' => 1, 'crag_pass' => 2, 'top_score' => 0.6),
-    array('rank' => 2, 'initial_rank' => 0, 'crag_pass' => 2, 'top_score' => 0.5),
-    array('rank' => 0, 'initial_rank' => 0, 'crag_pass' => 2, 'top_score' => 0.2)
+    array('rank' => 1, 'initial_rank' => 1, 'crag_pass' => 2, 'rewrite_count' => 1, 'top_score' => 0.6),
+    array('rank' => 2, 'initial_rank' => 0, 'crag_pass' => 2, 'rewrite_count' => 1, 'top_score' => 0.5),
+    array('rank' => 0, 'initial_rank' => 0, 'crag_pass' => 2, 'rewrite_count' => 2, 'top_score' => 0.2)
 ), 0.35, 4);
-$check($recovery['second_pass_count'] === 3, 'all retry passes remain visible in the attempt count');
+$check($recovery['second_pass_count'] === 3, 'executed rewrite passes remain visible in the attempt count');
+$skipped = HC_RAG_Enhancements::calculate_benchmark_metrics(array(array('rank' => 0, 'initial_rank' => 0, 'crag_pass' => 2, 'rewrite_count' => 0, 'top_score' => 0.0)), 0.35, 4);
+$check($skipped['second_pass_count'] === 0 && $skipped['crag_initial_miss_count'] === 0, 'a CRAG pass with no executed rewrite is not reported as a retry or persistent miss');
 $check($recovery['crag_initial_miss_count'] === 2 && $recovery['crag_recovered_count'] === 1 && $recovery['crag_persisted_miss_count'] === 1, 'an initially retrieved target is not incorrectly counted as a CRAG recovery');
 
 $unlabelled = HC_RAG_Enhancements::calculate_benchmark_segments(array(
