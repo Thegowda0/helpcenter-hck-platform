@@ -9,7 +9,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\*\s*Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.36');
+assert.equal(header, '0.2.37');
 assert.equal(runtime, header);
 
 assert.match(rag, /wp_ajax_hc_ai_rag_feedback_calibration/);
@@ -62,4 +62,4 @@ assert.match(handler, /mean raw score/i);
 assert.match(handler, /Fewer than five/);
 assert.match(handler, /notify\(/);
 
-console.log('PASS: v0.2.36 RAG feedback report is admin-only, aggregate-only, sample-suppressed and wired into AI Operations.');
+console.log('PASS: v0.2.37 RAG feedback report is admin-only, aggregate-only, sample-suppressed and wired into AI Operations.');
