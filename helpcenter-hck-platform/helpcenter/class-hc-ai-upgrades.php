@@ -232,7 +232,7 @@ class HC_RAG_Enhancements {
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table();
         $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
-        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.1') return;
+        if ($exists === $table && get_option('hc_rag_logs_db_version') === '1.0.2') return;
         $charset = $wpdb->get_charset_collate();
         dbDelta("CREATE TABLE {$table} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -242,6 +242,7 @@ class HC_RAG_Enhancements {
             feedback smallint(1) NOT NULL DEFAULT 0,
             session_hash char(64) NOT NULL DEFAULT '',
             feedback_token char(64) NOT NULL DEFAULT '',
+            retrieval_meta_json longtext DEFAULT NULL,
             draft_article_id bigint(20) unsigned NOT NULL DEFAULT 0,
             drafted tinyint(1) NOT NULL DEFAULT 0,
             created_at datetime NOT NULL,
@@ -251,7 +252,7 @@ class HC_RAG_Enhancements {
             KEY session_lookup (session_hash, created_at),
             KEY draft_lookup (drafted, created_at)
         ) {$charset};");
-        update_option('hc_rag_logs_db_version', '1.0.1', false);
+        update_option('hc_rag_logs_db_version', '1.0.2', false);
     }
 
     public static function cron_schedules($schedules) {
@@ -261,7 +262,43 @@ class HC_RAG_Enhancements {
         return $schedules;
     }
 
-    public static function log_query($query, $score, $article_ids, $session_hash = '') {
+    /**
+     * Store only bounded retrieval-stage measurements and controlled status codes.
+     * Never place the customer query, URLs, article text, session hashes or IDs here.
+     */
+    private static function sanitize_retrieval_meta($meta) {
+        if (!is_array($meta)) return array();
+        $clean = array();
+        $int_fields = array(
+            'dense_candidates','keyword_candidates','fused_candidates','compatible_candidates',
+            'reranked_candidates','retrieval_queries','rewrite_queries_executed',
+            'accepted_local_passages','local_evidence_minimum','candidate_limit',
+            'keyword_candidate_limit','context_passages_limit','crag_pass','crag_rewrite_attempts',
+            'elapsed_ms'
+        );
+        foreach ($int_fields as $key) {
+            if (isset($meta[$key]) && is_numeric($meta[$key])) $clean[$key] = max(0, min(100000, (int) $meta[$key]));
+        }
+        if (isset($meta['rerank_threshold']) && is_numeric($meta['rerank_threshold'])) {
+            $clean['rerank_threshold'] = round(max(0.10, min(0.90, (float) $meta['rerank_threshold'])), 4);
+        }
+        foreach (array('keyword_index_ready','crag_attempted','crag_skipped_deadline','web_search_attempted','web_search_used','semantic_cache') as $key) {
+            if (array_key_exists($key, $meta)) $clean[$key] = !empty($meta[$key]);
+        }
+        if (isset($meta['source'])) {
+            $source = sanitize_key((string) $meta['source']);
+            if (in_array($source, array('hybrid_rag','semantic_cache'), true)) $clean['source'] = $source;
+        }
+        foreach (array('dense_search_error','web_search_reason','answer_verification') as $key) {
+            if (isset($meta[$key]) && is_scalar($meta[$key])) {
+                $value = sanitize_key((string) $meta[$key]);
+                if ($value !== '') $clean[$key] = mb_substr($value, 0, 80);
+            }
+        }
+        return $clean;
+    }
+
+    public static function log_query($query, $score, $article_ids, $session_hash = '', $retrieval_meta = array()) {
         global $wpdb;
         $token = wp_generate_password(32, false, false);
         $stored = $wpdb->insert(self::table(), array(
@@ -271,10 +308,25 @@ class HC_RAG_Enhancements {
             'feedback' => 0,
             'session_hash' => sanitize_text_field($session_hash),
             'feedback_token' => hash('sha256', $token),
+            'retrieval_meta_json' => ($safe_meta = self::sanitize_retrieval_meta($retrieval_meta)) ? wp_json_encode($safe_meta) : null,
             'created_at' => current_time('mysql')
-        ), array('%s','%f','%s','%d','%s','%s','%s'));
+        ), array('%s','%f','%s','%d','%s','%s','%s','%s'));
         if (!$stored) return array('id' => 0, 'token' => '');
         return array('id' => (int) $wpdb->insert_id, 'token' => $token);
+    }
+
+    public static function update_query_diagnostics($log_id, $retrieval_meta) {
+        global $wpdb;
+        $log_id = absint($log_id);
+        if (!$log_id) return false;
+        $table = self::table();
+        $existing = $wpdb->get_var($wpdb->prepare("SELECT retrieval_meta_json FROM {$table} WHERE id=%d", $log_id));
+        if ($existing === null && $wpdb->last_error) return false;
+        $current = json_decode((string) $existing, true);
+        $current = is_array($current) ? $current : array();
+        $updated = array_merge($current, self::sanitize_retrieval_meta($retrieval_meta));
+        $result = $wpdb->update($table, array('retrieval_meta_json' => $updated ? wp_json_encode($updated) : null), array('id' => $log_id), array('%s'), array('%d'));
+        return $result !== false;
     }
 
     public static function register_rest_routes() {
