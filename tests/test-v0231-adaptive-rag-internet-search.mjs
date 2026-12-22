@@ -12,7 +12,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 
-assert.equal(headerVersion, '0.2.40', 'plugin header carries the current adaptive RAG version');
+assert.equal(headerVersion, '0.2.41', 'plugin header carries the current adaptive RAG version');
 assert.equal(runtimeVersion, headerVersion, 'runtime and header versions match');
 
 // Settings must be visible in AI Platform and persist through the existing scoped settings form.
