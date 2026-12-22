@@ -651,10 +651,30 @@ class HC_AI {
   return $out;
  }
 
+ /** Refuse overlapping full and targeted index work; preserve resumable jobs. */
+ private static function index_job_guard(){
+  global $wpdb;
+  $active=absint(get_option('hc_ai_index_active_job_id',0));
+  if($active){
+   $table=$wpdb->prefix.'hc_ai_index_jobs';
+   $job=$wpdb->get_row($wpdb->prepare("SELECT job_type,status FROM {$table} WHERE id=%d",$active),ARRAY_A);
+   if($job&&in_array((string)$job['status'],array('running','paused','error','queued'),true)){
+    return new WP_Error('hc_ai_index_job_active','An index job ('.$job['job_type'].') is '.$job['status'].'. Resume or cancel it before starting another full re-index.');
+   }
+   if(!$job)delete_option('hc_ai_index_active_job_id');
+  }
+  $legacy_status=sanitize_key((string)get_option('hc_ai_index_status',''));
+  if(in_array($legacy_status,array('running','paused','error'),true)){
+   return new WP_Error('hc_ai_index_job_active','A full index is '.$legacy_status.'. Resume or cancel it before starting a new full re-index.');
+  }
+  return true;
+ }
  /** Start a scheduled full re-index without requiring an admin AJAX request. */
  public static function start_index_scheduled(){
   global $wpdb;
   if(!self::enabled())return new WP_Error('hc_ai_disabled','AI search or provider settings are disabled.');
+  $guard=self::index_job_guard();if(is_wp_error($guard))return $guard;
+  $provider=self::opt('embedding_provider','gemini');if(!self::opt($provider.'_key'))return new WP_Error('hc_ai_embedding_key',strtoupper($provider).' embedding API key is missing.');
   $dimension=absint(self::opt('vector_dimension','768'));if(!$dimension)return new WP_Error('hc_ai_dimension','Vector dimension must be greater than zero.');
   $stats=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($stats))return new WP_Error('hc_ai_pinecone_stats','Pinecone connection failed: '.$stats->get_error_message());
   $actual=(int)($stats['dimension']??0);if($actual&&$actual!==$dimension)return new WP_Error('hc_ai_dimension','Configured dimension '.$dimension.' does not match Pinecone dimension '.$actual.'.');
@@ -672,6 +692,7 @@ class HC_AI {
   if(!self::opt('pinecone_key')||!self::opt('pinecone_host')) wp_send_json_error(array('message'=>'Pinecone API key and full index host URL are required. Save settings first.'));
   $provider=self::opt('embedding_provider','gemini');
   if(!self::opt($provider.'_key')) wp_send_json_error(array('message'=>strtoupper($provider).' embedding API key is missing. Save settings first.'));
+  $guard=self::index_job_guard();if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()));
   $dimension=absint(self::opt('vector_dimension','768'));
   if(!$dimension) wp_send_json_error(array('message'=>'Vector dimension must be greater than zero.'));
   $stats=self::pinecone('/describe_index_stats',(object)array(),'POST');

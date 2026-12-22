@@ -9,8 +9,6 @@ class HC_AI_Index_Manager {
   add_action('hc_ai_index_batch_updated',array(__CLASS__,'sync_active_job'));
   add_filter('cron_schedules',array(__CLASS__,'cron_schedules'));
   add_action('hc_ai_scheduled_reindex',array(__CLASS__,'scheduled_reindex'));
-  add_action('wp_ajax_hc_ai_index_manager_schedule',array(__CLASS__,'ajax_schedule'));
-  add_action('wp_ajax_hc_ai_index_manager_analytics',array(__CLASS__,'ajax_analytics'));
   foreach(array('list'=>'ajax_list_sources','jobs'=>'ajax_jobs','control'=>'ajax_control','retry'=>'ajax_retry_batch','integrity'=>'ajax_integrity','preview'=>'ajax_preview','schedule'=>'ajax_schedule','analytics'=>'ajax_analytics') as $suffix=>$method)add_action('wp_ajax_hc_ai_index_manager_'.$suffix,array(__CLASS__,$method));
  }
  public static function cron_schedules($schedules){
@@ -154,7 +152,7 @@ class HC_AI_Index_Manager {
   global $wpdb;$id=absint(get_option(self::ACTIVE_JOB,0));if(!$id)return;
   $job=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status FROM '.self::table('jobs').' WHERE id=%d',$id),ARRAY_A);if(!$job){delete_option(self::ACTIVE_JOB);return;}
   $counts=$wpdb->get_row($wpdb->prepare('SELECT COUNT(*) processed,SUM(status=%s) succeeded,SUM(status IN (%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d','indexed','failed','retry_wait',$id),ARRAY_A);
-  $status=($job['job_type']==='full_reindex')?sanitize_key((string)get_option('hc_ai_index_status','running')):sanitize_key((string)$job['status']);if(!in_array($status,array('running','paused','error','complete','cancelled'),true))$status='running';
+  $is_full=in_array((string)$job['job_type'],array('full_reindex','scheduled_full_reindex'),true);$status=$is_full?sanitize_key((string)get_option('hc_ai_index_status','running')):sanitize_key((string)$job['status']);if(!in_array($status,array('running','paused','error','complete','cancelled'),true))$status='running';
   $terminal=in_array($status,array('complete','cancelled'),true);$now=current_time('mysql');
   $wpdb->update(self::table('jobs'),array('status'=>$status,'processed'=>absint($counts['processed']??0),'succeeded'=>absint($counts['succeeded']??0),'failed'=>absint($counts['failed']??0),
    'cursor'=>absint(get_option('hc_ai_index_cursor',0)),'last_error'=>sanitize_textarea_field((string)get_option('hc_ai_index_last_error','')),
@@ -221,7 +219,7 @@ class HC_AI_Index_Manager {
   $mode=sanitize_key($_POST['mode']??'failed');if(!in_array($mode,array('failed','retry_wait','outdated','not_indexed','needs_attention','all','category'),true))$mode='failed';
   $cat=absint($_POST['category_id']??0);if($mode==='category'&&!$cat)wp_send_json_error(array('message'=>'Choose a category first.'));if($mode==='category')$mode='all';
   $job=absint($_POST['job_id']??0);$after=absint($_POST['after_id']??0);$batch=max(1,min(10,absint($_POST['batch_size']??5)));
-  if(!$job){$active=absint(get_option(self::ACTIVE_JOB,0));if($active){$running=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.self::table('jobs').' WHERE id=%d',$active),ARRAY_A);if($running&&$running['job_type']==='full_reindex'&&in_array($running['status'],array('running','paused','error'),true))wp_send_json_error(array('message'=>'A full re-index job is '.$running['status'].'. Pause or cancel it before starting a separate targeted retry so the two jobs cannot corrupt each other’s progress.'));}}
+  if(!$job){$active=absint(get_option(self::ACTIVE_JOB,0));if($active){$running=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.self::table('jobs').' WHERE id=%d',$active),ARRAY_A);if($running&&in_array($running['status'],array('running','paused','error','queued'),true))wp_send_json_error(array('message'=>'An index job ('.$running['job_type'].') is '.$running['status'].'. Finish, resume or cancel it before starting another indexing operation.'));}}
   if($job){$exists=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table('jobs').' WHERE id=%d AND status IN (%s,%s)',$job,'running','queued'));if(!$exists)wp_send_json_error(array('message'=>'This job is no longer active.'));update_option(self::ACTIVE_JOB,$job,false);}
   else{list($cw,$ca)=self::conditions('',$mode,$cat);$cs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$cw}";
    $total=(int)($ca?$wpdb->get_var($wpdb->prepare($cs,$ca)):$wpdb->get_var($cs));$job=self::begin_job('targeted_reindex',$total);if(!$job)wp_send_json_error(array('message'=>'Could not create a retry job.'));}

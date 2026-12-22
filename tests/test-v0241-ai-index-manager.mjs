@@ -69,6 +69,13 @@ assert.ok(manager.includes('wp_schedule_event'), 'WP-Cron schedule must be used.
 assert.ok(manager.includes('hc_ai_index_schedule_frequency'), 'Schedule frequency must be persistent.');
 assert.ok(manager.includes('articles_per_minute'), 'Job throughput must be available.');
 assert.ok(ai.includes('start_index_scheduled'), 'Scheduled indexing must use a non-AJAX starter.');
+assert.ok(ai.includes('private static function index_job_guard'), 'Manual and scheduled rebuilds must reject overlapping jobs.');
+assert.ok(ai.includes("$provider.'_key'"), 'Scheduled indexing must preflight its embedding provider credential.');
+assert.ok(manager.includes('scheduled_full_reindex'), 'Scheduled full-index jobs must be synchronized as full jobs.');
+assert.ok(manager.includes('An index job ('), 'Targeted retry must not replace an active job.');
+assert.ok(!config.includes("var cost=d.estimated_embedding_cost_usd===null?'Enter a price above to estimate':'\\n})();"), 'Analytics JavaScript must not contain the truncated string from the failed build.');
+assert.ok(config.includes('var saveSchedule=document.getElementById'), 'Schedule save button must have an event handler.');
+assert.ok(config.includes('loadAnalytics(false)'), 'Analytics must load from the admin screen.');
 assert.ok(config.includes('hcAiRetryWaiting'), 'Rate-limited retry control must be present.');
 assert.ok(config.includes('hcAiReindexCategory'), 'Category-specific re-index control must be present.');
 assert.ok(config.includes('hcAiSaveSchedule'), 'Schedule control must be present.');

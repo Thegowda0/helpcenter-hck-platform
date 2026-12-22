@@ -636,7 +636,46 @@ var one=ev.target.closest('[data-hc-index-one]');if(one){var id=Number(one.datas
 if(ev.target.closest('[data-preview-close]')){var box=document.getElementById('hcAiIndexPreview');box.hidden=true;box.innerHTML=''}});
 var waiting=document.getElementById('hcAiRetryWaiting');if(waiting)waiting.addEventListener('click',function(){retry('retry_wait')});
 var categoryButton=document.getElementById('hcAiReindexCategory');if(categoryButton)categoryButton.addEventListener('click',function(){var cat=Number((document.getElementById('hcAiArticleCategory')||{}).value)||0;if(!cat){say('Choose a category in the registry filter first.','warning');return}retry('category',cat)});
-function loadAnalytics(saveRate){var box=document.getElementById('hcAiIndexAnalytics');if(!box)return;var payload={};if(saveRate){payload.rate_per_million=(document.getElementById('hcAiCostPerMillion')||{}).value||'0'}box.textContent='Calculating published source volume and job throughput…';req('hc_ai_index_manager_analytics',payload).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Analytics request failed');var d=r.data||{};var input=document.getElementById('hcAiCostPerMillion');if(input&&!saveRate)input.value=Number(d.cost_per_million_usd||0);var cost=d.estimated_embedding_cost_usd===null?'Enter a price above to estimate':'
+function loadAnalytics(saveRate){
+ var box=document.getElementById('hcAiIndexAnalytics');if(!box)return;
+ var payload={};
+ if(saveRate){payload.rate_per_million=(document.getElementById('hcAiCostPerMillion')||{}).value||'0'}
+ box.textContent='Calculating published source volume and job throughput…';
+ req('hc_ai_index_manager_analytics',payload).then(function(response){
+  if(!response.success)throw new Error(response.data&&response.data.message||'Analytics request failed');
+  var data=response.data||{};
+  var rateInput=document.getElementById('hcAiCostPerMillion');
+  if(rateInput&&!saveRate)rateInput.value=Number(data.cost_per_million_usd||0);
+  var estimate=data.estimated_embedding_cost_usd;
+  var cost=(estimate===null||estimate===undefined)?'Enter a price above to estimate':'$'+Number(estimate).toFixed(4);
+  var eta=data.active_job_eta_seconds===null||data.active_job_eta_seconds===undefined?'—':Math.round(Number(data.active_job_eta_seconds)/60)+' min';
+  box.innerHTML='<div class="hc-ai-index-stats">'+
+   '<div class="hc-ai-stat-chip"><small>Published articles</small><strong>'+Number(data.published_articles||0).toLocaleString()+'</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Estimated embedding tokens</small><strong>'+Number(data.estimated_tokens||0).toLocaleString()+'</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Estimated embedding cost</small><strong>'+esc(cost)+'</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Latest throughput</small><strong>'+Number(data.last_job_articles_per_minute||0).toFixed(2)+'/min</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Average throughput</small><strong>'+Number(data.average_job_articles_per_minute||0).toFixed(2)+'/min</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Active job ETA</small><strong>'+esc(eta)+'</strong></div>'+
+   '</div><p class="hc-muted">Content estimate: '+Number(data.estimated_characters||0).toLocaleString()+' characters. '+esc(data.schedule_last_result||'')+'</p>';
+  var schedule=document.getElementById('hcAiScheduleFrequency');
+  if(schedule)schedule.value=data.schedule_frequency||'off';
+  var next=document.getElementById('hcAiScheduleNext');
+  if(next)next.textContent=data.schedule_next_run?'Next run: '+new Date(Number(data.schedule_next_run)*1000).toLocaleString():'Schedule disabled';
+ }).catch(function(error){box.textContent=error.message||'Analytics unavailable'});
+}
+var saveSchedule=document.getElementById('hcAiSaveSchedule');
+if(saveSchedule)saveSchedule.addEventListener('click',function(){
+ var frequency=(document.getElementById('hcAiScheduleFrequency')||{}).value||'off';
+ saveSchedule.disabled=true;
+ req('hc_ai_index_manager_schedule',{frequency:frequency}).then(function(response){
+  if(!response.success)throw new Error(response.data&&response.data.message||'Schedule could not be saved');
+  say(response.data.message||'Schedule saved.','success');loadAnalytics(false);
+ }).catch(function(error){say(error.message||'Schedule could not be saved','error')}).finally(function(){saveSchedule.disabled=false});
+});
+var analyticsButton=document.getElementById('hcAiRefreshAnalytics');
+if(analyticsButton)analyticsButton.addEventListener('click',function(){loadAnalytics(true)});
+loadSources();loadJobs();loadIntegrity();loadAnalytics(false);
+window.setInterval(loadJobs,15000);
 })();
 </script>
 
