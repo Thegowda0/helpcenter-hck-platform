@@ -1,3 +1,13 @@
+## 0.2.41 — Scalable AI Index Manager
+
+- Replace the fixed 5,000-row article picker with server-side pagination, search, index-status filtering and category filtering across the complete published HelpCenter article set.
+- Add durable source, job and per-job item tables for index status, chunk counts, content fingerprints, vector ID metadata, timestamps, progress cursors and errors. Backfill the existing compatibility manifest without deleting current Pinecone vectors.
+- Add full-index pause, resume and cancel controls. Pausing and cancelling are checked between article operations; cancelling retains already indexed vectors and source content.
+- Add targeted re-index actions for failed and outdated sources, plus individual article re-indexing through the existing production indexer.
+- Add production-chunk preview and a local source-integrity report for current, outdated, unindexed, failed, stale-chunk and orphaned registry records.
+- Preserve the existing Pinecone namespace, embedding configuration, chunking implementation, customer retrieval, reranking, CRAG, semantic cache, citations, retrieval lab and Golden Dataset benchmark.
+- Add regression coverage for the Index Manager and align existing release-version assertions with the new plugin version.
+
 ## 0.2.40 — Explain RAG retrieval failures by stage
 
 - Extend the administrator-only Golden Dataset benchmark to retain per-pass article-ID evidence for dense vector candidates, MySQL keyword candidates, live-content fingerprint validation, embedding compatibility, compatible candidates and reranker output.
