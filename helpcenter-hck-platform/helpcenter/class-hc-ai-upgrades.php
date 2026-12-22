@@ -383,12 +383,146 @@ class HC_RAG_Enhancements {
         return $out;
     }
 
+    /**
+     * Bounded lexical retrieval from current published HelpCenter articles.
+     * Results are built from live MySQL rows, never from stale vector metadata.
+     * Candidate queries are cached briefly to avoid repeated scans on identical
+     * customer questions while the dedicated full-text index is introduced.
+     */
+    private static function keyword_article_hits($query, $limit = 20) {
+        global $wpdb;
+        if (!class_exists('HC_AI') || HC_AI::opt('keyword_retrieval_enabled', '1') !== '1') return array();
+        // Do not run wildcard scans against the 100k-article table. Lexical retrieval
+        // is enabled only after the administrator builds the managed FULLTEXT index.
+        if (!HC_AI::keyword_fulltext_index_ready()) return array();
+        $query = sanitize_textarea_field((string) $query);
+        $terms = preg_split('/[^\pL\pN_-]+/u', mb_strtolower($query), -1, PREG_SPLIT_NO_EMPTY);
+        $stop = array('the','and','for','with','from','that','this','what','when','where','which','how','why','can','could','would','should','please','help','you','your','our','are','is','was','were','have','has','had','does','did','not');
+        $tokens = array();
+        foreach ((array) $terms as $term) {
+            $term = trim((string) $term);
+            if (mb_strlen($term) < 2 || in_array($term, $stop, true)) continue;
+            $tokens[$term] = $term;
+            if (count($tokens) >= 6) break;
+        }
+        if (!$tokens) return array();
+        $tokens = array_values($tokens);
+        $limit = max(10, min(50, (int) $limit));
+        $cache_key = 'hc_rag_kw_' . substr(hash('sha256', strtolower($query) . '|' . $limit . '|' . (int) get_option('hc_ai_index_generation', 1)), 0, 36);
+        $cached = get_transient($cache_key);
+        if (is_array($cached)) return $cached;
+        $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
+        $search_terms = implode(' ', $tokens);
+        $table = $wpdb->prefix . 'hc_articles';
+        $match = "MATCH(a.title, a.slug, a.excerpt, a.meta_keywords, a.content)";
+        $sql = "SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at,a.meta_keywords,
+                       {$match} AGAINST (%s IN NATURAL LANGUAGE MODE) AS lexical_score
+                FROM {$table} a
+                WHERE {$live_sql} AND {$match} AGAINST (%s IN NATURAL LANGUAGE MODE)
+                ORDER BY lexical_score DESC,a.updated_at DESC,a.id DESC
+                LIMIT %d";
+        $rows = $wpdb->get_results($wpdb->prepare($sql, $search_terms, $search_terms, $limit));
+        if (!is_array($rows)) $rows = array();
+        // Exact slug matching is separately retained for short identifiers that
+        // MySQL FULLTEXT stop-word/minimum-token rules may omit.
+        $exact_slug = sanitize_title($query);
+        if ($exact_slug !== '') {
+            $exact = $wpdb->get_row($wpdb->prepare(
+                "SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at,a.meta_keywords
+                 FROM {$table} a WHERE {$live_sql} AND a.slug=%s LIMIT 1",
+                $exact_slug
+            ));
+            if ($exact) {
+                $already = false;
+                foreach ($rows as $found) if ((int) $found->id === (int) $exact->id) { $already = true; break; }
+                if (!$already) array_unshift($rows, $exact);
+            }
+        }
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $title = sanitize_text_field((string) $row->title);
+            $excerpt = trim(wp_strip_all_tags((string) $row->excerpt));
+            $body = trim(wp_strip_all_tags(strip_shortcodes((string) $row->content)));
+            if ($body === '' && $excerpt === '') continue;
+            $full_text = trim($title . "\n" . $excerpt . "\n" . $body);
+            $chunks = class_exists('HC_AI') ? HC_AI::chunks($full_text) : array(mb_substr($full_text, 0, 2200));
+            $scored = array();
+            foreach ((array) $chunks as $chunk_index => $chunk) {
+                $lower = mb_strtolower((string) $chunk);
+                $score = 0;
+                foreach ($tokens as $token) if (mb_strpos($lower, $token) !== false) $score++;
+                if ($score > 0) $scored[] = array('text' => (string) $chunk, 'score' => $score, 'chunk_index' => (int) $chunk_index);
+            }
+            usort($scored, function($a, $b) {
+                return $b['score'] <=> $a['score'];
+            });
+            foreach (array_slice($scored, 0, 2) as $chunk) {
+                $url = home_url('/helpcenter/article/' . rawurlencode((string) $row->slug) . '/');
+                $fields = array(
+                    '_id' => 'hc-kw-' . absint($row->id) . '-' . (int) $chunk['chunk_index'],
+                    'title' => $title, 'url' => $url, 'text' => $chunk['text'],
+                    'slug' => sanitize_title((string) $row->slug),
+                    'article_id' => (int) $row->id, 'category_id' => (int) $row->category_id,
+                    'updated_at' => (string) $row->updated_at, 'content_type' => 'article',
+                    'chunker_version' => 'keyword-v1', 'chunk_index' => (int) $chunk['chunk_index'],
+                    'content_hash' => hash('sha256', $title . "\n" . (string) $row->slug . "\n" . (string) $row->excerpt . "\n" . (string) $row->content . "\n" . (int) $row->category_id)
+                );
+                $out[] = array('id' => $fields['_id'], 'score' => round($chunk['score'] / max(1, count($tokens)), 5), 'fields' => $fields);
+            }
+        }
+        set_transient($cache_key, $out, 90);
+        return $out;
+    }
+
+    /**
+     * Reciprocal Rank Fusion combines vector and lexical candidate rankings
+     * before cross-encoder reranking. The cross-encoder remains the final ranker.
+     */
+    private static function fuse_candidates($dense, $keyword, $limit) {
+        $combined = array();
+        $add = function($hits, $kind) use (&$combined) {
+            $rank = 0;
+            foreach ((array) $hits as $hit) {
+                $rank++;
+                $meta = $hit['fields'] ?? $hit;
+                if (!is_array($meta) || empty($meta['text'])) continue;
+                $key = (string) ($meta['content_type'] ?? 'article') . ':' .
+                    (string) ($meta['article_id'] ?? $meta['training_id'] ?? '') . ':' .
+                    md5((string) $meta['text']);
+                if (!isset($combined[$key])) $combined[$key] = array('hit' => $hit, 'rrf' => 0.0, 'dense_rank' => 0, 'keyword_rank' => 0);
+                $combined[$key]['rrf'] += 1.0 / (60.0 + $rank);
+                $combined[$key][$kind . '_rank'] = $rank;
+            }
+        };
+        $add($dense, 'dense');
+        $add($keyword, 'keyword');
+        uasort($combined, function($a, $b) { return $b['rrf'] <=> $a['rrf']; });
+        $out = array();
+        foreach (array_slice($combined, 0, max(8, min(50, (int) $limit)), true) as $entry) {
+            $hit = $entry['hit'];
+            $hit['_hc_rrf_score'] = round((float) $entry['rrf'], 8);
+            $hit['_hc_dense_rank'] = (int) $entry['dense_rank'];
+            $hit['_hc_keyword_rank'] = (int) $entry['keyword_rank'];
+            $out[] = $hit;
+        }
+        return $out;
+    }
+
+    private static function confidence_threshold() {
+        return max(0.10, min(0.90, (float) HC_AI::opt('rerank_threshold', '0.35')));
+    }
+
     private static function query_once($query, $vector, $deadline = 0) {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
         $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
-        $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, 20, $fields, true);
-        if (is_wp_error($matches)) return $matches;
-        $candidates = self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
+        $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20)), $fields, true);
+        $dense_retrieval_error = is_wp_error($matches) ? sanitize_key($matches->get_error_code()) : '';
+        // Keep lexical retrieval alive when Pinecone's dense search is temporarily
+        // unavailable. The same cross-encoder still reranks the merged candidates.
+        $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($matches['result']['hits'] ?? $matches['matches'] ?? array());
+        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, HC_AI::opt('keyword_candidates', '20')));
+        $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
+        $candidates = self::fuse_candidates($dense_candidates, $keyword_candidates, $candidate_limit);
         $provider = (string) HC_AI::opt('embedding_provider', 'gemini');
         $model = (string) HC_AI::opt($provider . '_embedding_model', $provider === 'openai' ? 'text-embedding-3-small' : 'gemini-embedding-001');
         $compatible = array();
@@ -401,7 +535,7 @@ class HC_RAG_Enhancements {
             // New indexing still writes h2h3-v1; unknown future layouts stay excluded.
             $chunker_version = trim((string) ($meta['chunker_version'] ?? ''));
             if ($chunker_version === '') $chunker_version = 'legacy';
-            if (($meta['content_type'] ?? 'article') !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1'), true)) continue;
+            if (($meta['content_type'] ?? 'article') !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1', 'keyword-v1'), true)) continue;
             $is_manual = ($meta['content_type'] ?? 'article') === 'manual';
             if ($is_manual) {
                 // Manual training records intentionally have no public article URL.
@@ -415,7 +549,7 @@ class HC_RAG_Enhancements {
             }
             $compatible[] = $hit;
         }
-        if (!$compatible) return array('hits' => array(), 'max_score' => 0.0);
+        if (!$compatible) return $dense_retrieval_error ? new WP_Error('hc_rag_dense_search', 'Vector search failed and keyword retrieval found no usable article candidates.', array('source_error' => $dense_retrieval_error)) : array('hits' => array(), 'max_score' => 0.0);
 
         $documents = array();
         foreach ($compatible as $hit) {
@@ -440,7 +574,7 @@ class HC_RAG_Enhancements {
                 'query' => (string) $query,
                 'documents' => $documents,
                 'rank_fields' => array('text'),
-                'top_n' => 4,
+                'top_n' => max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4)),
                 'return_documents' => true
             ))
         ));
@@ -458,12 +592,12 @@ class HC_RAG_Enhancements {
             return (float) ($b['_hc_rerank_score'] ?? 0) <=> (float) ($a['_hc_rerank_score'] ?? 0);
         });
         $max = $ranked ? (float) ($ranked[0]['_hc_rerank_score'] ?? 0) : 0.0;
-        return array('hits' => $ranked, 'max_score' => $max);
+        return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error);
     }
 
-    private static function rewrite_queries($query, $deadline = 0) {
+    private static function rewrite_queries($query, $deadline = 0, $max_queries = 2) {
         $messages = array(
-            array('role' => 'system', 'content' => 'Rewrite the user question into exactly two distinct, specific search queries for a Help Center knowledge base. Preserve product names, error codes and intent. Return JSON only as {"queries":["query one","query two"]}.'),
+            array('role' => 'system', 'content' => 'Rewrite the customer question into up to ' . max(1, min(4, (int) $max_queries)) . ' distinct, specific search queries for a Help Center knowledge base. Preserve product names, error codes and intent. ' . (HC_AI::opt('query_decomposition_enabled', '1') === '1' ? 'Decompose multi-part questions so each independent sub-question has a focused search query; also include a broad query preserving the complete customer intent.' : 'Keep rewrites focused on the full original question and do not split it into independent sub-questions.') . ' Return JSON only as {"queries":["query one","query two"]}.'),
             array('role' => 'user', 'content' => sanitize_textarea_field((string) $query))
         );
         $response = HC_AI::chat_model($messages, true, 0, $deadline > 0 ? array('timeout' => 8, '_hc_attempts' => 1, '_hc_max_retry_delay' => 0) : array());
@@ -473,11 +607,12 @@ class HC_RAG_Enhancements {
             $candidate = sanitize_textarea_field((string) $candidate);
             if ($candidate !== '' && mb_strlen($candidate) <= 500 && $candidate !== $query) $queries[$candidate] = $candidate;
         }
-        $queries = array_slice(array_values($queries), 0, 2);
+        $max_queries = max(1, min(4, (int) $max_queries));
+        $queries = array_slice(array_values($queries), 0, $max_queries);
         // A rewrite provider may return one usable query, malformed partial JSON,
         // or no output during a transient failure. Do not turn that into a skipped
         // CRAG pass: add bounded, meaning-preserving search variants locally.
-        if (count($queries) < 2) {
+        if (count($queries) < $max_queries) {
             $plain = trim(preg_replace('/\\s+/u', ' ', wp_strip_all_tags((string) $query)));
             $compact = trim(preg_replace('/\\b(?:please|could you|can you|tell me|help me|i want to know|i need to know)\\b/iu', ' ', $plain));
             $compact = trim(preg_replace('/\\s+/u', ' ', $compact));
@@ -486,10 +621,10 @@ class HC_RAG_Enhancements {
                 if ($fallback !== '' && strcasecmp($fallback, $plain) !== 0 && !in_array($fallback, $queries, true)) {
                     $queries[] = $fallback;
                 }
-                if (count($queries) >= 2) break;
+                if (count($queries) >= $max_queries) break;
             }
         }
-        return array_slice(array_values($queries), 0, 2);
+        return array_slice(array_values($queries), 0, $max_queries);
     }
 
     public static function retrieve_with_crag($query, $initial_vector = null, $deadline = 0) {
@@ -525,21 +660,28 @@ class HC_RAG_Enhancements {
         }
         $first['initial_max_score'] = (float) ($first['max_score'] ?? 0);
         $first['queries'] = array($query);
-        if ((float) $first['max_score'] >= self::CONFIDENCE_THRESHOLD) {
+        if ((float) $first['max_score'] >= self::confidence_threshold()) {
             $first['hits'] = array_values(array_filter((array) $first['hits'], function($hit) {
-                return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::CONFIDENCE_THRESHOLD;
+                return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
             }));
             $first['pass'] = 1;
             return $first;
         }
 
+        if (HC_AI::opt('adaptive_retrieval_enabled', '1') !== '1') {
+            $first['pass'] = 1;
+            $first['crag_attempted'] = false;
+            $first['adaptive_retrieval_disabled'] = true;
+            return $first;
+        }
+        $rewrite_limit = max(1, min(4, absint(HC_AI::opt('rag_max_rewrites', '2')) ?: 2));
         if ($deadline > 0 && ($deadline - microtime(true)) < 40) {
             $first['pass'] = 1;
             $first['crag_skipped_deadline'] = true;
             $first['crag_attempted'] = false;
             return $first;
         }
-        $rewrites = self::rewrite_queries($query, $deadline);
+        $rewrites = self::rewrite_queries($query, $deadline, $rewrite_limit);
         if (!$rewrites) {
             $first['pass'] = 1;
             $first['crag_rewrite_unavailable'] = true;
@@ -577,7 +719,7 @@ class HC_RAG_Enhancements {
             return (float) ($b['_hc_rerank_score'] ?? 0) <=> (float) ($a['_hc_rerank_score'] ?? 0);
         });
         $merged = array_values(array_filter($merged, function($hit) {
-            return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::CONFIDENCE_THRESHOLD;
+            return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
         }));
         $first['hits'] = array_slice($merged, 0, 4);
         $first['max_score'] = max((float) ($first['initial_max_score'] ?? 0), $second_max);
@@ -651,7 +793,7 @@ class HC_RAG_Enhancements {
         if (!class_exists('HC_AI') || !HC_AI::enabled()) return 0;
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT id,query,top_score,matched_post_ids,feedback FROM " . self::table() . " WHERE drafted=0 AND (top_score<%f OR feedback=-1) ORDER BY created_at DESC LIMIT %d",
-            self::CONFIDENCE_THRESHOLD,
+            self::confidence_threshold(),
             200
         ), ARRAY_A);
         if (!$rows) return 0;

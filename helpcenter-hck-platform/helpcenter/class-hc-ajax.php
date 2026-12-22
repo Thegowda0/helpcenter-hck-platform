@@ -1319,7 +1319,7 @@ class HC_Ajax {
             'hc_contact_upload', 'hc_contact_max_mb',
             'hc_log_searches', 'hc_log_retention_days', 'hc_search_synonyms',
             'hc_debug',
-            'hc_ai_enabled','hc_ai_chatbot_enabled','hc_ai_embedding_provider','hc_ai_chat_provider','hc_ai_gemini_key','hc_ai_openai_key','hc_ai_deepseek_key','hc_ai_pinecone_key','hc_ai_pinecone_host','hc_ai_index_name','hc_ai_namespace','hc_ai_vector_dimension','hc_ai_gemini_embedding_model','hc_ai_openai_embedding_model','hc_ai_gemini_chat_model','hc_ai_openai_chat_model','hc_ai_deepseek_chat_model','hc_ai_min_score','hc_ai_daily_token_limit','hc_ai_monthly_token_limit','hc_ai_daily_spend_limit','hc_ai_monthly_spend_limit','hc_ai_welcome_title','hc_ai_welcome_text','hc_ai_quick_prompts','hc_ai_bot_name','hc_ai_bot_subtitle','hc_ai_launcher_label','hc_ai_launcher_icon','hc_ai_bot_logo','hc_ai_bot_icon','hc_ai_color_palette','hc_ai_input_placeholder','hc_ai_footer_text','hc_ai_primary_color','hc_ai_accent_color','hc_ai_panel_color','hc_ai_header_bg_color','hc_ai_header_text_color','hc_ai_header_subtitle_color','hc_ai_messages_bg_color','hc_ai_bot_bubble_bg_color','hc_ai_bot_bubble_text_color','hc_ai_bot_bubble_border_color','hc_ai_customer_bubble_bg_color','hc_ai_customer_bubble_text_color','hc_ai_agent_bubble_bg_color','hc_ai_agent_bubble_text_color','hc_ai_agent_bubble_border_color','hc_ai_human_customer_bubble_bg_color','hc_ai_human_customer_bubble_text_color','hc_ai_input_bg_color','hc_ai_input_text_color','hc_ai_input_border_color','hc_ai_send_bg_color','hc_ai_send_text_color','hc_ai_launcher_bg_color','hc_ai_launcher_text_color','hc_ai_launcher_icon_color','hc_ai_footer_text_color','hc_ai_prompt_bg_color','hc_ai_prompt_text_color','hc_ai_prompt_border_color','hc_ai_handoff_bg_color','hc_ai_handoff_text_color','hc_ai_avatar_bg_color','hc_ai_avatar_icon_color','hc_ai_message_meta_color','hc_ai_message_link_color','hc_ai_typing_dot_color','hc_ai_system_notice_bg_color','hc_ai_system_notice_text_color','hc_ai_handoff_divider_text_color','hc_ai_handoff_divider_line_color','hc_ai_unread_divider_bg_color','hc_ai_unread_divider_text_color','hc_ai_retention_hours','hc_ai_max_conversations','hc_ai_max_age_days','hc_ai_followup_context_messages','hc_ai_chunk_size','hc_ai_chunk_overlap','hc_ai_retrieval_candidates','hc_ai_context_passages','hc_ai_max_output_tokens','hc_ai_persona_instructions','hc_ai_persona_limitations','hc_ai_escalation_wait_minutes','hc_ai_escalation_recipients','hc_ai_escalation_offline_email','hc_ai_escalation_max_wait_messages','hc_ai_support_poll_seconds','hc_ai_support_agent_ids','hc_ai_support_agent_capacity_json','hc_ai_support_assignment_strategy','hc_ai_support_assignment_interval_minutes','hc_ai_support_handoff_timeout_minutes','hc_ai_support_handoff_policy','hc_ai_support_default_workload_capacity','hc_ai_support_show_ai_history','hc_ai_support_ai_overview_enabled','hc_ai_support_media_enabled','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications','hc_ai_support_alert_sound','hc_ai_support_alert_volume','hc_ai_support_image_max_mb','hc_ai_support_video_max_mb','hc_ai_support_text_max_mb','hc_ai_support_file_max_mb','hc_ai_support_zip_max_mb','hc_ai_support_max_files_per_message',
+            'hc_ai_enabled','hc_ai_chatbot_enabled','hc_ai_adaptive_retrieval_enabled','hc_ai_query_decomposition_enabled','hc_ai_keyword_retrieval_enabled','hc_ai_answer_verification_enabled','hc_ai_rag_max_rewrites','hc_ai_keyword_candidates','hc_ai_local_evidence_min','hc_ai_rerank_threshold','hc_ai_web_search_enabled','hc_ai_web_search_key','hc_ai_web_search_country','hc_ai_web_search_max_sources','hc_ai_web_search_context_tokens','hc_ai_web_search_domains','hc_ai_embedding_provider','hc_ai_chat_provider','hc_ai_gemini_key','hc_ai_openai_key','hc_ai_deepseek_key','hc_ai_pinecone_key','hc_ai_pinecone_host','hc_ai_index_name','hc_ai_namespace','hc_ai_vector_dimension','hc_ai_gemini_embedding_model','hc_ai_openai_embedding_model','hc_ai_gemini_chat_model','hc_ai_openai_chat_model','hc_ai_deepseek_chat_model','hc_ai_min_score','hc_ai_daily_token_limit','hc_ai_monthly_token_limit','hc_ai_daily_spend_limit','hc_ai_monthly_spend_limit','hc_ai_welcome_title','hc_ai_welcome_text','hc_ai_quick_prompts','hc_ai_bot_name','hc_ai_bot_subtitle','hc_ai_launcher_label','hc_ai_launcher_icon','hc_ai_bot_logo','hc_ai_bot_icon','hc_ai_color_palette','hc_ai_input_placeholder','hc_ai_footer_text','hc_ai_primary_color','hc_ai_accent_color','hc_ai_panel_color','hc_ai_header_bg_color','hc_ai_header_text_color','hc_ai_header_subtitle_color','hc_ai_messages_bg_color','hc_ai_bot_bubble_bg_color','hc_ai_bot_bubble_text_color','hc_ai_bot_bubble_border_color','hc_ai_customer_bubble_bg_color','hc_ai_customer_bubble_text_color','hc_ai_agent_bubble_bg_color','hc_ai_agent_bubble_text_color','hc_ai_agent_bubble_border_color','hc_ai_human_customer_bubble_bg_color','hc_ai_human_customer_bubble_text_color','hc_ai_input_bg_color','hc_ai_input_text_color','hc_ai_input_border_color','hc_ai_send_bg_color','hc_ai_send_text_color','hc_ai_launcher_bg_color','hc_ai_launcher_text_color','hc_ai_launcher_icon_color','hc_ai_footer_text_color','hc_ai_prompt_bg_color','hc_ai_prompt_text_color','hc_ai_prompt_border_color','hc_ai_handoff_bg_color','hc_ai_handoff_text_color','hc_ai_avatar_bg_color','hc_ai_avatar_icon_color','hc_ai_message_meta_color','hc_ai_message_link_color','hc_ai_typing_dot_color','hc_ai_system_notice_bg_color','hc_ai_system_notice_text_color','hc_ai_handoff_divider_text_color','hc_ai_handoff_divider_line_color','hc_ai_unread_divider_bg_color','hc_ai_unread_divider_text_color','hc_ai_retention_hours','hc_ai_max_conversations','hc_ai_max_age_days','hc_ai_followup_context_messages','hc_ai_chunk_size','hc_ai_chunk_overlap','hc_ai_retrieval_candidates','hc_ai_context_passages','hc_ai_max_output_tokens','hc_ai_persona_instructions','hc_ai_persona_limitations','hc_ai_escalation_wait_minutes','hc_ai_escalation_recipients','hc_ai_escalation_offline_email','hc_ai_escalation_max_wait_messages','hc_ai_support_poll_seconds','hc_ai_support_agent_ids','hc_ai_support_agent_capacity_json','hc_ai_support_assignment_strategy','hc_ai_support_assignment_interval_minutes','hc_ai_support_handoff_timeout_minutes','hc_ai_support_handoff_policy','hc_ai_support_default_workload_capacity','hc_ai_support_show_ai_history','hc_ai_support_ai_overview_enabled','hc_ai_support_media_enabled','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications','hc_ai_support_alert_sound','hc_ai_support_alert_volume','hc_ai_support_image_max_mb','hc_ai_support_video_max_mb','hc_ai_support_text_max_mb','hc_ai_support_file_max_mb','hc_ai_support_zip_max_mb','hc_ai_support_max_files_per_message',
         );
 
         // Forms are scoped so saving one settings page never disables options on another page.
@@ -1348,7 +1348,7 @@ class HC_Ajax {
             'hc_ai_support_file_max_mb','hc_ai_support_zip_max_mb','hc_ai_support_max_files_per_message'
         );
         $ai_platform_keys = array_values(array_diff($ai_keys = array(
-            'hc_ai_enabled','hc_ai_chatbot_enabled','hc_ai_embedding_provider','hc_ai_chat_provider','hc_ai_gemini_key','hc_ai_openai_key','hc_ai_deepseek_key',
+            'hc_ai_enabled','hc_ai_chatbot_enabled','hc_ai_adaptive_retrieval_enabled','hc_ai_query_decomposition_enabled','hc_ai_keyword_retrieval_enabled','hc_ai_answer_verification_enabled','hc_ai_rag_max_rewrites','hc_ai_keyword_candidates','hc_ai_local_evidence_min','hc_ai_rerank_threshold','hc_ai_web_search_enabled','hc_ai_web_search_key','hc_ai_web_search_country','hc_ai_web_search_max_sources','hc_ai_web_search_context_tokens','hc_ai_web_search_domains','hc_ai_embedding_provider','hc_ai_chat_provider','hc_ai_gemini_key','hc_ai_openai_key','hc_ai_deepseek_key',
             'hc_ai_pinecone_key','hc_ai_pinecone_host','hc_ai_index_name','hc_ai_namespace','hc_ai_vector_dimension','hc_ai_gemini_embedding_model',
             'hc_ai_openai_embedding_model','hc_ai_gemini_chat_model','hc_ai_openai_chat_model','hc_ai_deepseek_chat_model','hc_ai_min_score',
             'hc_ai_daily_token_limit','hc_ai_monthly_token_limit','hc_ai_daily_spend_limit','hc_ai_monthly_spend_limit','hc_ai_welcome_title','hc_ai_welcome_text',
@@ -1364,7 +1364,7 @@ class HC_Ajax {
             'seo' => array('hc_schema_enabled','hc_schema_breadcrumbs','hc_schema_faq','hc_schema_search'),
             'contact' => array('hc_contact_upload'),
             'search' => array('hc_log_searches'),
-            'ai_platform' => array('hc_ai_enabled','hc_ai_chatbot_enabled'),
+            'ai_platform' => array('hc_ai_enabled','hc_ai_chatbot_enabled','hc_ai_adaptive_retrieval_enabled','hc_ai_query_decomposition_enabled','hc_ai_keyword_retrieval_enabled','hc_ai_answer_verification_enabled','hc_ai_web_search_enabled'),
             'support' => array('hc_ai_escalation_offline_email','hc_ai_support_media_enabled','hc_ai_support_show_ai_history','hc_ai_support_notifications_enabled','hc_ai_support_browser_notifications'),
             'operations_ably' => array(),
         );
@@ -1406,7 +1406,7 @@ class HC_Ajax {
             } elseif (!in_array($key, $scope_allowed[$scope], true)) {
                 continue;
             }
-            if (in_array($key, array('hc_ai_gemini_key','hc_ai_openai_key','hc_ai_deepseek_key','hc_ai_pinecone_key','hc_realtime_ably_key'), true) && $value === '') continue;
+            if (in_array($key, array('hc_ai_gemini_key','hc_ai_openai_key','hc_ai_deepseek_key','hc_ai_pinecone_key','hc_ai_web_search_key','hc_realtime_ably_key'), true) && $value === '') continue;
             if ($key === 'hc_realtime_ably_key') {
                 if (!class_exists('HC_Realtime') || !HC_Realtime::save_api_key($value)) wp_send_json_error(array('message' => 'The Ably API key format is invalid or secure encryption is unavailable.'));
                 continue;
@@ -1449,6 +1449,34 @@ class HC_Ajax {
                 }
             } elseif (in_array($key, array('hc_ai_primary_color','hc_ai_accent_color','hc_ai_header_text_color','hc_ai_header_subtitle_color','hc_ai_bot_bubble_text_color','hc_ai_bot_bubble_border_color','hc_ai_customer_bubble_text_color','hc_ai_agent_bubble_text_color','hc_ai_agent_bubble_border_color','hc_ai_human_customer_bubble_text_color','hc_ai_input_text_color','hc_ai_input_border_color','hc_ai_send_text_color','hc_ai_launcher_text_color','hc_ai_launcher_icon_color','hc_ai_footer_text_color','hc_ai_prompt_text_color','hc_ai_prompt_border_color','hc_ai_handoff_text_color','hc_ai_avatar_icon_color','hc_ai_message_meta_color','hc_ai_message_link_color','hc_ai_typing_dot_color','hc_ai_system_notice_text_color','hc_ai_handoff_divider_text_color','hc_ai_handoff_divider_line_color','hc_ai_unread_divider_text_color'), true)) {
                 $value = sanitize_hex_color($value) ?: '#29265f';
+            } elseif ($key === 'hc_ai_web_search_country') {
+                $value = strtoupper(sanitize_text_field($value));
+                if (!in_array($value, array('IN','US','GB','AU','CA','SG','ALL'), true)) $value = 'IN';
+            } elseif ($key === 'hc_ai_web_search_max_sources') {
+                $value = (string) max(2, min(5, absint($value) ?: 3));
+            } elseif ($key === 'hc_ai_web_search_context_tokens') {
+                $value = (string) max(1024, min(4096, absint($value) ?: 2048));
+            } elseif ($key === 'hc_ai_rag_max_rewrites') {
+                $value = (string) max(1, min(4, absint($value) ?: 2));
+            } elseif ($key === 'hc_ai_keyword_candidates') {
+                $value = (string) max(10, min(50, absint($value) ?: 20));
+            } elseif ($key === 'hc_ai_rerank_threshold') {
+                $value = (string) max(0.10, min(0.90, (float) $value));
+            } elseif ($key === 'hc_ai_local_evidence_min') {
+                $value = (string) max(1, min(3, absint($value) ?: 2));
+            } elseif ($key === 'hc_ai_web_search_domains') {
+                $domains = preg_split('/[,;\\s]+/', strtolower((string) $value));
+                $clean_domains = array();
+                foreach ($domains as $domain) {
+                    $domain = trim((string) $domain);
+                    if ($domain === '') continue;
+                    $domain = preg_replace('/^https?:\\/\\//', '', $domain);
+                    $domain = trim(explode('/', $domain)[0]);
+                    if (preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/', $domain)) $clean_domains[$domain] = $domain;
+                }
+                $value = implode("\\n", array_slice(array_values($clean_domains), 0, 30));
+            } elseif (in_array($key, array('hc_ai_adaptive_retrieval_enabled','hc_ai_query_decomposition_enabled','hc_ai_keyword_retrieval_enabled','hc_ai_answer_verification_enabled','hc_ai_web_search_enabled'), true)) {
+                $value = $value === '1' ? '1' : '0';
             } elseif ($key === 'hc_ai_followup_context_messages') {
                 $value = (string) max(2, min(30, absint($value)));
             } elseif ($key === 'hc_ai_chunk_size') {
@@ -1456,9 +1484,9 @@ class HC_Ajax {
             } elseif ($key === 'hc_ai_chunk_overlap') {
                 $value = (string) max(0, min(600, absint($value)));
             } elseif ($key === 'hc_ai_retrieval_candidates') {
-                $value = (string) max(8, min(32, absint($value) ?: 16));
+                $value = (string) max(10, min(50, absint($value) ?: 20));
             } elseif ($key === 'hc_ai_context_passages') {
-                $value = (string) max(2, min(8, absint($value) ?: 4));
+                $value = (string) max(1, min(8, absint($value) ?: 4));
             } elseif ($key === 'hc_ai_max_output_tokens') {
                 $value = (string) max(256, min(4096, absint($value)));
             } elseif ($key === 'hc_ai_escalation_wait_minutes') {

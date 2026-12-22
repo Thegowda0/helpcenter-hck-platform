@@ -118,6 +118,7 @@ class HC_Production_Upgrades {
                 continue;
             }
             $sources = array();
+            $evidence_context = '';
             $valid = true;
             foreach ($ids as $id) {
                 if (!isset($current[$id], $hashes[(string) $id]) || !hash_equals((string) $hashes[(string) $id], (string) $current[$id]['hash'])) {
@@ -126,13 +127,14 @@ class HC_Production_Upgrades {
                 }
                 $row = $current[$id]['row'];
                 $sources[] = array('title' => (string) $row->title, 'url' => home_url('/helpcenter/article/' . rawurlencode((string) $row->slug) . '/'), 'score' => $score);
+                $evidence_context .= "\n\nHELP CENTER ARTICLE\nTITLE: " . (string) $row->title . "\nURL: " . home_url('/helpcenter/article/' . rawurlencode((string) $row->slug) . '/') . "\nEXCERPT: " . mb_substr(wp_strip_all_tags((string) $row->excerpt), 0, 700) . "\nCONTENT: " . mb_substr(wp_strip_all_tags(strip_shortcodes((string) $row->content)), 0, 2200);
             }
             $answer = trim((string) ($meta['answer_text'] ?? ''));
             if (!$valid || $answer === '') {
                 self::delete_cache_key($key);
                 continue;
             }
-            return array('answer' => $answer, 'sources' => $sources, 'article_ids' => $ids, 'score' => $score, 'cache_key' => $key);
+            return array('answer' => $answer, 'sources' => $sources, 'article_ids' => $ids, 'score' => $score, 'cache_key' => $key, 'evidence_context' => mb_substr($evidence_context, 0, 14000));
         }
         return null;
     }

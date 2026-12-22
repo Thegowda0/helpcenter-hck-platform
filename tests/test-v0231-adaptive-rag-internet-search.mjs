@@ -111,6 +111,13 @@ assert.match(chat, /verify_generated_answer\(\$q,\$answer,\$context\)/);
 assert.match(chat, /answer_verification'=>'not_verified'/,
   'an answer that cannot be verified is withheld and handed to human support');
 assert.match(chat, /answer_verification_status/);
+const production = read('helpcenter-hck-platform/helpcenter/class-hc-production-upgrades.php');
+assert.match(production, /'evidence_context' => mb_substr\(\$evidence_context, 0, 14000\)/,
+  'semantic cache hits carry fingerprint-validated current article passages for verification');
+assert.match(chat, /verify_generated_answer\(\$retrieval_query,\(string\)\$cached_answer\['answer'\]/,
+  'legacy semantic cache answers are checked before customer delivery');
+assert.match(chat, /if\(is_wp_error\(\$cache_verification\)\|\|empty\(\$cache_verification\['answer'\]\)\)\{\s*\$cached_answer=null/s,
+  'unverified cache hits fall through to normal retrieval');
 
 // Adaptive controls must all affect retrieval, not just display in the settings form.
 assert.match(rag, /HC_AI::opt\('adaptive_retrieval_enabled', '1'\) !== '1'/,
@@ -129,12 +136,37 @@ assert.ok(rag.indexOf('self::fuse_candidates(') < rag.indexOf("'model' => 'bge-r
 assert.match(rag, /HC_AI::opt\('keyword_candidates', '20'\)/);
 assert.match(rag, /HC_AI::opt\('retrieval_candidates', '20'\)/);
 assert.match(rag, /HC_AI::opt\('rerank_threshold', '0.35'\)/);
+assert.match(rag, /private static function confidence_threshold\(\)/,
+  'the configured reranker threshold is resolved centrally');
+assert.doesNotMatch(rag.replace(/const CONFIDENCE_THRESHOLD = 0\\.35;/, ''), /self::CONFIDENCE_THRESHOLD/,
+  'all retrieval filtering uses the configured threshold rather than a hard-coded constant');
 assert.match(rag, /HC_AI::opt\('context_passages', '4'\)/);
 assert.match(rag, /dense_retrieval_error[\s\S]*keyword_candidates/,
   'keyword retrieval remains available when dense Pinecone search fails');
 assert.match(rag, /live_article_hits\(self::keyword_article_hits/,
   'cached keyword candidates are revalidated against current published article fingerprints');
-
+assert.match(ai, /public static function keyword_fulltext_index_ready\(/,
+  'keyword retrieval checks the managed FULLTEXT index readiness');
+assert.match(ai, /ADD FULLTEXT KEY hc_rag_article_fulltext \(title, slug, excerpt, meta_keywords, content\)/,
+  'administrator build creates the dedicated composite FULLTEXT index');
+assert.match(ai, /wp_schedule_single_event\(time\(\)\+5,'hc_ai_build_keyword_fulltext'\)/,
+  'the index build is scheduled in the background rather than run in a customer request');
+assert.match(ai, /wp_ajax_hc_ai_keyword_index_status/);
+assert.match(ai, /wp_ajax_hc_ai_build_keyword_index/);
+assert.match(ai, /add_option\('hc_ai_keyword_fulltext_lock'/,
+  'FULLTEXT build uses an atomic WordPress option lock');
+assert.match(ai, /state'=>'stale'/,
+  'a stalled background index job becomes retryable');
+assert.match(ai, /wp_clear_scheduled_hook\('hc_ai_build_keyword_fulltext'\)/,
+  'stale scheduled events are cleared before retry');
+assert.match(rag, /if \(!HC_AI::keyword_fulltext_index_ready\(\)\) return array\(\)/,
+  'keyword retrieval stays safely idle until the FULLTEXT index is ready');
+assert.match(rag, /\$match = "MATCH\(a\.title, a\.slug, a\.excerpt, a\.meta_keywords, a\.content\)"/);
+assert.match(rag, /\{\$match\} AGAINST/, 'SQL uses the FULLTEXT predicate');
+assert.doesNotMatch(rag.slice(rag.indexOf('private static function keyword_article_hits('),rag.indexOf('private static function fuse_candidates(')), /LIKE %s/,
+  'customer keyword retrieval has no wildcard LIKE scans');
+assert.match(settings, /hcAiBuildKeywordIndex/);
+assert.match(settings, /hcAiKeywordIndexStatus/);
 assert.match(ai, /add_action\('wp_ajax_hc_ai_test_web_search'/,
   'connection-test endpoint is registered');
 assert.match(settings, /hcAiWebSearchTestStatus/,

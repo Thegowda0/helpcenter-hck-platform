@@ -1,3 +1,13 @@
+## 0.2.31 — Adaptive RAG controls and optional Internet-assisted answers
+
+- Add scoped, mobile-friendly AI Platform controls for adaptive retrieval, multi-part query handling, keyword retrieval, answer verification, corrective-search count and local-evidence requirements.
+- Add an optional Brave Search LLM Context integration. It is disabled by default and only runs after local HelpCenter retrieval is insufficient.
+- Keep Internet search credentials server-side, retain saved credentials when a blank password field is submitted, and sanitize all region, source-count, context-budget and domain-filter settings.
+- Protect privacy by excluding likely personal identifiers and account-specific or company-policy questions from external search. External snippets are treated as untrusted data, clearly labelled and cited separately from HelpCenter sources.
+- Keep external-search failures non-fatal: the normal grounded HelpCenter fallback and human-handoff path remain available.
+- Add regression coverage for settings allowlisting, default-off behaviour, secret preservation, external citation filtering, privacy suppression and failure fallback.
+- Replace wildcard article-table scans with a managed composite MySQL FULLTEXT index for lexical candidates. Add background build/refresh/status controls; keyword retrieval remains idle until the index is ready, and Pinecone semantic retrieval continues unchanged.
+
 ## 0.2.30 — RAG corrective retrieval and assistant typing indicator
 
 - Increase the visitor RAG time budget and bound each fast embedding, Pinecone candidate search and reranking stage so the first pass no longer consumes the time reserved for corrective retrieval.

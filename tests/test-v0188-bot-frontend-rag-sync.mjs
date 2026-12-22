@@ -85,10 +85,11 @@ assert.match(ai, /self::opt\('chunk_overlap','180'\)/, 'chunk overlap reads save
 assert.match(ai, /private static function rank_retrieval_hits\(\$query,\$hits\)/, 'shared lexical reranker exists');
 assert.match(ai, /_hc_lexical_score/, 'lexical score is available for diagnostics');
 assert.match(ai, /_hc_rerank_score/, 'rerank score is available for diagnostics');
-assert.match(rag, /cached_vector_search\([^;]*, 20, \$fields, true\)/, 'customer chat retrieves exactly 20 Pinecone candidates before reranking');
+assert.match(rag, /HC_AI::opt\('retrieval_candidates', '20'\)/, 'customer chat reads the saved retrieval candidate setting (default 20)');
+assert.match(rag, /max\(8, min\(50, absint\(HC_AI::opt\('retrieval_candidates'/, 'configured candidate count is bounded to 8–50 before Pinecone search');
 assert.match(rag, /'model' => 'bge-reranker-v2-m3'/, 'customer chat uses Pinecone bge reranker');
-assert.match(rag, /'top_n' => 4/, 'Pinecone reranker returns four top passages');
-assert.match(rag, /CONFIDENCE_THRESHOLD = 0\.35/, 'RAG confidence threshold is fixed at 0.35');
+assert.match(rag, /'top_n' => max\(1, min\(8, absint\(HC_AI::opt\('context_passages'/, 'Pinecone reranker uses the configured context-passage limit');
+assert.match(rag, /HC_AI::opt\('rerank_threshold', '0.35'\)/, 'RAG evidence threshold is controlled by the saved setting (default 0.35)');
 assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\(\$retrieval_query,\$v,\$rag_deadline\)/, 'customer chat uses deadline-bounded corrective RAG retrieval');
 assert.match(ai, /self::chat_model\(\$messages,true,0\)/, 'customer answer generation uses zero temperature');
 assert.match(rag, /'temperature' => 0/, 'query rewriting uses zero temperature');
@@ -104,7 +105,7 @@ assert.match(ai, /old_chunker_version/, 'reindex removes manifest-recorded vecto
 assert.ok(ai.includes("$trailing_ids=array_values(array_diff(array_map('sanitize_text_field',$old_entry['vector_ids']),$vector_ids));"), 'reindex removes trailing IDs when the chunk count shrinks');
 assert.ok(ai.includes("if(!$cleanup_ok)self::queue_article_sync((int)$a->id,90);"), 'failed stale-vector cleanup schedules a retry');
 assert.match(ai, /'chunker_version'=>\$chunker_version/, 'new article vectors identify the H2/H3 chunker version');
-assert.match(rag, /array\('legacy', 'h2h3-v1'\)/, 'customer retrieval accepts fingerprint-verified legacy chunks while articles migrate to H2/H3 chunks');
+assert.match(rag, /array\('legacy', 'h2h3-v1', 'keyword-v1'\)/, 'customer retrieval accepts fingerprint-verified legacy, H2/H3 and managed FULLTEXT keyword chunks');
 assert.match(ai, /HC_RAG_Enhancements::retrieve_with_crag\(\$q,\$vector\)/, 'AI search summaries use the same corrective reranking path as chat');
 const manualTraining = method(ai, 'train_text');
 assert.match(manualTraining, /self::chunks\("Title: \{\$title\}\\nSource: \{\$source\}\\nContent: \{\$text\}"\)/, 'manual training uses the saved chunk-size and overlap controls');
@@ -129,8 +130,8 @@ for (const key of ['hc_ai_chunk_size','hc_ai_chunk_overlap','hc_ai_retrieval_can
 }
 assert.match(ajax, /max\(500, min\(4000, absint\(\$value\) \?: 1800\)\)/, 'chunk size is clamped');
 assert.match(ajax, /max\(0, min\(600, absint\(\$value\)\)\)/, 'chunk overlap is clamped');
-assert.match(ajax, /max\(8, min\(32, absint\(\$value\) \?: 16\)\)/, 'candidate count is clamped');
-assert.match(ajax, /max\(2, min\(8, absint\(\$value\) \?: 4\)\)/, 'context passage count is clamped');
+assert.match(ajax, /max\(10, min\(50, absint\(\$value\) \?: 20\)\)/, 'candidate count is clamped to the supported 10–50 range');
+assert.match(ajax, /max\(1, min\(8, absint\(\$value\) \?: 4\)\)/, 'context passage count is clamped to the supported 1–8 range');
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';

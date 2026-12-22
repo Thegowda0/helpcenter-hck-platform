@@ -20,8 +20,8 @@ assert.match(visitorChat, /class_exists\('HC_Production_Upgrades'\)&&!is_wp_erro
 assert.ok(visitorChat.indexOf('retrieve_with_crag($retrieval_query,$v,$rag_deadline)') <
           visitorChat.indexOf('if(!$context)'),
   'the empty-context handoff is evaluated only after corrective retrieval has run');
-assert.match(visitorChat, /\$minimum_score=0\.35/);
-assert.match(visitorChat, /For factual Help Center questions, answer using supplied passages only/);
+assert.match(visitorChat, /\$minimum_score=max\(0\.10,min\(0\.90,\(float\)self::opt\('rerank_threshold','0\.35'\)\)\)/, 'visitor chat uses the saved reranker threshold');
+assert.match(visitorChat, /For factual Help Center questions, prioritize supplied HelpCenter article and manual passages[\s\S]*External web passages, if present, may only supplement missing general information/);
 
 const embeddingStart = ai.indexOf('static function embedding(');
 const embeddingEnd = ai.indexOf('static function vector(', embeddingStart);
@@ -47,15 +47,17 @@ const rewrite = rag.slice(rewriteStart, retrievalStart);
 const crag = rag.slice(retrievalStart, retrievalEnd);
 assert.match(queryOnce, /'timeout' => \$deadline > 0 \? 8 : 35/);
 assert.match(queryOnce, /'_hc_attempts' => \$deadline > 0 \? 1 : 4/);
-assert.match(queryOnce, /array\('legacy', 'h2h3-v1'\)/,
+assert.match(queryOnce, /array\('legacy', 'h2h3-v1', 'keyword-v1'\)/,
   'legacy chunks can be ranked while a live index migrates to the current chunker');
 assert.match(rag, /if \(\$stored_hash === '' \|\| !hash_equals\(\$current\[\$id\]\['hash'\], \$stored_hash\)\) continue/,
   'legacy chunks are still rejected unless their content hash matches the live article');
 assert.match(rag, /HC_Lifecycle::sql_article_live\('a'\)/,
   'unpublished, hidden, deleted or otherwise non-live articles never enter retrieval');
 
-assert.match(rewrite, /if \(count\(\$queries\) < 2\)/,
-  'one usable model rewrite is enough to continue corrective retrieval');
+assert.match(rewrite, /if \(count\(\$queries\) < \$max_queries\)/,
+  'the rewrite helper fills the configured corrective-search count with safe local variants');
+assert.match(rewrite, /max\(1, min\(4, \(int\) \$max_queries\)\)/,
+  'query rewrites are capped at the supported administrator-configured limit');
 assert.match(rewrite, /Help Center article instructions/,
   'a deterministic query expansion is used when the rewrite model returns incomplete or invalid output');
 assert.match(rewrite, /!is_wp_error\(\$response\)/,
@@ -116,6 +118,6 @@ assert.match(ai, /function typewriteText\(target,text,done\)/,
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.30');
+assert.equal(header, '0.2.31');
 assert.equal(runtime, header);
-console.log('PASS: v0.2.30 retries weak RAG matches, permits fingerprint-verified legacy chunks and renders the assistant typing animation.');
+console.log('PASS: v0.2.31 retries weak RAG matches, permits fingerprint-verified legacy chunks and renders the assistant typing animation.');
