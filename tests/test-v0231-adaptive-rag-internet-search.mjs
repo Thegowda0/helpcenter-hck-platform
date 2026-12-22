@@ -12,7 +12,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 
-assert.equal(headerVersion, '0.2.31', 'plugin header carries the current adaptive RAG version');
+assert.equal(headerVersion, '0.2.32', 'plugin header carries the current adaptive RAG version');
 assert.equal(runtimeVersion, headerVersion, 'runtime and header versions match');
 
 // Settings must be visible in AI Platform and persist through the existing scoped settings form.
@@ -61,7 +61,14 @@ assert.match(web, /https:\/\/api\.search\.brave\.com\/res\/v1\/llm\/context/,
 assert.match(web, /'X-Subscription-Token'=>\$key/,
   'Brave credentials are sent only in server-side request headers');
 assert.match(web, /'timeout'=>20/, 'external call has a bounded timeout');
-assert.match(web, /limit_response_size/, 'external response size is bounded');
+assert.match(web, /mb_strlen\(\$query\)>550/,
+  'external search query is capped below the Brave 600-character limit');
+assert.match(web, /count\(\$query_words\)>75/,
+  'external search query respects Brave’s 75-word limit');
+assert.match(ajax, /\$value = implode\("\\n", array_slice\(array_values\(\$clean_domains\), 0, 30\)\)/,
+  'trusted domains are stored using real newline separators for multi-domain round trips');
+assert.ok(ajax.includes("preg_split('/[,;") && ajax.includes('$clean_domains'),
+  'saved domain lists are split on commas, semicolons and actual whitespace');
 assert.match(web, /maximum_number_of_urls/);
 assert.match(web, /maximum_number_of_tokens/);
 assert.match(web, /context_threshold_mode/);
@@ -111,7 +118,57 @@ assert.match(chat, /verify_generated_answer\(\$q,\$answer,\$context\)/);
 assert.match(chat, /answer_verification'=>'not_verified'/,
   'an answer that cannot be verified is withheld and handed to human support');
 assert.match(chat, /answer_verification_status/);
+
 const production = read('helpcenter-hck-platform/helpcenter/class-hc-production-upgrades.php');
+// Semantic Q&A cache invariants: first-party article provenance, expiry and lifecycle invalidation.
+const cacheLookupStart = production.indexOf('public static function lookup_semantic_cache(');
+const cacheSaveStart = production.indexOf('public static function save_semantic_cache(', cacheLookupStart);
+const cacheDeleteStart = production.indexOf('public static function delete_article_cache(', cacheSaveStart);
+const cacheCleanupStart = production.indexOf('public static function cleanup_expired_cache(', cacheDeleteStart);
+assert.ok(cacheLookupStart >= 0 && cacheSaveStart > cacheLookupStart && cacheDeleteStart > cacheSaveStart);
+const cacheLookup = production.slice(cacheLookupStart, cacheSaveStart);
+const cacheSave = production.slice(cacheSaveStart, cacheDeleteStart);
+assert.match(cacheLookup, /\$score < self::CACHE_THRESHOLD/,
+  'semantic cache requires the configured 0.94 similarity threshold');
+assert.match(cacheLookup, /expires_at[\s\S]*< time\(\)/,
+  'expired cache entries are rejected before returning an answer');
+assert.match(cacheLookup, /source_hashes_json/);
+assert.match(cacheLookup, /live_article_rows\(\$ids\)/);
+assert.match(cacheLookup, /hash_equals\(/,
+  'all cited article fingerprints must match live content');
+assert.match(cacheLookup, /evidence_context/,
+  'cache hits carry current source text for evidence verification');
+assert.match(cacheSave, /source_hashes_json/);
+assert.match(cacheSave, /CACHE_TTL_DAYS \* DAY_IN_SECONDS/,
+  'new cache entries receive a bounded expiry');
+assert.match(cacheSave, /source_article_ids\(\$sources\)/,
+  'only identifiable first-party HelpCenter article citations can be cached');
+assert.match(production, /add_action\('hc_ai_article_changed'/);
+assert.match(production, /add_action\('save_post'/);
+assert.match(production, /wp_schedule_single_event\(time\(\) \+ 3, 'hc_production_cache_invalidate_article'/);
+assert.match(production, /hc_production_cache_invalidate_article[\s\S]*?array\('article_id' => array\('\$eq'/,
+  'article changes delete QA-cache vectors filtered by article_id');
+assert.match(production, /cleanup_expired_cache[\s\S]*?expires_at[\s\S]*?\$lt/,
+  'the scheduled cleanup removes expired QA-cache documents');
+
+const lifecycleMethod = (name, next) => {
+  const start = lifecycle.indexOf('public static function ' + name + '(');
+  const end = lifecycle.indexOf('public static function ' + next + '(', start + 1);
+  assert.ok(start >= 0 && end > start, name + ' lifecycle method exists');
+  return lifecycle.slice(start, end);
+};
+for (const [name, next] of [
+  ['set_articles_status', 'trash_articles'],
+  ['trash_articles', 'restore_articles'],
+  ['restore_articles', 'hard_delete_articles'],
+  ['hard_delete_articles', 'set_faqs_status']
+]) {
+  assert.match(lifecycleMethod(name, next), /notify_ai_article_changed/,
+    name + ' triggers semantic-cache and retrieval invalidation');
+}
+assert.match(ajax, /do_action\('hc_ai_article_changed', \(int\) \$id\)/,
+  'the HelpCenter article save path invalidates after the database update');
+
 assert.match(production, /'evidence_context' => mb_substr\(\$evidence_context, 0, 14000\)/,
   'semantic cache hits carry fingerprint-validated current article passages for verification');
 assert.match(chat, /verify_generated_answer\(\$retrieval_query,\(string\)\$cached_answer\['answer'\]/,
@@ -172,4 +229,4 @@ assert.match(ai, /add_action\('wp_ajax_hc_ai_test_web_search'/,
 assert.match(settings, /hcAiWebSearchTestStatus/,
   'connection test reports status in the settings UI');
 
-console.log('PASS: v0.2.31 Internet fallback, adaptive hybrid RAG settings, RRF, privacy, citations and fail-closed answer verification.');
+console.log('PASS: v0.2.32 Internet fallback, adaptive hybrid RAG settings, RRF, privacy, citations and fail-closed answer verification.');

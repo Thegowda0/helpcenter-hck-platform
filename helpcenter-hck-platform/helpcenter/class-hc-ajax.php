@@ -1474,7 +1474,7 @@ class HC_Ajax {
                     $domain = trim(explode('/', $domain)[0]);
                     if (preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/', $domain)) $clean_domains[$domain] = $domain;
                 }
-                $value = implode("\\n", array_slice(array_values($clean_domains), 0, 30));
+                $value = implode("\n", array_slice(array_values($clean_domains), 0, 30));
             } elseif (in_array($key, array('hc_ai_adaptive_retrieval_enabled','hc_ai_query_decomposition_enabled','hc_ai_keyword_retrieval_enabled','hc_ai_answer_verification_enabled','hc_ai_web_search_enabled'), true)) {
                 $value = $value === '1' ? '1' : '0';
             } elseif ($key === 'hc_ai_followup_context_messages') {

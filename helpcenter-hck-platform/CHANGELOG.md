@@ -1,3 +1,9 @@
+## 0.2.32 — Internet-assisted search settings hardening
+
+- Store trusted-domain allowlists with real newline separators so multiple hostnames survive validation and round-trip through settings.
+- Enforce Brave LLM Context's 75-word query maximum as well as the existing 550-character bound to prevent invalid external requests.
+- Extend regression checks for multi-domain persistence and the provider's query-length contract.
+
 ## 0.2.31 — Adaptive RAG controls and optional Internet-assisted answers
 
 - Add scoped, mobile-friendly AI Platform controls for adaptive retrieval, multi-part query handling, keyword retrieval, answer verification, corrective-search count and local-evidence requirements.
