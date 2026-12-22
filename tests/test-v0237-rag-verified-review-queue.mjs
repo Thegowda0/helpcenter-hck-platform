@@ -50,8 +50,8 @@ assert.match(redaction, /mb_substr\(\$question, 0, 500\)/);
 assert.match(redaction, /\\b\/iu/);
 
 const queue = rag.slice(queueStart, searchStart);
-assert.match(queue, /current_user_can\('manage_options'\)/);
-assert.match(queue, /check_ajax_referer\('hc_nonce', 'nonce', false\)/);
+assert.match(rag, /private static function review_admin_authorized\(\)[\s\S]*?current_user_can\('manage_options'\)[\s\S]*?check_ajax_referer\('hc_nonce', 'nonce', false\)/, 'shared review guard requires administrator capability and nonce');
+assert.match(queue, /self::review_admin_authorized\(\)/);
 assert.match(queue, /SELECT id,query,top_score,feedback,created_at/);
 assert.match(queue, /self::redact_review_question\(\$row\['query'\]/);
 assert.match(queue, /'question' => \$clean\['question'\]/);
