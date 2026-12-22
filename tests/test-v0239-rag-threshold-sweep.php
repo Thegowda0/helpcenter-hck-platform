@@ -15,10 +15,10 @@ $check = function($condition, $message) {
 };
 
 $cases = array(
-    array('gate_top_score' => 0.80, 'expected_score' => 0.75, 'expected_candidate_found' => true),
-    array('gate_top_score' => 0.60, 'expected_score' => 0.20, 'expected_candidate_found' => true),
-    array('gate_top_score' => 0.70, 'expected_score' => 0.00, 'expected_candidate_found' => false),
-    array('gate_top_score' => 0.30, 'expected_score' => 0.28, 'expected_candidate_found' => true)
+    array('expected_article_id' => 101, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.80), array('article_id' => 101, 'score' => 0.75))),
+    array('expected_article_id' => 102, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.60), array('article_id' => 102, 'score' => 0.20))),
+    array('expected_article_id' => 103, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.70), array('article_id' => 998, 'score' => 0.50))),
+    array('expected_article_id' => 104, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.30), array('article_id' => 104, 'score' => 0.28))
 );
 
 $sweep = HC_RAG_Enhancements::calculate_threshold_sweep($cases, 0.35);
@@ -56,8 +56,8 @@ $inserted_rows = array_filter($inserted['rows'], function($row) { return !empty(
 $check(count($inserted_rows) === 1 && abs((float) array_values($inserted_rows)[0]['threshold'] - 0.375) < 0.0001, 'non-step-aligned live thresholds are included exactly once');
 
 $clamped = HC_RAG_Enhancements::calculate_threshold_sweep(array(
-    array('gate_top_score' => 9, 'expected_score' => 2, 'expected_candidate_found' => true),
-    array('gate_top_score' => -2, 'expected_score' => -1, 'expected_candidate_found' => false)
+    array('expected_article_id' => 1, 'candidate_scores' => array(array('article_id' => 1, 'score' => 9))),
+    array('expected_article_id' => 2, 'candidate_scores' => array(array('article_id' => 2, 'score' => -1)))
 ), 0.02);
 $clamped_rows = array_values(array_filter($clamped['rows'], function($row) { return !empty($row['is_current']); }));
 $check($clamped['current_threshold'] === 0.10 && $clamped_rows[0]['accepted_count'] === 1, 'threshold and score inputs are clamped to safe ranges');
