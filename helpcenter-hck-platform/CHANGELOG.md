@@ -1,3 +1,11 @@
+## 0.2.35 — Golden Dataset evaluation and score calibration
+
+- Reject malformed, stale, unpublished, cross-site or mismatched expected article targets before the benchmark makes any provider calls.
+- Add top-1, top-3 and configured top-K hit rates, MRR and nDCG to the Golden Dataset benchmark.
+- Report threshold precision/recall, raw score separation between correct and incorrect cases, and CRAG second-pass recovery statistics.
+- Keep all validated cases in the denominator, including retrieval failures; never silently skip malformed test cases.
+- Clarify in the Operations UI that reranker scores are ranking signals, not calibrated probabilities.
+
 ## 0.2.34 — Accurate hybrid retrieval diagnostics
 
 - Make the administrator retrieval test use the same configured reranker threshold, candidate limits and context-passage count as live RAG.
