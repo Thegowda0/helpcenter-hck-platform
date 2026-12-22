@@ -1,3 +1,13 @@
+## 0.2.44 — FAQ and managed WordPress knowledge sources
+
+- Add FAQ indexing with lifecycle visibility checks, safe same-site citations and exact source-specific Pinecone vector IDs.
+- Add opt-in indexing for public, publicly queryable WordPress post types. Drafts, private/password-protected posts, attachments, revisions and unselected post types remain excluded.
+- Add separate paginated FAQ/WordPress source management with search, status filters, batch indexing/re-indexing, safe unindexing and saved post-type opt-ins.
+- Extend RAG retrieval to re-load approved FAQ/WordPress records, compare their current content fingerprints and chunker version, and rebuild citation titles/URLs from live WordPress records before reranking.
+- Extend the read-only Pinecone document audit to all three managed source families (HelpCenter articles, FAQs and WordPress sources).
+- Keep the semantic Q&A cache article-only until its cache schema can validate FAQ and WordPress source fingerprints; mixed-source answers bypass that cache.
+- Preserve the existing native article indexing, Pinecone namespace, embedding configuration, manual knowledge and customer retrieval safeguards.
+
 ## 0.2.43 — Live Pinecone vector integrity audit
 
 - Add a read-only background audit that fetches actual Pinecone Documents API records for batches of indexed HelpCenter articles and compares document IDs and metadata with the durable source registry.

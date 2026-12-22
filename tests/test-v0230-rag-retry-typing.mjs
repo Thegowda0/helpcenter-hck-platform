@@ -120,6 +120,6 @@ assert.match(ai, /function typewriteText\(target,text,done\)/,
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.43');
+assert.equal(header, '0.2.44');
 assert.equal(runtime, header);
 console.log('PASS: v0.2.37 retries weak RAG matches, permits fingerprint-verified legacy chunks and renders the assistant typing animation.');

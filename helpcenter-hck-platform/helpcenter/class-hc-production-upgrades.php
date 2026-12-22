@@ -75,6 +75,10 @@ class HC_Production_Upgrades {
         $live = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
         foreach ((array) $sources as $source) {
             if (!is_array($source) || empty($source['url']) || !wp_http_validate_url((string) $source['url'])) continue;
+            $declared_type = strtolower(trim((string) ($source['type'] ?? '')));
+            // The semantic cache currently validates article IDs and article hashes only.
+            // Do not cache answers that also cite FAQs, WordPress posts or external sources.
+            if ($declared_type !== '' && !in_array($declared_type, array('helpcenter article','help center article','helpcenter_article','article'), true)) return array();
             $path = (string) wp_parse_url((string) $source['url'], PHP_URL_PATH);
             if (!preg_match('~/helpcenter/article/([^/]+)/?$~i', $path, $match)) continue;
             $slug = sanitize_title(rawurldecode($match[1]));

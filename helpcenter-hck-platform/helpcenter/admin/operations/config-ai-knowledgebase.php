@@ -357,6 +357,40 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
         <div class="hc-ai-article-picker" id="hcAiArticlePicker"><p class="hc-muted">Loading published articles…</p></div>
         <div class="hc-ai-actions" style="justify-content:space-between;margin-top:10px"><button type="button" class="hc-admin-btn" id="hcAiIndexPrevious" disabled>Previous</button><span id="hcAiIndexPagination" class="hc-muted">Page 1</span><button type="button" class="hc-admin-btn" id="hcAiIndexNext" disabled>Next</button><label for="hcAiIndexPerPage" class="hc-muted">Rows</label><select id="hcAiIndexPerPage"><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></div>
        </div>
+       <div class="hc-ai-source-registry-card" id="hcAiExtendedSourcesCard" style="margin-top:18px">
+        <div class="hc-ai-source-registry-head"><div><h4>FAQs & WordPress knowledge sources</h4><p class="hc-muted">Index live HelpCenter FAQs and optional public WordPress content. Draft, private, password-protected and hidden records are excluded.</p></div><span class="hc-ai-registry-count" id="hcAiExtendedSourceCount">Loading sources…</span></div>
+        <div class="hc-ai-actions" style="margin:10px 0">
+          <label for="hcAiExtendedSourceType">Source family</label>
+          <select id="hcAiExtendedSourceType"><option value="helpcenter_faq">HelpCenter FAQs</option><option value="wordpress_post">WordPress content</option></select>
+          <input type="search" id="hcAiExtendedSourceSearch" placeholder="Search question, title or ID…" aria-label="Search additional knowledge sources">
+          <select id="hcAiExtendedSourceStatus" aria-label="Filter additional source status"><option value="all">All public sources</option><option value="not_indexed">Not indexed</option><option value="indexed">Indexed and current</option><option value="outdated">Outdated</option><option value="failed">Failed</option><option value="retry_wait">Waiting to retry</option></select>
+          <button type="button" class="hc-admin-btn" id="hcAiExtendedSourceRefresh">Refresh</button>
+        </div>
+        <div id="hcAiWpPostTypesPanel" style="display:none;padding:11px;border:1px solid #e6eaf2;border-radius:10px;margin-bottom:10px">
+          <strong>Enable public WordPress post types</strong>
+          <p class="hc-muted">Only selected public post types will be considered as AI knowledge. This is opt-in; no WordPress content is indexed until you select types and explicitly run indexing.</p>
+          <div class="hc-ai-actions" style="margin:8px 0;gap:12px">
+           <?php $hc_ai_public_types=class_exists('HC_AI')?HC_AI::public_ai_post_types():array();$hc_ai_enabled_types=class_exists('HC_AI')?HC_AI::enabled_ai_post_types():array(); ?>
+           <?php foreach($hc_ai_public_types as $hc_ai_post_type=>$hc_ai_post_type_data): ?>
+            <label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-hc-wp-post-type="<?php echo esc_attr($hc_ai_post_type); ?>" value="<?php echo esc_attr($hc_ai_post_type); ?>" <?php checked(in_array($hc_ai_post_type,$hc_ai_enabled_types,true)); ?>><?php echo esc_html($hc_ai_post_type_data['label']); ?> <span class="hc-muted">(<?php echo esc_html($hc_ai_post_type); ?>)</span></label>
+           <?php endforeach; ?>
+          </div>
+          <button type="button" class="hc-admin-btn" id="hcAiSaveWpPostTypes">Save enabled post types</button><span id="hcAiWpPostTypesStatus" class="hc-muted" aria-live="polite"></span>
+        </div>
+        <div class="hc-ai-actions" style="margin:8px 0">
+          <button type="button" class="hc-admin-btn" id="hcAiExtendedSelectVisible">Select visible</button>
+          <button type="button" class="hc-admin-btn" id="hcAiExtendedClearSelection">Clear selection</button>
+          <button type="button" class="hc-admin-btn hc-admin-btn-primary" id="hcAiExtendedIndexSelected">Index / re-index selected</button>
+          <button type="button" class="hc-admin-btn hc-admin-btn-danger" id="hcAiExtendedUnindexSelected">Unindex selected</button>
+          <span id="hcAiExtendedSourceStatusLine" aria-live="polite"></span>
+        </div>
+        <div class="hc-ai-article-picker" id="hcAiExtendedSourceList"><p class="hc-muted">Loading additional sources…</p></div>
+        <div class="hc-ai-actions" style="justify-content:space-between;margin-top:10px">
+          <button type="button" class="hc-admin-btn" id="hcAiExtendedPrevious" disabled>Previous</button>
+          <span id="hcAiExtendedPagination" class="hc-muted">Page 1</span>
+          <button type="button" class="hc-admin-btn" id="hcAiExtendedNext" disabled>Next</button>
+        </div>
+       </div>
        <div class="hc-ai-source-registry-card" style="margin-top:18px"><div class="hc-ai-source-registry-head"><div><h4>Recent indexing jobs</h4><p class="hc-muted">Review progress, completion state and failed article details.</p></div><button type="button" class="hc-admin-btn" id="hcAiRefreshJobs">Refresh jobs</button></div><div id="hcAiIndexJobs" class="hc-ai-source-registry"><p class="hc-muted">Loading jobs…</p></div><div id="hcAiIndexJobFailures" style="margin-top:10px"></div></div>
        <div id="hcAiIndexPreview" class="hc-ai-source-registry-card" hidden style="margin-top:18px"></div>
        <style id="hc-ai-index-manager-style">#hc-ai-indexing-card .hc-ai-article-picker{display:grid;gap:7px;max-height:560px;overflow:auto}#hc-ai-indexing-card .hc-ai-article-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid #e7ebf2;border-radius:10px;background:#fff}#hc-ai-indexing-card .hc-ai-article-option label{display:flex;align-items:flex-start;gap:9px;min-width:0;cursor:pointer}#hc-ai-indexing-card .hc-ai-article-option label span{min-width:0;display:grid;gap:3px}#hc-ai-indexing-card .hc-ai-article-option strong{font-size:12px;overflow-wrap:anywhere}#hc-ai-indexing-card .hc-ai-article-option small{font-size:10px;color:#69758a;line-height:1.45}#hc-ai-indexing-card .hc-ai-index-row-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}#hc-ai-indexing-card .hc-ai-index-row-actions button{min-height:30px;padding:5px 8px;font-size:10px}#hc-ai-indexing-card .hc-ai-index-status{font-size:9px;font-weight:750;text-transform:uppercase}#hc-ai-indexing-card .hc-ai-index-status.is-indexed{color:#16704a}#hc-ai-indexing-card .hc-ai-index-status.is-outdated,#hc-ai-indexing-card .hc-ai-index-status.is-failed,#hc-ai-indexing-card .hc-ai-index-status.is-retry_wait{color:#a44b23}#hc-ai-indexing-card .hc-ai-index-job{padding:10px;border:1px solid #e6eaf2;border-radius:9px;background:#fff;margin:6px 0}#hc-ai-indexing-card .hc-ai-index-job small{display:block;color:#667085;margin-top:3px}@media(max-width:700px){#hc-ai-indexing-card .hc-ai-article-option{grid-template-columns:1fr}#hc-ai-indexing-card .hc-ai-index-row-actions{padding-left:26px}}</style>
@@ -622,8 +656,59 @@ req('hc_ai_index_manager_list',{page:state.page,per_page:per,query:q,status:st,c
 box.innerHTML=rows.length?rows.map(function(x){var id=Number(x.id)||0,status=String(x.index_status||'not_indexed'),can=Number(x.can_unindex)===1,meta='ID '+id+' · '+esc(x.category_name||'Uncategorised')+' · Updated '+esc(x.updated_at||'')+' · '+Number(x.chunks||0)+' chunks';if(x.indexed_at)meta+=' · Indexed '+esc(x.indexed_at);var vh=String(x.vector_health_status||'unknown');meta+=' · Pinecone '+vh.replace(/_/g,' ')+' ('+Number(x.actual_vector_count||0)+'/'+Number(x.expected_vector_count||x.chunks||0)+')';if(x.missing_vector_count)meta+=' · Missing '+Number(x.missing_vector_count);if(x.unexpected_vector_count)meta+=' · Extra '+Number(x.unexpected_vector_count);if(x.metadata_mismatch_count)meta+=' · Metadata mismatches '+Number(x.metadata_mismatch_count);if(x.vector_health_error)meta+=' · '+esc(x.vector_health_error);if(x.error)meta+=' · '+esc(x.error);return '<div class="hc-ai-article-option" data-hc-registry-row><label><input type="checkbox" value="'+id+'" '+(can?'data-hc-unindex-select':'')+'><span><strong>'+esc(x.title||'Untitled article')+'</strong><small>'+meta+'</small></span></label><div class="hc-ai-index-row-actions"><span class="hc-ai-index-status is-'+esc(status)+'">'+esc(status.replace(/_/g,' '))+'</span><button type="button" class="hc-admin-btn hc-admin-btn-small" data-hc-index-preview="'+id+'">Preview</button><button type="button" class="hc-admin-btn hc-admin-btn-small" data-hc-index-one="'+id+'">Re-index</button>'+(can?'<button type="button" class="hc-admin-btn hc-admin-btn-small hc-admin-btn-danger" data-hc-unindex-article="'+id+'">Unindex</button>':'')+'</div></div>'}).join(''):'<p class="hc-muted">No articles match this filter.</p>';
 var c=document.getElementById('hcAiArticleCount');if(c)c.textContent=Number(d.total||0).toLocaleString()+' matching articles';var pg=document.getElementById('hcAiIndexPagination');if(pg)pg.textContent='Page '+state.page+' of '+state.pages+' · '+Number(d.total||0).toLocaleString()+' articles';var p=document.getElementById('hcAiIndexPrevious'),n=document.getElementById('hcAiIndexNext');if(p)p.disabled=state.page<=1;if(n)n.disabled=state.page>=state.pages;var catEl=document.getElementById('hcAiArticleCategory');if(catEl&&d.categories&&!catEl.dataset.loaded){catEl.innerHTML='<option value="0">All categories</option>'+d.categories.map(function(v){return '<option value="'+Number(v.id)+'">'+esc(v.name)+'</option>'}).join('');catEl.dataset.loaded='1';catEl.value=String(cat)}
 }).catch(function(e){box.innerHTML='<p class="hc-ai-model-warning">'+esc(e.message||'Registry error')+'</p>';say(e.message||'Registry error','error')})}
+var extendedState={page:1,pages:1};
+function extendedType(){return (document.getElementById('hcAiExtendedSourceType')||{}).value||'helpcenter_faq'}
+function loadExtendedSources(){
+ var box=document.getElementById('hcAiExtendedSourceList');if(!box)return;
+ var type=extendedType(),q=(document.getElementById('hcAiExtendedSourceSearch')||{}).value||'',status=(document.getElementById('hcAiExtendedSourceStatus')||{}).value||'all';
+ var wpPanel=document.getElementById('hcAiWpPostTypesPanel');if(wpPanel)wpPanel.style.display=type==='wordpress_post'?'block':'none';
+ box.innerHTML='<p class="hc-muted">Loading public '+(type==='helpcenter_faq'?'FAQs':'WordPress content')+'…</p>';
+ req('hc_ai_index_manager_extended_list',{source_type:type,page:extendedState.page,per_page:20,query:q,status:status}).then(function(r){
+  if(!r.success)throw new Error(r.data&&r.data.message||'Additional source registry failed');
+  var d=r.data||{},rows=d.items||[];extendedState.page=Number(d.page)||1;extendedState.pages=Number(d.pages)||1;
+  box.innerHTML=rows.length?rows.map(function(x){
+   var id=String(x.source_id||''),st=String(x.status||'not_indexed'),meta='ID '+esc(id)+' · Updated '+esc(x.updated_at||'')+' · '+Number(x.chunks||0)+' chunks';
+   if(x.indexed_at)meta+=' · Indexed '+esc(x.indexed_at);
+   meta+=' · Pinecone '+esc(String(x.vector_health_status||'unknown').replace(/_/g,' '))+' ('+Number(x.actual_vector_count||0)+'/'+Number(x.expected_vector_count||x.chunks||0)+')';
+   if(x.missing_vector_count)meta+=' · Missing '+Number(x.missing_vector_count);
+   if(x.unexpected_vector_count)meta+=' · Extra '+Number(x.unexpected_vector_count);
+   if(x.metadata_mismatch_count)meta+=' · Metadata mismatches '+Number(x.metadata_mismatch_count);
+   if(x.error)meta+=' · '+esc(x.error);
+   return '<div class="hc-ai-article-option" data-hc-extended-row><label><input type="checkbox" value="'+esc(id)+'" data-hc-extended-check><span><strong>'+esc(x.title||'Untitled source')+'</strong><small>'+meta+(x.url?' · '+esc(x.url):'')+'</small></span></label><div class="hc-ai-index-row-actions"><span class="hc-ai-index-status is-'+esc(st)+'">'+esc(st.replace(/_/g,' '))+'</span><button type="button" class="hc-admin-btn hc-admin-btn-small" data-hc-extended-index="'+esc(id)+'">Index</button>'+(Number(x.chunks)>0||st==='indexed'||st==='outdated'||st==='failed'?'<button type="button" class="hc-admin-btn hc-admin-btn-small hc-admin-btn-danger" data-hc-extended-unindex="'+esc(id)+'">Unindex</button>':'')+'</div></div>';
+  }).join(''):'<p class="hc-muted">'+(type==='wordpress_post'?'No WordPress content matches. Enable public post types above and save first.':'No published FAQs match this filter.')+'</p>';
+  var count=document.getElementById('hcAiExtendedSourceCount');if(count)count.textContent=Number(d.total||0).toLocaleString()+' matching sources';
+  var page=document.getElementById('hcAiExtendedPagination');if(page)page.textContent='Page '+extendedState.page+' of '+extendedState.pages+' · '+Number(d.total||0).toLocaleString()+' sources';
+  var prev=document.getElementById('hcAiExtendedPrevious'),next=document.getElementById('hcAiExtendedNext');if(prev)prev.disabled=extendedState.page<=1;if(next)next.disabled=extendedState.page>=extendedState.pages;
+  if(d.post_types){var available={};(d.post_types||[]).forEach(function(x){available[x.name]=true});document.querySelectorAll('[data-hc-wp-post-type]').forEach(function(el){el.disabled=!available[el.value];el.closest('label').style.opacity=el.disabled?'.45':'1'})}
+ }).catch(function(e){box.innerHTML='<p class="hc-ai-model-warning">'+esc(e.message||'Additional source registry error')+'</p>';say(e.message||'Additional source registry error','error')});
+}
+function extendedSelected(){
+ return Array.prototype.slice.call(document.querySelectorAll('[data-hc-extended-check]:checked')).map(function(el){return el.value}).filter(Boolean);
+}
+async function runExtendedAction(operation,ids){
+ if(!ids.length){say('Select at least one public source.','warning');return}
+ var unindex=operation==='unindex',size=unindex?10:5;
+ if(!window.confirm((unindex?'Remove the recorded Pinecone vectors for ':'Index / re-index ')+ids.length+' selected '+(extendedType()==='helpcenter_faq'?'FAQ':'WordPress')+' source(s)?'))return;
+ var done=0,errors=[],button=unindex?document.getElementById('hcAiExtendedUnindexSelected'):document.getElementById('hcAiExtendedIndexSelected');
+ if(button)button.disabled=true;
+ try{
+  for(var i=0;i<ids.length;i+=size){
+   var batch=ids.slice(i,i+size),action=unindex?'hc_ai_index_manager_extended_unindex':'hc_ai_index_manager_extended_index';
+   say((unindex?'Unindexing ':'Indexing ')+Math.min(i+batch.length,ids.length)+' of '+ids.length+' sources…');
+   var response=await req(action,{source_type:extendedType(),source_ids:batch.join(',')});
+   if(!response.success)throw new Error(response.data&&response.data.message||'Source operation failed');
+   var result=response.data||{};done+=Number(unindex?result.unindexed:result.indexed)||0;
+   if(Array.isArray(result.errors))errors=errors.concat(result.errors);
+   if(result.retry_wait){say('Indexed '+done+' source(s). Embedding provider rate limit reached; remaining sources were not submitted and can be retried later.','warning');break;}
+  }
+  if(errors.length)say((unindex?'Unindexed ':'Indexed ')+done+' of '+ids.length+' sources. '+errors.slice(0,4).join(' | '),'warning');
+  else say((unindex?'Unindexed ':'Indexed ')+done+' source(s).','success');
+  loadExtendedSources();loadIntegrity();
+ }catch(error){say((unindex?'Unindexed ':'Indexed ')+done+' source(s) before stopping. '+(error.message||'Operation failed.'),'error');loadExtendedSources()}
+ finally{if(button)button.disabled=false}
+}
 function loadJobs(){var box=document.getElementById('hcAiIndexJobs');if(!box)return;req('hc_ai_index_manager_jobs',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Jobs unavailable');var d=r.data||{},rows=d.jobs||[];box.innerHTML=rows.length?rows.map(function(j){var total=Number(j.total)||0,done=Number(j.processed)||0,pct=total?Math.min(100,Math.round(done/total*100)):0;return '<div class="hc-ai-index-job"><strong>#'+Number(j.id)+' · '+esc(String(j.job_type||'job').replace(/_/g,' '))+'</strong> · <b>'+esc(j.status)+'</b><small>'+done+' / '+total+' processed · '+Number(j.succeeded||0)+' indexed · '+Number(j.failed||0)+' failed · cursor '+Number(j.cursor||0)+'</small><small>'+Number(j.articles_per_minute||0).toFixed(2)+' articles/min · '+Math.round(Number(j.duration_seconds||0)/60)+' min elapsed'+(j.eta_seconds===null?'':' · '+Math.round(Number(j.eta_seconds)/60)+' min estimated remaining')+'</small><div style="height:6px;background:#edf0f5;border-radius:8px;overflow:hidden;margin-top:7px"><span style="display:block;height:100%;width:'+pct+'%;background:#417caa"></span></div><small>Started '+esc(j.started_at||'')+(j.completed_at?' · Finished '+esc(j.completed_at):'')+'</small>'+(j.last_error?'<small class="hc-ai-model-warning">'+esc(j.last_error)+'</small>':'')+'</div>'}).join(''):'<p class="hc-muted">No indexing jobs recorded yet.</p>';var f=document.getElementById('hcAiIndexJobFailures'),bad=d.latest_failed||[];if(f)f.innerHTML=bad.length?'<strong>Latest failed records</strong>'+bad.map(function(v){return '<p class="hc-muted">Article #'+esc(v.source_id)+' · '+esc(v.status)+' · '+esc(v.error||'No error detail')+'</p>'}).join(''):'<p class="hc-muted">No failed records in the latest job.</p>';var j=rows[0]||{};[['hcAiIndexStatusValue',j.status||'not started'],['hcAiIndexCursorValue',Number(j.cursor||0).toLocaleString()],['hcAiIndexErrorValue',j.last_error||'—'],['hcAiIndexLastRunValue',j.updated_at||'—']].forEach(function(pair){var e=document.getElementById(pair[0]);if(e)e.textContent=pair[1]})}).catch(function(e){box.textContent=e.message||'Jobs unavailable'})}
-function loadIntegrity(){var box=document.getElementById('hcAiIndexIntegrity');if(!box)return;box.textContent='Checking source state…';req('hc_ai_index_manager_integrity',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Integrity check failed');var s=r.data.summary||{};box.innerHTML='<div class="hc-ai-index-stats"><div class="hc-ai-stat-chip"><small>Published</small><strong>'+Number(s.total||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Current indexed</small><strong>'+Number(s.current_indexed||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Outdated</small><strong>'+Number(s.outdated||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Not indexed</small><strong>'+Number(s.not_indexed||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Failed / retry wait</small><strong>'+Number(s.failed||0)+' / '+Number(s.retry_wait||0)+'</strong></div><div class="hc-ai-stat-chip"><small>Stale chunks / orphan rows</small><strong>'+Number(s.stale_chunks||0)+' / '+Number(r.data.orphaned_registry_rows||0)+'</strong></div></div><p class="hc-muted">Pinecone vectors: verified '+Number((r.data.vector_health||{}).verified||0)+' · missing '+Number((r.data.vector_health||{}).missing||0)+' · mismatched '+Number((r.data.vector_health||{}).mismatch||0)+' · recent '+Number((r.data.vector_health||{}).recent||0)+' · unverifiable '+Number((r.data.vector_health||{}).unverifiable||0)+' · not audited '+Number((r.data.vector_health||{}).unaudited||0)+'</p><p class="hc-muted">'+esc(r.data.message||'')+'</p>'}).catch(function(e){box.textContent=e.message||'Integrity check failed'})}
+function loadIntegrity(){var box=document.getElementById('hcAiIndexIntegrity');if(!box)return;box.textContent='Checking source state…';req('hc_ai_index_manager_integrity',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Integrity check failed');var s=r.data.summary||{};box.innerHTML='<div class="hc-ai-index-stats"><div class="hc-ai-stat-chip"><small>Published</small><strong>'+Number(s.total||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Current indexed</small><strong>'+Number(s.current_indexed||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Outdated</small><strong>'+Number(s.outdated||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Not indexed</small><strong>'+Number(s.not_indexed||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Failed / retry wait</small><strong>'+Number(s.failed||0)+' / '+Number(s.retry_wait||0)+'</strong></div><div class="hc-ai-stat-chip"><small>Stale chunks / orphan rows</small><strong>'+Number(s.stale_chunks||0)+' / '+Number(r.data.orphaned_registry_rows||0)+'</strong></div></div><p class="hc-muted">Pinecone vectors: verified '+Number((r.data.vector_health||{}).verified||0)+' · missing '+Number((r.data.vector_health||{}).missing||0)+' · mismatched '+Number((r.data.vector_health||{}).mismatch||0)+' · recent '+Number((r.data.vector_health||{}).recent||0)+' · unverifiable '+Number((r.data.vector_health||{}).unverifiable||0)+' · not audited '+Number((r.data.vector_health||{}).unaudited||0)+'</p><p class="hc-muted">Extended sources indexed: FAQs '+Number((((r.data.extended_sources||{}).helpcenter_faq)||{}).indexed||0)+' · WordPress '+Number((((r.data.extended_sources||{}).wordpress_post)||{}).indexed||0)+'</p><p class="hc-muted">'+esc(r.data.message||'')+'</p>'}).catch(function(e){box.textContent=e.message||'Integrity check failed'})}
 function retry(mode,categoryId){if(!window.confirm('Start a safe '+mode.replace(/_/g,' ')+' re-index? Existing vectors are retained until each article is successfully updated.'))return;var job=0,after=0,count=0,round=0;function next(){if(++round>10000){say('Stopped at the batch safety limit; run again to continue.','warning');return}say('Processing '+mode.replace(/_/g,' ')+' articles… '+count+' processed.');req('hc_ai_index_manager_retry',{mode:mode,category_id:categoryId||0,job_id:job,after_id:after,batch_size:5}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Retry failed');var d=r.data||{};job=Number(d.job_id)||job;after=Number(d.after_id)||after;count+=Number(d.processed)||0;if(d.status==='error')throw new Error(d.message||'Provider error stopped the job');if(Number(d.remaining)>0&&Number(d.processed)>0){next();return}say(d.message||('Processed '+count+' articles.'),'success');jobs();loadSources();loadIntegrity();loadAnalytics()}).catch(function(e){say('Processed '+count+'. '+(e.message||'Retry stopped; correct the error and run again.'),'error');jobs();loadSources()})}next()}
 
 var search=document.getElementById('hcAiArticleFilter'),timer=0;if(search)search.addEventListener('input',function(){clearTimeout(timer);timer=setTimeout(function(){state.page=1;loadSources()},350)});['hcAiIndexStatusFilter','hcAiArticleCategory','hcAiIndexPerPage'].forEach(function(id){var e=document.getElementById(id);if(e)e.addEventListener('change',function(){state.page=1;loadSources()})});
@@ -689,7 +774,7 @@ function loadVectorAuditStatus(){
    '<div class="hc-ai-stat-chip"><small>Recent / unverifiable</small><strong>'+Number(job.recent_count||0).toLocaleString()+' / '+Number(job.unverifiable_count||0).toLocaleString()+'</strong></div>'+
    '<div class="hc-ai-stat-chip"><small>Progress</small><strong>'+pct+'%</strong></div></div>'+
    '<p class="hc-muted">'+esc(data.message||'')+' '+esc(job.last_error||'')+'</p>'+
-   (problems.length?'<strong>Latest discrepancies</strong>'+problems.map(function(p){return '<p class="hc-muted">Article #'+esc(p.source_id)+' · '+esc(p.status)+' · '+esc(p.error||'No details')+'</p>'}).join(''):'<p class="hc-muted">No missing or mismatched Pinecone documents recorded in this audit batch.</p>');
+   (problems.length?'<strong>Latest discrepancies</strong>'+problems.map(function(p){return '<p class="hc-muted">'+esc(p.source_type||'source')+' #'+esc(p.source_id)+' · '+esc(p.status)+' · '+esc(p.error||'No details')+'</p>'}).join(''):'<p class="hc-muted">No missing or mismatched Pinecone documents recorded in this audit batch.</p>');
   var button=document.getElementById('hcAiAuditVectors');if(button)button.disabled=job.status==='running';
  }).catch(function(e){box.textContent=e.message||'Pinecone audit status unavailable'});
 }
@@ -704,7 +789,37 @@ if(auditButton)auditButton.addEventListener('click',function(){
  }).catch(function(e){say(e.message||'Pinecone vector audit failed to start','error');if(notice)notice.textContent=e.message||'Audit start failed'})
  .finally(function(){auditButton.disabled=false;loadVectorAuditStatus()});
 });
-loadSources();loadJobs();loadIntegrity();loadAnalytics(false);loadVectorAuditStatus();
+var extendedTypeSelect=document.getElementById('hcAiExtendedSourceType');
+if(extendedTypeSelect)extendedTypeSelect.addEventListener('change',function(){extendedState.page=1;loadExtendedSources()});
+var extendedSearch=document.getElementById('hcAiExtendedSourceSearch'),extendedSearchTimer=0;
+if(extendedSearch)extendedSearch.addEventListener('input',function(){clearTimeout(extendedSearchTimer);extendedSearchTimer=setTimeout(function(){extendedState.page=1;loadExtendedSources()},300)});
+var extendedStatus=document.getElementById('hcAiExtendedSourceStatus');
+if(extendedStatus)extendedStatus.addEventListener('change',function(){extendedState.page=1;loadExtendedSources()});
+var extendedRefresh=document.getElementById('hcAiExtendedSourceRefresh');if(extendedRefresh)extendedRefresh.addEventListener('click',function(){extendedState.page=1;loadExtendedSources()});
+var extendedPrev=document.getElementById('hcAiExtendedPrevious');if(extendedPrev)extendedPrev.addEventListener('click',function(){if(extendedState.page>1){extendedState.page--;loadExtendedSources()}});
+var extendedNext=document.getElementById('hcAiExtendedNext');if(extendedNext)extendedNext.addEventListener('click',function(){if(extendedState.page<extendedState.pages){extendedState.page++;loadExtendedSources()}});
+var extendedSelect=document.getElementById('hcAiExtendedSelectVisible');if(extendedSelect)extendedSelect.addEventListener('click',function(){document.querySelectorAll('[data-hc-extended-check]').forEach(function(el){el.checked=true})});
+var extendedClear=document.getElementById('hcAiExtendedClearSelection');if(extendedClear)extendedClear.addEventListener('click',function(){document.querySelectorAll('[data-hc-extended-check]').forEach(function(el){el.checked=false})});
+var extendedIndex=document.getElementById('hcAiExtendedIndexSelected');if(extendedIndex)extendedIndex.addEventListener('click',function(){runExtendedAction('index',extendedSelected())});
+var extendedUnindex=document.getElementById('hcAiExtendedUnindexSelected');if(extendedUnindex)extendedUnindex.addEventListener('click',function(){runExtendedAction('unindex',extendedSelected())});
+var savePostTypes=document.getElementById('hcAiSaveWpPostTypes');
+if(savePostTypes)savePostTypes.addEventListener('click',function(){
+ var selected=Array.prototype.slice.call(document.querySelectorAll('[data-hc-wp-post-type]:checked')).map(function(el){return el.value});
+ savePostTypes.disabled=true;var out=document.getElementById('hcAiWpPostTypesStatus');
+ req('hc_ai_index_manager_save_wp_types',{post_types:selected.join(',')}).then(function(r){
+  if(!r.success)throw new Error(r.data&&r.data.message||'Post types could not be saved');
+  if(out)out.textContent=r.data.message||'Enabled post types saved.';
+  say(r.data.message||'Enabled post types saved.','success');extendedState.page=1;loadExtendedSources();
+ }).catch(function(error){if(out)out.textContent=error.message||'Save failed';say(error.message||'Could not save WordPress post types','error')}).finally(function(){savePostTypes.disabled=false});
+});
+var extendedList=document.getElementById('hcAiExtendedSourceList');
+if(extendedList)extendedList.addEventListener('click',function(event){
+ var indexButton=event.target.closest('[data-hc-extended-index]');
+ if(indexButton){runExtendedAction('index',[indexButton.getAttribute('data-hc-extended-index')]);return}
+ var unindexButton=event.target.closest('[data-hc-extended-unindex]');
+ if(unindexButton){runExtendedAction('unindex',[unindexButton.getAttribute('data-hc-extended-unindex')]);return}
+});
+loadSources();loadJobs();loadIntegrity();loadAnalytics(false);loadVectorAuditStatus();loadExtendedSources();
 window.setInterval(function(){loadJobs();loadVectorAuditStatus()},15000);
 })();
 </script>

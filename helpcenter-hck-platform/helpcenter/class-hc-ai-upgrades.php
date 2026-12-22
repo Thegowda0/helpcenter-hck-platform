@@ -356,74 +356,118 @@ class HC_RAG_Enhancements {
 
     private static function live_article_hits($hits, &$filter_diagnostics = null) {
         global $wpdb;
-        $ids = array();
+        $article_ids = array();
+        $extended_groups = array('helpcenter_faq' => array(), 'wordpress_post' => array());
         foreach ((array) $hits as $hit) {
             $fields = $hit['fields'] ?? $hit;
-            $id = absint($fields['article_id'] ?? 0);
-            if ($id) $ids[$id] = $id;
+            $article_id = absint($fields['article_id'] ?? 0);
+            if ($article_id) {
+                $article_ids[$article_id] = $article_id;
+                continue;
+            }
+            $type = sanitize_key((string) ($fields['content_type'] ?? ''));
+            if (isset($extended_groups[$type])) {
+                $source_id = absint($fields['source_id'] ?? 0);
+                if ($source_id) $extended_groups[$type][$source_id] = $source_id;
+            }
         }
-        if (!$ids) return array_values((array) $hits);
-        $placeholders = implode(',', array_fill(0, count($ids), '%d'));
-        $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
-        $sql = $wpdb->prepare(
-            "SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM " . $wpdb->prefix . "hc_articles a WHERE {$live_sql} AND a.id IN ({$placeholders})",
-            array_values($ids)
-        );
-        $rows = $wpdb->get_results($sql);
-        $current = array();
-        foreach ((array) $rows as $row) {
-            $id = (int) $row->id;
-            $current[$id] = array(
-                'hash' => hash('sha256', (string) $row->title . "\n" . (string) $row->slug . "\n" . (string) $row->excerpt . "\n" . (string) $row->content . "\n" . (int) $row->category_id),
-                'title' => (string) $row->title,
-                'slug' => (string) $row->slug,
-                'url' => home_url('/helpcenter/article/' . rawurlencode((string) $row->slug) . '/')
+
+        $current_articles = array();
+        if ($article_ids) {
+            $placeholders = implode(',', array_fill(0, count($article_ids), '%d'));
+            $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
+            $sql = $wpdb->prepare(
+                "SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM " . $wpdb->prefix . "hc_articles a WHERE {$live_sql} AND a.id IN ({$placeholders})",
+                array_values($article_ids)
             );
+            foreach ((array) $wpdb->get_results($sql) as $row) {
+                $id = (int) $row->id;
+                $current_articles[$id] = array(
+                    'hash' => hash('sha256', (string) $row->title . "\n" . (string) $row->slug . "\n" . (string) $row->excerpt . "\n" . (string) $row->content . "\n" . (int) $row->category_id),
+                    'title' => (string) $row->title,
+                    'slug' => (string) $row->slug,
+                    'url' => home_url('/helpcenter/article/' . rawurlencode((string) $row->slug) . '/')
+                );
+            }
         }
-        $track_filter_diagnostics = is_array($filter_diagnostics);
-        if ($track_filter_diagnostics) {
+
+        $extended_current = array();
+        if (class_exists('HC_AI') && ($extended_groups['helpcenter_faq'] || $extended_groups['wordpress_post'])) {
+            $extended_current = HC_AI::validate_extended_sources_for_retrieval($extended_groups);
+        }
+        $track = is_array($filter_diagnostics);
+        if ($track) {
             $filter_diagnostics = array(
                 'missing_live_article_ids' => array(),
                 'missing_content_fingerprint_ids' => array(),
-                'stale_content_fingerprint_ids' => array()
+                'stale_content_fingerprint_ids' => array(),
+                'missing_live_extended_source_ids' => array(),
+                'stale_extended_source_ids' => array()
             );
         }
+
         $out = array();
         foreach ((array) $hits as $hit) {
             if (!is_array($hit)) continue;
             $fields = $hit['fields'] ?? $hit;
-            $id = absint($fields['article_id'] ?? 0);
-            if (!$id) {
+            $article_id = absint($fields['article_id'] ?? 0);
+            if ($article_id) {
+                if (!isset($current_articles[$article_id])) {
+                    if ($track) $filter_diagnostics['missing_live_article_ids'][] = $article_id;
+                    continue;
+                }
+                $stored_hash = (string) ($fields['content_hash'] ?? '');
+                if ($stored_hash === '' || !hash_equals($current_articles[$article_id]['hash'], $stored_hash)) {
+                    if ($track) {
+                        if ($stored_hash === '') $filter_diagnostics['missing_content_fingerprint_ids'][] = $article_id;
+                        else $filter_diagnostics['stale_content_fingerprint_ids'][] = $article_id;
+                    }
+                    continue;
+                }
+                $fields['title'] = $current_articles[$article_id]['title'];
+                $fields['slug'] = $current_articles[$article_id]['slug'];
+                $fields['url'] = $current_articles[$article_id]['url'];
+                if (isset($hit['fields']) && is_array($hit['fields'])) $hit['fields'] = $fields;
+                else $hit = $fields;
                 $out[] = $hit;
                 continue;
             }
-            if (!isset($current[$id])) {
-                if ($track_filter_diagnostics) $filter_diagnostics['missing_live_article_ids'][] = $id;
+
+            $type = sanitize_key((string) ($fields['content_type'] ?? ''));
+            if ($type === 'manual') {
+                // Existing administrator-entered manual knowledge remains intentionally URL-less.
+                $out[] = $hit;
+                continue;
+            }
+            if (!in_array($type, array('helpcenter_faq', 'wordpress_post'), true)) continue;
+            $source_id = absint($fields['source_id'] ?? 0);
+            $current = $source_id ? ($extended_current[$type][(string) $source_id] ?? null) : null;
+            if (!$current) {
+                if ($track) $filter_diagnostics['missing_live_extended_source_ids'][] = $type . ':' . $source_id;
                 continue;
             }
             $stored_hash = (string) ($fields['content_hash'] ?? '');
-            // H2/H3 article chunks are usable only when their fingerprint matches
-            // the current published article. Missing hashes are not trusted.
-            if ($stored_hash === '' || !hash_equals($current[$id]['hash'], $stored_hash)) {
-                if ($track_filter_diagnostics) {
-                    if ($stored_hash === '') $filter_diagnostics['missing_content_fingerprint_ids'][] = $id;
-                    else $filter_diagnostics['stale_content_fingerprint_ids'][] = $id;
-                }
+            if ($stored_hash === '' || !hash_equals((string) $current['content_hash'], $stored_hash)
+                || (string) ($fields['source_type'] ?? '') !== $type
+                || (string) ($fields['source_id'] ?? '') !== (string) $source_id
+                || (string) ($fields['chunker_version'] ?? '') !== (string) $current['chunker_version']) {
+                if ($track) $filter_diagnostics['stale_extended_source_ids'][] = $type . ':' . $source_id;
                 continue;
             }
-            // Never trust a URL copied from a vector record. Rebuild title, slug
-            // and citation URL from the live MySQL row that passed the hash check.
-            $fields['title'] = $current[$id]['title'];
-            $fields['slug'] = $current[$id]['slug'];
-            $fields['url'] = $current[$id]['url'];
+            // Always use the current WordPress title and same-site permalink, not vector text metadata.
+            $fields['title'] = $current['title'];
+            $fields['url'] = $current['url'];
+            $fields['source_type'] = $type;
+            $fields['source_id'] = (string) $source_id;
             if (isset($hit['fields']) && is_array($hit['fields'])) $hit['fields'] = $fields;
             else $hit = $fields;
+            $hit['_hc_extended_source_verified'] = true;
             $out[] = $hit;
         }
-        if ($track_filter_diagnostics) {
+        if ($track) {
             foreach ($filter_diagnostics as $key => $values) {
-                $values = array_values(array_unique(array_filter(array_map('absint', (array) $values))));
-                sort($values, SORT_NUMERIC);
+                $values = array_values(array_unique(array_map('sanitize_text_field', (array) $values)));
+                sort($values, SORT_STRING);
                 $filter_diagnostics[$key] = $values;
             }
         }
@@ -534,7 +578,7 @@ class HC_RAG_Enhancements {
                 $meta = $hit['fields'] ?? $hit;
                 if (!is_array($meta) || empty($meta['text'])) continue;
                 $key = (string) ($meta['content_type'] ?? 'article') . ':' .
-                    (string) ($meta['article_id'] ?? $meta['training_id'] ?? '') . ':' .
+                    (string) ($meta['source_id'] ?? $meta['article_id'] ?? $meta['training_id'] ?? '') . ':' .
                     md5((string) $meta['text']);
                 if (!isset($combined[$key])) $combined[$key] = array('hit' => $hit, 'rrf' => 0.0, 'dense_rank' => 0, 'keyword_rank' => 0);
                 $combined[$key]['rrf'] += 1.0 / (60.0 + $rank);
@@ -561,7 +605,7 @@ class HC_RAG_Enhancements {
 
     private static function query_once($query, $vector, $deadline = 0, $retain_benchmark_diagnostics = false) {
         if (!class_exists('HC_AI')) return new WP_Error('hc_rag_ai_missing', 'The Help Center AI service is unavailable.');
-        $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
+        $fields = array('title','url','text','slug','article_id','category_id','updated_at','content_hash','content_type','source_type','source_id','post_type','chunker_version','source_label','training_id','chunk_index','embedding_provider','embedding_model','embedding_dimension');
         $matches = HC_AI::cached_vector_search((string) HC_AI::opt('namespace', 'helpcenter'), $vector, max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20)), $fields, true);
         $dense_retrieval_error = is_wp_error($matches) ? sanitize_key($matches->get_error_code()) : '';
         // Keep lexical retrieval alive when Pinecone's dense search is temporarily
@@ -603,18 +647,20 @@ class HC_RAG_Enhancements {
             // Existing character-count chunks remain usable during migration only after
             // live_article_hits() has verified a current, published article fingerprint.
             // New indexing still writes h2h3-v1; unknown future layouts stay excluded.
+            $content_type = sanitize_key((string) ($meta['content_type'] ?? 'article'));
             $chunker_version = trim((string) ($meta['chunker_version'] ?? ''));
             if ($chunker_version === '') $chunker_version = 'legacy';
-            if (($meta['content_type'] ?? 'article') !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1', 'keyword-v1'), true)) continue;
-            $is_manual = ($meta['content_type'] ?? 'article') === 'manual';
-            if ($is_manual) {
+            if ($content_type !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1', 'keyword-v1', 'extended-v1'), true)) continue;
+            if ($content_type === 'manual') {
                 // Manual training records intentionally have no public article URL.
                 // Accept only IDs created by the administrator-only train_text() flow.
                 $training_id = sanitize_text_field((string) ($meta['training_id'] ?? ''));
                 if (!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/', $training_id)) continue;
+            } elseif (in_array($content_type, array('helpcenter_faq', 'wordpress_post'), true)) {
+                if (empty($hit['_hc_extended_source_verified']) || (string) ($meta['source_type'] ?? '') !== $content_type
+                    || !absint($meta['source_id'] ?? 0) || empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
             } else {
-                // Public article passages must map to a live HelpCenter record and
-                // use its server-derived citation URL, never an unverified vector URL.
+                // Public native HelpCenter article passages must still map to a live article fingerprint.
                 if (!absint($meta['article_id'] ?? 0) || empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;
             }
             $compatible[] = $hit;

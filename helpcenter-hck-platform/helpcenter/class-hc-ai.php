@@ -476,18 +476,22 @@ class HC_AI {
   foreach((array)($retrieval['hits']??array()) as $hit){
    $fields=$hit['fields']??$hit;
    $score=(float)($hit['_hc_rerank_score']??0);
-   $manual=isset($fields['content_type'])&&$fields['content_type']==='manual';
+   $content_type=sanitize_key((string)($fields['content_type']??'article'));
+   $manual=$content_type==='manual';$extended=in_array($content_type,array('helpcenter_faq','wordpress_post'),true)&&!empty($hit['_hc_extended_source_verified']);
    $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
    if(empty($fields['text']))continue;
    if($manual){
     $training_id=sanitize_text_field((string)($fields['training_id']??''));
     if(!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/',$training_id))continue;
    }elseif(!$url||!wp_http_validate_url($url))continue;
+   if(in_array($content_type,array('helpcenter_faq','wordpress_post'),true)&&!$extended)continue;
+   $source_type_label=$manual?'Manual knowledge':($content_type==='helpcenter_faq'?'HelpCenter FAQ':($content_type==='wordpress_post'?'WordPress content':'Help Center article'));
+   $source_id=$manual?$training_id:($extended?(string)($fields['source_id']??''):absint($fields['article_id']??0));
    $out[]=array(
     'title'=>(string)($fields['title']??'Untitled knowledge'),
     'url'=>$manual?'':$url,
-    'type'=>$manual?'Manual knowledge':'Help Center article',
-    'source_id'=>$manual?$training_id:absint($fields['article_id']??0),
+    'type'=>$source_type_label,
+    'source_id'=>$source_id,
     'score'=>round($score,5),
     'rerank_score'=>round($score,5),
     'passes_threshold'=>$score >= $threshold,
@@ -659,6 +663,179 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   return $out;
  }
 
+ /** Public post types administrators may opt into as additional AI knowledge. */
+ public static function public_ai_post_types(){
+  $objects=get_post_types(array('public'=>true),'objects');$out=array();
+  foreach((array)$objects as $name=>$object){
+   if(in_array($name,array('attachment','revision','nav_menu_item','wp_block','wp_template','wp_template_part','wp_navigation'),true))continue;
+   if(empty($object->public)||empty($object->publicly_queryable))continue;
+   $out[(string)$name]=array('name'=>(string)$name,'label'=>sanitize_text_field((string)($object->labels->name??$object->label??$name)));
+  }
+  return $out;
+ }
+ public static function enabled_ai_post_types(){
+  $available=self::public_ai_post_types();$saved=get_option('hc_ai_wp_source_types',array());
+  if(!is_array($saved))$saved=array();
+  $enabled=array_values(array_unique(array_filter(array_map('sanitize_key',$saved),function($type)use($available){return isset($available[$type]);})));
+  return $enabled;
+ }
+ private static function same_site_public_url($url){
+  $url=esc_url_raw((string)$url);if(!$url||!wp_http_validate_url($url))return '';
+  $url_host=strtolower((string)wp_parse_url($url,PHP_URL_HOST));
+  $site_host=strtolower((string)wp_parse_url(home_url('/'),PHP_URL_HOST));
+  return ($url_host!==''&&$site_host!==''&&hash_equals($site_host,$url_host))?$url:'';
+ }
+
+ /** Build an authoritative current public-source record, without trusting Pinecone metadata. */
+ public static function extended_source_for_manager($source_type,$source_id){
+  global $wpdb;$type=sanitize_key((string)$source_type);$id=absint($source_id);
+  if(!$id||!in_array($type,array('helpcenter_faq','wordpress_post'),true))return new WP_Error('hc_ai_extended_source_invalid','Choose a supported FAQ or WordPress source.');
+  if($type==='helpcenter_faq'){
+   $faq=$wpdb->get_row($wpdb->prepare("SELECT id,question,answer,destination_type,destination_id,status,deleted_at,updated_at FROM {$wpdb->prefix}hc_faqs WHERE id=%d",$id));
+   if(!$faq)return new WP_Error('hc_ai_faq_missing','This FAQ no longer exists.');
+   if(!in_array((string)$faq->destination_type,array('global','home','contact','category','article'),true))return new WP_Error('hc_ai_faq_destination_invalid','This FAQ has an unsupported or non-public destination.');
+   if(class_exists('HC_Lifecycle')){$hidden=HC_Lifecycle::faq_hidden_reason($faq);if($hidden!=='')return new WP_Error('hc_ai_faq_not_public','This FAQ is not visible to visitors: '.$hidden.'.');}
+   elseif($faq->status!=='published'||!empty($faq->deleted_at))return new WP_Error('hc_ai_faq_not_public','Only published FAQs can be indexed.');
+   $title=trim(sanitize_text_field((string)$faq->question));
+   $answer=trim(wp_strip_all_tags(strip_shortcodes((string)$faq->answer)));
+   if($title===''||$answer==='')return new WP_Error('hc_ai_faq_empty','This FAQ needs a question and answer before it can be indexed.');
+   $url=home_url('/helpcenter/');
+   if($faq->destination_type==='contact')$url=home_url('/helpcenter/contact/');
+   elseif($faq->destination_type==='article'&&absint($faq->destination_id)){
+    $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+    $article=$wpdb->get_row($wpdb->prepare("SELECT a.id,a.slug FROM {$wpdb->prefix}hc_articles a WHERE {$live} AND a.id=%d",absint($faq->destination_id)));
+    if(!$article)return new WP_Error('hc_ai_faq_parent_hidden','The FAQ parent article is no longer public.');
+    $url=home_url('/helpcenter/article/'.rawurlencode((string)$article->slug).'/');
+   }elseif($faq->destination_type==='category'&&absint($faq->destination_id)){
+    $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_category_live('c'):"c.status='published' AND c.deleted_at IS NULL";
+    $category=$wpdb->get_row($wpdb->prepare("SELECT c.id,c.slug FROM {$wpdb->prefix}hc_categories c WHERE {$live} AND c.id=%d",absint($faq->destination_id)));
+    if(!$category)return new WP_Error('hc_ai_faq_parent_hidden','The FAQ parent category is no longer public.');
+    $url=home_url('/helpcenter/category/'.rawurlencode((string)$category->slug).'/');
+   }
+   $url=self::same_site_public_url($url);
+   if(!$url)return new WP_Error('hc_ai_faq_url','Could not build a safe same-site public URL for this FAQ.');
+   $updated=(string)$faq->updated_at;
+   $body="Question: ".$title."\nAnswer: ".$answer;
+   $hash=hash('sha256',$type."\n".$title."\n".$body."\n".(string)$faq->destination_type."\n".absint($faq->destination_id)."\n".$url);
+   return array('source_type'=>$type,'source_id'=>(string)$id,'title'=>$title,'text'=>$body,'url'=>$url,'updated_at'=>$updated,'content_hash'=>$hash,'category_id'=>0,'chunker_version'=>'extended-v1','source_label'=>'HelpCenter FAQ');
+  }
+  $post=get_post($id);
+  if(!$post||$post->post_status!=='publish'||trim((string)$post->post_password)!=='')return new WP_Error('hc_ai_wp_post_not_public','Only published, non-password-protected WordPress content can be indexed.');
+  $post_type=(string)$post->post_type;$available=self::public_ai_post_types();$enabled=self::enabled_ai_post_types();
+  if(!isset($available[$post_type])||!in_array($post_type,$enabled,true))return new WP_Error('hc_ai_wp_post_type_disabled','This public post type has not been enabled for AI indexing.');
+  $title=trim(sanitize_text_field((string)$post->post_title));
+  $excerpt=trim(wp_strip_all_tags(strip_shortcodes((string)$post->post_excerpt)));
+  $content=trim(preg_replace('/\s+/u',' ',wp_strip_all_tags(strip_shortcodes((string)$post->post_content))));
+  if($title===''||($content===''&&$excerpt===''))return new WP_Error('hc_ai_wp_post_empty','This WordPress item has no indexable title and body.');
+  $url=self::same_site_public_url(get_permalink($post));
+  if(!$url)return new WP_Error('hc_ai_wp_post_url','This item does not have a valid same-site public permalink.');
+  $body=($excerpt!==''?"Excerpt: ".$excerpt."\n":'').$content;
+  $hash=hash('sha256',$type."\n".$post_type."\n".$title."\n".$excerpt."\n".$content."\n".$url);
+  return array('source_type'=>$type,'source_id'=>(string)$id,'title'=>$title,'text'=>$body,'url'=>$url,'updated_at'=>(string)$post->post_modified,'content_hash'=>$hash,'category_id'=>0,'post_type'=>$post_type,'chunker_version'=>'extended-v1','source_label'=>'WordPress '.(string)$available[$post_type]['label']);
+ }
+
+ /** Rebuild the current approved source records for RAG validation in one bounded batch. */
+ public static function validate_extended_sources_for_retrieval($groups){
+  global $wpdb;$out=array();
+  foreach(array('helpcenter_faq','wordpress_post') as $type){
+   $ids=array_values(array_unique(array_filter(array_map('absint',(array)($groups[$type]??array())))));
+   if(!$ids)continue;
+   $registry=$wpdb->prefix.'hc_ai_index_sources';$ph=implode(',',array_fill(0,count($ids),'%s'));
+   $args=array_merge(array($type),array_map('strval',$ids));
+   $rows=$wpdb->get_results($wpdb->prepare("SELECT source_id,status,content_hash FROM {$registry} WHERE source_type=%s AND source_id IN ({$ph})",$args),ARRAY_A);
+   $registered=array();foreach((array)$rows as $row)if($row['status']==='indexed')$registered[(string)$row['source_id']]=(string)$row['content_hash'];
+   foreach($ids as $id){
+    $key=(string)$id;if(!isset($registered[$key]))continue;
+    $record=self::extended_source_for_manager($type,$id);if(is_wp_error($record))continue;
+    if($registered[$key]===''||!hash_equals($registered[$key],(string)$record['content_hash']))continue;
+    $out[$type][$key]=$record;
+   }
+  }
+  return $out;
+ }
+
+ /** Index one current FAQ or administrator-enabled public WordPress item. */
+ public static function index_extended_source_for_manager($source_type,$source_id){
+  $guard=self::index_job_guard();if(is_wp_error($guard))return $guard;
+  if(!self::enabled())return new WP_Error('hc_ai_disabled','Enable AI search and configure Pinecone before indexing.');
+  $record=self::extended_source_for_manager($source_type,$source_id);if(is_wp_error($record))return $record;
+  $previous=class_exists('HC_AI_Index_Manager')?HC_AI_Index_Manager::get_source_record($record['source_type'],$record['source_id']):null;
+  $old_ids=$previous&&is_array($previous['vector_ids'])?$previous['vector_ids']:array();
+  $record_failure=function($error)use($record,$old_ids){$state=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::record_extended_source($record,$state,count($old_ids),$error->get_error_message(),count($old_ids),$old_ids);};
+  $chunk_size=max(500,min(4000,(int)self::opt('chunk_size','1800')));
+  $pieces=self::chunks((string)$record['text'],$chunk_size,max(0,min(600,(int)self::opt('chunk_overlap','180'))));
+  $header=(string)$record['source_label'].': '.(string)$record['title'].' | URL: '.(string)$record['url'];
+  $dim=absint(self::opt('vector_dimension','768'));if(!$dim)return new WP_Error('hc_ai_dimension','Vector dimension must be greater than zero.');
+  $vectors=array();$ids=array();
+  foreach($pieces as $i=>$piece){
+   $chunk=$header."\n".$piece;$embedding=self::vector($chunk);
+   if(is_wp_error($embedding)){
+    $record_failure($embedding);
+    return $embedding;
+   }
+   if(count($embedding)!==$dim){
+    $error=new WP_Error('hc_ai_dimension','Embedding dimension mismatch: received '.count($embedding).', expected '.$dim.'.');
+    $record_failure($error);
+    return $error;
+   }
+   $vector_id=($record['source_type']==='helpcenter_faq'?'hc-faq-':'hc-wp-').absint($record['source_id']).'-'.substr((string)$record['content_hash'],0,16).'-'.$i;
+   $ids[]=$vector_id;
+   $vectors[]=array('_id'=>$vector_id,self::document_vector_field()=>$embedding,
+    'source_type'=>$record['source_type'],'source_id'=>(string)$record['source_id'],'content_type'=>$record['source_type'],
+    'title'=>$record['title'],'url'=>$record['url'],'text'=>mb_substr($chunk,0,4000),
+    'content_hash'=>$record['content_hash'],'chunker_version'=>$record['chunker_version'],'chunk_index'=>$i,
+    'source_updated_at'=>$record['updated_at'],'post_type'=>(string)($record['post_type']??''),
+    'embedding_provider'=>self::opt('embedding_provider','gemini'),
+    'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),
+    'embedding_dimension'=>count($embedding));
+  }
+  if(!$vectors)return new WP_Error('hc_ai_extended_empty','No indexable chunks were generated for this source.');
+  $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
+  $upsert=self::pinecone('/namespaces/'.$ns.'/documents/upsert',array('documents'=>$vectors));
+  if(is_wp_error($upsert)){
+   $record_failure($upsert);
+   return $upsert;
+  }
+  $accepted=(int)($upsert['upserted_count']??$upsert['upsertedCount']??count($vectors));
+  if($accepted!==count($vectors)){
+   $error=new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' source vectors.');
+   $record_failure($error);
+   return $error;
+  }
+  $cleanup_ok=true;$cleanup_error='';$stale=max(0,count($old_ids));
+  if($old_ids){
+   $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>array_values($old_ids)),'POST');
+   if(is_wp_error($deleted)){$cleanup_ok=false;$cleanup_error=$deleted->get_error_message();}
+  }
+  $filter_delete=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array(
+   'source_type'=>array('$eq'=>$record['source_type']),'source_id'=>array('$eq'=>(string)$record['source_id']),
+   'content_hash'=>array('$ne'=>$record['content_hash'])
+  )),'POST');
+  if(is_wp_error($filter_delete)){$cleanup_ok=false;if($cleanup_error==='')$cleanup_error=$filter_delete->get_error_message();}
+  if($cleanup_ok)$stale=0;
+  $note=$cleanup_ok?'':'New source vectors were indexed; cleanup of old vectors needs attention: '.$cleanup_error;
+  if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::record_extended_source($record,'indexed',count($vectors),$note,$stale,$ids);
+  update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
+  return count($vectors);
+ }
+
+ /** Remove only vectors recorded for the selected public source. */
+ public static function unindex_extended_source_for_manager($source_type,$source_id){
+  $guard=self::index_job_guard();if(is_wp_error($guard))return $guard;
+  $type=sanitize_key((string)$source_type);$id=(string)absint($source_id);
+  if(!in_array($type,array('helpcenter_faq','wordpress_post'),true)||$id==='0')return new WP_Error('hc_ai_extended_source_invalid','Invalid extended source.');
+  $row=class_exists('HC_AI_Index_Manager')?HC_AI_Index_Manager::get_source_record($type,$id):null;
+  if(!$row||empty($row['vector_ids'])||!is_array($row['vector_ids']))return new WP_Error('hc_ai_extended_vectors_missing','No exact vector IDs are recorded for this source; nothing was deleted.');
+  $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
+  $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>array_values($row['vector_ids'])),'POST');
+  if(is_wp_error($deleted))return $deleted;
+  $record=self::extended_source_for_manager($type,$id);
+  if(is_wp_error($record))$record=array('source_type'=>$type,'source_id'=>$id,'title'=>(string)($row['title']??''),'updated_at'=>(string)($row['source_updated_at']??''),'content_hash'=>(string)($row['content_hash']??''),'category_id'=>0,'chunker_version'=>(string)($row['chunker_version']??'extended-v1'));
+  if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::record_extended_source($record,'not_indexed',0,'',0,array());
+  update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
+  return true;
+ }
+
  /** Prevent Pinecone mutations while an administrator is auditing a consistent namespace snapshot. */
  private static function vector_audit_guard(){
   global $wpdb;$audit_id=absint(get_option('hc_ai_index_vector_audit_active_job_id',0));
@@ -699,6 +876,18 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   return self::pinecone('/namespaces/'.$namespace.'/documents/fetch',$body,'POST');
  }
  public static function configured_vector_dimension_for_audit(){return absint(self::opt('vector_dimension','768'));}
+ public static function fetch_source_documents_for_audit($source_type,$source_ids,$pagination_token=''){
+  $type=sanitize_key((string)$source_type);$ids=array_values(array_unique(array_filter(array_map('sanitize_text_field',(array)$source_ids))));
+  if(!$ids)return new WP_Error('hc_ai_audit_ids','No source IDs were supplied for the Pinecone audit.');
+  if($type==='helpcenter_article')return self::fetch_article_documents_for_audit(array_map('absint',$ids),$pagination_token);
+  if(!in_array($type,array('helpcenter_faq','wordpress_post'),true))return new WP_Error('hc_ai_audit_type','This source type is not supported by the Pinecone audit.');
+  $body=array('filter'=>array('source_type'=>array('$eq'=>$type),'source_id'=>array('$in'=>$ids)),
+   'include_fields'=>array('source_type','source_id','article_id','chunk_index','content_hash','chunker_version','embedding_dimension'),'limit'=>10000);
+  if(is_string($pagination_token)&&$pagination_token!=='')$body['pagination_token']=$pagination_token;
+  $namespace=rawurlencode((string)self::opt('namespace','helpcenter'));
+  return self::pinecone('/namespaces/'.$namespace.'/documents/fetch',$body,'POST');
+ }
+
 
  /** Start a scheduled full re-index without requiring an admin AJAX request. */
  public static function start_index_scheduled(){
@@ -1066,14 +1255,19 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
    $md=$m['fields']??$m;
    $semantic_score=(float)($m['_hc_rerank_score']??0);
    if($semantic_score<$minimum_score||empty($md['text']))continue;
-   $is_manual=isset($md['content_type'])&&$md['content_type']==='manual';
+   $content_type=sanitize_key((string)($md['content_type']??'article'));
+   $is_manual=$content_type==='manual';
+   $is_extended=in_array($content_type,array('helpcenter_faq','wordpress_post'),true)&&!empty($m['_hc_extended_source_verified']);
    $url=!empty($md['url'])?esc_url_raw($md['url']):'';
    if(!$url&&!$is_manual)continue;
-   $source_key=$is_manual?'manual:'.(string)($md['training_id']??$md['source_label']??$md['title']??'unknown'):'article:'.(string)(absint($md['article_id']??0)?:md5($url));
+   if($is_extended)$source_key=$content_type.':'.(string)($md['source_id']??'');
+   elseif($is_manual)$source_key='manual:'.(string)($md['training_id']??$md['source_label']??$md['title']??'unknown');
+   else $source_key='article:'.(string)(absint($md['article_id']??0)?:md5($url));
    $source_passages[$source_key]=(int)($source_passages[$source_key]??0)+1;
    if($source_passages[$source_key]>2)continue;
-   if($url&&!isset($source_lookup[$url])){$source_lookup[$url]=true;$sources[]=array('title'=>$md['title']??'Help article','url'=>$url,'score'=>round($semantic_score,5));}
-   $context.="\n\nSOURCE TYPE: ".($is_manual?'Manual knowledge':'Help Center article')."\nTITLE: ".($md['title']??'').($url?"\nURL: ".$url:'').($is_manual&&!empty($md['source_label'])?"\nSOURCE LABEL: ".$md['source_label']:'')."\nPASSAGE: ".mb_substr((string)$md['text'],0,1800);
+   $source_label=$is_manual?'Manual knowledge':($content_type==='helpcenter_faq'?'HelpCenter FAQ':($content_type==='wordpress_post'?'WordPress content':'HelpCenter article'));
+   if($url&&!isset($source_lookup[$url])){$source_lookup[$url]=true;$sources[]=array('title'=>$md['title']??$source_label,'url'=>$url,'score'=>round($semantic_score,5),'type'=>$source_label);}
+   $context.="\n\nSOURCE TYPE: ".$source_label."\nTITLE: ".($md['title']??'').($url?"\nURL: ".$url:'').($is_manual&&!empty($md['source_label'])?"\nSOURCE LABEL: ".$md['source_label']:'')."\nPASSAGE: ".mb_substr((string)$md['text'],0,1800);
    $accepted_hits++;
   }
    // Internet search is a secondary source only. It runs after local retrieval,
@@ -1163,21 +1357,22 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   if(is_wp_error($retrieval)) wp_send_json_success(array('enabled'=>true,'summary'=>'I could not retrieve AI matches right now. The regular search results are still available below.','sources'=>array()));
   $sources=array();$context='';$source_lookup=array();
   foreach((array)($retrieval['hits']??array()) as $hit){
-   $fields=$hit['fields']??$hit;
-   $score=(float)($hit['_hc_rerank_score']??0);
+   $fields=$hit['fields']??$hit;$score=(float)($hit['_hc_rerank_score']??0);
+   $content_type=sanitize_key((string)($fields['content_type']??'article'));
+   $label=$content_type==='helpcenter_faq'?'HelpCenter FAQ':($content_type==='wordpress_post'?'WordPress content':'HelpCenter article');
    $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
    if($score<0.35||empty($fields['text'])||!$url||!wp_http_validate_url($url))continue;
-   $title=(string)($fields['title']??'Help article');
-   if(!isset($source_lookup[$url])){$source_lookup[$url]=true;$sources[]=array('title'=>$title,'url'=>$url,'score'=>round($score,5));}
-   $context.="\n\nSOURCE TYPE: Help Center article\nTITLE: ".$title."\nURL: ".$url."\nPASSAGE: ".mb_substr((string)$fields['text'],0,2500);
+   $title=(string)($fields['title']??$label);
+   if(!isset($source_lookup[$url])){$source_lookup[$url]=true;$sources[]=array('title'=>$title,'url'=>$url,'score'=>round($score,5),'type'=>$label);}
+   $context.="\n\nSOURCE TYPE: ".$label."\nTITLE: ".$title."\nURL: ".$url."\nPASSAGE: ".mb_substr((string)$fields['text'],0,2500);
   }
   if(!$context){wp_send_json_success(array('enabled'=>true,'summary'=>'I could not find a relevant answer in the Help Center after a second retrieval pass. Try a different phrase or open one of the search results below.','sources'=>array()));}
   $messages=array(
-   array('role'=>'system','content'=>'Write a short, helpful search summary (2–4 sentences). Answer only from the supplied published Help Center passages. Do not add general knowledge or invent steps. If the passages do not answer the question, say that no clear answer was found. Do not include URLs; validated related articles are shown separately.\nSOURCES:'.$context),
+   array('role'=>'system','content'=>'Write a short, helpful search summary (2–4 sentences). Answer only from the supplied published HelpCenter articles, FAQs and explicitly enabled public WordPress passages. Do not add general knowledge or invent steps. If the passages do not answer the question, say that no clear answer was found. Do not include URLs; validated related sources are shown separately.'."\nSOURCES:".$context),
    array('role'=>'user','content'=>$q)
   );
   $answer=self::chat_model($messages,true,0);
-  if(is_wp_error($answer)||!$answer)$answer='I found related Help Center articles. Open the results below to see whether they answer your question.';
+  if(is_wp_error($answer)||!$answer)$answer='I found related HelpCenter and WordPress knowledge sources. Open the results below to see whether they answer your question.';
   wp_send_json_success(array('enabled'=>true,'summary'=>wp_strip_all_tags($answer),'sources'=>$sources,'top_score'=>(float)($retrieval['max_score']??0),'crag_pass'=>(int)($retrieval['pass']??1)));
  }
  public static function delete_manual_training(){

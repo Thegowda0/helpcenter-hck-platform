@@ -62,10 +62,10 @@ new vm.Script(config.slice(start,end).replace(/<\?php[\s\S]*?\?>/g,'""'),{filena
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header,'0.2.43');
+assert.equal(header,'0.2.44');
 assert.equal(runtime,header);
 
 assert.ok(ai.includes('private static function vector_audit_guard'), 'Central Pinecone mutation guard must be present.');
 assert.ok(ai.includes("$audit_guard=self::vector_audit_guard()"), 'Indexing and unindex/training actions must respect the active audit.');
 assert.ok(manager.includes('A read-only Pinecone vector audit is running.'), 'Targeted re-indexing must wait for the audit to finish.');
-console.log('PASS: v0.2.43 verifies Pinecone Documents API IDs and metadata, persists source vector health, handles recent/legacy records safely and exposes a read-only audit UI.');
+console.log('PASS: v0.2.44 verifies Pinecone Documents API IDs and metadata, persists source vector health, handles recent/legacy records safely and exposes a read-only audit UI.');

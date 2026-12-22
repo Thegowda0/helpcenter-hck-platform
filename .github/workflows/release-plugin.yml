@@ -216,6 +216,7 @@ jobs:
           node tests/test-v0240-rag-root-cause.mjs
           node tests/test-v0241-ai-index-manager.mjs
           node tests/test-v0243-pinecone-vector-audit.mjs
+          node tests/test-v0244-extended-knowledge-sources.mjs
           node tests/test-v0204-production-rag-upgrades.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-v0180-admin-operations-availability.mjs
