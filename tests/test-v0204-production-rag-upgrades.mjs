@@ -64,7 +64,7 @@ console.log('PASS: low-confidence and negative-feedback handoff uses editable su
 
 // Manual training entries are intentionally URL-less; the RAG filter must not
 // discard them before the main chat pipeline can apply its manual-knowledge rules.
-const boundedQueryOnceStart = rag.indexOf('private static function query_once($query, $vector, $deadline = 0)');
+const boundedQueryOnceStart = rag.indexOf('private static function query_once($query, $vector, $deadline = 0, $retain_benchmark_diagnostics = false)');
 const boundedQueryOnceEnd = rag.indexOf('private static function rewrite_queries(', boundedQueryOnceStart);
 assert.ok(boundedQueryOnceStart >= 0 && boundedQueryOnceEnd > boundedQueryOnceStart,
   'Pinecone candidate validation is present and bounded');
