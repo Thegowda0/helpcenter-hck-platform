@@ -13,6 +13,11 @@ assert.equal(header, '0.2.38');
 assert.equal(runtime, header);
 
 assert.match(rag, /_hc_initial_article_ids/);
+const initialCaptureStart = rag.indexOf("$first['_hc_initial_article_ids'] = array();");
+const initialCaptureEnd = rag.indexOf("$first['retrieval_diagnostics']", initialCaptureStart);
+assert.ok(initialCaptureStart >= 0 && initialCaptureEnd > initialCaptureStart, 'initial-pass article capture is bounded');
+assert.match(rag.slice(initialCaptureStart, initialCaptureEnd), /_hc_rerank_score[\\s\\S]*?confidence_threshold\\(\\).*continue/,
+  'below-threshold candidates are not misreported as usable first-pass hits');
 assert.match(rag, /'initial_rank' => \$initial_rank/);
 assert.match(rag, /initial_rank === 0/);
 assert.match(rag, /'crag_recovered_count'/);
