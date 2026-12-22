@@ -1,3 +1,12 @@
+## 0.2.37 — Verified real-query RAG review queue
+
+- Add an administrator-only review queue for low-confidence and negatively rated retrieval records.
+- Redact emails, phone numbers, URLs, order/ticket/account references, addresses, payment-card-like numbers, names explicitly introduced as such, and common credential/token patterns before question text reaches the browser.
+- Let administrators edit the redacted question, search only currently published HelpCenter articles, and explicitly approve the correct target or dismiss an unsuitable signal.
+- Persist curated questions and expected article IDs in separate review fields; never overwrite raw query logs, original feedback or weekly-improvement state.
+- Export only approved cases whose expected articles are still published, with a 25-case cap for the existing Golden Dataset runner.
+- Add non-destructive RAG log schema migration and regression coverage for redaction, review validation, article target search and export privacy.
+
 ## 0.2.36 — Privacy-safe live RAG feedback signals
 
 - Add an administrator-only live report that groups retrieval scores against voluntary helpful/unhelpful feedback for 7, 30 or 90 days.
