@@ -20,8 +20,8 @@ assert.match(visitorChat, /class_exists\('HC_Production_Upgrades'\)&&!is_wp_erro
 assert.ok(visitorChat.indexOf('retrieve_with_crag($retrieval_query,$v,$rag_deadline)') <
           visitorChat.indexOf('if(!$context)'),
   'the empty-context handoff is evaluated only after corrective retrieval has run');
-assert.match(visitorChat, /\$minimum_score=0\.35/);
-assert.match(visitorChat, /For factual Help Center questions, answer using supplied passages only/);
+assert.match(visitorChat, /\$minimum_score=max\(0\.10,min\(0\.90,\(float\)self::opt\('rerank_threshold','0\.35'\)\)\)/, 'visitor chat uses the saved reranker threshold');
+assert.match(visitorChat, /For factual Help Center questions, prioritize supplied HelpCenter article and manual passages[\s\S]*External web passages, if present, may only supplement missing general information/);
 
 const embeddingStart = ai.indexOf('static function embedding(');
 const embeddingEnd = ai.indexOf('static function vector(', embeddingStart);
