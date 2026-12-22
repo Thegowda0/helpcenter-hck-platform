@@ -653,6 +653,7 @@ class HC_RAG_Enhancements {
                 : array('hits' => array(), 'max_score' => 0.0, 'diagnostics' => $diagnostics);
         }
 
+        $rerank_top_n = $retain_benchmark_diagnostics ? max(1, count($compatible)) : $context_limit;
         $documents = array();
         foreach ($compatible as $hit) {
             $meta = $hit['fields'] ?? $hit;
@@ -688,7 +689,6 @@ class HC_RAG_Enhancements {
             return new WP_Error($reranked->get_error_code(), $reranked->get_error_message(), $error_data);
         }
         $data = $reranked['data'] ?? ($reranked['result']['data'] ?? array());
-        $rerank_top_n = $retain_benchmark_diagnostics ? max(1, count($compatible)) : $context_limit;
         $ranked = array();
         foreach ((array) $data as $entry) {
             $index = isset($entry['index']) ? (int) $entry['index'] : -1;
@@ -703,7 +703,15 @@ class HC_RAG_Enhancements {
         $max = $ranked ? (float) ($ranked[0]['_hc_rerank_score'] ?? 0) : 0.0;
         $diagnostics['reranked_candidates'] = count($ranked);
         $diagnostics['top_rerank_score'] = $max;
-        if ($retain_benchmark_diagnostics) $diagnostics['reranked_article_ids'] = self::article_ids_from_hits($ranked);
+        if ($retain_benchmark_diagnostics) {
+            $diagnostics['reranked_article_ids'] = self::article_ids_from_hits($ranked);
+            $diagnostics['reranked_article_scores'] = array();
+            foreach ($ranked as $ranked_hit) {
+                $ranked_meta = $ranked_hit['fields'] ?? $ranked_hit;
+                $ranked_article_id = absint($ranked_meta['article_id'] ?? 0);
+                if ($ranked_article_id) $diagnostics['reranked_article_scores'][] = array('article_id' => $ranked_article_id, 'score' => max(0.0, min(1.0, (float) ($ranked_hit['_hc_rerank_score'] ?? 0))));
+            }
+        }
         return array('hits' => $ranked, 'max_score' => $max, 'dense_retrieval_error' => $dense_retrieval_error, 'diagnostics' => $diagnostics);
     }
 
@@ -1202,10 +1210,10 @@ class HC_RAG_Enhancements {
         $result = is_array($result) ? $result : array();
         $threshold = max(0.10, min(0.90, (float) $threshold));
         $top_k = max(1, min(8, (int) $top_k));
-        $expected_id = absint($result['expected_article_id'] ?? 0);
+        $expected_id = max(0, (int) ($result['expected_article_id'] ?? 0));
         $diagnostics = array_values((array) ($result['retrieval_diagnostics'] ?? array()));
         $candidate_scores = array_values((array) ($result['candidate_scores'] ?? array()));
-        $success = !empty($result['success']) || absint($result['rank'] ?? 0) > 0;
+        $success = !empty($result['success']) || max(0, (int) ($result['rank'] ?? 0)) > 0;
 
         $details = array(
             'retrieved' => array('label' => 'Expected article retrieved', 'severity' => 'success', 'explanation' => 'The expected article reached the returned context.', 'next_step' => 'No retrieval correction is indicated by this case.'),
@@ -1231,35 +1239,56 @@ class HC_RAG_Enhancements {
         };
 
         if ($success) {
-            return $make(absint($result['initial_rank'] ?? 0) === 0 && absint($result['crag_pass'] ?? 1) >= 2 ? 'crag_recovered' : 'retrieved');
+            return $make(max(0, (int) ($result['initial_rank'] ?? 0)) === 0 && max(0, (int) ($result['crag_pass'] ?? 1)) >= 2 ? 'crag_recovered' : 'retrieved');
         }
 
         $expected_candidate_seen = false;
         $expected_score = null;
         foreach ($candidate_scores as $candidate) {
-            if (!is_array($candidate) || absint($candidate['article_id'] ?? 0) !== $expected_id) continue;
+            if (!is_array($candidate) || max(0, (int) ($candidate['article_id'] ?? 0)) !== $expected_id) continue;
             $expected_candidate_seen = true;
             $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
             if ($expected_score === null || $score > $expected_score) $expected_score = $score;
         }
-        if ($expected_candidate_seen) {
-            if ($expected_score < $threshold) return $make('confidence_gate');
-            $selected = 0;
-            $target_selected = false;
-            foreach ($candidate_scores as $candidate) {
-                if (!is_array($candidate)) continue;
-                $article_id = absint($candidate['article_id'] ?? 0);
-                $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
-                if (!$article_id || $score < $threshold) continue;
-                if ($selected >= $top_k) break;
-                $selected++;
-                if ($article_id === $expected_id) {
-                    $target_selected = true;
-                    break;
-                }
+        $observed_target_scores = array();
+        foreach ($diagnostics as $pass) {
+            if (!is_array($pass)) continue;
+            foreach ((array) ($pass['reranked_article_scores'] ?? array()) as $observed_candidate) {
+                if (!is_array($observed_candidate) || max(0, (int) ($observed_candidate['article_id'] ?? 0)) !== $expected_id) continue;
+                $observed_target_scores[] = array('article_id' => $expected_id, 'score' => max(0.0, min(1.0, (float) ($observed_candidate['score'] ?? 0))));
             }
-            if (!$target_selected) return $make('context_top_k');
-            return $make('unclassified');
+        }
+        $effective_scores = $candidate_scores ? $candidate_scores : $observed_target_scores;
+        if ($expected_candidate_seen || $observed_target_scores) {
+            $best_score = $expected_score;
+            if ($best_score === null && $observed_target_scores) {
+                $best_score = max(array_column($observed_target_scores, 'score'));
+            }
+            if ($best_score !== null && $best_score < $threshold) return $make('confidence_gate');
+            $eligible_target_seen = false;
+            foreach ($effective_scores as $candidate) {
+                if (!is_array($candidate)) continue;
+                $article_id = max(0, (int) ($candidate['article_id'] ?? 0));
+                $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
+                if ($article_id === $expected_id && $score >= $threshold) $eligible_target_seen = true;
+            }
+            if ($eligible_target_seen) {
+                $selected = 0;
+                $target_selected = false;
+                foreach ($effective_scores as $candidate) {
+                    if (!is_array($candidate)) continue;
+                    $article_id = max(0, (int) ($candidate['article_id'] ?? 0));
+                    $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
+                    if (!$article_id || $score < $threshold) continue;
+                    if ($selected >= $top_k) break;
+                    $selected++;
+                    if ($article_id === $expected_id) {
+                        $target_selected = true;
+                        break;
+                    }
+                }
+                if (!$target_selected) return $make('context_top_k');
+            }
         }
 
         $has_dense = $has_dense_live = $has_keyword = $has_compatible = $has_reranked = false;
@@ -1268,21 +1297,21 @@ class HC_RAG_Enhancements {
         $keyword_ready = $keyword_enabled = $any_candidates = false;
         foreach ($diagnostics as $pass) {
             if (!is_array($pass)) continue;
-            $has_dense = $has_dense || in_array($expected_id, array_map('absint', (array) ($pass['dense_article_ids'] ?? array())), true);
-            $has_dense_live = $has_dense_live || in_array($expected_id, array_map('absint', (array) ($pass['dense_live_article_ids'] ?? array())), true);
-            $has_keyword = $has_keyword || in_array($expected_id, array_map('absint', (array) ($pass['keyword_article_ids'] ?? array())), true);
-            $has_compatible = $has_compatible || in_array($expected_id, array_map('absint', (array) ($pass['compatible_article_ids'] ?? array())), true);
-            $has_reranked = $has_reranked || in_array($expected_id, array_map('absint', (array) ($pass['reranked_article_ids'] ?? array())), true);
-            $is_stale = $is_stale || in_array($expected_id, array_map('absint', (array) ($pass['stale_content_fingerprint_ids'] ?? array())), true);
-            $missing_fingerprint = $missing_fingerprint || in_array($expected_id, array_map('absint', (array) ($pass['missing_content_fingerprint_ids'] ?? array())), true);
-            $missing_live = $missing_live || in_array($expected_id, array_map('absint', (array) ($pass['missing_live_article_ids'] ?? array())), true);
-            $is_model_mismatch = $is_model_mismatch || in_array($expected_id, array_map('absint', (array) ($pass['embedding_model_mismatch_article_ids'] ?? array())), true);
+            $has_dense = $has_dense || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['dense_article_ids'] ?? array())), true);
+            $has_dense_live = $has_dense_live || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['dense_live_article_ids'] ?? array())), true);
+            $has_keyword = $has_keyword || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['keyword_article_ids'] ?? array())), true);
+            $has_compatible = $has_compatible || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['compatible_article_ids'] ?? array())), true);
+            $has_reranked = $has_reranked || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['reranked_article_ids'] ?? array())), true);
+            $is_stale = $is_stale || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['stale_content_fingerprint_ids'] ?? array())), true);
+            $missing_fingerprint = $missing_fingerprint || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['missing_content_fingerprint_ids'] ?? array())), true);
+            $missing_live = $missing_live || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['missing_live_article_ids'] ?? array())), true);
+            $is_model_mismatch = $is_model_mismatch || in_array($expected_id, array_map(function($value) { return max(0, (int) $value); }, (array) ($pass['embedding_model_mismatch_article_ids'] ?? array())), true);
             $has_embedding_failure = $has_embedding_failure || !empty($pass['embedding_failed']);
             $has_rerank_error = $has_rerank_error || !empty($pass['rerank_error']);
             $has_dense_error = $has_dense_error || !empty($pass['dense_retrieval_error']);
             $keyword_ready = $keyword_ready || !empty($pass['keyword_index_ready']);
             $keyword_enabled = $keyword_enabled || !empty($pass['keyword_retrieval_enabled']);
-            $any_candidates = $any_candidates || absint($pass['semantic_candidates'] ?? 0) > 0 || absint($pass['keyword_candidates'] ?? 0) > 0;
+            $any_candidates = $any_candidates || max(0, (int) ($pass['semantic_candidates'] ?? 0)) > 0 || max(0, (int) ($pass['keyword_candidates'] ?? 0)) > 0;
         }
 
         if ($is_stale) return $make('stale_vector_fingerprint');
@@ -1307,7 +1336,7 @@ class HC_RAG_Enhancements {
         foreach (array_values((array) $results) as $result) {
             if (!is_array($result)) continue;
             $cause = is_array($result['root_cause'] ?? null) ? $result['root_cause'] : self::classify_benchmark_root_cause($result, 0.35, 4);
-            $code = sanitize_key((string) ($cause['code'] ?? 'unclassified'));
+            $code = preg_replace('/[^a-z0-9_-]/', '', strtolower((string) ($cause['code'] ?? 'unclassified')));
             if (!isset($counts[$code])) {
                 $counts[$code] = 0;
                 $details[$code] = $cause;
