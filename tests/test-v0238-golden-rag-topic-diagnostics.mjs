@@ -21,7 +21,7 @@ assert.ok(initialCapture.includes("if ((float) ($initial_hit['_hc_rerank_score']
   'below-threshold candidates are not misreported as usable first-pass hits');
 assert.match(rag, /'initial_rank' => \$initial_rank/);
 assert.match(rag, /initial_rank === 0/);
-assert.match(rag, /\\$crag_retried = \\$pass >= 2 && \\$rewrites > 0/);
+assert.ok(rag.includes('$crag_retried = $pass >= 2 && $rewrites > 0;'), 'skipped retry passes are not counted as executed CRAG rewrites');
 assert.match(rag, /'crag_recovered_count'/);
 assert.match(rag, /'crag_persisted_miss_count'/);
 assert.match(rag, /public static function calculate_benchmark_segments\(/);
