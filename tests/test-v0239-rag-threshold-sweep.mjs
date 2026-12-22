@@ -9,7 +9,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.40');
+assert.equal(header, '0.2.41');
 assert.equal(runtime, header);
 
 assert.match(rag, /retrieve_with_crag\(\$query, \$initial_vector = null, \$deadline = 0, \$retain_benchmark_candidates = false\)/);

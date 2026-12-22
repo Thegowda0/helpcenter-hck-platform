@@ -17,6 +17,7 @@ class HC_AI {
   add_action('wp_ajax_hc_ai_search_summary',array(__CLASS__,'search_summary')); add_action('wp_ajax_nopriv_hc_ai_search_summary',array(__CLASS__,'search_summary'));
   add_action('wp_ajax_hc_ai_index_start',array(__CLASS__,'start_index')); add_action('wp_ajax_hc_ai_test',array(__CLASS__,'test_connection'));
   add_action('wp_ajax_hc_ai_index_selected',array(__CLASS__,'index_selected')); add_action('wp_ajax_hc_ai_unindex_article',array(__CLASS__,'unindex_article')); add_action('wp_ajax_hc_ai_unindex_articles',array(__CLASS__,'unindex_articles'));  add_action('wp_ajax_hc_ai_train_text',array(__CLASS__,'train_text')); add_action('wp_ajax_hc_ai_delete_training',array(__CLASS__,'delete_manual_training')); add_action('wp_ajax_hc_ai_models',array(__CLASS__,'list_models')); add_action('wp_ajax_hc_ai_test_web_search',array(__CLASS__,'test_web_search')); add_action('wp_ajax_hc_ai_keyword_index_status',array(__CLASS__,'keyword_index_status_ajax')); add_action('wp_ajax_hc_ai_build_keyword_index',array(__CLASS__,'queue_keyword_index_build')); add_action('hc_ai_build_keyword_fulltext',array(__CLASS__,'build_keyword_fulltext_index')); add_action('wp_ajax_hc_ai_index_stats',array(__CLASS__,'index_stats')); add_action('wp_ajax_hc_ai_test_retrieval',array(__CLASS__,'test_retrieval'));
+  // Index Manager AJAX endpoints are registered by HC_AI_Index_Manager.
   // The isolated Help Center wrapper renders the widget directly. Avoid wp_footer
   // so the active theme cannot inject its own footer content into this standalone view.
  }
@@ -514,6 +515,7 @@ class HC_AI {
  }
  private static function set_article_manifest($article,$status,$chunks=null,$error='',$stale_chunks=null,$vector_ids=null){
   $id=(int)($article->id??0);if(!$id)return;$manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$previous=$manifest[(string)$id]??array();$manifest[(string)$id]=array('article_id'=>$id,'title'=>(string)($article->title??''),'slug'=>(string)($article->slug??''),'status'=>$status,'chunks'=>$chunks===null?(int)($previous['chunks']??0):max(0,(int)$chunks),'stale_chunks'=>$stale_chunks===null?(int)($previous['stale_chunks']??0):max(0,(int)$stale_chunks),'content_hash'=>isset($article->title,$article->slug,$article->excerpt,$article->content,$article->category_id)?hash('sha256',(string)$article->title."\n".(string)$article->slug."\n".(string)$article->excerpt."\n".(string)$article->content."\n".(int)$article->category_id):($previous['content_hash']??''),'updated_at'=>(string)($article->updated_at??''),'indexed_at'=>$status==='indexed'?current_time('mysql'):($previous['indexed_at']??''),'error'=>$error,'vector_ids'=>is_array($vector_ids)?array_values(array_map('sanitize_text_field',$vector_ids)):(array)($previous['vector_ids']??array()),'quality_score'=>isset($article->content)?self::article_quality_score($article):($previous['quality_score']??0),'checked_at'=>current_time('mysql'));if(count($manifest)>2000)$manifest=array_slice($manifest,-2000,null,true);update_option('hc_ai_article_index_manifest',$manifest,false);
+  if(class_exists('HC_AI_Index_Manager'))do_action('hc_ai_index_manifest_updated',$article,$manifest[(string)$id]);
  }
  private static function article_quality_score($article){
   $title=trim(wp_strip_all_tags((string)($article->title??'')));$excerpt=trim(wp_strip_all_tags((string)($article->excerpt??'')));$content=trim(wp_strip_all_tags(strip_shortcodes((string)($article->content??''))));$plain=preg_replace('/\s+/u',' ',$content);$len=mb_strlen($plain);$score=0;
@@ -528,7 +530,7 @@ class HC_AI {
   $raw=wp_unslash($_POST['article_ids']??'');$raw_ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('absint',$raw_ids))));if(!$ids)wp_send_json_error(array('message'=>'Select at least one published article.'));if(count($ids)>10)wp_send_json_error(array('message'=>'This endpoint accepts 10 articles per request. The admin interface automatically divides larger selections into safe batches.'));  
   $placeholders=implode(',',array_fill(0,count($ids),'%d'));$live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";$rows=$wpdb->get_results($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id IN ({$placeholders})",$ids));if(!$rows)wp_send_json_error(array('message'=>'No selected published articles were found.'));
   $ok=0;$errors=array();$deferred=0;foreach($rows as $a){$result=self::index_one_article($a);if(is_wp_error($result)){$errors[]=$a->title.': '.$result->get_error_message();if($result->get_error_code()==='hc_ai_rate_limited'){$deferred++;break;}}else $ok++;}
-  if($ok){update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_status',$errors?'partial':'complete',false);}
+  if($ok){update_option('hc_ai_index_last_run',current_time('mysql'),false);if(!in_array((string)get_option('hc_ai_index_status',''),array('running','paused'),true))update_option('hc_ai_index_status',$errors?'partial':'complete',false);}
   if($errors){$suffix=$deferred?' Indexing paused to protect the remaining articles from repeated provider throttling. Successfully indexed articles are kept; articles not yet processed remain available to retry.':'';wp_send_json_error(array('message'=>'Indexed '.$ok.' of '.count($rows).' selected articles. '.implode(' | ',array_slice($errors,0,3)).$suffix,'indexed'=>$ok,'selected'=>count($rows),'retry_wait'=>$deferred>0));}wp_send_json_success(array('message'=>'Successfully indexed '.$ok.' selected articles.'));
  }
  private static function index_one_article($a){
@@ -631,6 +633,24 @@ class HC_AI {
   if(!$vectors)wp_send_json_error(array('message'=>'No indexable text was found.'));$res=self::pinecone('/namespaces/'.rawurlencode((string)self::opt('namespace','helpcenter')).'/documents/upsert',array('documents'=>$vectors));if(is_wp_error($res))wp_send_json_error(array('message'=>'Pinecone upsert failed: '.$res->get_error_message()));$accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));if($accepted!==count($vectors))wp_send_json_error(array('message'=>'Pinecone accepted '.$accepted.' of '.count($vectors).' training chunks.'));
   $items=get_option('hc_ai_manual_training',array());if(!is_array($items))$items=array();$items[]=array('id'=>$id,'title'=>$title,'source'=>$source,'chunks'=>count($vectors),'created_at'=>current_time('mysql'),'characters'=>mb_strlen($text),'status'=>'indexed');update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);if(count($items)>300)$items=array_slice($items,-300);update_option('hc_ai_manual_training',$items,false);wp_send_json_success(array('message'=>'Training text indexed successfully in '.count($vectors).' chunks. This adds searchable knowledge; it does not fine-tune model weights.'));
  }
+  /** Index one verified public article from a targeted administrator job. */
+ public static function index_article_for_manager($article_id){
+  global $wpdb;$id=absint($article_id);if(!$id)return new WP_Error('hc_ai_invalid_article','Invalid article ID.');
+  $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+  $a=$wpdb->get_row($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live} AND a.id=%d",$id));
+  if(!$a)return new WP_Error('hc_ai_article_not_live','Article is no longer published or visible.');
+  return self::index_one_article($a);
+ }
+ /** Preview production article chunks without changing Pinecone. */
+ public static function preview_article_chunks_for_manager($article_id){
+  global $wpdb;$id=absint($article_id);if(!$id)return new WP_Error('hc_ai_invalid_article','Invalid article ID.');
+  $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+  $a=$wpdb->get_row($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live} AND a.id=%d",$id));
+  if(!$a)return new WP_Error('hc_ai_article_not_live','Article is no longer published or visible.');
+  $out=array();foreach(self::article_chunks($a) as $i=>$chunk)$out[]=array('index'=>$i+1,'characters'=>mb_strlen($chunk),'text'=>(string)$chunk);
+  return $out;
+ }
+
  public static function start_index(){
   self::admin_check(); global $wpdb;
   if(self::opt('enabled','0')!=='1') wp_send_json_error(array('message'=>'Enable AI knowledge search and save settings before indexing.'));
@@ -644,8 +664,10 @@ class HC_AI {
   $index_dim=(int)($stats['dimension']??0);
   if($index_dim && $index_dim!==$dimension) wp_send_json_error(array('message'=>'Dimension mismatch: settings use '.$dimension.' but Pinecone reports '.$index_dim.'. Set them to the same value.'));
   update_option('hc_ai_index_cursor',0,false);
+  update_option('hc_ai_index_success_count',0,false);update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',0,false);
   update_option('hc_ai_index_total',(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE ".(class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL")),false);
   update_option('hc_ai_index_status','running',false); update_option('hc_ai_index_last_error','',false);
+  if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::begin_job('full_reindex',(int)get_option('hc_ai_index_total',0));
   // Run a small batch in this authenticated request so WP-Cron is not required to start indexing.
   $result=self::index_batch(5);
   if(is_wp_error($result)) wp_send_json_error(array('message'=>'Indexing stopped: '.$result->get_error_message()));
@@ -655,21 +677,24 @@ class HC_AI {
  static function admin_check(){if(!current_user_can('manage_options')||!wp_verify_nonce($_POST['nonce']??'','hc_nonce'))wp_send_json_error(array('message'=>'Unauthorized'),403);}
  public static function index_batch($batch_size=20){
   global $wpdb;
-  if(!self::enabled()) { $e=new WP_Error('hc_ai_disabled','AI knowledge search is disabled or Pinecone credentials are missing.'); update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$e->get_error_message(),false);return $e; }
+  if(!self::enabled()) { $e=new WP_Error('hc_ai_disabled','AI knowledge search is disabled or Pinecone credentials are missing.'); update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$e->get_error_message(),false);do_action('hc_ai_index_batch_updated');return $e; }
+  if(get_option('hc_ai_index_cancelled')){update_option('hc_ai_index_status','cancelled',false);do_action('hc_ai_index_batch_updated');return true;}
+  if(get_option('hc_ai_index_paused')){update_option('hc_ai_index_status','paused',false);do_action('hc_ai_index_batch_updated');return true;}
   $cursor=(int)get_option('hc_ai_index_cursor',0);
   $batch_size=max(1,min(20,(int)$batch_size));
   $live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";$rows=$wpdb->get_results($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d ORDER BY a.id ASC LIMIT %d",$cursor,$batch_size));
-  if(!$rows){update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_last_error','',false);return true;}
+  if(!$rows){update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_last_error','',false);do_action('hc_ai_index_batch_updated');return true;}
   foreach($rows as $a){
    // Upsert one article; the cursor advances only after Pinecone accepts every chunk.
    $result=self::index_one_article($a);
-   if(is_wp_error($result)){$msg='Article '.$a->id.' ('.$a->title.') failed: '.$result->get_error_message();update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$msg,false);update_option('hc_ai_index_last_run',current_time('mysql'),false);return $result;}
+   if(is_wp_error($result)){$msg='Article '.$a->id.' ('.$a->title.') failed: '.$result->get_error_message();update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$msg,false);update_option('hc_ai_index_last_run',current_time('mysql'),false);do_action('hc_ai_index_batch_updated');return $result;}
    update_option('hc_ai_index_cursor',(int)$a->id,false);
    update_option('hc_ai_index_success_count',(int)get_option('hc_ai_index_success_count',0)+1,false);
   }
   update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_last_error','',false);
   $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d",(int)get_option('hc_ai_index_cursor',0)));
-  if($remaining>0){update_option('hc_ai_index_status','running',false);if(!wp_next_scheduled(self::CRON))wp_schedule_single_event(time()+15,self::CRON);}else{update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_completed',current_time('mysql'),false);}
+  if($remaining>0){update_option('hc_ai_index_status','running',false);if(!get_option('hc_ai_index_paused')&&!get_option('hc_ai_index_cancelled')&&!wp_next_scheduled(self::CRON))wp_schedule_single_event(time()+15,self::CRON);}else{update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_completed',current_time('mysql'),false);}
+  do_action('hc_ai_index_batch_updated');
   return true;
  }
  static function chat_model($messages,$fast=false,$temperature=null,$request_profile=array()){

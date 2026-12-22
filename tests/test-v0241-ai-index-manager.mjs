@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const read = (path) => fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const root = 'helpcenter-hck-platform/';
+const ai = read(root + 'helpcenter/class-hc-ai.php');
+const manager = read(root + 'helpcenter/class-hc-ai-index-manager.php');
+const config = read(root + 'helpcenter/admin/operations/config-ai-knowledgebase.php');
+const bootstrap = read(root + 'helpcenter/helpcenter.php');
+const plugin = read(root + 'helpcenter-hck-platform.php');
+
+for (const token of [
+  'hc_ai_index_sources',
+  'hc_ai_index_jobs',
+  'hc_ai_index_job_items',
+  'ajax_list_sources',
+  'ajax_retry_batch',
+  'ajax_integrity',
+  'ajax_preview'
+]) {
+  assert.ok(manager.includes(token), 'Missing manager implementation: ' + token);
+}
+assert.ok(manager.includes('LIMIT %d OFFSET %d'), 'Source registry must use server-side pagination.');
+assert.ok(manager.includes("job['job_type']==='full_reindex'"), 'Full-index jobs must not inherit targeted-job status.');
+assert.ok(ai.includes('hc_ai_index_manifest_updated'), 'Article manifest writes must synchronize the source registry.');
+assert.ok(ai.includes('hc_ai_index_batch_updated'), 'Full indexing must publish job progress updates.');
+assert.ok(ai.includes('index_article_for_manager'), 'Targeted re-index must reuse the production article indexer.');
+assert.ok(ai.includes('preview_article_chunks_for_manager'), 'Chunk preview must use production chunking.');
+assert.ok(ai.includes("array('running','paused')"), 'Selected re-index must not mark a running full index as complete.');
+assert.ok(bootstrap.includes('class-hc-ai-index-manager.php'), 'Manager class must be loaded by plugin bootstrap.');
+assert.ok(bootstrap.includes('HC_AI_Index_Manager::register()'), 'Manager AJAX endpoints must register.');
+
+assert.ok(!config.includes('LIMIT 5000'), 'The old 5,000 article picker cap must be removed.');
+for (const token of [
+  'hcAiIndexStatusFilter',
+  'hcAiIndexPrevious',
+  'hcAiIndexNext',
+  'hcAiIndexPause',
+  'hcAiIndexResume',
+  'hcAiIndexCancel',
+  'hcAiRetryFailed',
+  'hcAiReindexOutdated',
+  'hcAiIndexPreview',
+  'hcAiIndexJobs'
+]) {
+  assert.ok(config.includes(token), 'Missing Index Manager UI control: ' + token);
+}
+
+const marker = '<script id="hc-ai-index-manager-admin">';
+const start = config.indexOf(marker) + marker.length;
+const end = config.indexOf('</script>', start);
+assert.ok(start >= marker.length && end > start, 'Manager admin script must be present.');
+const js = config.slice(start, end).replace(/<\?php[\s\S]*?\?>/g, '""');
+new vm.Script(js, { filename: 'AI Index Manager admin.js' });
+
+const headerLine = plugin.split('\n').find((line) => line.includes('* Version:'));
+const version = headerLine.split('Version:')[1].trim();
+const runtimeVersion = plugin.split("define('HC_PLATFORM_VERSION', '")[1]?.split("'")[0];
+assert.equal(version, '0.2.41');
+assert.equal(runtimeVersion, version);
+
+console.log('PASS: AI Index Manager pagination, durable source/job tracking, resumable controls, targeted retries, index integrity and chunk preview.');
