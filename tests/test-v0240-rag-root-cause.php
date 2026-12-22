@@ -65,6 +65,8 @@ $check($classify(array(
     'expected_article_id' => 123,
     'retrieval_diagnostics' => array(array(
         'keyword_article_ids' => array(123),
+        'compatible_article_ids' => array(123),
+        'reranked_article_ids' => array(123),
         'semantic_candidates' => 3,
         'keyword_candidates' => 1,
         'keyword_index_ready' => true,
