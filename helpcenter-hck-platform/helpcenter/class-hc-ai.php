@@ -943,6 +943,7 @@ class HC_AI {
       wp_send_json_success(array('answer'=>wp_kses_post((string)$cached_answer['answer']),'sources'=>(array)($cached_answer['sources']??array()),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$cached_message_id,'rag_log_id'=>(int)($cache_log['id']??0),'top_score'=>(float)($cached_answer['score']??0),'crag_pass'=>0,'semantic_cache'=>true,'answer_verification'=>$cache_verification_status));
      }
     }
+   }
    $retrieval_result=HC_RAG_Enhancements::retrieve_with_crag($retrieval_query,$v,$rag_deadline);
    if(is_wp_error($retrieval_result)) self::chat_failure($conversation_id,$session_hash,$user_message_id,$retrieval_result->get_error_message(),$q);
   $ranked_hits=(array)($retrieval_result['hits']??array());
