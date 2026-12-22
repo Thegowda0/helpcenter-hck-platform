@@ -103,7 +103,10 @@ const liveHits = rag.slice(liveHitsStart, liveHitsEnd);
 assert.match(liveHits, /'hash'\s*=>\s*hash\('sha256'/);
 assert.match(liveHits, /'url'\s*=>\s*home_url\('\/helpcenter\/article\/'\s*\.\s*rawurlencode\(\(string\)\s*\$row->slug\)/,
   'article citation URL is reconstructed from the current published slug');
-assert.match(liveHits, /if \(\$stored_hash === ''\)/,\n  'article chunks without a content fingerprint are rejected');\nassert.match(liveHits, /if \(!hash_equals\(\$current\[\$id\]\['hash'\],\s*\$stored_hash\)\)/,\n  'article chunks with a stale live content fingerprint are rejected');
+assert.match(liveHits, /if \(\$stored_hash === ''\)/,
+  'article chunks without a content fingerprint are rejected');
+assert.match(liveHits, /if \(!hash_equals\(\$current\[\$id\]\['hash'\],\s*\$stored_hash\)\)/,
+  'article chunks with a stale live content fingerprint are rejected');
 assert.match(liveHits, /\$fields\['title'\]\s*=\s*\$current\[\$id\]\['title'\]/);
 assert.match(liveHits, /\$fields\['slug'\]\s*=\s*\$current\[\$id\]\['slug'\]/);
 assert.match(liveHits, /\$fields\['url'\]\s*=\s*\$current\[\$id\]\['url'\]/,
