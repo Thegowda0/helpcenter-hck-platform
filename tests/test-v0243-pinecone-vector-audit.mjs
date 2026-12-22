@@ -22,11 +22,14 @@ assert.ok(manager.includes('hc_ai_vector_audit_batch'),'Read-only audit continua
 assert.ok(manager.includes('fetch_article_documents_for_audit'),'Manager must fetch actual Pinecone document records.');
 assert.ok(manager.includes('array_diff($expected,$actual_ids)'),'Audit must detect missing expected IDs.');
 assert.ok(manager.includes('array_diff($actual_ids,$expected)'),'Audit must detect unexpected document IDs.');
-assert.ok(manager.includes("array('verified','recent','unverifiable')"),'Audit success counts must distinguish unverifiable and recent records.');
+assert.ok(manager.includes("SUM(status=%s) verified,SUM(status=%s) recent,SUM(status=%s) unverifiable"),'Audit results must separately count verified, recent and unverifiable documents.');
 assert.ok(manager.includes("'unverifiable'"),'Legacy manifests without exact IDs must remain explicitly unverifiable.');
-assert.ok(manager.includes("'recent'"),'Recently indexed documents must receive a consistency grace period.');
+assert.ok(manager.includes("time()-300"),'Recently indexed documents must receive a five-minute consistency grace period.');
+assert.ok(manager.includes("trim((string)$source['content_hash'])===''"),'Missing source content fingerprints must remain unverifiable.');
+assert.ok(manager.includes("$job['verified_count']"),'Audit status must separately count verified documents.');
 assert.ok(manager.includes("'missing'"),'Missing Pinecone documents must be reported.');
 assert.ok(manager.includes("'mismatch'"),'Document metadata mismatches must be reported.');
+assert.ok(manager.includes("array_key_exists('documents',$response)"),'Malformed successful Pinecone responses must fail closed, not count as missing vectors.');
 
 const auditStart=manager.indexOf('private static function run_vector_audit_batch');
 const auditEnd=manager.indexOf('private static function vector_audit_job_result',auditStart);
@@ -43,6 +46,8 @@ assert.ok(config.includes('hcAiAuditVectors'),'Admin must expose the actual Pine
 assert.ok(config.includes('hcAiVectorAuditStatus'),'Admin must show vector-audit progress and findings.');
 assert.ok(config.includes('vector_health_status'),'Paginated source rows must show their vector health.');
 assert.ok(config.includes('Read-only audit'),'UI must clearly disclose that this is a read-only operation.');
+assert.ok(config.includes('Recent / unverifiable'),'Audit UI must not count recent or unverifiable sources as verified.');
+assert.ok(config.includes('Pinecone vectors: verified'),'Local integrity summary must expose vector-health counts.');
 
 const marker='<script id="hc-ai-index-manager-admin">';
 const markerAt=config.indexOf(marker);
@@ -57,4 +62,7 @@ const runtime=(plugin.match(/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/)||
 assert.equal(header,'0.2.43');
 assert.equal(runtime,header);
 
+assert.ok(ai.includes('private static function vector_audit_guard'), 'Central Pinecone mutation guard must be present.');
+assert.ok(ai.includes("$audit_guard=self::vector_audit_guard()"), 'Indexing and unindex/training actions must respect the active audit.');
+assert.ok(manager.includes('A read-only Pinecone vector audit is running.'), 'Targeted re-indexing must wait for the audit to finish.');
 console.log('PASS: v0.2.43 verifies Pinecone Documents API IDs and metadata, persists source vector health, handles recent/legacy records safely and exposes a read-only audit UI.');
