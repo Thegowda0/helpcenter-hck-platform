@@ -1238,6 +1238,7 @@ class HC_RAG_Enhancements {
             if (is_string($updated)) $question = $updated;
         }
         $question = trim(preg_replace('/\\s+/u', ' ', $question));
+        $question = preg_replace('/\\s+([,.;!?])/u', '$1', $question);
         return array(
             'question' => mb_substr($question, 0, 500),
             'redacted' => $redacted
