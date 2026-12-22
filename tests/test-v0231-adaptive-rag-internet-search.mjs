@@ -12,7 +12,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 
-assert.equal(headerVersion, '0.2.31', 'plugin header carries the current adaptive RAG version');
+assert.equal(headerVersion, '0.2.32', 'plugin header carries the current adaptive RAG version');
 assert.equal(runtimeVersion, headerVersion, 'runtime and header versions match');
 
 // Settings must be visible in AI Platform and persist through the existing scoped settings form.
@@ -61,6 +61,14 @@ assert.match(web, /https:\/\/api\.search\.brave\.com\/res\/v1\/llm\/context/,
 assert.match(web, /'X-Subscription-Token'=>\$key/,
   'Brave credentials are sent only in server-side request headers');
 assert.match(web, /'timeout'=>20/, 'external call has a bounded timeout');
+assert.match(web, /mb_strlen\(\$query\)>550/,
+  'external search query is capped below the Brave 600-character limit');
+assert.match(web, /count\(\$query_words\)>75/,
+  'external search query respects Brave’s 75-word limit');
+assert.match(ajax, /\$value = implode\("\\n", array_slice\(array_values\(\$clean_domains\), 0, 30\)\)/,
+  'trusted domains are stored using real newline separators for multi-domain round trips');
+assert.match(ajax, /preg_split\('\/[,;\\\\s]\+'\/\s*,\s*\$domains_raw\)/,
+  'saved domain lists are split on commas, semicolons and actual whitespace');
 assert.match(web, /limit_response_size/, 'external response size is bounded');
 assert.match(web, /maximum_number_of_urls/);
 assert.match(web, /maximum_number_of_tokens/);
