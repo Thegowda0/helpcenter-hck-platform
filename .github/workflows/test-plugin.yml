@@ -75,6 +75,7 @@ jobs:
           php -l tests/test-v0176-agent-readiness.php
           php -l tests/test-hck-settings-validation.php
           php -l tests/test-hc-settings-persistence.php
+          php -l tests/test-v0235-golden-rag-benchmark.php
           php -l tests/test-v0213-ai-source-url-origin.php
 
       - name: Run PHP regression tests
@@ -119,6 +120,7 @@ jobs:
           php tests/test-v0176-agent-readiness.php
           php tests/test-hck-settings-validation.php
           php tests/test-hc-settings-persistence.php
+          php tests/test-v0235-golden-rag-benchmark.php
           php tests/test-v0213-ai-source-url-origin.php
 
       - name: Validate JavaScript syntax
@@ -228,6 +230,7 @@ jobs:
           node tests/test-v0229-bot-theme-sync.mjs
           node tests/test-v0230-rag-retry-typing.mjs
           node tests/test-v0231-adaptive-rag-internet-search.mjs
+          node tests/test-v0235-golden-rag-benchmark.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs
