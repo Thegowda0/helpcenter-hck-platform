@@ -65,6 +65,8 @@ foreach ($cases as $index => $case) {
 
 $ordinary = HC_RAG_Enhancements::redact_review_question('How can I reset the password for my account?');
 $check($ordinary['redacted'] === false, 'ordinary HelpCenter questions are not unnecessarily redacted');
+$plain = HC_RAG_Enhancements::redact_review_question('This is how you reset the password and clear your browser cache.');
+$check($plain['redacted'] === false, 'ordinary explanatory phrasing is not mistaken for a customer name');
 
 $bounded = HC_RAG_Enhancements::redact_review_question(str_repeat('How do I reset this setting? ', 30));
 $check(mb_strlen($bounded['question']) <= 500, 'review question output is capped at 500 characters');
