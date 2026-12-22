@@ -662,7 +662,7 @@ class HC_RAG_Enhancements {
         $first['queries'] = array($query);
         if ((float) $first['max_score'] >= self::confidence_threshold()) {
             $first['hits'] = array_values(array_filter((array) $first['hits'], function($hit) {
-                return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::CONFIDENCE_THRESHOLD;
+                return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
             }));
             $first['pass'] = 1;
             return $first;
@@ -719,7 +719,7 @@ class HC_RAG_Enhancements {
             return (float) ($b['_hc_rerank_score'] ?? 0) <=> (float) ($a['_hc_rerank_score'] ?? 0);
         });
         $merged = array_values(array_filter($merged, function($hit) {
-            return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::CONFIDENCE_THRESHOLD;
+            return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
         }));
         $first['hits'] = array_slice($merged, 0, 4);
         $first['max_score'] = max((float) ($first['initial_max_score'] ?? 0), $second_max);
@@ -793,7 +793,7 @@ class HC_RAG_Enhancements {
         if (!class_exists('HC_AI') || !HC_AI::enabled()) return 0;
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT id,query,top_score,matched_post_ids,feedback FROM " . self::table() . " WHERE drafted=0 AND (top_score<%f OR feedback=-1) ORDER BY created_at DESC LIMIT %d",
-            self::CONFIDENCE_THRESHOLD,
+            self::confidence_threshold(),
             200
         ), ARRAY_A);
         if (!$rows) return 0;
