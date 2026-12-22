@@ -463,9 +463,9 @@ class HC_AI {
   $q=sanitize_textarea_field(wp_unslash($_POST['query']??''));
   if(mb_strlen($q)<3||mb_strlen($q)>500)wp_send_json_error(array('message'=>'Enter a test query between 3 and 500 characters.'));
   if(!class_exists('HC_RAG_Enhancements'))wp_send_json_error(array('message'=>'The hybrid retrieval service is unavailable.'),503);
-  $vector=self::vector($q);
-  if(is_wp_error($vector))wp_send_json_error(array('message'=>'Query embedding failed: '.$vector->get_error_message()));
-  $retrieval=HC_RAG_Enhancements::retrieve_with_crag($q,$vector);
+  // Let CRAG own the initial embedding attempt so a transient failure can still
+  // be recovered by the same rewritten-query retrieval path used for visitors.
+  $retrieval=HC_RAG_Enhancements::retrieve_with_crag($q);
   if(is_wp_error($retrieval))wp_send_json_error(array('message'=>'Hybrid retrieval/reranking failed: '.$retrieval->get_error_message()));
   $threshold=HC_RAG_Enhancements::confidence_threshold();
   $candidate_limit=max(8,min(50,absint(self::opt('retrieval_candidates','20'))?:20));
