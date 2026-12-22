@@ -1,3 +1,10 @@
+## 0.2.34 — Accurate hybrid retrieval diagnostics
+
+- Make the administrator retrieval test use the same configured reranker threshold, candidate limits and context-passage count as live RAG.
+- Report per-pass semantic and keyword candidate counts, fused and compatible passages, reranked results, dense-search failures and embedding-metadata mismatches.
+- Include administrator-entered manual knowledge in retrieval diagnostics even though these safe, ID-validated passages have no public article URL.
+- Preserve diagnostics across the initial retrieval and corrective CRAG rewrites; respect the configured context-passage count after the rewrite merge.
+
 ## 0.2.33 — Safer Internet fallback and language controls
 
 - Add administrator-selectable Brave Search language preferences for English, Hindi, Kannada, Tamil, Telugu, Bengali, Marathi and Gujarati.
