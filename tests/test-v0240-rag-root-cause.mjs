@@ -19,7 +19,8 @@ assert.match(rag, /query_once\(\$query, \$vector, \$deadline, \$retain_benchmark
 assert.match(rag, /'dense_article_ids' => self::article_ids_from_hits\(\$raw_dense_hits\)/);
 assert.match(rag, /'compatible_article_ids' => self::article_ids_from_hits\(\$compatible\)/);
 assert.match(rag, /'reranked_article_scores'/);
-assert.match(rag, /if \(\$retain_benchmark_diagnostics\) \{\s*\$context_limit = max\(1, count\(\$compatible\)\);/);\nassert.match(rag, /'top_n' => \$context_limit/);
+assert.match(rag, /if \(\$retain_benchmark_diagnostics\) \{\s*\$context_limit = max\(1, count\(\$compatible\)\);/);
+assert.match(rag, /'top_n' => \$context_limit/);
 assert.match(rag, /retrieve_with_crag\(\$case\['question'\], null, 0, true\)/);
 assert.match(rag, /array_slice\(array_values\(\(array\) \(\$retrieval\['hits'\] \?\? array\(\)\)\), 0, \$benchmark_top_k\)/);
 assert.match(rag, /public static function classify_benchmark_root_cause/);
