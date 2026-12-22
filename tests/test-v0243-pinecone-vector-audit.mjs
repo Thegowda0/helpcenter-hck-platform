@@ -22,14 +22,17 @@ assert.ok(manager.includes('hc_ai_vector_audit_batch'),'Read-only audit continua
 assert.ok(manager.includes('fetch_article_documents_for_audit'),'Manager must fetch actual Pinecone document records.');
 assert.ok(manager.includes('array_diff($expected,$actual_ids)'),'Audit must detect missing expected IDs.');
 assert.ok(manager.includes('array_diff($actual_ids,$expected)'),'Audit must detect unexpected document IDs.');
-assert.ok(manager.includes("SUM(status=%s) verified,SUM(status=%s) recent,SUM(status=%s) unverifiable"),'Audit results must separately count verified, recent and unverifiable documents.');
+assert.ok(manager.includes("SUM(status=%s) verified,SUM(status=%s) recent,SUM(status=%s) unverifiable"),'Audit results must separately count verified, recently written and unverifiable documents.');
 assert.ok(manager.includes("'unverifiable'"),'Legacy manifests without exact IDs must remain explicitly unverifiable.');
 assert.ok(manager.includes("time()-300"),'Recently indexed documents must receive a five-minute consistency grace period.');
 assert.ok(manager.includes("trim((string)$source['content_hash'])===''"),'Missing source content fingerprints must remain unverifiable.');
-assert.ok(manager.includes("$job['verified_count']"),'Audit status must separately count verified documents.');
+assert.ok(manager.includes("$job[$health_key.'_count']"), 'Audit status must expose separate vector-health counts.');
 assert.ok(manager.includes("'missing'"),'Missing Pinecone documents must be reported.');
 assert.ok(manager.includes("'mismatch'"),'Document metadata mismatches must be reported.');
-assert.ok(manager.includes("array_key_exists('documents',$response)"),'Malformed successful Pinecone responses must fail closed, not count as missing vectors.');
+assert.ok(manager.includes("array_key_exists('documents',$response)"), 'Malformed successful Pinecone responses must fail closed instead of implying missing vectors.');
+assert.ok(ai.includes('private static function vector_audit_guard'), 'Central Pinecone mutation guard must be present.');
+assert.ok(ai.includes("$audit_guard=self::vector_audit_guard()"), 'Indexing and unindex/training actions must respect the active audit.');
+assert.ok(manager.includes('A read-only Pinecone vector audit is running.'), 'Targeted re-indexing must wait for the audit to finish.');
 
 const auditStart=manager.indexOf('private static function run_vector_audit_batch');
 const auditEnd=manager.indexOf('private static function vector_audit_job_result',auditStart);
