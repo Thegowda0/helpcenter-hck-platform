@@ -85,17 +85,37 @@ class HC_Production_Upgrades {
         return array_values($ids);
     }
 
+    /**
+     * Admin-controlled semantic Q&A cache settings. Defaults preserve the
+     * existing qa_cache behaviour; all values are clamped again at runtime.
+     */
+    private static function cache_enabled() {
+        return class_exists('HC_AI') && HC_AI::opt('semantic_cache_enabled', '1') === '1';
+    }
+
+    private static function cache_threshold() {
+        return max(0.90, min(0.99, (float) HC_AI::opt('semantic_cache_threshold', (string) self::CACHE_THRESHOLD)));
+    }
+
+    private static function cache_ttl_days() {
+        return max(7, min(90, absint(HC_AI::opt('semantic_cache_ttl_days', (string) self::CACHE_TTL_DAYS)) ?: self::CACHE_TTL_DAYS));
+    }
+
+    private static function cache_candidate_limit() {
+        return max(4, min(24, absint(HC_AI::opt('semantic_cache_candidates', '12')) ?: 12));
+    }
+
     public static function lookup_semantic_cache($query, $vector) {
-        if (!class_exists('HC_AI') || !is_array($vector) || !$vector || !self::cacheable_query($query)) return null;
+        if (!self::cache_enabled() || !is_array($vector) || !$vector || !self::cacheable_query($query)) return null;
         $fields = array('text','answer_text','source_ids_json','source_hashes_json','cache_key','expires_at');
-        $result = HC_AI::cached_vector_search(self::CACHE_NAMESPACE, $vector, 12, $fields, true);
+        $result = HC_AI::cached_vector_search(self::CACHE_NAMESPACE, $vector, self::cache_candidate_limit(), $fields, true);
         if (is_wp_error($result)) return null; // Cache infrastructure failures fall through to the normal CRAG path.
         $hits = $result['result']['hits'] ?? ($result['matches'] ?? array());
         $seen = array();
         foreach ((array) $hits as $hit) {
             if (!is_array($hit)) continue;
             $score = (float) ($hit['score'] ?? $hit['_score'] ?? $hit['similarity'] ?? 0);
-            if ($score < self::CACHE_THRESHOLD) continue;
+            if ($score < self::cache_threshold()) continue;
             $meta = $hit['fields'] ?? $hit;
             $key = sanitize_text_field((string) ($meta['cache_key'] ?? ''));
             if ($key === '' || isset($seen[$key])) continue;
@@ -140,7 +160,7 @@ class HC_Production_Upgrades {
     }
 
     public static function save_semantic_cache($query, $vector, $answer, $sources) {
-        if (!class_exists('HC_AI') || !is_array($vector) || !$vector || !self::cacheable_query($query)) return false;
+        if (!self::cache_enabled() || !is_array($vector) || !$vector || !self::cacheable_query($query)) return false;
         $ids = self::source_article_ids($sources);
         if (!$ids || count($ids) > 8) return false;
         $current = self::live_article_rows($ids);
@@ -148,7 +168,7 @@ class HC_Production_Upgrades {
         $hashes = array();
         foreach ($ids as $id) $hashes[(string) $id] = $current[$id]['hash'];
         $key = hash('sha256', mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $query))) . '|' . wp_json_encode($ids));
-        $expires = time() + self::CACHE_TTL_DAYS * DAY_IN_SECONDS;
+        $expires = time() + self::cache_ttl_days() * DAY_IN_SECONDS;
         $field = HC_AI::document_vector_field();
         $documents = array();
         foreach ($ids as $id) {
