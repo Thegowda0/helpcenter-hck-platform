@@ -59,6 +59,8 @@ assert.match(handler, /invalid_cases/);
 assert.match(handler, /threshold_precision/);
 assert.match(handler, /mean_correct_score/);
 assert.match(handler, /mean_incorrect_score/);
-assert.match(handler, /second_pass_success_count/);
+assert.match(handler, /crag_recovered_count/);
+assert.match(handler, /crag_initial_miss_count/);
+assert.match(handler, /crag_persisted_miss_count/);
 
-console.log('PASS: v0.2.37 Golden Dataset validation, published-target checks, top-K/MRR/nDCG, score separation and CRAG metrics.');
+console.log('PASS: v0.2.38 Golden Dataset validation, published-target checks, top-K/MRR/nDCG, score separation and CRAG metrics.');
