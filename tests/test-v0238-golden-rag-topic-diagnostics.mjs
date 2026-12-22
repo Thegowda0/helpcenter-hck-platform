@@ -7,20 +7,20 @@ const rag = read('helpcenter-hck-platform/helpcenter/class-hc-ai-upgrades.php');
 const settings = read('helpcenter-hck-platform/helpcenter/admin/operations/config-ai-knowledgebase.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
-const header = (plugin.match(/^\\s*\\*\\s*Version:\\s*([^\\s]+)/m) || [])[1] || '';
-const runtime = (plugin.match(/define\\('HC_PLATFORM_VERSION',\\s*'([^']+)'\\)/) || [])[1] || '';
+const header = (plugin.match(/^\s*\*\s*Version:\s*([^\s]+)/m) || [])[1] || '';
+const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 assert.equal(header, '0.2.38');
 assert.equal(runtime, header);
 
 assert.match(rag, /_hc_initial_article_ids/);
-assert.match(rag, /'initial_rank' => \\$initial_rank/);
+assert.match(rag, /'initial_rank' => \$initial_rank/);
 assert.match(rag, /initial_rank === 0/);
 assert.match(rag, /'crag_recovered_count'/);
 assert.match(rag, /'crag_persisted_miss_count'/);
-assert.match(rag, /public static function calculate_benchmark_segments\\(/);
-assert.match(rag, /'article_gaps' => \\$segments\\['article_gaps'\\]/);
+assert.match(rag, /public static function calculate_benchmark_segments\(/);
+assert.match(rag, /'article_gaps' => \$segments\['article_gaps'\]/);
 assert.match(rag, /Optional topic must be 48 characters or fewer/);
-assert.match(rag, /'topic' => \\$topic/);
+assert.match(rag, /'topic' => \$topic/);
 
 const helperStart = rag.indexOf('public static function calculate_benchmark_segments(');
 const benchmarkStart = rag.indexOf('public static function golden_benchmark()', helperStart);
@@ -46,7 +46,7 @@ new vm.Script(handler, { filename: 'Golden Dataset segmented benchmark handler' 
 for (const term of ['d.topics','d.article_gaps','crag_recovered_count','initial_rank','Recovered by CRAG rewrite','Weakest expected articles']) {
   assert.ok(handler.includes(term), 'benchmark UI renders ' + term);
 }
-assert.match(handler, /escapeHtml\\(t\\.topic/);
-assert.match(handler, /escapeHtml\\(a\\.article/);
+assert.match(handler, /escapeHtml\(t\.topic/);
+assert.match(handler, /escapeHtml\(a\.article/);
 
 console.log('PASS: v0.2.38 Golden Dataset groups verified cases by topic and expected article and distinguishes exact CRAG recoveries.');
