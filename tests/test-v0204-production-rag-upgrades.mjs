@@ -78,7 +78,7 @@ assert.ok(boundedQueryOnce.indexOf('$is_manual =') < boundedQueryOnce.indexOf('$
   'manual/article source validation runs before candidates reach the reranker');
 
 const manualTrainStart = ai.indexOf('function train_text()');
-const manualTrainEnd = ai.indexOf('function start_index()', manualTrainStart);
+const manualTrainEnd = ai.indexOf('public static function delete_manual_training()', manualTrainStart);
 assert.ok(manualTrainStart >= 0 && manualTrainEnd > manualTrainStart,
   'administrator manual-training upsert path is present and bounded');
 const manualTrain = ai.slice(manualTrainStart, manualTrainEnd);
