@@ -651,6 +651,21 @@ class HC_AI {
   return $out;
  }
 
+ /** Start a scheduled full re-index without requiring an admin AJAX request. */
+ public static function start_index_scheduled(){
+  global $wpdb;
+  if(!self::enabled())return new WP_Error('hc_ai_disabled','AI search or provider settings are disabled.');
+  $dimension=absint(self::opt('vector_dimension','768'));if(!$dimension)return new WP_Error('hc_ai_dimension','Vector dimension must be greater than zero.');
+  $stats=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($stats))return new WP_Error('hc_ai_pinecone_stats','Pinecone connection failed: '.$stats->get_error_message());
+  $actual=(int)($stats['dimension']??0);if($actual&&$actual!==$dimension)return new WP_Error('hc_ai_dimension','Configured dimension '.$dimension.' does not match Pinecone dimension '.$actual.'.');
+  update_option('hc_ai_index_cursor',0,false);update_option('hc_ai_index_success_count',0,false);
+  update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',0,false);
+  $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+  update_option('hc_ai_index_total',(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live}"),false);
+  update_option('hc_ai_index_status','running',false);update_option('hc_ai_index_last_error','',false);
+  if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::begin_job('scheduled_full_reindex',(int)get_option('hc_ai_index_total',0));
+  return self::index_batch(5);
+ }
  public static function start_index(){
   self::admin_check(); global $wpdb;
   if(self::opt('enabled','0')!=='1') wp_send_json_error(array('message'=>'Enable AI knowledge search and save settings before indexing.'));

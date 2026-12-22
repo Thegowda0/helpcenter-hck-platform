@@ -10,7 +10,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.41');
+assert.equal(header, '0.2.42');
 assert.equal(runtime, header);
 
 const benchmarkStart = rag.indexOf('public static function golden_benchmark()');

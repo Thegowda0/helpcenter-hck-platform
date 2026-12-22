@@ -7,7 +7,82 @@ class HC_AI_Index_Manager {
   add_action('init',array(__CLASS__,'install'),35);
   add_action('hc_ai_index_manifest_updated',array(__CLASS__,'manifest_updated'),10,2);
   add_action('hc_ai_index_batch_updated',array(__CLASS__,'sync_active_job'));
-  foreach(array('list'=>'ajax_list_sources','jobs'=>'ajax_jobs','control'=>'ajax_control','retry'=>'ajax_retry_batch','integrity'=>'ajax_integrity','preview'=>'ajax_preview') as $suffix=>$method)add_action('wp_ajax_hc_ai_index_manager_'.$suffix,array(__CLASS__,$method));
+  add_filter('cron_schedules',array(__CLASS__,'cron_schedules'));
+  add_action('hc_ai_scheduled_reindex',array(__CLASS__,'scheduled_reindex'));
+  add_action('wp_ajax_hc_ai_index_manager_schedule',array(__CLASS__,'ajax_schedule'));
+  add_action('wp_ajax_hc_ai_index_manager_analytics',array(__CLASS__,'ajax_analytics'));
+  foreach(array('list'=>'ajax_list_sources','jobs'=>'ajax_jobs','control'=>'ajax_control','retry'=>'ajax_retry_batch','integrity'=>'ajax_integrity','preview'=>'ajax_preview','schedule'=>'ajax_schedule','analytics'=>'ajax_analytics') as $suffix=>$method)add_action('wp_ajax_hc_ai_index_manager_'.$suffix,array(__CLASS__,$method));
+ }
+ public static function cron_schedules($schedules){
+  if(!isset($schedules['monthly']))$schedules['monthly']=array('interval'=>30*DAY_IN_SECONDS,'display'=>__('Once Monthly','helpcenter-hck-platform'));
+  return $schedules;
+ }
+ public static function scheduled_reindex(){
+  $frequency=sanitize_key((string)get_option('hc_ai_index_schedule_frequency','off'));
+  if(!in_array($frequency,array('daily','weekly','monthly'),true))return;
+  if(!class_exists('HC_AI')||!HC_AI::enabled()){
+   update_option('hc_ai_index_schedule_last_result','Skipped: AI search or provider configuration is disabled.',false);return;
+  }
+  global $wpdb;$active=absint(get_option(self::ACTIVE_JOB,0));
+  if($active){
+   $job=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.self::table('jobs').' WHERE id=%d',$active),ARRAY_A);
+   if($job&&in_array($job['status'],array('running','paused','error'),true)){
+    update_option('hc_ai_index_schedule_last_result','Skipped: an existing '.$job['job_type'].' job is '.$job['status'].'.',false);return;
+   }
+  }
+  if(in_array((string)get_option('hc_ai_index_status',''),array('running','paused','error'),true)){
+   update_option('hc_ai_index_schedule_last_result','Skipped: a full index job is already active or needs resuming.',false);return;
+  }
+  $result=HC_AI::start_index_scheduled();
+  if(is_wp_error($result))update_option('hc_ai_index_schedule_last_result','Failed: '.$result->get_error_message(),false);
+  else update_option('hc_ai_index_schedule_last_result','Started at '.current_time('mysql').'; scheduled full re-index is running.',false);
+ }
+ public static function ajax_schedule(){
+  self::admin_check();$frequency=sanitize_key($_POST['frequency']??'off');
+  if(!in_array($frequency,array('off','daily','weekly','monthly'),true))wp_send_json_error(array('message'=>'Choose off, daily, weekly or monthly.'));
+  if($frequency!=='off'&&(!class_exists('HC_AI')||!HC_AI::enabled()))wp_send_json_error(array('message'=>'Save valid AI, embedding and Pinecone settings before enabling a schedule.'));
+  wp_clear_scheduled_hook('hc_ai_scheduled_reindex');
+  update_option('hc_ai_index_schedule_frequency',$frequency,false);
+  if($frequency==='off'){
+   wp_send_json_success(array('frequency'=>'off','next_run'=>0,'message'=>'Scheduled re-indexing is disabled.'));
+  }
+  if(!wp_schedule_event(time()+60,$frequency,'hc_ai_scheduled_reindex')){
+   update_option('hc_ai_index_schedule_frequency','off',false);
+   wp_send_json_error(array('message'=>'WordPress could not register this schedule. Check WP-Cron configuration.'));
+  }
+  wp_send_json_success(array('frequency'=>$frequency,'next_run'=>wp_next_scheduled('hc_ai_scheduled_reindex'),'message'=>'Scheduled re-indexing enabled: '.$frequency.'. The job skips safely if another indexing job is already active.'));
+ }
+ public static function ajax_analytics(){
+  self::admin_check();global $wpdb;
+  if(isset($_POST['rate_per_million'])){
+   $raw=wp_unslash($_POST['rate_per_million']);
+   if($raw===''||!is_numeric($raw)||(float)$raw<0||(float)$raw>10000)wp_send_json_error(array('message'=>'Enter a valid non-negative USD cost per 1 million embedding tokens.'));
+   update_option('hc_ai_embedding_cost_per_million',(float)$raw,false);
+  }
+  $live=self::live_sql('a');
+  $content=$wpdb->get_row("SELECT COUNT(*) AS total,COALESCE(SUM(CHAR_LENGTH(COALESCE(a.title,''))+CHAR_LENGTH(COALESCE(a.slug,''))+CHAR_LENGTH(COALESCE(a.excerpt,''))+CHAR_LENGTH(COALESCE(a.content,''))),0) AS characters FROM {$wpdb->prefix}hc_articles a WHERE {$live}",ARRAY_A);
+  $characters=absint($content['characters']??0);$tokens=(int)ceil($characters/4);$rate=(float)get_option('hc_ai_embedding_cost_per_million',0);
+  $jobs=$wpdb->get_results('SELECT id,job_type,status,total,processed,started_at,updated_at,completed_at FROM '.self::table('jobs').' ORDER BY id DESC LIMIT 20',ARRAY_A);
+  $now=time();$last_rate=0.0;$average_rate=0.0;$rates=array();$active_eta=null;$active_elapsed=0;
+  foreach((array)$jobs as &$job){
+   $started=strtotime((string)$job['started_at']);$finished=strtotime((string)($job['completed_at']?:$job['updated_at']));$active=in_array($job['status'],array('running','paused','queued'),true);
+   $elapsed=max(0,($active?$now:$finished)-($started?:$now));$processed=absint($job['processed']);$ratePerMinute=$elapsed>0?round($processed*60/$elapsed,2):0.0;
+   $job['duration_seconds']=$elapsed;$job['articles_per_minute']=$ratePerMinute;
+   $remaining=max(0,absint($job['total'])-$processed);$job['eta_seconds']=$active&&$ratePerMinute>0?(int)ceil($remaining*60/$ratePerMinute):null;
+   if($active&&$active_eta===null){$active_eta=$job['eta_seconds'];$active_elapsed=$elapsed;}
+   if($ratePerMinute>0)$rates[]=$ratePerMinute;
+  }
+  unset($job);
+  if($rates){$last_rate=$rates[0];$average_rate=round(array_sum($rates)/count($rates),2);}
+  $cost=$rate>0?round(($tokens/1000000)*$rate,6):null;
+  wp_send_json_success(array(
+   'published_articles'=>absint($content['total']??0),'estimated_characters'=>$characters,'estimated_tokens'=>$tokens,
+   'cost_per_million_usd'=>$rate,'estimated_embedding_cost_usd'=>$cost,'last_job_articles_per_minute'=>$last_rate,
+   'average_job_articles_per_minute'=>$average_rate,'active_job_eta_seconds'=>$active_eta,'active_job_elapsed_seconds'=>$active_elapsed,
+   'jobs'=>$jobs?:array(),'schedule_frequency'=>sanitize_key((string)get_option('hc_ai_index_schedule_frequency','off')),
+   'schedule_next_run'=>wp_next_scheduled('hc_ai_scheduled_reindex')?:0,
+   'schedule_last_result'=>(string)get_option('hc_ai_index_schedule_last_result','')
+  ));
  }
  private static function table($name){global $wpdb;return $wpdb->prefix.'hc_ai_index_'.$name;}
  public static function install(){
@@ -125,7 +200,8 @@ class HC_AI_Index_Manager {
   self::admin_check();global $wpdb;if(get_option(self::ACTIVE_JOB))self::sync_active_job();
   $jobs=$wpdb->get_results('SELECT id,job_type,status,total,processed,succeeded,failed,cursor,last_error,started_at,updated_at,completed_at FROM '.self::table('jobs').' ORDER BY id DESC LIMIT 25',ARRAY_A);
   $failed=array();if($jobs)$failed=$wpdb->get_results($wpdb->prepare('SELECT source_id,status,error,updated_at FROM '.self::table('job_items').' WHERE job_id=%d AND status IN (%s,%s) ORDER BY updated_at DESC LIMIT 20',absint($jobs[0]['id']),'failed','retry_wait'),ARRAY_A);
-  wp_send_json_success(array('jobs'=>$jobs?:array(),'latest_failed'=>$failed?:array(),'active_job_id'=>absint(get_option(self::ACTIVE_JOB,0))));
+  $now=time();foreach((array)$jobs as &$job){$started=strtotime((string)$job['started_at']);$end=in_array($job['status'],array('running','paused','queued'),true)?$now:(strtotime((string)($job['completed_at']?:$job['updated_at']))?:$now);$elapsed=max(0,$end-($started?:$now));$processed=absint($job['processed']);$rate=$elapsed>0?round($processed*60/$elapsed,2):0;$job['duration_seconds']=$elapsed;$job['articles_per_minute']=$rate;$job['eta_seconds']=(in_array($job['status'],array('running','paused','queued'),true)&&$rate>0)?(int)ceil(max(0,absint($job['total'])-$processed)*60/$rate):null;}unset($job);
+  wp_send_json_success(array('jobs'=>$jobs?:array(),'latest_failed'=>$failed?:array(),'active_job_id'=>absint(get_option(self::ACTIVE_JOB,0)),'schedule_frequency'=>sanitize_key((string)get_option('hc_ai_index_schedule_frequency','off')),'schedule_next_run'=>wp_next_scheduled('hc_ai_scheduled_reindex')?:0,'schedule_last_result'=>(string)get_option('hc_ai_index_schedule_last_result','')));
  }
  public static function ajax_control(){
   self::admin_check();$op=sanitize_key($_POST['operation']??'');$hook=class_exists('HC_AI')?HC_AI::CRON:'hc_ai_index_batch';
@@ -142,7 +218,7 @@ class HC_AI_Index_Manager {
  }
  public static function ajax_retry_batch(){
   self::admin_check();global $wpdb;if(!class_exists('HC_AI')||!HC_AI::enabled())wp_send_json_error(array('message'=>'Enable AI search and verify Pinecone and embedding settings first.'));
-  $mode=sanitize_key($_POST['mode']??'failed');if(!in_array($mode,array('failed','outdated','not_indexed','needs_attention','all','category'),true))$mode='failed';
+  $mode=sanitize_key($_POST['mode']??'failed');if(!in_array($mode,array('failed','retry_wait','outdated','not_indexed','needs_attention','all','category'),true))$mode='failed';
   $cat=absint($_POST['category_id']??0);if($mode==='category'&&!$cat)wp_send_json_error(array('message'=>'Choose a category first.'));if($mode==='category')$mode='all';
   $job=absint($_POST['job_id']??0);$after=absint($_POST['after_id']??0);$batch=max(1,min(10,absint($_POST['batch_size']??5)));
   if(!$job){$active=absint(get_option(self::ACTIVE_JOB,0));if($active){$running=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.self::table('jobs').' WHERE id=%d',$active),ARRAY_A);if($running&&$running['job_type']==='full_reindex'&&in_array($running['status'],array('running','paused','error'),true))wp_send_json_error(array('message'=>'A full re-index job is '.$running['status'].'. Pause or cancel it before starting a separate targeted retry so the two jobs cannot corrupt each other’s progress.'));}}

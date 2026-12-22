@@ -1,3 +1,11 @@
+## 0.2.42 — Index automation and operational analytics
+
+- Add optional daily, weekly or monthly WP-Cron full re-index scheduling with safe checks that skip runs while another index job is active or needs resuming.
+- Add index-job elapsed time, articles-per-minute throughput and estimated remaining time to job history.
+- Add a source-volume and approximate embedding-cost estimator using an administrator-entered USD price per million tokens. Estimates are approximate and do not assume provider pricing.
+- Add targeted retry for rate-limited records and category-specific re-indexing.
+- Preserve existing manual indexing, pagination, production chunk previews, Pinecone vectors and customer retrieval behavior.
+
 ## 0.2.41 — Scalable AI Index Manager
 
 - Replace the fixed 5,000-row article picker with server-side pagination, search, index-status filtering and category filtering across the complete published HelpCenter article set.
