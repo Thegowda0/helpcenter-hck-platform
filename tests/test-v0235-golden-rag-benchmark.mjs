@@ -10,7 +10,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.35');
+assert.equal(header, '0.2.36');
 assert.equal(runtime, header);
 
 const benchmarkStart = rag.indexOf('public static function golden_benchmark()');
@@ -61,4 +61,4 @@ assert.match(handler, /mean_correct_score/);
 assert.match(handler, /mean_incorrect_score/);
 assert.match(handler, /second_pass_success_count/);
 
-console.log('PASS: v0.2.35 Golden Dataset validation, published-target checks, top-K/MRR/nDCG, score separation and CRAG metrics.');
+console.log('PASS: v0.2.36 Golden Dataset validation, published-target checks, top-K/MRR/nDCG, score separation and CRAG metrics.');
