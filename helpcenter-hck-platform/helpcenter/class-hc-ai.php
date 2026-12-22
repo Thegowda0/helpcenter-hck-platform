@@ -947,12 +947,12 @@ class HC_AI {
        if($cache_url&&wp_http_validate_url($cache_url)&&strpos((string)$cache_answer,$cache_url)!==false){$cache_has_source_link=true;break;}
       }
       if($cache_sources&&!$cache_has_source_link){
-       $cache_answer.="\\n\\nSources:\\n";
+       $cache_answer.="\n\nSources:\n";
        foreach($cache_sources as $cache_source){
         $cache_title=str_replace(array('[',']'),'',sanitize_text_field((string)($cache_source['title']??'Help article')));
         $cache_url=esc_url_raw((string)($cache_source['url']??''));
         if(!$cache_url||!wp_http_validate_url($cache_url))continue;
-        $cache_answer.='- ['.$cache_title.']('.$cache_url.")\\n";
+        $cache_answer.='- ['.$cache_title.']('.$cache_url.")\n";
        }
       }
       $cached_answer['answer']=$cache_answer;
