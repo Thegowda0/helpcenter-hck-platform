@@ -18,7 +18,7 @@ $cases = array(
     array('expected_article_id' => 101, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.80), array('article_id' => 101, 'score' => 0.75))),
     array('expected_article_id' => 102, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.60), array('article_id' => 102, 'score' => 0.20))),
     array('expected_article_id' => 103, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.70), array('article_id' => 998, 'score' => 0.50))),
-    array('expected_article_id' => 104, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.30), array('article_id' => 104, 'score' => 0.28))
+    array('expected_article_id' => 104, 'candidate_scores' => array(array('article_id' => 999, 'score' => 0.30), array('article_id' => 104, 'score' => 0.28)))
 );
 
 $sweep = HC_RAG_Enhancements::calculate_threshold_sweep($cases, 0.35);
@@ -44,9 +44,8 @@ $check($enough['recommendation']['threshold'] === 0.20, 'best-F1 ties prefer the
 $check($enough['recommendation']['method'] === 'best_f1_exploratory', 'the recommendation is explicitly marked exploratory');
 
 $all_misses = array_fill(0, 20, array(
-    'gate_top_score' => 0.8,
-    'expected_score' => 0,
-    'expected_candidate_found' => false
+    'expected_article_id' => 9999,
+    'candidate_scores' => array(array('article_id' => 1000, 'score' => 0.8))
 ));
 $no_signal = HC_RAG_Enhancements::calculate_threshold_sweep($all_misses, 0.35);
 $check(!$no_signal['recommendation_available'] && $no_signal['recommendation'] === null, 'no recommendation is emitted when every threshold has zero F1');
