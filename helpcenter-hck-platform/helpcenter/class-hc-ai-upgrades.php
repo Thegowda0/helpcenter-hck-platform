@@ -863,8 +863,9 @@ class HC_RAG_Enhancements {
             $score_sum += $score;
             $rewrite_attempts += $rewrites;
             if ($initial_rank > 0) $initial_hit_count++;
-            if ($pass >= 2) $second_pass_count++;
-            if ($pass >= 2 && $initial_rank === 0) {
+            $crag_retried = $pass >= 2 && $rewrites > 0;
+            if ($crag_retried) $second_pass_count++;
+            if ($crag_retried && $initial_rank === 0) {
                 $crag_initial_miss_count++;
                 if ($is_hit) {
                     $crag_recovered_count++;
