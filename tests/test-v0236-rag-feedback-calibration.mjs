@@ -13,6 +13,8 @@ assert.equal(header, '0.2.36');
 assert.equal(runtime, header);
 
 assert.match(rag, /wp_ajax_hc_ai_rag_feedback_calibration/);
+assert.match(rag, /KEY created_at_lookup \\(created_at\\)/, 'RAG log time window has a dedicated index');
+assert.match(rag, /hc_rag_logs_db_version', '1\\.0\\.2'/, 'the index is installed through a versioned non-destructive schema update');
 const helperStart = rag.indexOf('public static function calculate_feedback_calibration(');
 const endpointStart = rag.indexOf('public static function feedback_calibration()', helperStart);
 const weeklyStart = rag.indexOf('public static function weekly_improve()', endpointStart);
