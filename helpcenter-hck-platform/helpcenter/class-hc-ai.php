@@ -467,14 +467,18 @@ class HC_AI {
   if(is_wp_error($vector))wp_send_json_error(array('message'=>'Query embedding failed: '.$vector->get_error_message()));
   $retrieval=HC_RAG_Enhancements::retrieve_with_crag($q,$vector);
   if(is_wp_error($retrieval))wp_send_json_error(array('message'=>'Pinecone retrieval/reranking failed: '.$retrieval->get_error_message()));
-  $threshold=0.35;
+  $threshold=max(0.10,min(0.90,(float)self::opt('rerank_threshold','0.35')));
+  $candidate_limit=max(8,min(50,absint(self::opt('retrieval_candidates','20'))?:20));
+  $keyword_limit=max(10,min(50,absint(self::opt('keyword_candidates','20'))?:20));
+  $context_limit=max(1,min(8,absint(self::opt('context_passages','4'))?:4));
+  $retrieval_metrics=(array)($retrieval['retrieval_metrics']??array());
   $out=array();
   foreach((array)($retrieval['hits']??array()) as $hit){
    $fields=$hit['fields']??$hit;
    $score=(float)($hit['_hc_rerank_score']??0);
    $manual=isset($fields['content_type'])&&$fields['content_type']==='manual';
    $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
-   if(empty($fields['text'])||!$url||!wp_http_validate_url($url))continue;
+   if(empty($fields['text'])||(!$manual&&(!$url||!wp_http_validate_url($url))))continue;
    $out[]=array(
     'title'=>(string)($fields['title']??'Untitled knowledge'),
     'url'=>$url,
@@ -490,15 +494,18 @@ class HC_AI {
    );
   }
   wp_send_json_success(array(
-   'message'=>'Retrieved 20 Pinecone candidates, reranked with bge-reranker-v2-m3, and applied the 0.35 confidence gate.',
+   'message'=>sprintf('Hybrid retrieval returned %d dense and %d keyword candidates, fused to %d and reranked to %d passages. CRAG pass %d; relevance threshold %.2f.',
+    (int)($retrieval_metrics['dense_candidates']??0),(int)($retrieval_metrics['keyword_candidates']??0),(int)($retrieval_metrics['fused_candidates']??0),(int)($retrieval_metrics['reranked_candidates']??count($out)),(int)($retrieval['pass']??1),$threshold),
    'results'=>$out,
    'threshold'=>$threshold,
    'top_score'=>(float)($retrieval['max_score']??0),
    'initial_top_score'=>(float)($retrieval['initial_max_score']??0),
    'crag_pass'=>(int)($retrieval['pass']??1),
    'rewritten_queries'=>array_values((array)($retrieval['queries']??array($q))),
-   'candidates_requested'=>20,
-   'top_n'=>4
+   'candidates_requested'=>$candidate_limit,
+   'keyword_candidates_requested'=>$keyword_limit,
+   'top_n'=>$context_limit,
+   'retrieval_metrics'=>$retrieval_metrics
   ));
  }
  private static function set_article_manifest($article,$status,$chunks=null,$error='',$stale_chunks=null,$vector_ids=null){
@@ -941,7 +948,7 @@ class HC_AI {
       }
      }
      if(is_array($cached_answer)&&!empty($cached_answer['answer'])){
-      $cache_log=HC_RAG_Enhancements::log_query($q,(float)($cached_answer['score']??0),(array)($cached_answer['article_ids']??array()),$session_hash);
+      $cache_log=HC_RAG_Enhancements::log_query($q,(float)($cached_answer['score']??0),(array)($cached_answer['article_ids']??array()),$session_hash,array('source'=>'semantic_cache','semantic_cache'=>true,'reranked_candidates'=>0,'compatible_candidates'=>0,'answer_verification'=>$cache_verification_status));
       $cached_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',(string)$cached_answer['answer'],(array)($cached_answer['sources']??array()),$session_hash):0;
       wp_send_json_success(array('answer'=>wp_kses_post((string)$cached_answer['answer']),'sources'=>(array)($cached_answer['sources']??array()),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$cached_message_id,'rag_log_id'=>(int)($cache_log['id']??0),'top_score'=>(float)($cached_answer['score']??0),'crag_pass'=>0,'semantic_cache'=>true,'answer_verification'=>$cache_verification_status));
      }
@@ -953,8 +960,6 @@ class HC_AI {
   $top_rerank_score=(float)($retrieval_result['max_score']??0);
   $matched_article_ids=array();
   foreach($ranked_hits as $candidate){$candidate_meta=$candidate['fields']??$candidate;$candidate_id=absint($candidate_meta['article_id']??0);if($candidate_id)$matched_article_ids[$candidate_id]=$candidate_id;}
-  $rag_log=HC_RAG_Enhancements::log_query($q,$top_rerank_score,array_values($matched_article_ids),$session_hash);
-  $rag_log_id=(int)($rag_log['id']??0);
   $sources=array();$source_lookup=array();$context='';$accepted_hits=0;$context_limit=max(1,min(8,absint(self::opt('context_passages','4'))));$source_passages=array();$minimum_score=max(0.10,min(0.90,(float)self::opt('rerank_threshold','0.35')));
   foreach($ranked_hits as $m){
    if($accepted_hits>=$context_limit)break;
@@ -987,7 +992,25 @@ class HC_AI {
      }
     }else{$web_search_reason=sanitize_key($web_result->get_error_code());}
    }
+  $retrieval_diagnostics=(array)($retrieval_result['retrieval_metrics']??array());
+  $retrieval_diagnostics['source']='hybrid_rag';
+  $retrieval_diagnostics['crag_pass']=(int)($retrieval_result['pass']??1);
+  $retrieval_diagnostics['crag_attempted']=!empty($retrieval_result['crag_attempted']);
+  $retrieval_diagnostics['crag_skipped_deadline']=!empty($retrieval_result['crag_skipped_deadline']);
+  $retrieval_diagnostics['crag_rewrite_attempts']=(int)($retrieval_result['crag_attempt_count']??0);
+  $retrieval_diagnostics['rewrite_queries_executed']=max(0,count((array)($retrieval_result['queries']??array()))-1);
+  $retrieval_diagnostics['accepted_local_passages']=$accepted_hits;
+  $retrieval_diagnostics['local_evidence_minimum']=$local_evidence_min;
+  $retrieval_diagnostics['rerank_threshold']=$minimum_score;
+  $retrieval_diagnostics['context_passages_limit']=$context_limit;
+  $retrieval_diagnostics['web_search_attempted']=$web_search_attempted;
+  $retrieval_diagnostics['web_search_used']=$web_context_used;
+  $retrieval_diagnostics['web_search_reason']=$web_search_reason;
+  $retrieval_diagnostics['answer_verification']='pending';
+  $rag_log=HC_RAG_Enhancements::log_query($q,$top_rerank_score,array_values($matched_article_ids),$session_hash,$retrieval_diagnostics);
+  $rag_log_id=(int)($rag_log['id']??0);
   if(!$context){
+    if($rag_log_id)HC_RAG_Enhancements::update_query_diagnostics($rag_log_id,array('answer_verification'=>'not_run'));
     self::stop_for_human_ticket($session_hash);
     if(($identity||$about_config)&&$intro!==''){$fallback='My name is '.$bot_name.'. '.$intro;if($limitations!=='')$fallback.=' My limitations: '.$limitations;}
     else $fallback='I could not find a confirmed answer in the Help Center after a second retrieval pass. Would you like me to connect you with a human support assistant?';
@@ -1012,11 +1035,13 @@ class HC_AI {
     $safe_answer='I could not confidently verify an accurate answer from the available sources. Would you like me to connect you with a human support assistant?';
     $safe_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',$safe_answer,array(),$session_hash):0;
     $safe_handoff=class_exists('HC_Production_Upgrades')?HC_Production_Upgrades::build_handoff_summary($retrieval_history,$q):$q;
+     if($rag_log_id)HC_RAG_Enhancements::update_query_diagnostics($rag_log_id,array('answer_verification'=>'not_verified'));
     wp_send_json_success(array('answer'=>$safe_answer,'sources'=>array(),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$safe_id,'handoff_available'=>true,'handoff_summary'=>$safe_handoff,'answer_verification'=>'not_verified','web_search_attempted'=>$web_search_attempted,'web_search_used'=>$web_context_used,'web_search_reason'=>$web_search_reason));
    }
    $answer=(string)$answer_verification['answer'];
    $answer_verification_status=sanitize_key((string)($answer_verification['status']??'verified'));
   }
+  if($rag_log_id)HC_RAG_Enhancements::update_query_diagnostics($rag_log_id,array('answer_verification'=>$answer_verification_status));
   $visible_sources=$sources;
   // A model may still emit an unsupported URL. Keep only exact same-site article URLs
   // present in the verified source list before returning or storing the answer.
