@@ -815,7 +815,7 @@ class HC_RAG_Enhancements {
         });
         $context_limit = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
         if ($retain_benchmark_candidates) {
-            $first['_hc_benchmark_ranked_candidates'] = array_slice($merged, 0, $context_limit);
+            $first['_hc_benchmark_ranked_candidates'] = array_values($merged);
         }
         $merged = array_values(array_filter($merged, function($hit) {
             return (float) ($hit['_hc_rerank_score'] ?? 0) >= self::confidence_threshold();
@@ -1028,19 +1028,19 @@ class HC_RAG_Enhancements {
      * gates. This is an exploratory score-gate sweep, not a replay of CRAG
      * decisions under each candidate threshold.
      */
-    public static function calculate_threshold_sweep($results, $current_threshold, $minimum_recommendation_cases = 20) {
+    public static function calculate_threshold_sweep($results, $current_threshold, $top_k = 4, $minimum_recommendation_cases = 20) {
         $thresholds = array();
         for ($step = 2; $step <= 18; $step++) {
             $thresholds[] = round($step * 0.05, 3);
         }
         $current_threshold = max(0.10, min(0.90, (float) $current_threshold));
-        $current_key = number_format($current_threshold, 3, '.', '');
         $thresholds[] = $current_threshold;
         $thresholds = array_values(array_unique(array_map(function($value) {
             return number_format((float) $value, 3, '.', '');
         }, $thresholds)));
         sort($thresholds, SORT_NUMERIC);
 
+        $top_k = max(1, min(8, (int) $top_k));
         $results = array_values((array) $results);
         $total = count($results);
         $rows = array();
@@ -1053,14 +1053,24 @@ class HC_RAG_Enhancements {
 
             foreach ($results as $result) {
                 if (!is_array($result)) continue;
-                $top_score = max(0.0, min(1.0, (float) ($result['gate_top_score'] ?? 0)));
-                $expected_score = max(0.0, min(1.0, (float) ($result['expected_score'] ?? 0)));
-                $expected_found = !empty($result['expected_candidate_found']);
-                $is_accepted = $top_score >= $threshold;
-                $target_passes = $expected_found && $expected_score >= $threshold;
+                $expected_id = max(0, (int) ($result['expected_article_id'] ?? 0));
+                $candidates = array_values((array) ($result['candidate_scores'] ?? array()));
+                $selected = 0;
+                $target_passes = false;
+
+                foreach ($candidates as $candidate) {
+                    if (!is_array($candidate)) continue;
+                    $article_id = max(0, (int) ($candidate['article_id'] ?? 0));
+                    $score = max(0.0, min(1.0, (float) ($candidate['score'] ?? 0)));
+                    if (!$article_id || $score < $threshold) continue;
+                    if ($selected >= $top_k) break;
+                    $selected++;
+                    if ($article_id === $expected_id) $target_passes = true;
+                    if ($selected >= $top_k) break;
+                }
 
                 if ($target_passes) $target_eligible++;
-                if ($is_accepted) {
+                if ($selected > 0) {
                     $accepted++;
                     if ($target_passes) $true_positive++;
                     else $false_positive++;
@@ -1117,13 +1127,14 @@ class HC_RAG_Enhancements {
 
         return array(
             'sample_count' => $total,
+            'top_k' => $top_k,
             'minimum_recommendation_cases' => max(20, (int) $minimum_recommendation_cases),
             'recommendation_available' => $recommended !== null,
             'recommendation' => $recommended,
             'current_threshold' => $current_threshold,
             'current_metrics' => $current_row,
             'rows' => $rows,
-            'caveat' => 'Exploratory re-scoring of the candidates observed in this run. CRAG retry decisions are not replayed separately at each threshold; do not apply a candidate without a larger, representative holdout evaluation.'
+            'caveat' => 'Exploratory re-scoring of the candidates observed in this run, with threshold filtering and top-K refill. CRAG retry decisions are not replayed separately at each threshold; do not apply a candidate without a larger, representative holdout evaluation.'
         );
     }
 
@@ -1296,22 +1307,30 @@ class HC_RAG_Enhancements {
             }
 
             $benchmark_hits = array_values((array) ($retrieval['_hc_benchmark_ranked_candidates'] ?? $ranked_hits));
-            $gate_top_score = 0.0;
-            $expected_score = 0.0;
-            $gate_rank = 0;
-            $seen_gate_articles = array();
+            $score_by_article = array();
             foreach ($benchmark_hits as $hit) {
                 $meta = $hit['fields'] ?? $hit;
                 $article_id = absint($meta['article_id'] ?? 0);
+                if (!$article_id) continue;
                 $score = max(0.0, min(1.0, (float) ($hit['_hc_rerank_score'] ?? 0)));
-                $gate_top_score = max($gate_top_score, $score);
-                if ($article_id === (int) $case['expected_article_id']) {
-                    $expected_score = max($expected_score, $score);
+                if (!isset($score_by_article[$article_id]) || $score > $score_by_article[$article_id]) {
+                    $score_by_article[$article_id] = $score;
                 }
-                if (!$article_id || isset($seen_gate_articles[$article_id])) continue;
-                $seen_gate_articles[$article_id] = true;
-                if ($article_id === (int) $case['expected_article_id'] && !$gate_rank) {
-                    $gate_rank = count($seen_gate_articles);
+            }
+            $candidate_scores = array();
+            foreach ($score_by_article as $article_id => $score) {
+                $candidate_scores[] = array('article_id' => (int) $article_id, 'score' => (float) $score);
+            }
+            usort($candidate_scores, function($a, $b) {
+                return (float) $b['score'] <=> (float) $a['score'];
+            });
+            $gate_top_score = $candidate_scores ? (float) $candidate_scores[0]['score'] : 0.0;
+            $expected_score = isset($score_by_article[(int) $case['expected_article_id']]) ? (float) $score_by_article[(int) $case['expected_article_id']] : 0.0;
+            $gate_rank = 0;
+            foreach ($candidate_scores as $candidate_position => $candidate) {
+                if ((int) $candidate['article_id'] === (int) $case['expected_article_id']) {
+                    $gate_rank = $candidate_position + 1;
+                    break;
                 }
             }
 
@@ -1337,6 +1356,7 @@ class HC_RAG_Enhancements {
                 'gate_top_score' => $gate_top_score,
                 'expected_score' => $expected_score,
                 'expected_candidate_found' => $gate_rank > 0,
+                'candidate_scores' => $candidate_scores,
                 'top_score' => $top_score,
                 'returned_top_score' => $returned_top_score,
                 'initial_top_score' => max(0.0, min(1.0, (float) ($retrieval['initial_max_score'] ?? 0))),
@@ -1350,7 +1370,7 @@ class HC_RAG_Enhancements {
         $top_k = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
         $metrics = self::calculate_benchmark_metrics($results, $threshold, $top_k);
         $segments = self::calculate_benchmark_segments($results, $threshold, $top_k);
-        $threshold_sweep = self::calculate_threshold_sweep($results, $threshold);
+        $threshold_sweep = self::calculate_threshold_sweep($results, $threshold, $top_k);
         wp_send_json_success(array(
             'message' => 'Golden Dataset benchmark completed. Reranker scores are ranking signals, not probabilities.',
             'total' => (int) $metrics['total'],
