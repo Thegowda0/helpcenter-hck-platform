@@ -12,7 +12,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 
-assert.equal(headerVersion, '0.2.32', 'plugin header carries the current adaptive RAG version');
+assert.equal(headerVersion, '0.2.33', 'plugin header carries the current adaptive RAG version');
 assert.equal(runtimeVersion, headerVersion, 'runtime and header versions match');
 
 // Settings must be visible in AI Platform and persist through the existing scoped settings form.
@@ -21,7 +21,7 @@ for (const key of [
   'hc_ai_answer_verification_enabled','hc_ai_rag_max_rewrites','hc_ai_keyword_candidates',
   'hc_ai_local_evidence_min','hc_ai_retrieval_candidates','hc_ai_context_passages',
   'hc_ai_rerank_threshold','hc_ai_web_search_enabled','hc_ai_web_search_key',
-  'hc_ai_web_search_country','hc_ai_web_search_max_sources','hc_ai_web_search_context_tokens',
+  'hc_ai_web_search_country','hc_ai_web_search_language','hc_ai_web_search_max_sources','hc_ai_web_search_context_tokens',
   'hc_ai_web_search_domains'
 ]) {
   assert.ok(settings.includes('settings[' + key + ']'), 'AI settings UI exposes ' + key);
@@ -229,4 +229,13 @@ assert.match(ai, /add_action\('wp_ajax_hc_ai_test_web_search'/,
 assert.match(settings, /hcAiWebSearchTestStatus/,
   'connection test reports status in the settings UI');
 
-console.log('PASS: v0.2.32 Internet fallback, adaptive hybrid RAG settings, RRF, privacy, citations and fail-closed answer verification.');
+
+assert.match(settings, /settings\[hc_ai_web_search_language\]/,
+  'administrators can choose an external search language');
+assert.match(ajax, /hc_ai_web_search_language[\s\S]*?array\('en','hi','kn','ta','te','bn','mr','gu'\)/,
+  'language preferences are validated against the supported-code allowlist');
+assert.match(web, /in_array\(\$language,array\('en','hi','kn','ta','te','bn','mr','gu'\),true\)/,
+  'runtime search language is validated before calling Brave');
+assert.match(web, /package\|parcel\|shipment\|delivery\|tracking\|ticket\|case\|invoice\|account\|payment\|subscription/,
+  'package and account-specific lookup terms are screened before external search');
+console.log('PASS: v0.2.33 Internet fallback, adaptive hybrid RAG settings, RRF, privacy, citations and fail-closed answer verification.');
