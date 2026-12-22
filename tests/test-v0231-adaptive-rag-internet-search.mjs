@@ -12,7 +12,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 
-assert.equal(headerVersion, '0.2.33', 'plugin header carries the current adaptive RAG version');
+assert.equal(headerVersion, '0.2.34', 'plugin header carries the current adaptive RAG version');
 assert.equal(runtimeVersion, headerVersion, 'runtime and header versions match');
 
 // Settings must be visible in AI Platform and persist through the existing scoped settings form.
@@ -238,4 +238,37 @@ assert.match(web, /in_array\(\$language,array\('en','hi','kn','ta','te','bn','mr
   'runtime search language is validated before calling Brave');
 assert.match(web, /package\|parcel\|shipment\|delivery\|tracking\|ticket\|case\|invoice\|account\|payment\|subscription/,
   'package and account-specific lookup terms are screened before external search');
-console.log('PASS: v0.2.33 Internet fallback, adaptive hybrid RAG settings, RRF, privacy, citations and fail-closed answer verification.');
+
+assert.match(rag, /hc_rag_logs_db_version'\) === '1\.0\.2'/,
+  'RAG log table migration is versioned so existing installs receive the diagnostics column');
+assert.ok(rag.includes('retrieval_meta_json longtext DEFAULT NULL'),
+  'RAG logs persist a separate retrieval-diagnostics JSON column');
+assert.match(rag, /private static function sanitize_retrieval_meta\(/);
+assert.match(rag, /public static function update_query_diagnostics\(/);
+assert.match(rag, /combine_retrieval_metrics\(/,
+  'corrective searches aggregate metrics across the initial and rewritten passes');
+assert.match(rag, /'dense_candidates' => count\(\$dense_candidates\)/);
+assert.match(rag, /'keyword_candidates' => count\(\$keyword_candidates\)/);
+assert.match(rag, /'fused_candidates' => count\(\$candidates\)/);
+assert.match(rag, /'compatible_candidates' => count\(\$compatible\)/);
+assert.match(rag, /'reranked_candidates' => count\(\$ranked\)/);
+const metaStart = rag.indexOf('private static function sanitize_retrieval_meta(');
+const metaEnd = rag.indexOf('public static function log_query(', metaStart);
+const safeMeta = rag.slice(metaStart, metaEnd);
+assert.doesNotMatch(safeMeta, /'session_hash'|'url'|'article_id'|'text'/,
+  'new diagnostics contain no customer session, source URL, article ID or passage text');
+assert.match(ai, /self::opt\('rerank_threshold','0\.35'\)/,
+  'admin retrieval test uses the saved reranker threshold');
+assert.match(ai, /'retrieval_metrics'=>\$retrieval_metrics/,
+  'admin retrieval test returns stage-count diagnostics');
+assert.match(ai, /\(!\$manual&&\(!\$url\|\|!wp_http_validate_url\(\$url\)\)\)/,
+  'manual knowledge remains visible in admin test output without a public article URL');
+assert.match(ai, /'source'=>'semantic_cache'/,
+  'semantic-cache hits are labelled separately from live hybrid retrieval');
+assert.match(ai, /'answer_verification'=>'pending'/);
+assert.match(ai, /update_query_diagnostics\(\$rag_log_id,array\('answer_verification'/,
+  'answer verification outcome updates the existing RAG log row');
+assert.match(settings, /var rm=r\.data\.retrieval_metrics\|\|\{\},diag=/,
+  'AI Platform retrieval test displays dense, keyword, fusion and FULLTEXT readiness metrics');
+
+console.log('PASS: v0.2.34 Internet fallback, adaptive hybrid RAG settings, RRF, privacy, citations and fail-closed answer verification.');
