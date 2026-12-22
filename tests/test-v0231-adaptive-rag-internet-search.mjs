@@ -68,7 +68,7 @@ assert.match(web, /count\(\$query_words\)>75/,
 assert.match(ajax, /\$value = implode\("\\n", array_slice\(array_values\(\$clean_domains\), 0, 30\)\)/,
   'trusted domains are stored using real newline separators for multi-domain round trips');
 assert.ok(ajax.includes("preg_split('/[,;") && ajax.includes('$domains_raw'),
-  'saved domain lists are split on commas, semicolons and actual whitespace');
+assert.ok(ajax.includes("preg_split('/[,;") && ajax.includes('$clean_domains'),
 assert.match(web, /maximum_number_of_urls/);
 assert.match(web, /maximum_number_of_tokens/);
 assert.match(web, /context_threshold_mode/);
