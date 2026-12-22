@@ -80,6 +80,7 @@ jobs:
           php -l tests/test-v0237-rag-verified-review-queue.php
           php -l tests/test-v0238-golden-rag-topic-diagnostics.php
           php -l tests/test-v0239-rag-threshold-sweep.php
+          php -l tests/test-v0240-rag-root-cause.php
           php -l tests/test-v0213-ai-source-url-origin.php
 
       - name: Run PHP regression tests
@@ -129,6 +130,7 @@ jobs:
           php tests/test-v0237-rag-verified-review-queue.php
           php tests/test-v0238-golden-rag-topic-diagnostics.php
           php tests/test-v0239-rag-threshold-sweep.php
+          php tests/test-v0240-rag-root-cause.php
           php tests/test-v0213-ai-source-url-origin.php
 
       - name: Validate JavaScript syntax
@@ -243,6 +245,7 @@ jobs:
           node tests/test-v0237-rag-verified-review-queue.mjs
           node tests/test-v0238-golden-rag-topic-diagnostics.mjs
           node tests/test-v0239-rag-threshold-sweep.mjs
+          node tests/test-v0240-rag-root-cause.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs
