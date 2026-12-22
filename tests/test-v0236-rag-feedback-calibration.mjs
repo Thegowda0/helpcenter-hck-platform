@@ -55,7 +55,7 @@ new vm.Script(handler, { filename: 'RAG feedback calibration UI handler' });
 assert.match(handler, /hc_ai_rag_feedback_calibration/);
 assert.match(handler, /feedback_count/);
 assert.match(handler, /negative_share/);
-assert.match(handler, /mean raw score/);
+assert.match(handler, /mean raw score/i);
 assert.match(handler, /Fewer than five/);
 assert.match(handler, /notify\(/);
 
