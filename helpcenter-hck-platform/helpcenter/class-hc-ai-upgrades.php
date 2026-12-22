@@ -1271,10 +1271,13 @@ class HC_RAG_Enhancements {
         }
         if ($expected_candidate_seen || $observed_target_scores) {
             $best_score = $expected_score;
-            if ($best_score === null && $observed_target_scores) $best_score = max($observed_target_scores);
+            if ($observed_target_scores) {
+                $observed_best = max($observed_target_scores);
+                $best_score = $best_score === null ? $observed_best : max($best_score, $observed_best);
+            }
             if ($best_score !== null && $best_score < $threshold) return $make('confidence_gate');
 
-            $score_groups = $candidate_scores ? array($candidate_scores) : $observed_pass_groups;
+            $score_groups = $expected_candidate_seen ? array($candidate_scores) : $observed_pass_groups;
             $eligible_target_seen = false;
             $target_selected_in_any_pass = false;
             foreach ($score_groups as $score_group) {
