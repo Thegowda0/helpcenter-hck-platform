@@ -647,6 +647,7 @@ class HC_RAG_Enhancements {
             // Existing character-count chunks remain usable during migration only after
             // live_article_hits() has verified a current, published article fingerprint.
             // New indexing still writes h2h3-v1; unknown future layouts stay excluded.
+            $is_manual = ($meta['content_type'] ?? 'article') === 'manual';
             $content_type = sanitize_key((string) ($meta['content_type'] ?? 'article'));
             $chunker_version = trim((string) ($meta['chunker_version'] ?? ''));
             if ($chunker_version === '') $chunker_version = 'legacy';

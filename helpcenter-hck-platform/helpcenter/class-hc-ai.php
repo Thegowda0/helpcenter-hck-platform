@@ -811,8 +811,9 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
    return $error;
   }
   $cleanup_ok=true;$cleanup_error='';$stale=max(0,count($old_ids));
-  if($old_ids){
-   $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>array_values($old_ids)),'POST');
+  $obsolete_ids=array_values(array_diff($old_ids,$ids));
+  if($obsolete_ids){
+   $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$obsolete_ids),'POST');
    if(is_wp_error($deleted)){$cleanup_ok=false;$cleanup_error=$deleted->get_error_message();}
   }
   $filter_delete=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array(
