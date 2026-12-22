@@ -1229,7 +1229,7 @@ class HC_RAG_Enhancements {
             '/(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)/u',
             '/(?<![A-Z0-9])(?:\\+?\\d[\\d\\s().-]{6,}\\d)(?![A-Z0-9])/iu',
             '/(?<![A-Z0-9])(?=[A-Z0-9-]{8,}\\b)(?=[A-Z0-9-]*\\d)[A-Z0-9][A-Z0-9-]{7,}(?![A-Z0-9])/iu',
-            '/\\b(?:my\\s+name\\s+is|this\\s+is|name\\s*:)\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2}\\b/u'
+            '/\\b(?:my\\s+name\\s+is|this\\s+is|name\\s*:)\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2}\\b/iu'
         );
         $redacted = false;
         foreach ($patterns as $pattern) {
