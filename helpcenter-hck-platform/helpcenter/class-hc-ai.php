@@ -938,6 +938,24 @@ class HC_AI {
       }
      }
      if(is_array($cached_answer)&&!empty($cached_answer['answer'])){
+      // Cache hits follow the same exact-source citation rules as live RAG answers.
+      $cache_sources=(array)($cached_answer['sources']??array());
+      $cache_answer=self::filter_answer_citations((string)$cached_answer['answer'],$cache_sources);
+      $cache_has_source_link=false;
+      foreach($cache_sources as $cache_source){
+       $cache_url=esc_url_raw((string)($cache_source['url']??''));
+       if($cache_url&&wp_http_validate_url($cache_url)&&strpos((string)$cache_answer,$cache_url)!==false){$cache_has_source_link=true;break;}
+      }
+      if($cache_sources&&!$cache_has_source_link){
+       $cache_answer.="\\n\\nSources:\\n";
+       foreach($cache_sources as $cache_source){
+        $cache_title=str_replace(array('[',']'),'',sanitize_text_field((string)($cache_source['title']??'Help article')));
+        $cache_url=esc_url_raw((string)($cache_source['url']??''));
+        if(!$cache_url||!wp_http_validate_url($cache_url))continue;
+        $cache_answer.='- ['.$cache_title.']('.$cache_url.")\\n";
+       }
+      }
+      $cached_answer['answer']=$cache_answer;
       $cache_log=HC_RAG_Enhancements::log_query($q,(float)($cached_answer['score']??0),(array)($cached_answer['article_ids']??array()),$session_hash);
       $cached_message_id=$conversation_id?HC_AI_Platform::save_message($conversation_id,'assistant',(string)$cached_answer['answer'],(array)($cached_answer['sources']??array()),$session_hash):0;
       wp_send_json_success(array('answer'=>wp_kses_post((string)$cached_answer['answer']),'sources'=>(array)($cached_answer['sources']??array()),'conversation_id'=>$conversation_id,'user_message_id'=>$user_message_id,'assistant_message_id'=>$cached_message_id,'rag_log_id'=>(int)($cache_log['id']??0),'top_score'=>(float)($cached_answer['score']??0),'crag_pass'=>0,'semantic_cache'=>true,'answer_verification'=>$cache_verification_status));
