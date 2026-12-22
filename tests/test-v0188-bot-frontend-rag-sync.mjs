@@ -130,8 +130,8 @@ for (const key of ['hc_ai_chunk_size','hc_ai_chunk_overlap','hc_ai_retrieval_can
 }
 assert.match(ajax, /max\(500, min\(4000, absint\(\$value\) \?: 1800\)\)/, 'chunk size is clamped');
 assert.match(ajax, /max\(0, min\(600, absint\(\$value\)\)\)/, 'chunk overlap is clamped');
-assert.match(ajax, /max\(8, min\(32, absint\(\$value\) \?: 16\)\)/, 'candidate count is clamped');
-assert.match(ajax, /max\(2, min\(8, absint\(\$value\) \?: 4\)\)/, 'context passage count is clamped');
+assert.match(ajax, /max\(10, min\(50, absint\(\$value\) \?: 20\)\)/, 'candidate count is clamped to the supported 10–50 range');
+assert.match(ajax, /max\(1, min\(8, absint\(\$value\) \?: 4\)\)/, 'context passage count is clamped to the supported 1–8 range');
 
 const headerVersion = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtimeVersion = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
