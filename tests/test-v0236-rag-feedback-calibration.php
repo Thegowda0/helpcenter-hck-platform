@@ -42,7 +42,7 @@ $single_small_group = HC_RAG_Enhancements::calculate_feedback_calibration(array(
     array('score_band' => '020_034', 'query_count' => 6, 'positive_count' => 3, 'negative_count' => 3, 'mean_score' => 0.25),
     array('score_band' => '035_049', 'query_count' => 6, 'positive_count' => 3, 'negative_count' => 3, 'mean_score' => 0.40),
     array('score_band' => '050_069', 'query_count' => 6, 'positive_count' => 3, 'negative_count' => 3, 'mean_score' => 0.60),
-    array('score_band' => '070_plus', 'query_count' => 6, 'positive_count' => 1, 'negative_count' => 3, 'mean_score' => 0.80)
+    array('score_band' => '070_plus', 'query_count' => 6, 'positive_count' => 2, 'negative_count' => 3, 'mean_score' => 0.80)
 ));
 $single_small_bands = array();
 foreach ($single_small_group['bands'] as $band) $single_small_bands[$band['key']] = $band;
