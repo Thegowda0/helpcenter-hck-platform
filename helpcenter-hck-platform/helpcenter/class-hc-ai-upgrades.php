@@ -570,8 +570,7 @@ class HC_RAG_Enhancements {
         $dense_filter_diagnostics = $retain_benchmark_diagnostics ? array() : null;
         $dense_candidates = $dense_retrieval_error ? array() : self::live_article_hits($raw_dense_hits, $dense_filter_diagnostics);
         $keyword_candidate_limit = max(10, min(50, (int) HC_AI::opt('keyword_candidates', '20')));
-        $raw_keyword_hits = self::keyword_article_hits($query, $keyword_candidate_limit);
-        $keyword_candidates = self::live_article_hits($raw_keyword_hits);
+        $keyword_candidates = self::live_article_hits(self::keyword_article_hits($query, $keyword_candidate_limit));
         $candidate_limit = max(8, min(50, absint(HC_AI::opt('retrieval_candidates', '20')) ?: 20));
         $context_limit = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
         $candidates = self::fuse_candidates($dense_candidates, $keyword_candidates, $candidate_limit);
