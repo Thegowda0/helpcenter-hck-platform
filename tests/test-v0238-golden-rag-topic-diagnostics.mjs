@@ -16,10 +16,12 @@ assert.match(rag, /_hc_initial_article_ids/);
 const initialCaptureStart = rag.indexOf("$first['_hc_initial_article_ids'] = array();");
 const initialCaptureEnd = rag.indexOf("$first['retrieval_diagnostics']", initialCaptureStart);
 assert.ok(initialCaptureStart >= 0 && initialCaptureEnd > initialCaptureStart, 'initial-pass article capture is bounded');
-assert.match(rag.slice(initialCaptureStart, initialCaptureEnd), /_hc_rerank_score[\\s\\S]*?confidence_threshold\\(\\).*continue/,
+const initialCapture = rag.slice(initialCaptureStart, initialCaptureEnd);
+assert.ok(initialCapture.includes("if ((float) ($initial_hit['_hc_rerank_score'] ?? 0) < self::confidence_threshold()) continue;"),
   'below-threshold candidates are not misreported as usable first-pass hits');
 assert.match(rag, /'initial_rank' => \$initial_rank/);
 assert.match(rag, /initial_rank === 0/);
+assert.match(rag, /\\$crag_retried = \\$pass >= 2 && \\$rewrites > 0/);
 assert.match(rag, /'crag_recovered_count'/);
 assert.match(rag, /'crag_persisted_miss_count'/);
 assert.match(rag, /public static function calculate_benchmark_segments\(/);
