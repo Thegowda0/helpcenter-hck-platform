@@ -685,6 +685,8 @@ class HC_AI {
   $live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";$rows=$wpdb->get_results($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d ORDER BY a.id ASC LIMIT %d",$cursor,$batch_size));
   if(!$rows){update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_last_error','',false);do_action('hc_ai_index_batch_updated');return true;}
   foreach($rows as $a){
+   if(get_option('hc_ai_index_cancelled')){update_option('hc_ai_index_status','cancelled',false);do_action('hc_ai_index_batch_updated');return true;}
+   if(get_option('hc_ai_index_paused')){update_option('hc_ai_index_status','paused',false);do_action('hc_ai_index_batch_updated');return true;}
    // Upsert one article; the cursor advances only after Pinecone accepts every chunk.
    $result=self::index_one_article($a);
    if(is_wp_error($result)){$msg='Article '.$a->id.' ('.$a->title.') failed: '.$result->get_error_message();update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$msg,false);update_option('hc_ai_index_last_run',current_time('mysql'),false);do_action('hc_ai_index_batch_updated');return $result;}
@@ -693,7 +695,7 @@ class HC_AI {
   }
   update_option('hc_ai_index_last_run',current_time('mysql'),false);update_option('hc_ai_index_last_error','',false);
   $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d",(int)get_option('hc_ai_index_cursor',0)));
-  if($remaining>0){update_option('hc_ai_index_status','running',false);if(!get_option('hc_ai_index_paused')&&!get_option('hc_ai_index_cancelled')&&!wp_next_scheduled(self::CRON))wp_schedule_single_event(time()+15,self::CRON);}else{update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_completed',current_time('mysql'),false);}
+  if($remaining>0){if(get_option('hc_ai_index_cancelled'))update_option('hc_ai_index_status','cancelled',false);elseif(get_option('hc_ai_index_paused'))update_option('hc_ai_index_status','paused',false);else{update_option('hc_ai_index_status','running',false);if(!wp_next_scheduled(self::CRON))wp_schedule_single_event(time()+15,self::CRON);}}else{update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_completed',current_time('mysql'),false);}
   do_action('hc_ai_index_batch_updated');
   return true;
  }

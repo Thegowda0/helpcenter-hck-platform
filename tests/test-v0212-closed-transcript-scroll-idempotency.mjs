@@ -62,6 +62,6 @@ console.log('PASS: delayed scroll settling cannot snap the visitor back to the b
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.40');
+assert.equal(header, '0.2.41');
 assert.equal(runtime, header);
 console.log('PASS: plugin header and runtime updater versions align at v0.2.37.');

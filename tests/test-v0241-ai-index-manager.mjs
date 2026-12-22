@@ -22,12 +22,15 @@ for (const token of [
   assert.ok(manager.includes(token), 'Missing manager implementation: ' + token);
 }
 assert.ok(manager.includes('LIMIT %d OFFSET %d'), 'Source registry must use server-side pagination.');
+assert.ok(manager.includes('A full re-index job is'), 'Targeted jobs must not take ownership of an active full rebuild.');
 assert.ok(manager.includes("job['job_type']==='full_reindex'"), 'Full-index jobs must not inherit targeted-job status.');
 assert.ok(ai.includes('hc_ai_index_manifest_updated'), 'Article manifest writes must synchronize the source registry.');
 assert.ok(ai.includes('hc_ai_index_batch_updated'), 'Full indexing must publish job progress updates.');
 assert.ok(ai.includes('index_article_for_manager'), 'Targeted re-index must reuse the production article indexer.');
 assert.ok(ai.includes('preview_article_chunks_for_manager'), 'Chunk preview must use production chunking.');
 assert.ok(ai.includes("array('running','paused')"), 'Selected re-index must not mark a running full index as complete.');
+assert.ok(ai.includes("if(get_option('hc_ai_index_paused'))"), 'A pause request must be observed between indexed articles.');
+assert.ok(ai.includes("if(get_option('hc_ai_index_cancelled'))"), 'A cancel request must be observed between indexed articles.');
 assert.ok(bootstrap.includes('class-hc-ai-index-manager.php'), 'Manager class must be loaded by plugin bootstrap.');
 assert.ok(bootstrap.includes('HC_AI_Index_Manager::register()'), 'Manager AJAX endpoints must register.');
 
