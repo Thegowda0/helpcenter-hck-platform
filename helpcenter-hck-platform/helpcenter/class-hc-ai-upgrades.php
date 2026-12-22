@@ -797,60 +797,284 @@ class HC_RAG_Enhancements {
         return $first;
     }
 
+    /**
+     * Calculate retrieval-only benchmark metrics from validated, single-target cases.
+     * Scores are raw cross-encoder ranking values, not probabilities.
+     */
+    public static function calculate_benchmark_metrics($results, $threshold, $top_k) {
+        $results = array_values((array) $results);
+        $total = count($results);
+        $top_k = max(1, min(8, (int) $top_k));
+        $threshold = max(0.10, min(0.90, (float) $threshold));
+
+        $correct = 0;
+        $hit_at_1 = 0;
+        $hit_at_3 = 0;
+        $hit_at_k = 0;
+        $reciprocal_rank = 0.0;
+        $ndcg = 0.0;
+        $score_sum = 0.0;
+        $hit_score_sum = 0.0;
+        $miss_score_sum = 0.0;
+        $hit_score_count = 0;
+        $miss_score_count = 0;
+        $threshold_passed = 0;
+        $threshold_correct = 0;
+        $second_pass_count = 0;
+        $second_pass_success_count = 0;
+        $rewrite_attempts = 0;
+
+        foreach ($results as $result) {
+            $rank = max(0, (int) ($result['rank'] ?? 0));
+            $score = max(0.0, min(1.0, (float) ($result['top_score'] ?? 0)));
+            $pass = max(1, (int) ($result['crag_pass'] ?? 1));
+            $rewrites = max(0, (int) ($result['rewrite_count'] ?? 0));
+            $is_hit = $rank > 0;
+
+            $score_sum += $score;
+            $rewrite_attempts += $rewrites;
+            if ($pass >= 2) $second_pass_count++;
+            if ($pass >= 2 && $is_hit) $second_pass_success_count++;
+            if ($score >= $threshold) {
+                $threshold_passed++;
+                if ($is_hit) $threshold_correct++;
+            }
+
+            if ($is_hit) {
+                $correct++;
+                $reciprocal_rank += 1 / $rank;
+                $ndcg += 1 / (log($rank + 1, 2));
+                $hit_score_sum += $score;
+                $hit_score_count++;
+                if ($rank === 1) $hit_at_1++;
+                if ($rank <= 3) $hit_at_3++;
+                if ($rank <= $top_k) $hit_at_k++;
+            } else {
+                $miss_score_sum += $score;
+                $miss_score_count++;
+            }
+        }
+
+        $ratio = function($numerator, $denominator) {
+            return $denominator > 0 ? round($numerator / $denominator, 4) : 0.0;
+        };
+
+        return array(
+            'total' => $total,
+            'correct' => $correct,
+            'accuracy' => $ratio($correct, $total),
+            'hit_at_1' => $ratio($hit_at_1, $total),
+            'hit_at_3' => $ratio($hit_at_3, $total),
+            'hit_at_k' => $ratio($hit_at_k, $total),
+            'k' => $top_k,
+            'mrr' => $ratio($reciprocal_rank, $total),
+            'ndcg' => $ratio($ndcg, $total),
+            'threshold' => $threshold,
+            'threshold_passed' => $threshold_passed,
+            'threshold_pass_rate' => $ratio($threshold_passed, $total),
+            'threshold_precision' => $ratio($threshold_correct, $threshold_passed),
+            'threshold_recall' => $ratio($threshold_correct, $correct),
+            'mean_top_score' => $ratio($score_sum, $total),
+            'mean_correct_score' => $ratio($hit_score_sum, $hit_score_count),
+            'mean_incorrect_score' => $ratio($miss_score_sum, $miss_score_count),
+            'second_pass_count' => $second_pass_count,
+            'second_pass_success_count' => $second_pass_success_count,
+            'rewrite_attempts' => $rewrite_attempts,
+            'mean_rewrites' => $ratio($rewrite_attempts, $total)
+        );
+    }
+
     public static function golden_benchmark() {
-        $nonce = sanitize_text_field(wp_unslash($_POST['nonce'] ?? ''));
-        if (!current_user_can('manage_options') || !wp_verify_nonce($nonce, 'hc_nonce')) {
+        if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
             wp_send_json_error(array('message' => 'Unauthorized'), 403);
         }
+
         $raw = wp_unslash($_POST['dataset'] ?? '[]');
         $dataset = json_decode(is_string($raw) ? $raw : '[]', true);
         if (!is_array($dataset) || !$dataset || count($dataset) > 25) {
             wp_send_json_error(array('message' => 'Provide a JSON array with 1 to 25 golden test cases.'), 400);
         }
-        $results = array();
-        $hits = 0;
-        $reciprocal_rank = 0.0;
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'hc_articles';
+        $live_sql = class_exists('HC_Lifecycle') ? HC_Lifecycle::sql_article_live('a') : "a.status='published' AND a.deleted_at IS NULL";
+        $invalid_cases = array();
+        $validated = array();
+
         foreach ($dataset as $index => $case) {
-            if (!is_array($case)) continue;
-            $query = sanitize_textarea_field((string) ($case['question'] ?? $case['query'] ?? ''));
-            $expected_id = absint($case['expected_article_id'] ?? 0);
-            $expected_url = esc_url_raw((string) ($case['expected_url'] ?? ''));
-            if ($query === '' || (!$expected_id && !$expected_url)) continue;
-            $retrieval = self::retrieve_with_crag($query);
-            if (is_wp_error($retrieval)) {
-                $results[] = array('question' => $query, 'success' => false, 'error' => $retrieval->get_error_message());
+            $case_number = (int) $index + 1;
+            if (!is_array($case)) {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Each test case must be a JSON object.');
                 continue;
             }
+
+            $raw_query = $case['question'] ?? $case['query'] ?? null;
+            if (!is_string($raw_query)) {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Provide a question as text.');
+                continue;
+            }
+            $query = trim(sanitize_textarea_field($raw_query));
+            if (mb_strlen($query) < 3 || mb_strlen($query) > 500) {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Question must contain 3 to 500 characters.');
+                continue;
+            }
+
+            $raw_id = $case['expected_article_id'] ?? null;
+            $id_provided = $raw_id !== null && $raw_id !== '';
+            $expected_id = 0;
+            if ($id_provided) {
+                $valid_id = is_int($raw_id) || (is_string($raw_id) && preg_match('/^[0-9]+$/D', $raw_id));
+                if (!$valid_id || (int) $raw_id <= 0) {
+                    $invalid_cases[] = array('case' => $case_number, 'message' => 'Expected article ID must be a positive integer.');
+                    continue;
+                }
+                $expected_id = (int) $raw_id;
+            }
+
+            $raw_url = $case['expected_url'] ?? '';
+            if ($raw_url !== '' && !is_string($raw_url)) {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Expected URL must be text.');
+                continue;
+            }
+            $expected_url = $raw_url !== '' ? esc_url_raw($raw_url) : '';
+            if (!$id_provided && $expected_url === '') {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Provide expected_article_id or expected_url.');
+                continue;
+            }
+
+            $id_article = null;
+            if ($expected_id) {
+                $id_article = $wpdb->get_row($wpdb->prepare(
+                    "SELECT a.id,a.title,a.slug FROM {$table} a WHERE {$live_sql} AND a.id=%d LIMIT 1",
+                    $expected_id
+                ));
+                if (!$id_article) {
+                    $invalid_cases[] = array('case' => $case_number, 'message' => 'Expected article ID does not identify a currently published HelpCenter article.');
+                    continue;
+                }
+            }
+
+            $url_article = null;
+            if ($expected_url !== '') {
+                if (!$expected_url || !class_exists('HC_AI_Platform') || !HC_AI_Platform::is_public_article_source_url($expected_url)) {
+                    $invalid_cases[] = array('case' => $case_number, 'message' => 'Expected URL must be a same-site public HelpCenter article URL.');
+                    continue;
+                }
+                $article_base = (string) wp_parse_url(home_url('/helpcenter/article/'), PHP_URL_PATH);
+                $path = (string) wp_parse_url($expected_url, PHP_URL_PATH);
+                $prefix = rtrim($article_base, '/') . '/';
+                $encoded_slug = strpos($path, $prefix) === 0 ? trim(substr($path, strlen($prefix)), '/') : '';
+                $decoded_slug = rawurldecode($encoded_slug);
+                if ($decoded_slug === '' || strpos($decoded_slug, '/') !== false || sanitize_title($decoded_slug) === '') {
+                    $invalid_cases[] = array('case' => $case_number, 'message' => 'Expected URL must identify one HelpCenter article slug.');
+                    continue;
+                }
+                $slug = sanitize_title($decoded_slug);
+                $url_article = $wpdb->get_row($wpdb->prepare(
+                    "SELECT a.id,a.title,a.slug FROM {$table} a WHERE {$live_sql} AND a.slug=%s LIMIT 1",
+                    $slug
+                ));
+                if (!$url_article) {
+                    $invalid_cases[] = array('case' => $case_number, 'message' => 'Expected URL does not resolve to a currently published HelpCenter article.');
+                    continue;
+                }
+            }
+
+            if ($id_article && $url_article && (int) $id_article->id !== (int) $url_article->id) {
+                $invalid_cases[] = array('case' => $case_number, 'message' => 'Expected article ID and URL point to different articles.');
+                continue;
+            }
+            $article = $id_article ?: $url_article;
+            $validated[] = array(
+                'question' => $query,
+                'expected_article_id' => (int) $article->id,
+                'expected' => 'Article #' . (int) $article->id . ' · ' . sanitize_text_field((string) $article->title)
+            );
+        }
+
+        // Reject the whole dataset before spending provider calls. No malformed or stale
+        // cases are silently omitted from the benchmark denominator.
+        if ($invalid_cases) {
+            wp_send_json_error(array(
+                'message' => 'The benchmark dataset contains invalid cases. Correct them before running; no retrieval calls were made.',
+                'invalid_cases' => $invalid_cases
+            ), 400);
+        }
+
+        $results = array();
+        foreach ($validated as $case) {
+            $retrieval = self::retrieve_with_crag($case['question']);
+            if (is_wp_error($retrieval)) {
+                $results[] = array(
+                    'question' => $case['question'],
+                    'expected' => $case['expected'],
+                    'expected_article_id' => (int) $case['expected_article_id'],
+                    'rank' => 0,
+                    'top_score' => 0.0,
+                    'returned_top_score' => 0.0,
+                    'initial_top_score' => 0.0,
+                    'crag_pass' => 1,
+                    'rewrite_count' => 0,
+                    'success' => false,
+                    'error' => sanitize_key($retrieval->get_error_code())
+                );
+                continue;
+            }
+
             $rank = 0;
-            foreach ((array) $retrieval['hits'] as $position => $hit) {
+            $ranked_hits = array_values((array) ($retrieval['hits'] ?? array()));
+            foreach ($ranked_hits as $position => $hit) {
                 $meta = $hit['fields'] ?? $hit;
-                $matches_id = $expected_id && absint($meta['article_id'] ?? 0) === $expected_id;
-                $matches_url = $expected_url && !empty($meta['url']) && untrailingslashit((string) $meta['url']) === untrailingslashit($expected_url);
-                if ($matches_id || $matches_url) {
+                if (absint($meta['article_id'] ?? 0) === (int) $case['expected_article_id']) {
                     $rank = $position + 1;
                     break;
                 }
             }
-            if ($rank) {
-                $hits++;
-                $reciprocal_rank += 1 / $rank;
-            }
+
+            $top_score = max(0.0, min(1.0, (float) ($retrieval['max_score'] ?? 0)));
+            $returned_top_score = $ranked_hits ? max(0.0, min(1.0, (float) ($ranked_hits[0]['_hc_rerank_score'] ?? 0))) : 0.0;
+            $crag_pass = max(1, (int) ($retrieval['pass'] ?? 1));
+            $rewrite_count = max(0, count((array) ($retrieval['queries'] ?? array())) - 1);
             $results[] = array(
-                'question' => $query,
-                'expected' => $expected_id ? 'Article #' . $expected_id : $expected_url,
+                'question' => $case['question'],
+                'expected' => $case['expected'],
+                'expected_article_id' => (int) $case['expected_article_id'],
                 'rank' => $rank,
-                'top_score' => (float) $retrieval['max_score'],
-                'crag_pass' => (int) $retrieval['pass'],
+                'top_score' => $top_score,
+                'returned_top_score' => $returned_top_score,
+                'initial_top_score' => max(0.0, min(1.0, (float) ($retrieval['initial_max_score'] ?? 0))),
+                'crag_pass' => $crag_pass,
+                'rewrite_count' => $rewrite_count,
                 'success' => $rank > 0
             );
         }
-        $total = count($results);
+
+        $threshold = self::confidence_threshold();
+        $top_k = max(1, min(8, absint(HC_AI::opt('context_passages', '4')) ?: 4));
+        $metrics = self::calculate_benchmark_metrics($results, $threshold, $top_k);
         wp_send_json_success(array(
-            'message' => 'Golden Dataset benchmark completed.',
-            'total' => $total,
-            'correct' => $hits,
-            'accuracy' => $total ? round($hits / $total, 4) : 0,
-            'mrr' => $total ? round($reciprocal_rank / $total, 4) : 0,
+            'message' => 'Golden Dataset benchmark completed. Reranker scores are ranking signals, not probabilities.',
+            'total' => (int) $metrics['total'],
+            'correct' => (int) $metrics['correct'],
+            'accuracy' => (float) $metrics['accuracy'],
+            'hit_at_1' => (float) $metrics['hit_at_1'],
+            'hit_at_3' => (float) $metrics['hit_at_3'],
+            'hit_at_k' => (float) $metrics['hit_at_k'],
+            'k' => (int) $metrics['k'],
+            'mrr' => (float) $metrics['mrr'],
+            'ndcg' => (float) $metrics['ndcg'],
+            'threshold' => (float) $metrics['threshold'],
+            'threshold_passed' => (int) $metrics['threshold_passed'],
+            'threshold_pass_rate' => (float) $metrics['threshold_pass_rate'],
+            'threshold_precision' => (float) $metrics['threshold_precision'],
+            'threshold_recall' => (float) $metrics['threshold_recall'],
+            'mean_top_score' => (float) $metrics['mean_top_score'],
+            'mean_correct_score' => (float) $metrics['mean_correct_score'],
+            'mean_incorrect_score' => (float) $metrics['mean_incorrect_score'],
+            'second_pass_count' => (int) $metrics['second_pass_count'],
+            'second_pass_success_count' => (int) $metrics['second_pass_success_count'],
+            'rewrite_attempts' => (int) $metrics['rewrite_attempts'],
+            'mean_rewrites' => (float) $metrics['mean_rewrites'],
             'results' => $results
         ));
     }
