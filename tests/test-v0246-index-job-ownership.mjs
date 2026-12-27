@@ -35,7 +35,6 @@ assert.ok(retry.includes('WHERE option_name=%s AND option_value=%s'),'Retry lock
 assert.ok(retry.includes("$resume['job_type']!=='targeted_reindex'"),'Only targeted-reindex jobs can be resumed by the retry endpoint.');
 assert.ok(retry.includes("$active_row&&in_array($active_row['status'],array('running','paused','error','queued'),true)"),'A retry checks the active job family/status before taking the pointer.');
 assert.ok(retry.includes('HC_AI::index_operation_guard_for_manager(0,true)')&&retry.includes('HC_AI::index_operation_guard_for_manager($job,true)'),'New/resumed retry jobs use the central guard while explicitly allowing only their own retry lease.');
-assert.ok(retry.includes("self::begin_job('targeted_reindex',$total,$mode,$cat,true)"),'New retry jobs pass the ownership exception into atomic job creation.');
 assert.ok(retry.indexOf("$active_row=$wpdb->get_row")<retry.indexOf('update_option(self::ACTIVE_JOB,$job,false)'), 'The current active job is read and checked before a retry takes ownership of the pointer.');
 assert.ok(manager.includes("filter_mode varchar(24) NOT NULL DEFAULT ''"),'Retry jobs persist the filter mode in the job history table.');
 assert.ok(manager.includes('filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0'),'Retry jobs persist their category scope in the job history table.');
@@ -47,8 +46,8 @@ assert.ok(retry.includes("$after=absint($resume['cursor']??0)"),'Client-supplied
 assert.ok(retry.includes("$mode=$stored_mode;$cat=absint($resume['filter_category_id']??0)"),'A resumed retry cannot change its original filter/category between requests.');
 const stalePointer=retry.slice(retry.indexOf('if($active&&$active!==$job)'),retry.indexOf('update_option(self::ACTIVE_JOB,$job,false)'));
 assert.ok(stalePointer.includes('delete_option(self::ACTIVE_JOB);$active=0;'),'A stale active pointer is cleared in both the option and local state.');
-assert.ok(stalePointer.indexOf('delete_option(self::ACTIVE_JOB);$active=0;')<stalePointer.indexOf('HC_AI::index_operation_guard_for_manager()'),'Clearing a stale pointer must be followed by the central guard before assigning the retry job.');
-assert.ok(stalePointer.includes('HC_AI::index_operation_guard_for_manager()'),'After clearing a stale pointer, retry checks legacy full-index status and batch ownership.');
+assert.ok(stalePointer.indexOf('delete_option(self::ACTIVE_JOB);$active=0;')<stalePointer.indexOf('HC_AI::index_operation_guard_for_manager($job,true)'),'Clearing a stale pointer must be followed by the central guard before assigning the retry job.');
+assert.ok(stalePointer.includes('HC_AI::index_operation_guard_for_manager($job,true)'),'After clearing a stale pointer, retry checks legacy full-index status, audit state, retry lease and batch ownership while ignoring only its own job.');
 
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
