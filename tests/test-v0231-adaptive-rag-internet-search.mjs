@@ -88,7 +88,7 @@ assert.match(citation, /\$is_web=\(\$source\['type'\]\?\?'\'\)===?'web'/,
   'web citations are recognised as a separate source type');
 assert.match(citation, /strtolower\(\(string\)wp_parse_url\(\$url,PHP_URL_SCHEME\)\)!=='https'/,
   'external citations are restricted to HTTPS');
-assert.match(citation, /HC_AI_Platform::is_public_article_source_url\(\$url\)/,
+assert.match(citation, /HC_AI_Platform::is_public_knowledge_source_url\(\$url\)/,
   'HelpCenter citations retain their first-party URL validation');
 
 // Customer flow searches locally first; Internet is attempted only when local evidence is insufficient.
