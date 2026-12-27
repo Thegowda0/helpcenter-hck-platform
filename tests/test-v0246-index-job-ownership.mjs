@@ -30,7 +30,7 @@ const retry=manager.slice(retryStart,retryEnd);
 assert.ok(retry.includes("$retry_lock_key='hc_ai_index_targeted_retry_lock'"),'Each targeted retry HTTP request has a shared atomic lock.');
 assert.ok(retry.includes('time()-3600'),'The retry lease is long enough for a bounded ten-article provider batch.');
 assert.ok(retry.includes('add_option($retry_lock_key,$retry_lock_value'),'The targeted retry lock is acquired atomically.');
-assert.ok(retry.includes('register_shutdown_function(function()use($wpdb,$retry_lock_key,$retry_lock_value)'), 'Retry lock is released on every normal/error response path.');
+assert.ok(retry.includes('register_shutdown_function(function()use($wpdb,$retry_lock_key,&$retry_lock_value)'), 'Retry lock is released using the most recently renewed owner value on every normal/error response path.');
 assert.ok(retry.includes('WHERE option_name=%s AND option_value=%s'),'Retry lock release is fenced to the exact value owned by this request.');
 assert.ok(retry.includes("$resume['job_type']!=='targeted_reindex'"),'Only targeted-reindex jobs can be resumed by the retry endpoint.');
 assert.ok(retry.includes("$active_row&&in_array($active_row['status'],array('running','paused','error','queued'),true)"),'A retry checks the active job family/status before taking the pointer.');
