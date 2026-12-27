@@ -125,7 +125,7 @@ assert.ok(bulkUnindex.includes("$row['status']==='not_indexed'&&empty($row['vect
 const pendingExtUnindex=ai.slice(extUnindexStart,extUnindexEnd);
 assert.ok(pendingExtUnindex.indexOf("record_extended_source($record,'unindex_pending'")<pendingExtUnindex.indexOf("self::pinecone('/namespaces/'.$ns.'/documents/delete'"),'FAQ/WordPress unindex marks a source pending before its first Pinecone delete.');
 assert.ok(pendingExtUnindex.includes("'hc_ai_extended_unindex_pending'"),'A failed extended-source delete remains visible and retryable.');
-assert.ok(manager.includes("case 'unindex_pending':$s=\\"s.status='unindex_pending'\\""),'Native article registry can filter unindex-pending rows.');
+assert.ok(manager.includes(`case 'unindex_pending':$s="s.status='unindex_pending'"`),'Native article registry can filter unindex-pending rows.');
 assert.ok(manager.includes("'unindex_pending'"),'Integrity/source status logic includes pending unindex cleanup.');
 assert.ok(config.includes('<option value="unindex_pending">Unindex pending</option>'),'Native and extended source managers expose the unindex-pending status filter.');
 const citationValidatorStart=ai.indexOf('public static function is_current_public_extended_source_url($url)');
