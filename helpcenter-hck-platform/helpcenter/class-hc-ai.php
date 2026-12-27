@@ -684,7 +684,7 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Pinecone credentials ar
    if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());
    else{
     unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);
-    if(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array('status'=>'not_indexed','chunks'=>0,'stale_chunks'=>0,'vector_ids'=>wp_json_encode(array()),'expected_vector_count'=>0,'actual_vector_count'=>0,'missing_vector_count'=>0,'unexpected_vector_count'=>0,'metadata_mismatch_count'=>0,'vector_health_status'=>'unknown','vector_audit_at'=>null,'vector_health_error'=>'','error'=>'','checked_at'=>current_time('mysql)'),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
+    if(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array('status'=>'not_indexed','chunks'=>0,'stale_chunks'=>0,'vector_ids'=>wp_json_encode(array()),'expected_vector_count'=>0,'actual_vector_count'=>0,'missing_vector_count'=>0,'unexpected_vector_count'=>0,'metadata_mismatch_count'=>0,'vector_health_status'=>'unknown','vector_audit_at'=>null,'vector_health_error'=>'','error'=>'','checked_at'=>current_time('mysql')),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
    }
    $done++;
   }
