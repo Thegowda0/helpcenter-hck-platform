@@ -220,29 +220,29 @@ class HC_AI_Index_Manager {
   $s='';switch($status){
    case 'indexed':$s="s.status='indexed' AND s.source_updated_at IS NOT NULL AND s.source_updated_at>=a.updated_at";break;
    case 'outdated':$s="s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)";break;
-   case 'failed':$s="s.status='failed'";break;case 'retry_wait':$s="s.status='retry_wait'";break;
+   case 'failed':$s="s.status='failed'";break;case 'retry_wait':$s="s.status='retry_wait'";break;case 'unindex_pending':$s="s.status='unindex_pending'";break;
    case 'not_indexed':$s="(s.id IS NULL OR s.status='not_indexed')";break;
-   case 'needs_attention':$s="(s.status IN ('failed','retry_wait') OR (s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)))";break;
+   case 'needs_attention':$s="(s.status IN ('failed','retry_wait','unindex_pending') OR (s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)))";break;
   }if($s!=='')$w[]=$s;if($category){$w[]='a.category_id=%d';$p[]=$category;}if($after){$w[]='a.id>%d';$p[]=$after;}
   return array(implode(' AND ',$w),$p);
  }
  public static function ajax_list_sources(){
   self::admin_check();global $wpdb;$page=max(1,absint($_POST['page']??1));$per=max(10,min(100,absint($_POST['per_page']??25)));
   $query=sanitize_text_field(wp_unslash($_POST['query']??''));$status=sanitize_key($_POST['status']??'all');
-  if(!in_array($status,array('all','indexed','outdated','failed','retry_wait','not_indexed','needs_attention'),true))$status='all';$category=absint($_POST['category_id']??0);
+  if(!in_array($status,array('all','indexed','outdated','failed','retry_wait','unindex_pending','not_indexed','needs_attention'),true))$status='all';$category=absint($_POST['category_id']??0);
   list($where,$params)=self::conditions($query,$status,$category);$join=' LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR)";
   $from=' FROM '.$wpdb->prefix.'hc_articles a'.$join;$count='SELECT COUNT(*)'.$from.' WHERE '.$where;
   $total=(int)($params?$wpdb->get_var($wpdb->prepare($count,$params)):$wpdb->get_var($count));
   $sql="SELECT a.id,a.title,a.slug,a.category_id,a.updated_at,c.name category_name,COALESCE(s.status,'not_indexed') stored_status,s.chunks,s.stale_chunks,s.error,s.indexed_at,s.vector_health_status,s.expected_vector_count,s.actual_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count,s.vector_audit_at,s.vector_health_error,
-   CASE WHEN s.id IS NULL OR s.status='not_indexed' THEN 'not_indexed' WHEN s.status IN ('failed','retry_wait') THEN s.status
+   CASE WHEN s.id IS NULL OR s.status='not_indexed' THEN 'not_indexed' WHEN s.status IN ('failed','retry_wait','unindex_pending') THEN s.status
    WHEN s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at) THEN 'outdated' ELSE s.status END index_status,
-   CASE WHEN s.id IS NULL OR s.chunks>0 OR s.status='indexed' THEN 1 ELSE 0 END can_unindex
+   CASE WHEN s.id IS NULL OR s.chunks>0 OR s.status IN ('indexed','unindex_pending') THEN 1 ELSE 0 END can_unindex
    {$from} LEFT JOIN {$wpdb->prefix}hc_categories c ON c.id=a.category_id WHERE {$where}
    ORDER BY a.updated_at DESC,a.id DESC LIMIT %d OFFSET %d";
   $params2=$params;$params2[]=$per;$params2[]=($page-1)*$per;$rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A);
   $cats=$wpdb->get_results("SELECT id,name FROM {$wpdb->prefix}hc_categories WHERE status='published' AND deleted_at IS NULL ORDER BY name ASC LIMIT 300",ARRAY_A);
   $summary=$wpdb->get_row("SELECT COUNT(*) total,SUM(s.status='indexed' AND s.source_updated_at IS NOT NULL AND s.source_updated_at>=a.updated_at) indexed,
-   SUM(s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)) outdated,SUM(s.status IN ('failed','retry_wait')) failed,SUM(s.id IS NULL OR s.status='not_indexed') not_indexed
+   SUM(s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)) outdated,SUM(s.status IN ('failed','retry_wait')) failed,SUM(s.status='unindex_pending') unindex_pending,SUM(s.id IS NULL OR s.status='not_indexed') not_indexed
    FROM {$wpdb->prefix}hc_articles a {$join} WHERE ".self::live_sql('a'),ARRAY_A);
   wp_send_json_success(array('items'=>$rows?:array(),'total'=>$total,'page'=>$page,'per_page'=>$per,'pages'=>max(1,(int)ceil($total/$per)),
    'categories'=>$cats?:array(),'summary'=>array_map('absint',(array)$summary)));
@@ -262,7 +262,7 @@ class HC_AI_Index_Manager {
   if(!$type)wp_send_json_error(array('message'=>'Choose FAQs or WordPress content.'),400);
   $page=max(1,absint($_POST['page']??1));$per=max(10,min(50,absint($_POST['per_page']??20)));
   $query=sanitize_text_field(wp_unslash($_POST['query']??''));$filter=sanitize_key($_POST['status']??'all');
-  if(!in_array($filter,array('all','indexed','outdated','failed','not_indexed','retry_wait'),true))$filter='all';
+  if(!in_array($filter,array('all','indexed','outdated','failed','not_indexed','retry_wait','unindex_pending'),true))$filter='all';
   $registry=self::table('sources');$items=array();$total=0;$public_types=class_exists('HC_AI')?HC_AI::public_ai_post_types():array();$enabled_types=class_exists('HC_AI')?HC_AI::enabled_ai_post_types():array();
   if($type==='helpcenter_faq'){
    $faq_table=$wpdb->prefix.'hc_faqs';$where=array("f.status='published'","f.deleted_at IS NULL");
@@ -274,7 +274,7 @@ class HC_AI_Index_Manager {
    $join=' LEFT JOIN '.$registry." s ON s.source_type='helpcenter_faq' AND s.source_id=CAST(f.id AS CHAR)";
    if($filter==='indexed')$where[]="s.status='indexed' AND s.source_updated_at=f.updated_at";
    elseif($filter==='outdated')$where[]="s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<>f.updated_at)";
-   elseif(in_array($filter,array('failed','retry_wait'),true))$where[]=$wpdb->prepare('s.status=%s',$filter);
+   elseif(in_array($filter,array('failed','retry_wait','unindex_pending'),true))$where[]=$wpdb->prepare('s.status=%s',$filter);
    elseif($filter==='not_indexed')$where[]="(s.id IS NULL OR s.status='not_indexed')";
    $where_sql=implode(' AND ',$where);
    $count_sql="SELECT COUNT(*) FROM {$faq_table} f {$join} WHERE {$where_sql}";
@@ -340,7 +340,7 @@ class HC_AI_Index_Manager {
  public static function ajax_jobs(){
   self::admin_check();global $wpdb;if(get_option(self::ACTIVE_JOB))self::sync_active_job();
   $jobs=$wpdb->get_results('SELECT id,job_type,status,total,processed,succeeded,failed,cursor,last_error,started_at,updated_at,completed_at FROM '.self::table('jobs').' ORDER BY id DESC LIMIT 25',ARRAY_A);
-  $failed=array();if($jobs)$failed=$wpdb->get_results($wpdb->prepare('SELECT source_type,source_id,status,error,updated_at FROM '.self::table('job_items').' WHERE job_id=%d AND status IN (%s,%s) ORDER BY updated_at DESC LIMIT 20',absint($jobs[0]['id']),'failed','retry_wait'),ARRAY_A);
+  $failed=array();if($jobs)$failed=$wpdb->get_results($wpdb->prepare('SELECT source_type,source_id,status,error,updated_at FROM '.self::table('job_items').' WHERE job_id=%d AND status IN (%s,%s,%s) ORDER BY updated_at DESC LIMIT 20',absint($jobs[0]['id']),'failed','retry_wait','unindex_pending'),ARRAY_A);
   $now=time();foreach((array)$jobs as &$job){$started=strtotime((string)$job['started_at']);$end=in_array($job['status'],array('running','paused','queued'),true)?$now:(strtotime((string)($job['completed_at']?:$job['updated_at']))?:$now);$elapsed=max(0,$end-($started?:$now));$processed=absint($job['processed']);$rate=$elapsed>0?round($processed*60/$elapsed,2):0;$job['duration_seconds']=$elapsed;$job['articles_per_minute']=$rate;$job['eta_seconds']=(in_array($job['status'],array('running','paused','queued'),true)&&$rate>0)?(int)ceil(max(0,absint($job['total'])-$processed)*60/$rate):null;}unset($job);
   wp_send_json_success(array('jobs'=>$jobs?:array(),'latest_failed'=>$failed?:array(),'active_job_id'=>absint(get_option(self::ACTIVE_JOB,0)),'schedule_frequency'=>sanitize_key((string)get_option('hc_ai_index_schedule_frequency','off')),'schedule_next_run'=>wp_next_scheduled('hc_ai_scheduled_reindex')?:0,'schedule_last_result'=>(string)get_option('hc_ai_index_schedule_last_result','')));
  }
@@ -385,7 +385,7 @@ class HC_AI_Index_Manager {
   $sql="SELECT COUNT(*) total,SUM(s.id IS NULL OR s.status='not_indexed') not_indexed,
    SUM(s.status='indexed' AND s.source_updated_at IS NOT NULL AND s.source_updated_at>=a.updated_at) current_indexed,
    SUM(s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)) outdated,
-   SUM(s.status='failed') failed,SUM(s.status='retry_wait') retry_wait,SUM(COALESCE(s.stale_chunks,0)) stale_chunks
+   SUM(s.status='failed') failed,SUM(s.status='retry_wait') retry_wait,SUM(s.status='unindex_pending') unindex_pending,SUM(COALESCE(s.stale_chunks,0)) stale_chunks
    FROM {$wpdb->prefix}hc_articles a {$join} WHERE ".self::live_sql('a');
   $summary=$wpdb->get_row($sql,ARRAY_A);$orphan=(int)$wpdb->get_var('SELECT COUNT(*) FROM '.self::table('sources')." s LEFT JOIN {$wpdb->prefix}hc_articles a ON a.id=CAST(s.source_id AS UNSIGNED) WHERE s.source_type='helpcenter_article' AND a.id IS NULL");
   $vector_summary=$wpdb->get_row("SELECT
@@ -393,7 +393,7 @@ class HC_AI_Index_Manager {
    SUM(vector_health_status='mismatch') mismatch,SUM(vector_health_status='unverifiable') unverifiable,
    SUM(vector_health_status='recent') recent,SUM(vector_health_status='unknown') unaudited
    FROM ".self::table('sources')." WHERE source_type IN ('helpcenter_article','helpcenter_faq','wordpress_post') AND status='indexed'",ARRAY_A);
-  $extended_summary=$wpdb->get_results("SELECT source_type,COUNT(*) total,SUM(status='indexed') indexed,SUM(status='failed') failed,SUM(status='retry_wait') retry_wait FROM ".self::table('sources')." WHERE source_type IN ('helpcenter_faq','wordpress_post') GROUP BY source_type",ARRAY_A);
+  $extended_summary=$wpdb->get_results("SELECT source_type,COUNT(*) total,SUM(status='indexed') indexed,SUM(status='failed') failed,SUM(status='retry_wait') retry_wait,SUM(status='unindex_pending') unindex_pending FROM ".self::table('sources')." WHERE source_type IN ('helpcenter_faq','wordpress_post') GROUP BY source_type",ARRAY_A);
   $extended_counts=array();foreach((array)$extended_summary as $source_row)$extended_counts[sanitize_key((string)$source_row['source_type'])]=array_map('absint',$source_row);
   $orphaned_extended=(int)$wpdb->get_var("SELECT COUNT(*) FROM ".self::table('sources')." s LEFT JOIN {$wpdb->prefix}hc_faqs f ON s.source_type='helpcenter_faq' AND f.id=CAST(s.source_id AS UNSIGNED) LEFT JOIN {$wpdb->posts} p ON s.source_type='wordpress_post' AND p.ID=CAST(s.source_id AS UNSIGNED) WHERE (s.source_type='helpcenter_faq' AND f.id IS NULL) OR (s.source_type='wordpress_post' AND p.ID IS NULL)");
   wp_send_json_success(array('summary'=>array_map('absint',(array)$summary),'extended_sources'=>$extended_counts,'vector_health'=>array_map('absint',(array)$vector_summary),'orphaned_registry_rows'=>$orphan,'orphaned_extended_source_rows'=>$orphaned_extended,'message'=>'Local article and extended-source state plus last recorded Pinecone audit results checked. Run a fresh vector audit to verify live documents.'));
