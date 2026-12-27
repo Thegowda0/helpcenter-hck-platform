@@ -130,7 +130,7 @@ assert.match(sourceUrlGuard, /strpos\(\$path,\s*\$prefix\)\s*===\s*0/);
 const clientHistoryStart = platform.indexOf('public static function client_history(');
 const saveMessageStart = platform.indexOf('public static function save_message(', clientHistoryStart);
 const clientHistory = platform.slice(clientHistoryStart, saveMessageStart);
-assert.match(clientHistory, /self::is_public_article_source_url\(\$source\['url'\]\)/);
+assert.match(clientHistory, /self::is_public_knowledge_source_url\(\$source\['url'\]\)/);
 assert.match(clientHistory, /sanitize_text_field\(\(string\)\s*\$source\['title'\]\)/);
 assert.match(clientHistory, /array_slice\(\$decoded,\s*0,\s*8\)/);
 const saveMessage = platform.slice(saveMessageStart);
