@@ -548,7 +548,40 @@ class HC_AI {
   update_option('hc_ai_article_index_manifest',$manifest,false);
   if(class_exists('HC_AI_Index_Manager'))do_action('hc_ai_index_manifest_updated',$article,$manifest[(string)$id]);
  }
-private static function article_quality_score($article){
+ /** Persist article index lifecycle when the original article row has already been deleted. */
+ private static function set_article_registry_state($article_id,$status,$chunks=0,$stale_chunks=0,$vector_ids=array(),$error='',$fallback=array()){
+  global $wpdb;
+  $id=absint($article_id);if(!$id||!class_exists('HC_AI_Index_Manager'))return false;
+  $old=HC_AI_Index_Manager::get_source_record('helpcenter_article',(string)$id);
+  $old=is_array($old)?$old:array();
+  $fallback=is_array($fallback)?$fallback:array();
+  $vectors=array_values(array_unique(array_filter(array_map('sanitize_text_field',(array)$vector_ids))));
+  $status=sanitize_key((string)$status);
+  $title=(string)($old['title']??($fallback['title']??('Deleted article #'.$id)));
+  $content_hash=(string)($old['content_hash']??($fallback['content_hash']??''));
+  $chunker=(string)($old['chunker_version']??($fallback['chunker_version']??''));
+  $source_updated=(string)($old['source_updated_at']??($fallback['updated_at']??''));
+  $indexed_at=(string)($old['indexed_at']??($fallback['indexed_at']??''));
+  if($status==='not_indexed')$indexed_at='';
+  $data=array(
+   'source_type'=>'helpcenter_article','source_id'=>(string)$id,
+   'title'=>sanitize_text_field($title),'category_id'=>absint($old['category_id']??($fallback['category_id']??0)),
+   'status'=>$status,'chunks'=>max(0,absint($chunks)),'stale_chunks'=>max(0,absint($stale_chunks)),
+   'content_hash'=>preg_match('/^[a-f0-9]{64}$/',$content_hash)?$content_hash:'',
+   'source_updated_at'=>$source_updated!==''?$source_updated:null,
+   'indexed_at'=>$indexed_at!==''?$indexed_at:null,
+   'error'=>sanitize_textarea_field((string)$error),
+   'vector_ids'=>wp_json_encode($vectors),'chunker_version'=>sanitize_key($chunker),
+   'expected_vector_count'=>count($vectors)?count($vectors):max(0,absint($chunks)),
+   'actual_vector_count'=>0,'missing_vector_count'=>0,'unexpected_vector_count'=>0,
+   'metadata_mismatch_count'=>0,'vector_health_status'=>'unknown','vector_audit_at'=>null,
+   'vector_health_error'=>'','quality_score'=>absint($old['quality_score']??($fallback['quality_score']??0)),
+   'checked_at'=>current_time('mysql')
+  );
+  $saved=$wpdb->replace($wpdb->prefix.'hc_ai_index_sources',$data);
+  return $saved!==false;
+ }
+ private static function article_quality_score($article){
   $title=trim(wp_strip_all_tags((string)($article->title??'')));$excerpt=trim(wp_strip_all_tags((string)($article->excerpt??'')));$content=trim(wp_strip_all_tags(strip_shortcodes((string)($article->content??''))));$plain=preg_replace('/\s+/u',' ',$content);$len=mb_strlen($plain);$score=0;
   if($title!=='')$score+=15;if(mb_strlen($title)>=12)$score+=5;if($excerpt!=='')$score+=10;if(mb_strlen($excerpt)>=40)$score+=5;
   if($len>=100)$score+=10;if($len>=300)$score+=10;if($len>=700)$score+=10;if($len>=1200)$score+=10;
@@ -653,27 +686,21 @@ private static function article_quality_score($article){
   $ids=is_array($row['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$row['vector_ids']))):array();
   // Hide uncertain/partially deleted vectors from customer retrieval before the network mutation.
   if($a)self::set_article_manifest($a,'unindex_pending',$chunks,'Unindex pending: waiting for Pinecone deletion confirmation.',$stale,$ids);
-  elseif(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array(
-   'status'=>'unindex_pending','chunks'=>$chunks,'stale_chunks'=>$stale,'vector_ids'=>wp_json_encode($ids),
-   'error'=>'Unindex pending: waiting for Pinecone deletion confirmation.','checked_at'=>current_time('mysql')
-  ),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
+  elseif(!self::set_article_registry_state($id,'unindex_pending',$chunks,$stale,$ids,'Unindex pending: waiting for Pinecone deletion confirmation.',$row))
+   wp_send_json_error(array('message'=>'Could not save unindex-pending state. No Pinecone deletion was attempted; retry after the database is healthy.','article_id'=>$id),500);
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
   $res=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');
   if(is_wp_error($res)){
    $message='Unindex pending: Pinecone deletion was not confirmed. Retry Unindex before re-indexing this article. '.$res->get_error_message();
    if($a)self::set_article_manifest($a,'unindex_pending',$chunks,$message,$stale,$ids);
-   elseif(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array('status'=>'unindex_pending','error'=>sanitize_textarea_field($message),'checked_at'=>current_time('mysql')),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
+   else self::set_article_registry_state($id,'unindex_pending',$chunks,$stale,$ids,$message,$row);
    wp_send_json_error(array('message'=>$message,'article_id'=>$id,'unindex_pending'=>true));
   }
   if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());
   else{
+   if(!self::set_article_registry_state($id,'not_indexed',0,0,array(),'',$row))
+    wp_send_json_error(array('message'=>'Pinecone deletion succeeded, but the local index registry could not be cleared. The source remains hidden from retrieval; retry Unindex to reconcile it.','article_id'=>$id,'unindex_pending'=>true),500);
    unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);
-   if(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array(
-    'status'=>'not_indexed','chunks'=>0,'stale_chunks'=>0,'vector_ids'=>wp_json_encode(array()),
-    'expected_vector_count'=>0,'actual_vector_count'=>0,'missing_vector_count'=>0,'unexpected_vector_count'=>0,
-    'metadata_mismatch_count'=>0,'vector_health_status'=>'unknown','vector_audit_at'=>null,'vector_health_error'=>'',
-    'error'=>'','checked_at'=>current_time('mysql')
-   ),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
   }
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
   wp_send_json_success(array('message'=>'Unindexed article #'.$id.'; Pinecone accepted deletion.','article_id'=>$id,'deleted_chunks'=>$chunks));
@@ -704,26 +731,22 @@ private static function article_quality_score($article){
    $a=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at FROM {$table} WHERE id=%d",$id));
    // Each article becomes non-retrievable before issuing a delete that could time out or partially complete.
    if($a)self::set_article_manifest($a,'unindex_pending',$chunks,'Unindex pending: waiting for Pinecone deletion confirmation.',$stale,$vector_ids);
-   elseif(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array(
-    'status'=>'unindex_pending','chunks'=>$chunks,'stale_chunks'=>$stale,'vector_ids'=>wp_json_encode($vector_ids),
-    'error'=>'Unindex pending: waiting for Pinecone deletion confirmation.','checked_at'=>current_time('mysql')
-   ),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
+   elseif(!self::set_article_registry_state($id,'unindex_pending',$chunks,$stale,$vector_ids,'Unindex pending: waiting for Pinecone deletion confirmation.',$row)){
+    $errors[]='Article #'.$id.': could not persist unindex-pending state; Pinecone delete was not attempted.';continue;
+   }
    $res=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');
    if(is_wp_error($res)){
     $message='Article #'.$id.' remains unindex-pending because Pinecone deletion was not confirmed: '.$res->get_error_message();
     if($a)self::set_article_manifest($a,'unindex_pending',$chunks,$message,$stale,$vector_ids);
-    elseif(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array('status'=>'unindex_pending','error'=>sanitize_textarea_field($message),'checked_at'=>current_time('mysql')),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
+    else self::set_article_registry_state($id,'unindex_pending',$chunks,$stale,$vector_ids,$message,$row);
     $errors[]=$message;continue;
    }
    if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());
    else{
+    if(!self::set_article_registry_state($id,'not_indexed',0,0,array(),'',$row)){
+     $errors[]='Article #'.$id.': Pinecone deletion succeeded but the source registry could not be cleared; retry Unindex to reconcile it.';continue;
+    }
     unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);
-    if(class_exists('HC_AI_Index_Manager'))$wpdb->update($wpdb->prefix.'hc_ai_index_sources',array(
-     'status'=>'not_indexed','chunks'=>0,'stale_chunks'=>0,'vector_ids'=>wp_json_encode(array()),
-     'expected_vector_count'=>0,'actual_vector_count'=>0,'missing_vector_count'=>0,'unexpected_vector_count'=>0,
-     'metadata_mismatch_count'=>0,'vector_health_status'=>'unknown','vector_audit_at'=>null,'vector_health_error'=>'',
-     'error'=>'','checked_at'=>current_time('mysql')
-    ),array('source_type'=>'helpcenter_article','source_id'=>(string)$id));
    }
    $done++;
   }

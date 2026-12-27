@@ -121,7 +121,9 @@ assert.ok(config.includes('button.disabled=false;return'),'Bulk article Index re
 
 assert.ok(ai.includes("HC_AI_Index_Manager::get_source_record('helpcenter_article',(string)$id)"),'Single and bulk article unindex can fall back to the scalable source registry.');
 assert.ok(ai.includes("if($a)self::set_article_manifest($a,'not_indexed',0,'',0,array());"),'Successful bulk unindex clears article compatibility-manifest state.');
-assert.ok(ai.includes("array('status'=>'not_indexed','chunks'=>0,'stale_chunks'=>0"),'Bulk unindex clears source-registry state for deleted articles.');
+assert.ok(ai.includes('private static function set_article_registry_state('),'Deleted article rows have a checked durable registry-state fallback.');
+assert.ok(ai.includes("$saved=$wpdb->replace($wpdb->prefix.'hc_ai_index_sources',$data)"),'The deleted-row fallback inserts or updates the source registry, rather than relying on UPDATE-only semantics.');
+assert.ok(ai.includes('return $saved!==false;'),'The deleted-row fallback reports persistence failures to the unindex flow.');
 const singleUnindexStart=ai.indexOf('public static function unindex_article()');
 const singleUnindexEnd=ai.indexOf('public static function unindex_articles()',singleUnindexStart);
 const singleUnindex=ai.slice(singleUnindexStart,singleUnindexEnd);
@@ -132,6 +134,15 @@ const bulkUnindexEnd=ai.indexOf('public static function train_text()',bulkUninde
 const bulkUnindex=ai.slice(bulkUnindexStart,bulkUnindexEnd);
 assert.ok(bulkUnindex.indexOf("set_article_manifest($a,'unindex_pending'")<bulkUnindex.indexOf("self::pinecone('/namespaces/'.$ns.'/documents/delete'"),'Bulk article unindex marks each row non-retrievable before network deletion.');
 assert.ok(bulkUnindex.includes("$row['status']==='not_indexed'&&empty($row['vector_ids'])"),'Bulk unindex still retries a prior pending cleanup even when chunk count is zero.');
+const articleRegistryFallback=ai.slice(ai.indexOf('private static function set_article_registry_state('),ai.indexOf('private static function article_quality_score',ai.indexOf('private static function set_article_registry_state(')));
+assert.ok(articleRegistryFallback.includes("$wpdb->replace($wpdb->prefix.'hc_ai_index_sources',$data)"),'Deleted article fallback uses registry upsert so a missing row is recreated.');
+assert.ok(articleRegistryFallback.includes("return $saved!==false;"),'Registry write must be checked, not silently treated as successful.');
+const articleSingleUnindex=ai.slice(singleUnindexStart,singleUnindexEnd);
+assert.ok(articleSingleUnindex.indexOf("set_article_registry_state($id,'unindex_pending'")<articleSingleUnindex.indexOf("self::pinecone('/namespaces/'.$ns.'/documents/delete'"),'Deleted single-article rows must persist pending state before deleting Pinecone vectors.');
+const articleBulkUnindex=ai.slice(bulkUnindexStart,bulkUnindexEnd);
+assert.ok(articleBulkUnindex.indexOf("set_article_registry_state($id,'unindex_pending'")<articleBulkUnindex.indexOf("self::pinecone('/namespaces/'.$ns.'/documents/delete'"),'Deleted bulk-article rows must persist pending state before deleting Pinecone vectors.');
+assert.ok(articleSingleUnindex.includes("Pinecone deletion succeeded, but the local index registry could not be cleared."),'Single unindex reports a failed local clear after remote deletion.');
+assert.ok(articleBulkUnindex.includes("Pinecone deletion succeeded but the source registry could not be cleared"),'Bulk unindex reports a failed local clear after remote deletion.');
 const pendingExtUnindex=ai.slice(extUnindexStart,extUnindexEnd);
 assert.ok(pendingExtUnindex.indexOf("record_extended_source($record,'unindex_pending'")<pendingExtUnindex.indexOf("self::pinecone('/namespaces/'.$ns.'/documents/delete'"),'FAQ/WordPress unindex marks a source pending before its first Pinecone delete.');
 assert.ok(pendingExtUnindex.includes("'hc_ai_extended_unindex_pending'"),'A failed extended-source delete remains visible and retryable.');
