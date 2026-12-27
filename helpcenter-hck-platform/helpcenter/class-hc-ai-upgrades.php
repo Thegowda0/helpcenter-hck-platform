@@ -358,6 +358,7 @@ class HC_RAG_Enhancements {
         global $wpdb;
         $article_ids = array();
         $extended_groups = array('helpcenter_faq' => array(), 'wordpress_post' => array());
+        $approved_manual_ids = array();
         foreach ((array) $hits as $hit) {
             $fields = $hit['fields'] ?? $hit;
             $article_id = absint($fields['article_id'] ?? 0);
@@ -369,6 +370,10 @@ class HC_RAG_Enhancements {
             if (isset($extended_groups[$type])) {
                 $source_id = absint($fields['source_id'] ?? 0);
                 if ($source_id) $extended_groups[$type][$source_id] = $source_id;
+            }
+            if ($type === 'manual' && sanitize_key((string) ($fields['source_type'] ?? '')) === 'approved_url') {
+                $training_id = sanitize_text_field((string) ($fields['training_id'] ?? ''));
+                if (preg_match('/^hc-manual-[A-Za-z0-9]{16}$/', $training_id)) $approved_manual_ids[$training_id] = $training_id;
             }
         }
 
@@ -395,6 +400,8 @@ class HC_RAG_Enhancements {
         if (class_exists('HC_AI') && ($extended_groups['helpcenter_faq'] || $extended_groups['wordpress_post'])) {
             $extended_current = HC_AI::validate_extended_sources_for_retrieval($extended_groups);
         }
+        $approved_manual_current = class_exists('HC_AI') && $approved_manual_ids
+            ? HC_AI::approved_url_training_records_for_retrieval(array_values($approved_manual_ids)) : array();
         $article_registry = array();
         if ($article_ids) {
             $marks = implode(',', array_fill(0, count($article_ids), '%s'));
@@ -417,7 +424,8 @@ class HC_RAG_Enhancements {
                 'missing_content_fingerprint_ids' => array(),
                 'stale_content_fingerprint_ids' => array(),
                 'missing_live_extended_source_ids' => array(),
-                'stale_extended_source_ids' => array()
+                'stale_extended_source_ids' => array(),
+                'stale_approved_url_ids' => array()
             );
         }
 
@@ -460,7 +468,31 @@ class HC_RAG_Enhancements {
 
             $type = sanitize_key((string) ($fields['content_type'] ?? ''));
             if ($type === 'manual') {
-                // Existing administrator-entered manual knowledge remains intentionally URL-less.
+                $manual_source_type = sanitize_key((string) ($fields['source_type'] ?? ''));
+                if ($manual_source_type === 'approved_url') {
+                    $training_id = sanitize_text_field((string) ($fields['training_id'] ?? ''));
+                    $current = $approved_manual_current[$training_id] ?? null;
+                    $stored_hash = (string) ($fields['content_hash'] ?? '');
+                    if (!$current || $stored_hash === '' || !hash_equals((string) $current['content_hash'], $stored_hash)
+                        || (string) ($fields['chunker_version'] ?? '') !== 'manual-url-v1') {
+                        if ($track) $filter_diagnostics['stale_approved_url_ids'][] = $training_id;
+                        continue;
+                    }
+                    $fields['title'] = (string) $current['title'];
+                    $fields['url'] = (string) $current['url'];
+                    $fields['source_label'] = 'Approved URL';
+                    if (isset($hit['fields']) && is_array($hit['fields'])) $hit['fields'] = $fields;
+                    else $hit = $fields;
+                    $hit['_hc_approved_url_verified'] = true;
+                    $out[] = $hit;
+                    continue;
+                }
+                // Legacy manual training remains URL-less. Never trust an arbitrary
+                // URL field on a vector that does not map to an approved URL record.
+                if ($manual_source_type !== '') continue;
+                $fields['url'] = '';
+                if (isset($hit['fields']) && is_array($hit['fields'])) $hit['fields'] = $fields;
+                else $hit = $fields;
                 $out[] = $hit;
                 continue;
             }
@@ -678,10 +710,14 @@ class HC_RAG_Enhancements {
             if ($chunker_version === '') $chunker_version = 'legacy';
             if ($content_type !== 'manual' && !in_array($chunker_version, array('legacy', 'h2h3-v1', 'keyword-v1', 'extended-v1'), true)) continue;
             if ($is_manual) {
-                // Manual training records intentionally have no public article URL.
-                // Accept only IDs created by the administrator-only train_text() flow.
                 $training_id = sanitize_text_field((string) ($meta['training_id'] ?? ''));
                 if (!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/', $training_id)) continue;
+                $manual_source_type = sanitize_key((string) ($meta['source_type'] ?? ''));
+                if ($manual_source_type === 'approved_url') {
+                    if ((string) ($meta['chunker_version'] ?? '') !== 'manual-url-v1'
+                        || empty($hit['_hc_approved_url_verified']) || empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])
+                        || !HC_AI::is_current_approved_url_training($training_id, (string) $meta['url'], (string) ($meta['content_hash'] ?? ''))) continue;
+                } elseif ($manual_source_type !== '') continue;
             } elseif (in_array($content_type, array('helpcenter_faq', 'wordpress_post'), true)) {
                 if (empty($hit['_hc_extended_source_verified']) || (string) ($meta['source_type'] ?? '') !== $content_type
                     || !absint($meta['source_id'] ?? 0) || empty($meta['url']) || !wp_http_validate_url((string) $meta['url'])) continue;

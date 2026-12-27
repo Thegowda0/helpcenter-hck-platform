@@ -38,6 +38,6 @@ assert.ok(retry.includes("retry batch lost its lock"),'A request that loses its 
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header,'0.2.49');
+assert.equal(header,'0.2.50');
 assert.equal(runtime,header);
 console.log('PASS: v0.2.48 protects full-index controls from targeting retry jobs and renews targeted-retry leases before advancing durable progress.');

@@ -254,6 +254,7 @@ jobs:
           node tests/test-v0247-index-control-recovery.mjs
           node tests/test-v0248-index-job-start-and-resume.mjs
           node tests/test-v0249-index-job-history-readonly.mjs
+          node tests/test-v0250-approved-url-knowledge-sources.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs

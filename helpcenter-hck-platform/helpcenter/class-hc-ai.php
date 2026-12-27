@@ -16,7 +16,7 @@ class HC_AI {
   add_action('wp_ajax_hc_ai_conversation_sync',array(__CLASS__,'conversation_sync')); add_action('wp_ajax_nopriv_hc_ai_conversation_sync',array(__CLASS__,'conversation_sync'));
   add_action('wp_ajax_hc_ai_search_summary',array(__CLASS__,'search_summary')); add_action('wp_ajax_nopriv_hc_ai_search_summary',array(__CLASS__,'search_summary'));
   add_action('wp_ajax_hc_ai_index_start',array(__CLASS__,'start_index')); add_action('wp_ajax_hc_ai_test',array(__CLASS__,'test_connection'));
-  add_action('wp_ajax_hc_ai_index_selected',array(__CLASS__,'index_selected')); add_action('wp_ajax_hc_ai_unindex_article',array(__CLASS__,'unindex_article')); add_action('wp_ajax_hc_ai_unindex_articles',array(__CLASS__,'unindex_articles'));  add_action('wp_ajax_hc_ai_train_text',array(__CLASS__,'train_text')); add_action('wp_ajax_hc_ai_delete_training',array(__CLASS__,'delete_manual_training')); add_action('wp_ajax_hc_ai_models',array(__CLASS__,'list_models')); add_action('wp_ajax_hc_ai_test_web_search',array(__CLASS__,'test_web_search')); add_action('wp_ajax_hc_ai_keyword_index_status',array(__CLASS__,'keyword_index_status_ajax')); add_action('wp_ajax_hc_ai_build_keyword_index',array(__CLASS__,'queue_keyword_index_build')); add_action('hc_ai_build_keyword_fulltext',array(__CLASS__,'build_keyword_fulltext_index')); add_action('wp_ajax_hc_ai_index_stats',array(__CLASS__,'index_stats')); add_action('wp_ajax_hc_ai_test_retrieval',array(__CLASS__,'test_retrieval'));
+  add_action('wp_ajax_hc_ai_index_selected',array(__CLASS__,'index_selected')); add_action('wp_ajax_hc_ai_unindex_article',array(__CLASS__,'unindex_article')); add_action('wp_ajax_hc_ai_unindex_articles',array(__CLASS__,'unindex_articles'));  add_action('wp_ajax_hc_ai_train_text',array(__CLASS__,'train_text')); add_action('wp_ajax_hc_ai_index_approved_url',array(__CLASS__,'index_approved_url')); add_action('wp_ajax_hc_ai_delete_training',array(__CLASS__,'delete_manual_training')); add_action('wp_ajax_hc_ai_models',array(__CLASS__,'list_models')); add_action('wp_ajax_hc_ai_test_web_search',array(__CLASS__,'test_web_search')); add_action('wp_ajax_hc_ai_keyword_index_status',array(__CLASS__,'keyword_index_status_ajax')); add_action('wp_ajax_hc_ai_build_keyword_index',array(__CLASS__,'queue_keyword_index_build')); add_action('hc_ai_build_keyword_fulltext',array(__CLASS__,'build_keyword_fulltext_index')); add_action('wp_ajax_hc_ai_index_stats',array(__CLASS__,'index_stats')); add_action('wp_ajax_hc_ai_test_retrieval',array(__CLASS__,'test_retrieval'));
   // Index Manager AJAX endpoints are registered by HC_AI_Index_Manager.
   // The isolated Help Center wrapper renders the widget directly. Avoid wp_footer
   // so the active theme cannot inject its own footer content into this standalone view.
@@ -481,16 +481,19 @@ class HC_AI {
    $manual=$content_type==='manual';$extended=in_array($content_type,array('helpcenter_faq','wordpress_post'),true)&&!empty($hit['_hc_extended_source_verified']);
    $url=!empty($fields['url'])?esc_url_raw($fields['url']):'';
    if(empty($fields['text']))continue;
+   $approved_manual=$manual&&sanitize_key((string)($fields['source_type']??''))==='approved_url'&&!empty($hit['_hc_approved_url_verified']);
    if($manual){
     $training_id=sanitize_text_field((string)($fields['training_id']??''));
     if(!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/',$training_id))continue;
+    if($approved_manual&&!self::is_current_approved_url_training($training_id,$url,(string)($fields['content_hash']??'')))continue;
+    if(!$approved_manual&&sanitize_key((string)($fields['source_type']??''))!=='')continue;
    }elseif(!$url||!wp_http_validate_url($url))continue;
    if(in_array($content_type,array('helpcenter_faq','wordpress_post'),true)&&!$extended)continue;
-   $source_type_label=$manual?'Manual knowledge':($content_type==='helpcenter_faq'?'HelpCenter FAQ':($content_type==='wordpress_post'?'WordPress content':'Help Center article'));
+   $source_type_label=$approved_manual?'Approved URL':($manual?'Manual knowledge':($content_type==='helpcenter_faq'?'HelpCenter FAQ':($content_type==='wordpress_post'?'WordPress content':'Help Center article')));
    $source_id=$manual?$training_id:($extended?(string)($fields['source_id']??''):absint($fields['article_id']??0));
    $out[]=array(
     'title'=>(string)($fields['title']??'Untitled knowledge'),
-    'url'=>$manual?'':$url,
+    'url'=>$approved_manual?$url:($manual?'':$url),
     'type'=>$source_type_label,
     'source_id'=>$source_id,
     'score'=>round($score,5),
@@ -761,11 +764,190 @@ class HC_AI {
 if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save Pinecone settings first.'));$dim_check=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($dim_check))wp_send_json_error(array('message'=>'Pinecone connection failed: '.$dim_check->get_error_message()));$actual_dim=(int)($dim_check['dimension']??0);$configured_dim=absint(self::opt('vector_dimension','768'));if($actual_dim&&$actual_dim!==$configured_dim)wp_send_json_error(array('message'=>'Dimension mismatch: configured '.$configured_dim.', Pinecone index '.$actual_dim.'. Correct the dimension before adding knowledge.'));
   $title=sanitize_text_field(wp_unslash($_POST['title']??''));$text=sanitize_textarea_field(wp_unslash($_POST['training_text']??''));$source=sanitize_text_field(wp_unslash($_POST['source_label']??'Manual knowledge'));
   if(mb_strlen($title)<2||mb_strlen($title)>180)wp_send_json_error(array('message'=>'Enter a title between 2 and 180 characters.'));if(mb_strlen($text)<20||mb_strlen($text)>20000)wp_send_json_error(array('message'=>'Training text must be between 20 and 20,000 characters.'));
+  $existing_manual=get_option('hc_ai_manual_training',array());if(!is_array($existing_manual))$existing_manual=array();if(count($existing_manual)>=300)wp_send_json_error(array('message'=>'The manual knowledge library has reached 300 sources. Delete an old source before adding another.'));
   $id='hc-manual-'.wp_generate_password(16,false,false);$chunks=self::chunks("Title: {$title}\nSource: {$source}\nContent: {$text}");$vectors=array();$dim=absint(self::opt('vector_dimension','768'));
   foreach($chunks as $i=>$chunk){$v=self::vector($chunk);if(is_wp_error($v))wp_send_json_error(array('message'=>'Embedding failed: '.$v->get_error_message()));if(count($v)!==$dim)wp_send_json_error(array('message'=>'Embedding dimension mismatch. Selected model returned '.count($v).' values, configured dimension is '.$dim.'.'));$vectors[]=array('_id'=>$id.'-'.$i,self::document_vector_field()=>$v,'title'=>$title,'text'=>mb_substr($chunk,0,4000),'content_type'=>'manual','training_id'=>$id,'source_label'=>$source,'chunk_index'=>$i,'embedding_provider'=>self::opt('embedding_provider','gemini'),'embedding_model'=>self::opt(self::opt('embedding_provider','gemini').'_embedding_model',self::opt('embedding_provider','gemini')==='openai'?'text-embedding-3-small':'gemini-embedding-001'),'embedding_dimension'=>count($v));}
   if(!$vectors)wp_send_json_error(array('message'=>'No indexable text was found.'));$res=self::pinecone('/namespaces/'.rawurlencode((string)self::opt('namespace','helpcenter')).'/documents/upsert',array('documents'=>$vectors));if(is_wp_error($res))wp_send_json_error(array('message'=>'Pinecone upsert failed: '.$res->get_error_message()));$accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));if($accepted!==count($vectors))wp_send_json_error(array('message'=>'Pinecone accepted '.$accepted.' of '.count($vectors).' training chunks.'));
   $items=get_option('hc_ai_manual_training',array());if(!is_array($items))$items=array();$items[]=array('id'=>$id,'title'=>$title,'source'=>$source,'chunks'=>count($vectors),'created_at'=>current_time('mysql'),'characters'=>mb_strlen($text),'status'=>'indexed');update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);if(count($items)>300)$items=array_slice($items,-300);update_option('hc_ai_manual_training',$items,false);wp_send_json_success(array('message'=>'Training text indexed successfully in '.count($vectors).' chunks. This adds searchable knowledge; it does not fine-tune model weights.'));
  }
+ /** Normalize an administrator-approved external URL. Only HTTPS/443 public URLs are eligible. */
+ private static function normalize_approved_source_url($url){
+  $url=esc_url_raw(trim((string)$url));
+  if(!$url||!wp_http_validate_url($url))return '';
+  $parts=wp_parse_url($url);
+  if(!is_array($parts)||strtolower((string)($parts['scheme']??''))!=='https'||empty($parts['host']))return '';
+  if(isset($parts['user'])||isset($parts['pass']))return '';
+  if(isset($parts['port'])&&(int)$parts['port']!==443)return '';
+  $query=(string)($parts['query']??'');
+  if($query!==''){
+   parse_str($query,$query_args);
+   foreach(array_keys((array)$query_args) as $key){
+    if(preg_match('/token|secret|password|passwd|auth|session|signature|jwt|bearer|api[_-]?key|access[_-]?key|(^|[_-])key($|[_-])|ticket|otp|email|code/i',(string)$key))return '';
+   }
+  }
+  return preg_replace('/#.*$/','',$url);
+ }
+
+ /** Read one manual or approved-URL knowledge source by its exact stable training ID. */
+ public static function get_manual_training_record($training_id){
+  $id=sanitize_text_field((string)$training_id);
+  if(!preg_match('/^hc-manual-[A-Za-z0-9]{16}$/',$id))return null;
+  $items=get_option('hc_ai_manual_training',array());if(!is_array($items))return null;
+  foreach($items as $row)if(is_array($row)&&hash_equals($id,(string)($row['id']??'')))return $row;
+  return null;
+ }
+ private static function remove_manual_training_record($training_id){
+  $id=sanitize_text_field((string)$training_id);$items=get_option('hc_ai_manual_training',array());if(!is_array($items))return false;
+  $next=array_values(array_filter($items,function($row)use($id){return (string)($row['id']??'')!==$id;}));
+  update_option('hc_ai_manual_training',$next,false);
+  foreach((array)get_option('hc_ai_manual_training',array()) as $row)if((string)($row['id']??'')===$id)return false;
+  return true;
+ }
+
+ /** Return only currently indexed approved URL records for a bounded set of vector IDs. */
+ public static function approved_url_training_records_for_retrieval($training_ids){
+  $ids=array_values(array_unique(array_filter(array_map('sanitize_text_field',(array)$training_ids))));
+  if(!$ids)return array();
+  $items=get_option('hc_ai_manual_training',array());if(!is_array($items))return array();
+  $wanted=array_fill_keys($ids,true);$out=array();
+  foreach($items as $row){
+   if(!is_array($row))continue;$id=(string)($row['id']??'');
+   if(!isset($wanted[$id])||($row['source_type']??'')!=='approved_url'||($row['status']??'')!=='indexed')continue;
+   $url=self::normalize_approved_source_url($row['url']??'');$hash=(string)($row['content_hash']??'');
+   if(!$url||!preg_match('/^[a-f0-9]{64}$/',$hash)||(string)($row['chunker_version']??'')!=='manual-url-v1')continue;
+   $row['url']=$url;$out[$id]=$row;
+  }
+  return $out;
+ }
+ public static function is_current_approved_url_training($training_id,$url,$content_hash=''){
+  $record=self::get_manual_training_record($training_id);
+  if(!$record||($record['source_type']??'')!=='approved_url'||($record['status']??'')!=='indexed')return false;
+  $stored=self::normalize_approved_source_url($record['url']??'');$candidate=self::normalize_approved_source_url($url);$hash=(string)($record['content_hash']??'');
+  if(!$stored||!$candidate||!hash_equals($stored,$candidate)||!preg_match('/^[a-f0-9]{64}$/',$hash))return false;
+  return $content_hash===''||hash_equals($hash,(string)$content_hash);
+ }
+
+ /** Fetch and extract a small, public HTTPS page without following redirects. */
+ private static function fetch_approved_url_content($url,$title_override=''){
+  $url=self::normalize_approved_source_url($url);
+  if(!$url)return new WP_Error('hc_ai_approved_url_invalid','Enter a valid public HTTPS URL on port 443. Credentials and sensitive query parameters are not accepted.');
+  $response=wp_safe_remote_get($url,array(
+   'timeout'=>20,'redirection'=>0,'sslverify'=>true,'reject_unsafe_urls'=>true,
+   'limit_response_size'=>1572864,
+   'headers'=>array('Accept'=>'text/html, text/plain;q=0.9','User-Agent'=>'HelpCenter-KnowledgeIndexer/1.0')
+  ));
+  if(is_wp_error($response))return new WP_Error('hc_ai_approved_url_fetch','Could not fetch the URL safely: '.$response->get_error_message());
+  $code=(int)wp_remote_retrieve_response_code($response);
+  if($code>=300&&$code<400)return new WP_Error('hc_ai_approved_url_redirect','The page redirected. Submit its final HTTPS URL explicitly; redirects are not followed.');
+  if($code!==200)return new WP_Error('hc_ai_approved_url_http','The URL returned HTTP '.$code.'. Only successful public pages can be indexed.');
+  $type=strtolower(trim(explode(';',(string)wp_remote_retrieve_header($response,'content-type'))[0]));
+  if(!in_array($type,array('text/html','text/plain'),true)){
+   if($type==='application/pdf')return new WP_Error('hc_ai_approved_url_pdf','PDF text extraction is not enabled in this release. Paste approved extracted text into Manual Knowledge instead.');
+   return new WP_Error('hc_ai_approved_url_type','Only text/html and text/plain pages are supported. Received '.($type?:'no content type').'.');
+  }
+  $body=(string)wp_remote_retrieve_body($response);
+  if($body===''||strlen($body)>=1572864)return new WP_Error('hc_ai_approved_url_size','The page is empty, truncated or exceeds the 1.5 MB download limit.');
+  $page_title='';$body_text=$body;
+  if($type==='text/html'){
+   if(!class_exists('DOMDocument'))return new WP_Error('hc_ai_html_parser_missing','The server PHP DOM extension is required to extract HTML pages safely.');
+   $previous=libxml_use_internal_errors(true);$dom=new DOMDocument();
+   $loaded=$dom->loadHTML('<?xml encoding="utf-8" ?>'.$body,LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING|LIBXML_COMPACT);
+   libxml_clear_errors();libxml_use_internal_errors($previous);
+   if(!$loaded)return new WP_Error('hc_ai_approved_url_parse','The HTML page could not be parsed safely.');
+   $xpath=new DOMXPath($dom);$title_nodes=$xpath->query('//title');
+   if($title_nodes&&$title_nodes->length)$page_title=trim((string)$title_nodes->item(0)->textContent);
+   $remove=$xpath->query('//script|//style|//noscript|//nav|//footer|//aside|//form|//iframe|//svg|//canvas|//template|//button|//select|//textarea');
+   if($remove){$nodes=array();foreach($remove as $node)$nodes[]=$node;foreach($nodes as $node)if($node->parentNode)$node->parentNode->removeChild($node);}
+   $main=$xpath->query('//main|//article');$container=$main&&$main->length?$main->item(0):($dom->getElementsByTagName('body')->item(0)?:$dom);
+   if($page_title===''){$h1=$xpath->query('//h1');if($h1&&$h1->length)$page_title=trim((string)$h1->item(0)->textContent);}
+   $body_text=(string)$container->textContent;
+  }else $body_text=wp_strip_all_tags($body_text);
+  $body_text=html_entity_decode($body_text,ENT_QUOTES|ENT_HTML5,'UTF-8');
+  $body_text=preg_replace('/[\x{00a0}\s]+/u',' ',(string)$body_text);
+  $body_text=trim(wp_strip_all_tags(strip_shortcodes($body_text)));
+  $title=sanitize_text_field((string)($title_override!==''?$title_override:$page_title));
+  if($title===''){$parts=wp_parse_url($url);$path=trim((string)($parts['path']??''),'/');$title=$path!==''?sanitize_text_field(rawurldecode(basename($path))):sanitize_text_field((string)($parts['host']??'Approved URL'));}
+  if(mb_strlen($body_text)<100)return new WP_Error('hc_ai_approved_url_too_short','The page contains fewer than 100 characters of readable text after removing navigation and scripts.');
+  if(mb_strlen($body_text)>20000)return new WP_Error('hc_ai_approved_url_text_size','The readable page text exceeds 20,000 characters. Submit a more focused page URL or paste a reviewed excerpt into Manual Knowledge; the page was not silently truncated.');
+  return array('url'=>$url,'title'=>mb_substr($title,0,180),'text'=>$body_text,'characters'=>mb_strlen($body_text));
+ }
+
+ /** Add or refresh one explicitly approved public HTTPS URL as searchable knowledge. */
+ public static function index_approved_url(){
+  self::admin_check();$guard=self::index_job_guard();if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()),409);
+  if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and save settings first.'));
+  $stats=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($stats))wp_send_json_error(array('message'=>'Pinecone connection failed: '.$stats->get_error_message()));
+  $dimension=absint(self::opt('vector_dimension','768'));$actual=(int)($stats['dimension']??0);
+  if(!$dimension||($actual&&$actual!==$dimension))wp_send_json_error(array('message'=>'Configured embedding dimension '.$dimension.' does not match Pinecone dimension '.$actual.'.'));
+  $url=self::normalize_approved_source_url(wp_unslash($_POST['url']??''));
+  if(!$url)wp_send_json_error(array('message'=>'Enter a valid public HTTPS URL on port 443. Private/local URLs, redirects, credentials and sensitive query parameters are not accepted.'),400);
+  $title_override=sanitize_text_field(wp_unslash($_POST['title']??''));if(mb_strlen($title_override)>180)wp_send_json_error(array('message'=>'The optional title must be no longer than 180 characters.'),400);
+  $source=sanitize_text_field(wp_unslash($_POST['source_label']??'Approved public URL'));if($source==='')$source='Approved public URL';$source=mb_substr($source,0,120);
+  $items=get_option('hc_ai_manual_training',array());if(!is_array($items))$items=array();
+  $page=self::fetch_approved_url_content($url,$title_override);if(is_wp_error($page))wp_send_json_error(array('message'=>$page->get_error_message(),'code'=>$page->get_error_code()),422);
+  $title=(string)$page['title'];$text=(string)$page['text'];$content_hash=hash('sha256',"approved_url\n".$url."\n".$title."\n".$text);
+  $same_url_exists=false;
+  foreach($items as $row){
+   if(!is_array($row)||($row['source_type']??'')!=='approved_url'||self::normalize_approved_source_url($row['url']??'')!==$url)continue;
+   $same_url_exists=true;
+   if(($row['status']??'')==='indexed'&&hash_equals((string)($row['content_hash']??''),$content_hash))
+    wp_send_json_success(array('message'=>'This URL is already indexed with the same content. No vectors were changed.','training_id'=>(string)$row['id'],'unchanged'=>true));
+  }
+  if(count($items)>=300)wp_send_json_error(array('message'=>'The knowledge-source library has reached 300 records. Delete an old source before adding another.'));
+  $id='hc-manual-'.wp_generate_password(16,false,false);
+  $chunks=self::chunks("Title: {$title}\nSource: {$source}\nURL: {$url}\nContent: {$text}");
+  if(!$chunks)wp_send_json_error(array('message'=>'No indexable text chunks were generated for this page.'));
+  $entry=array('id'=>$id,'title'=>$title,'source'=>$source,'source_type'=>'approved_url','url'=>$url,'content_hash'=>$content_hash,
+   'chunks'=>count($chunks),'created_at'=>current_time('mysql'),'characters'=>mb_strlen($text),'chunker_version'=>'manual-url-v1','status'=>'indexing');
+  $items[]=$entry;update_option('hc_ai_manual_training',$items,false);
+  if(!self::get_manual_training_record($id))wp_send_json_error(array('message'=>'Could not persist the URL indexing reservation. Pinecone was not changed.'),500);
+  $vectors=array();$provider=self::opt('embedding_provider','gemini');$model=self::opt($provider.'_embedding_model',$provider==='openai'?'text-embedding-3-small':'gemini-embedding-001');
+  foreach($chunks as $i=>$chunk){
+   $vector=self::vector($chunk);
+   if(is_wp_error($vector)){self::remove_manual_training_record($id);wp_send_json_error(array('message'=>'Embedding failed: '.$vector->get_error_message()));}
+   if(count($vector)!==$dimension){self::remove_manual_training_record($id);wp_send_json_error(array('message'=>'Embedding dimension mismatch: received '.count($vector).', expected '.$dimension.'.'));}
+   $vectors[]=array('_id'=>$id.'-'.$i,self::document_vector_field()=>$vector,'title'=>$title,'text'=>mb_substr($chunk,0,4000),
+    'content_type'=>'manual','source_type'=>'approved_url','training_id'=>$id,'source_label'=>$source,'url'=>$url,'content_hash'=>$content_hash,
+    'chunker_version'=>'manual-url-v1','chunk_index'=>$i,'embedding_provider'=>$provider,'embedding_model'=>$model,'embedding_dimension'=>count($vector));
+  }
+  $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
+  $upsert=self::pinecone('/namespaces/'.$ns.'/documents/upsert',array('documents'=>$vectors));
+  $accepted=is_wp_error($upsert)?0:(int)($upsert['upserted_count']??$upsert['upsertedCount']??count($vectors));
+  if(is_wp_error($upsert)||$accepted!==count($vectors)){
+   $vector_ids=array_map(function($i)use($id){return $id.'-'.$i;},array_keys($chunks));
+   $cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$vector_ids),'POST');
+   if(is_wp_error($cleanup)){
+    $items=get_option('hc_ai_manual_training',array());foreach($items as &$row)if(($row['id']??'')===$id){$row['status']='unindex_pending';$row['error']='Partial/uncertain upsert cleanup failed: '.(is_wp_error($upsert)?$upsert->get_error_message():'accepted '.$accepted.' of '.count($vectors));}unset($row);update_option('hc_ai_manual_training',$items,false);
+    wp_send_json_error(array('message'=>'Pinecone upsert was incomplete and cleanup was not confirmed. The URL remains unindex-pending and cannot enter RAG; retry Delete source & vectors.'));
+   }
+   self::remove_manual_training_record($id);
+   wp_send_json_error(array('message'=>is_wp_error($upsert)?'Pinecone upsert failed: '.$upsert->get_error_message():'Pinecone accepted '.$accepted.' of '.count($vectors).' chunks. Partial vectors were removed.'));
+  }
+  $items=get_option('hc_ai_manual_training',array());if(!is_array($items))$items=array();$updated=false;
+  foreach($items as &$row)if(($row['id']??'')===$id){$row['status']='indexed';$row['indexed_at']=current_time('mysql');$updated=true;}unset($row);update_option('hc_ai_manual_training',$items,false);
+  if(!$updated||!self::is_current_approved_url_training($id,$url,$content_hash)){
+   $vector_ids=array_map(function($i)use($id){return $id.'-'.$i;},array_keys($chunks));
+   $cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$vector_ids),'POST');
+   if(is_wp_error($cleanup)){$items=get_option('hc_ai_manual_training',array());foreach($items as &$row)if(($row['id']??'')===$id)$row['status']='unindex_pending';unset($row);update_option('hc_ai_manual_training',$items,false);}
+   else self::remove_manual_training_record($id);
+   wp_send_json_error(array('message'=>'Pinecone accepted the URL but its source record could not be verified. It will not enter RAG; '.(is_wp_error($cleanup)?'cleanup is pending.':'submitted vectors were removed.')));
+  }
+  // Delete previous versions only after the replacement has been completely accepted.
+  $old_ids=array();foreach($items as $row){
+   if(!is_array($row)||($row['id']??'')===$id||($row['source_type']??'')!=='approved_url'||self::normalize_approved_source_url($row['url']??'')!==$url)continue;
+   $old_id=(string)($row['id']??'');$old_chunks=max(0,min(200,absint($row['chunks']??0)));for($i=0;$i<$old_chunks;$i++)$old_ids[]=$old_id.'-'.$i;
+  }
+  if($old_ids){
+   $old_delete=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$old_ids),'POST');
+   $items=get_option('hc_ai_manual_training',array());if(!is_array($items))$items=array();
+   if(!is_wp_error($old_delete))$items=array_values(array_filter($items,function($row)use($id,$url){return ($row['id']??'')===$id||($row['source_type']??'')!=='approved_url'||self::normalize_approved_source_url($row['url']??'')!==$url;}));
+   else foreach($items as &$row)if(($row['source_type']??'')==='approved_url'&&self::normalize_approved_source_url($row['url']??'')===$url&&($row['id']??'')!==$id){$row['status']='unindex_pending';$row['error']='Replacement indexed, but old-vector cleanup failed: '.$old_delete->get_error_message();}unset($row);
+   update_option('hc_ai_manual_training',$items,false);
+  }
+  update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
+  wp_send_json_success(array('message'=>'Approved HTTPS page indexed successfully in '.count($vectors).' chunks. Its URL is now a verified citation.','training_id'=>$id,'chunks'=>count($vectors),'url'=>$url));
+ }
+
   /** Index one verified public article from a targeted administrator job. */
  public static function index_article_for_manager($article_id){
   global $wpdb;$id=absint($article_id);if(!$id)return new WP_Error('hc_ai_invalid_article','Invalid article ID.');
@@ -865,6 +1047,15 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
 
  /** Validate an exact live FAQ or enabled public WordPress permalink for citations/history. */
  public static function is_current_public_extended_source_url($url){
+  $approved_url=self::normalize_approved_source_url($url);
+  if($approved_url){
+   $items=get_option('hc_ai_manual_training',array());
+   foreach((array)$items as $row){
+    if(is_array($row)&&($row['source_type']??'')==='approved_url'&&($row['status']??'')==='indexed'
+      &&self::normalize_approved_source_url($row['url']??'')===$approved_url
+      &&preg_match('/^[a-f0-9]{64}$/',(string)($row['content_hash']??'')))return true;
+   }
+  }
   $url=self::same_site_public_url($url);if(!$url)return false;
   $canonical=untrailingslashit($url);$cache_key='hc_ai_public_source_'.substr(hash('sha256',$canonical),0,36);$cached=get_transient($cache_key);if($cached!==false)return (int)$cached===1;$home_path=untrailingslashit((string)wp_parse_url(home_url('/'),PHP_URL_PATH));
   $path=untrailingslashit((string)wp_parse_url($url,PHP_URL_PATH));
@@ -1577,7 +1768,8 @@ private static function vector_audit_guard(){
    else $source_key='article:'.(string)(absint($md['article_id']??0)?:md5($url));
    $source_passages[$source_key]=(int)($source_passages[$source_key]??0)+1;
    if($source_passages[$source_key]>2)continue;
-   $source_label=$is_manual?'Manual knowledge':($content_type==='helpcenter_faq'?'HelpCenter FAQ':($content_type==='wordpress_post'?'WordPress content':'HelpCenter article'));
+   $approved_manual=$is_manual&&sanitize_key((string)($md['source_type']??''))==='approved_url'&&!empty($m['_hc_approved_url_verified']);
+   $source_label=$approved_manual?'Approved URL':($is_manual?'Manual knowledge':($content_type==='helpcenter_faq'?'HelpCenter FAQ':($content_type==='wordpress_post'?'WordPress content':'HelpCenter article')));
    if($url&&!isset($source_lookup[$url])){$source_lookup[$url]=true;$sources[]=array('title'=>$md['title']??$source_label,'url'=>$url,'score'=>round($semantic_score,5),'type'=>$source_label);}
    $context.="\n\nSOURCE TYPE: ".$source_label."\nTITLE: ".($md['title']??'').($url?"\nURL: ".$url:'').($is_manual&&!empty($md['source_label'])?"\nSOURCE LABEL: ".$md['source_label']:'')."\nPASSAGE: ".mb_substr((string)$md['text'],0,1800);
    $accepted_hits++;

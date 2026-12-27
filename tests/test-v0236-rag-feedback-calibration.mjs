@@ -9,7 +9,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\*\s*Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.49');
+assert.equal(header, '0.2.50');
 assert.equal(runtime, header);
 
 assert.match(rag, /wp_ajax_hc_ai_rag_feedback_calibration/);

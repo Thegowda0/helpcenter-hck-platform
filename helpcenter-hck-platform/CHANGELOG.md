@@ -1,3 +1,11 @@
+## 0.2.50 — Approved HTTPS knowledge sources
+
+- Add administrator-controlled ingestion for explicitly submitted public HTTPS URLs, with safe WordPress HTTP fetching, redirect refusal, private/local destination protection, a 1.5 MB response limit, HTML/plain-text content-type allowlisting, and readable-text extraction.
+- Store approved URL sources beside existing manual knowledge with a durable training ID, exact URL, SHA-256 content fingerprint, chunk count and indexed/pending state.
+- Keep approved URL vectors in the existing Pinecone namespace and manual-knowledge content family; require a matching indexed source record and fingerprint before RAG can use a vector or expose its citation URL.
+- Re-index the same URL upsert-first. Previous vectors are removed only after every replacement chunk is accepted; uncertain partial cleanup remains visible as unindex-pending.
+- Add approved URL controls and escaped source links to AI Operations. PDF URLs are explicitly rejected in this release because no PDF text parser is bundled; pasted, approved extracted text remains supported through Manual Knowledge.
+
 ## 0.2.49 — Read-only job history timestamps
 
 - Prevent Job History refreshes from rewriting the last real processing timestamp of targeted retry jobs. Legacy retry inactivity checks now measure time since the last retry request, not time since the dashboard was viewed.
