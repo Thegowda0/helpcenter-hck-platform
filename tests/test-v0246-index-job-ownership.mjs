@@ -18,7 +18,7 @@ assert.ok(batch.indexOf("self::index_one_article($a)")<batch.indexOf('$renewed_l
 assert.ok(batch.indexOf('$renewed_lock=')<batch.indexOf("update_option('hc_ai_index_cursor'"),'The cursor advances only after this request successfully renews its batch lock.');
 assert.ok(batch.includes("return new WP_Error('hc_ai_batch_lock_lost'"),'A batch that loses lock ownership stops before advancing the cursor.');
 
-assert.ok(ai.includes('public static function index_operation_guard_for_manager(){return self::index_job_guard();}'),'Admin retry uses the same central operation guard as native indexing and unindexing.');
+assert.ok(ai.includes('public static function index_operation_guard_for_manager($ignore_job_id=0,$allow_retry_lock=false){')&&ai.includes('return self::index_job_guard($ignore_job_id,$allow_retry_lock);'),'Admin retry uses the shared central guard and passes its own job/lock ownership explicitly.');
 const operationGuard=ai.slice(ai.indexOf('public static function index_operation_guard_for_manager'),ai.indexOf('public static function fetch_article_documents_for_audit',ai.indexOf('public static function index_operation_guard_for_manager')));
 assert.ok(operationGuard.includes("get_option('hc_ai_index_batch_lock','')"),'New operations are blocked while a full-index batch still owns the cursor.');
 assert.ok(operationGuard.includes('time()-3600'),'Only a batch lease older than the extended safe window can be treated as stale.');
