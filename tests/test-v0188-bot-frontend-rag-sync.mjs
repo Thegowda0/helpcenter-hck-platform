@@ -104,7 +104,7 @@ assert.match(ai, /HC_Lifecycle::sql_article_live\('a'\)/, 'freshness filter only
 assert.match(ai, /hash_equals\(\$current\[\$id\]\['content_hash'\],\$stored_hash\)/, 'stale article chunks are rejected when content fingerprints change');
 assert.match(ai, /'content_hash'=>hash\('sha256'/, 'article vectors carry a freshness fingerprint');
 assert.match(ai, /old_chunker_version/, 'reindex removes manifest-recorded vectors from the legacy chunk layout');
-assert.ok(ai.includes("$trailing_ids=array_values(array_diff(array_map('sanitize_text_field',$old_entry['vector_ids']),$vector_ids));"), 'reindex removes trailing IDs when the chunk count shrinks');
+assert.ok(ai.includes("$obsolete_ids=array_values(array_diff($previous_ids,$vector_ids))"), 'reindex removes every obsolete prior ID when chunk count or chunker layout changes, without deleting IDs reused by the replacement upsert');
 assert.ok(ai.includes("if(!$cleanup_ok)self::queue_article_sync((int)$a->id,90);"), 'failed stale-vector cleanup schedules a retry');
 assert.match(ai, /'chunker_version'=>\$chunker_version/, 'new article vectors identify the H2/H3 chunker version');
 assert.match(rag, /array\('legacy', 'h2h3-v1', 'keyword-v1', 'extended-v1'\)/, 'customer retrieval accepts fingerprint-verified legacy, H2/H3, managed FULLTEXT and approved extended-source chunks');
