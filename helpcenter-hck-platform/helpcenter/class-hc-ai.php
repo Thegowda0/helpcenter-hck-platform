@@ -1049,22 +1049,35 @@ private static function vector_audit_guard(){
  }
 
  /** Refuse overlapping full and targeted index work; preserve resumable jobs. */
- public static function index_operation_guard_for_manager(){return self::index_job_guard();}
+ public static function index_operation_guard_for_manager($ignore_job_id=0,$allow_retry_lock=false){
+  return self::index_job_guard($ignore_job_id,$allow_retry_lock);
+ }
  /** Protect full-index controls from manipulating a different active job family. */
  public static function full_index_control_guard($reject_live_batch=false){
   global $wpdb;
   $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))return $audit_guard;
+  $audit_active=absint(get_option('hc_ai_index_vector_audit_active_job_id',0));
+  $orphan_audit=$wpdb->get_var("SELECT id FROM {$wpdb->prefix}hc_ai_index_jobs WHERE job_type='vector_audit' AND status='running' ORDER BY id DESC LIMIT 1");
+  if($orphan_audit&&absint($orphan_audit)!==$audit_active)return new WP_Error('hc_ai_audit_orphan_job','Pinecone audit job #'.absint($orphan_audit).' is still running but its active pointer is missing. Reconcile the audit before indexing.');
   $active=absint(get_option('hc_ai_index_active_job_id',0));
   if($active){
    $job=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.$wpdb->prefix.'hc_ai_index_jobs WHERE id=%d',$active),ARRAY_A);
    if(!$job){delete_option('hc_ai_index_active_job_id');$active=0;}
-   elseif(in_array((string)$job['status'],array('running','queued','paused'),true)&&!in_array((string)$job['job_type'],array('full_reindex','scheduled_full_reindex'),true))
+   elseif($job['job_type']==='targeted_reindex'&&in_array((string)$job['status'],array('complete','cancelled','error','superseded'),true)){
+    delete_option('hc_ai_index_active_job_id');$active=0;
+   }elseif(in_array((string)$job['status'],array('running','queued','paused','error'),true)&&!in_array((string)$job['job_type'],array('full_reindex','scheduled_full_reindex'),true))
     return new WP_Error('hc_ai_control_wrong_job','The active job is '.$job['job_type'].'. Full-index controls cannot pause, resume or cancel a targeted retry job.');
   }
-  // Recover safely if a targeted retry is still active but its pointer was lost.
+  // Recover safely if a targeted retry is still active but its active-job option was lost.
   $targeted=$wpdb->get_row("SELECT id,status FROM {$wpdb->prefix}hc_ai_index_jobs WHERE job_type='targeted_reindex' AND status IN ('running','queued','paused') ORDER BY id DESC LIMIT 1",ARRAY_A);
   if($targeted&&absint($targeted['id'])!==$active)
-   return new WP_Error('hc_ai_control_targeted_active','A targeted re-index job is '.$targeted['status'].'. Resume or cancel that job before using full-index controls.');
+   return new WP_Error('hc_ai_control_targeted_active','A targeted re-index job is '.$targeted['status'].'. Resume it from Job History before using full-index controls.');
+  $retry_lock=(string)get_option('hc_ai_index_targeted_retry_lock','');
+  if($retry_lock!==''){
+   $parts=explode('|',$retry_lock,2);$started=absint($parts[0]??0);
+   if($started>0&&$started>=time()-3600)
+    return new WP_Error('hc_ai_control_retry_busy','A targeted retry request is still processing. Wait for it to finish before using full-index controls.');
+  }
   if($reject_live_batch){
    $lock=(string)get_option('hc_ai_index_batch_lock','');
    if($lock!==''){$parts=explode('|',$lock,2);$started=absint($parts[0]??0);if($started>0&&$started>=time()-3600)
@@ -1073,27 +1086,47 @@ private static function vector_audit_guard(){
   }
   return true;
  }
- private static function index_job_guard(){
-  global $wpdb;
+ private static function index_job_guard($ignore_job_id=0,$allow_retry_lock=false){
+  global $wpdb;$ignore_job_id=absint($ignore_job_id);
   $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))return $audit_guard;
+  $audit_active=absint(get_option('hc_ai_index_vector_audit_active_job_id',0));
+  $orphan_audit=$wpdb->get_var("SELECT id FROM {$wpdb->prefix}hc_ai_index_jobs WHERE job_type='vector_audit' AND status='running' ORDER BY id DESC LIMIT 1");
+  if($orphan_audit&&absint($orphan_audit)!==$audit_active)return new WP_Error('hc_ai_audit_orphan_job','Pinecone audit job #'.absint($orphan_audit).' is still running but its active pointer is missing. Reconcile the audit before indexing.');
   $batch_lock=(string)get_option('hc_ai_index_batch_lock','');
   if($batch_lock!==''){
    $batch_parts=explode('|',$batch_lock,2);$batch_started=absint($batch_parts[0]??0);
    if($batch_started>0&&$batch_started>=time()-3600)return new WP_Error('hc_ai_batch_busy','A full-index batch still owns the article cursor. Wait for it to finish before starting another indexing or unindex operation.');
   }
+  if(!$allow_retry_lock){
+   $retry_lock=(string)get_option('hc_ai_index_targeted_retry_lock','');
+   if($retry_lock!==''){
+    $retry_parts=explode('|',$retry_lock,2);$retry_started=absint($retry_parts[0]??0);
+    if($retry_started>0&&$retry_started>=time()-3600)return new WP_Error('hc_ai_retry_busy','A targeted retry request is still processing. Wait for it to finish before starting another indexing operation.');
+   }
+  }
   $active=absint(get_option('hc_ai_index_active_job_id',0));
-  if($active){
+  if($active&&$active!==$ignore_job_id){
    $table=$wpdb->prefix.'hc_ai_index_jobs';
    $job=$wpdb->get_row($wpdb->prepare("SELECT job_type,status FROM {$table} WHERE id=%d",$active),ARRAY_A);
-   if($job&&in_array((string)$job['status'],array('running','paused','error','queued'),true)){
-    return new WP_Error('hc_ai_index_job_active','An index job ('.$job['job_type'].') is '.$job['status'].'. Resume or cancel it before starting another full re-index.');
-   }
+   if($job&&$job['job_type']==='targeted_reindex'&&in_array((string)$job['status'],array('complete','cancelled','error','superseded'),true)){
+    delete_option('hc_ai_index_active_job_id');$active=0;
+   }elseif($job&&in_array((string)$job['status'],array('running','paused','error','queued'),true))
+    return new WP_Error('hc_ai_index_job_active','An index job ('.$job['job_type'].') is '.$job['status'].'. Resume or cancel it before starting another indexing operation.');
    if(!$job)delete_option('hc_ai_index_active_job_id');
   }
+  // Do not trust the active-job option alone: a PHP timeout or old plugin code
+  // can leave a running targeted job row with its pointer missing.
+  $orphan=$wpdb->get_row($wpdb->prepare(
+   "SELECT id,job_type,status FROM {$wpdb->prefix}hc_ai_index_jobs
+    WHERE job_type IN ('full_reindex','scheduled_full_reindex','targeted_reindex')
+      AND status IN ('running','paused','queued') AND id<>%d
+    ORDER BY id DESC LIMIT 1",
+   $ignore_job_id
+  ),ARRAY_A);
+  if($orphan)return new WP_Error('hc_ai_index_orphan_job','Index job #'.absint($orphan['id']).' ('.$orphan['job_type'].') is '.$orphan['status'].' but does not own the active-job pointer. Resume it from Job History before starting another operation.');
   $legacy_status=sanitize_key((string)get_option('hc_ai_index_status',''));
-  if(in_array($legacy_status,array('running','paused','error'),true)){
-   return new WP_Error('hc_ai_index_job_active','A full index is '.$legacy_status.'. Resume or cancel it before starting a new full re-index.');
-  }
+  if(in_array($legacy_status,array('running','paused','error'),true))
+   return new WP_Error('hc_ai_index_job_active','A full index is '.$legacy_status.'. Resume or cancel it before starting another indexing operation.');
   return true;
  }
  /** Fetch live HelpCenter document metadata for the read-only Index Manager audit. */
@@ -1128,12 +1161,16 @@ private static function vector_audit_guard(){
   $dimension=absint(self::opt('vector_dimension','768'));if(!$dimension)return new WP_Error('hc_ai_dimension','Vector dimension must be greater than zero.');
   $stats=self::pinecone('/describe_index_stats',(object)array(),'POST');if(is_wp_error($stats))return new WP_Error('hc_ai_pinecone_stats','Pinecone connection failed: '.$stats->get_error_message());
   $actual=(int)($stats['dimension']??0);if($actual&&$actual!==$dimension)return new WP_Error('hc_ai_dimension','Configured dimension '.$dimension.' does not match Pinecone dimension '.$actual.'.');
+  $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+  $total=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live}");
+  if(class_exists('HC_AI_Index_Manager')){
+   $job=HC_AI_Index_Manager::begin_job('scheduled_full_reindex',$total);
+   if(!$job)return new WP_Error('hc_ai_job_start_busy','Another indexing, retry or audit operation acquired the job-start lock. The schedule skipped this run safely.');
+  }
   update_option('hc_ai_index_cursor',0,false);update_option('hc_ai_index_success_count',0,false);
   update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',0,false);
-  $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
-  update_option('hc_ai_index_total',(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live}"),false);
-  update_option('hc_ai_index_status','running',false);update_option('hc_ai_index_last_error','',false);
-  if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::begin_job('scheduled_full_reindex',(int)get_option('hc_ai_index_total',0));
+  update_option('hc_ai_index_total',$total,false);update_option('hc_ai_index_status','running',false);
+  update_option('hc_ai_index_last_error','',false);
   return self::index_batch(5);
  }
  public static function start_index(){
@@ -1142,22 +1179,27 @@ private static function vector_audit_guard(){
   if(!self::opt('pinecone_key')||!self::opt('pinecone_host')) wp_send_json_error(array('message'=>'Pinecone API key and full index host URL are required. Save settings first.'));
   $provider=self::opt('embedding_provider','gemini');
   if(!self::opt($provider.'_key')) wp_send_json_error(array('message'=>strtoupper($provider).' embedding API key is missing. Save settings first.'));
-  $guard=self::index_job_guard();if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()));
+  $guard=self::index_job_guard();if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()),409);
   $dimension=absint(self::opt('vector_dimension','768'));
   if(!$dimension) wp_send_json_error(array('message'=>'Vector dimension must be greater than zero.'));
   $stats=self::pinecone('/describe_index_stats',(object)array(),'POST');
   if(is_wp_error($stats)) wp_send_json_error(array('message'=>'Pinecone connection failed: '.$stats->get_error_message()));
   $index_dim=(int)($stats['dimension']??0);
   if($index_dim && $index_dim!==$dimension) wp_send_json_error(array('message'=>'Dimension mismatch: settings use '.$dimension.' but Pinecone reports '.$index_dim.'. Set them to the same value.'));
+  $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+  $total=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live}");
+  if(class_exists('HC_AI_Index_Manager')){
+   $job=HC_AI_Index_Manager::begin_job('full_reindex',$total);
+   if(!$job)wp_send_json_error(array('message'=>'Another indexing, retry or audit operation acquired the job-start lock. No new batch was started.'),409);
+  }
   update_option('hc_ai_index_cursor',0,false);
   update_option('hc_ai_index_success_count',0,false);update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',0,false);
-  update_option('hc_ai_index_total',(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE ".(class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL")),false);
-  update_option('hc_ai_index_status','running',false); update_option('hc_ai_index_last_error','',false);
-  if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::begin_job('full_reindex',(int)get_option('hc_ai_index_total',0));
+  update_option('hc_ai_index_total',$total,false);
+  update_option('hc_ai_index_status','running',false);update_option('hc_ai_index_last_error','',false);
   // Run a small batch in this authenticated request so WP-Cron is not required to start indexing.
   $result=self::index_batch(5);
   if(is_wp_error($result)) wp_send_json_error(array('message'=>'Indexing stopped: '.$result->get_error_message()));
-  $cursor=(int)get_option('hc_ai_index_cursor',0); $total=(int)get_option('hc_ai_index_total',0);
+  $cursor=(int)get_option('hc_ai_index_cursor',0);
   wp_send_json_success(array('message'=>'First batch finished. Cursor: '.$cursor.' / '.$total.'. '.($cursor>0?'Vectors were submitted successfully for processed articles.':'No published articles were processed.').' Remaining batches are scheduled in the background.'));
  }
  static function admin_check(){if(!current_user_can('manage_options')||!wp_verify_nonce($_POST['nonce']??'','hc_nonce'))wp_send_json_error(array('message'=>'Unauthorized'),403);}

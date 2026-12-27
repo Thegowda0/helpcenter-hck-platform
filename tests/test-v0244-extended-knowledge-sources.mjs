@@ -106,6 +106,6 @@ new vm.Script(config.slice(start,end).replace(/<\?php[\s\S]*?\?>/g,'""'),{filena
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header,'0.2.47');
+assert.equal(header,'0.2.48');
 assert.equal(runtime,header);
-console.log('PASS: v0.2.47 FAQ and opted-in public WordPress sources are indexed safely, live-verified before RAG, audited in Pinecone and managed through the AI Index UI.');
+console.log('PASS: v0.2.48 FAQ and opted-in public WordPress sources are indexed safely, live-verified before RAG, audited in Pinecone and managed through the AI Index UI.');

@@ -1,3 +1,11 @@
+## 0.2.48 — Atomic job starts and retry recovery
+
+- Serialize creation of full re-index, targeted retry and Pinecone audit jobs with one atomic job-start lock; a second request cannot supersede a live job by racing the active-job option.
+- Recheck active-job ownership, orphaned running job rows, audit state and retry-request leases inside the serialized job-creation operation.
+- Guard native indexing/unindexing and full-index controls against orphaned targeted jobs and in-flight retry requests even if the active-job pointer is missing.
+- Add a visible “Resume retry from saved cursor” action to Job History. Resumption uses the job’s saved filter/category and database cursor, so closing the browser no longer strands an active targeted retry.
+- Create full-index job records before changing legacy running state, and serialize audit creation through the same job-start lock.
+
 ## 0.2.47 — Full-index control safety and retry lock renewal
 
 - Guard full-index Pause, Resume, Continue and Cancel controls against active targeted-reindex jobs and live Pinecone audits. Resume also refuses to start while a current full-index batch still owns the cursor.
