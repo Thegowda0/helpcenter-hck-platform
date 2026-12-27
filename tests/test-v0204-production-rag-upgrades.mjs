@@ -135,7 +135,7 @@ assert.match(clientHistory, /sanitize_text_field\(\(string\)\s*\$source\['title'
 assert.match(clientHistory, /array_slice\(\$decoded,\s*0,\s*8\)/);
 const saveMessage = platform.slice(saveMessageStart);
 assert.match(saveMessage, /\$safe_sources\s*=\s*array\(\)/);
-assert.match(saveMessage, /self::is_public_article_source_url\(\$source\['url'\]\)/);
+assert.match(saveMessage, /self::is_public_knowledge_source_url\(\$source\['url'\]\)/);
 assert.match(saveMessage, /'sources'\s*=>\s*\$safe_sources\s*\?\s*wp_json_encode\(\$safe_sources\)\s*:\s*null/);
 
 const answerFilterStart = ai.indexOf('private static function filter_answer_citations(');
@@ -143,7 +143,7 @@ const answerFilterEnd = ai.indexOf('private static function chat_failure(', answ
 assert.ok(answerFilterStart >= 0 && answerFilterEnd > answerFilterStart,
   'final answer citation sanitizer is present and bounded');
 const answerFilter = ai.slice(answerFilterStart, answerFilterEnd);
-assert.match(answerFilter, /HC_AI_Platform::is_public_article_source_url/);
+assert.match(answerFilter, /HC_AI_Platform::is_public_knowledge_source_url/);
 assert.match(answerFilter, /return isset\(\$allowed\[\$url\]\)\?\$match\[0\]:\$match\[1\]/);
 assert.match(answerFilter, /return isset\(\$allowed\[\$key\]\)\?\$raw:\$suffix/);
 assert.ok(ai.indexOf('$answer=self::filter_answer_citations($answer,$visible_sources);') <
