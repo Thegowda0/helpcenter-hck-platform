@@ -8,7 +8,7 @@ const manager=read(root+'helpcenter/class-hc-ai-index-manager.php');
 const plugin=read(root+'helpcenter-hck-platform.php');
 
 const guardStart=ai.indexOf('public static function full_index_control_guard($reject_live_batch=false)');
-const guardEnd=ai.indexOf('private static function index_job_guard()',guardStart);
+const guardEnd=ai.indexOf('private static function index_job_guard($ignore_job_id=0,$allow_retry_lock=false)',guardStart);
 assert.ok(guardStart>=0&&guardEnd>guardStart,'Dedicated full-index control guard exists.');
 const guard=ai.slice(guardStart,guardEnd);
 assert.ok(guard.includes('self::vector_audit_guard()'),'Full-index controls refuse to run during an active Pinecone audit.');

@@ -34,13 +34,14 @@ assert.ok(retry.includes('register_shutdown_function(function()use($wpdb,$retry_
 assert.ok(retry.includes('WHERE option_name=%s AND option_value=%s'),'Retry lock release is fenced to the exact value owned by this request.');
 assert.ok(retry.includes("$resume['job_type']!=='targeted_reindex'"),'Only targeted-reindex jobs can be resumed by the retry endpoint.');
 assert.ok(retry.includes("$active_row&&in_array($active_row['status'],array('running','paused','error','queued'),true)"),'A retry checks the active job family/status before taking the pointer.');
-assert.ok(retry.includes('HC_AI::index_operation_guard_for_manager()'),'Starting a new retry checks the central full-index/audit operation guard.');
+assert.ok(retry.includes('HC_AI::index_operation_guard_for_manager(0,true)')&&retry.includes('HC_AI::index_operation_guard_for_manager($job,true)'),'New/resumed retry jobs use the central guard while explicitly allowing only their own retry lease.');
+assert.ok(retry.includes("self::begin_job('targeted_reindex',$total,$mode,$cat,true)"),'New retry jobs pass the ownership exception into atomic job creation.');
 assert.ok(retry.indexOf("$active_row=$wpdb->get_row")<retry.indexOf('update_option(self::ACTIVE_JOB,$job,false)'), 'The current active job is read and checked before a retry takes ownership of the pointer.');
 assert.ok(manager.includes("filter_mode varchar(24) NOT NULL DEFAULT ''"),'Retry jobs persist the filter mode in the job history table.');
 assert.ok(manager.includes('filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0'),'Retry jobs persist their category scope in the job history table.');
 assert.ok(manager.includes("const DB_VERSION='1.2.0'"),'The schema version migrates existing job history with the retry-scope columns.');
-assert.ok(manager.includes("public static function begin_job($type,$total,$filter_mode='',$filter_category_id=0)"),'Job creation accepts an optional retry filter and category.');
-assert.ok(manager.includes("self::begin_job('targeted_reindex',$total,$mode,$cat)"),'New targeted jobs persist their exact filter scope.');
+assert.ok(manager.includes("public static function begin_job($type,$total,$filter_mode='',$filter_category_id=0,$allow_retry_lock=false)"),'Job creation persists retry filter/category and receives explicit lease ownership.');
+assert.ok(manager.includes("self::begin_job('targeted_reindex',$total,$mode,$cat,true)"),'New targeted jobs persist their exact filter scope and pass retry-lock ownership explicitly.');
 assert.ok(retry.includes("SELECT id,job_type,status,cursor,filter_mode,filter_category_id"),'Retry resumes load saved scope and the durable database cursor.');
 assert.ok(retry.includes("$after=absint($resume['cursor']??0)"),'Client-supplied after_id cannot skip records when resuming a retry.');
 assert.ok(retry.includes("$mode=$stored_mode;$cat=absint($resume['filter_category_id']??0)"),'A resumed retry cannot change its original filter/category between requests.');
