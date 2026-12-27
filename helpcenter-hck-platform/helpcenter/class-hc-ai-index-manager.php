@@ -263,7 +263,7 @@ class HC_AI_Index_Manager {
  }
  public static function sync_active_job(){
   global $wpdb;$id=absint(get_option(self::ACTIVE_JOB,0));if(!$id)return;
-  $job=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status,cursor,last_error FROM '.self::table('jobs').' WHERE id=%d',$id),ARRAY_A);
+  $job=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status,cursor,last_error,updated_at FROM '.self::table('jobs').' WHERE id=%d',$id),ARRAY_A);
   if(!$job){delete_option(self::ACTIVE_JOB);return;}
   $counts=$wpdb->get_row($wpdb->prepare('SELECT COUNT(*) processed,SUM(status=%s) succeeded,SUM(status IN (%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d','indexed','failed','retry_wait',$id),ARRAY_A);
   $is_full=in_array((string)$job['job_type'],array('full_reindex','scheduled_full_reindex'),true);
@@ -272,12 +272,16 @@ class HC_AI_Index_Manager {
   $terminal=in_array($status,array('complete','cancelled'),true);$now=current_time('mysql');
   $cursor=$is_full?absint(get_option('hc_ai_index_cursor',0)):absint($job['cursor']??0);
   $last_error=$is_full?sanitize_textarea_field((string)get_option('hc_ai_index_last_error','')):sanitize_textarea_field((string)($job['last_error']??''));
-  $wpdb->update(self::table('jobs'),array(
+  $update=array(
    'status'=>$status,'processed'=>absint($counts['processed']??0),
    'succeeded'=>absint($counts['succeeded']??0),'failed'=>absint($counts['failed']??0),
-   'cursor'=>$cursor,'last_error'=>$last_error,'updated_at'=>$now,
-   'completed_at'=>$terminal?$now:null
-  ),array('id'=>$id));
+   'cursor'=>$cursor,'last_error'=>$last_error,'completed_at'=>$terminal?$now:null
+  );
+  // Job History refreshes this method for display. Only full-index progress is
+  // derived from legacy options; targeted retry updated_at is its last real
+  // processing timestamp and must not be refreshed by a read-only dashboard poll.
+  if($is_full)$update['updated_at']=$now;
+  $wpdb->update(self::table('jobs'),$update,array('id'=>$id));
   if($terminal)delete_option(self::ACTIVE_JOB);
  }
  private static function admin_check(){if(!current_user_can('manage_options')||!wp_verify_nonce($_POST['nonce']??'','hc_nonce'))wp_send_json_error(array('message'=>'Unauthorized'),403);}

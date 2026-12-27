@@ -1,3 +1,9 @@
+## 0.2.49 — Read-only job history timestamps
+
+- Prevent Job History refreshes from rewriting the last real processing timestamp of targeted retry jobs. Legacy retry inactivity checks now measure time since the last retry request, not time since the dashboard was viewed.
+- Keep full-index progress synchronisation unchanged; only full-index jobs refresh `updated_at` from legacy progress options.
+- Add a regression proving the targeted retry timestamp is preserved during job-history reads and the old safe-stop eligibility can mature without any Pinecone mutation.
+
 ## 0.2.48 — Atomic job starts and retry recovery
 
 - Serialize creation of full re-index, targeted retry and Pinecone audit jobs with one atomic job-start lock; a second request cannot supersede a live job by racing the active-job option.

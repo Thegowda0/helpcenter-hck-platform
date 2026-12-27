@@ -169,6 +169,6 @@ const recorder=manager.slice(recorderStart,recorderEnd);
 assert.ok(recorder.includes("in_array($status,array('failed','retry_wait'),true)?($old['content_hash']??''):($record['content_hash']??'')"),'Failed FAQ/WordPress re-indexes preserve the last successful fingerprint to keep partial upserts out of RAG.');
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header,'0.2.48');
+assert.equal(header,'0.2.49');
 assert.equal(runtime,header);
 console.log('PASS: v0.2.48 fixes article/extended-source indexing, failed-state retrieval safety, registry-aware Unindex, retry recovery and index controls.');
