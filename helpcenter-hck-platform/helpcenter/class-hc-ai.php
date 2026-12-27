@@ -778,10 +778,18 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   return $enabled;
  }
  private static function same_site_public_url($url){
-  $url=esc_url_raw((string)$url);if(!$url||!wp_http_validate_url($url))return '';
-  $url_host=strtolower((string)wp_parse_url($url,PHP_URL_HOST));
-  $site_host=strtolower((string)wp_parse_url(home_url('/'),PHP_URL_HOST));
-  return ($url_host!==''&&$site_host!==''&&hash_equals($site_host,$url_host))?$url:'';
+  $url=esc_url_raw((string)$url);
+  if(!$url||!wp_http_validate_url($url))return '';
+  $parts=wp_parse_url($url);$site=wp_parse_url(home_url('/'));
+  if(!is_array($parts)||!is_array($site))return '';
+  $url_scheme=strtolower((string)($parts['scheme']??''));
+  $site_scheme=strtolower((string)($site['scheme']??''));
+  $url_host=strtolower((string)($parts['host']??''));
+  $site_host=strtolower((string)($site['host']??''));
+  if($url_scheme!==$site_scheme||$url_host===''||$site_host===''||!hash_equals($site_host,$url_host))return '';
+  if(($parts['port']??0)!==(int)($site['port']??0))return '';
+  if(isset($parts['user'])||isset($parts['pass']))return '';
+  return $url;
  }
 
  /** Build an authoritative current public-source record, without trusting Pinecone metadata. */

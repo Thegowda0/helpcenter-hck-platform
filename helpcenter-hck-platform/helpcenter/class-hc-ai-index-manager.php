@@ -297,7 +297,7 @@ class HC_AI_Index_Manager {
    if($query!==''){$like='%'.$wpdb->esc_like($query).'%';$where[]='(p.post_title LIKE %s OR p.post_excerpt LIKE %s OR p.post_content LIKE %s OR CAST(p.ID AS CHAR) LIKE %s)';array_push($args,$like,$like,$like,$like);}
    if($filter==='indexed')$where[]="s.status='indexed' AND s.source_updated_at=p.post_modified";
    elseif($filter==='outdated')$where[]="s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<>p.post_modified)";
-   elseif(in_array($filter,array('failed','retry_wait'),true)){$where[]='s.status=%s';$args[]=$filter;}
+   elseif(in_array($filter,array('failed','retry_wait','unindex_pending'),true)){$where[]='s.status=%s';$args[]=$filter;}
    elseif($filter==='not_indexed')$where[]="(s.id IS NULL OR s.status='not_indexed')";
    $join=' LEFT JOIN '.$registry." s ON s.source_type=%s AND s.source_id=CAST(p.ID AS CHAR)";
    $count_sql="SELECT COUNT(*) FROM {$post_table} p {$join} WHERE ".implode(' AND ',$where);
