@@ -80,13 +80,16 @@ assert.ok(extendedList.includes("in_array($filter,array('failed','retry_wait','u
 const extUnindexStart=ai.indexOf('public static function unindex_extended_source_for_manager(');
 const extUnindexEnd=ai.indexOf('private static function vector_audit_guard',extUnindexStart);
 const extUnindex=ai.slice(extUnindexStart,extUnindexEnd);
-assert.ok(extUnindex.includes("array('ids'=>array_values($row['vector_ids']))"),'Extended unindex deletes exact recorded vectors first.');
+assert.ok(extUnindex.includes('if($vectors){')&&extUnindex.includes("array('ids'=>$vectors)"),'Extended unindex deletes normalized exact recorded vector IDs first when available.');
+assert.ok(extUnindex.includes("'hc_ai_extended_unindex_pending'"),'A failed exact-ID delete leaves the source explicitly pending.');
+assert.ok(extUnindex.indexOf("array('ids'=>$vectors)")<extUnindex.indexOf('$source_cleanup='),'Source-scoped orphan cleanup runs only after exact-ID cleanup succeeds.');
+assert.ok(extUnindex.includes("record_extended_source($record,'unindex_pending'")&&extUnindex.includes("record_extended_source($record,'not_indexed'"),'Extended unindex persists pending before delete and clears only after all delete calls succeed.');
 assert.ok(extUnindex.includes("'source_type'=>array('$eq'=>$type),'source_id'=>array('$eq'=>$id)"),'Extended unindex removes remaining partial/orphaned vectors using a filter scoped to the selected source only.');
 assert.ok(extUnindex.indexOf('$source_cleanup=')<extUnindex.indexOf("record_extended_source($record,'not_indexed'"),'Extended source registry status changes only after both exact and source-scoped deletes succeed.');
 
 
 assert.ok(config.includes('function extendedUnindexSelected()'),'Bulk extended unindex has a distinct selection filter.');
-assert.ok(config.includes('[data-hc-extended-can-unindex="1"]'),'Only sources with exact recorded vector IDs can be bulk-unindexed.');
+assert.ok(config.includes('[data-hc-extended-can-unindex="1"]'),'Only sources marked safe for exact-ID or source-scoped cleanup can be bulk-unindexed.');
 assert.ok(config.includes("Number(x.can_unindex)===1?"),'Per-source Unindex button appears only when exact vector IDs exist.');
 assert.ok(config.includes('Run a read-only Pinecone audit of indexed HelpCenter articles, FAQs and enabled public WordPress sources?'),'Audit confirmation copy covers every audited source family.');
 const marker='<script id="hc-ai-index-manager-admin">';
