@@ -33,9 +33,9 @@ assert.ok(retry.includes('add_option($retry_lock_key,$retry_lock_value'),'The ta
 assert.ok(retry.includes('register_shutdown_function(function()use($wpdb,$retry_lock_key,$retry_lock_value)'), 'Retry lock is released on every normal/error response path.');
 assert.ok(retry.includes('WHERE option_name=%s AND option_value=%s'),'Retry lock release is fenced to the exact value owned by this request.');
 assert.ok(retry.includes("$resume['job_type']!=='targeted_reindex'"),'Only targeted-reindex jobs can be resumed by the retry endpoint.');
-assert.ok(retry.includes("Another index job ('.$active_row['job_type'])"),'A retry cannot overwrite a different active job pointer.');
+assert.ok(retry.includes("$active_row&&in_array($active_row['status'],array('running','paused','error','queued'),true)"),'A retry checks the active job family/status before taking the pointer.');
 assert.ok(retry.includes('HC_AI::index_operation_guard_for_manager()'),'Starting a new retry checks the central full-index/audit operation guard.');
-assert.ok(retry.indexOf("Another index job ('.$active_row['job_type'])")<retry.indexOf('update_option(self::ACTIVE_JOB,$job,false)'), 'The current active job is checked before a retry takes ownership of the pointer.');
+assert.ok(retry.indexOf("$active_row=$wpdb->get_row")<retry.indexOf('update_option(self::ACTIVE_JOB,$job,false)'), 'The current active job is read and checked before a retry takes ownership of the pointer.');
 assert.ok(manager.includes("filter_mode varchar(24) NOT NULL DEFAULT ''"),'Retry jobs persist the filter mode in the job history table.');
 assert.ok(manager.includes('filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0'),'Retry jobs persist their category scope in the job history table.');
 assert.ok(manager.includes("const DB_VERSION='1.2.0'"),'The schema version migrates existing job history with the retry-scope columns.');
