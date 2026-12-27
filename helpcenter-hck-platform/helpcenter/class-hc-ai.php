@@ -778,18 +778,10 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   return $enabled;
  }
  private static function same_site_public_url($url){
-  $url=esc_url_raw((string)$url);
-  if(!$url||!wp_http_validate_url($url))return '';
-  $parts=wp_parse_url($url);$site=wp_parse_url(home_url('/'));
-  if(!is_array($parts)||!is_array($site))return '';
-  $url_scheme=strtolower((string)($parts['scheme']??''));
-  $site_scheme=strtolower((string)($site['scheme']??''));
-  $url_host=strtolower((string)($parts['host']??''));
-  $site_host=strtolower((string)($site['host']??''));
-  if($url_scheme!==$site_scheme||$url_host===''||$site_host===''||!hash_equals($site_host,$url_host))return '';
-  if(($parts['port']??0)!==(int)($site['port']??0))return '';
-  if(isset($parts['user'])||isset($parts['pass']))return '';
-  return $url;
+  $url=esc_url_raw((string)$url);if(!$url||!wp_http_validate_url($url))return '';
+  $url_host=strtolower((string)wp_parse_url($url,PHP_URL_HOST));
+  $site_host=strtolower((string)wp_parse_url(home_url('/'),PHP_URL_HOST));
+  return ($url_host!==''&&$site_host!==''&&hash_equals($site_host,$url_host))?$url:'';
  }
 
  /** Build an authoritative current public-source record, without trusting Pinecone metadata. */
@@ -1084,6 +1076,28 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
  static function admin_check(){if(!current_user_can('manage_options')||!wp_verify_nonce($_POST['nonce']??'','hc_nonce'))wp_send_json_error(array('message'=>'Unauthorized'),403);}
  public static function index_batch($batch_size=20){
   global $wpdb;
+  // The initial admin request, manual continue button and WP-Cron can all enter
+  // this method. An atomic options-table lock prevents duplicate cursor batches.
+  $lock_key='hc_ai_index_batch_lock';
+  $lock_token=wp_generate_password(32,false,false);
+  $lock_value=(string)time().'|'.$lock_token;
+  if(!add_option($lock_key,$lock_value,'','no')){
+   $existing_lock=(string)get_option($lock_key,'');
+   $lock_parts=explode('|',$existing_lock,2);
+   $lock_started=absint($lock_parts[0]??0);
+   if($lock_started>0&&$lock_started<time()-900){
+    // Compare-and-swap the stale value so a concurrent owner cannot be deleted.
+    $reclaimed=$wpdb->query($wpdb->prepare(
+     "UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND option_value=%s",
+     maybe_serialize($lock_value),$lock_key,maybe_serialize($existing_lock)
+    ));
+    if((int)$reclaimed!==1)return new WP_Error('hc_ai_batch_busy','Another index batch acquired the cursor first. This request was skipped safely.');
+    wp_cache_delete($lock_key,'options');wp_cache_delete('notoptions','options');
+   }else{
+    return new WP_Error('hc_ai_batch_busy','Another index batch is already processing. This request was skipped safely; the active batch owns the cursor.');
+   }
+  }
+  try {
   if(!self::enabled()) { $e=new WP_Error('hc_ai_disabled','AI knowledge search is disabled or Pinecone credentials are missing.'); update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$e->get_error_message(),false);do_action('hc_ai_index_batch_updated');return $e; }
   if(get_option('hc_ai_index_cancelled')){update_option('hc_ai_index_status','cancelled',false);do_action('hc_ai_index_batch_updated');return true;}
   if(get_option('hc_ai_index_paused')){update_option('hc_ai_index_status','paused',false);do_action('hc_ai_index_batch_updated');return true;}
@@ -1105,6 +1119,14 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   if($remaining>0){if(get_option('hc_ai_index_cancelled'))update_option('hc_ai_index_status','cancelled',false);elseif(get_option('hc_ai_index_paused'))update_option('hc_ai_index_status','paused',false);else{update_option('hc_ai_index_status','running',false);if(!wp_next_scheduled(self::CRON))wp_schedule_single_event(time()+15,self::CRON);}}else{update_option('hc_ai_index_status','complete',false);update_option('hc_ai_index_completed',current_time('mysql'),false);}
   do_action('hc_ai_index_batch_updated');
   return true;
+  } finally {
+   // Release only the lock value owned by this request.
+   $wpdb->query($wpdb->prepare(
+    "DELETE FROM {$wpdb->options} WHERE option_name=%s AND option_value=%s",
+    $lock_key,maybe_serialize($lock_value)
+   ));
+   wp_cache_delete($lock_key,'options');wp_cache_delete('notoptions','options');
+  }
  }
  static function chat_model($messages,$fast=false,$temperature=null,$request_profile=array()){
   if(self::limit_reached())return new WP_Error('hc_ai_limit','AI token usage limit reached.');
