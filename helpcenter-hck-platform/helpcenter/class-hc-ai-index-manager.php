@@ -264,6 +264,41 @@ class HC_AI_Index_Manager {
   $query=sanitize_text_field(wp_unslash($_POST['query']??''));$filter=sanitize_key($_POST['status']??'all');
   if(!in_array($filter,array('all','indexed','outdated','failed','not_indexed','retry_wait','unindex_pending'),true))$filter='all';
   $registry=self::table('sources');$items=array();$total=0;$public_types=class_exists('HC_AI')?HC_AI::public_ai_post_types():array();$enabled_types=class_exists('HC_AI')?HC_AI::enabled_ai_post_types():array();
+  // Pending rows must remain visible even when the FAQ is now hidden/deleted or the
+  // WordPress post is now private/unpublished. Read these directly from the registry.
+  if($filter==='unindex_pending'){
+   $extra_join=$type==='helpcenter_faq'
+    ?' LEFT JOIN '.$wpdb->prefix.'hc_faqs f ON f.id=CAST(s.source_id AS UNSIGNED)'
+    :' LEFT JOIN '.$wpdb->posts.' p ON p.ID=CAST(s.source_id AS UNSIGNED)';
+   $title_expr=$type==='helpcenter_faq'?"COALESCE(NULLIF(f.question,''),s.title)":"COALESCE(NULLIF(p.post_title,''),s.title)";
+   $updated_expr=$type==='helpcenter_faq'?'COALESCE(f.updated_at,s.source_updated_at)':'COALESCE(p.post_modified,s.source_updated_at)';
+   $where="s.source_type=%s AND s.status=%s";$pending_args=array($type,'unindex_pending');
+   if($query!==''){$like='%'.$wpdb->esc_like($query).'%';$where.=' AND (s.title LIKE %s OR s.source_id LIKE %s)';$pending_args[]=$like;$pending_args[]=$like;}
+   $total=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$registry} s {$extra_join} WHERE {$where}",$pending_args));
+   $pending_sql="SELECT s.source_id,{$title_expr} display_title,{$updated_expr} display_updated,
+     s.chunks,s.stale_chunks,s.error,s.indexed_at,s.vector_health_status,s.actual_vector_count,
+     s.expected_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count,
+     s.vector_ids FROM {$registry} s {$extra_join} WHERE {$where}
+     ORDER BY s.checked_at DESC,s.source_id DESC LIMIT %d OFFSET %d";
+   $pending_select_args=array_merge($pending_args,array($per,($page-1)*$per));
+   $pending_rows=$wpdb->get_results($wpdb->prepare($pending_sql,$pending_select_args),ARRAY_A);
+   foreach((array)$pending_rows as $row){
+    $items[]=array(
+     'source_type'=>$type,'source_id'=>(string)$row['source_id'],
+     'title'=>sanitize_text_field((string)($row['display_title']??'')),
+     'url'=>'','updated_at'=>(string)($row['display_updated']??''),
+     'status'=>'unindex_pending','chunks'=>absint($row['chunks']),'stale_chunks'=>absint($row['stale_chunks']),
+     'indexed_at'=>(string)($row['indexed_at']??''),'error'=>(string)($row['error']??''),
+     'vector_health_status'=>(string)($row['vector_health_status']??'unknown'),
+     'actual_vector_count'=>absint($row['actual_vector_count']),'expected_vector_count'=>absint($row['expected_vector_count']),
+     'missing_vector_count'=>absint($row['missing_vector_count']),'unexpected_vector_count'=>absint($row['unexpected_vector_count']),
+     'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']),'can_unindex'=>1
+    );
+   }
+   wp_send_json_success(array('items'=>$items,'total'=>$total,'page'=>$page,'per_page'=>$per,
+    'pages'=>max(1,(int)ceil($total/$per)),'post_types'=>$public_types,'enabled_post_types'=>$enabled_types,
+    'message'=>'Pending vector cleanup remains available even when the original public source is no longer visible.'));
+  }
   if($type==='helpcenter_faq'){
    $faq_table=$wpdb->prefix.'hc_faqs';$where=array("f.status='published'","f.deleted_at IS NULL");
    if($query!==''){$like='%'.$wpdb->esc_like($query).'%';$where[]='(f.question LIKE %s OR f.answer LIKE %s OR CAST(f.id AS CHAR) LIKE %s)';$params=array($like,$like,$like);}else $params=array();
@@ -287,7 +322,7 @@ class HC_AI_Index_Manager {
     if(is_wp_error($record))continue;
     $status=(string)$row['stored_status'];if($status==='indexed'&&(!hash_equals((string)$row['registry_hash'],(string)$record['content_hash'])||(string)$row['updated_at']!==(string)$record['updated_at']))$status='outdated';
     if($filter!=='all'&&$filter!==$status)continue;
-    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['id'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']),'stale_chunks'=>absint($row['stale_chunks']),'indexed_at'=>(string)$row['indexed_at'],'error'=>(string)$row['error'],'vector_health_status'=>(string)$row['vector_health_status'],'actual_vector_count'=>absint($row['actual_vector_count']),'expected_vector_count'=>absint($row['expected_vector_count']),'missing_vector_count'=>absint($row['missing_vector_count']),'unexpected_vector_count'=>absint($row['unexpected_vector_count']),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']),'can_unindex'=>is_array(json_decode((string)($row['vector_ids']??''),true))&&!empty(json_decode((string)($row['vector_ids']??''),true))?1:0);
+    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['id'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']),'stale_chunks'=>absint($row['stale_chunks']),'indexed_at'=>(string)$row['indexed_at'],'error'=>(string)$row['error'],'vector_health_status'=>(string)$row['vector_health_status'],'actual_vector_count'=>absint($row['actual_vector_count']),'expected_vector_count'=>absint($row['expected_vector_count']),'missing_vector_count'=>absint($row['missing_vector_count']),'unexpected_vector_count'=>absint($row['unexpected_vector_count']),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']),'can_unindex'=>(!empty(json_decode((string)($row['vector_ids']??''),true))||absint($row['chunks']??0)>0||$status==='unindex_pending')?1:0);
    }
   }else{
    if(!$enabled_types){wp_send_json_success(array('items'=>array(),'total'=>0,'page'=>$page,'per_page'=>$per,'pages'=>1,'post_types'=>$public_types,'enabled_post_types'=>array(),'message'=>'Enable one or more public WordPress post types before listing them.'));}
@@ -303,7 +338,7 @@ class HC_AI_Index_Manager {
    $count_sql="SELECT COUNT(*) FROM {$post_table} p {$join} WHERE ".implode(' AND ',$where);
    $count_args=array_merge(array('wordpress_post'),$args);
    $total=(int)$wpdb->get_var($wpdb->prepare($count_sql,$count_args));
-   $select_sql="SELECT p.ID,p.post_type,p.post_title,p.post_modified,s.status stored_status,s.chunks,s.stale_chunks,s.error,s.indexed_at,s.content_hash registry_hash,s.source_updated_at,s.vector_health_status,s.actual_vector_count,s.expected_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count
+   $select_sql="SELECT p.ID,p.post_type,p.post_title,p.post_modified,s.status stored_status,s.chunks,s.stale_chunks,s.error,s.indexed_at,s.content_hash registry_hash,s.source_updated_at,s.vector_ids,s.vector_health_status,s.actual_vector_count,s.expected_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count
     FROM {$post_table} p {$join} WHERE ".implode(' AND ',$where)." ORDER BY p.post_modified DESC,p.ID DESC LIMIT %d OFFSET %d";
    $select_args=array_merge(array('wordpress_post'),$args,array($per,($page-1)*$per));
    $rows=$wpdb->get_results($wpdb->prepare($select_sql,$select_args),ARRAY_A);
@@ -313,7 +348,7 @@ class HC_AI_Index_Manager {
     $status=(string)($row['stored_status']??'not_indexed');
     if($status==='indexed'&&(!hash_equals((string)$row['registry_hash'],(string)$record['content_hash'])||(string)$row['post_modified']!==(string)$record['updated_at']))$status='outdated';
     if($filter!=='all'&&$filter!==$status)continue;
-    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['ID'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']??0),'stale_chunks'=>absint($row['stale_chunks']??0),'indexed_at'=>(string)($row['indexed_at']??''),'error'=>(string)($row['error']??''),'vector_health_status'=>(string)($row['vector_health_status']??'unknown'),'actual_vector_count'=>absint($row['actual_vector_count']??0),'expected_vector_count'=>absint($row['expected_vector_count']??0),'missing_vector_count'=>absint($row['missing_vector_count']??0),'unexpected_vector_count'=>absint($row['unexpected_vector_count']??0),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']??0),'can_unindex'=>!empty($registry_row['vector_ids'])?1:0,'post_type'=>$record['post_type']);
+    $items[]=array('source_type'=>$type,'source_id'=>(string)$row['ID'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']??0),'stale_chunks'=>absint($row['stale_chunks']??0),'indexed_at'=>(string)($row['indexed_at']??''),'error'=>(string)($row['error']??''),'vector_health_status'=>(string)($row['vector_health_status']??'unknown'),'actual_vector_count'=>absint($row['actual_vector_count']??0),'expected_vector_count'=>absint($row['expected_vector_count']??0),'missing_vector_count'=>absint($row['missing_vector_count']??0),'unexpected_vector_count'=>absint($row['unexpected_vector_count']??0),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']??0),'can_unindex'=>(!empty(json_decode((string)($row['vector_ids']??''),true))||absint($row['chunks']??0)>0||$status==='unindex_pending')?1:0,'post_type'=>$record['post_type']);
    }
 
   }

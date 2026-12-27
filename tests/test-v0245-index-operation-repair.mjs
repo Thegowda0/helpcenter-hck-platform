@@ -70,8 +70,12 @@ const extendedListStart=manager.indexOf('public static function ajax_list_extend
 const extendedListEnd=manager.indexOf('public static function ajax_index_extended_sources(',extendedListStart);
 const extendedList=manager.slice(extendedListStart,extendedListEnd);
 assert.ok(extendedList.includes('s.vector_ids'),'FAQ listing reads exact vector IDs to decide whether unindex is available.');
-assert.ok(extendedList.includes("'can_unindex'=>is_array(json_decode"),'FAQ list returns a safe unindex eligibility flag.');
-assert.ok(extendedList.includes("'can_unindex'=>!empty($registry_row['vector_ids'])"),'WordPress list returns a safe unindex eligibility flag.');
+assert.ok(extendedList.includes("'can_unindex'=>(!empty(json_decode"),'FAQ list enables safe source-scoped unindex for saved IDs, chunks or pending cleanup.');
+assert.ok(extendedList.includes("'can_unindex'=>(!empty(json_decode"),'WordPress list enables safe source-scoped unindex for saved IDs, chunks or pending cleanup.');
+assert.ok(extendedList.includes('s.vector_ids'),'WordPress registry query loads exact vector IDs for unindex controls.');
+assert.doesNotMatch(extendedList,/registry_row\\['vector_ids'\\]/,'WordPress listing must not use an undefined registry_row variable.');
+assert.ok(extendedList.includes("if($filter==='unindex_pending')"),'Pending FAQ/WordPress rows are loaded from registry even when their public source is hidden or deleted.');
+assert.ok(extendedList.includes('FROM {$registry} s'),'Unindex-pending list queries are registry-driven, not restricted to public source rows.');
 assert.ok(extendedList.includes("in_array($filter,array('failed','retry_wait','unindex_pending'),true)"),'WordPress unindex-pending filtering must happen in SQL before pagination.');
 const extUnindexStart=ai.indexOf('public static function unindex_extended_source_for_manager(');
 const extUnindexEnd=ai.indexOf('private static function vector_audit_guard',extUnindexStart);

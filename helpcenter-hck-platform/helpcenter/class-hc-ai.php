@@ -994,24 +994,51 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   $type=sanitize_key((string)$source_type);$id=(string)absint($source_id);
   if(!in_array($type,array('helpcenter_faq','wordpress_post'),true)||$id==='0')return new WP_Error('hc_ai_extended_source_invalid','Invalid extended source.');
   $row=class_exists('HC_AI_Index_Manager')?HC_AI_Index_Manager::get_source_record($type,$id):null;
-  if(!$row||empty($row['vector_ids'])||!is_array($row['vector_ids']))return new WP_Error('hc_ai_extended_vectors_missing','No exact vector IDs are recorded for this source; nothing was deleted.');
+  $row=is_array($row)?$row:array();
+  $record=self::extended_source_for_manager($type,$id);
+  if(is_wp_error($record)){
+   $record=array(
+    'source_type'=>$type,'source_id'=>$id,'title'=>(string)($row['title']??''),
+    'updated_at'=>(string)($row['source_updated_at']??''),
+    'content_hash'=>(string)($row['content_hash']??''),'category_id'=>absint($row['category_id']??0),
+    'chunker_version'=>(string)($row['chunker_version']??'extended-v1'),
+    'source_label'=>$type==='helpcenter_faq'?'HelpCenter FAQ':'WordPress content'
+   );
+  }
+  $vectors=is_array($row['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$row['vector_ids']))):array();
+  $chunks=max(count($vectors),absint($row['chunks']??0),absint($row['stale_chunks']??0));
+  $pending_message='Unindex pending: waiting for Pinecone source-scoped deletion confirmation.';
+  if(!class_exists('HC_AI_Index_Manager')||!HC_AI_Index_Manager::record_extended_source($record,'unindex_pending',$chunks,$pending_message,absint($row['stale_chunks']??0),$vectors)){
+   return new WP_Error('hc_ai_extended_unindex_pending','Could not save unindex-pending state. No Pinecone deletion was attempted; retry after the source registry is healthy.');
+  }
+
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
-  $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>array_values($row['vector_ids'])),'POST');
-  if(is_wp_error($deleted))return $deleted;
-  // Remove source-scoped partial/orphaned vectors left by a previously interrupted upsert.
+  if($vectors){
+   $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$vectors),'POST');
+   if(is_wp_error($deleted)){
+    $message='Unindex pending: Pinecone did not confirm deletion of the recorded vectors. '.$deleted->get_error_message();
+    HC_AI_Index_Manager::record_extended_source($record,'unindex_pending',$chunks,$message,absint($row['stale_chunks']??0),$vectors);
+    return new WP_Error('hc_ai_extended_unindex_pending',$message);
+   }
+  }
+  // Also remove source-scoped partial/orphaned vectors, including legacy rows
+  // that had chunk counts but no exact IDs recorded.
   $source_cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array(
    'source_type'=>array('$eq'=>$type),'source_id'=>array('$eq'=>$id)
   )),'POST');
-  if(is_wp_error($source_cleanup))return new WP_Error('hc_ai_extended_unindex_partial','The exact recorded vectors were removed, but source-scoped cleanup did not finish: '.$source_cleanup->get_error_message());
-  $record=self::extended_source_for_manager($type,$id);
-  if(is_wp_error($record))$record=array('source_type'=>$type,'source_id'=>$id,'title'=>(string)($row['title']??''),'updated_at'=>(string)($row['source_updated_at']??''),'content_hash'=>(string)($row['content_hash']??''),'category_id'=>0,'chunker_version'=>(string)($row['chunker_version']??'extended-v1'));
-  if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::record_extended_source($record,'not_indexed',0,'',0,array());
+  if(is_wp_error($source_cleanup)){
+   $message='Unindex pending: recorded vectors were removed, but source-scoped cleanup did not finish. '.$source_cleanup->get_error_message();
+   HC_AI_Index_Manager::record_extended_source($record,'unindex_pending',$chunks,$message,absint($row['stale_chunks']??0),$vectors);
+   return new WP_Error('hc_ai_extended_unindex_partial',$message);
+  }
+  if(!HC_AI_Index_Manager::record_extended_source($record,'not_indexed',0,'',0,array())){
+   return new WP_Error('hc_ai_extended_unindex_pending','Pinecone deletion was accepted, but the local source registry could not be cleared. The source remains unindex-pending; retry Unindex to reconcile it.');
+  }
   update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
   return true;
  }
 
- /** Prevent Pinecone mutations while an administrator is auditing a consistent namespace snapshot. */
- private static function vector_audit_guard(){
+private static function vector_audit_guard(){
   global $wpdb;$audit_id=absint(get_option('hc_ai_index_vector_audit_active_job_id',0));
   if(!$audit_id)return true;
   $table=$wpdb->prefix.'hc_ai_index_jobs';
