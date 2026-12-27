@@ -2,7 +2,7 @@
 /** Scalable AI index source registry, job history and safe admin controls. */
 if (!defined('ABSPATH')) exit;
 class HC_AI_Index_Manager {
- const DB_VERSION='1.1.0'; const ACTIVE_JOB='hc_ai_index_active_job_id';
+ const DB_VERSION='1.2.0'; const ACTIVE_JOB='hc_ai_index_active_job_id';
  public static function register(){
   add_action('init',array(__CLASS__,'install'),35);
   add_action('hc_ai_index_manifest_updated',array(__CLASS__,'manifest_updated'),10,2);
@@ -117,6 +117,7 @@ class HC_AI_Index_Manager {
    status varchar(24) NOT NULL DEFAULT 'queued',total int(10) unsigned NOT NULL DEFAULT 0,
    processed int(10) unsigned NOT NULL DEFAULT 0,succeeded int(10) unsigned NOT NULL DEFAULT 0,
    failed int(10) unsigned NOT NULL DEFAULT 0,cursor bigint(20) unsigned NOT NULL DEFAULT 0,
+   filter_mode varchar(24) NOT NULL DEFAULT '',filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0,
    last_error text DEFAULT NULL,started_at datetime NOT NULL,updated_at datetime NOT NULL,completed_at datetime DEFAULT NULL,
    PRIMARY KEY  (id),KEY status (status),KEY started_at (started_at)
   ) {$c};");
@@ -196,9 +197,11 @@ class HC_AI_Index_Manager {
    'status'=>in_array($status,array('indexed','failed','retry_wait','not_indexed'),true)?$status:'failed',
    'attempts'=>1,'error'=>sanitize_textarea_field((string)($entry['error']??'')),'updated_at'=>current_time('mysql')));
  }
- public static function begin_job($type,$total){
+ public static function begin_job($type,$total,$filter_mode='',$filter_category_id=0){
   global $wpdb;$old=absint(get_option(self::ACTIVE_JOB,0));if($old)$wpdb->update(self::table('jobs'),array('status'=>'superseded','updated_at'=>current_time('mysql'),'completed_at'=>current_time('mysql')),array('id'=>$old,'status'=>'running'));
-  $now=current_time('mysql');$wpdb->insert(self::table('jobs'),array('job_type'=>sanitize_key($type),'status'=>'running','total'=>max(0,absint($total)),'started_at'=>$now,'updated_at'=>$now));
+  $now=current_time('mysql');$wpdb->insert(self::table('jobs'),array('job_type'=>sanitize_key($type),'status'=>'running','total'=>max(0,absint($total)),
+   'filter_mode'=>sanitize_key($filter_mode),'filter_category_id'=>absint($filter_category_id),
+   'started_at'=>$now,'updated_at'=>$now));
   $id=(int)$wpdb->insert_id;if($id)update_option(self::ACTIVE_JOB,$id,false);return $id;
  }
  public static function sync_active_job(){
@@ -398,14 +401,65 @@ class HC_AI_Index_Manager {
  }
  public static function ajax_retry_batch(){
   self::admin_check();global $wpdb;
+  // Prevent two tabs/admins from starting or advancing different retry jobs at once.
+  $retry_lock_key='hc_ai_index_targeted_retry_lock';
+  $retry_lock_token=wp_generate_password(32,false,false);
+  $retry_lock_value=(string)time().'|'.$retry_lock_token;
+  if(!add_option($retry_lock_key,$retry_lock_value,'','no')){
+   $existing_retry_lock=(string)get_option($retry_lock_key,'');$retry_parts=explode('|',$existing_retry_lock,2);
+   $retry_started=absint($retry_parts[0]??0);
+   if($retry_started>0&&$retry_started<time()-3600){
+    $reclaimed=$wpdb->query($wpdb->prepare(
+     "UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND option_value=%s",
+     maybe_serialize($retry_lock_value),$retry_lock_key,maybe_serialize($existing_retry_lock)
+    ));
+    if((int)$reclaimed!==1)wp_send_json_error(array('message'=>'Another retry request acquired the job lock. Refresh the job status and try again.'),409);
+    wp_cache_delete($retry_lock_key,'options');wp_cache_delete('notoptions','options');
+   }else{
+    wp_send_json_error(array('message'=>'Another targeted retry batch is already running. This request was not started.'),409);
+   }
+  }
+  register_shutdown_function(function()use($wpdb,$retry_lock_key,$retry_lock_value){
+   $wpdb->query($wpdb->prepare(
+    "DELETE FROM {$wpdb->options} WHERE option_name=%s AND option_value=%s",
+    $retry_lock_key,maybe_serialize($retry_lock_value)
+   ));
+   wp_cache_delete($retry_lock_key,'options');wp_cache_delete('notoptions','options');
+  });
   $audit_id=absint(get_option('hc_ai_index_vector_audit_active_job_id',0));if($audit_id){$audit=$wpdb->get_row($wpdb->prepare('SELECT status FROM '.self::table('jobs').' WHERE id=%d AND job_type=%s',$audit_id,'vector_audit'),ARRAY_A);if($audit&&$audit['status']==='running')wp_send_json_error(array('message'=>'A read-only Pinecone vector audit is running. Wait for it to finish before starting a re-index.'),409);delete_option('hc_ai_index_vector_audit_active_job_id');}if(!class_exists('HC_AI')||!HC_AI::enabled())wp_send_json_error(array('message'=>'Enable AI search and verify Pinecone and embedding settings first.'));
   $mode=sanitize_key($_POST['mode']??'failed');if(!in_array($mode,array('failed','retry_wait','outdated','not_indexed','needs_attention','all','category'),true))$mode='failed';
   $cat=absint($_POST['category_id']??0);if($mode==='category'&&!$cat)wp_send_json_error(array('message'=>'Choose a category first.'));if($mode==='category')$mode='all';
-  $job=absint($_POST['job_id']??0);$after=absint($_POST['after_id']??0);$batch=max(1,min(10,absint($_POST['batch_size']??5)));
-  if(!$job){$active=absint(get_option(self::ACTIVE_JOB,0));if($active){$running=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.self::table('jobs').' WHERE id=%d',$active),ARRAY_A);if($running&&in_array($running['status'],array('running','paused','error','queued'),true))wp_send_json_error(array('message'=>'An index job ('.$running['job_type'].') is '.$running['status'].'. Finish, resume or cancel it before starting another indexing operation.'));}}
-  if($job){$exists=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table('jobs').' WHERE id=%d AND status IN (%s,%s)',$job,'running','queued'));if(!$exists)wp_send_json_error(array('message'=>'This job is no longer active.'));update_option(self::ACTIVE_JOB,$job,false);}
-  else{list($cw,$ca)=self::conditions('',$mode,$cat);$cs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$cw}";
-   $total=(int)($ca?$wpdb->get_var($wpdb->prepare($cs,$ca)):$wpdb->get_var($cs));$job=self::begin_job('targeted_reindex',$total);if(!$job)wp_send_json_error(array('message'=>'Could not create a retry job.'));}
+  $job=absint($_POST['job_id']??0);$after=0;$batch=max(1,min(10,absint($_POST['batch_size']??5)));
+  if($job){
+   $resume=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status,cursor,filter_mode,filter_category_id FROM '.self::table('jobs').' WHERE id=%d',$job),ARRAY_A);
+   if(!$resume||$resume['job_type']!=='targeted_reindex'||!in_array($resume['status'],array('running','queued'),true))
+    wp_send_json_error(array('message'=>'This targeted retry job is no longer resumable. Refresh the job history and start a new retry.'),409);
+   // Stored scope and database cursor are authoritative. Old pre-1.2 jobs have an
+   // empty filter_mode and retain the legacy client-supplied scope for compatibility.
+   if(!empty($resume['filter_mode'])){
+    $stored_mode=sanitize_key((string)$resume['filter_mode']);
+    if(!in_array($stored_mode,array('failed','retry_wait','outdated','not_indexed','needs_attention','all'),true))
+     wp_send_json_error(array('message'=>'This retry job contains an invalid saved filter. Start a new retry.'),409);
+    $mode=$stored_mode;$cat=absint($resume['filter_category_id']??0);
+   }
+   $after=absint($resume['cursor']??0);
+   $active=absint(get_option(self::ACTIVE_JOB,0));
+   if($active&&$active!==$job){
+    $active_row=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.self::table('jobs').' WHERE id=%d',$active),ARRAY_A);
+    if($active_row&&in_array($active_row['status'],array('running','paused','error','queued'),true))
+     wp_send_json_error(array('message'=>'Another index job ('.$active_row['job_type'].') already owns the active-job pointer. Finish, resume or cancel it before resuming this retry.'),409);
+    delete_option(self::ACTIVE_JOB);$active=0;
+   }
+   if(!$active){
+    $guard=class_exists('HC_AI')?HC_AI::index_operation_guard_for_manager():new WP_Error('hc_ai_missing','AI index manager is unavailable.');
+    if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()),409);
+   }
+   update_option(self::ACTIVE_JOB,$job,false);
+  }else{
+   $guard=class_exists('HC_AI')?HC_AI::index_operation_guard_for_manager():new WP_Error('hc_ai_missing','AI index manager is unavailable.');
+   if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()),409);
+   list($cw,$ca)=self::conditions('',$mode,$cat);$cs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$cw}";
+   $total=(int)($ca?$wpdb->get_var($wpdb->prepare($cs,$ca)):$wpdb->get_var($cs));$job=self::begin_job('targeted_reindex',$total,$mode,$cat);if(!$job)wp_send_json_error(array('message'=>'Could not create a retry job.'));}
   list($where,$args)=self::conditions('',$mode,$cat,$after);$sql='SELECT a.id FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$where} ORDER BY a.id ASC LIMIT %d";$args[]=$batch;$ids=$wpdb->get_col($wpdb->prepare($sql,$args));
   $done=0;$ok=0;$fail=0;$last=$after;$error='';foreach((array)$ids as $id){$id=absint($id);$r=HC_AI::index_article_for_manager($id);$done++;$last=$id;if(is_wp_error($r)){$fail++;$error='Article #'.$id.': '.$r->get_error_message();if($r->get_error_code()==='hc_ai_rate_limited')break;}else $ok++;}
   list($rw,$ra)=self::conditions('',$mode,$cat,$last);$rs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$rw}";

@@ -1,3 +1,10 @@
+## 0.2.46 — Index job concurrency and ownership
+
+- Add an atomic, expiring request lock for targeted retry batches so parallel tabs or administrators cannot advance different retry jobs at the same time.
+- Restrict retry resume to active `targeted_reindex` jobs and verify that the job being resumed owns, or can safely claim, the shared active-job pointer.
+- Reuse the central index-operation guard before creating a retry job, including the legacy full-index state, read-only Pinecone audit and live full-index batch lock.
+- Extend the full-index batch lease and renew it with compare-and-swap after each accepted article before advancing the cursor. If ownership is lost, the cursor is left unchanged so deterministic IDs make the article safe to retry.
+
 ## 0.2.45 — Index operation reliability and recovery
 
 - Re-index HelpCenter articles with an upsert-first sequence: old/legacy vectors are removed only after every replacement chunk is accepted, and reused deterministic IDs are never deleted.

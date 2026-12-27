@@ -1049,9 +1049,15 @@ private static function vector_audit_guard(){
  }
 
  /** Refuse overlapping full and targeted index work; preserve resumable jobs. */
+ public static function index_operation_guard_for_manager(){return self::index_job_guard();}
  private static function index_job_guard(){
   global $wpdb;
   $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))return $audit_guard;
+  $batch_lock=(string)get_option('hc_ai_index_batch_lock','');
+  if($batch_lock!==''){
+   $batch_parts=explode('|',$batch_lock,2);$batch_started=absint($batch_parts[0]??0);
+   if($batch_started>0&&$batch_started>=time()-3600)return new WP_Error('hc_ai_batch_busy','A full-index batch still owns the article cursor. Wait for it to finish before starting another indexing or unindex operation.');
+  }
   $active=absint(get_option('hc_ai_index_active_job_id',0));
   if($active){
    $table=$wpdb->prefix.'hc_ai_index_jobs';
@@ -1143,7 +1149,7 @@ private static function vector_audit_guard(){
    $existing_lock=(string)get_option($lock_key,'');
    $lock_parts=explode('|',$existing_lock,2);
    $lock_started=absint($lock_parts[0]??0);
-   if($lock_started>0&&$lock_started<time()-900){
+   if($lock_started>0&&$lock_started<time()-3600){
     // Compare-and-swap the stale value so a concurrent owner cannot be deleted.
     $reclaimed=$wpdb->query($wpdb->prepare(
      "UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND option_value=%s",
@@ -1169,6 +1175,16 @@ private static function vector_audit_guard(){
    // Upsert one article; the cursor advances only after Pinecone accepts every chunk.
    $result=self::index_one_article($a);
    if(is_wp_error($result)){$msg='Article '.$a->id.' ('.$a->title.') failed: '.$result->get_error_message();update_option('hc_ai_index_status','error',false);update_option('hc_ai_index_last_error',$msg,false);update_option('hc_ai_index_last_run',current_time('mysql'),false);do_action('hc_ai_index_batch_updated');return $result;}
+   // Renew the lock with compare-and-swap after each accepted article.
+   // If another request reclaimed the lease during a slow provider call, do not
+   // advance the cursor; the same deterministic IDs make the article safe to retry.
+   $renewed_lock=(string)time().'|'.$lock_token;
+   $renewed=$wpdb->query($wpdb->prepare(
+    "UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND option_value=%s",
+    maybe_serialize($renewed_lock),$lock_key,maybe_serialize($lock_value)
+   ));
+   if((int)$renewed!==1)return new WP_Error('hc_ai_batch_lock_lost','The index batch lost ownership of its processing lock. The cursor was not advanced; retry this batch safely.');
+   $lock_value=$renewed_lock;wp_cache_delete($lock_key,'options');wp_cache_delete('notoptions','options');
    update_option('hc_ai_index_cursor',(int)$a->id,false);
    update_option('hc_ai_index_success_count',(int)get_option('hc_ai_index_success_count',0)+1,false);
   }
