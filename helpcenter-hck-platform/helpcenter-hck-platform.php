@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.46
+ * Version: 0.2.47
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.2.47: Guard full-index controls by job family and heartbeat targeted retry leases.
 // v0.2.46: Add atomic targeted-retry ownership, strict job-family resume validation and full-index lock renewal.
 // v0.2.45: Repair index operation safety, last-good vector preservation, failed-source retrieval gating, registry-aware Unindex, retry/manual continuation and source citation history.
 // v0.2.44: Add managed HelpCenter FAQ and opt-in public WordPress sources with live fingerprint validation, source-specific Pinecone audit and AI Index UI controls.
@@ -259,7 +260,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.46');
+    define('HC_PLATFORM_VERSION', '0.2.47');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

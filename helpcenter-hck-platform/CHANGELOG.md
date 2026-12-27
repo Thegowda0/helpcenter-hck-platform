@@ -1,3 +1,9 @@
+## 0.2.47 — Full-index control safety and retry lock renewal
+
+- Guard full-index Pause, Resume, Continue and Cancel controls against active targeted-reindex jobs and live Pinecone audits. Resume also refuses to start while a current full-index batch still owns the cursor.
+- Renew the targeted-retry request lease after each processed article using compare-and-swap. A request that loses ownership stops before updating the durable retry cursor.
+- Preserve the existing retry job scope/cursor persistence and full-index lease renewal from v0.2.46.
+
 ## 0.2.46 — Index job concurrency and ownership
 
 - Add an atomic, expiring request lock for targeted retry batches so parallel tabs or administrators cannot advance different retry jobs at the same time.

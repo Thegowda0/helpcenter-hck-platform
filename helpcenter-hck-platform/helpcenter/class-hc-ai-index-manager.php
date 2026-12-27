@@ -384,6 +384,10 @@ class HC_AI_Index_Manager {
  }
  public static function ajax_control(){
   self::admin_check();$op=sanitize_key($_POST['operation']??'');$hook=class_exists('HC_AI')?HC_AI::CRON:'hc_ai_index_batch';
+  if(in_array($op,array('pause','resume','continue','cancel'),true)){
+   $guard=class_exists('HC_AI')?HC_AI::full_index_control_guard($op==='resume'):new WP_Error('hc_ai_missing','AI index manager is unavailable.');
+   if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()),409);
+  }
   if($op==='pause'){if(get_option('hc_ai_index_status')!=='running')wp_send_json_error(array('message'=>'There is no running full-index job to pause.'));
    update_option('hc_ai_index_paused',1,false);update_option('hc_ai_index_status','paused',false);wp_clear_scheduled_hook($hook);
   }elseif($op==='resume'){if(!class_exists('HC_AI')||!HC_AI::enabled())wp_send_json_error(array('message'=>'Enable AI search and verify Pinecone settings before resuming.'));
@@ -419,7 +423,7 @@ class HC_AI_Index_Manager {
     wp_send_json_error(array('message'=>'Another targeted retry batch is already running. This request was not started.'),409);
    }
   }
-  register_shutdown_function(function()use($wpdb,$retry_lock_key,$retry_lock_value){
+  register_shutdown_function(function()use($wpdb,$retry_lock_key,&$retry_lock_value){
    $wpdb->query($wpdb->prepare(
     "DELETE FROM {$wpdb->options} WHERE option_name=%s AND option_value=%s",
     $retry_lock_key,maybe_serialize($retry_lock_value)
@@ -461,7 +465,18 @@ class HC_AI_Index_Manager {
    list($cw,$ca)=self::conditions('',$mode,$cat);$cs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$cw}";
    $total=(int)($ca?$wpdb->get_var($wpdb->prepare($cs,$ca)):$wpdb->get_var($cs));$job=self::begin_job('targeted_reindex',$total,$mode,$cat);if(!$job)wp_send_json_error(array('message'=>'Could not create a retry job.'));}
   list($where,$args)=self::conditions('',$mode,$cat,$after);$sql='SELECT a.id FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$where} ORDER BY a.id ASC LIMIT %d";$args[]=$batch;$ids=$wpdb->get_col($wpdb->prepare($sql,$args));
-  $done=0;$ok=0;$fail=0;$last=$after;$error='';foreach((array)$ids as $id){$id=absint($id);$r=HC_AI::index_article_for_manager($id);$done++;$last=$id;if(is_wp_error($r)){$fail++;$error='Article #'.$id.': '.$r->get_error_message();if($r->get_error_code()==='hc_ai_rate_limited')break;}else $ok++;}
+  $done=0;$ok=0;$fail=0;$last=$after;$error='';foreach((array)$ids as $id){
+   $id=absint($id);$r=HC_AI::index_article_for_manager($id);$done++;$last=$id;
+   // Renew ownership after each article. A lost lease stops before updating the job cursor.
+   $renewed_retry_lock=(string)time().'|'.$retry_lock_token;
+   $renewed=$wpdb->query($wpdb->prepare(
+    "UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND option_value=%s",
+    maybe_serialize($renewed_retry_lock),$retry_lock_key,maybe_serialize($retry_lock_value)
+   ));
+   if((int)$renewed!==1)wp_send_json_error(array('message'=>'This retry batch lost its lock. The database cursor was not advanced; the last article can be safely retried.'),409);
+   $retry_lock_value=$renewed_retry_lock;wp_cache_delete($retry_lock_key,'options');wp_cache_delete('notoptions','options');
+   if(is_wp_error($r)){$fail++;$error='Article #'.$id.': '.$r->get_error_message();if($r->get_error_code()==='hc_ai_rate_limited')break;}else $ok++;
+  }
   list($rw,$ra)=self::conditions('',$mode,$cat,$last);$rs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$rw}";
   $remaining=(int)($ra?$wpdb->get_var($wpdb->prepare($rs,$ra)):$wpdb->get_var($rs));$counts=$wpdb->get_row($wpdb->prepare('SELECT COUNT(*) processed,SUM(status=%s) succeeded,SUM(status IN (%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d','indexed','failed','retry_wait',$job),ARRAY_A);
   if(!$ids&&$remaining>0)$error='The retry query returned no rows although the remaining count is non-zero. The job was closed instead of being left active; refresh the source list and start a new retry.';

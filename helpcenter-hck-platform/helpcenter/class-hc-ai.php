@@ -1050,6 +1050,29 @@ private static function vector_audit_guard(){
 
  /** Refuse overlapping full and targeted index work; preserve resumable jobs. */
  public static function index_operation_guard_for_manager(){return self::index_job_guard();}
+ /** Protect full-index controls from manipulating a different active job family. */
+ public static function full_index_control_guard($reject_live_batch=false){
+  global $wpdb;
+  $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))return $audit_guard;
+  $active=absint(get_option('hc_ai_index_active_job_id',0));
+  if($active){
+   $job=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.$wpdb->prefix.'hc_ai_index_jobs WHERE id=%d',$active),ARRAY_A);
+   if(!$job){delete_option('hc_ai_index_active_job_id');$active=0;}
+   elseif(in_array((string)$job['status'],array('running','queued','paused'),true)&&!in_array((string)$job['job_type'],array('full_reindex','scheduled_full_reindex'),true))
+    return new WP_Error('hc_ai_control_wrong_job','The active job is '.$job['job_type'].'. Full-index controls cannot pause, resume or cancel a targeted retry job.');
+  }
+  // Recover safely if a targeted retry is still active but its pointer was lost.
+  $targeted=$wpdb->get_row("SELECT id,status FROM {$wpdb->prefix}hc_ai_index_jobs WHERE job_type='targeted_reindex' AND status IN ('running','queued','paused') ORDER BY id DESC LIMIT 1",ARRAY_A);
+  if($targeted&&absint($targeted['id'])!==$active)
+   return new WP_Error('hc_ai_control_targeted_active','A targeted re-index job is '.$targeted['status'].'. Resume or cancel that job before using full-index controls.');
+  if($reject_live_batch){
+   $lock=(string)get_option('hc_ai_index_batch_lock','');
+   if($lock!==''){$parts=explode('|',$lock,2);$started=absint($parts[0]??0);if($started>0&&$started>=time()-3600)
+    return new WP_Error('hc_ai_batch_busy','A full-index batch is still running. Wait for it to finish before resuming.');
+   }
+  }
+  return true;
+ }
  private static function index_job_guard(){
   global $wpdb;
   $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))return $audit_guard;
