@@ -111,7 +111,8 @@ const main = {
   }
 };
 footer.parentElement = main;
-main.children.push(...panels.filter(panel => panel.dataset.opsPanel !== 'indexing'), footer);
+panels.filter(panel => panel.dataset.opsPanel !== 'indexing').forEach(panel => { main.children.push(panel); panel.parentElement = main; });
+main.children.push(footer);
 
 // Reproduce the reported state: the panel exists but is detached from the dashboard.
 const detachedWrapper = { children: [] };
@@ -145,6 +146,8 @@ context.document = {
 api.ensurePanelsInRoot();
 assert.equal(detachedIndexing.parentElement, main, 'detached Knowledge indexing panel is reattached to the main workspace');
 assert.ok(main.children.includes(detachedIndexing), 'recovered panel is part of the workspace DOM');
+assert.equal(main.children.filter(item => item.dataset && item.dataset.opsPanel).length, expectedKeys.length,
+  'panel recovery neither duplicates nor drops workspace sections');
 
 for (const key of expectedKeys) {
   api.setTab(key, true);
