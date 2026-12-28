@@ -51,7 +51,7 @@ assert.ok(indexer.indexOf('/documents/upsert')<indexer.indexOf('/documents/delet
 assert.ok(indexer.includes('$obsolete_ids=array_values(array_diff($old_ids,$ids))'),'Re-indexing identical content must not delete IDs reused by the new upsert.');
 assert.ok(indexer.includes("array('ids'=>$obsolete_ids)"),'Only obsolete vector IDs may be deleted after a successful replacement upsert.');
 assert.ok(indexer.includes("$record_failure($embedding)"),'Embedding failures must preserve the old vectors.');
-assert.ok(indexer.includes("$record_failure($upsert)"),'Upsert failures must preserve the old vectors.');
+assert.ok(indexer.includes("$record_failure($upsert_error)")&&indexer.includes("array_diff($ids,$old_ids)"),'Upsert failures clean uncertain new IDs and preserve the old vectors.');
 assert.ok(indexer.includes('hc_ai_rate_limited'),'Embedding rate limits must remain distinguishable for retry.');
 assert.ok(indexer.includes('array($old_ids)')||indexer.includes('$old_ids'),'The old vector ID set must be retained on failure.');
 
