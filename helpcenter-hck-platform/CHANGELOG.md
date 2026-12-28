@@ -1,3 +1,11 @@
+## 0.2.55 — Knowledge registry visibility and indexing conflict recovery
+
+- Stop the article registry from showing a misleading empty state when its count query finds published articles but the row query fails or returns an inconsistent result. Database errors now return an explicit administrator-facing response; pagination is clamped after filter changes and the count/row mismatch is retried once.
+- Parse WordPress AJAX JSON error bodies even for non-2xx responses, preserving the server’s actual conflict explanation instead of reducing HTTP 409 to a generic status.
+- When selected or single-article indexing is blocked by an active full-index, targeted retry, audit or batch lock, display the real reason and refresh Job History so the owning job can be resumed or safely stopped.
+- On registry request failure, clear stale counts/pagination and show a registry-unavailable state rather than implying that no articles match.
+- Add regression coverage for count/row consistency guards, clear HTTP 409 messages, and the Job History recovery path. No existing Pinecone vectors, articles or tickets are deleted by this repair.
+
 ## 0.2.54 — Support Operations tab and panel recovery
 
 - Repair Support Operations navigation across every workspace tab: locate displaced panels by their stable IDs and reattach them to the command-center main area without rebuilding or discarding their content.

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+const root = 'helpcenter-hck-platform/';
+const manager = read(root + 'helpcenter/class-hc-ai-index-manager.php');
+const config = read(root + 'helpcenter/admin/operations/config-ai-knowledgebase.php');
+const plugin = read(root + 'helpcenter-hck-platform.php');
+
+const listStart = manager.indexOf('public static function ajax_list_sources()');
+const listEnd = manager.indexOf('private static function allowed_extended_source_type', listStart);
+assert.ok(listStart >= 0 && listEnd > listStart, 'native published-article registry endpoint exists');
+const list = manager.slice(listStart, listEnd);
+assert.ok(list.includes("$count_value=$wpdb->get_var($count_sql)"), 'registry count is read independently before pagination');
+assert.ok(list.includes("if($wpdb->last_error!=='')wp_send_json_error"), 'database errors from the count query are returned as an explicit error');
+assert.ok(list.includes("if($page>$pages)$page=1"), 'a stale page number is clamped after the filtered result count changes');
+assert.ok(list.includes("$rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A)"), 'the page rows use the same filter conditions and prepared parameters as the count');
+assert.ok(list.includes("if(!is_array($rows))wp_send_json_error"), 'a failed row query cannot be converted into a successful empty list');
+assert.ok(list.includes("if(!$rows&&$total>0)"), 'count/row inconsistencies trigger a verification pass');
+assert.ok(list.includes("$total=max(0,(int)$count_value);$pages=max(1,(int)ceil($total/$per))"), 'the retry uses a fresh count and recalculates pagination');
+assert.ok(list.includes("if(!$rows)wp_send_json_error(array('message'=>'The registry count still reports '"), 'a persistent count/row mismatch returns a diagnostic instead of a false no-match result');
+assert.ok(list.includes("'items'=>$rows,'total'=>$total,'page'=>$page,'per_page'=>$per,'pages'=>$pages"), 'the success payload returns the validated rows and corrected pagination together');
+
+const marker = '<script id="hc-ai-index-manager-admin">';
+const at = config.indexOf(marker);
+const start = config.indexOf('>', at) + 1;
+const end = config.indexOf('</script>', start);
+assert.ok(at >= 0 && end > start, 'Index Manager browser script exists');
+const js = config.slice(start, end).replace(/<\?php[\s\S]*?\?>/g, '""');
+new vm.Script(js, { filename: 'AI Index Manager admin.js' });
+
+const reqStart = js.indexOf('function req(action,extra)');
+const reqEnd = js.indexOf('\nfunction esc(v)', reqStart);
+assert.ok(reqStart >= 0 && reqEnd > reqStart, 'the shared Index Manager AJAX request helper exists');
+const req = js.slice(reqStart, reqEnd);
+assert.ok(req.includes('response.text()'), 'AJAX helper reads the response body even for HTTP errors');
+assert.ok(req.includes('JSON.parse(raw)'), 'AJAX helper parses WordPress JSON error payloads');
+assert.ok(req.includes('payload.data.message'), 'AJAX helper extracts the actual WordPress error message');
+assert.ok(req.includes('error.status=response.status'), 'AJAX helper preserves the HTTP status for recovery decisions');
+assert.ok(req.includes('error.payload=payload'), 'AJAX helper preserves structured error detail');
+
+assert.ok(js.includes("if(count)count.textContent='Registry unavailable'"), 'a failed list load invalidates the old server-rendered article count');
+assert.ok(js.includes("if(pagination)pagination.textContent='Results unavailable — request failed'"), 'a failed list load cannot leave stale pagination beside an error');
+assert.ok(js.includes('Could not load the article registry.'), 'a registry failure is displayed as a load error, not an empty result');
+assert.ok(js.includes("say(message,'error')"), 'registry request failures are announced through the Operations toast');
+
+const bulkStart = js.indexOf("document.getElementById('hcAiIndexSelected').onclick");
+const bulkEnd = js.indexOf("var approvedUrlButton", bulkStart);
+assert.ok(bulkStart >= 0 && bulkEnd > bulkStart, 'bulk selected-article indexing handler exists');
+const bulk = js.slice(bulkStart, bulkEnd);
+assert.ok(bulk.includes("if(e&&e.status===409){loadJobs();"), 'a 409 from bulk indexing refreshes Job History');
+assert.ok(bulk.includes("say(detail+' Review Job History before starting another indexing operation.','warning')"),
+  'a 409 explains that another index job owns the lock and directs the administrator to Job History');
+
+const rowStart = js.indexOf("var one=ev.target.closest('[data-hc-index-one]')");
+const rowEnd = js.indexOf("if(ev.target.closest('[data-preview-close]'))", rowStart);
+assert.ok(rowStart >= 0 && rowEnd > rowStart, 'single-article re-index handler exists');
+const single = js.slice(rowStart, rowEnd);
+assert.ok(single.includes("x&&x.status===409"), 'single-article re-index distinguishes HTTP 409 conflicts');
+assert.ok(single.includes('loadJobs()'), 'single-article re-index refreshes the active job details');
+
+const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
+const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
+assert.equal(header, '0.2.55');
+assert.equal(runtime, header);
+console.log('PASS: v0.2.55 prevents false-empty article registry results, surfaces exact database/AJAX errors and recovers actionable HTTP 409 indexing conflicts.');

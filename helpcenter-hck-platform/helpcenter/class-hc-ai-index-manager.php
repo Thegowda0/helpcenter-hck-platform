@@ -302,25 +302,62 @@ class HC_AI_Index_Manager {
   return array(implode(' AND ',$w),$p);
  }
  public static function ajax_list_sources(){
-  self::admin_check();global $wpdb;$page=max(1,absint($_POST['page']??1));$per=max(10,min(100,absint($_POST['per_page']??25)));
+  self::admin_check();global $wpdb;
+  $page=max(1,absint($_POST['page']??1));$per=max(10,min(100,absint($_POST['per_page']??25)));
   $query=sanitize_text_field(wp_unslash($_POST['query']??''));$status=sanitize_key($_POST['status']??'all');
-  if(!in_array($status,array('all','indexed','outdated','failed','retry_wait','unindex_pending','not_indexed','needs_attention'),true))$status='all';$category=absint($_POST['category_id']??0);
-  list($where,$params)=self::conditions($query,$status,$category);$join=' LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR)";
-  $from=' FROM '.$wpdb->prefix.'hc_articles a'.$join;$count='SELECT COUNT(*)'.$from.' WHERE '.$where;
-  $total=(int)($params?$wpdb->get_var($wpdb->prepare($count,$params)):$wpdb->get_var($count));
+  if(!in_array($status,array('all','indexed','outdated','failed','retry_wait','unindex_pending','not_indexed','needs_attention'),true))$status='all';
+  $category=absint($_POST['category_id']??0);
+  list($where,$params)=self::conditions($query,$status,$category);
+  $join=' LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR)";
+  $from=' FROM '.$wpdb->prefix.'hc_articles a'.$join;
+  $count='SELECT COUNT(*)'.$from.' WHERE '.$where;
+  $count_sql=$params?$wpdb->prepare($count,$params):$count;
+  $count_value=$wpdb->get_var($count_sql);
+  if($wpdb->last_error!=='')wp_send_json_error(array('message'=>'The article registry count query failed: '.sanitize_text_field($wpdb->last_error)),500);
+  if($count_value===null||$count_value===false)wp_send_json_error(array('message'=>'The article registry could not verify the number of matching published articles. Refresh and try again.'),500);
+  $total=max(0,(int)$count_value);
+  $pages=max(1,(int)ceil($total/$per));
+  // Search/status/category changes can make a previously valid page fall outside
+  // the new result set. Never query beyond the current last page.
+  if($page>$pages)$page=1;
+
   $sql="SELECT a.id,a.title,a.slug,a.category_id,a.updated_at,c.name category_name,COALESCE(s.status,'not_indexed') stored_status,s.chunks,s.stale_chunks,s.error,s.indexed_at,s.vector_health_status,s.expected_vector_count,s.actual_vector_count,s.missing_vector_count,s.unexpected_vector_count,s.metadata_mismatch_count,s.vector_audit_at,s.vector_health_error,
    CASE WHEN s.id IS NULL OR s.status='not_indexed' THEN 'not_indexed' WHEN s.status IN ('failed','retry_wait','unindex_pending') THEN s.status
    WHEN s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at) THEN 'outdated' ELSE s.status END index_status,
    CASE WHEN s.id IS NULL OR s.chunks>0 OR s.status IN ('indexed','unindex_pending') THEN 1 ELSE 0 END can_unindex
    {$from} LEFT JOIN {$wpdb->prefix}hc_categories c ON c.id=a.category_id WHERE {$where}
    ORDER BY a.updated_at DESC,a.id DESC LIMIT %d OFFSET %d";
-  $params2=$params;$params2[]=$per;$params2[]=($page-1)*$per;$rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A);
+  $params2=$params;$params2[]=$per;$params2[]=($page-1)*$per;
+  $rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A);
+  if($wpdb->last_error!=='')wp_send_json_error(array('message'=>'The article registry found matching records but could not load their rows: '.sanitize_text_field($wpdb->last_error)),500);
+  if(!is_array($rows))wp_send_json_error(array('message'=>'The article registry returned an invalid row set. No indexing actions were started; refresh and try again.'),500);
+
+  // A count/row mismatch can happen during concurrent publication changes. Recount
+  // and retry once; do not show a misleading empty-state message for a failed query.
+  if(!$rows&&$total>0){
+   $count_value=$wpdb->get_var($count_sql);
+   if($wpdb->last_error!=='')wp_send_json_error(array('message'=>'The article registry could not refresh its result count: '.sanitize_text_field($wpdb->last_error)),500);
+   if($count_value===null||$count_value===false)wp_send_json_error(array('message'=>'The article registry could not verify whether matching articles still exist.'),500);
+   $total=max(0,(int)$count_value);$pages=max(1,(int)ceil($total/$per));
+   if($page>$pages)$page=1;
+   if($total>0){
+    $params2=$params;$params2[]=$per;$params2[]=($page-1)*$per;
+    $rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A);
+    if($wpdb->last_error!=='')wp_send_json_error(array('message'=>'The article registry still cannot read matching rows: '.sanitize_text_field($wpdb->last_error)),500);
+    if(!is_array($rows))wp_send_json_error(array('message'=>'The article registry returned an invalid row set after refresh.'),500);
+    if(!$rows)wp_send_json_error(array('message'=>'The registry count still reports '.$total.' matching published articles, but the row query returned none. The list has been stopped rather than displaying a false “no matches” result. Check the WordPress database error log and refresh.'),500);
+   }
+  }
+
   $cats=$wpdb->get_results("SELECT id,name FROM {$wpdb->prefix}hc_categories WHERE status='published' AND deleted_at IS NULL ORDER BY name ASC LIMIT 300",ARRAY_A);
+  if($wpdb->last_error!=='')wp_send_json_error(array('message'=>'Article categories could not be loaded: '.sanitize_text_field($wpdb->last_error)),500);
+  if(!is_array($cats))wp_send_json_error(array('message'=>'Article categories returned an invalid result. Refresh and try again.'),500);
   $summary=$wpdb->get_row("SELECT COUNT(*) total,SUM(s.status='indexed' AND s.source_updated_at IS NOT NULL AND s.source_updated_at>=a.updated_at) indexed,
    SUM(s.status='indexed' AND (s.source_updated_at IS NULL OR s.source_updated_at<a.updated_at)) outdated,SUM(s.status IN ('failed','retry_wait')) failed,SUM(s.status='unindex_pending') unindex_pending,SUM(s.id IS NULL OR s.status='not_indexed') not_indexed
    FROM {$wpdb->prefix}hc_articles a {$join} WHERE ".self::live_sql('a'),ARRAY_A);
-  wp_send_json_success(array('items'=>$rows?:array(),'total'=>$total,'page'=>$page,'per_page'=>$per,'pages'=>max(1,(int)ceil($total/$per)),
-   'categories'=>$cats?:array(),'summary'=>array_map('absint',(array)$summary)));
+  if($wpdb->last_error!=='')wp_send_json_error(array('message'=>'The article registry summary query failed: '.sanitize_text_field($wpdb->last_error)),500);
+  wp_send_json_success(array('items'=>$rows,'total'=>$total,'page'=>$page,'per_page'=>$per,'pages'=>$pages,
+   'categories'=>$cats,'summary'=>array_map('absint',(array)$summary)));
  }
  private static function allowed_extended_source_type($type){
   return in_array(sanitize_key((string)$type),array('helpcenter_faq','wordpress_post'),true)?sanitize_key((string)$type):'';
