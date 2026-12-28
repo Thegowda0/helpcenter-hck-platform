@@ -8,13 +8,14 @@ const definitionsEnd = source.indexOf(' // Recover the complete workspace before
 assert.ok(namesStart >= 0 && definitionsEnd > namesStart, 'Support Operations tab definitions and controller exist.');
 
 const definitions = source.slice(namesStart, definitionsEnd);
+const toastMessages = [];
 const context = {
   root: null,
   document: null,
   window: {},
   history: { lastHash: '', replaceState(_state, _title, hash) { this.lastHash = hash; } },
-  toastMessages: [],
-  showOpsToast(message, type) { this.toastMessages.push({ message, type }); }
+  toastMessages,
+  showOpsToast(message, type) { toastMessages.push({ message, type }); }
 };
 
 class FakeClassList {
@@ -176,7 +177,7 @@ main.children.splice(main.children.indexOf(missing), 1);
 missing.parentElement = null;
 allPanels.delete(missing.id);
 api.setTab('kb-health', true);
-assert.ok(context.toastMessages.some(item => item.type === 'error' && item.message.includes('KB Health')),
+assert.ok(toastMessages.some(item => item.type === 'error' && item.message.includes('KB Health')),
   'a genuinely missing panel still produces a clear error');
 assert.equal(activeOverview.hidden, false, 'a missing destination preserves the current visible panel');
 assert.equal(activeOverview.classList.contains('is-active'), true, 'a missing destination preserves the current active panel');
