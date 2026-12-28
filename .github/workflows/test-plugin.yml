@@ -256,6 +256,7 @@ jobs:
           node tests/test-v0249-index-job-history-readonly.mjs
           node tests/test-v0250-approved-url-knowledge-sources.mjs
           node tests/test-v0251-index-vector-cleanup-and-deletion-sync.mjs
+          node tests/test-v0252-live-index-integrity-reconciliation.mjs
           node tests/test-hc-ticket-lifecycle-transactions.mjs
           node tests/test-hck-ticket-lifecycle-integrity.mjs
           node tests/test-realtime-notification-outbox-integrity.mjs

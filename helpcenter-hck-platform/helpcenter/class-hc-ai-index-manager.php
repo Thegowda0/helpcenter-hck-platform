@@ -2,7 +2,7 @@
 /** Scalable AI index source registry, job history and safe admin controls. */
 if (!defined('ABSPATH')) exit;
 class HC_AI_Index_Manager {
- const DB_VERSION='1.2.0'; const ACTIVE_JOB='hc_ai_index_active_job_id';
+ const DB_VERSION='1.3.0'; const ACTIVE_JOB='hc_ai_index_active_job_id';
  public static function register(){
   add_action('init',array(__CLASS__,'install'),35);
   add_action('hc_ai_index_manifest_updated',array(__CLASS__,'manifest_updated'),10,2);
@@ -118,7 +118,10 @@ class HC_AI_Index_Manager {
    processed int(10) unsigned NOT NULL DEFAULT 0,succeeded int(10) unsigned NOT NULL DEFAULT 0,
    failed int(10) unsigned NOT NULL DEFAULT 0,cursor bigint(20) unsigned NOT NULL DEFAULT 0,
    filter_mode varchar(24) NOT NULL DEFAULT '',filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0,
-   last_error text DEFAULT NULL,started_at datetime NOT NULL,updated_at datetime NOT NULL,completed_at datetime DEFAULT NULL,
+   last_error text DEFAULT NULL,index_dimension int(10) unsigned NOT NULL DEFAULT 0,
+   index_total_vector_count bigint(20) unsigned NOT NULL DEFAULT 0,namespace_vector_count bigint(20) unsigned NOT NULL DEFAULT 0,
+   audit_namespace varchar(191) NOT NULL DEFAULT '',index_fullness decimal(10,8) DEFAULT NULL,stats_captured_at datetime DEFAULT NULL,
+   started_at datetime NOT NULL,updated_at datetime NOT NULL,completed_at datetime DEFAULT NULL,
    PRIMARY KEY  (id),KEY status (status),KEY started_at (started_at)
   ) {$c};");
   dbDelta("CREATE TABLE {$i} (
@@ -625,8 +628,9 @@ class HC_AI_Index_Manager {
   $summary=$wpdb->get_row($sql,ARRAY_A);$orphan=(int)$wpdb->get_var('SELECT COUNT(*) FROM '.self::table('sources')." s LEFT JOIN {$wpdb->prefix}hc_articles a ON a.id=CAST(s.source_id AS UNSIGNED) WHERE s.source_type='helpcenter_article' AND a.id IS NULL");
   $vector_summary=$wpdb->get_row("SELECT
    SUM(vector_health_status='verified') verified,SUM(vector_health_status='missing') missing,
-   SUM(vector_health_status='mismatch') mismatch,SUM(vector_health_status='unverifiable') unverifiable,
-   SUM(vector_health_status='recent') recent,SUM(vector_health_status='unknown') unaudited
+   SUM(vector_health_status='mismatch') mismatch,SUM(vector_health_status='stale') stale,
+   SUM(vector_health_status='source_hidden') source_hidden,SUM(vector_health_status='source_unavailable') source_unavailable,
+   SUM(vector_health_status='unverifiable') unverifiable,SUM(vector_health_status='recent') recent,SUM(vector_health_status='unknown') unaudited
    FROM ".self::table('sources')." WHERE source_type IN ('helpcenter_article','helpcenter_faq','wordpress_post') AND status='indexed'",ARRAY_A);
   $extended_summary=$wpdb->get_results("SELECT source_type,COUNT(*) total,SUM(status='indexed') indexed,SUM(status='failed') failed,SUM(status='retry_wait') retry_wait,SUM(status='unindex_pending') unindex_pending FROM ".self::table('sources')." WHERE source_type IN ('helpcenter_faq','wordpress_post') GROUP BY source_type",ARRAY_A);
   $extended_counts=array();foreach((array)$extended_summary as $source_row)$extended_counts[sanitize_key((string)$source_row['source_type'])]=array_map('absint',$source_row);
@@ -639,7 +643,7 @@ class HC_AI_Index_Manager {
   if(!class_exists('HC_AI')||!HC_AI::enabled())wp_send_json_error(array('message'=>'Enable AI search and verify Pinecone settings before auditing vectors.'));
   $lock=self::acquire_job_start_lock();
   if(is_wp_error($lock))wp_send_json_error(array('message'=>$lock->get_error_message()),409);
-  $error='';$job_id=0;$total=0;
+  $error='';$job_id=0;$total=0;$snapshot=array();
   try{
    $index_job=absint(get_option(self::ACTIVE_JOB,0));
    if($index_job){
@@ -668,11 +672,21 @@ class HC_AI_Index_Manager {
     if($orphan_audit)$error='Pinecone audit job #'.absint($orphan_audit).' is already running. Reconcile it before starting another audit.';
    }
    if($error===''){
+    $snapshot=HC_AI::index_audit_snapshot_for_manager();
+    if(is_wp_error($snapshot))$error=$snapshot->get_error_message();
+   }
+   if($error===''){
     $total=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table('sources')." WHERE source_type IN (%s,%s,%s) AND status=%s",'helpcenter_article','helpcenter_faq','wordpress_post','indexed'));
     $now=current_time('mysql');
     $inserted=$wpdb->insert(self::table('jobs'),array(
      'job_type'=>'vector_audit','status'=>$total?'running':'complete','total'=>$total,
      'processed'=>0,'succeeded'=>0,'failed'=>0,'cursor'=>0,'last_error'=>'',
+     'index_dimension'=>absint($snapshot['index_dimension']??0),
+     'index_total_vector_count'=>absint($snapshot['index_total_vector_count']??0),
+     'namespace_vector_count'=>absint($snapshot['namespace_vector_count']??0),
+     'audit_namespace'=>sanitize_text_field((string)($snapshot['audit_namespace']??'')),
+     'index_fullness'=>isset($snapshot['index_fullness'])?(float)$snapshot['index_fullness']:null,
+     'stats_captured_at'=>self::datetime($snapshot['stats_captured_at']??''),
      'started_at'=>$now,'updated_at'=>$now,'completed_at'=>$total?null:$now
     ));
     $job_id=(int)$wpdb->insert_id;
@@ -684,7 +698,10 @@ class HC_AI_Index_Manager {
    }
   }finally{self::release_job_start_lock($lock);}
   if($error!=='')wp_send_json_error(array('message'=>$error),409);
-  if(!$total)wp_send_json_success(array('job'=>array('id'=>$job_id,'status'=>'complete','total'=>0,'processed'=>0,'succeeded'=>0,'failed'=>0,'progress_percent'=>100),'message'=>'No indexed HelpCenter article, FAQ or WordPress sources need verification.'));
+  if(!$total)wp_send_json_success(array('job'=>array('id'=>$job_id,'status'=>'complete','total'=>0,'processed'=>0,'succeeded'=>0,'failed'=>0,'progress_percent'=>100,
+   'index_dimension'=>absint($snapshot['index_dimension']??0),'index_total_vector_count'=>absint($snapshot['index_total_vector_count']??0),
+   'namespace_vector_count'=>absint($snapshot['namespace_vector_count']??0),'audit_namespace'=>(string)($snapshot['audit_namespace']??''),
+   'stats_captured_at'=>(string)($snapshot['stats_captured_at']??'')),'message'=>'No indexed HelpCenter article, FAQ or WordPress sources need verification. Pinecone namespace statistics were captured.'));
   $result=self::run_vector_audit_batch($job_id,5);
   if(is_wp_error($result))wp_send_json_error(array('message'=>$result->get_error_message(),'job_id'=>$job_id));
   wp_send_json_success($result);
@@ -698,7 +715,7 @@ class HC_AI_Index_Manager {
 
  private static function finish_vector_audit($job_id,$status,$error=''){
   global $wpdb;
-  $counts=$wpdb->get_row($wpdb->prepare('SELECT COUNT(*) processed,SUM(status IN (%s,%s,%s)) succeeded,SUM(status IN (%s,%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d','verified','recent','unverifiable','missing','mismatch','error',$job_id),ARRAY_A);
+  $counts=$wpdb->get_row("SELECT COUNT(*) processed,SUM(status IN ('verified','recent','unverifiable')) succeeded,SUM(status IN ('missing','mismatch','stale','source_hidden','source_unavailable','error')) failed FROM ".self::table('job_items')." WHERE job_id=".(int)$job_id,ARRAY_A);
   $now=current_time('mysql');
   $wpdb->update(self::table('jobs'),array('status'=>sanitize_key($status),'processed'=>absint($counts['processed']??0),'succeeded'=>absint($counts['succeeded']??0),'failed'=>absint($counts['failed']??0),'last_error'=>sanitize_textarea_field($error),'updated_at'=>$now,'completed_at'=>in_array($status,array('complete','error','cancelled'),true)?$now:null),array('id'=>$job_id));
   if(in_array($status,array('complete','error','cancelled'),true)){delete_option('hc_ai_index_vector_audit_active_job_id');wp_clear_scheduled_hook('hc_ai_vector_audit_batch');}
@@ -794,6 +811,24 @@ class HC_AI_Index_Manager {
     if($audit_status==='missing')$error=$missing.' expected Pinecone document(s) were not returned.';
     elseif($audit_status==='mismatch')$error=($unexpected?'Unexpected documents: '.$unexpected.'. ':'').($metadata_mismatch?'Metadata mismatches: '.$metadata_mismatch.'.':'');
    }
+   $live_fingerprint=HC_AI::live_source_fingerprint_for_audit($type,$source_id);
+   if(is_array($live_fingerprint)){
+    $live_status=sanitize_key((string)($live_fingerprint['status']??''));
+    if($live_status==='source_hidden'){
+     $audit_status='source_hidden';
+     $error='The source is no longer public or no longer eligible for customer retrieval. Review and unindex its recorded vectors. '.(string)($live_fingerprint['reason']??'');
+     $error.=' Pinecone comparison: '.$actual_count.' document(s) found; '.$missing.' expected ID(s) missing.';
+    }elseif($live_status==='source_unavailable'){
+     $audit_status='source_unavailable';
+     $error='The current source could not be verified. No automatic cleanup was attempted. '.(string)($live_fingerprint['reason']??'');
+    }elseif($live_status==='current'&&trim((string)($source['content_hash']??''))!==''&&!hash_equals((string)$source['content_hash'],(string)($live_fingerprint['content_hash']??''))){
+     $audit_status='stale';
+     $error='Live source content has changed since this registry version was indexed. Re-index this source. '.($error!==''?$error:'The saved Pinecone vectors may still match the previous source version.');
+    }
+   }else{
+    $audit_status='source_unavailable';
+    $error='The current source fingerprint could not be read. No automatic cleanup was attempted.';
+   }
    $wpdb->update(self::table('sources'),array(
     'expected_vector_count'=>$expected_count,'actual_vector_count'=>$actual_count,'missing_vector_count'=>$missing,
     'unexpected_vector_count'=>$unexpected,'metadata_mismatch_count'=>$metadata_mismatch,'vector_health_status'=>$audit_status,
@@ -806,8 +841,7 @@ class HC_AI_Index_Manager {
   }
   $now=current_time('mysql');
   $counts=$wpdb->get_row($wpdb->prepare(
-   'SELECT COUNT(*) processed,SUM(status IN (%s,%s,%s)) succeeded,SUM(status IN (%s,%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d',
-   'verified','recent','unverifiable','missing','mismatch','error',$job_id
+   "SELECT COUNT(*) processed,SUM(status IN ('verified','recent','unverifiable')) succeeded,SUM(status IN ('missing','mismatch','stale','source_hidden','source_unavailable','error')) failed FROM ".self::table('job_items')." WHERE job_id=".(int)$job_id
   ),ARRAY_A);
   $remaining=(int)$wpdb->get_var($wpdb->prepare(
    'SELECT COUNT(*) FROM '.self::table('sources').' WHERE source_type IN (%s,%s,%s) AND status=%s AND id>%d',
@@ -824,15 +858,14 @@ class HC_AI_Index_Manager {
  }
 
  private static function vector_audit_job_result($job_id,$message=''){
-  global $wpdb;$job=$wpdb->get_row($wpdb->prepare('SELECT id,status,total,processed,succeeded,failed,cursor,last_error,started_at,updated_at,completed_at FROM '.self::table('jobs').' WHERE id=%d',$job_id),ARRAY_A);
+  global $wpdb;$job=$wpdb->get_row($wpdb->prepare('SELECT id,status,total,processed,succeeded,failed,cursor,last_error,started_at,updated_at,completed_at,index_dimension,index_total_vector_count,namespace_vector_count,audit_namespace,index_fullness,stats_captured_at FROM '.self::table('jobs').' WHERE id=%d',$job_id),ARRAY_A);
   if(!$job)return array('job'=>null,'problems'=>array(),'message'=>$message);
   $job['progress_percent']=absint($job['total'])>0?(int)floor(absint($job['processed'])*100/absint($job['total'])):100;
   $health=$wpdb->get_row($wpdb->prepare(
-   'SELECT SUM(status=%s) verified,SUM(status=%s) recent,SUM(status=%s) unverifiable,SUM(status=%s) missing,SUM(status=%s) mismatch,SUM(status=%s) error FROM '.self::table('job_items').' WHERE job_id=%d',
-   'verified','recent','unverifiable','missing','mismatch','error',$job_id
+   "SELECT SUM(status='verified') verified,SUM(status='recent') recent,SUM(status='unverifiable') unverifiable,SUM(status='missing') missing,SUM(status='mismatch') mismatch,SUM(status='stale') stale,SUM(status='source_hidden') source_hidden,SUM(status='source_unavailable') source_unavailable,SUM(status='error') error FROM ".self::table('job_items')." WHERE job_id=".(int)$job_id
   ),ARRAY_A);
-  foreach(array('verified','recent','unverifiable','missing','mismatch','error') as $health_key)$job[$health_key.'_count']=absint($health[$health_key]??0);
-  $problems=$wpdb->get_results($wpdb->prepare('SELECT source_type,source_id,status,error,updated_at FROM '.self::table('job_items').' WHERE job_id=%d AND status IN (%s,%s,%s) ORDER BY updated_at DESC LIMIT 12',$job_id,'missing','mismatch','error'),ARRAY_A);
+  foreach(array('verified','recent','unverifiable','missing','mismatch','stale','source_hidden','source_unavailable','error') as $health_key)$job[$health_key.'_count']=absint($health[$health_key]??0);
+  $problems=$wpdb->get_results($wpdb->prepare('SELECT source_type,source_id,status,error,updated_at FROM '.self::table('job_items').' WHERE job_id=%d AND status IN (%s,%s,%s,%s,%s,%s) ORDER BY updated_at DESC LIMIT 12',$job_id,'missing','mismatch','stale','source_hidden','source_unavailable','error'),ARRAY_A);
   return array('job'=>$job,'problems'=>$problems?:array(),'message'=>$message);
  }
 

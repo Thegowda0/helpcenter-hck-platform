@@ -1,3 +1,11 @@
+## 0.2.53 — Live source and Pinecone namespace integrity
+
+- Extend the read-only vector audit beyond comparing Pinecone documents with saved registry metadata: re-read the current public HelpCenter article, FAQ or enabled WordPress source and compare its live content fingerprint with the indexed fingerprint.
+- Report changed content separately from missing vectors, metadata mismatches, hidden/unpublished sources and source-read failures. These outcomes remain diagnostic only; the audit does not upsert or delete vectors.
+- Capture the Pinecone index dimension, total vector count, selected namespace vector count and snapshot timestamp for each audit. Refuse an audit when the configured embedding dimension disagrees with the index.
+- Upgrade the Index Manager job schema non-destructively and surface the new live-source and namespace findings in the AI Index Manager.
+- Add regression coverage for live fingerprint reconciliation, hidden-source reporting, namespace snapshots and preservation of the read-only audit boundary.
+
 ## 0.2.52 — Vector cleanup and deleted-source reconciliation
 
 - On native article, FAQ and WordPress upserts that time out or report partial acceptance, delete only newly introduced candidate vector IDs. IDs reused from the last complete version are protected.
