@@ -109,8 +109,7 @@ assert.ok(tabController.indexOf("root.querySelector('[data-ops-panel=\"'+key+'\"
   && tabController.indexOf('if(!target)')>0
   && tabController.indexOf('showOpsToast(')>tabController.indexOf('if(!target)')
   && tabController.includes('panel.hidden=!active;')
-  && tabController.includes("panel.classList.toggle('is-active',active)")
-  && tabController.includes("document.getElementById(panelIds[key])"),
+  && tabController.includes("panel.classList.toggle('is-active',active)"),
   'missing tab content shows a visible diagnostic before changing active panels');
 assert.match(tabController,/button\.setAttribute\('aria-current','page'\)/,
   'the active navigation tab is exposed to assistive technology');

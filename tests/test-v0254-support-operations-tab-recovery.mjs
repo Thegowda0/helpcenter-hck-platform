@@ -4,10 +4,10 @@ import vm from 'node:vm';
 
 const source = fs.readFileSync('helpcenter-hck-platform/helpcenter/admin/operations-console.php', 'utf8');
 const namesStart = source.indexOf(' var names={');
-const listenersStart = source.indexOf(" root.querySelectorAll('[data-ops-tab]')", namesStart);
-assert.ok(namesStart >= 0 && listenersStart > namesStart, 'Support Operations tab definitions and controller exist.');
+const definitionsEnd = source.indexOf(' // Recover the complete workspace before binding navigation', namesStart);
+assert.ok(namesStart >= 0 && definitionsEnd > namesStart, 'Support Operations tab definitions and controller exist.');
 
-const definitions = source.slice(namesStart, listenersStart);
+const definitions = source.slice(namesStart, definitionsEnd);
 const context = {
   root: null,
   document: null,
