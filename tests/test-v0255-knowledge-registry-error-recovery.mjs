@@ -60,8 +60,12 @@ assert.ok(bulkStart >= 0 && bulkEnd > bulkStart, 'bulk selected-article indexing
 const bulk = config.slice(bulkStart, bulkEnd);
 assert.ok(bulk.includes("if(r.httpStatus===409){out.textContent+=' Job History was refreshed;"),
   'a 409 from bulk indexing preserves the server message and refreshes Job History');
-assert.ok(bulk.includes('loadJobs();button.disabled=false;'),
-  'a conflict does not reload away the selected article state');
+assert.ok(bulk.includes("if(r.httpStatus===409){out.textContent+=' Job History was refreshed; resume or cancel the active job before indexing selected articles.';loadJobs();}"),
+  'a conflict refreshes Job History but keeps the current registry DOM and selection in place');
+assert.ok(bulk.includes("if(r.httpStatus!==409)window.setTimeout(function(){loadSources();loadJobs()},800)"),
+  'the error path refreshes the article list only for non-conflict failures');
+assert.doesNotMatch(bulk,/if\(r\.httpStatus===409\)[^}]*window\.location\.reload/,
+  'the conflict path does not force a page reload and discard current selection');
 assert.ok(bulk.includes("r.httpStatus!==409"),
   'only non-conflict indexing errors use the non-blocking list refresh path');
 
