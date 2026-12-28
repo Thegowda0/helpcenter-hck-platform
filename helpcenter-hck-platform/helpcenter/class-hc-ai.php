@@ -413,29 +413,79 @@ class HC_AI {
  }
  public static function sync_article($article_id){
   global $wpdb;$id=absint($article_id);if(!$id||!self::opt('pinecone_key')||!self::opt('pinecone_host'))return;
-  $table=$wpdb->prefix.'hc_articles';$article=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at,status,deleted_at FROM {$table} WHERE id=%d",$id));
+  $table=$wpdb->prefix.'hc_articles';
+  $article=$wpdb->get_row($wpdb->prepare("SELECT id,title,slug,excerpt,content,category_id,updated_at,status,deleted_at FROM {$table} WHERE id=%d",$id));
   $is_live=$article&&class_exists('HC_Lifecycle')?HC_Lifecycle::article_is_live($id):($article&&$article->status==='published'&&empty($article->deleted_at));
   if($is_live){
    if(!self::enabled())return;
    $result=self::index_one_article($article);
-   if(is_wp_error($result)){update_option('hc_ai_sync_last_error','Article '.$id.' could not be synchronised: '.$result->get_error_message(),false);$retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}return;}
+   if(is_wp_error($result)){
+    update_option('hc_ai_sync_last_error','Article '.$id.' could not be synchronised: '.$result->get_error_message(),false);
+    $retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);
+    if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}
+    return;
+   }
    delete_transient('hc_ai_sync_retry_'.$id);delete_option('hc_ai_sync_last_error');return;
   }
-  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();$entry=$manifest[(string)$id]??array();$chunks=max(0,min(500,max(absint($entry['chunks']??0),absint($entry['stale_chunks']??0))));if(!$chunks)return;
-  $vector_ids=is_array($entry['vector_ids']??null)?array_values(array_filter(array_map('sanitize_text_field',$entry['vector_ids']))):array();if(!$vector_ids){for($i=0;$i<$chunks;$i++)$vector_ids[]='hc-'.$id.'-'.$i;}
-  $previous_entry=$old_entry;
-  $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
-  $result=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');
-  if(is_wp_error($result)){
-   $message=$result->get_error_message();if($article)self::set_article_manifest($article,'retry_wait',$chunks,$message);
-   else{$entry['article_id']=$id;$entry['status']='retry_wait';$entry['error']=$message;$entry['checked_at']=current_time('mysql');$manifest[(string)$id]=$entry;update_option('hc_ai_article_index_manifest',$manifest,false);}
-   update_option('hc_ai_sync_last_error','Article '.$id.' vectors could not be removed: '.$message,false);$retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}return;
+
+  // A deleted/unpublished source must be reconciled from the durable registry too.
+  // The compatibility manifest may be capped, stale or absent after older upgrades.
+  $manifest=get_option('hc_ai_article_index_manifest',array());if(!is_array($manifest))$manifest=array();
+  $entry=is_array($manifest[(string)$id]??null)?$manifest[(string)$id]:array();
+  $registry=class_exists('HC_AI_Index_Manager')?HC_AI_Index_Manager::get_source_record('helpcenter_article',(string)$id):null;
+  if(is_array($registry)){
+   if(empty($entry['vector_ids'])&&!empty($registry['vector_ids']))$entry['vector_ids']=$registry['vector_ids'];
+   foreach(array('chunks','stale_chunks') as $key)$entry[$key]=max(absint($entry[$key]??0),absint($registry[$key]??0));
+   foreach(array('content_hash','chunker_version','indexed_at','updated_at','title','category_id','quality_score','status') as $key){
+    if((!isset($entry[$key])||$entry[$key]===''||$entry[$key]===array()||$entry[$key]===0)&&isset($registry[$key]))$entry[$key]=$registry[$key];
+   }
+   $entry['expected_vector_count']=max(absint($entry['expected_vector_count']??0),absint($registry['expected_vector_count']??0));
   }
-  if($article)self::set_article_manifest($article,'not_indexed',0,'',0,array());
-  else{$entry['article_id']=$id;$entry['status']='not_indexed';$entry['chunks']=0;$entry['stale_chunks']=0;$entry['error']='';$entry['checked_at']=current_time('mysql');$manifest[(string)$id]=$entry;update_option('hc_ai_article_index_manifest',$manifest,false);}
-  update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);delete_transient('hc_ai_sync_retry_'.$id);delete_option('hc_ai_sync_last_error');
+  $vector_ids=is_array($entry['vector_ids']??null)?array_values(array_unique(array_filter(array_map('sanitize_text_field',$entry['vector_ids'])))):array();
+  $chunks=max(0,min(500,max(absint($entry['chunks']??0),absint($entry['stale_chunks']??0),absint($entry['expected_vector_count']??0),count($vector_ids))));
+  $known_state=in_array((string)($entry['status']??''),array('indexed','failed','retry_wait','unindex_pending'),true);
+  if(!$chunks&&!$vector_ids&&!$known_state)return;
+  if(!$vector_ids&&$chunks){
+   // Legacy article vectors used hc-{article_id}-{chunk_index}; the filter delete below
+   // also removes fingerprinted vectors whose exact IDs were not saved.
+   for($i=0;$i<$chunks;$i++)$vector_ids[]='hc-'.$id.'-'.$i;
+  }
+
+  $pending_message='Unindex pending: waiting for Pinecone deletion confirmation after the source became unavailable.';
+  if($article)self::set_article_manifest($article,'unindex_pending',$chunks,$pending_message,max(absint($entry['stale_chunks']??0),$chunks),$vector_ids,$entry);
+  elseif(!self::set_article_registry_state($id,'unindex_pending',$chunks,max(absint($entry['stale_chunks']??0),$chunks),$vector_ids,$pending_message,$entry)){
+   update_option('hc_ai_sync_last_error','Article '.$id.' could not save its unindex-pending registry state. Pinecone was not changed.',false);
+   $retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);
+   if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}
+   return;
+  }
+
+  $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
+  $deleted=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('filter'=>array('article_id'=>array('$eq'=>$id))),'POST');
+  if(is_wp_error($deleted)){
+   $message='Unindex pending: Pinecone deletion was not confirmed. '.$deleted->get_error_message();
+   if($article)self::set_article_manifest($article,'unindex_pending',$chunks,$message,max(absint($entry['stale_chunks']??0),$chunks),$vector_ids,$entry);
+   else self::set_article_registry_state($id,'unindex_pending',$chunks,max(absint($entry['stale_chunks']??0),$chunks),$vector_ids,$message,$entry);
+   update_option('hc_ai_sync_last_error','Article '.$id.' vectors could not be removed: '.$deleted->get_error_message(),false);
+   $retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);
+   if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}
+   return;
+  }
+
+  if($article)self::set_article_manifest($article,'not_indexed',0,'',0,array(),$entry);
+  else{
+   if(!self::set_article_registry_state($id,'not_indexed',0,0,array(),'',$entry)){
+    update_option('hc_ai_sync_last_error','Pinecone accepted deletion for article '.$id.', but its source registry could not be cleared.',false);
+    $retry_key='hc_ai_sync_retry_'.$id;$attempt=(int)get_transient($retry_key);
+    if($attempt<3){set_transient($retry_key,$attempt+1,DAY_IN_SECONDS);self::queue_article_sync($id,60*($attempt+1));}
+    return;
+   }
+   unset($manifest[(string)$id]);update_option('hc_ai_article_index_manifest',$manifest,false);
+  }
+  update_option('hc_ai_index_generation',(int)get_option('hc_ai_index_generation',1)+1,false);
+  delete_transient('hc_ai_sync_retry_'.$id);delete_option('hc_ai_sync_last_error');
  }
- public static function list_models(){
+public static function list_models(){
   self::admin_check();$provider=sanitize_key($_POST['provider']??'');$purpose=sanitize_key($_POST['purpose']??'chat');$allowed=array('gemini','openai','deepseek');if(!in_array($provider,$allowed,true))wp_send_json_error(array('message'=>'Unsupported provider.'));
   $key=self::opt($provider.'_key');if(!$key)wp_send_json_error(array('message'=>strtoupper($provider).' API key is not saved. Save the API key first.'));
   $all_rows=array();$page_token='';$last_error='';
@@ -603,8 +653,8 @@ class HC_AI {
  }
  private static function index_one_article($a){
   $audit_guard=self::vector_audit_guard();if(is_wp_error($audit_guard))return $audit_guard;
-  $previous_entry=array();
-  $fail=function($error)use($a,&$previous_entry){$status=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';self::set_article_manifest($a,$status,null,is_wp_error($error)?$error->get_error_message():(string)$error,null,null,$previous_entry);return $error instanceof WP_Error?$error:new WP_Error('hc_ai_index_failed',(string)$error);};
+  $previous_entry=array();$failure_vector_ids=null;$failure_status='';$failure_stale_chunks=null;
+  $fail=function($error)use($a,&$previous_entry,&$failure_vector_ids,&$failure_status,&$failure_stale_chunks){$status=$failure_status!==''?$failure_status:(is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed');self::set_article_manifest($a,$status,null,is_wp_error($error)?$error->get_error_message():(string)$error,$failure_stale_chunks,$failure_vector_ids,$previous_entry);return $error instanceof WP_Error?$error:new WP_Error('hc_ai_index_failed',(string)$error);};
   $content_hash=hash('sha256',(string)$a->title."\n".(string)$a->slug."\n".(string)$a->excerpt."\n".(string)$a->content."\n".(int)$a->category_id);
   $old_manifest=get_option('hc_ai_article_index_manifest',array());$old_entry=is_array($old_manifest)?($old_manifest[(string)$a->id]??array()):array();
   if(class_exists('HC_AI_Index_Manager')){
@@ -636,6 +686,7 @@ class HC_AI {
    }
   }
   if($previous_ids){$previous_entry['vector_ids']=$previous_ids;if(!empty($old_entry['content_hash']))$previous_entry['content_hash']=(string)$old_entry['content_hash'];if(!empty($old_entry['chunker_version']))$previous_entry['chunker_version']=(string)$old_entry['chunker_version'];if(!empty($old_entry['indexed_at']))$previous_entry['indexed_at']=(string)$old_entry['indexed_at'];}
+  $failure_vector_ids=$previous_ids;
   $chunks=self::article_chunks($a);$vectors=array();$vector_ids=array();$expected=absint(self::opt('vector_dimension','768'));
   foreach($chunks as $i=>$chunk){
    $v=self::vector($chunk);if(is_wp_error($v))return $fail($v);
@@ -645,9 +696,23 @@ class HC_AI {
   }
   if(!$vectors)return $fail(new WP_Error('hc_ai_empty','Article contains no indexable text.'));
   $res=self::pinecone('/namespaces/'.$ns.'/documents/upsert',array('documents'=>$vectors));
-  if(is_wp_error($res))return $fail($res);
-  $accepted=(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));
-  if($accepted!==count($vectors))return $fail(new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' vectors.'));
+  $accepted=is_wp_error($res)?0:(int)($res['upserted_count']??$res['upsertedCount']??count($vectors));
+  if(is_wp_error($res)||$accepted!==count($vectors)){
+   $upsert_error=is_wp_error($res)?$res:new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' vectors.');
+   // A timed-out or partial upsert can have persisted an unknown subset. Remove only
+   // newly introduced IDs; IDs shared with the previous complete version stay intact.
+   $uncertain_ids=array_values(array_diff($vector_ids,$previous_ids));
+   if($uncertain_ids){
+    $partial_cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$uncertain_ids),'POST');
+    if(is_wp_error($partial_cleanup)){
+     $failure_status='unindex_pending';
+     $failure_vector_ids=array_values(array_unique(array_merge($previous_ids,$uncertain_ids)));
+     $failure_stale_chunks=max(absint($old_entry['stale_chunks']??0),count($uncertain_ids));
+     return $fail(new WP_Error('hc_ai_partial_cleanup_pending',$upsert_error->get_error_message().' Partial replacement-vector cleanup is not confirmed: '.$partial_cleanup->get_error_message()));
+    }
+   }
+   return $fail($upsert_error);
+  }
   // Remove old chunk IDs only after every replacement chunk has been accepted.
   // Exact ID comparison also removes pre-fingerprint legacy IDs, but never removes
   // deterministic IDs that were reused by an unchanged-content re-index.
@@ -1119,8 +1184,18 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   if(!self::enabled())return new WP_Error('hc_ai_disabled','Enable AI search and configure Pinecone before indexing.');
   $record=self::extended_source_for_manager($source_type,$source_id);if(is_wp_error($record))return $record;
   $previous=class_exists('HC_AI_Index_Manager')?HC_AI_Index_Manager::get_source_record($record['source_type'],$record['source_id']):null;
-  $old_ids=$previous&&is_array($previous['vector_ids'])?$previous['vector_ids']:array();
-  $record_failure=function($error)use($record,$old_ids){$state=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';if(class_exists('HC_AI_Index_Manager'))HC_AI_Index_Manager::record_extended_source($record,$state,count($old_ids),$error->get_error_message(),count($old_ids),$old_ids);};
+  $old_ids=$previous&&is_array($previous['vector_ids'])?array_values(array_unique(array_filter(array_map('sanitize_text_field',$previous['vector_ids'])))):array();
+  $record_failure=function($error,$pending_ids=null,$cleanup_error='')use($record,$old_ids){
+   if(!class_exists('HC_AI_Index_Manager'))return;
+   if($cleanup_error!==''){
+    $possible_ids=is_array($pending_ids)?array_values(array_unique(array_filter(array_map('sanitize_text_field',$pending_ids)))):array_values(array_unique($old_ids));
+    $message=(is_wp_error($error)?$error->get_error_message():(string)$error).' Partial vector cleanup is not confirmed: '.$cleanup_error;
+    HC_AI_Index_Manager::record_extended_source($record,'unindex_pending',count($possible_ids),$message,count($old_ids),$possible_ids);
+    return;
+   }
+   $state=is_wp_error($error)&&$error->get_error_code()==='hc_ai_rate_limited'?'retry_wait':'failed';
+   HC_AI_Index_Manager::record_extended_source($record,$state,count($old_ids),is_wp_error($error)?$error->get_error_message():(string)$error,count($old_ids),$old_ids);
+  };
   $chunk_size=max(500,min(4000,(int)self::opt('chunk_size','1800')));
   $pieces=self::chunks((string)$record['text'],$chunk_size,max(0,min(600,(int)self::opt('chunk_overlap','180'))));
   $header=(string)$record['source_label'].': '.(string)$record['title'].' | URL: '.(string)$record['url'];
@@ -1128,15 +1203,8 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   $vectors=array();$ids=array();
   foreach($pieces as $i=>$piece){
    $chunk=$header."\n".$piece;$embedding=self::vector($chunk);
-   if(is_wp_error($embedding)){
-    $record_failure($embedding);
-    return $embedding;
-   }
-   if(count($embedding)!==$dim){
-    $error=new WP_Error('hc_ai_dimension','Embedding dimension mismatch: received '.count($embedding).', expected '.$dim.'.');
-    $record_failure($error);
-    return $error;
-   }
+   if(is_wp_error($embedding)){$record_failure($embedding);return $embedding;}
+   if(count($embedding)!==$dim){$error=new WP_Error('hc_ai_dimension','Embedding dimension mismatch: received '.count($embedding).', expected '.$dim.'.');$record_failure($error);return $error;}
    $vector_id=($record['source_type']==='helpcenter_faq'?'hc-faq-':'hc-wp-').absint($record['source_id']).'-'.substr((string)$record['content_hash'],0,16).'-'.$i;
    $ids[]=$vector_id;
    $vectors[]=array('_id'=>$vector_id,self::document_vector_field()=>$embedding,
@@ -1151,15 +1219,21 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   if(!$vectors)return new WP_Error('hc_ai_extended_empty','No indexable chunks were generated for this source.');
   $ns=rawurlencode((string)self::opt('namespace','helpcenter'));
   $upsert=self::pinecone('/namespaces/'.$ns.'/documents/upsert',array('documents'=>$vectors));
-  if(is_wp_error($upsert)){
-   $record_failure($upsert);
-   return $upsert;
-  }
-  $accepted=(int)($upsert['upserted_count']??$upsert['upsertedCount']??count($vectors));
-  if($accepted!==count($vectors)){
-   $error=new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' source vectors.');
-   $record_failure($error);
-   return $error;
+  $accepted=is_wp_error($upsert)?0:(int)($upsert['upserted_count']??$upsert['upsertedCount']??count($vectors));
+  if(is_wp_error($upsert)||$accepted!==count($vectors)){
+   $upsert_error=is_wp_error($upsert)?$upsert:new WP_Error('hc_ai_partial','Pinecone accepted '.$accepted.' of '.count($vectors).' source vectors.');
+   // Avoid deleting deterministic IDs reused by the last complete source version.
+   $uncertain_ids=array_values(array_diff($ids,$old_ids));
+   if($uncertain_ids){
+    $partial_cleanup=self::pinecone('/namespaces/'.$ns.'/documents/delete',array('ids'=>$uncertain_ids),'POST');
+    if(is_wp_error($partial_cleanup)){
+     $possible_ids=array_values(array_unique(array_merge($old_ids,$uncertain_ids)));
+     $record_failure($upsert_error,$possible_ids,$partial_cleanup->get_error_message());
+     return new WP_Error('hc_ai_extended_partial_cleanup_pending',$upsert_error->get_error_message().' Partial replacement-vector cleanup is not confirmed: '.$partial_cleanup->get_error_message());
+    }
+   }
+   $record_failure($upsert_error);
+   return $upsert_error;
   }
   $cleanup_ok=true;$cleanup_error='';$stale=max(0,count($old_ids));
   $obsolete_ids=array_values(array_diff($old_ids,$ids));
@@ -1179,7 +1253,7 @@ if(!self::enabled())wp_send_json_error(array('message'=>'Enable AI search and sa
   return count($vectors);
  }
 
- /** Remove only vectors recorded for the selected public source. */
+/** Remove only vectors recorded for the selected public source. */
  public static function unindex_extended_source_for_manager($source_type,$source_id){
   $guard=self::index_job_guard();if(is_wp_error($guard))return $guard;
   $type=sanitize_key((string)$source_type);$id=(string)absint($source_id);

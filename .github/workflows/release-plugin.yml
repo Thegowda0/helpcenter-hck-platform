@@ -223,6 +223,7 @@ jobs:
           node tests/test-v0248-index-job-start-and-resume.mjs
           node tests/test-v0249-index-job-history-readonly.mjs
           node tests/test-v0250-approved-url-knowledge-sources.mjs
+          node tests/test-v0251-index-vector-cleanup-and-deletion-sync.mjs
           node tests/test-v0204-production-rag-upgrades.mjs
           node tests/test-v0178-customer-realtime-recovery.mjs
           node tests/test-v0180-admin-operations-availability.mjs

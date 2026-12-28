@@ -1,3 +1,10 @@
+## 0.2.52 — Vector cleanup and deleted-source reconciliation
+
+- On native article, FAQ and WordPress upserts that time out or report partial acceptance, delete only newly introduced candidate vector IDs. IDs reused from the last complete version are protected.
+- If exact cleanup of uncertain replacement vectors cannot be confirmed, persist an `unindex_pending` source state with all possible vector IDs. That keeps the source out of customer retrieval and gives administrators a repairable record instead of silently losing track of vectors.
+- Automatic article change/deletion sync now reads the durable source registry when the legacy manifest is absent or incomplete, marks unavailable sources pending before Pinecone deletion, and clears the registry only after deletion is accepted.
+- Remove the undefined legacy variable in the automatic delete synchronizer and add regression coverage for deletion, partial upsert recovery and preservation of last-good vectors.
+
 ## 0.2.51 — Indexing reliability and beginner-friendly AI setup
 
 - Fix WordPress post-type source listing: the API now serializes available post types as a JSON array, and the browser also safely accepts older object-shaped responses instead of calling `.forEach()` on an object.

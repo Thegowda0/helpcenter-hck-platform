@@ -194,7 +194,7 @@ class HC_AI_Index_Manager {
    'quality_score'=>min(100,absint($entry['quality_score']??0)),'checked_at'=>current_time('mysql')));
   $job=absint(get_option(self::ACTIVE_JOB,0));if($job)$wpdb->replace(self::table('job_items'),array(
    'job_id'=>$job,'source_type'=>'helpcenter_article','source_id'=>(string)$id,
-   'status'=>in_array($status,array('indexed','failed','retry_wait','not_indexed'),true)?$status:'failed',
+   'status'=>in_array($status,array('indexed','failed','retry_wait','not_indexed','unindex_pending'),true)?$status:'failed',
    'attempts'=>1,'error'=>sanitize_textarea_field((string)($entry['error']??'')),'updated_at'=>current_time('mysql')));
  }
  private static function acquire_job_start_lock(){
