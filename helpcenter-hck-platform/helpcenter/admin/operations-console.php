@@ -75,6 +75,8 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-page-heading p{max-width:690px;margin:5px 0 0;color:#7c899c;font-size:11px;line-height:1.55}
 .hcops-page-heading small{color:#929caf;font-size:10px}
 .hcops-panel{display:none;min-width:0;animation:hcops-in .16s ease}
+.hcops-panel[hidden]{display:none!important}
+.hcops-panel:not([hidden]){display:block!important}
 .hcops-panel.is-active{display:block}
 @keyframes hcops-in{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}
 .hcops-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:0 0 17px}
@@ -900,17 +902,81 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
+ var panelIds={
+  overview:'hcops-overview-panel',
+  tickets:'hcops-tickets-panel',
+  agents:'hcops-agents-panel',
+  'agent-details':'hcops-agent-details-panel',
+  workload:'hcops-workload-panel',
+  performance:'hcops-performance-panel',
+  sla:'hcops-sla-panel',
+  configuration:'hcops-configuration-panel',
+  bot:'hcops-bot-panel',
+  indexing:'hcops-indexing-panel',
+  training:'hcops-training-panel',
+  'ai-analytics':'hcops-ai-analytics-panel',
+  'kb-health':'hcops-kb-health-panel',
+  history:'hcops-history-panel',
+  'quick-replies':'hcops-quick-replies-panel',
+  email:'hcops-email-panel',
+  general:'hcops-general-panel'
+ };
+ function ensurePanelsInRoot(){
+  var main=root.querySelector('.hcops-main');
+  if(!main)return;
+  Object.keys(names).forEach(function(key){
+   var selector='[data-ops-panel="'+key+'"]';
+   var panel=root.querySelector(selector);
+   if(!panel&&panelIds[key])panel=document.getElementById(panelIds[key]);
+   if(!panel)panel=document.querySelector(selector);
+   if(!panel)return;
+   // Keep each workspace as a direct child of the main area, even if an include
+   // or browser HTML repair has detached or nested it elsewhere in the document.
+   if(panel.parentElement!==main){
+    var footer=main.querySelector('.hcops-footer-note');
+    if(footer&&footer.parentElement===main)main.insertBefore(panel,footer);
+    else main.appendChild(panel);
+   }
+   if(panel.getAttribute('data-ops-panel')!==key)panel.setAttribute('data-ops-panel',key);
+   if(!panel.classList.contains('hcops-panel'))panel.classList.add('hcops-panel');
+  });
+ }
  function setTab(key,write){
   if(!names[key])key='overview';
+  ensurePanelsInRoot();
   var target=root.querySelector('[data-ops-panel="'+key+'"]');
   if(!target){
    showOpsToast('The "'+names[key]+'" workspace panel is missing from the page. The current panel was left open.','error');
    return;
   }
   root.querySelectorAll('[data-ops-panel]').forEach(function(panel){
-   panel.classList.toggle('is-active',panel===target);
+   var active=panel===target;
+   panel.hidden=!active;
+   panel.setAttribute('aria-hidden',active?'false':'true');
+   panel.classList.toggle('is-active',active);
+   // Inline important display wins over stale theme/admin CSS that could hide
+   // a selected workspace or leave a previously selected workspace visible.
+   if(panel.style&&typeof panel.style.setProperty==='function'){
+    panel.style.setProperty('display',active?'block':'none','important');
+   }
   });
   root.querySelectorAll('[data-ops-tab]').forEach(function(button){
+   var active=button.dataset.opsTab===key;
+   button.classList.toggle('is-active',active);
+   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+   if(active)button.setAttribute('aria-selected','true');else button.setAttribute('aria-selected','false');
+   if(active&&window.matchMedia&&window.matchMedia('(max-width:780px)').matches&&typeof button.scrollIntoView==='function'){
+    button.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
+   }
+  });
+  if(write!==false)history.replaceState(null,'','#'+key);
+  var title=root.querySelector('.hcops-topbar-title h1');
+  if(title)title.textContent='Support Command Center · '+names[key];
+ }
+ // Recover the complete workspace before binding navigation; setTab repeats
+ // this repair in case an optional module later detaches a panel.
+ ensurePanelsInRoot();
+ root.querySelectorAll('[data-ops-tab]').forEach(function(button){
    var active=button.dataset.opsTab===key;
    button.classList.toggle('is-active',active);
    if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');

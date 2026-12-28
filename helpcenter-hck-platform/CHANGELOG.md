@@ -1,3 +1,10 @@
+## 0.2.54 — Support Operations tab and panel recovery
+
+- Repair Support Operations navigation across every workspace tab: locate displaced panels by their stable IDs and reattach them to the command-center main area without rebuilding or discarding their content.
+- Make selected-panel visibility explicit with synchronized `hidden`, `aria-hidden`, active navigation state and a protected display rule, so stale admin/theme CSS cannot leave tabs blank or show the wrong panel.
+- Preserve the currently open workspace and surface the existing missing-panel diagnostic only when the requested panel truly cannot be found.
+- Add a DOM-level regression that exercises every registered tab, a detached Knowledge indexing panel, and the fail-safe path for a genuinely absent panel.
+
 ## 0.2.53 — Live source and Pinecone namespace integrity
 
 - Extend the read-only vector audit beyond comparing Pinecone documents with saved registry metadata: re-read the current public HelpCenter article, FAQ or enabled WordPress source and compare its live content fingerprint with the indexed fingerprint.

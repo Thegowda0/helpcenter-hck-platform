@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.53
+ * Version: 0.2.54
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.2.54: Recover displaced Support Operations panels and enforce one-visible-panel tab navigation.
 // v0.2.53: Reconcile live source fingerprints with saved vector metadata and capture Pinecone namespace health before read-only audits.
 // v0.2.51: Fix WordPress source type payloads, continue full indexing in resumable batches, and simplify AI knowledge workflows.
 // v0.2.47: Guard full-index controls by job family and heartbeat targeted retry leases.
@@ -262,7 +263,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.53');
+    define('HC_PLATFORM_VERSION', '0.2.54');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
