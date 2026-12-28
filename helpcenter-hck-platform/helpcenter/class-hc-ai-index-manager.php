@@ -840,9 +840,10 @@ class HC_AI_Index_Manager {
    ));
   }
   $now=current_time('mysql');
-  $counts=$wpdb->get_row($wpdb->prepare(
-   "SELECT COUNT(*) processed,SUM(status IN ('verified','recent','unverifiable')) succeeded,SUM(status IN ('missing','mismatch','stale','source_hidden','source_unavailable','error')) failed FROM ".self::table('job_items')." WHERE job_id=".(int)$job_id
-  ),ARRAY_A);
+  $counts=$wpdb->get_row(
+   "SELECT COUNT(*) processed,SUM(status IN ('verified','recent','unverifiable')) succeeded,SUM(status IN ('missing','mismatch','stale','source_hidden','source_unavailable','error')) failed FROM ".self::table('job_items')." WHERE job_id=".(int)$job_id,
+   ARRAY_A
+  );
   $remaining=(int)$wpdb->get_var($wpdb->prepare(
    'SELECT COUNT(*) FROM '.self::table('sources').' WHERE source_type IN (%s,%s,%s) AND status=%s AND id>%d',
    'helpcenter_article','helpcenter_faq','wordpress_post','indexed',$last_cursor
