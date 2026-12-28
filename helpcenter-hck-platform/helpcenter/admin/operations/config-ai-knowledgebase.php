@@ -862,6 +862,9 @@ function loadVectorAuditStatus(){
    '<div class="hc-ai-stat-chip"><small>Index dimension</small><strong>'+Number(job.index_dimension||0).toLocaleString()+'</strong></div>'+
    '<div class="hc-ai-stat-chip"><small>Pinecone namespace vectors</small><strong>'+Number(job.namespace_vector_count||0).toLocaleString()+'</strong></div>'+
    '<div class="hc-ai-stat-chip"><small>Total index vectors</small><strong>'+Number(job.index_total_vector_count||0).toLocaleString()+'</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Audited namespace</small><strong>'+esc(job.audit_namespace||'—')+'</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Index fullness</small><strong>'+(job.index_fullness===null||job.index_fullness===undefined?'—':(Number(job.index_fullness)*100).toFixed(2)+'%')+'</strong></div>'+
+   '<div class="hc-ai-stat-chip"><small>Stats captured</small><strong>'+esc(job.stats_captured_at||'—')+'</strong></div>'+
    '<div class="hc-ai-stat-chip"><small>Progress</small><strong>'+pct+'%</strong></div></div>'+
    '<p class="hc-muted">'+esc(data.message||'')+' '+esc(job.last_error||'')+'</p>'+
    (problems.length?'<strong>Latest discrepancies</strong>'+problems.map(function(p){return '<p class="hc-muted">'+esc(p.source_type||'source')+' #'+esc(p.source_id)+' · '+esc(p.status)+' · '+esc(p.error||'No details')+'</p>'}).join(''):'<p class="hc-muted">No missing or mismatched Pinecone documents recorded in this audit batch.</p>');

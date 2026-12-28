@@ -1416,6 +1416,56 @@ private static function vector_audit_guard(){
   return self::pinecone('/namespaces/'.$namespace.'/documents/fetch',$body,'POST');
  }
 
+ /** Capture a read-only Pinecone namespace snapshot for the Index Manager audit. */
+ public static function index_audit_snapshot_for_manager(){
+  $stats=self::pinecone('/describe_index_stats',(object)array(),'POST');
+  if(is_wp_error($stats))return new WP_Error('hc_ai_audit_stats','Could not read Pinecone index statistics: '.$stats->get_error_message());
+  $configured=absint(self::opt('vector_dimension','768'));
+  $actual=absint($stats['dimension']??0);
+  if($actual&&$configured&&$actual!==$configured)
+   return new WP_Error('hc_ai_audit_dimension','Configured embedding dimension '.$configured.' does not match Pinecone index dimension '.$actual.'. Correct the setting before auditing.');
+  $namespace=trim((string)self::opt('namespace','helpcenter'));
+  $namespaces=is_array($stats['namespaces']??null)?$stats['namespaces']:array();
+  $namespace_stats=is_array($namespaces[$namespace]??null)?$namespaces[$namespace]:array();
+  $namespace_count=absint($namespace_stats['vectorCount']??$namespace_stats['recordCount']??0);
+  $total_count=absint($stats['totalVectorCount']??0);
+  if(!$total_count)foreach($namespaces as $namespace_row)if(is_array($namespace_row))$total_count+=absint($namespace_row['vectorCount']??$namespace_row['recordCount']??0);
+  return array(
+   'index_dimension'=>$actual,
+   'configured_dimension'=>$configured,
+   'index_total_vector_count'=>$total_count,
+   'namespace_vector_count'=>$namespace_count,
+   'audit_namespace'=>$namespace,
+   'index_fullness'=>isset($stats['indexFullness'])?(float)$stats['indexFullness']:null,
+   'stats_captured_at'=>current_time('mysql')
+  );
+ }
+
+ /** Return the current public-source fingerprint without changing the registry or Pinecone. */
+ public static function live_source_fingerprint_for_audit($source_type,$source_id){
+  global $wpdb;
+  $type=sanitize_key((string)$source_type);$id=absint($source_id);
+  if(!$id)return array('status'=>'source_unavailable','reason'=>'The source ID is invalid.');
+  if($type==='helpcenter_article'){
+   $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+   $wpdb->last_error='';
+   $article=$wpdb->get_row($wpdb->prepare("SELECT a.id,a.title,a.slug,a.excerpt,a.content,a.category_id,a.updated_at FROM {$wpdb->prefix}hc_articles a WHERE {$live} AND a.id=%d",$id));
+   if(!$article){
+    if((string)$wpdb->last_error!=='')return array('status'=>'source_unavailable','reason'=>'Could not read the current HelpCenter article: '.$wpdb->last_error);
+    return array('status'=>'source_hidden','reason'=>'The article is deleted, unpublished or no longer visible under HelpCenter lifecycle rules.');
+   }
+   return array('status'=>'current','content_hash'=>hash('sha256',(string)$article->title."\n".(string)$article->slug."\n".(string)$article->excerpt."\n".(string)$article->content."\n".(int)$article->category_id),'updated_at'=>(string)$article->updated_at);
+  }
+  $wpdb->last_error='';
+  $record=self::extended_source_for_manager($type,$id);
+  if(is_wp_error($record)){
+   if((string)$wpdb->last_error!=='')return array('status'=>'source_unavailable','reason'=>'Could not read the current source record: '.$wpdb->last_error);
+   $code=$record->get_error_code();
+   $hidden_codes=array('hc_ai_faq_missing','hc_ai_faq_not_public','hc_ai_faq_destination_invalid','hc_ai_faq_parent_hidden','hc_ai_faq_empty','hc_ai_wp_post_not_public','hc_ai_wp_post_type_disabled','hc_ai_wp_post_empty');
+   return array('status'=>in_array($code,$hidden_codes,true)?'source_hidden':'source_unavailable','reason'=>$record->get_error_message());
+  }
+  return array('status'=>'current','content_hash'=>(string)$record['content_hash'],'updated_at'=>(string)$record['updated_at']);
+ }
 
  /** Start a scheduled full re-index without requiring an admin AJAX request. */
  public static function start_index_scheduled(){

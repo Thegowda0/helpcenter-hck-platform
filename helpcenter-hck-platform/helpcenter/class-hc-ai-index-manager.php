@@ -861,9 +861,10 @@ class HC_AI_Index_Manager {
   global $wpdb;$job=$wpdb->get_row($wpdb->prepare('SELECT id,status,total,processed,succeeded,failed,cursor,last_error,started_at,updated_at,completed_at,index_dimension,index_total_vector_count,namespace_vector_count,audit_namespace,index_fullness,stats_captured_at FROM '.self::table('jobs').' WHERE id=%d',$job_id),ARRAY_A);
   if(!$job)return array('job'=>null,'problems'=>array(),'message'=>$message);
   $job['progress_percent']=absint($job['total'])>0?(int)floor(absint($job['processed'])*100/absint($job['total'])):100;
-  $health=$wpdb->get_row($wpdb->prepare(
-   "SELECT SUM(status='verified') verified,SUM(status='recent') recent,SUM(status='unverifiable') unverifiable,SUM(status='missing') missing,SUM(status='mismatch') mismatch,SUM(status='stale') stale,SUM(status='source_hidden') source_hidden,SUM(status='source_unavailable') source_unavailable,SUM(status='error') error FROM ".self::table('job_items')." WHERE job_id=".(int)$job_id
-  ),ARRAY_A);
+  $health=$wpdb->get_row(
+   "SELECT SUM(status='verified') verified,SUM(status='recent') recent,SUM(status='unverifiable') unverifiable,SUM(status='missing') missing,SUM(status='mismatch') mismatch,SUM(status='stale') stale,SUM(status='source_hidden') source_hidden,SUM(status='source_unavailable') source_unavailable,SUM(status='error') error FROM ".self::table('job_items')." WHERE job_id=".(int)$job_id,
+   ARRAY_A
+  );
   foreach(array('verified','recent','unverifiable','missing','mismatch','stale','source_hidden','source_unavailable','error') as $health_key)$job[$health_key.'_count']=absint($health[$health_key]??0);
   $problems=$wpdb->get_results($wpdb->prepare('SELECT source_type,source_id,status,error,updated_at FROM '.self::table('job_items').' WHERE job_id=%d AND status IN (%s,%s,%s,%s,%s,%s) ORDER BY updated_at DESC LIMIT 12',$job_id,'missing','mismatch','stale','source_hidden','source_unavailable','error'),ARRAY_A);
   return array('job'=>$job,'problems'=>$problems?:array(),'message'=>$message);

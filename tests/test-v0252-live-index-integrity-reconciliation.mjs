@@ -29,6 +29,8 @@ assert.doesNotMatch(manager.slice(workerStart,workerEnd),/documents\/(upsert|del
 assert.ok(config.includes('Changed / hidden / unreadable'),'Audit status UI exposes live source drift and hidden-source findings.');
 assert.ok(config.includes('Pinecone namespace vectors'),'Audit status UI shows the captured namespace vector count.');
 assert.ok(config.includes('Total index vectors'),'Audit status UI shows the captured index-wide vector count.');
+assert.ok(config.includes('Audited namespace'),'Audit status UI names the namespace that was inspected.');
+assert.ok(config.includes('Index fullness'),'Audit status UI displays Pinecone index fullness.');
 const marker='<script id="hc-ai-index-manager-admin">',at=config.indexOf(marker),start=config.indexOf('>',at)+1,end=config.indexOf('</script>',start);
 assert.ok(at>=0&&end>start,'Index Manager admin script exists.');
 new vm.Script(config.slice(start,end).replace(/<\?php[\s\S]*?\?>/g,'""'),{filename:'AI Index Manager admin.js'});
