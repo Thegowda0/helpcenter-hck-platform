@@ -1379,19 +1379,24 @@ private static function vector_audit_guard(){
   if($index_dim && $index_dim!==$dimension) wp_send_json_error(array('message'=>'Dimension mismatch: settings use '.$dimension.' but Pinecone reports '.$index_dim.'. Set them to the same value.'));
   $live=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
   $total=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live}");
+  $job_id=0;
   if(class_exists('HC_AI_Index_Manager')){
    $job=HC_AI_Index_Manager::begin_job('full_reindex',$total);
    if(!$job)wp_send_json_error(array('message'=>'Another indexing, retry or audit operation acquired the job-start lock. No new batch was started.'),409);
+   $job_id=absint($job);
   }
   update_option('hc_ai_index_cursor',0,false);
   update_option('hc_ai_index_success_count',0,false);update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',0,false);
   update_option('hc_ai_index_total',$total,false);
   update_option('hc_ai_index_status','running',false);update_option('hc_ai_index_last_error','',false);
-  // Run a small batch in this authenticated request so WP-Cron is not required to start indexing.
+  // Run one safe batch in this authenticated request; the admin screen continues in short requests and WP-Cron remains the fallback.
   $result=self::index_batch(5);
   if(is_wp_error($result)) wp_send_json_error(array('message'=>'Indexing stopped: '.$result->get_error_message()));
-  $cursor=(int)get_option('hc_ai_index_cursor',0);
-  wp_send_json_success(array('message'=>'First batch finished. Cursor: '.$cursor.' / '.$total.'. '.($cursor>0?'Vectors were submitted successfully for processed articles.':'No published articles were processed.').' Remaining batches are scheduled in the background.'));
+  $cursor=absint(get_option('hc_ai_index_cursor',0));
+  $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live} AND a.id>%d",$cursor));
+  $status=sanitize_key((string)get_option('hc_ai_index_status','not_started'));
+  $progress=$total>0?min(100,(int)round(($total-$remaining)*100/$total)):($status==='complete'?100:0);
+  wp_send_json_success(array('message'=>'First safe batch finished. The active job and cursor have been saved; remaining articles will continue automatically while this screen is open.','job_id'=>$job_id,'status'=>$status,'cursor'=>$cursor,'total'=>$total,'remaining'=>$remaining,'progress_percent'=>$progress));
  }
  static function admin_check(){if(!current_user_can('manage_options')||!wp_verify_nonce($_POST['nonce']??'','hc_nonce'))wp_send_json_error(array('message'=>'Unauthorized'),403);}
  public static function index_batch($batch_size=20){

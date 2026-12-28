@@ -22,6 +22,16 @@ for (const token of [
   assert.ok(manager.includes(token), 'Missing manager implementation: ' + token);
 }
 assert.ok(manager.includes('LIMIT %d OFFSET %d'), 'Source registry must use server-side pagination.');
+assert.ok(manager.includes("'post_types'=>array_values($public_types)"), 'WordPress post-type options must be serialized as a JSON array.');
+assert.ok(manager.includes("get_error_code()==='hc_ai_batch_busy'"), 'A competing active batch is reported as busy, not as a fatal job error.');
+assert.ok(manager.includes("'remaining'=>$remaining"), 'The full-index control endpoint must expose remaining source count.');
+assert.ok(ai.includes("'job_id'=>$job_id"), 'The initial full-index response must expose its durable job ID.');
+assert.ok(config.includes('Array.isArray(postTypePayload)'), 'The source-list UI must normalize both array and object post-type payloads.');
+assert.ok(config.includes('function startFullIndexDriver('), 'The browser must continue the full index in sequential requests.');
+assert.ok(config.includes('function resumeFullIndexDriver('), 'The browser must resume an active full index after reopening the page.');
+assert.ok(config.includes('hcAiExtendedIndexAllMatching'), 'FAQ and WordPress indexing must cover all matching pages.');
+assert.ok(config.includes('STEP 1') && config.includes('STEP 2') && config.includes('STEP 3'), 'Indexing must be split into beginner-friendly steps.');
+assert.ok(config.includes('Start here — a simple setup path'), 'The AI settings page must explain the beginner setup order.');
 assert.ok(manager.includes("An index job ("), 'Targeted jobs must not take ownership of any active indexing job.');
 assert.ok(manager.includes("array('full_reindex','scheduled_full_reindex')"), 'Manual and scheduled full-index jobs must share the full-job status lifecycle.');
 assert.ok(ai.includes('hc_ai_index_manifest_updated'), 'Article manifest writes must synchronize the source registry.');
@@ -60,7 +70,7 @@ new vm.Script(js, { filename: 'AI Index Manager admin.js' });
 const headerLine = plugin.split('\n').find((line) => line.includes('* Version:'));
 const version = headerLine.split('Version:')[1].trim();
 const runtimeVersion = plugin.split("define('HC_PLATFORM_VERSION', '")[1]?.split("'")[0];
-assert.equal(version, '0.2.50');
+assert.equal(version, '0.2.51');
 assert.equal(runtimeVersion, version);
 
 assert.ok(manager.includes("'schedule'=>'ajax_schedule'"), 'Admin schedule endpoint must be registered.');

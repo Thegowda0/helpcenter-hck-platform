@@ -368,7 +368,7 @@ class HC_AI_Index_Manager {
     );
    }
    wp_send_json_success(array('items'=>$items,'total'=>$total,'page'=>$page,'per_page'=>$per,
-    'pages'=>max(1,(int)ceil($total/$per)),'post_types'=>$public_types,'enabled_post_types'=>$enabled_types,
+    'pages'=>max(1,(int)ceil($total/$per)),'post_types'=>array_values($public_types),'enabled_post_types'=>$enabled_types,
     'message'=>'Pending vector cleanup remains available even when the original public source is no longer visible.'));
   }
   if($type==='helpcenter_faq'){
@@ -397,7 +397,7 @@ class HC_AI_Index_Manager {
     $items[]=array('source_type'=>$type,'source_id'=>(string)$row['id'],'title'=>$record['title'],'url'=>$record['url'],'updated_at'=>$record['updated_at'],'status'=>$status,'chunks'=>absint($row['chunks']),'stale_chunks'=>absint($row['stale_chunks']),'indexed_at'=>(string)$row['indexed_at'],'error'=>(string)$row['error'],'vector_health_status'=>(string)$row['vector_health_status'],'actual_vector_count'=>absint($row['actual_vector_count']),'expected_vector_count'=>absint($row['expected_vector_count']),'missing_vector_count'=>absint($row['missing_vector_count']),'unexpected_vector_count'=>absint($row['unexpected_vector_count']),'metadata_mismatch_count'=>absint($row['metadata_mismatch_count']),'can_unindex'=>(!empty(json_decode((string)($row['vector_ids']??''),true))||absint($row['chunks']??0)>0||$status==='unindex_pending')?1:0);
    }
   }else{
-   if(!$enabled_types){wp_send_json_success(array('items'=>array(),'total'=>0,'page'=>$page,'per_page'=>$per,'pages'=>1,'post_types'=>$public_types,'enabled_post_types'=>array(),'message'=>'Enable one or more public WordPress post types before listing them.'));}
+   if(!$enabled_types){wp_send_json_success(array('items'=>array(),'total'=>0,'page'=>$page,'per_page'=>$per,'pages'=>1,'post_types'=>array_values($public_types),'enabled_post_types'=>array(),'message'=>'Enable one or more public WordPress post types before listing them.'));}
    $post_table=$wpdb->posts;$type_marks=implode(',',array_fill(0,count($enabled_types),'%s'));
    $where=array("p.post_status='publish'","p.post_password=''","p.post_type IN ({$type_marks})");
    $args=array_values($enabled_types);
@@ -424,7 +424,7 @@ class HC_AI_Index_Manager {
    }
 
   }
-  wp_send_json_success(array('items'=>$items,'total'=>$total,'page'=>$page,'per_page'=>$per,'pages'=>max(1,(int)ceil($total/$per)),'post_types'=>$public_types,'enabled_post_types'=>$enabled_types));
+  wp_send_json_success(array('items'=>$items,'total'=>$total,'page'=>$page,'per_page'=>$per,'pages'=>max(1,(int)ceil($total/$per)),'post_types'=>array_values($public_types),'enabled_post_types'=>$enabled_types));
  }
  public static function ajax_index_extended_sources(){
   self::admin_check();global $wpdb;$type=self::allowed_extended_source_type($_POST['source_type']??'');
@@ -454,7 +454,7 @@ class HC_AI_Index_Manager {
   wp_send_json_success(array('jobs'=>$jobs?:array(),'latest_failed'=>$failed?:array(),'active_job_id'=>absint(get_option(self::ACTIVE_JOB,0)),'retry_request_active'=>$retry_request_active,'schedule_frequency'=>sanitize_key((string)get_option('hc_ai_index_schedule_frequency','off')),'schedule_next_run'=>wp_next_scheduled('hc_ai_scheduled_reindex')?:0,'schedule_last_result'=>(string)get_option('hc_ai_index_schedule_last_result','')));
  }
  public static function ajax_control(){
-  self::admin_check();$op=sanitize_key($_POST['operation']??'');$hook=class_exists('HC_AI')?HC_AI::CRON:'hc_ai_index_batch';
+  self::admin_check();global $wpdb;$op=sanitize_key($_POST['operation']??'');$hook=class_exists('HC_AI')?HC_AI::CRON:'hc_ai_index_batch';$batch_busy=false;
   if(in_array($op,array('pause','resume','continue','cancel'),true)){
    $guard=class_exists('HC_AI')?HC_AI::full_index_control_guard($op==='resume'):new WP_Error('hc_ai_missing','AI index manager is unavailable.');
    if(is_wp_error($guard))wp_send_json_error(array('message'=>$guard->get_error_message()),409);
@@ -466,13 +466,20 @@ class HC_AI_Index_Manager {
    update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',0,false);update_option('hc_ai_index_status','running',false);update_option('hc_ai_index_last_error','',false);if(!wp_next_scheduled($hook))wp_schedule_single_event(time()+5,$hook);
   }elseif($op==='continue'){
    if(!class_exists('HC_AI')||!HC_AI::enabled())wp_send_json_error(array('message'=>'Enable AI search and verify Pinecone settings before continuing.'));
-   if((string)get_option('hc_ai_index_status')!=='running')wp_send_json_error(array('message'=>'Run next batch is available only while a full index is running.'));
-   $result=HC_AI::index_batch(5);if(is_wp_error($result))wp_send_json_error(array('message'=>'The next batch stopped: '.$result->get_error_message()));
+   if((string)get_option('hc_ai_index_status')!=='running')wp_send_json_error(array('message'=>'Full indexing is not running. Use Resume or start a new full index.'));
+   $result=HC_AI::index_batch(5);
+   if(is_wp_error($result)){if($result->get_error_code()==='hc_ai_batch_busy')$batch_busy=true;else wp_send_json_error(array('message'=>'The next batch stopped: '.$result->get_error_message()));}
   }elseif($op==='cancel'){if(!in_array((string)get_option('hc_ai_index_status'),array('running','paused','error'),true))wp_send_json_error(array('message'=>'There is no active full-index job to cancel.'));
    update_option('hc_ai_index_paused',0,false);update_option('hc_ai_index_cancelled',1,false);update_option('hc_ai_index_status','cancelled',false);wp_clear_scheduled_hook($hook);
   }else wp_send_json_error(array('message'=>'Unsupported index operation.'),400);
-  do_action('hc_ai_index_batch_updated');$messages=array('pause'=>'Indexing paused. Last successful cursor preserved.','resume'=>'Indexing resumed from the last successful article.','continue'=>'Ran the next batch. If records remain, the next background batch is scheduled.','cancel'=>'Full indexing cancelled; existing vectors were retained.');
-  wp_send_json_success(array('message'=>$messages[$op]));
+  do_action('hc_ai_index_batch_updated');
+  $messages=array('pause'=>'Indexing paused. Last successful cursor preserved.','resume'=>'Indexing resumed from the last successful article.','continue'=>'Processed the next safe batch.','cancel'=>'Full indexing cancelled; existing vectors were retained.');
+  $live_sql=class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live('a'):"a.status='published' AND a.deleted_at IS NULL";
+  $cursor=absint(get_option('hc_ai_index_cursor',0));$total=absint(get_option('hc_ai_index_total',0));
+  $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d",$cursor));
+  $status=sanitize_key((string)get_option('hc_ai_index_status','not_started'));
+  $processed=max(0,$total-$remaining);$progress=$total>0?min(100,(int)round($processed*100/$total)):($status==='complete'?100:0);
+  wp_send_json_success(array('message'=>$messages[$op],'busy'=>$batch_busy,'index_status'=>$status,'cursor'=>$cursor,'total'=>$total,'remaining'=>$remaining,'progress_percent'=>$progress));
  }
  public static function ajax_retry_batch(){
   self::admin_check();global $wpdb;

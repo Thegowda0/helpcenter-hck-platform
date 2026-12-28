@@ -1,3 +1,12 @@
+## 0.2.51 — Indexing reliability and beginner-friendly AI setup
+
+- Fix WordPress post-type source listing: the API now serializes available post types as a JSON array, and the browser also safely accepts older object-shaped responses instead of calling `.forEach()` on an object.
+- Keep full HelpCenter article indexing moving through sequential, short AJAX batches while the Index Content screen is open. A returned batch-lock conflict is treated as a busy state, not a permanent indexing failure.
+- Return live full-index job ID, status, cursor, total and remaining counts to the screen; automatically resume a running full-index job when an administrator reopens the page.
+- Preserve pause, resume, cancel, cursor and existing-vector safety; the normal WordPress scheduled event remains a fallback when the administrator leaves the screen.
+- Add one-click indexing for all FAQ or public WordPress sources matching the selected search/status filters, collecting all paginated IDs before processing so changing statuses cannot skip later pages.
+- Rename the AI workspace sections with task-focused labels and add a beginner workflow guide plus numbered indexing steps. Clarify that the full HelpCenter article index does not include FAQs, WordPress content or manual/approved URL knowledge.
+
 ## 0.2.50 — Approved HTTPS knowledge sources
 
 - Add administrator-controlled ingestion for explicitly submitted public HTTPS URLs, with safe WordPress HTTP fetching, redirect refusal, private/local destination protection, a 1.5 MB response limit, HTML/plain-text content-type allowlisting, and readable-text extraction.
