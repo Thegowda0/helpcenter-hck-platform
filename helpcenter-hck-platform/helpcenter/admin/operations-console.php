@@ -976,18 +976,6 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  // Recover the complete workspace before binding navigation; setTab repeats
  // this repair in case an optional module later detaches a panel.
  ensurePanelsInRoot();
- root.querySelectorAll('[data-ops-tab]').forEach(function(button){
-   var active=button.dataset.opsTab===key;
-   button.classList.toggle('is-active',active);
-   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
-   if(active&&window.matchMedia&&window.matchMedia('(max-width:780px)').matches&&typeof button.scrollIntoView==='function'){
-    button.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
-   }
-  });
-  if(write!==false)history.replaceState(null,'','#'+key);
-  var title=root.querySelector('.hcops-topbar-title h1');
-  if(title)title.textContent='Support Command Center · '+names[key];
- }
  root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.opsTab,true)})});
  var kbHealthButton=document.getElementById('hcKbHealthRunNow');
  if(kbHealthButton)kbHealthButton.addEventListener('click',function(){
