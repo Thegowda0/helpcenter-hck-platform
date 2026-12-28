@@ -45,13 +45,25 @@ assert.ok(js.includes("if(pagination)pagination.textContent='Results unavailable
 assert.ok(js.includes('Could not load the article registry.'), 'a registry failure is displayed as a load error, not an empty result');
 assert.ok(js.includes("say(message,'error')"), 'registry request failures are announced through the Operations toast');
 
-const bulkStart = js.indexOf("document.getElementById('hcAiIndexSelected').onclick");
-const bulkEnd = js.indexOf("var approvedUrlButton", bulkStart);
+const genericReqStart = config.indexOf('function req(action,extra)');
+const genericReqEnd = config.indexOf('/* Human Support uses the dedicated live-support console below. */', genericReqStart);
+assert.ok(genericReqStart >= 0 && genericReqEnd > genericReqStart, 'AI settings AJAX helper exists');
+const genericReq = config.slice(genericReqStart, genericReqEnd);
+assert.ok(genericReq.includes('response.text()') && genericReq.includes('JSON.parse(raw)'),
+  'AI settings AJAX helper parses the WordPress response body for HTTP errors');
+assert.ok(genericReq.includes('payload.httpStatus=response.status'),
+  'AI settings AJAX helper preserves the HTTP status without discarding the WordPress JSON body');
+
+const bulkStart = config.indexOf("document.getElementById('hcAiIndexSelected').onclick");
+const bulkEnd = config.indexOf("var approvedUrlButton", bulkStart);
 assert.ok(bulkStart >= 0 && bulkEnd > bulkStart, 'bulk selected-article indexing handler exists');
-const bulk = js.slice(bulkStart, bulkEnd);
-assert.ok(bulk.includes("if(e&&e.status===409){loadJobs();"), 'a 409 from bulk indexing refreshes Job History');
-assert.ok(bulk.includes("say(detail+' Review Job History before starting another indexing operation.','warning')"),
-  'a 409 explains that another index job owns the lock and directs the administrator to Job History');
+const bulk = config.slice(bulkStart, bulkEnd);
+assert.ok(bulk.includes("if(r.httpStatus===409){out.textContent+=' Job History was refreshed;"),
+  'a 409 from bulk indexing preserves the server message and refreshes Job History');
+assert.ok(bulk.includes('loadJobs();button.disabled=false;'),
+  'a conflict does not reload away the selected article state');
+assert.ok(bulk.includes("r.httpStatus!==409"),
+  'only non-conflict indexing errors use the non-blocking list refresh path');
 
 const rowStart = js.indexOf("var one=ev.target.closest('[data-hc-index-one]')");
 const rowEnd = js.indexOf("if(ev.target.closest('[data-preview-close]'))", rowStart);
