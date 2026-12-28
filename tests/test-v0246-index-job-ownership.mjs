@@ -52,6 +52,6 @@ assert.ok(stalePointer.includes('HC_AI::index_operation_guard_for_manager($job,t
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header,'0.2.50');
+assert.equal(header,'0.2.51');
 assert.equal(runtime,header);
 console.log('PASS: v0.2.48 serializes targeted retry requests, enforces targeted-job ownership, protects active job pointers and renews full-index batch locks safely.');
