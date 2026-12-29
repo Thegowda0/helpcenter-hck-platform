@@ -115,6 +115,7 @@ $hc_files = array(
     'class-hc-agent-notifications.php',
     'class-hc-agent-bug-reports.php',
     'class-hc-operations-console.php',
+    'class-hc-documentation.php',
 );
 
 foreach ($hc_files as $file) {

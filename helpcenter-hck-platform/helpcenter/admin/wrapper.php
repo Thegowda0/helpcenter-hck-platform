@@ -37,6 +37,7 @@ $menu_items = array(
     array('id'=>'analytics-quality','group'=>'INSIGHTS','label'=>'Analytics & Quality','url'=>home_url('/helpcenter/admin/section/analytics-quality/'),'icon'=>'fa-chart-line','pages'=>array('admin-search-log','admin-seo-audit','admin-performance-audit')),
     array('id'=>'support-command-center','group'=>'SUPPORT','label'=>'Support Overview','url'=>home_url('/support-operations/'),'icon'=>'fa-gauge-high','pages'=>array('support-operations-console')),
     array('id'=>'settings','group'=>'ADMINISTRATION','label'=>'Settings','url'=>home_url('/helpcenter/admin/section/settings/'),'icon'=>'fa-sliders','pages'=>array('admin-settings')),
+    array('id'=>'documentation','group'=>'ADMINISTRATION','label'=>'Documentation','url'=>home_url('/helpcenter/admin/documentation/'),'icon'=>'fa-book-open-reader','pages'=>array('admin-documentation')),
 );
 
 
@@ -69,6 +70,7 @@ $page_titles = array(
     'admin-search-log'     => 'Search Log',
     'admin-seo-audit'      => 'SEO Audit',
     'admin-performance-audit' => 'Performance & Security',
+    'admin-documentation' => 'Documentation & Guides',
     'admin-settings'       => 'Settings — ' . ucwords(str_replace('-', ' ', sanitize_key(get_query_var('hc_settings_section') ?: 'general'))),
     'admin-human-support'  => 'Human Support',
     'admin-agents' => 'Support Agents',
@@ -90,6 +92,7 @@ $template_map = array(
     'admin-seo-audit'     => 'seo-audit.php',
     'admin-performance-audit' => 'performance-audit.php',
     'admin-settings'      => 'settings.php',
+    'admin-documentation' => 'documentation.php',
     'admin-human-support' => 'human-support.php',
     'admin-agents' => 'agents.php',
 );
