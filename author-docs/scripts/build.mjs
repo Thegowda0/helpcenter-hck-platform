@@ -28,7 +28,7 @@ const unique=[...new Map(entries.map(e=>[e.type+"|"+e.file+"|"+e.line+"|"+e.name
 const pluginMain=path.join(root,"helpcenter-hck-platform.php");let sourceVersion="SOURCE DOCS";
 if(fs.existsSync(pluginMain)){const m=fs.readFileSync(pluginMain,"utf8").match(/Version:\s*([0-9.]+)/i);if(m)sourceVersion="PLUGIN "+m[1]}
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const f of ["index.html","styles.css","app.js","docs.json"])fs.copyFileSync(path.join(here,"..",f),path.join(out,f));
+for(const f of ["index.html","styles.css","app.js","docs.json","_redirects"])fs.copyFileSync(path.join(here,"..",f),path.join(out,f));
 fs.writeFileSync(path.join(out,"reference.json"),JSON.stringify({generatedAt:new Date().toISOString(),sourceVersion,entries:unique}));
 fs.writeFileSync(path.join(out,"build-meta.json"),JSON.stringify({sourceVersion,entryCount:unique.length,generatedAt:new Date().toISOString()}));
 console.log("Built author portal with "+unique.length+" source reference entries from "+root);
