@@ -63,7 +63,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-main{min-width:0;padding:0 26px 40px}
 .hcops-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;margin:0 -26px 22px;padding:12px 26px;background:rgba(255,255,255,.9);border-bottom:1px solid #e7ebf1;box-shadow:0 2px 8px #18243b06}
 .hcops-topbar-title{display:flex;align-items:center;gap:12px;min-width:0}
-.hcops-topbar-title h1{margin:0;color:#19263c;font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.04em}
+.hcops-topbar-title h1 .hc-doc-help{display:inline-flex;align-items:center;justify-content:center;margin-left:7px;color:#7884bd;font-size:13px;text-decoration:none}.hcops-topbar-title h1 .hc-doc-help:hover{color:#5146bd}.hcops-topbar-title h1{margin:0;color:#19263c;font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.04em}
 .hcops-topbar-title p{margin:4px 0 0;color:#8792a4;font-size:11px}
 .hcops-topbar-actions{display:flex;align-items:center;gap:8px}
 .hcops-live-state{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #dcefe6;border-radius:999px;background:#f1faf5;color:#277c59;font-size:10px;font-weight:750;white-space:nowrap}
@@ -561,6 +561,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php if (current_user_can('manage_options')): ?><button type="button" data-ops-tab="quick-replies"><i class="fa-solid fa-wand-magic-sparkles" title="Quick replies" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Quick replies</span></span></button><button type="button" data-ops-tab="email"><i class="fa-solid fa-envelope-open-text" title="Email templates &amp; lifecycle" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Email templates & lifecycle</span></span></button><button type="button" data-ops-tab="general"><i class="fa-solid fa-gear" title="General settings" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></button><?php endif; ?>
   </nav>
   <div class="hcops-sidebar-foot">
+   <a href="<?php echo esc_url(home_url('/helpcenter/admin/documentation/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-circle-info"></i><span>Documentation &amp; Guides</span></a>
    <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-book-open"></i><span>HelpCenter Admin</span></a>
    <a href="<?php echo esc_url(home_url('/ticket/admin/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-ticket"></i><span>HCK Ticket Admin</span></a>
    <a href="<?php echo esc_url(home_url('/helpcenter/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-arrow-up-right-from-square"></i><span>Help Center Homepage</span></a>
@@ -570,7 +571,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  <main class="hcops-main">
   <header class="hcops-topbar">
    <button type="button" class="hcops-mobile-menu-toggle" id="hcops-mobile-menu-toggle" aria-label="Open navigation" aria-controls="hcops-sidebar" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i><span>Menu</span></button>
-   <div class="hcops-topbar-title"><div><h1>Support Command Center</h1><p>One operational view for HelpCenter conversations and HCK tickets</p></div></div>
+   <div class="hcops-topbar-title"><div><h1>Support Command Center <?php if (class_exists("HC_Documentation")) echo HC_Documentation::help_icon("support-operations", "Support Overview guide"); ?></h1><p>One operational view for HelpCenter conversations and HCK tickets</p></div></div>
    <div class="hcops-topbar-actions"><span class="hcops-live-state"><i></i> Live workspace</span><button type="button" class="hcops-refresh" id="hcops-refresh"><i class="fa-solid fa-rotate"></i><span>Refresh data</span></button></div>
   </header>
   <div class="hcops-health-report" id="hcops-health-report" role="status" aria-live="polite" hidden></div>
