@@ -1,3 +1,7 @@
 name = "helpcenter-author-docs"
 compatibility_date = "2026-12-29"
 pages_build_output_dir = "./dist"
+
+[[kv_namespaces]]
+binding = "DOCS_SESSIONS"
+id = "17dadea2fed74b54b35065d17431dbc5"
