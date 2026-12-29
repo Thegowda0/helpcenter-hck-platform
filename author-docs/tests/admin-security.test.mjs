@@ -16,6 +16,7 @@ const css = read("styles.css");
 const html = read("index.html");
 const redirects = read("_redirects");
 const docs = JSON.parse(read("docs.json"));
+const buildText = read("scripts/build.mjs");
 
 assert.match(helper, /export const OWNER = "Thegowda0"/);
 assert.match(helper, /export const REPOSITORY = "Thegowda0\/helpcenter-hck-platform"/);
@@ -50,12 +51,17 @@ assert.match(app, /fetch\("\/reference\.json"\)/);
 assert.match(app, /const tableSep=line=>/);
 assert.match(app, /<div class=\\"doc-table-wrap\\"><table>/);
 assert.ok(app.includes("<ol>"));
+assert.match(buildText, /Scheduled event/);
 assert.match(css, /\.article-body \.doc-table-wrap/);
 assert.match(css, /\.shell\.nav-open \.sidebar-backdrop/);
 assert.match(redirects, /^\/admin \/index\.html 200/m);
 assert.ok(docs.some(x => x.id === "documentation-admin"));
 assert.ok(docs.some(x => x.id === "index-manager-internals"));
 assert.ok(docs.some(x => x.id === "live-support-lifecycle-internals"));
+assert.match(buildText, /add_shortcode/);
+assert.match(buildText, /register_rest_route/);
+assert.match(buildText, /add_rewrite_rule/);
+assert.match(buildText, /WP_CLI::add_command/);
 
 const { onRequestPost, onRequestDelete } = await import("../functions/api/admin/articles.js");
 const base = "https://helpcenter-author-docs.pages.dev";
