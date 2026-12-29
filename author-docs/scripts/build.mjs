@@ -1,0 +1,29 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const here=path.dirname(fileURLToPath(import.meta.url));
+const root=path.resolve(here,"../helpcenter-hck-platform");
+const out=path.resolve(here,"../author-docs/dist");
+if(!fs.existsSync(root)) throw new Error("Plugin source directory not found: "+root);
+const entries=[];
+const skip=new Set(["vendor",".git","node_modules","storage"]);
+function walk(dir){for(const d of fs.readdirSync(dir,{withFileTypes:true})){if(d.name.startsWith(".")||skip.has(d.name))continue;const p=path.join(dir,d.name);if(d.isDirectory())walk(p);else if(/\.(php|js)$/.test(d.name))scan(p)}}
+function add(type,name,file,line,cls=""){entries.push({type,name,file:path.relative(root,file).replaceAll(path.sep,"/"),line,class:cls})}
+function scan(file){const s=fs.readFileSync(file,"utf8"),lines=s.split(/\r?\n/);let cls="";
+for(let i=0;i<lines.length;i++){const l=lines[i];let m;
+if((m=l.match(/\b(?:abstract\s+|final\s+|readonly\s+)?class\s+([A-Za-z_][\w]*)/))) {cls=m[1];add("PHP class",cls,file,i+1)}
+if((m=l.match(/\bfunction\s+&?\s*([A-Za-z_][\w]*)\s*\(/)))add(cls?"PHP method":"PHP function",m[1],file,i+1,cls);
+if((m=l.match(/\badd_(action|filter)\s*\(\s*['"]([^'"]+)['"]/)))add("WordPress hook",m[1]+": "+m[2],file,i+1,cls);
+if((m=l.match(/\bwp_ajax_(nopriv_)?([A-Za-z0-9_]+)/)))add("AJAX action","wp_ajax_"+(m[1]||"")+m[2],file,i+1,cls);
+if((m=l.match(/\b(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/))&&/\.js$/.test(file))add("JavaScript function",m[1],file,i+1,cls);
+if((m=l.match(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/))&&/\.js$/.test(file))add("JavaScript function",m[1],file,i+1,cls);
+}}
+walk(root);
+const unique=[...new Map(entries.map(e=>[e.type+"|"+e.file+"|"+e.line+"|"+e.name,e])).values()].sort((a,b)=>a.file.localeCompare(b.file)||a.line-b.line);
+const pluginMain=path.join(root,"helpcenter-hck-platform.php");let sourceVersion="SOURCE DOCS";
+if(fs.existsSync(pluginMain)){const m=fs.readFileSync(pluginMain,"utf8").match(/Version:\s*([0-9.]+)/i);if(m)sourceVersion="PLUGIN "+m[1]}
+fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
+for(const f of ["index.html","styles.css","app.js","docs.json"])fs.copyFileSync(path.join(here,"..",f),path.join(out,f));
+fs.writeFileSync(path.join(out,"reference.json"),JSON.stringify({generatedAt:new Date().toISOString(),sourceVersion,entries:unique}));
+fs.writeFileSync(path.join(out,"build-meta.json"),JSON.stringify({sourceVersion,entryCount:unique.length,generatedAt:new Date().toISOString()}));
+console.log("Built author portal with "+unique.length+" source reference entries from "+root);
