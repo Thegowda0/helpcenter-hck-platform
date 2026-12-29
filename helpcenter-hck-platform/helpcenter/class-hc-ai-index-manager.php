@@ -2,7 +2,7 @@
 /** Scalable AI index source registry, job history and safe admin controls. */
 if (!defined('ABSPATH')) exit;
 class HC_AI_Index_Manager {
- const DB_VERSION='1.3.0'; const ACTIVE_JOB='hc_ai_index_active_job_id';
+ const DB_VERSION='1.3.1'; const ACTIVE_JOB='hc_ai_index_active_job_id';
  public static function register(){
   add_action('init',array(__CLASS__,'install'),35);
   add_action('hc_ai_index_manifest_updated',array(__CLASS__,'manifest_updated'),10,2);
@@ -95,8 +95,80 @@ class HC_AI_Index_Manager {
   ));
  }
  private static function table($name){global $wpdb;return $wpdb->prefix.'hc_ai_index_'.$name;}
+ /**
+  * Columns added by later Index Manager capabilities. Keep this list independent
+  * of the stored version so partially upgraded/previously mis-versioned databases
+  * can be repaired without dropping or rebuilding source records.
+  */
+ private static function schema_columns(){
+  return array(
+   'sources'=>array(
+    'expected_vector_count'=>'int(10) unsigned NOT NULL DEFAULT 0',
+    'actual_vector_count'=>'int(10) unsigned NOT NULL DEFAULT 0',
+    'missing_vector_count'=>'int(10) unsigned NOT NULL DEFAULT 0',
+    'unexpected_vector_count'=>'int(10) unsigned NOT NULL DEFAULT 0',
+    'metadata_mismatch_count'=>'int(10) unsigned NOT NULL DEFAULT 0',
+    'vector_health_status'=>"varchar(24) NOT NULL DEFAULT 'unknown'",
+    'vector_audit_at'=>'datetime DEFAULT NULL',
+    'vector_health_error'=>'text DEFAULT NULL',
+    'quality_score'=>'smallint(5) unsigned NOT NULL DEFAULT 0',
+    'checked_at'=>'datetime DEFAULT NULL'
+   ),
+   'jobs'=>array(
+    'index_dimension'=>'int(10) unsigned NOT NULL DEFAULT 0',
+    'index_total_vector_count'=>'bigint(20) unsigned NOT NULL DEFAULT 0',
+    'namespace_vector_count'=>'bigint(20) unsigned NOT NULL DEFAULT 0',
+    'audit_namespace'=>"varchar(191) NOT NULL DEFAULT ''",
+    'index_fullness'=>'decimal(10,8) DEFAULT NULL',
+    'stats_captured_at'=>'datetime DEFAULT NULL'
+   )
+  );
+ }
+ /** Return true only when all Index Manager tables and additive columns exist. */
+ private static function schema_is_complete(){
+  global $wpdb;
+  foreach(array('sources','jobs','job_items') as $name){
+   $table=self::table($name);
+   $found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+   if($found!==$table)return false;
+  }
+  foreach(self::schema_columns() as $name=>$required){
+   $columns=$wpdb->get_col('SHOW COLUMNS FROM '.self::table($name),0);
+   if(!is_array($columns))return false;
+   foreach($required as $column=>$definition)if(!in_array($column,$columns,true))return false;
+  }
+  return true;
+ }
+ /**
+  * Add only missing columns. Re-read after an ALTER failure to tolerate another
+  * request winning the same first-install race; never mark the DB version current
+  * unless every required column is confirmed present.
+  */
+ private static function ensure_schema_columns($table,$required){
+  global $wpdb;
+  $columns=$wpdb->get_col('SHOW COLUMNS FROM '.$table,0);
+  if(!is_array($columns)){
+   error_log('HC AI Index Manager: could not inspect columns for '.$table.'. '.$wpdb->last_error);
+   return false;
+  }
+  foreach($required as $column=>$definition){
+   if(in_array($column,$columns,true))continue;
+   $result=$wpdb->query("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+   $columns=$wpdb->get_col('SHOW COLUMNS FROM '.$table,0);
+   // A concurrent init request may have added the same column after our first
+   // inspection. Treat that as success only after independently verifying it.
+   if(is_array($columns)&&in_array($column,$columns,true))continue;
+   if($result===false){
+    error_log('HC AI Index Manager: could not add '.$column.' to '.$table.'. '.$wpdb->last_error);
+   }else{
+    error_log('HC AI Index Manager: '.$column.' was not visible after migration on '.$table.'. '.$wpdb->last_error);
+   }
+   return false;
+  }
+  return true;
+ }
  public static function install(){
-  global $wpdb;if(version_compare((string)get_option('hc_ai_index_manager_db_version','0'),self::DB_VERSION,'>='))return;
+  global $wpdb;if(version_compare((string)get_option('hc_ai_index_manager_db_version','0'),self::DB_VERSION,'>=')&&self::schema_is_complete())return;
   require_once ABSPATH.'wp-admin/includes/upgrade.php';$c=$wpdb->get_charset_collate();$s=self::table('sources');$j=self::table('jobs');$i=self::table('job_items');
   dbDelta("CREATE TABLE {$s} (
    id bigint(20) unsigned NOT NULL AUTO_INCREMENT,source_type varchar(32) NOT NULL DEFAULT 'helpcenter_article',
@@ -132,6 +204,7 @@ class HC_AI_Index_Manager {
    UNIQUE KEY job_source (job_id,source_type,source_id),KEY job_status (job_id,status)
   ) {$c};");
   foreach(array($s,$j,$i) as $table){$found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));if($found!==$table){error_log('HC AI Index Manager: could not create '.$table.'. '.$wpdb->last_error);return;}}
+  foreach(self::schema_columns() as $name=>$columns){if(!self::ensure_schema_columns(self::table($name),$columns))return;}
   update_option('hc_ai_index_manager_db_version',self::DB_VERSION,false);
   $legacy=get_option('hc_ai_article_index_manifest',array());if(is_array($legacy))foreach($legacy as $id=>$entry)if(is_array($entry))self::store_entry(absint($entry['article_id']??$id),$entry);
   update_option('hc_ai_index_manager_manifest_backfilled',current_time('mysql'),false);

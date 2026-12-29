@@ -1,3 +1,10 @@
+## 0.2.56 — Self-repairing AI index registry schema
+
+- Fix the article-registry SQL failure caused by an older or partially upgraded source table missing `vector_health_status`. The Index Manager now checks the actual database schema instead of trusting its version option alone.
+- Repair missing vector-health, count, audit, quality and Pinecone job-snapshot columns additively. Every column is verified after migration, concurrent first-request upgrades are tolerated, and the schema version is not advanced when repair cannot be confirmed.
+- Keep existing article/source registry rows, job history and Pinecone vectors intact; no full re-index or vector deletion is triggered by this schema repair.
+- Add regression coverage for missing-column recovery, version-option drift and migration failure safety.
+
 ## 0.2.55 — Knowledge registry visibility and indexing conflict recovery
 
 - Stop the article registry from showing a misleading empty state when its count query finds published articles but the row query fails or returns an inconsistent result. Database errors now return an explicit administrator-facing response; pagination is clamped after filter changes and the count/row mismatch is retried once.
