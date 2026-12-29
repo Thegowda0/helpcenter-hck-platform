@@ -79,17 +79,16 @@ final class HC_Documentation {
             if (!preg_match('/^(hc_|hck_|hc_platform_)/i', $function_name)) continue;
             try {
                 $reflection = new ReflectionFunction($function_name);
+                $parameters = array();
+                foreach ($reflection->getParameters() as $parameter) {
+                    $parameters[] = '$' . $parameter->getName() . ($parameter->isOptional() ? ' (optional)' : '');
+                }
                 $inventory['functions'][] = array(
                     'name'=>$function_name,
                     'file'=>str_replace(ABSPATH,'',$reflection->getFileName() ?: ''),
                     'line'=>$reflection->getStartLine(),
                     'summary'=>self::doc_summary($reflection->getDocComment()),
-                    'parameters'=>array_map(function($parameter){ return '
-        foreach (self::topics() as $topic) if ($topic['id'] === sanitize_title($id)) return $topic;
-        return null;
-    }
-}
-.$parameter->getName().($parameter->isOptional() ? ' (optional)' : ''); }, $reflection->getParameters()),
+                    'parameters'=>$parameters,
                 );
             } catch (Throwable $e) {
                 continue;
