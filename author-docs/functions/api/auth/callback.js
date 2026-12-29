@@ -16,7 +16,9 @@ export async function onRequestGet({ request, env }) {
   if (missingConfig(env).length) return fail("server_not_configured");
   const state = url.searchParams.get("state") || "";
   const expected = cookieValue(request, STATE_COOKIE);
-  if (!state || !expected || state !== expected) return fail("oauth_state_mismatch");
+  if (!state) return fail("oauth_state_missing_from_callback");
+  if (!expected) return fail("oauth_state_cookie_missing");
+  if (state !== expected) return fail("oauth_state_cookie_mismatch");
   if (url.searchParams.has("error")) return fail("github_authorization_denied");
   const code = url.searchParams.get("code");
   if (!code) return fail("missing_oauth_code");
