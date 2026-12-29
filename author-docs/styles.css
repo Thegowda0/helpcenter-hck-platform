@@ -83,3 +83,8 @@
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+@media(max-width:760px){
+  .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:5;padding:0;border:0;background:transparent}
+  .top-actions a[href*="github.com"]{display:none}
+}
