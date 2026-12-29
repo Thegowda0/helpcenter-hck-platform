@@ -88,3 +88,14 @@
   .shell.nav-open .sidebar-backdrop{display:block}
   .top-actions a[href*="github.com"]{display:none}
 }
+
+.article-body .doc-table-wrap{max-width:100%;overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:10px;-webkit-overflow-scrolling:touch}
+.article-body .doc-table-wrap table{width:100%;min-width:540px;border-collapse:separate;border-spacing:0;font-size:12px;line-height:1.55}
+.article-body .doc-table-wrap th,.article-body .doc-table-wrap td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.article-body .doc-table-wrap th{background:#172b43;color:#f3f7fc;font-weight:750;white-space:nowrap}
+.article-body .doc-table-wrap td{background:#fff;color:var(--text)}
+.article-body .doc-table-wrap tr:last-child td{border-bottom:0}
+.article-body pre{max-width:100%;overflow:auto;padding:14px;border-radius:10px;background:#0d1828;color:#dce8f5;font-size:12px;line-height:1.6}
+.article-body blockquote{margin:14px 0;padding:12px 16px;border-left:3px solid var(--cyan);background:#13283c;border-radius:0 9px 9px 0;color:#c5d4e5}
+.article-body ol{padding-left:22px;margin:10px 0}
+.article-body li{margin:5px 0}
