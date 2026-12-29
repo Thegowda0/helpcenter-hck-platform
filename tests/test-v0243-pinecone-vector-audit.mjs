@@ -68,7 +68,7 @@ new vm.Script(config.slice(start,end).replace(/<\?php[\s\S]*?\?>/g,'""'),{filena
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header, '0.2.56');
+assert.equal(header, '0.2.57');
 assert.equal(runtime,header);
 
 assert.ok(ai.includes('private static function vector_audit_guard'), 'Central Pinecone mutation guard must be present.');
