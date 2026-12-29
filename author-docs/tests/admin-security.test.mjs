@@ -8,6 +8,7 @@ const read = p => fs.readFileSync(path.join(root, p), "utf8");
 
 const helper = read("functions/_lib/github.js");
 const callback = read("functions/api/auth/callback.js");
+const login = read("functions/api/auth/login.js");
 const session = read("functions/api/auth/session.js");
 const adminApi = read("functions/api/admin/articles.js");
 const app = read("app.js");
@@ -22,14 +23,14 @@ assert.match(helper, /SESSION_TTL = 60 \* 60 \* 8/);
 assert.match(callback, /user\.login[\s\S]*OWNER\.toLowerCase/);
 assert.match(callback, /verifyRepositoryWrite\(tokenData\.access_token\)/);
 assert.match(callback, /env\.DOCS_SESSIONS\.put/);
-assert.match(callback, /scope.*public_repo|public_repo/);
+assert.match(login, /scope.*public_repo|public_repo/);
 assert.match(session, /login: session\.login/);
 assert.doesNotMatch(session, /token:\s*session\.token/);
 assert.match(adminApi, /sameOrigin\(request\)/);
 assert.match(adminApi, /ownerSession\(request, env\)/);
 assert.match(adminApi, /verifyRepositoryWrite\(session\.token\)/);
 assert.match(adminApi, /branch:\s*"main"/);
-assert.match(adminApi, /author-docs\/docs\.json/);
+assert.match(helper, /DOCS_PATH = "author-docs\/docs\.json"/);
 assert.match(adminApi, /"home",\s*"admin",\s*"reference",\s*"deployment"/);
 
 assert.match(app, /location\.pathname==="\/admin"/);
