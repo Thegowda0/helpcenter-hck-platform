@@ -11,10 +11,10 @@ export async function onRequestGet({ request, env }) {
   target.searchParams.set("scope", "public_repo");
   target.searchParams.set("state", state);
   target.searchParams.set("allow_signup", "false");
+  // Send exactly one cookie on the authorization redirect. The legacy
+  // cookie was retired when STATE_COOKIE was versioned; clearing it here
+  // creates an unnecessary second Set-Cookie header on the critical hop.
   return redirect(target.toString(), {
-    "Set-Cookie": [
-      cookieHeader("hc_docs_oauth_state", "", { path: "/api/auth/", maxAge: 0 }),
-      cookieHeader(STATE_COOKIE, state, { path: "/", maxAge: 600 })
-    ]
+    "Set-Cookie": cookieHeader(STATE_COOKIE, state, { path: "/api/auth/callback", maxAge: 600 })
   });
 }
