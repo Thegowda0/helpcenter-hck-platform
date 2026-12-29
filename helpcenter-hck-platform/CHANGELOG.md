@@ -1,3 +1,11 @@
+## 0.2.57 — Searchable documentation hub and contextual help
+
+- Add a responsive HelpCenter administration documentation hub with grouped starter guides for platform architecture, setup, knowledge sources, AI/RAG and indexing, bot customization, support operations, agents, queues, realtime, notifications, HCK tickets, SLAs, Cloudflare infrastructure, attachments, security and troubleshooting.
+- Add a live PHP technical inventory that discovers loaded HelpCenter/HCK classes, methods and plugin-prefixed functions, showing visibility, source file and line references. The inventory is explicitly presented as a source index rather than a replacement for reviewed behavioural documentation.
+- Add stable documentation topic IDs and a reusable contextual information-link helper so administrator and supervisor screens can link directly to relevant guidance.
+- Restrict the documentation route to administrators and authorized supervisors, add it to the HelpCenter admin navigation, and register the rewrite route with a one-time rewrite refresh for existing installations.
+- Add regression coverage for the documentation route, topic registry, contextual help integration, responsive page and live API inventory.
+
 ## 0.2.56 — Self-repairing AI index registry schema
 
 - Fix the article-registry SQL failure caused by an older or partially upgraded source table missing `vector_health_status`. The Index Manager now checks the actual database schema instead of trusting its version option alone.
