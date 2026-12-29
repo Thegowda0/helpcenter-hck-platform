@@ -12,7 +12,12 @@ export function json(data, status = 200, headers = {}) {
   });
 }
 export function redirect(location, headers = {}) {
-  return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", ...headers } });
+  const responseHeaders = new Headers({ Location: location, "Cache-Control": "no-store" });
+  for (const [name, value] of Object.entries(headers)) {
+    if (Array.isArray(value)) value.forEach(item => responseHeaders.append(name, item));
+    else responseHeaders.set(name, value);
+  }
+  return new Response(null, { status: 302, headers: responseHeaders });
 }
 export function cookieValue(request, name) {
   const raw = request.headers.get("Cookie") || "";
