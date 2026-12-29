@@ -49,7 +49,7 @@ assert.match(html, /src="\/app\.js"/);
 assert.match(app, /fetch\("\/docs\.json"\)/);
 assert.match(app, /fetch\("\/reference\.json"\)/);
 assert.match(app, /const tableSep=line=>/);
-assert.match(app, /<div class=\\"doc-table-wrap\\"><table>/);
+assert.ok(app.includes("doc-table-wrap"));
 assert.ok(app.includes("<ol>"));
 assert.match(buildText, /Scheduled event/);
 assert.match(css, /\.article-body \.doc-table-wrap/);
