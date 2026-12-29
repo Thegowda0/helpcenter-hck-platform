@@ -243,7 +243,7 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
             <button type="button" class="hc-admin-menu-toggle" id="hcAdminMenuToggle" aria-label="Open navigation menu" aria-controls="hcAdminSidebar" aria-expanded="false">
                 <i class="fas fa-bars"></i>
             </button>
-            <h1 class="hc-admin-topbar-title"><?php echo esc_html($page_title); ?></h1>
+            <h1 class="hc-admin-topbar-title"><?php echo esc_html($page_title); ?> <?php if (class_exists("HC_Documentation")) { $hc_doc_topic = $page === "admin-documentation" ? "start-here" : (in_array($page, array("admin-articles","admin-categories","admin-category-edit","admin-faqs","admin-faq-edit","admin-revisions"), true) ? "knowledge-base" : ($page === "admin-settings" ? "support-operations" : ($page === "admin-dashboard" ? "start-here" : "support-operations"))); echo HC_Documentation::help_icon($hc_doc_topic, "Open help for " . $page_title); } ?></h1>
             <div class="hc-admin-topbar-user">
                 <span><?php echo esc_html($user->display_name); ?></span>
                 <img src="<?php echo esc_url(get_avatar_url($user->ID, array('size' => 32))); ?>" alt="">

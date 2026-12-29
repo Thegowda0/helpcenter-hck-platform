@@ -45,6 +45,70 @@ final class HC_Documentation {
         );
     }
 
+    /**
+     * Build a live technical inventory from the classes and functions loaded by this plugin.
+     * This is an index, not a substitute for human-written behavioural documentation.
+     */
+    public static function api_inventory() {
+        $inventory = array('classes'=>array(),'functions'=>array());
+        foreach (get_declared_classes() as $class_name) {
+            if (!preg_match('/^(HC_|HCK_)/', $class_name)) continue;
+            try {
+                $reflection = new ReflectionClass($class_name);
+                $methods = array();
+                foreach ($reflection->getMethods() as $method) {
+                    if ($method->getDeclaringClass()->getName() !== $class_name) continue;
+                    $methods[] = array(
+                        'name'=>$method->getName(),
+                        'visibility'=>$method->isPublic() ? 'public' : ($method->isProtected() ? 'protected' : 'private'),
+                        'static'=>$method->isStatic(),
+                        'summary'=>self::doc_summary($method->getDocComment()),
+                        'line'=>$method->getStartLine(),
+                    );
+                }
+                usort($methods, function($a,$b){ return strcasecmp($a['name'],$b['name']); });
+                $inventory['classes'][] = array('name'=>$class_name,'file'=>str_replace(ABSPATH,'',$reflection->getFileName() ?: ''),'methods'=>$methods);
+            } catch (Throwable $e) {
+                continue;
+            }
+        }
+        usort($inventory['classes'], function($a,$b){ return strcasecmp($a['name'],$b['name']); });
+        $functions = get_defined_functions();
+        foreach (($functions['user'] ?? array()) as $function_name) {
+            if (!preg_match('/^(hc_|hck_|hc_platform_)/i', $function_name)) continue;
+            try {
+                $reflection = new ReflectionFunction($function_name);
+                $inventory['functions'][] = array(
+                    'name'=>$function_name,
+                    'file'=>str_replace(ABSPATH,'',$reflection->getFileName() ?: ''),
+                    'line'=>$reflection->getStartLine(),
+                    'summary'=>self::doc_summary($reflection->getDocComment()),
+                    'parameters'=>array_map(function($parameter){ return '
+        foreach (self::topics() as $topic) if ($topic['id'] === sanitize_title($id)) return $topic;
+        return null;
+    }
+}
+.$parameter->getName().($parameter->isOptional() ? ' (optional)' : ''); }, $reflection->getParameters()),
+                );
+            } catch (Throwable $e) {
+                continue;
+            }
+        }
+        usort($inventory['functions'], function($a,$b){ return strcasecmp($a['name'],$b['name']); });
+        return $inventory;
+    }
+
+    private static function doc_summary($comment) {
+        $comment = trim(preg_replace('/^\\s*\\/\\*\\*?|\\*\\/\\s*$/', '', (string) $comment));
+        if ($comment === '') return 'No inline description yet. See the related module guide and source.';
+        $lines = preg_split('/\\R/', $comment);
+        foreach ($lines as $line) {
+            $line = trim(preg_replace('/^\\s*\\*\\s?/', '', $line));
+            if ($line !== '' && $line[0] !== '@') return sanitize_text_field($line);
+        }
+        return 'See source documentation.';
+    }
+
     public static function topic($id) {
         foreach (self::topics() as $topic) if ($topic['id'] === sanitize_title($id)) return $topic;
         return null;
