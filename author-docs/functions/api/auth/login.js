@@ -11,5 +11,5 @@ export async function onRequestGet({ request, env }) {
   target.searchParams.set("scope", "public_repo");
   target.searchParams.set("state", state);
   target.searchParams.set("allow_signup", "false");
-  return redirect(target.toString(), { "Set-Cookie": cookieHeader(STATE_COOKIE, state, { path: "/api/auth/", maxAge: 600 }) });
+  return redirect(target.toString(), { "Set-Cookie": [\n    cookieHeader("hc_docs_oauth_state", "", { path: "/api/auth/", maxAge: 0 }),\n    cookieHeader(STATE_COOKIE, state, { path: "/", maxAge: 600 })\n  ] });
 }
