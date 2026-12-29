@@ -44,7 +44,7 @@ assert.match(css, /@media\(max-width:760px\)/);
 assert.match(css, /\.sidebar\.open/);
 assert.match(css, /\.admin-grid/);
 assert.match(css, /\.admin-field textarea/);
-assert.match(html, /href="\/?admin=1"/);
+assert.match(html, /href="\/\?admin=1"/);
 assert.match(html, /href="\/styles\.css"/);
 assert.match(html, /src="\/app\.js"/);
 assert.match(app, /fetch\("\/docs\.json"\)/);
