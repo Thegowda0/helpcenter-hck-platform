@@ -11,6 +11,8 @@ const callback = read("functions/api/auth/callback.js");
 const login = read("functions/api/auth/login.js");
 const session = read("functions/api/auth/session.js");
 const adminApi = read("functions/api/admin/articles.js");
+const loginModule = await import("../functions/api/auth/login.js");
+const callbackModule = await import("../functions/api/auth/callback.js");
 const app = read("app.js");
 const css = read("styles.css");
 const html = read("index.html");
@@ -24,7 +26,11 @@ assert.match(helper, /SESSION_TTL = 60 \* 60 \* 8/);
 assert.match(callback, /user\.login[\s\S]*OWNER\.toLowerCase/);
 assert.match(callback, /verifyRepositoryWrite\(tokenData\.access_token\)/);
 assert.match(callback, /env\.DOCS_SESSIONS\.put/);
+assert.match(callback, /oauth_state_missing_from_callback_cookie_present/);
+assert.match(callback, /hasStateCookie: !!expected/);
+assert.match(callback, /github_authorization_error_/);
 assert.match(login, /scope.*public_repo|public_repo/);
+assert.match(login, /target\.searchParams\.set\("state", state\)/);
 assert.match(session, /login: session\.login/);
 assert.doesNotMatch(session, /token:\s*session\.token/);
 assert.match(adminApi, /sameOrigin\(request\)/);
@@ -67,6 +73,42 @@ assert.match(buildText, /WP_CLI::add_command/);
 
 const { onRequestPost, onRequestDelete } = await import("../functions/api/admin/articles.js");
 const base = "https://helpcenter-author-docs.pages.dev";
+
+const oauthEnv = {
+  GITHUB_OAUTH_CLIENT_ID: "test-client-id",
+  GITHUB_OAUTH_CLIENT_SECRET: "test-client-secret",
+  DOCS_SESSIONS: { put: async () => {} }
+};
+const loginResponse = await loginModule.onRequestGet({
+  request: new Request(base + "/api/auth/login"),
+  env: oauthEnv
+});
+assert.equal(loginResponse.status, 302, "login must redirect to GitHub");
+const authorizeUrl = new URL(loginResponse.headers.get("Location"));
+assert.equal(authorizeUrl.origin, "https://github.com");
+assert.equal(authorizeUrl.pathname, "/login/oauth/authorize");
+assert.match(authorizeUrl.searchParams.get("state") || "", /^[a-f0-9]{64}$/, "login must send a high-entropy state value");
+assert.equal(authorizeUrl.searchParams.get("redirect_uri"), base + "/api/auth/callback");
+assert.match(loginResponse.headers.get("Set-Cookie") || "", new RegExp("hc_docs_oauth_state_v2=" + authorizeUrl.searchParams.get("state")));
+
+const deniedCallback = await callbackModule.onRequestGet({
+  request: new Request(base + "/api/auth/callback?error=access_denied"),
+  env: oauthEnv
+});
+assert.equal(deniedCallback.status, 302);
+assert.match(deniedCallback.headers.get("Location") || "", /github_authorization_error_access_denied/,
+  "provider denial must not be mislabeled as missing state");
+
+const missingStateCallback = await callbackModule.onRequestGet({
+  request: new Request(base + "/api/auth/callback?code=dummy-code", {
+    headers: { Cookie: "hc_docs_oauth_state_v2=dummy-state" }
+  }),
+  env: oauthEnv
+});
+assert.equal(missingStateCallback.status, 302);
+assert.match(missingStateCallback.headers.get("Location") || "", /oauth_state_missing_from_callback_cookie_present/,
+  "callback must explain when state is missing but browser cookie remains");
+
 const unauthPost = await onRequestPost({
   request: new Request(base + "/api/admin/articles", {
     method: "POST",
