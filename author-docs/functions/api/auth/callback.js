@@ -16,10 +16,37 @@ export async function onRequestGet({ request, env }) {
   if (missingConfig(env).length) return fail("server_not_configured");
   const state = url.searchParams.get("state") || "";
   const expected = cookieValue(request, STATE_COOKIE);
-  if (!state) return fail("oauth_state_missing_from_callback");
+  const providerError = url.searchParams.get("error") || "";
+
+  // Provider errors cannot create a session. Surface them before state validation
+  // so a denied authorization is not mislabeled as a missing state parameter.
+  if (providerError) {
+    const safeError = /^[a-z0-9_-]{1,80}$/i.test(providerError)
+      ? providerError.toLowerCase()
+      : "unknown";
+    console.warn("[docs-oauth] GitHub authorization error", {
+      error: safeError,
+      hasState: !!state,
+      hasStateCookie: !!expected
+    });
+    return fail("github_authorization_error_" + safeError);
+  }
+
+  if (!state) {
+    // Never accept a callback without state. Keep the diagnostic free of codes,
+    // state values, cookies, or tokens so it is safe to expose to the admin UI.
+    const diagnostic = expected
+      ? "oauth_state_missing_from_callback_cookie_present"
+      : "oauth_state_missing_from_callback_cookie_missing";
+    console.warn("[docs-oauth] Callback missing state", {
+      hasCode: !!url.searchParams.get("code"),
+      hasStateCookie: !!expected,
+      host: url.host
+    });
+    return fail(diagnostic);
+  }
   if (!expected) return fail("oauth_state_cookie_missing");
   if (state !== expected) return fail("oauth_state_cookie_mismatch");
-  if (url.searchParams.has("error")) return fail("github_authorization_denied");
   const code = url.searchParams.get("code");
   if (!code) return fail("missing_oauth_code");
 
