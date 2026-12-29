@@ -35,7 +35,6 @@
 .admin-message.success{background:#14332d;border-color:#28634f;color:#bff5df}
 .admin-muted{color:var(--muted);font-size:12px}
 @media(max-width:760px){
-  .shell.nav-open:before{content:"";position:fixed;inset:0;background:#020711b8;z-index:4}
   .sidebar{width:min(86vw,320px);padding:18px 14px;z-index:6}
   .sidebar.open{transform:translateX(0);box-shadow:20px 0 60px #0009}
   .menu{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:8px}
@@ -85,6 +84,7 @@
 }
 
 @media(max-width:760px){
-  .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:5;padding:0;border:0;background:transparent}
+  .sidebar-backdrop{display:none;position:fixed;inset:0;z-index:5;padding:0;border:0;background:#020711b8}
+  .shell.nav-open .sidebar-backdrop{display:block}
   .top-actions a[href*="github.com"]{display:none}
 }
