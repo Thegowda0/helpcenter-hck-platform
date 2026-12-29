@@ -1,0 +1,34 @@
+name: Author documentation portal
+on:
+  push:
+    branches: [main]
+    paths:
+      - "author-docs/**"
+      - "helpcenter-hck-platform/**"
+  pull_request:
+    paths:
+      - "author-docs/**"
+      - "helpcenter-hck-platform/**"
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build standalone documentation site
+        working-directory: author-docs
+        run: npm run build
+      - name: Verify generated portal files
+        run: |
+          test -s author-docs/dist/index.html
+          test -s author-docs/dist/reference.json
+          test -s author-docs/dist/build-meta.json
+          node -e "const x=require('./author-docs/dist/reference.json'); if(!Array.isArray(x.entries)||!x.entries.length) process.exit(1); console.log('Source reference entries:',x.entries.length)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helpcenter-author-docs-dist
+          path: author-docs/dist/
+          if-no-files-found: error
