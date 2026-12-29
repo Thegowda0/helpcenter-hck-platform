@@ -5,7 +5,7 @@ import {
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
-  const clearState = cookieHeader(STATE_COOKIE, "", { path: "/api/auth/", maxAge: 0 });
+  const clearState = [\n    cookieHeader(STATE_COOKIE, "", { path: "/", maxAge: 0 }),\n    cookieHeader("hc_docs_oauth_state", "", { path: "/api/auth/", maxAge: 0 })\n  ];
   const fail = code => redirect(new URL("/admin?error=" + encodeURIComponent(code), request.url).toString(), { "Set-Cookie": clearState });
   if (missingConfig(env).length) return fail("server_not_configured");
   const state = url.searchParams.get("state") || "";
