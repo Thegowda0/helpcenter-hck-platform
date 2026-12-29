@@ -5,8 +5,14 @@ import {
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
-  const clearState = [\n    cookieHeader(STATE_COOKIE, "", { path: "/", maxAge: 0 }),\n    cookieHeader("hc_docs_oauth_state", "", { path: "/api/auth/", maxAge: 0 })\n  ];
-  const fail = code => redirect(new URL("/admin?error=" + encodeURIComponent(code), request.url).toString(), { "Set-Cookie": clearState });
+  const clearState = [
+    cookieHeader(STATE_COOKIE, "", { path: "/", maxAge: 0 }),
+    cookieHeader("hc_docs_oauth_state", "", { path: "/api/auth/", maxAge: 0 })
+  ];
+  const fail = code => redirect(new URL("/admin?error=" + encodeURIComponent(code), request.url).toString(), {
+    "Set-Cookie": clearState
+  });
+
   if (missingConfig(env).length) return fail("server_not_configured");
   const state = url.searchParams.get("state") || "";
   const expected = cookieValue(request, STATE_COOKIE);
@@ -17,7 +23,11 @@ export async function onRequestGet({ request, env }) {
 
   const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
-    headers: { "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "HelpCenter-Author-Docs" },
+    headers: {
+      "Accept": "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": "HelpCenter-Author-Docs"
+    },
     body: JSON.stringify({
       client_id: env.GITHUB_OAUTH_CLIENT_ID,
       client_secret: env.GITHUB_OAUTH_CLIENT_SECRET,
@@ -46,6 +56,6 @@ export async function onRequestGet({ request, env }) {
 
   const sessionCookie = cookieHeader(SESSION_COOKIE, sid, { path: "/api/", maxAge: SESSION_TTL });
   return redirect(new URL("/admin?login=success", request.url).toString(), {
-    "Set-Cookie": [clearState, sessionCookie]
+    "Set-Cookie": [...clearState, sessionCookie]
   });
 }
