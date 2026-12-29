@@ -1,8 +1,34 @@
 const $=s=>document.querySelector(s);let guides=[],reference=[],activeType="all";
 const groups=[["Foundation","◈"],["Configuration","⚙"],["AI & Knowledge","✳"],["Human Support","◎"],["HCK Tickets","▣"],["Infrastructure","☁"],["Operations","⌁"],["Developer","⌘"]];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function inline(s){return esc(s).replace(/\x60([^\x60]+)\x60/g,"<code>$1</code>").replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1 ↗</a>').replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")}
-function md(s){return s.split(/\n/).map(line=>{if(line.startsWith("## "))return "<h2>"+inline(line.slice(3))+"</h2>";if(line.startsWith("- "))return "<li>"+inline(line.slice(2))+"</li>";if(/^\d+\. /.test(line))return "<li>"+inline(line.replace(/^\d+\. /,""))+"</li>";if(!line.trim())return "";return "<p>"+inline(line)+"</p>"}).join("").replace(/((?:<li>[\s\S]*?<\/li>\s*)+)/g,"<ul>$1</ul>")}
+function inline(s){return esc(s).replace(/\x60([^\x60]+)\x60/g,"<code>$1</code>").replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1 ↗</a>').replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/\*([^*]+)\*/g,"<em>$1</em>")}
+function md(s){
+ const lines=String(s||"").replace(/\r/g,"").split("\n");
+ let html="",i=0;
+ const cells=line=>line.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").map(x=>x.trim());
+ const tableSep=line=>/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+ const fence=line=>line.startsWith("\x60\x60\x60")||line.startsWith("~~~");
+ const blockStart=(line,next)=>/^(#{2,4}\s|[-*]\s|\d+\.\s|>\s)/.test(line)||fence(line)||(line.includes("|")&&next!==undefined&&tableSep(next));
+ while(i<lines.length){
+  const line=lines[i],trim=line.trim();
+  if(!trim){i++;continue}
+  if(/^#{2,4}\s/.test(line)){const level=Math.min(4,(line.match(/^#+/)[0]||"##").length);html+="<h"+level+">"+inline(line.replace(/^#{2,4}\s+/,""))+"</h"+level+">";i++;continue}
+  if(fence(trim)){const marker=trim.startsWith("~~~")?"~~~":"\x60\x60\x60";i++;const code=[];while(i<lines.length&&!lines[i].trim().startsWith(marker)){code.push(lines[i]);i++}if(i<lines.length)i++;html+="<pre><code>"+esc(code.join("\n"))+"</code></pre>";continue}
+  if(line.includes("|")&&i+1<lines.length&&tableSep(lines[i+1])){
+   const head=cells(line);i+=2;const rows=[];
+   while(i<lines.length&&lines[i].trim().startsWith("|")){rows.push(cells(lines[i]));i++}
+   html+="<div class=\"doc-table-wrap\"><table><thead><tr>"+head.map(v=>"<th>"+inline(v)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(row=>"<tr>"+head.map((_,n)=>"<td>"+inline(row[n]||"")+"</td>").join("")+"</tr>").join("")+"</tbody></table></div>";
+   continue
+  }
+  if(/^[-*]\s/.test(line)){const items=[];while(i<lines.length&&/^[-*]\s/.test(lines[i])){items.push("<li>"+inline(lines[i].replace(/^[-*]\s+/,""))+"</li>");i++}html+="<ul>"+items.join("")+"</ul>";continue}
+  if(/^\d+\.\s/.test(line)){const items=[];while(i<lines.length&&/^\d+\.\s/.test(lines[i])){items.push("<li>"+inline(lines[i].replace(/^\d+\.\s+/,""))+"</li>");i++}html+="<ol>"+items.join("")+"</ol>";continue}
+  if(/^>\s?/.test(line)){const quote=[];while(i<lines.length&&/^>\s?/.test(lines[i])){quote.push("<p>"+inline(lines[i].replace(/^>\s?/,""))+"</p>");i++}html+="<blockquote>"+quote.join("")+"</blockquote>";continue}
+  const paragraph=[line.trim()];i++;
+  while(i<lines.length&&lines[i].trim()&&!blockStart(lines[i],lines[i+1])){paragraph.push(lines[i].trim());i++}
+  html+="<p>"+inline(paragraph.join(" "))+"</p>";
+ }
+ return html
+}
 function renderNav(){const n=$("#nav");n.innerHTML=groups.map(([g,ico])=>{const items=guides.filter(x=>x.section===g);return items.length?'<div class="side-label">'+g+'</div>'+items.map(x=>'<a class="nav-link" href="#'+x.id+'" data-id="'+x.id+'">'+ico+' <span>'+esc(x.title)+'</span></a>').join(""):""}).join("");n.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>{$("#sidebar").classList.remove("open")}))}
 function card(x){return '<article class="doc-card" data-open="'+x.id+'"><span class="tag">'+esc(x.section)+'</span><span class="arrow">↗</span><h3>'+esc(x.title)+'</h3><p>'+esc(x.summary)+'</p></article>'}
 function home(){document.title="HelpCenter · Author Documentation";$("#crumb").textContent="Overview";$("#hero").hidden=false;const sections=groups.map(([g])=>{const list=guides.filter(x=>x.section===g);return list.length?'<div class="section-heading"><div><h2>'+g+'</h2><p>'+list.length+' guides and references</p></div></div><div class="cards">'+list.map(card).join("")+"</div>":""}).join("");$("#content").innerHTML='<div class="section-heading"><div><h2>Start with the platform</h2><p>Core concepts and practical setup paths, organized by responsibility.</p></div></div>'+sections+'<div class="notice"><b>Coverage note:</b> This is the first portal release. The generated source reference is an inventory, not a substitute for reviewed documentation. Items will be expanded with verified behavior, permissions, inputs, side effects, and failure handling.</div>';$("#content").querySelectorAll("[data-open]").forEach(e=>e.onclick=()=>location.hash=e.dataset.open);$("#nav").querySelectorAll("a").forEach(a=>a.classList.toggle("active",false))}
