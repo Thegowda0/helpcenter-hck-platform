@@ -115,7 +115,6 @@ $hc_files = array(
     'class-hc-agent-notifications.php',
     'class-hc-agent-bug-reports.php',
     'class-hc-operations-console.php',
-    'class-hc-documentation.php',
 );
 
 foreach ($hc_files as $file) {
@@ -229,7 +228,7 @@ function hc_router() {
     }
 
     $admin_pages = array(
-        'admin-dashboard', 'admin-hub', 'admin-articles', 'admin-article-edit',
+        'admin-dashboard', 'admin-hub', 'admin-documentation', 'admin-articles', 'admin-article-edit',
         'admin-categories', 'admin-category-edit', 'admin-popular',
         'admin-faqs', 'admin-faq-edit', 'admin-revisions',
         'admin-search-log', 'admin-seo-audit', 'admin-performance-audit', 'admin-settings', 'admin-ai-platform', 'admin-human-support', 'admin-agents', 'admin-web-push',
