@@ -19,6 +19,12 @@ if((m=l.match(/\bwp_ajax_(nopriv_)?([A-Za-z0-9_]+)/)))add("AJAX action","wp_ajax
 if((m=l.match(/\b(?:HC_Core::)?(get_setting|update_setting)\s*\(\s*(['"])([^'"]+)\2/)))add("HelpCenter setting",m[1]+": "+m[3],file,i+1,cls);
 if((m=l.match(/\b(get_option|update_option|add_option|delete_option)\s*\(\s*(['"])([^'"]+)\2/)))add("WordPress option",m[1]+": "+m[3],file,i+1,cls);
 if((m=l.match(/\bregister_setting\s*\(\s*(['"])([^'"]+)\1\s*,\s*(['"])([^'"]+)\3/)))add("Registered setting",m[2]+": "+m[4],file,i+1,cls);
+if((m=l.match(/\badd_shortcode\s*\(\s*(['"])([^'"]+)\1/)))add("Shortcode",m[2],file,i+1,cls);
+if((m=l.match(/\bregister_rest_route\s*\(\s*(['"])([^'"]+)\1\s*,\s*(['"])([^'"]+)\3/)))add("REST route",m[2]+" "+m[4],file,i+1,cls);
+if((m=l.match(/\badd_rewrite_rule\s*\(\s*(['"])([^'"]+)\1/)))add("Rewrite route",m[2],file,i+1,cls);
+if((m=l.match(/\badmin_post_(nopriv_)?([A-Za-z0-9_]+)/)))add("Admin-post action","admin_post_"+(m[1]||"")+m[2],file,i+1,cls);
+if((m=l.match(/\bwp_schedule_(?:single_)?event\s*\([^,]*,[^,]*,\s*(['"])([^'"]+)\1/)))add("Scheduled event",m[2],file,i+1,cls);
+if((m=l.match(/\bWP_CLI::add_command\s*\(\s*(['"])([^'"]+)\1/)))add("WP-CLI command",m[2],file,i+1,cls);
 }else{
 if((m=l.match(/\b(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/)))add("JavaScript function",m[1],file,i+1);
 if((m=l.match(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/)))add("JavaScript function",m[1],file,i+1);
