@@ -26,6 +26,6 @@ assert.ok(cancel.includes("$last_updated>=time()-3600"),'Legacy retry cancellati
 assert.ok(cancel.includes('No Pinecone vectors were deleted'),'Legacy retry stop remains metadata-only and never deletes vectors.');
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header, '0.2.56');
+assert.equal(header, '0.2.57');
 assert.equal(runtime,header);
 console.log('PASS: v0.2.49 Job History reads no longer refresh targeted retry activity timestamps or strand legacy retry recovery.');
