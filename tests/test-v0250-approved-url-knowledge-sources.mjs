@@ -99,6 +99,6 @@ assert.ok(ui.includes('PDF text into Manual Knowledge'),'The UI provides an hone
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header, '0.2.56');
+assert.equal(header, '0.2.57');
 assert.equal(runtime,header);
 console.log('PASS: v0.2.50 approved HTTPS URL ingestion, safe extraction, vector cleanup, RAG allowlisting, citations and Operations UI.');
