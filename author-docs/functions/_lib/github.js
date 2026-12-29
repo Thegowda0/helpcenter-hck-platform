@@ -2,7 +2,7 @@ export const OWNER = "Thegowda0";
 export const REPOSITORY = "Thegowda0/helpcenter-hck-platform";
 export const DOCS_PATH = "author-docs/docs.json";
 export const SESSION_COOKIE = "hc_docs_session";
-export const STATE_COOKIE = "hc_docs_oauth_state";
+export const STATE_COOKIE = "hc_docs_oauth_state_v2";
 export const SESSION_TTL = 60 * 60 * 8;
 
 export function json(data, status = 200, headers = {}) {
