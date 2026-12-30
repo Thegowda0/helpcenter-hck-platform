@@ -1,3 +1,11 @@
+## 0.2.63 — Repair configuration markup and complete the HelpCenter responsive CSS stack
+
+- Remove two literal escaped newline prefixes that were printed as text before AI configuration style blocks.
+- Repair the Support Operations mobile breakpoint where a literal backslash-n joined two CSS media rules and could prevent responsive rules from parsing correctly.
+- Load the existing `frontend-refresh.css` and `frontend-final.css` layers after the legacy HelpCenter base, cards and article styles, matching the documented cascade order.
+- Cache-bust each frontend stylesheet independently so a changed layer is not hidden behind the base stylesheet's timestamp.
+- Add regression coverage for the escaped markup, responsive CSS boundary, stylesheet order and existing Ably/Web Push configuration hooks. No tickets, settings, credentials, push subscriptions or AI vectors are changed.
+
 ## 0.2.62 — Stabilize realtime and browser-push script loading with Cloudflare
 
 - Add `data-cfasync="false"` before `src` on the Human Support Ably SDK, realtime client and live-support client script tags so Cloudflare Rocket Loader cannot defer those dependent scripts independently.
