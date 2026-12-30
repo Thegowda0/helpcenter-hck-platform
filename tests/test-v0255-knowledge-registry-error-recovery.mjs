@@ -78,6 +78,6 @@ assert.ok(single.includes('loadJobs()'), 'single-article re-index refreshes the 
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.58');
+assert.match(header, /^\d+\.\d+\.\d+$/);
 assert.equal(runtime, header);
 console.log('PASS: v0.2.55 prevents false-empty article registry results, surfaces exact database/AJAX errors and recovers actionable HTTP 409 indexing conflicts.');

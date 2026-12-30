@@ -229,6 +229,7 @@ jobs:
           node tests/test-v0256-index-registry-schema-repair.mjs
           node tests/test-v0257-index-manager-preflight-schema-guard.mjs
           node tests/test-v0258-external-technical-docs-link.mjs
+          node tests/test-v0260-index-manager-dbdelta-schema-repair.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs

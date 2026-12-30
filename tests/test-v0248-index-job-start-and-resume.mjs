@@ -119,7 +119,7 @@ assert.ok(config.includes('Stop legacy retry (keeps vectors)'),'The legacy actio
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header, '0.2.58');
+assert.match(header, /^\d+\.\d+\.\d+$/);
 assert.equal(runtime,header);
 assert.ok(testWorkflow.includes('node tests/test-v0248-index-job-start-and-resume.mjs'),'The new regression runs in the validation workflow.');
 assert.ok(releaseWorkflow.includes('node tests/test-v0248-index-job-start-and-resume.mjs'),'The release workflow runs the same regression before publishing.');

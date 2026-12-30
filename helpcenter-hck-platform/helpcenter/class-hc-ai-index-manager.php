@@ -2,7 +2,7 @@
 /** Scalable AI index source registry, job history and safe admin controls. */
 if (!defined('ABSPATH')) exit;
 class HC_AI_Index_Manager {
- const DB_VERSION='1.3.2'; const ACTIVE_JOB='hc_ai_index_active_job_id';
+ const DB_VERSION='1.3.3'; const ACTIVE_JOB='hc_ai_index_active_job_id';
  private static $schema_ready = false;
  public static function register(){
   // hc_boot runs during init; repair synchronously before admin-ajax dispatch.
@@ -112,11 +112,12 @@ class HC_AI_Index_Manager {
     'metadata_mismatch_count'=>'int(10) unsigned NOT NULL DEFAULT 0',
     'vector_health_status'=>"varchar(24) NOT NULL DEFAULT 'unknown'",
     'vector_audit_at'=>'datetime DEFAULT NULL',
-    'vector_health_error'=>'text DEFAULT NULL',
+    'vector_health_error'=>'text NULL',
     'quality_score'=>'smallint(5) unsigned NOT NULL DEFAULT 0',
     'checked_at'=>'datetime DEFAULT NULL'
    ),
    'jobs'=>array(
+    'last_cursor'=>'bigint(20) unsigned NOT NULL DEFAULT 0',
     'index_dimension'=>'int(10) unsigned NOT NULL DEFAULT 0',
     'index_total_vector_count'=>'bigint(20) unsigned NOT NULL DEFAULT 0',
     'namespace_vector_count'=>'bigint(20) unsigned NOT NULL DEFAULT 0',
@@ -126,26 +127,45 @@ class HC_AI_Index_Manager {
    )
   );
  }
- /** Return true only when all Index Manager tables and additive columns exist. */
+ private static function required_columns(){
+  return array(
+   'sources'=>array('id','source_type','source_id','title','category_id','status','chunks','stale_chunks','content_hash','source_updated_at','indexed_at','error','vector_ids','chunker_version','expected_vector_count','actual_vector_count','missing_vector_count','unexpected_vector_count','metadata_mismatch_count','vector_health_status','vector_audit_at','vector_health_error','quality_score','checked_at'),
+   'jobs'=>array('id','job_type','status','total','processed','succeeded','failed','last_cursor','filter_mode','filter_category_id','last_error','index_dimension','index_total_vector_count','namespace_vector_count','audit_namespace','index_fullness','stats_captured_at','started_at','updated_at','completed_at'),
+   'job_items'=>array('id','job_id','source_type','source_id','status','attempts','error','updated_at')
+  );
+ }
+ private static function required_indexes(){
+  return array(
+   'sources'=>array('PRIMARY','source_lookup','status','category_id','source_updated_at'),
+   'jobs'=>array('PRIMARY','status','started_at'),
+   'job_items'=>array('PRIMARY','job_source','job_status')
+  );
+ }
+ /** Return true only when all manager tables, columns and indexes exist. */
  private static function schema_is_complete(){
   global $wpdb;
-  foreach(array('sources','jobs','job_items') as $name){
+  foreach(self::required_columns() as $name=>$required){
    $table=self::table($name);
    $found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
    if($found!==$table)return false;
-  }
-  foreach(self::schema_columns() as $name=>$required){
-   $columns=$wpdb->get_col('SHOW COLUMNS FROM '.self::table($name),0);
+   $columns=$wpdb->get_col('SHOW COLUMNS FROM '.$table,0);
    if(!is_array($columns))return false;
-   foreach($required as $column=>$definition)if(!in_array($column,$columns,true))return false;
+   foreach($required as $column)if(!in_array($column,$columns,true))return false;
+  }
+  foreach(self::required_indexes() as $name=>$required){
+   $table=self::table($name);
+   $rows=$wpdb->get_results('SHOW INDEX FROM '.$table,ARRAY_A);
+   if(!is_array($rows))return false;
+   $found=array();
+   foreach($rows as $row){
+    $key=(string)($row['Key_name']??'');
+    if($key!=='')$found[$key]=true;
+   }
+   foreach($required as $key)if(!isset($found[$key]))return false;
   }
   return true;
  }
- /**
-  * Add only missing columns. Re-read after an ALTER failure to tolerate another
-  * request winning the same first-install race; never mark the DB version current
-  * unless every required column is confirmed present.
-  */
+ /** Add a single absent field and verify the real table after each change. */
  private static function ensure_schema_columns($table,$required){
   global $wpdb;
   $columns=$wpdb->get_col('SHOW COLUMNS FROM '.$table,0);
@@ -157,59 +177,130 @@ class HC_AI_Index_Manager {
    if(in_array($column,$columns,true))continue;
    $result=$wpdb->query("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
    $columns=$wpdb->get_col('SHOW COLUMNS FROM '.$table,0);
-   // A concurrent init request may have added the same column after our first
-   // inspection. Treat that as success only after independently verifying it.
    if(is_array($columns)&&in_array($column,$columns,true))continue;
-   if($result===false){
-    error_log('HC AI Index Manager: could not add '.$column.' to '.$table.'. '.$wpdb->last_error);
-   }else{
-    error_log('HC AI Index Manager: '.$column.' was not visible after migration on '.$table.'. '.$wpdb->last_error);
-   }
+   if($result===false)error_log('HC AI Index Manager: could not add '.$column.' to '.$table.'. '.$wpdb->last_error);
+   else error_log('HC AI Index Manager: '.$column.' was not visible after migration on '.$table.'. '.$wpdb->last_error);
    return false;
   }
   return true;
  }
+ /** Copy old cursors without dropping the legacy column or changing job history. */
+ private static function migrate_legacy_job_cursor(){
+  global $wpdb;
+  $table=self::table('jobs');
+  $columns=$wpdb->get_col('SHOW COLUMNS FROM '.$table,0);
+  if(!is_array($columns))return false;
+  if(in_array('cursor',$columns,true)&&in_array('last_cursor',$columns,true)){
+   $result=$wpdb->query("UPDATE {$table} SET last_cursor = `cursor` WHERE last_cursor = 0 AND `cursor` <> 0");
+   if($result===false){
+    error_log('HC AI Index Manager: could not copy legacy job cursors to last_cursor. '.$wpdb->last_error);
+    return false;
+   }
+  }
+  return true;
+ }
  public static function install(){
-  global $wpdb;if(version_compare((string)get_option('hc_ai_index_manager_db_version','0'),self::DB_VERSION,'>=')&&self::schema_is_complete())return;
-  require_once ABSPATH.'wp-admin/includes/upgrade.php';$c=$wpdb->get_charset_collate();$s=self::table('sources');$j=self::table('jobs');$i=self::table('job_items');
+  global $wpdb;
+  if(version_compare((string)get_option('hc_ai_index_manager_db_version','0'),self::DB_VERSION,'>=')&&self::schema_is_complete())return true;
+  require_once ABSPATH.'wp-admin/includes/upgrade.php';
+  $c=$wpdb->get_charset_collate();
+  $s=self::table('sources');
+  $j=self::table('jobs');
+  $i=self::table('job_items');
+
+  // dbDelta parses one column or one index per physical line.
   dbDelta("CREATE TABLE {$s} (
-   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,source_type varchar(32) NOT NULL DEFAULT 'helpcenter_article',
-   source_id varchar(191) NOT NULL,title varchar(255) NOT NULL DEFAULT '',category_id bigint(20) unsigned NOT NULL DEFAULT 0,
-   status varchar(24) NOT NULL DEFAULT 'not_indexed',chunks int(10) unsigned NOT NULL DEFAULT 0,
-   stale_chunks int(10) unsigned NOT NULL DEFAULT 0,content_hash char(64) NOT NULL DEFAULT '',
-   source_updated_at datetime DEFAULT NULL,indexed_at datetime DEFAULT NULL,error text DEFAULT NULL,
-   vector_ids longtext DEFAULT NULL,chunker_version varchar(32) NOT NULL DEFAULT '',
-   expected_vector_count int(10) unsigned NOT NULL DEFAULT 0,actual_vector_count int(10) unsigned NOT NULL DEFAULT 0,
-   missing_vector_count int(10) unsigned NOT NULL DEFAULT 0,unexpected_vector_count int(10) unsigned NOT NULL DEFAULT 0,
-   metadata_mismatch_count int(10) unsigned NOT NULL DEFAULT 0,vector_health_status varchar(24) NOT NULL DEFAULT 'unknown',
-   vector_audit_at datetime DEFAULT NULL,vector_health_error text DEFAULT NULL,
-   quality_score smallint(5) unsigned NOT NULL DEFAULT 0,checked_at datetime DEFAULT NULL,
-   PRIMARY KEY  (id),UNIQUE KEY source_lookup (source_type,source_id),KEY status (status),KEY category_id (category_id),KEY source_updated_at (source_updated_at)
+   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+   source_type varchar(32) NOT NULL DEFAULT 'helpcenter_article',
+   source_id varchar(191) NOT NULL,
+   title varchar(255) NOT NULL DEFAULT '',
+   category_id bigint(20) unsigned NOT NULL DEFAULT 0,
+   status varchar(24) NOT NULL DEFAULT 'not_indexed',
+   chunks int(10) unsigned NOT NULL DEFAULT 0,
+   stale_chunks int(10) unsigned NOT NULL DEFAULT 0,
+   content_hash char(64) NOT NULL DEFAULT '',
+   source_updated_at datetime DEFAULT NULL,
+   indexed_at datetime DEFAULT NULL,
+   error text NULL,
+   vector_ids longtext NULL,
+   chunker_version varchar(32) NOT NULL DEFAULT '',
+   expected_vector_count int(10) unsigned NOT NULL DEFAULT 0,
+   actual_vector_count int(10) unsigned NOT NULL DEFAULT 0,
+   missing_vector_count int(10) unsigned NOT NULL DEFAULT 0,
+   unexpected_vector_count int(10) unsigned NOT NULL DEFAULT 0,
+   metadata_mismatch_count int(10) unsigned NOT NULL DEFAULT 0,
+   vector_health_status varchar(24) NOT NULL DEFAULT 'unknown',
+   vector_audit_at datetime DEFAULT NULL,
+   vector_health_error text NULL,
+   quality_score smallint(5) unsigned NOT NULL DEFAULT 0,
+   checked_at datetime DEFAULT NULL,
+   PRIMARY KEY  (id),
+   UNIQUE KEY source_lookup (source_type,source_id),
+   KEY status (status),
+   KEY category_id (category_id),
+   KEY source_updated_at (source_updated_at)
   ) {$c};");
+
   dbDelta("CREATE TABLE {$j} (
-   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,job_type varchar(32) NOT NULL DEFAULT 'full_reindex',
-   status varchar(24) NOT NULL DEFAULT 'queued',total int(10) unsigned NOT NULL DEFAULT 0,
-   processed int(10) unsigned NOT NULL DEFAULT 0,succeeded int(10) unsigned NOT NULL DEFAULT 0,
-   failed int(10) unsigned NOT NULL DEFAULT 0,cursor bigint(20) unsigned NOT NULL DEFAULT 0,
-   filter_mode varchar(24) NOT NULL DEFAULT '',filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0,
-   last_error text DEFAULT NULL,index_dimension int(10) unsigned NOT NULL DEFAULT 0,
-   index_total_vector_count bigint(20) unsigned NOT NULL DEFAULT 0,namespace_vector_count bigint(20) unsigned NOT NULL DEFAULT 0,
-   audit_namespace varchar(191) NOT NULL DEFAULT '',index_fullness decimal(10,8) DEFAULT NULL,stats_captured_at datetime DEFAULT NULL,
-   started_at datetime NOT NULL,updated_at datetime NOT NULL,completed_at datetime DEFAULT NULL,
-   PRIMARY KEY  (id),KEY status (status),KEY started_at (started_at)
+   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+   job_type varchar(32) NOT NULL DEFAULT 'full_reindex',
+   status varchar(24) NOT NULL DEFAULT 'queued',
+   total int(10) unsigned NOT NULL DEFAULT 0,
+   processed int(10) unsigned NOT NULL DEFAULT 0,
+   succeeded int(10) unsigned NOT NULL DEFAULT 0,
+   failed int(10) unsigned NOT NULL DEFAULT 0,
+   last_cursor bigint(20) unsigned NOT NULL DEFAULT 0,
+   filter_mode varchar(24) NOT NULL DEFAULT '',
+   filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0,
+   last_error text NULL,
+   index_dimension int(10) unsigned NOT NULL DEFAULT 0,
+   index_total_vector_count bigint(20) unsigned NOT NULL DEFAULT 0,
+   namespace_vector_count bigint(20) unsigned NOT NULL DEFAULT 0,
+   audit_namespace varchar(191) NOT NULL DEFAULT '',
+   index_fullness decimal(10,8) DEFAULT NULL,
+   stats_captured_at datetime DEFAULT NULL,
+   started_at datetime NOT NULL,
+   updated_at datetime NOT NULL,
+   completed_at datetime DEFAULT NULL,
+   PRIMARY KEY  (id),
+   KEY status (status),
+   KEY started_at (started_at)
   ) {$c};");
+
   dbDelta("CREATE TABLE {$i} (
-   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,job_id bigint(20) unsigned NOT NULL,
-   source_type varchar(32) NOT NULL DEFAULT 'helpcenter_article',source_id varchar(191) NOT NULL,
-   status varchar(24) NOT NULL DEFAULT 'queued',attempts smallint(5) unsigned NOT NULL DEFAULT 0,
-   error text DEFAULT NULL,updated_at datetime NOT NULL,PRIMARY KEY  (id),
-   UNIQUE KEY job_source (job_id,source_type,source_id),KEY job_status (job_id,status)
+   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+   job_id bigint(20) unsigned NOT NULL,
+   source_type varchar(32) NOT NULL DEFAULT 'helpcenter_article',
+   source_id varchar(191) NOT NULL,
+   status varchar(24) NOT NULL DEFAULT 'queued',
+   attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+   error text NULL,
+   updated_at datetime NOT NULL,
+   PRIMARY KEY  (id),
+   UNIQUE KEY job_source (job_id,source_type,source_id),
+   KEY job_status (job_id,status)
   ) {$c};");
-  foreach(array($s,$j,$i) as $table){$found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));if($found!==$table){error_log('HC AI Index Manager: could not create '.$table.'. '.$wpdb->last_error);return;}}
-  foreach(self::schema_columns() as $name=>$columns){if(!self::ensure_schema_columns(self::table($name),$columns))return;}
+
+  foreach(array($s,$j,$i) as $table){
+   $found=$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)));
+   if($found!==$table){
+    error_log('HC AI Index Manager: could not create '.$table.'. '.$wpdb->last_error);
+    return false;
+   }
+  }
+  foreach(self::schema_columns() as $name=>$columns){
+   if(!self::ensure_schema_columns(self::table($name),$columns))return false;
+  }
+  if(!self::migrate_legacy_job_cursor())return false;
+  if(!self::schema_is_complete()){
+   error_log('HC AI Index Manager: schema verification failed after dbDelta and additive repair. '.$wpdb->last_error);
+   return false;
+  }
   update_option('hc_ai_index_manager_db_version',self::DB_VERSION,false);
-  $legacy=get_option('hc_ai_article_index_manifest',array());if(is_array($legacy))foreach($legacy as $id=>$entry)if(is_array($entry))self::store_entry(absint($entry['article_id']??$id),$entry);
+  $legacy=get_option('hc_ai_article_index_manifest',array());
+  if(is_array($legacy))foreach($legacy as $id=>$entry)if(is_array($entry))self::store_entry(absint($entry['article_id']??$id),$entry);
   update_option('hc_ai_index_manager_manifest_backfilled',current_time('mysql'),false);
+  return true;
  }
  /**
   * Verify and repair the registry schema before AJAX handlers read or mutate rows.
@@ -355,19 +446,19 @@ class HC_AI_Index_Manager {
  }
  public static function sync_active_job(){
   global $wpdb;$id=absint(get_option(self::ACTIVE_JOB,0));if(!$id)return;
-  $job=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status,cursor,last_error,updated_at FROM '.self::table('jobs').' WHERE id=%d',$id),ARRAY_A);
+  $job=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status,last_cursor,last_error,updated_at FROM '.self::table('jobs').' WHERE id=%d',$id),ARRAY_A);
   if(!$job){delete_option(self::ACTIVE_JOB);return;}
   $counts=$wpdb->get_row($wpdb->prepare('SELECT COUNT(*) processed,SUM(status=%s) succeeded,SUM(status IN (%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d','indexed','failed','retry_wait',$id),ARRAY_A);
   $is_full=in_array((string)$job['job_type'],array('full_reindex','scheduled_full_reindex'),true);
   $status=$is_full?sanitize_key((string)get_option('hc_ai_index_status','running')):sanitize_key((string)$job['status']);
   if(!in_array($status,array('running','paused','error','complete','cancelled'),true))$status='running';
   $terminal=in_array($status,array('complete','cancelled'),true);$now=current_time('mysql');
-  $cursor=$is_full?absint(get_option('hc_ai_index_cursor',0)):absint($job['cursor']??0);
+  $cursor=$is_full?absint(get_option('hc_ai_index_cursor',0)):absint($job['last_cursor']??0);
   $last_error=$is_full?sanitize_textarea_field((string)get_option('hc_ai_index_last_error','')):sanitize_textarea_field((string)($job['last_error']??''));
   $update=array(
    'status'=>$status,'processed'=>absint($counts['processed']??0),
    'succeeded'=>absint($counts['succeeded']??0),'failed'=>absint($counts['failed']??0),
-   'cursor'=>$cursor,'last_error'=>$last_error,'completed_at'=>$terminal?$now:null
+   'last_cursor'=>$cursor,'last_error'=>$last_error,'completed_at'=>$terminal?$now:null
   );
   // Job History refreshes this method for display. Only full-index progress is
   // derived from legacy options; targeted retry updated_at is its last real
@@ -590,7 +681,10 @@ class HC_AI_Index_Manager {
 
  public static function ajax_jobs(){
   self::admin_check();global $wpdb;if(get_option(self::ACTIVE_JOB))self::sync_active_job();
-  $jobs=$wpdb->get_results('SELECT id,job_type,status,total,processed,succeeded,failed,cursor,filter_mode,filter_category_id,last_error,started_at,updated_at,completed_at FROM '.self::table('jobs').' ORDER BY id DESC LIMIT 25',ARRAY_A);
+  $jobs=$wpdb->get_results('SELECT id,job_type,status,total,processed,succeeded,failed,last_cursor,filter_mode,filter_category_id,last_error,started_at,updated_at,completed_at FROM '.self::table('jobs').' ORDER BY id DESC LIMIT 25',ARRAY_A);
+  // Keep the established AJAX field name while avoiding a reserved SQL identifier.
+  foreach((array)$jobs as &$job){$job['cursor']=absint($job['last_cursor']??0);unset($job['last_cursor']);}
+  unset($job);
   $failed=array();if($jobs)$failed=$wpdb->get_results($wpdb->prepare('SELECT source_type,source_id,status,error,updated_at FROM '.self::table('job_items').' WHERE job_id=%d AND status IN (%s,%s,%s) ORDER BY updated_at DESC LIMIT 20',absint($jobs[0]['id']),'failed','retry_wait','unindex_pending'),ARRAY_A);
   $now=time();$retry_lock=(string)get_option('hc_ai_index_targeted_retry_lock','');$retry_parts=explode('|',$retry_lock,2);$retry_started=absint($retry_parts[0]??0);
   $retry_request_active=$retry_started>0&&$retry_started>=$now-3600;foreach((array)$jobs as &$job){$started=strtotime((string)$job['started_at']);$end=in_array($job['status'],array('running','paused','queued'),true)?$now:(strtotime((string)($job['completed_at']?:$job['updated_at']))?:$now);$elapsed=max(0,$end-($started?:$now));$processed=absint($job['processed']);$rate=$elapsed>0?round($processed*60/$elapsed,2):0;$job['duration_seconds']=$elapsed;$job['articles_per_minute']=$rate;$job['eta_seconds']=(in_array($job['status'],array('running','paused','queued'),true)&&$rate>0)?(int)ceil(max(0,absint($job['total'])-$processed)*60/$rate):null;
@@ -623,7 +717,7 @@ class HC_AI_Index_Manager {
   $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d",$cursor));
   $status=sanitize_key((string)get_option('hc_ai_index_status','not_started'));
   $processed=max(0,$total-$remaining);$progress=$total>0?min(100,(int)round($processed*100/$total)):($status==='complete'?100:0);
-  wp_send_json_success(array('message'=>$messages[$op],'busy'=>$batch_busy,'index_status'=>$status,'cursor'=>$cursor,'total'=>$total,'remaining'=>$remaining,'progress_percent'=>$progress));
+  wp_send_json_success(array('message'=>$messages[$op],'busy'=>$batch_busy,'index_status'=>$status,'last_cursor'=>$cursor,'total'=>$total,'remaining'=>$remaining,'progress_percent'=>$progress));
  }
  public static function ajax_retry_batch(){
   self::admin_check();global $wpdb;
@@ -657,7 +751,7 @@ class HC_AI_Index_Manager {
   $cat=absint($_POST['category_id']??0);if($mode==='category'&&!$cat)wp_send_json_error(array('message'=>'Choose a category first.'));if($mode==='category')$mode='all';
   $job=absint($_POST['job_id']??0);$after=0;$batch=max(1,min(10,absint($_POST['batch_size']??5)));
   if($job){
-   $resume=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status,cursor,filter_mode,filter_category_id FROM '.self::table('jobs').' WHERE id=%d',$job),ARRAY_A);
+   $resume=$wpdb->get_row($wpdb->prepare('SELECT id,job_type,status,last_cursor,filter_mode,filter_category_id FROM '.self::table('jobs').' WHERE id=%d',$job),ARRAY_A);
    if(!$resume||$resume['job_type']!=='targeted_reindex'||!in_array($resume['status'],array('running','queued'),true))
     wp_send_json_error(array('message'=>'This targeted retry job is no longer resumable. Refresh the job history and start a new retry.'),409);
    // Stored scope and database cursor are authoritative. Old pre-1.2 jobs have an
@@ -668,7 +762,7 @@ class HC_AI_Index_Manager {
      wp_send_json_error(array('message'=>'This retry job contains an invalid saved filter. Start a new retry.'),409);
     $mode=$stored_mode;$cat=absint($resume['filter_category_id']??0);
    }
-   $after=absint($resume['cursor']??0);
+   $after=absint($resume['last_cursor']??0);
    $active=absint(get_option(self::ACTIVE_JOB,0));
    if($active&&$active!==$job){
     $active_row=$wpdb->get_row($wpdb->prepare('SELECT job_type,status FROM '.self::table('jobs').' WHERE id=%d',$active),ARRAY_A);
@@ -700,7 +794,7 @@ class HC_AI_Index_Manager {
   list($rw,$ra)=self::conditions('',$mode,$cat,$last);$rs='SELECT COUNT(*) FROM '.$wpdb->prefix.'hc_articles a LEFT JOIN '.self::table('sources')." s ON s.source_type='helpcenter_article' AND s.source_id=CAST(a.id AS CHAR) WHERE {$rw}";
   $remaining=(int)($ra?$wpdb->get_var($wpdb->prepare($rs,$ra)):$wpdb->get_var($rs));$counts=$wpdb->get_row($wpdb->prepare('SELECT COUNT(*) processed,SUM(status=%s) succeeded,SUM(status IN (%s,%s)) failed FROM '.self::table('job_items').' WHERE job_id=%d','indexed','failed','retry_wait',$job),ARRAY_A);
   if(!$ids&&$remaining>0)$error='The retry query returned no rows although the remaining count is non-zero. The job was closed instead of being left active; refresh the source list and start a new retry.';
-  $status=$error?'error':($remaining?'running':'complete');$now=current_time('mysql');$wpdb->update(self::table('jobs'),array('status'=>$status,'processed'=>absint($counts['processed']??0),'succeeded'=>absint($counts['succeeded']??0),'failed'=>absint($counts['failed']??0),'cursor'=>$last,'last_error'=>$error,'updated_at'=>$now,'completed_at'=>in_array($status,array('complete','error'),true)?$now:null),array('id'=>$job));
+  $status=$error?'error':($remaining?'running':'complete');$now=current_time('mysql');$wpdb->update(self::table('jobs'),array('status'=>$status,'processed'=>absint($counts['processed']??0),'succeeded'=>absint($counts['succeeded']??0),'failed'=>absint($counts['failed']??0),'last_cursor'=>$last,'last_error'=>$error,'updated_at'=>$now,'completed_at'=>in_array($status,array('complete','error'),true)?$now:null),array('id'=>$job));
   if(in_array($status,array('complete','error'),true))delete_option(self::ACTIVE_JOB);
   wp_send_json_success(array('job_id'=>$job,'processed'=>$done,'succeeded'=>$ok,'failed'=>$fail,'after_id'=>$last,'remaining'=>$remaining,'status'=>$status,'message'=>$error?:($remaining?'Batch complete; more articles remain.':'Re-index job completed.')));
  }
@@ -821,7 +915,7 @@ class HC_AI_Index_Manager {
     $now=current_time('mysql');
     $inserted=$wpdb->insert(self::table('jobs'),array(
      'job_type'=>'vector_audit','status'=>$total?'running':'complete','total'=>$total,
-     'processed'=>0,'succeeded'=>0,'failed'=>0,'cursor'=>0,'last_error'=>'',
+     'processed'=>0,'succeeded'=>0,'failed'=>0,'last_cursor'=>0,'last_error'=>'',
      'index_dimension'=>absint($snapshot['index_dimension']??0),
      'index_total_vector_count'=>absint($snapshot['index_total_vector_count']??0),
      'namespace_vector_count'=>absint($snapshot['namespace_vector_count']??0),
@@ -868,7 +962,7 @@ class HC_AI_Index_Manager {
   if(!$job)return new WP_Error('hc_ai_vector_audit_job','The vector-audit job could not be found.');
   if($job['status']!=='running')return self::vector_audit_job_result($job_id,'The vector-audit job is not running.');
   if(!class_exists('HC_AI')||!HC_AI::enabled()){self::finish_vector_audit($job_id,'error','AI search or Pinecone credentials are no longer available.');return new WP_Error('hc_ai_vector_audit_disabled','AI search or Pinecone credentials are no longer available.');}
-  $cursor=absint($job['cursor']);$batch_size=max(1,min(10,absint($batch_size)));
+  $cursor=absint($job['last_cursor']);$batch_size=max(1,min(10,absint($batch_size)));
   $sources=$wpdb->get_results($wpdb->prepare(
    'SELECT id,source_type,source_id,title,chunks,vector_ids,content_hash,chunker_version,indexed_at FROM '.self::table('sources').
    ' WHERE source_type IN (%s,%s,%s) AND status=%s AND id>%d ORDER BY id ASC LIMIT %d',
@@ -992,7 +1086,7 @@ class HC_AI_Index_Manager {
   $status=$remaining>0?'running':'complete';
   $wpdb->update(self::table('jobs'),array(
    'status'=>$status,'processed'=>absint($counts['processed']??0),'succeeded'=>absint($counts['succeeded']??0),
-   'failed'=>absint($counts['failed']??0),'cursor'=>$last_cursor,'updated_at'=>$now,'completed_at'=>$status==='complete'?$now:null
+   'failed'=>absint($counts['failed']??0),'last_cursor'=>$last_cursor,'updated_at'=>$now,'completed_at'=>$status==='complete'?$now:null
   ),array('id'=>$job_id));
   if($status==='complete'){delete_option('hc_ai_index_vector_audit_active_job_id');wp_clear_scheduled_hook('hc_ai_vector_audit_batch');}
   elseif(!wp_next_scheduled('hc_ai_vector_audit_batch'))wp_schedule_single_event(time()+15,'hc_ai_vector_audit_batch');
@@ -1000,7 +1094,7 @@ class HC_AI_Index_Manager {
  }
 
  private static function vector_audit_job_result($job_id,$message=''){
-  global $wpdb;$job=$wpdb->get_row($wpdb->prepare('SELECT id,status,total,processed,succeeded,failed,cursor,last_error,started_at,updated_at,completed_at,index_dimension,index_total_vector_count,namespace_vector_count,audit_namespace,index_fullness,stats_captured_at FROM '.self::table('jobs').' WHERE id=%d',$job_id),ARRAY_A);
+  global $wpdb;$job=$wpdb->get_row($wpdb->prepare('SELECT id,status,total,processed,succeeded,failed,last_cursor,last_error,started_at,updated_at,completed_at,index_dimension,index_total_vector_count,namespace_vector_count,audit_namespace,index_fullness,stats_captured_at FROM '.self::table('jobs').' WHERE id=%d',$job_id),ARRAY_A);
   if(!$job)return array('job'=>null,'problems'=>array(),'message'=>$message);
   $job['progress_percent']=absint($job['total'])>0?(int)floor(absint($job['processed'])*100/absint($job['total'])):100;
   $health=$wpdb->get_row(

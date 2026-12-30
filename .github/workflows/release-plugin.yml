@@ -265,6 +265,7 @@ jobs:
           node tests/test-v0254-support-operations-tab-recovery.mjs
           node tests/test-v0255-knowledge-registry-error-recovery.mjs
           node tests/test-v0256-index-registry-schema-repair.mjs
+          node tests/test-v0260-index-manager-dbdelta-schema-repair.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs

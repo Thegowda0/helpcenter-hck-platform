@@ -1,3 +1,11 @@
+## 0.2.60 — Repair AI Index Manager table installation on MariaDB
+
+- Rewrite all three Index Manager `dbDelta()` table definitions with one column or index per line, matching WordPress schema-parser requirements.
+- Replace the reserved SQL column name `cursor` with `last_cursor` for new reads and writes; copy existing cursor values forward without dropping the legacy column or job rows.
+- Verify base columns and required indexes for sources, jobs and job-items tables before marking schema version 1.3.3 complete.
+- Use MariaDB-compatible nullable text columns and keep schema repairs additive. Existing article registry rows, job history and Pinecone vectors are preserved; no full re-index or destructive table rebuild is initiated.
+- Keep the public Job History AJAX field named `cursor` for frontend compatibility.
+
 ## 0.2.59 — Runtime recovery for missing Index Manager columns
 
 - If the article registry row query reports a missing registry column, inspect and repair the current site's source-registry table immediately, then retry the read once.

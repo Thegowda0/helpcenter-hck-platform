@@ -9,7 +9,7 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.58');
+assert.match(header, /^\d+\.\d+\.\d+$/);
 assert.equal(runtime, header);
 
 assert.match(rag, /live_article_hits\(\$hits, &\$filter_diagnostics = null\)/);

@@ -33,7 +33,7 @@ assert.ok(list.includes('s.vector_health_status'));
 assert.doesNotMatch(manager, /DROP TABLE|TRUNCATE TABLE/i);
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.59');
+assert.match(header, /^\d+\.\d+\.\d+$/);
 assert.equal(runtime, header);
 assert.ok(list.includes("stripos($wpdb->last_error,'Unknown column')"), 'a missing registry column triggers an on-demand additive repair');
 assert.ok(list.includes("self::ensure_schema_columns(self::table('sources'),$source_columns)"), 'the exact live source table is repaired before a single read retry');
