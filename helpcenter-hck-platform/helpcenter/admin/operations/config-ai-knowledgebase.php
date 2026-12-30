@@ -1560,12 +1560,8 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
 #hc-ai-experience-card .hc-bot-preview-attach[hidden]{display:none!important}
 #hc-ai-experience-card .hc-bot-preview-composer>span[data-preview="placeholder"]{flex:1 1 auto!important;min-width:0!important}
 #hc-ai-experience-card .hc-bot-preview-message .hc-bot-preview-typing{color:var(--pv-typing,#3b5d83)!important}
-+Number(d.estimated_embedding_cost_usd).toFixed(4);var eta=d.active_job_eta_seconds===null?'—':Math.round(Number(d.active_job_eta_seconds)/60)+' min';box.innerHTML='<div class="hc-ai-index-stats"><div class="hc-ai-stat-chip"><small>Published articles</small><strong>'+Number(d.published_articles||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Estimated embedding tokens</small><strong>'+Number(d.estimated_tokens||0).toLocaleString()+'</strong></div><div class="hc-ai-stat-chip"><small>Estimated embedding cost</small><strong>'+esc(cost)+'</strong></div><div class="hc-ai-stat-chip"><small>Latest throughput</small><strong>'+Number(d.last_job_articles_per_minute||0).toFixed(2)+'/min</strong></div><div class="hc-ai-stat-chip"><small>Average throughput</small><strong>'+Number(d.average_job_articles_per_minute||0).toFixed(2)+'/min</strong></div><div class="hc-ai-stat-chip"><small>Active job ETA</small><strong>'+esc(eta)+'</strong></div></div><p class="hc-muted">Content estimate: '+Number(d.estimated_characters||0).toLocaleString()+' characters. '+esc(d.schedule_last_result||'')+'</p>';var schedule=document.getElementById('hcAiScheduleFrequency');if(schedule)schedule.value=d.schedule_frequency||'off';var next=document.getElementById('hcAiScheduleNext');if(next)next.textContent=d.schedule_next_run?'Next run: '+new Date(Number(d.schedule_next_run)*1000).toLocaleString():'Schedule disabled'}).catch(function(e){box.textContent=e.message||'Analytics unavailable'})}
-var saveSchedule=document.getElementById('hcAiSaveSchedule');if(saveSchedule)saveSchedule.addEventListener('click',function(){var frequency=(document.getElementById('hcAiScheduleFrequency')||{}).value||'off';saveSchedule.disabled=true;req('hc_ai_index_manager_schedule',{frequency:frequency}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Schedule could not be saved');say(r.data.message,'success');loadAnalytics(false)}).catch(function(e){say(e.message||'Schedule could not be saved','error')}).finally(function(){saveSchedule.disabled=false})});
-var analyticsButton=document.getElementById('hcAiRefreshAnalytics');if(analyticsButton)analyticsButton.addEventListener('click',function(){loadAnalytics(true)});
-loadSources();loadJobs();loadIntegrity();loadAnalytics(false);window.setInterval(loadJobs,15000);
-})();
-</script>
+</style>
+
 
 </form>
 <?php
@@ -2210,3 +2206,4 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
 #hc-ai-experience-card .hc-bot-preview-attach[hidden]{display:none!important}
 #hc-ai-experience-card .hc-bot-preview-composer>span[data-preview="placeholder"]{flex:1 1 auto!important;min-width:0!important}
 #hc-ai-experience-card .hc-bot-preview-message .hc-bot-preview-typing{color:var(--pv-typing,#3b5d83)!important}
+</style>
