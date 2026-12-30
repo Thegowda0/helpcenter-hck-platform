@@ -51,7 +51,7 @@ assert.ok(ops.includes('.hcops-email-template-editor>summary{display:flex'));
 // appearance workspace navigation.
 for (const token of [
   '.hc-ai-model-grid{display:grid',
-  '.hc-ai-model-card[hidden],.hc-admin-body .hc-ai-model-card [hidden]',
+  '.hc-admin-body .hc-ai-model-card[hidden],.hc-admin-body .hc-ai-model-card [hidden]',
   '#hcAiGoldenDataset',
   '#hcAiIndexStatusFilter',
   '.hc-support-settings-nav{position:static',
