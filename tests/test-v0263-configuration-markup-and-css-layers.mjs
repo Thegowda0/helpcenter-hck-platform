@@ -13,12 +13,12 @@ const webPush = read(root + 'helpcenter/class-hc-web-push.php');
 const adminJs = read(root + 'helpcenter/assets/js/admin.js');
 
 assert.equal(
-  (aiConfig.match(/\\\\n<style id="hc-ai-bot-customizer-v028">/g) || []).length,
+  (aiConfig.match(/\\n<style id="hc-ai-bot-customizer-v028">/g) || []).length,
   0,
   'AI configuration markup must not print literal backslash-n text before its inline style blocks'
 );
 assert.equal(
-  (operations.match(/\\\\n@media\(max-width:780px\)/g) || []).length,
+  (operations.match(/\\n@media\(max-width:780px\)/g) || []).length,
   0,
   'Support Operations responsive CSS must not contain a literal backslash-n between media rules'
 );
