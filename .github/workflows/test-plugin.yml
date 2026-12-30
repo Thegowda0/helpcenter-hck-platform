@@ -235,6 +235,7 @@ jobs:
           node tests/test-v0265-admin-workspace-panel-visibility.mjs
           node tests/test-v0266-admin-panel-isolation-and-ai-duplicate-cleanup.mjs
           node tests/test-v0267-support-ui-and-ticket-ux.mjs
+          node tests/test-v0268-complete-ui-audit.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs
