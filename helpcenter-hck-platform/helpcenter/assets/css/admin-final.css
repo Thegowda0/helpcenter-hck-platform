@@ -191,7 +191,7 @@
 .hc-admin-body .hc-ai-model-picker-option{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0;max-width:100%;white-space:normal}
 .hc-admin-body .hc-ai-model-picker-name{min-width:0;overflow-wrap:anywhere;word-break:break-word}
 .hc-admin-body .hc-ai-model-picker-option .hc-ai-model-pill{flex:0 0 auto;max-width:48%;white-space:normal}
-.hc-admin-body .hc-ai-model-card [hidden],.hc-admin-body .hc-ai-model-picker-menu[hidden]{display:none!important}
+.hc-admin-body .hc-ai-model-card[hidden],.hc-admin-body .hc-ai-model-card [hidden],.hc-admin-body .hc-ai-model-picker-menu[hidden]{display:none!important}
 .hc-admin-body .hc-support-settings-nav{position:static;top:auto;z-index:auto;display:flex;align-items:center;gap:7px;max-width:100%;margin:0 0 16px;padding:7px;border:1px solid #e5eaf2;border-radius:11px;background:#f8f9fc;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-x:contain}
 .hc-admin-body .hc-support-settings-nav a{display:inline-flex;align-items:center;flex:0 0 auto;min-height:34px;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:#fff;color:#596579;text-decoration:none;font-size:11px;font-weight:750;white-space:nowrap}
 .hc-admin-body .hc-support-settings-nav a:hover,.hc-admin-body .hc-support-settings-nav a:focus-visible{border-color:#dcd9f5;background:#f5f3ff;color:#5146bd}
