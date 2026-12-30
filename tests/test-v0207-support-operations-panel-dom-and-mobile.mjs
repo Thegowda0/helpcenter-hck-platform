@@ -71,7 +71,7 @@ for(const rule of [
   '.hcops-mobile-menu-toggle{display:inline-flex!important',
   '.hcops-nav{display:grid!important',
   '.hcops-main{display:block!important',
-  '.hcops-panel.is-active{display:block!important',
+  '.hcops-panel.is-active:not([hidden]){display:block!important',
   '.hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important',
   '.hcops-ticket-grid,.hcops-agent-performance,.hcops-settings-grid'
 ]){

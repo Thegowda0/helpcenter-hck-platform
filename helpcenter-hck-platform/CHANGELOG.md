@@ -1,3 +1,10 @@
+## 0.2.66 — Isolate admin workspaces and remove duplicate AI panels
+
+- Render every inactive top-level Support Operations workspace with the native `hidden` attribute from the first response; the selected workspace is the only one displayed.
+- Strengthen Configuration tab switching so hidden R2, Cloudflare, AI, Ably and Push panels are also enforced with an important inline display state and accessible `aria-hidden` values.
+- Remove the second, byte-for-byte duplicate AI analytics/conversation-history output block, its duplicate IDs/styles, and the unmatched second closing form tag. Keep the original analytics/history block and all underlying queries, handlers and data intact.
+- Add regression coverage for initial hidden states, configuration-panel isolation, single AI analytics/history instances and balanced form/style/script markup.
+
 ## 0.2.65 — Restore Support Operations tab visibility
 
 - Fix the top-level workspace visibility rule so only the active Support Operations panel can be displayed; inactive panels remain hidden even before the navigation script applies its state.

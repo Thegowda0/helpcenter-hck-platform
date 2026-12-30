@@ -233,6 +233,7 @@ jobs:
           node tests/test-v0262-realtime-rocket-loader-exclusions.mjs
           node tests/test-v0264-admin-css-rollback-and-config-panels.mjs
           node tests/test-v0265-admin-workspace-panel-visibility.mjs
+          node tests/test-v0266-admin-panel-isolation-and-ai-duplicate-cleanup.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs
