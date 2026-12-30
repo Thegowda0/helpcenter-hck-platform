@@ -14,7 +14,7 @@ const webPush = read(root + 'helpcenter/class-hc-web-push.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.67');
+assert.equal(header, '0.2.68');
 assert.equal(runtime, header, 'plugin header and runtime version agree');
 
 // Restore the exact frontend CSS set that was loaded before the accidental CSS expansion.
@@ -62,4 +62,4 @@ assert.equal(count(pushConfig, /<script\b/gi), count(pushConfig, /<\/script\s*>/
 assert.ok(webPush.includes('HCWebPushConfig=') && webPush.includes('hc-web-push.js'),
   'the existing Web Push browser bootstrap remains wired');
 
-console.log('PASS: v0.2.67 restores the original frontend CSS, preserves the prior Operations CSS and balances the AI config markup so Ably and Push panels can render.');
+console.log('PASS: v0.2.68 restores the original frontend CSS, preserves the prior Operations CSS and balances the AI config markup so Ably and Push panels can render.');
