@@ -863,16 +863,28 @@
     // =============================================
     // RATE FORM
     // =============================================
-    var stars = document.querySelectorAll('.hck-star');
+    var stars = document.querySelectorAll('.hck-stars .hck-star');
     if (stars.length) {
-        stars.forEach(function(s) {
-            s.addEventListener('click', function() {
-                var rating = parseInt(this.getAttribute('data-rating'));
-                var inp = document.getElementById('hckRatingValue');
-                if (inp) inp.value = rating;
-                stars.forEach(function(st) {
-                    st.classList.toggle('active', parseInt(st.getAttribute('data-rating')) <= rating);
-                });
+        function setRating(rating) {
+            rating = Math.max(0, Math.min(5, parseInt(rating, 10) || 0));
+            var inp = document.getElementById('hckRatingValue');
+            if (inp) inp.value = String(rating);
+            stars.forEach(function(st) {
+                var selected = (parseInt(st.getAttribute('data-rating'), 10) || 0) <= rating && rating > 0;
+                st.classList.toggle('active', selected);
+                st.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            });
+        }
+        stars.forEach(function(st) {
+            st.setAttribute('role', 'button');
+            st.setAttribute('tabindex', '0');
+            st.setAttribute('aria-pressed', st.classList.contains('active') ? 'true' : 'false');
+            st.addEventListener('click', function() { setRating(this.getAttribute('data-rating')); });
+            st.addEventListener('keydown', function(event) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setRating(this.getAttribute('data-rating'));
+                }
             });
         });
     }
