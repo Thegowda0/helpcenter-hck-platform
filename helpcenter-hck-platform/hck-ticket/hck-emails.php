@@ -779,7 +779,7 @@ function hck_get_email_subject($key) {
 
 /** Send one of the editable, previewable HCK templates. */
 function hck_send_template_mail($to, $key, $tags = array(), $fallback_subject = '') {
-    $essential_account_email = in_array((string)$key, array('email_account_password_reset','email_guest_account_password'), true);
+    $essential_account_email = in_array((string)$key, array('email_account_password_reset','email_guest_account_password','email_customer_login_otp'), true);
     if ((!hck_emails_enabled() && !$essential_account_email) || !is_email($to)) return false;
     $subject_template = hck_get_email_subject($key);
     if ($subject_template === '') $subject_template = $fallback_subject;
