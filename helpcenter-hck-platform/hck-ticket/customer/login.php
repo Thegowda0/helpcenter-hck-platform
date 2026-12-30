@@ -157,7 +157,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     set_transient('hck_customer_login_otp_' . hash('sha256', $normalized_email), $record, 600);
                                     $subject = sprintf('[%s] Your sign-in code', wp_specialchars_decode($site_name, ENT_QUOTES));
                                     $body = "Your sign-in code is: {$code}\n\nThis code expires in 10 minutes and can be used once. If you did not request it, you can ignore this email.";
-                                    wp_mail($account->user_email, $subject, $body);
+                                    if (function_exists('hck_send_template_mail')) {
+                                        hck_send_template_mail(
+                                            $account->user_email,
+                                            'email_customer_login_otp',
+                                            array(
+                                                '{verification_code}' => $code,
+                                                '{customer_name}' => (string) $account->display_name,
+                                            ),
+                                            $subject
+                                        );
+                                    } else {
+                                        wp_mail($account->user_email, $subject, $body);
+                                    }
                                 }
                                 // Keep the response neutral so the form cannot be used to
                                 // discover whether an email address has an account.
@@ -314,6 +326,16 @@ button,input{font:inherit}
 .hck-auth-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
 @media(max-width:900px){.hck-auth-page{grid-template-columns:minmax(0,1fr)}.hck-auth-story{display:none}.hck-auth-form-side{min-height:100vh;padding:30px 18px}.hck-auth-mobile-brand{display:flex;align-items:center;gap:9px;margin:0 0 30px;color:#3b4389;font-weight:850;font-size:12px}.hck-auth-mobile-brand i{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#eeedff;color:#514bc0}}
 @media(max-width:420px){.hck-auth-form-side{padding:24px 16px}.hck-auth-card-head h2{font-size:25px}}
+
+/* Keep the inactive sign-in method hidden even though the forms use display:grid. */
+.hck-auth-form[hidden],#hckEmailOtpLogin[hidden]{display:none!important}
+.hck-auth-page,.hck-auth-form-side,.hck-auth-card,.hck-auth-form,.hck-auth-field{min-width:0;max-width:100%;box-sizing:border-box}
+.hck-auth-form-side{width:100%;overflow-x:hidden}
+.hck-auth-card{margin-inline:auto}
+.hck-auth-field input{min-width:0;max-width:100%;box-sizing:border-box}
+.hck-auth-notice{overflow-wrap:anywhere}
+@media(max-width:900px){.hck-auth-form-side{width:100%;padding:clamp(18px,5vw,34px) clamp(14px,4vw,24px)}.hck-auth-card{width:min(100%,460px)}}
+@media(max-width:420px){.hck-auth-card-head h2{font-size:clamp(22px,7vw,26px)}.hck-auth-checkrow{align-items:flex-start;flex-wrap:wrap}.hck-auth-tabs{width:100%}.hck-auth-tab{min-width:0;padding:8px 5px;font-size:10px}}
 </style>
 </head>
 <body>
@@ -342,7 +364,7 @@ button,input{font:inherit}
    </div>
    <?php if ($notice !== ''): ?><div class="hck-auth-notice <?php echo $notice_type === 'success' ? 'is-success' : 'is-error'; ?>" role="status"><i class="fa-solid <?php echo $notice_type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'; ?>"></i><span><?php echo esc_html($notice); ?></span></div><?php endif; ?>
    <form method="post" class="hck-auth-form" id="hckPasswordLogin" <?php echo $active_mode === 'password' ? '' : 'hidden'; ?>>
-    <?php wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce'); ?>
+    <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
     <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
     <input type="hidden" name="hck_login_mode" value="password">
     <label class="hck-auth-honeypot">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
@@ -354,7 +376,7 @@ button,input{font:inherit}
    <section id="hckEmailOtpLogin" <?php echo $active_mode === 'otp' ? '' : 'hidden'; ?>>
     <?php if ($otp_sent): ?>
     <form method="post" class="hck-auth-form">
-     <?php wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce'); ?>
+     <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
      <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
      <input type="hidden" name="otp_email" value="<?php echo esc_attr($otp_email); ?>">
      <input type="hidden" name="hck_login_mode" value="verify_otp">
@@ -364,7 +386,7 @@ button,input{font:inherit}
     </form>
     <div class="hck-auth-divider">Didn't receive a code?</div>
     <form method="post" class="hck-auth-form">
-     <?php wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce'); ?>
+     <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
      <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
      <input type="hidden" name="otp_email" value="<?php echo esc_attr($otp_email); ?>">
      <input type="hidden" name="hck_login_mode" value="resend_otp">
@@ -372,7 +394,7 @@ button,input{font:inherit}
     </form>
     <?php else: ?>
     <form method="post" class="hck-auth-form">
-     <?php wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce'); ?>
+     <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
      <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
      <input type="hidden" name="hck_login_mode" value="send_otp">
      <label class="hck-auth-honeypot">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>

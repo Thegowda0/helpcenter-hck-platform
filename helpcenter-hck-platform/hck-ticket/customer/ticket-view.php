@@ -316,8 +316,6 @@ if (!empty($related) && function_exists('wc_get_order')) {
 <?php if ($reopen_request && $reopen_request->status==='rejected'): ?><h3>Reopen request not approved</h3><p><?php echo esc_html($reopen_request->review_note ?: 'Our support team could not reopen this ticket.'); ?></p><textarea id="hckReopenReason" class="hck-input" rows="3" maxlength="2000" placeholder="Add any new information (optional)"></textarea><button type="button" id="hckRequestReopen" class="hck-btn hck-btn-primary hck-btn-block" style="margin-top:10px">Submit another reopen request</button>
 <?php else: ?><h3><i class="fas fa-folder-open"></i> Need more help with this issue?</h3><p>You can request to reopen this ticket within <?php echo (int)$reopen_days; ?> days of closure. Our team will review your request.</p><textarea id="hckReopenReason" class="hck-input" rows="3" maxlength="2000" placeholder="Tell us why you need this ticket reopened (optional)"></textarea><button type="button" id="hckRequestReopen" class="hck-btn hck-btn-primary hck-btn-block" style="margin-top:10px">Request to reopen ticket</button><?php endif; ?>
 </div>
-<?php elseif (in_array($ticket->status,array('closed','resolved'),true) && empty($ticket->merged_into)): ?>
-<div class="hck-card"><h3>Need further assistance?</h3><p>The reopen request period has expired. Please create a new ticket for further assistance.</p><a class="hck-btn hck-btn-primary hck-btn-block" href="<?php echo esc_url(hck_customer_url('create/')); ?>">Create a new ticket</a></div>
 <?php endif; ?>
 
 <?php if ($can_reply): ?>
@@ -354,7 +352,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
         </button>
     </form>
 </div>
-<?php elseif ($ticket->status === 'closed' && empty($ticket->merged_into)): ?>
+<?php elseif (in_array($ticket->status,array('closed','resolved'),true) && empty($ticket->merged_into) && !$reopen_allowed): ?>
 <div class="hck-card hck-reopen-card">
     <div class="hck-reopen-icon"><i class="fas fa-lock"></i></div>
     <h3>This ticket is closed</h3>

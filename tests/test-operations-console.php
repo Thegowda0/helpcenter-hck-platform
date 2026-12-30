@@ -558,10 +558,10 @@ hc_ops_check(
     'ticket assignment validates stale or incomplete cards and safely reports action outcomes'
 );
 hc_ops_check(
-    strpos($ui, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
-    && strpos($ui, 'if(button.isConnected){button.disabled=false;') !== false
-    && strpos($ui, 'showOpsToast(message,\'error\')') !== false,
-    'agent capacity saves validate input and restore only controls that remain in the document'
+    strpos($ui, 'Manage this agent’s HelpCenter limit in Support Agents') !== false
+    && strpos($ui, 'data-capacity-save') === false
+    && strpos($ui, 'hc_ops_save_capacity') === false,
+    'per-agent HelpCenter capacity editing is centralized in Agent Directory and removed from Support Operations panels'
 );
 hc_ops_check(
     strpos($ui, "setMobileMenu(false,true)") !== false
@@ -593,9 +593,11 @@ hc_ops_check(
     'ticket assignment actions fail safely when a ticket card or assignment selector is stale'
 );
 hc_ops_check(
-    strpos($ui, 'Number.isInteger(capacity)||capacity<1||capacity>500') !== false
-    && strpos($ui, 'if(button.isConnected){button.disabled=false;') !== false,
-    'agent capacity updates validate whole-number limits and avoid restoring detached controls'
+    strpos($ui, 'data-capacity-save') === false
+    && strpos($ui, 'hc_ops_save_capacity') === false
+    && strpos($agents_manager, 'data-agent-capacity') !== false
+    && strpos($agents_manager, 'hc_agent_manage') !== false,
+    'per-agent HelpCenter capacity updates are owned by the Agent Directory and not duplicated in the Operations Performance panel'
 );
 hc_ops_check(
     strpos($ui, 'aria-label="Filter unified queue by product"') !== false

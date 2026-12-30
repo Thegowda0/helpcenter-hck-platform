@@ -10,7 +10,7 @@ const plugin = read(root + 'helpcenter-hck-platform.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.66');
+assert.equal(header, '0.2.67');
 assert.equal(runtime, header);
 
 const ablyTag = humanSupport.indexOf('<script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js">');

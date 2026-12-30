@@ -4003,6 +4003,39 @@ private static function vector_audit_guard(){
   animation:none!important;transform:none!important;opacity:.85!important
  }
 }
+
+/* v0.2.67 launcher sizing and small-screen containment */
+#hc-ai-root #hc-ai-launch{
+ box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;
+ width:auto!important;min-width:0!important;max-width:min(280px,calc(100vw - 28px))!important;
+ min-height:54px!important;height:auto!important;gap:10px!important;padding:7px 15px 7px 8px!important;
+ border-radius:999px!important;white-space:normal!important;overflow:hidden!important;
+}
+#hc-ai-root #hc-ai-launch .hc-ai-orb{
+ display:grid!important;place-items:center!important;flex:0 0 40px!important;
+ width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;
+ border-radius:50%!important;overflow:hidden!important;line-height:1!important;
+}
+#hc-ai-root #hc-ai-launch>span:nth-child(2){
+ display:block!important;flex:1 1 auto!important;min-width:0!important;max-width:100%!important;
+ overflow-wrap:anywhere!important;white-space:normal!important;line-height:1.25!important;
+}
+#hc-ai-root #hc-ai-launch .hc-ai-unread-badge{
+ display:inline-grid!important;place-items:center!important;flex:0 0 auto!important;
+ min-width:20px!important;height:20px!important;padding:0 5px!important;border-radius:999px!important;
+ font-size:10px!important;line-height:1!important;
+}
+#hc-ai-root #hc-ai-launch .hc-ai-unread-badge[hidden]{display:none!important}
+@media(max-width:700px){
+ #hc-ai-root{right:max(10px,env(safe-area-inset-right))!important;bottom:max(10px,env(safe-area-inset-bottom))!important;max-width:calc(100vw - 20px)!important}
+ #hc-ai-root #hc-ai-launch{max-width:min(250px,calc(100vw - 20px))!important;min-height:50px!important;padding:6px 12px 6px 7px!important;gap:8px!important}
+ #hc-ai-root #hc-ai-launch .hc-ai-orb{flex-basis:36px!important;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important}
+}
+@media(max-width:360px){
+ #hc-ai-root #hc-ai-launch{max-width:calc(100vw - 20px)!important}
+ #hc-ai-root #hc-ai-launch>span:nth-child(2){font-size:12px!important}
+}
+
 </style>
  <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
  <script data-cfasync="false">(function(){

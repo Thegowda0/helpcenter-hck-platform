@@ -2324,3 +2324,22 @@ body.hck-admin-body .hck-header-alert-actions button:first-child{border-color:#d
 
 /* Bulk operations can succeed per-ticket while some rows are skipped for capacity or concurrency. */
 .hck-admin-toast-warning{background:#D97706;color:#fff}
+
+/* v0.2.67 admin ticket detail and customer 360 alignment */
+.hck-admin-body .hck-admin-card-body.hck-admin-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:150px;padding:28px 20px;text-align:center;box-sizing:border-box}
+.hck-admin-body .hck-admin-card-body.hck-admin-empty>i{display:grid;place-items:center;width:44px;height:44px;margin:0 0 3px;border-radius:50%;background:#f1f4f8;color:#8491a5;font-size:18px}
+.hck-admin-body .hck-admin-card-body.hck-admin-empty>p{max-width:520px;margin:0;color:#68758a;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.hck-admin-body #hckMergeTarget{display:block;width:100%;max-width:100%;min-width:0;min-height:42px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.4}
+.hck-admin-body .hck-c360-notes{min-width:0;max-width:100%}
+.hck-admin-body .hck-c360-note{display:grid;gap:8px;min-width:0;margin:0 0 9px;padding:12px 14px;border:1px solid #e7ebf2;border-radius:11px;background:#fbfcfe;box-sizing:border-box}
+.hck-admin-body .hck-c360-note>div{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;min-width:0}
+.hck-admin-body .hck-c360-note strong{color:#344158;font-size:12px;font-weight:800;overflow-wrap:anywhere}
+.hck-admin-body .hck-c360-note time{color:#8a95a7;font-size:10px;line-height:1.5;text-align:right;overflow-wrap:anywhere}
+.hck-admin-body .hck-c360-note p{margin:0;color:#556278;font-size:12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.hck-admin-body .hck-admin-card-body #hckMergeTarget+button{max-width:100%;white-space:normal;line-height:1.4}
+@media(max-width:600px){
+ .hck-admin-body .hck-admin-card-body.hck-admin-empty{min-height:125px;padding:22px 14px}
+ .hck-admin-body .hck-c360-note{padding:10px 11px}
+ .hck-admin-body .hck-c360-note time{text-align:left;width:100%}
+ .hck-admin-body #hckMergeTarget{font-size:11px}
+}

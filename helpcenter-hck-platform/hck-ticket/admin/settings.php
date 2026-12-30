@@ -182,6 +182,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
                     'email_reopen_request_admin' => array('Reopen Request — Agent', 'fa-undo', '#8B5CF6'),
                     'email_reopen_approved_customer' => array('Reopen Approved — Customer', 'fa-check-circle', '#10B981'),
                     'email_reopen_rejected_customer' => array('Reopen Rejected — Customer', 'fa-times-circle', '#64748B'),
+                    'email_customer_login_otp' => array('Customer Sign-in Code (OTP)', 'fa-envelope-circle-check', '#4F46E5'),
                     'email_guest_otp' => array('Guest Email Verification Code', 'fa-shield-alt', '#4F46E5'),
                     'email_guest_account_password' => array('Guest Account Password Setup', 'fa-key', '#4F46E5'),
                     'email_account_password_reset' => array('Account Password Reset', 'fa-unlock-keyhole', '#4F46E5'),
