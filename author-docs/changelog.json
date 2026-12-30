@@ -1,6 +1,17 @@
 [
   {
     "date": "2026-12-30",
+    "type": "Fixed",
+    "title": "AI Index Manager schema recovery and plugin documentation access",
+    "summary": "The plugin now repairs and verifies the AI Index Manager registry schema before its AJAX actions, and exposes the standalone technical handbook from both product administration sidebars.",
+    "items": [
+      "Added a synchronous, additive schema preflight for the Index Manager source/job registry, including vector-health columns.",
+      "Added a fail-closed AJAX schema check so list/index/unindex actions stop safely if the required schema cannot be verified.",
+      "Added a Technical Docs link in HelpCenter and HCK admin navigation."
+    ]
+  },
+  {
+    "date": "2026-12-30",
     "type": "Added",
     "title": "Owner-managed documentation workspace",
     "summary": "The author portal gained a dedicated content workflow for maintaining the HelpCenter and HCK technical handbook.",

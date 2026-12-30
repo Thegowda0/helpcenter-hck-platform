@@ -197,3 +197,5 @@
  .changelog-page{margin:15px auto 32px}.changelog-entry{grid-template-columns:minmax(0,1fr);gap:9px;padding:17px 0}
  .changelog-entry-date{display:flex;align-items:center;gap:10px}.changelog-entry-date small{margin-top:0}
 }
+
+.home-library-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.home-changelog-link{font-size:12px;color:#81dce7;white-space:nowrap}.home-changelog-link:hover{color:#eafcff;text-decoration:underline;text-underline-offset:3px}
