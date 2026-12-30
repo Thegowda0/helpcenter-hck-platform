@@ -79,7 +79,7 @@ assert.match(app, /const tableSep=line=>/);
 assert.ok(app.includes("doc-table-wrap"));
 assert.ok(app.includes("<ol>"));
 assert.match(buildText, /Scheduled event/);
-assert.match(read("../.github/workflows/author-docs.yml"), /node --check author-docs\/app\.js/);
+assert.match(read("../.github/workflows/author-docs.yml"), /new Function\(require\(/);
 assert.match(css, /\.article-body \.doc-table-wrap/);
 assert.match(css, /\.shell\.nav-open \.sidebar-backdrop/);
 assert.match(redirects, /^\/admin \/admin\/ 301/m);
