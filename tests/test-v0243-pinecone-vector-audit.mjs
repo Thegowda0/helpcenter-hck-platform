@@ -9,7 +9,7 @@ const ai=read(root+'helpcenter/class-hc-ai.php');
 const config=read(root+'helpcenter/admin/operations/config-ai-knowledgebase.php');
 const plugin=read(root+'helpcenter-hck-platform.php');
 
-assert.ok(manager.includes("const DB_VERSION='1.3.1'"), 'Index Manager schema now includes the targeted-retry scope columns as well as vector audit fields.');
+assert.ok(manager.includes("const DB_VERSION='1.3.2'"), 'Index Manager schema now includes the targeted-retry scope columns as well as vector audit fields.');
 for(const field of [
  'chunker_version','expected_vector_count','actual_vector_count','missing_vector_count',
  'unexpected_vector_count','metadata_mismatch_count','vector_health_status','vector_audit_at',
