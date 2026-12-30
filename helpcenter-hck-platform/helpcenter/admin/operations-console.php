@@ -631,7 +631,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Assignment readiness</h3><p>Each queue checks its own active-work count and capacity limit.</p></div><a class="hcops-link" href="#workload" data-ops-go="workload">Workload policy <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-callout"><i class="fa-solid fa-shield-halved"></i><span>Agent identity, availability, presence and cooldown are shared. HelpCenter conversations and HCK tickets have separate active-work limits and cannot consume each other’s capacity.</span></div></div></article>
   </section>
 
-  <section class="hcops-panel" id="hcops-tickets-panel" data-ops-panel="tickets">
+  <section class="hcops-panel" id="hcops-tickets-panel" data-ops-panel="tickets" hidden>
    <div class="hcops-page-heading"><div><h2>Unified ticket queue</h2><p>Search and review both products in one place. Assignment is sent through each product’s existing guarded workflow.</p></div><div class="hcops-queue-heading-count"><span>Open queue <strong data-kpi="queue_total">—</strong></span><span id="hcops-ticket-count" class="hcops-badge">— tickets shown</span></div></div>
    <article class="hcops-card">
     <div class="hcops-ticket-toolbar">
@@ -645,7 +645,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <p class="hcops-footer-note">Ticket detail links open the existing authorized HelpCenter Agent Desk or HCK ticket detail view. Ticket records, transcripts and customer permissions are not copied or merged by this dashboard.</p>
   </section>
 
-  <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents">
+  <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents" hidden>
    <div class="hcops-page-heading"><div><h2>Support agent administration</h2><p>Search, create, edit, set availability, force logout, send secure password-reset emails and remove agent accounts. HCK team workload remains visible here as a separate product view.</p></div></div>
    <?php if(current_user_can('manage_options')): ?>
    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and secure password-reset email.</p></div><?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/agents-manager.php')): include HC_PATH . 'admin/operations/agents-manager.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter agent management could not load because its Operations module file is missing.</span></div><?php endif; ?></div>
@@ -655,13 +655,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php endif; ?>
   </section>
 
-  <section class="hcops-panel" id="hcops-agent-details-panel" data-ops-panel="agent-details">
+  <section class="hcops-panel" id="hcops-agent-details-panel" data-ops-panel="agent-details" hidden>
    <div class="hcops-page-heading"><div><h2>Agent details</h2><p>Operational profile across HelpCenter and HCK. Availability time is read from the agent availability-session ledger; response metrics are shown only where retained message timestamps support them.</p></div></div>
    <article class="hcops-card hcops-agent-detail-selector-card"><div class="hcops-card-head"><div><h3>Find a team member</h3><p>Search by agent name, work email, login ID or account ID. Select a result to inspect the operational profile.</p></div></div><div class="hcops-card-body"><div class="hcops-agent-detail-tools"><label class="hcops-agent-detail-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="hcops-agent-detail-search" placeholder="Search agents by name, email or login ID…" autocomplete="off"></label><select class="hcops-select" id="hcops-agent-detail-select" aria-label="Select support agent"><option value="">Loading agents…</option></select></div></div></article>
    <div id="hcops-agent-detail-view"><div class="hcops-empty">Choose an agent to view their operational details.</div></div>
   </section>
 
-  <section class="hcops-panel" id="hcops-performance-panel" data-ops-panel="performance">
+  <section class="hcops-panel" id="hcops-performance-panel" data-ops-panel="performance" hidden>
    <nav class="hcops-analytics-tabs" role="tablist" aria-label="Analytics and feedback views">
     <button type="button" class="is-active" data-analytics-view="team" aria-selected="true"><i class="fa-solid fa-chart-line"></i> Team performance</button>
     <button type="button" data-analytics-view="hck-csat" aria-selected="false"><i class="fa-solid fa-star"></i> HCK satisfaction</button>
@@ -685,7 +685,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
   </section>
 
-  <section class="hcops-panel" id="hcops-workload-panel" data-ops-panel="workload">
+  <section class="hcops-panel" id="hcops-workload-panel" data-ops-panel="workload" hidden>
     <div class="hcops-config-intro"><span class="hcops-eyebrow">INDEPENDENT PRODUCT CAPACITY</span><h2>Workload & assignment</h2><p>HelpCenter conversations and HCK tickets use separate capacity limits. Agent identity, availability, presence and cooldown remain shared.</p></div>
    <div class="hcops-kpis">
      <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>HelpCenter conversations only</small></article>
@@ -739,7 +739,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div></article>
   </section>
 
-  <section class="hcops-panel" id="hcops-sla-panel" data-ops-panel="sla">
+  <section class="hcops-panel" id="hcops-sla-panel" data-ops-panel="sla" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">SERVICE LEVEL MONITORING</span><h2>HCK SLA policies & breaches</h2><p>HCK first-response and resolution targets remain separate from HelpCenter human-handoff queue wait time. The live HCK breach list is also shown on the Operational Dashboard.</p></div>
    <?php if (current_user_can('manage_options')): ?>
     <?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'sla.php')): ?>
@@ -752,7 +752,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
 
   <?php if (current_user_can('manage_options') && defined('HC_PATH')): ?>
-  <section class="hcops-panel" id="hcops-configuration-panel" data-ops-panel="configuration">
+  <section class="hcops-panel" id="hcops-configuration-panel" data-ops-panel="configuration" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">PLATFORM CONFIGURATION</span><h2>Platform configuration</h2><p>Storage, infrastructure, realtime and AI provider/retrieval credentials live here. Bot appearance, indexing, training, AI analytics and conversation history have dedicated workspaces.</p></div>
    <div class="hcops-config-shell">
     <nav class="hcops-config-tabs" role="tablist" aria-label="Platform configuration modules">
@@ -788,27 +788,27 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  
   </section>
   <?php endif; ?>
-  <section class="hcops-panel" id="hcops-bot-panel" data-ops-panel="bot">
+  <section class="hcops-panel" id="hcops-bot-panel" data-ops-panel="bot" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">CHATBOT EXPERIENCE</span><h2>Bot customization</h2><p>Customize visitor-facing assistant identity, welcome flow, appearance, launcher, message styles, prompts and handoff presentation. Provider credentials stay under Configuration.</p></div>
    <div class="hcops-ai-workspace" id="hcops-bot-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading chatbot customization controls…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Bot Customization requires a site administrator account with the WordPress manage_options capability.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-indexing-panel" data-ops-panel="indexing">
+  <section class="hcops-panel" id="hcops-indexing-panel" data-ops-panel="indexing" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">KNOWLEDGE PIPELINE</span><h2>Knowledge indexing</h2><p>Manage published-article selection, indexing controls, source registry and retrieval test quality. Pinecone credentials remain under Configuration.</p></div>
    <div class="hcops-ai-workspace" id="hcops-indexing-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading indexing tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Knowledge indexing requires a site administrator account.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-training-panel" data-ops-panel="training">
+  <section class="hcops-panel" id="hcops-training-panel" data-ops-panel="training" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">MANUAL KNOWLEDGE</span><h2>Train AI</h2><p>Manage manually curated training material and custom knowledge separately from automatic HelpCenter article indexing.</p></div>
    <div class="hcops-ai-workspace" id="hcops-training-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI training tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI training requires a site administrator account.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-ai-analytics-panel" data-ops-panel="ai-analytics">
+  <section class="hcops-panel" id="hcops-ai-analytics-panel" data-ops-panel="ai-analytics" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">QUALITY & CUSTOMER FEEDBACK</span><h2>AI analytics & feedback</h2><p>Review visitor feedback, unanswered questions and available usage indicators from retained HelpCenter AI records.</p></div>
    <div class="hcops-ai-workspace" id="hcops-ai-analytics-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI feedback and analytics…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI analytics and feedback require a site administrator account.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-kb-health-panel" data-ops-panel="kb-health">
+  <section class="hcops-panel" id="hcops-kb-health-panel" data-ops-panel="kb-health" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">CONTENT QUALITY & ACCURACY</span><h2>KB Health</h2><p>Monthly automated review of published HelpCenter articles. Potential contradictions are advisory and never modify published content.</p></div>
    <?php if (current_user_can('manage_options') && class_exists('HC_Production_Upgrades')): HC_Production_Upgrades::render_kb_health_panel(); else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>KB Health requires a site administrator account.</span></div><?php endif; ?>
   </section>
-  <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history">
+  <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">UNIFIED CONVERSATION RECORDS</span><h2>Conversation history</h2><p>Review HelpCenter live support conversations and HCK tickets from one place. Their transcript storage, visibility rules and ticket workflows remain independent. AI chatbot history opens from the same workspace.</p></div>
    <nav class="hcops-history-tabs" role="tablist" aria-label="Conversation history sources">
     <button type="button" class="is-active" data-history-view="helpcenter" aria-selected="true"><i class="fa-solid fa-headset"></i> HelpCenter live conversations</button>
@@ -829,7 +829,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
 
   <?php $hc_quick_reply_templates = class_exists('HC_Agent_Portal') ? HC_Agent_Portal::quick_reply_templates() : array(); ?>
-  <section class="hcops-panel" id="hcops-quick-replies-panel" data-ops-panel="quick-replies">
+  <section class="hcops-panel" id="hcops-quick-replies-panel" data-ops-panel="quick-replies" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">AGENT RESPONSE LIBRARY</span><h2>Quick replies</h2><p>Add the reply text you want agents to reuse. As they type, the Agent Desk searches inside every saved message and shows matching suggestions. There are no trigger phrases or template names to maintain.</p></div>
    <?php if (current_user_can('manage_options')): ?>
    <div class="hcops-quick-replies-guide">
@@ -855,7 +855,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Quick reply editing is restricted to site administrators.</span></div><?php endif; ?>
   </section>
 
-  <section class="hcops-panel" id="hcops-email-panel" data-ops-panel="email">
+  <section class="hcops-panel" id="hcops-email-panel" data-ops-panel="email" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">CENTRAL EMAIL TEMPLATE STUDIO</span><h2>Email templates & lifecycle</h2><p>HelpCenter agent email templates and HCK ticket email templates are edited here, alongside HCK automation and lifecycle rules. Each product keeps its own stored template keys and existing delivery handlers.</p></div>
    <?php if (current_user_can('manage_options')): ?>
    <nav class="hcops-workspace-tabs" role="tablist" aria-label="Email template workspaces">
@@ -873,7 +873,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Email template editing is restricted to site administrators.</span></div><?php endif; ?>
   </section>
 
-  <section class="hcops-panel" id="hcops-general-panel" data-ops-panel="general">
+  <section class="hcops-panel" id="hcops-general-panel" data-ops-panel="general" hidden>
    <div class="hcops-config-intro"><span class="hcops-eyebrow">GENERAL SUPPORT CONFIGURATION</span><h2>General settings</h2><p>HelpCenter and HCK editors now live in the Operations workspace, while each retains its own settings store and save handler.</p></div>
    <?php if (current_user_can('manage_options')): ?>
    <nav class="hcops-workspace-tabs" role="tablist" aria-label="General settings workspaces">
@@ -1044,7 +1044,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   configPanels.forEach(function(panel){
    var active=panel.getAttribute('data-config-panel')===key;
    panel.hidden=!active;
+   panel.setAttribute('aria-hidden',active?'false':'true');
    panel.classList.toggle('is-active',active);
+   if(panel.style&&typeof panel.style.setProperty==='function'){
+    panel.style.setProperty('display',active?'block':'none','important');
+   }
   });
   if(key==='ai'){var providers=root.querySelector('#hc-ai-panel-knowledge');if(providers){providers.hidden=false;providers.classList.add('is-active');var providerTab=root.querySelector('[data-hc-tab="knowledge"]');if(providerTab)providerTab.click();}}
   if(writeHash&&window.history&&window.history.replaceState){
@@ -1851,7 +1855,8 @@ window.hcAdmin = {
  .hcops-topbar-title p{display:none!important}.hcops-topbar-actions{flex:0 0 auto!important}.hcops-live-state{display:none!important}
  .hcops-refresh{min-height:39px!important;padding:8px 10px!important}
  .hcops-panel{display:none;float:none!important;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;overflow-x:hidden}
- .hcops-panel.is-active{display:block!important}
+ .hcops-panel.is-active:not([hidden]){display:block!important}
+ .hcops-panel[hidden]{display:none!important}
  .hcops-page-heading{display:flex!important;align-items:flex-start!important;flex-direction:column!important;gap:10px!important}
  .hcops-overview-grid,.hcops-dashboard-charts,.hcops-overview-content,.hcops-link-grid,.hcops-agent-detail-grid{grid-template-columns:minmax(0,1fr)!important}
  .hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
