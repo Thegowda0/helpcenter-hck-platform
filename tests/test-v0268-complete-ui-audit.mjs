@@ -116,7 +116,7 @@ assert.ok(myTickets.includes('class="hck-ticket-subject"'));
 
 // Reopen request pending state wins over the generic closed card if its window has expired.
 assert.ok(ticketView.includes("!($reopen_request && $reopen_request->status==='pending')"));
-assert.ok((ticketView.match(/class="hck-reopen-card"/g) || []).length === 1);
+assert.ok((ticketView.match(/class="[^"]*\\bhck-reopen-card\\b/g) || []).length === 1);
 
 // Rating interaction selects all stars up to the chosen value and gives them a visible active color.
 assert.ok(customerJs.includes("var stars = document.querySelectorAll('.hck-stars .hck-star')"));
