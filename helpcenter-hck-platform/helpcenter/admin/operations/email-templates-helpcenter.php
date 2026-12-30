@@ -1,5 +1,5 @@
 <div class="hcops-native-settings"><div class="hcops-native-settings-head"><span class="hcops-eyebrow">HELP CENTER EMAIL</span><h2>HelpCenter agent email templates</h2><p>Agent welcome and secure password-reset templates. Only the relevant placeholders are shown beside these two templates.</p></div>
-<details class="hc-agents-disclosure" id="hc-agent-templates"><summary><span><strong>Email templates</strong><small>Customize agent invitations and password resets, with a live preview.</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><section class="hc-agents-card hc-agent-templates" id="hc-agent-templates-panel"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">CUSTOMER & AGENT COMMUNICATION</span><h2>Email template studio</h2><p>Edit the emails sent for new agent accounts and password resets. Preview updates as you type.</p></div><span class="hc-agents-head-icon"><i class="fa-regular fa-envelope"></i></span></div>
+<details class="hc-agents-disclosure" id="hc-agent-templates" open><summary><span><strong>Email templates</strong><small>Customize agent invitations and password resets, with a live preview.</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><section class="hc-agents-card hc-agent-templates" id="hc-agent-templates-panel"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">CUSTOMER & AGENT COMMUNICATION</span><h2>Email template studio</h2><p>Edit the emails sent for new agent accounts and password resets. Preview updates as you type.</p></div><span class="hc-agents-head-icon"><i class="fa-regular fa-envelope"></i></span></div>
   <form method="post" id="hc-agent-template-form"><?php wp_nonce_field('hc_agent_email_templates'); ?><input type="hidden" name="hc_agent_email_templates" value="1">
    <div class="hc-template-layout"><div class="hc-template-editor"><div class="hc-template-tabs" role="tablist"><button type="button" class="is-active" data-template="welcome" role="tab" aria-selected="true"><i class="fa-solid fa-user-plus"></i> Agent welcome</button><button type="button" data-template="reset" role="tab" aria-selected="false"><i class="fa-solid fa-key"></i> Password reset</button></div>
     <div class="hc-template-panel is-active" data-panel="welcome"><label class="hc-template-field"><span>Email subject</span><input class="large-text" name="welcome_subject" value="<?php echo esc_attr($values['welcome_subject']); ?>" data-preview-subject="welcome"></label><label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="10" name="welcome_body" data-preview-body="welcome"><?php echo esc_textarea($values['welcome_body']); ?></textarea></label></div>
@@ -10,28 +10,28 @@
     <div class="hcops-native-template-heading"><h3>HelpCenter support email templates</h3><p>Operational notification templates used by email follow-up, internal side conversations and the public contact form. Each editor lists only its own supported placeholders.</p></div>
 
     <details class="hcops-email-template-editor">
-     <summary><strong>Pending email follow-up · reply</strong><span>Agent text reply sent to a customer in email follow-up mode.</span></summary>
+     <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-reply" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Pending email follow-up · reply</strong><small>Agent text reply sent to a customer in email follow-up mode.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="pending_reply_subject" value="<?php echo esc_attr($values['pending_reply_subject']); ?>"></label>
      <label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="6" name="pending_reply_body"><?php echo esc_textarea($values['pending_reply_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{customer_name}</code><code>{message}</code><code>{ticket_id}</code></div>
     </details>
 
     <details class="hcops-email-template-editor">
-     <summary><strong>Pending email follow-up · attachment</strong><span>Customer email sent when the agent attaches a file.</span></summary>
+     <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Pending email follow-up · attachment</strong><small>Customer email sent when the agent attaches a file.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="pending_attachment_subject" value="<?php echo esc_attr($values['pending_attachment_subject']); ?>"></label>
      <label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="6" name="pending_attachment_body"><?php echo esc_textarea($values['pending_attachment_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{customer_name}</code><code>{attachment_name}</code><code>{ticket_id}</code></div>
     </details>
 
     <details class="hcops-email-template-editor">
-     <summary><strong>Agent side conversation · started</strong><span>Internal email notification when an agent starts a private side conversation.</span></summary>
+     <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Agent side conversation · started</strong><small>Internal email notification when an agent starts a private side conversation.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="side_start_subject" value="<?php echo esc_attr($values['side_start_subject']); ?>"></label>
      <label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="5" name="side_start_body"><?php echo esc_textarea($values['side_start_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{ticket_id}</code><code>{side_subject}</code><code>{agent_name}</code><code>{side_url}</code></div>
     </details>
 
     <details class="hcops-email-template-editor">
-     <summary><strong>Agent side conversation · reply</strong><span>Internal email notification when a colleague replies to the private side conversation.</span></summary>
+     <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Agent side conversation · reply</strong><small>Internal email notification when a colleague replies to the private side conversation.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="side_reply_subject" value="<?php echo esc_attr($values['side_reply_subject']); ?>"></label>
      <label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="5" name="side_reply_body"><?php echo esc_textarea($values['side_reply_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{ticket_id}</code><code>{side_subject}</code><code>{agent_name}</code><code>{side_url}</code></div>
@@ -42,14 +42,14 @@
      <p>When this is off, the existing built-in formatted contact emails remain unchanged. Turn it on to use and edit the two templates below.</p>
     </div>
     <details class="hcops-email-template-editor">
-     <summary><strong>Contact form · customer confirmation</strong><span>Confirmation sent to the person who submits the HelpCenter contact form.</span></summary>
+     <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Contact form · customer confirmation</strong><small>Confirmation sent to the person who submits the HelpCenter contact form.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="contact_customer_subject" value="<?php echo esc_attr($values['contact_customer_subject']); ?>"></label>
      <label class="hc-template-field"><span>HTML email body</span><textarea class="large-text" rows="8" name="contact_customer_body"><?php echo esc_textarea($values['contact_customer_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{name}</code><code>{email}</code><code>{subject}</code><code>{message}</code><code>{site_name}</code><code>{helpcenter_url}</code><code>{attachment_link}</code><code>{year}</code></div>
      <p class="hcops-contact-attachment-note">Use {attachment_link} as a standalone item in the email body. It now renders a secure attachment receipt notice, not a public download URL. The uploaded file is attached only to the support-team notification.</p>
     </details>
     <details class="hcops-email-template-editor">
-     <summary><strong>Contact form · admin notification</strong><span>Internal inquiry notification sent to the configured support email.</span></summary>
+     <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Contact form · admin notification</strong><small>Internal inquiry notification sent to the configured support email.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="contact_admin_subject" value="<?php echo esc_attr($values['contact_admin_subject']); ?>"></label>
      <label class="hc-template-field"><span>HTML email body</span><textarea class="large-text" rows="8" name="contact_admin_body"><?php echo esc_textarea($values['contact_admin_body']); ?></textarea></label>
      <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{name}</code><code>{email}</code><code>{subject}</code><code>{message}</code><code>{site_name}</code><code>{attachment_link}</code><code>{admin_email}</code><code>{submitted_at}</code></div>
