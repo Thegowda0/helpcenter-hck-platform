@@ -42,29 +42,43 @@ async function authorized(request, env) {
   if (!(await verifyRepositoryWrite(session.token))) return { error: json({ error: "The authenticated account no longer has write permission to the documentation repository." }, 403) };
   return { session };
 }
-function cleanArticle(input) {
+function cleanArticle(input, allowedCategories) {
   const article = {
     id: String(input?.id || "").trim().toLowerCase(),
-    section: String(input?.section || "").trim(),
+    kind: String(input?.kind || "article").trim().toLowerCase(),
+    section: String(input?.section || input?.category || "").trim(),
     title: String(input?.title || "").trim(),
     summary: String(input?.summary || "").trim(),
     body: String(input?.body || "")
   };
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(article.id) || article.id.length > 80) throw new Error("Article ID must use lowercase letters, numbers and hyphens.");
   if (["home", "admin", "reference", "deployment"].includes(article.id)) throw new Error("That article ID is reserved by the documentation website.");
-  if (!article.section || article.section.length > 80) throw new Error("Enter a section name (maximum 80 characters).");
-  if (!article.title || article.title.length > 160) throw new Error("Enter an article title (maximum 160 characters).");
-  if (!article.summary || article.summary.length > 320) throw new Error("Enter an article summary (maximum 320 characters).");
-  if (!article.body.trim() || article.body.length > 30000) throw new Error("Article body is required and must be no more than 30,000 characters.");
+  if (!["article", "page"].includes(article.kind)) throw new Error("Content type must be Article or Page.");
+  if (!article.section || !allowedCategories.includes(article.section)) throw new Error("Choose an existing category. Create categories separately in Admin → Categories.");
+  if (!article.title || article.title.length > 160) throw new Error("Enter a title (maximum 160 characters).");
+  if (!article.summary || article.summary.length > 320) throw new Error("Enter a summary (maximum 320 characters).");
+  if (!article.body.trim() || article.body.length > 30000) throw new Error("Page body is required and must be no more than 30,000 characters.");
   return article;
 }
+async function loadCategories(token) {
+  const response = await githubRequest(token, "https://api.github.com/repos/" + REPOSITORY + "/contents/author-docs/categories.json?ref=main");
+  if (!response.ok) throw new Error("Could not read documentation categories from GitHub (HTTP " + response.status + ").");
+  const file = await response.json();
+  const binary = atob(String(file.content || "").replace(/\\s/g, ""));
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  const categories = JSON.parse(new TextDecoder().decode(bytes));
+  if (!Array.isArray(categories)) throw new Error("The categories file is invalid.");
+  return categories;
+}
+
 export async function onRequestPost({ request, env }) {
   const auth = await authorized(request, env);
   if (auth.error) return auth.error;
   let payload;
   try { payload = await request.json(); } catch { return json({ error: "Request body must be valid JSON." }, 400); }
   let article;
-  try { article = cleanArticle(payload.article); } catch (e) { return json({ error: e.message }, 400); }
+  let allowedCategories;
+  try { allowedCategories = await loadCategories(auth.session.token); article = cleanArticle(payload.article, allowedCategories); } catch (e) { return json({ error: e.message }, 400); }
   try {
     const { file, articles } = await loadDocs(auth.session.token);
     if (!Array.isArray(articles)) return json({ error: "The current docs.json is not an article array; update was stopped safely." }, 500);
