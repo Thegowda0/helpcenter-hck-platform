@@ -225,3 +225,44 @@
  .hc-admin-body .hc-support-media-master-toggle{gap:9px!important}
 }
 
+
+/* v0.2.68: align article, category and FAQ search toolbars using their real wrappers */
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-admin-filters,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-admin-filters,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-admin-filters{
+ display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:9px!important;
+ width:100%!important;max-width:100%!important;min-width:0!important
+}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap{
+ display:flex!important;align-items:center!important;flex:1 1 270px!important;
+ width:auto!important;min-width:min(100%,220px)!important;max-width:none!important
+}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap input,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap input,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap input{
+ display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;
+ min-height:40px!important;box-sizing:border-box!important;padding-right:38px!important
+}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-count,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-count,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-count{flex:0 0 auto!important;white-space:nowrap!important}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search select,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search select,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search select{flex:0 1 190px!important;min-width:0!important;max-width:100%!important}
+@media(max-width:640px){
+ body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-admin-filters,
+ body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-admin-filters,
+ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-admin-filters{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+ body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap,
+ body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap,
+ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap{width:100%!important;min-width:0!important}
+ body.hc-admin-body .hc-admin-toolbar.hc-articles-search select,
+ body.hc-admin-body .hc-admin-toolbar.hc-cats-search select,
+ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search select,
+ body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-count,
+ body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-count,
+ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-count{width:100%!important;max-width:100%!important}
+}
+
