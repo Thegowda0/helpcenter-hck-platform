@@ -39,6 +39,10 @@ assert.ok(agents.includes('#hc-agents-admin .hc-agents-workspace-nav{position:re
 assert.ok(agents.includes('#hc-agents-admin .hc-agent-directory-tools{display:grid!important'));
 assert.ok(agents.includes('#hc-agents-admin .hc-agent-menu-panel{position:absolute!important'));
 assert.ok(agents.includes('#hc-agents-admin .hc-agent-menu[open] .hc-agent-menu-panel{display:grid!important'));
+assert.ok(agents.includes("data-agent-capacity=\"'+id+'\""));
+assert.ok(agents.includes("task:'capacity'"));
+assert.ok(agents.includes('Number.isInteger(capacity)||capacity<1||capacity>500'));
+assert.ok(agents.includes("request('hc_agent_manage'"));
 assert.ok(agents.includes('@media(max-width:600px)'));
 
 // HelpCenter email templates open by default, and operational summaries use icons/chevrons.
