@@ -90,6 +90,7 @@ assert.equal(authorizeUrl.pathname, "/login/oauth/authorize");
 assert.match(authorizeUrl.searchParams.get("state") || "", /^[a-f0-9]{64}$/, "login must send a high-entropy state value");
 assert.equal(authorizeUrl.searchParams.get("redirect_uri"), base + "/api/auth/callback");
 assert.match(loginResponse.headers.get("Set-Cookie") || "", new RegExp("hc_docs_oauth_state_v2=" + authorizeUrl.searchParams.get("state")));
+assert.match(loginResponse.headers.get("Set-Cookie") || "", /Path=\//, "state cookie must be available at the root callback path");
 
 const deniedCallback = await callbackModule.onRequestGet({
   request: new Request(base + "/api/auth/callback?error=access_denied"),
