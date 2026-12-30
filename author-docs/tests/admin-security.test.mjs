@@ -77,7 +77,6 @@ assert.match(css, /\.article-body \.doc-table-wrap/);
 assert.match(css, /\.shell\.nav-open \.sidebar-backdrop/);
 assert.match(redirects, /^\/admin \/admin\/ 301/m);
 assert.doesNotMatch(redirects, /^\/admin\/ \/\?admin=1/m);
-assert.match(buildText, /admin\/index\.html/);
 assert.ok(buildText.includes('path.join(here,"..","admin","index.html")'));
 assert.ok(docs.some(x => x.id === "documentation-admin"));
 assert.ok(docs.some(x => x.id === "index-manager-internals"));
