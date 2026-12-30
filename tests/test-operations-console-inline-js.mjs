@@ -53,9 +53,7 @@ const requiredInteractions = [
   ["showOpsToast(message,'success')", 'successful workload policy saves confirm'],
   ['refresh();', 'successful workload policy saves refresh the snapshot'],
   ['Ticket assignment controls are incomplete.', 'ticket assignment validates its card controls'],
-  ['Agent HelpCenter capacity must be a whole number from 1 to 500.', 'agent capacity is validated before sending'],
   ['if(save.isConnected){save.disabled=false;', 'ticket actions do not mutate detached buttons'],
-  ['if(button.isConnected){button.disabled=false;', 'capacity actions do not mutate detached buttons'],
   ['setMobileMenu(false,true)', 'mobile navigation restores focus to its trigger when closed'],
   ['item.setAttribute(\'aria-pressed\',item===button?\'true\':\'false\')', 'queue filter buttons expose their selected state'],
 ];
@@ -63,6 +61,10 @@ for (const [needle, description] of requiredInteractions) {
   if (!source.includes(needle)) {
     throw new Error('Missing Operations interaction safeguard: ' + description);
   }
+}
+
+if (source.includes('data-capacity-save') || source.includes('hc_ops_save_capacity')) {
+  throw new Error('Operations must not duplicate per-agent capacity editing; Agent Directory owns the HelpCenter limit editor.');
 }
 
 if (!source.includes("host.innerHTML=html;")) {
