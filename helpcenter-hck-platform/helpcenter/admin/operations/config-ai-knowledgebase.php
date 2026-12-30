@@ -1477,7 +1477,8 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
 }
 </style>
 
-\n<style id="hc-ai-bot-customizer-v028">
+
+<style id="hc-ai-bot-customizer-v028">
 #hc-ai-experience-card{min-width:0!important}#hc-ai-experience-card .hc-bot-customizer{min-width:0!important}
 #hc-ai-experience-card .hc-bot-intro{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:14px!important;margin:0 0 15px!important;padding:14px!important;border:1px solid #e5e8f2!important;border-radius:13px!important;background:linear-gradient(120deg,#fbfbff,#f7f8fd)!important}
 #hc-ai-experience-card .hc-bot-eyebrow{display:block!important;margin:0 0 5px!important;color:#6258bb!important;font-size:9px!important;font-weight:850!important;letter-spacing:.13em!important}
@@ -2126,7 +2127,8 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
 }
 </style>
 
-\n<style id="hc-ai-bot-customizer-v028">
+
+<style id="hc-ai-bot-customizer-v028">
 #hc-ai-experience-card{min-width:0!important}#hc-ai-experience-card .hc-bot-customizer{min-width:0!important}
 #hc-ai-experience-card .hc-bot-intro{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:14px!important;margin:0 0 15px!important;padding:14px!important;border:1px solid #e5e8f2!important;border-radius:13px!important;background:linear-gradient(120deg,#fbfbff,#f7f8fd)!important}
 #hc-ai-experience-card .hc-bot-eyebrow{display:block!important;margin:0 0 5px!important;color:#6258bb!important;font-size:9px!important;font-weight:850!important;letter-spacing:.13em!important}
