@@ -195,13 +195,12 @@
 .hc-admin-body .hc-support-settings-nav{position:static;top:auto;z-index:auto;display:flex;align-items:center;gap:7px;max-width:100%;margin:0 0 16px;padding:7px;border:1px solid #e5eaf2;border-radius:11px;background:#f8f9fc;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-x:contain}
 .hc-admin-body .hc-support-settings-nav a{display:inline-flex;align-items:center;flex:0 0 auto;min-height:34px;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:#fff;color:#596579;text-decoration:none;font-size:11px;font-weight:750;white-space:nowrap}
 .hc-admin-body .hc-support-settings-nav a:hover,.hc-admin-body .hc-support-settings-nav a:focus-visible{border-color:#dcd9f5;background:#f5f3ff;color:#5146bd}
-.hc-admin-body .hc-support-settings-form .hc-support-media-master-card .hc-admin-card-body{padding:17px 19px}
 .hc-admin-body .hc-support-media-master-toggle{display:flex;align-items:flex-start!important;gap:12px!important;min-width:0}
 .hc-admin-body .hc-support-media-master-toggle>input[type="checkbox"]{flex:0 0 18px;width:18px;height:18px;margin:3px 0 0;accent-color:#5d55c8}
 .hc-admin-body .hc-support-media-master-toggle>span{display:grid;gap:5px;min-width:0;line-height:1.5}
 .hc-admin-body .hc-support-media-master-toggle strong{display:block;color:#344158;font-size:13px;line-height:1.45}
 .hc-admin-body .hc-support-media-master-toggle small{display:block;max-width:850px;color:#7b879b;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
-.hc-admin-body .hc-support-media-master-card .hc-field-guide{margin:10px 0 0 30px;font-size:11px}
+.hc-admin-body .hc-support-media-master-toggle + .hc-field-guide{margin:10px 0 0 30px;font-size:11px;line-height:1.5}
 .hc-admin-body .hc-search-wrap{display:flex;width:100%;min-width:0;max-width:480px;flex:1 1 260px;box-sizing:border-box}
 .hc-admin-body .hc-search-wrap input{width:100%;min-width:0;min-height:40px;box-sizing:border-box}
 @media(max-width:900px){
@@ -217,8 +216,7 @@
  .hc-admin-body .hc-ai-model-card{padding:13px}
  .hc-admin-body .hc-support-settings-nav{gap:5px;padding:6px}
  .hc-admin-body .hc-support-settings-nav a{font-size:10px;padding:8px 9px}
- .hc-admin-body .hc-support-media-master-card .hc-admin-card-body{padding:14px}
- .hc-admin-body .hc-support-media-master-card .hc-field-guide{margin-left:0}
+ .hc-admin-body .hc-support-media-master-toggle + .hc-field-guide{margin-left:0}
  .hc-admin-body .hc-search-wrap{max-width:none;flex:1 1 100%}
 }
 @media(max-width:420px){
