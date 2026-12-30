@@ -1621,32 +1621,6 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     if(save.isConnected){save.disabled=false;save.removeAttribute('aria-busy');}
    });
   });
-  bindDashboardControl('hcops-performance-grid','click',function(event){
-   var button=event.target.closest('[data-capacity-save]');if(!button)return;
-   var id=button.dataset.capacitySave;
-   var input=document.getElementById('hcops-cap-'+id);
-   var status=document.querySelector('[data-capacity-status="'+id+'"]');
-   if(!input){showOpsToast('The selected agent capacity field is missing. Refresh the performance panel and try again.','error');return;}
-   var capacity=Number(input.value);
-   if(!Number.isInteger(capacity)||capacity<1||capacity>500){
-    var validationMessage='Agent HelpCenter capacity must be a whole number from 1 to 500.';
-    if(status)status.textContent=validationMessage;
-    showOpsToast(validationMessage,'warning');return;
-   }
-   button.disabled=true;button.setAttribute('aria-busy','true');
-   if(status)status.textContent='Saving…';
-   req('hc_ops_save_capacity',{agent_id:id,capacity:capacity}).then(function(data){
-    var message=data.message||'HelpCenter conversation capacity saved.';
-    if(status)status.textContent=message;
-    showOpsToast(message,'success');refresh();
-   }).catch(function(error){
-    var message=error&&error.message?error.message:'Agent capacity could not be saved.';
-    if(status)status.textContent=message;
-    showOpsToast(message,'error');
-   }).finally(function(){
-    if(button.isConnected){button.disabled=false;button.removeAttribute('aria-busy');}
-   });
-  });
   bindDashboardControl('hcops-agent-detail-select','change',function(){agentDetailsSelectedId=parseInt(this.value,10)||0;safeOpsRender('Agent details',renderAgentDetails);});
   bindDashboardControl('hcops-agent-detail-search','input',function(){safeOpsRender('Agent details',renderAgentDetails);});
   root.addEventListener('click',function(event){var trigger=event.target.closest('[data-open-agent-details]');if(!trigger)return;agentDetailsSelectedId=parseInt(trigger.getAttribute('data-agent'),10)||0;setTab('agent-details',true);renderAgentDetails();});
