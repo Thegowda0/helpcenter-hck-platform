@@ -717,7 +717,7 @@ class HC_AI_Index_Manager {
   $remaining=(int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}hc_articles a WHERE {$live_sql} AND a.id>%d",$cursor));
   $status=sanitize_key((string)get_option('hc_ai_index_status','not_started'));
   $processed=max(0,$total-$remaining);$progress=$total>0?min(100,(int)round($processed*100/$total)):($status==='complete'?100:0);
-  wp_send_json_success(array('message'=>$messages[$op],'busy'=>$batch_busy,'index_status'=>$status,'last_cursor'=>$cursor,'total'=>$total,'remaining'=>$remaining,'progress_percent'=>$progress));
+  wp_send_json_success(array('message'=>$messages[$op],'busy'=>$batch_busy,'index_status'=>$status,'cursor'=>$cursor,'total'=>$total,'remaining'=>$remaining,'progress_percent'=>$progress));
  }
  public static function ajax_retry_batch(){
   self::admin_check();global $wpdb;

@@ -54,7 +54,8 @@ assert.ok(manager.includes("$resume['last_cursor']??0"), 'resumed retry jobs rea
 assert.ok(manager.includes("$job['last_cursor']??0"), 'active job synchronization reads the migrated cursor');
 assert.match(manager, /\$job\['cursor'\]=absint\(\$job\['last_cursor'\]\?\?0\);unset\(\$job\['last_cursor'\]\);/,
   'Job History keeps its existing public cursor property for frontend compatibility');
-assert.doesNotMatch(manager.split(/\r?\n/).filter(x => /SELECT/.test(x)).join('\n'), /\bcursor\b/i,
+assert.ok(manager.includes("'cursor'=>$cursor,'total'=>$total"), 'the full-index control response retains its established cursor property');
+assert.doesNotMatch(manager.split(/\r?\n/).filter(x => /SELECT/.test(x)).join('\n'), /(?<![$\w])cursor(?![\w])/i,
   'database SELECT statements no longer query the reserved cursor identifier');
 assert.doesNotMatch(manager, /\b(?:DROP|TRUNCATE)\s+TABLE\b/i,
   'schema repair must not remove tables or truncate records');
