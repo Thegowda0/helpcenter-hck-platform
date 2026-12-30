@@ -76,7 +76,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-page-heading small{color:#929caf;font-size:10px}
 .hcops-panel{display:none;min-width:0;animation:hcops-in .16s ease}
 .hcops-panel[hidden]{display:none!important}
-.hcops-panel:not([hidden]){display:block!important}
+.hcops-panel.is-active:not([hidden]){display:block!important}
 .hcops-panel.is-active{display:block}
 @keyframes hcops-in{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}
 .hcops-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:0 0 17px}
@@ -355,7 +355,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-config-content{padding:clamp(12px,1.8vw,20px)!important;border-radius:16px!important}
 .hcops-ai-workspace{min-width:0;padding:clamp(10px,1.7vw,18px);border:1px solid #e4e9f1;border-radius:16px;background:#fff;box-shadow:0 4px 16px rgba(25,39,66,.025)}
 .hcops-ai-workspace .hc-ai-tab-panel{display:block!important;min-width:0!important}
-.hcops-ai-workspace .hc-ai-tab-panel[hidden]{display:block!important}
+.hcops-ai-workspace .hc-ai-tab-panel[hidden]{display:none!important}
 .hcops-config-content .hc-ai-tabs{display:none!important}
 #hcops-config-ai .hc-ai-tab-panel:not(#hc-ai-panel-knowledge){display:none!important}
 #hcops-config-ai #hc-ai-panel-knowledge{display:block!important}
