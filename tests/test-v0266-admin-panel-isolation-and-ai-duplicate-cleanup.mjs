@@ -9,8 +9,8 @@ const ably = read(root + 'helpcenter/admin/operations/config-ably.php');
 const push = read(root + 'helpcenter/admin/web-push.php');
 const plugin = read(root + 'helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.2.67'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.67')"));
+assert.ok(plugin.includes('* Version: 0.2.68'));
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.68')"));
 
 // Only the dashboard is visible in the server-rendered initial state.
 const topPanels = [...operations.matchAll(/<section class="hcops-panel[^"]*"[^>]*data-ops-panel="([^"]+)"[^>]*>/g)];
