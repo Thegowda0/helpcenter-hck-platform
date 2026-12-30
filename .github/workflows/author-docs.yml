@@ -29,6 +29,7 @@ jobs:
       - name: Verify generated portal files
         run: |
           test -s author-docs/dist/index.html
+          test -s author-docs/dist/admin/index.html
           test -s author-docs/dist/_redirects
           test -s author-docs/dist/reference.json
           test -s author-docs/dist/build-meta.json
