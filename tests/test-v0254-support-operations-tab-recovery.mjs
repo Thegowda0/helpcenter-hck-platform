@@ -183,5 +183,5 @@ assert.equal(activeOverview.hidden, false, 'a missing destination preserves the 
 assert.equal(activeOverview.classList.contains('is-active'), true, 'a missing destination preserves the current active panel');
 
 assert.ok(source.includes('.hcops-panel[hidden]{display:none!important}'), 'hidden panels are forcibly hidden');
-assert.ok(source.includes('.hcops-panel:not([hidden]){display:block!important}'), 'visible panels are protected from conflicting stylesheet rules');
+assert.ok(source.includes('.hcops-panel.is-active:not([hidden]){display:block!important}'), 'only the selected visible panel is protected from conflicting stylesheet rules');
 console.log('PASS: v0.2.54 Support Operations tabs, detached-panel recovery and missing-panel fail-safe.');
