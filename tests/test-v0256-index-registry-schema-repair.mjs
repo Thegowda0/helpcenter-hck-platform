@@ -6,7 +6,7 @@ const root = 'helpcenter-hck-platform/';
 const manager = read(root + 'helpcenter/class-hc-ai-index-manager.php');
 const plugin = read(root + 'helpcenter-hck-platform.php');
 
-assert.match(manager, /const DB_VERSION='1\.3\.2'/, 'the additive registry schema migration has a new DB version');
+assert.match(manager, /const DB_VERSION='1\.3\.3'/, 'the additive registry schema migration has a new DB version');
 
 const columnsStart = manager.indexOf('private static function schema_columns()');
 const columnsEnd = manager.indexOf('/** Return true only when all Index Manager tables', columnsStart);
