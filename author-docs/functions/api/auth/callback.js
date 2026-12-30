@@ -9,7 +9,7 @@ export async function onRequestGet({ request, env }) {
     cookieHeader(STATE_COOKIE, "", { path: "/", maxAge: 0 }),
     cookieHeader("hc_docs_oauth_state", "", { path: "/api/auth/", maxAge: 0 })
   ];
-  const fail = code => redirect(new URL("/?admin=1&error=" + encodeURIComponent(code), request.url).toString(), {
+  const fail = code => redirect(new URL("/admin/?error=" + encodeURIComponent(code), request.url).toString(), {
     "Set-Cookie": clearState
   });
 
@@ -84,7 +84,7 @@ export async function onRequestGet({ request, env }) {
   }), { expirationTtl: SESSION_TTL });
 
   const sessionCookie = cookieHeader(SESSION_COOKIE, sid, { path: "/api/", maxAge: SESSION_TTL });
-  return redirect(new URL("/?admin=1&login=success", request.url).toString(), {
+  return redirect(new URL("/admin/?login=success", request.url).toString(), {
     "Set-Cookie": [...clearState, sessionCookie]
   });
 }

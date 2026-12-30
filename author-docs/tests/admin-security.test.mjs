@@ -18,6 +18,7 @@ const callbackModule = await import("../functions/api/auth/callback.js");
 const app = read("app.js");
 const css = read("styles.css");
 const html = read("index.html");
+const adminHtml = read("admin/index.html");
 const redirects = read("_redirects");
 const docs = JSON.parse(read("docs.json"));
 const buildText = read("scripts/build.mjs");
@@ -56,7 +57,10 @@ assert.match(css, /\.admin-grid/);
 assert.match(css, /\.admin-field textarea/);
 assert.match(html, /href="\/\?admin=1"/);
 assert.match(html, /href="\/styles\.css"/);
-assert.match(html, /src="\/app\.js"/);
+assert.match(html, /src="\/app\.js(?:\?[^\"]*)?"/);
+assert.match(adminHtml, /id="content"/);
+assert.match(adminHtml, /src="\/app\.js(?:\?[^\"]*)?"/);
+assert.match(adminHtml, /<title>Documentation Admin/);
 assert.match(app, /fetch\("\/docs\.json"\)/);
 assert.match(app, /fetch\("\/reference\.json"\)/);
 assert.match(app, /const tableSep=line=>/);
@@ -65,8 +69,9 @@ assert.ok(app.includes("<ol>"));
 assert.match(buildText, /Scheduled event/);
 assert.match(css, /\.article-body \.doc-table-wrap/);
 assert.match(css, /\.shell\.nav-open \.sidebar-backdrop/);
-assert.match(redirects, /^\/admin \/\?admin=1 302/m);
-assert.match(redirects, /^\/admin\/ \/\?admin=1 302/m);
+assert.match(redirects, /^\/admin \/admin\/ 301/m);
+assert.doesNotMatch(redirects, /^\/admin\/ \/\?admin=1/m);
+assert.match(buildText, /admin\/index\.html/);
 assert.ok(docs.some(x => x.id === "documentation-admin"));
 assert.ok(docs.some(x => x.id === "index-manager-internals"));
 assert.ok(docs.some(x => x.id === "live-support-lifecycle-internals"));
@@ -141,6 +146,8 @@ const deniedCallback = await callbackModule.onRequestGet({
   env: oauthEnv
 });
 assert.equal(deniedCallback.status, 302);
+assert.match(deniedCallback.headers.get("Location") || "", /\/admin\/\?error=/);
+assert.match(deniedCallback.headers.get("Location") || "", /\/admin\/\?error=/);
 assert.match(deniedCallback.headers.get("Location") || "", /github_authorization_error_access_denied/,
   "provider denial must not be mislabeled as missing state");
 

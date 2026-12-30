@@ -1,2 +1,2 @@
-/admin /?admin=1 302
-/admin/ /?admin=1 302
+# Canonical admin URL is a real static page at /admin/index.html.
+/admin /admin/ 301

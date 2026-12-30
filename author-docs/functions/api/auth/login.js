@@ -14,7 +14,7 @@ const noStoreHeaders = {
 
 export async function onRequestGet({ request, env }) {
   if (missingConfig(env).length) {
-    return redirect(new URL("/admin?setup=1", request.url).toString());
+    return redirect(new URL("/admin/?setup=1", request.url).toString());
   }
 
   const stateBytes = crypto.getRandomValues(new Uint8Array(32));
