@@ -1,3 +1,18 @@
+## 0.2.68 — Complete Support and HCK UI audit
+
+- Complete the Support Agents responsive layout: replace the horizontal section strip with a responsive icon-led grid, reflow directory controls and table rows, and style the action menu after its script moves it to the document body.
+- Keep per-agent HelpCenter capacity editing in Agent Directory only; preserve the product-level default and separate HCK capacity configuration.
+- Add a compatibility fallback for the unassigned-work KPI so both the current actionable-work key and the legacy unassigned key display the inbox icon.
+- Correct the HelpCenter operational email-template summary cascade so Font Awesome icons, descriptions and chevrons render together without a competing plus glyph; retain the open-by-default Email Templates disclosure.
+- Add Font Awesome icons and a responsive grid to HelpCenter Support Settings navigation, enforce the attachment master-toggle/helper-text alignment, and prevent the Appearance settings navigation from overlaying its introduction.
+- Compact AI model cards and selectors; constrain model-picker menus, schedule/cost controls, article and extended-source filters, golden-dataset textarea and KB Health action button at desktop, tablet and phone breakpoints.
+- Apply the responsive article/category/FAQ search toolbar layout to the actual templates.
+- Override the more-specific HCK dashboard/My Tickets one-line ticket-subject rule so long and no-space subjects wrap; improve responsive ticket-row spacing and active rating-star visibility.
+- Prevent a still-pending reopen request from appearing alongside the generic closed-ticket card after the reopen window expires.
+- Truncate long merge-ticket option labels safely while preserving the full subject in the option title.
+- Preserve the existing OTP template in the active HCK email-template route and its essential-account-email delivery handling.
+- Add a comprehensive v0.2.68 UI regression test. No database schema, customer/ticket records, credentials, uploads or AI vectors are changed.
+
 ## 0.2.67 — Responsive Support Operations and HCK customer experience fixes
 
 - Restore the inbox icon and highlighted KPI treatment for unassigned actionable work in Support Operations.

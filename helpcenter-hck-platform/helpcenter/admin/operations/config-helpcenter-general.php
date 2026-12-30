@@ -6,7 +6,7 @@ $hc_handoff_timeout_label = $hc_handoff_timeout_minutes . ' minute' . ($hc_hando
 $can_edit_support_settings = current_user_can('manage_options');
 ?>
 <div class="hcops-native-settings"><div class="hcops-native-settings-head"><span class="hcops-eyebrow">HELP CENTER GENERAL</span><h2>HelpCenter support settings</h2><p>Conversation file sharing, queue routing, follow-up, notifications and HelpCenter attachment limits. Agent eligibility is now managed centrally in Support Agents.</p></div>
-<nav class="hc-support-settings-nav" aria-label="HelpCenter support settings"><a href="#support-media">File sharing</a><a href="#support-context">Conversation context</a><a href="#support-followup">Follow-up</a><a href="#support-notifications">Shared alerts</a><a href="#support-attachments">File limits</a></nav>
+<nav class="hc-support-settings-nav" aria-label="HelpCenter support settings"><a href="#support-media"><i class="fa-solid fa-paperclip" aria-hidden="true"></i><span>File sharing</span></a><a href="#support-context"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Conversation context</span></a><a href="#support-followup"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Follow-up</span></a><a href="#support-notifications"><i class="fa-solid fa-bell" aria-hidden="true"></i><span>Shared alerts</span></a><a href="#support-attachments"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>File limits</span></a></nav>
 <form id="hcSettingsForm" class="hc-admin-settings hc-support-settings-form">
 <input type="hidden" name="hc_settings_scope" value="support">
 <section class="hc-admin-card hc-support-media-master-card" id="support-media"><div class="hc-admin-card-head"><h3><i class="fas fa-paperclip"></i> Conversation file sharing</h3><span class="hc-support-media-state" id="hcSupportMediaState"><?php echo (($s['hc_ai_support_media_enabled']??'1')==='1')?'Enabled':'Disabled'; ?></span></div><div class="hc-admin-card-body"><label class="hc-admin-switch hc-support-media-master-toggle"><input type="checkbox" name="settings[hc_ai_support_media_enabled]" value="1" <?php checked(($s['hc_ai_support_media_enabled']??'1'),'1'); ?> id="hcSupportMediaToggle"> <span><strong>Allow visitors and agents to exchange attachments</strong><small>When enabled, customers and assigned agents can upload and send images, documents and other permitted files in active conversations.</small></span></label><p class="hc-field-guide">This is the master switch for HelpCenter conversation attachments. Save Support Settings after changing it.</p></div></section>
@@ -170,4 +170,62 @@ var ids=document.getElementById('hcAiSupportAgentIds'),form=document.getElementB
 .hcops-app #hcSettingsForm .hcops-settings-context-toggle{align-items:center}
 @media(max-width:850px){.hcops-app #hcSettingsForm .hc-support-settings-nav{position:relative;top:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.hcops-app #hcSettingsForm .hc-support-settings-nav a{flex:0 0 auto}.hcops-app #hcSettingsForm .hc-support-save-dock{left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));max-width:none}}
 @media(max-width:600px){.hcops-app .hcops-native-settings-head{padding:14px}.hcops-app #hcSettingsForm .hc-admin-card-head{align-items:flex-start;padding:11px 12px}.hcops-app #hcSettingsForm .hc-admin-card-body{padding:12px}.hcops-app #hcSettingsForm .hc-support-notification-grid{grid-template-columns:minmax(0,1fr)}.hcops-app #hcSettingsForm .hc-support-save-dock{align-items:stretch;flex-direction:column}.hcops-app #hcSettingsForm .hc-support-save-dock span{max-width:none}.hcops-app #hcSettingsForm .hc-support-save-dock button{width:100%;justify-content:center}}
+</style>
+
+<style id="hcops-helpcenter-general-navigation-and-master-toggle-final">
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{
+ position:relative!important;top:auto!important;z-index:2!important;
+ display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
+ flex-wrap:initial!important;gap:6px!important;max-width:100%!important;
+ overflow:visible!important;margin:0 0 15px!important;padding:7px!important;
+ border:1px solid #e5e9f1!important;border-radius:12px!important;background:#f8f9fc!important;
+ box-shadow:none!important;backdrop-filter:none!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;
+ gap:8px!important;min-width:0!important;min-height:39px!important;padding:8px 9px!important;
+ border:1px solid #e5e9f1!important;border-radius:9px!important;background:#fff!important;
+ color:#58657a!important;font-size:10px!important;line-height:1.3!important;
+ font-weight:750!important;text-decoration:none!important;white-space:normal!important;overflow-wrap:anywhere!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a i{
+ display:grid!important;place-items:center!important;flex:0 0 17px!important;width:17px!important;
+ color:#655cc1!important;font-size:12px!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a:hover,
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a:focus-visible{
+ border-color:#c9c4ed!important;background:#f5f4ff!important;color:#493fae!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle{
+ display:flex!important;align-items:flex-start!important;gap:11px!important;min-width:0!important;
+ margin:0!important;line-height:1.5!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle>input[type="checkbox"]{
+ display:block!important;flex:0 0 18px!important;width:18px!important;height:18px!important;
+ min-height:18px!important;margin:3px 0 0!important;accent-color:#5d55c8!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle>span{
+ display:grid!important;gap:5px!important;min-width:0!important;flex:1 1 auto!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle strong{
+ display:block!important;margin:0!important;color:#344158!important;font-size:13px!important;line-height:1.45!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle small{
+ display:block!important;max-width:850px!important;color:#7b879b!important;font-size:11px!important;
+ line-height:1.55!important;overflow-wrap:anywhere!important
+}
+body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{
+ display:block!important;margin:10px 0 0 29px!important;font-size:11px!important;line-height:1.5!important
+}
+@media(max-width:980px){
+ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:640px){
+ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a{min-height:37px!important;padding:8px!important}
+ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{margin-left:0!important}
+}
+@media(max-width:360px){
+ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:minmax(0,1fr)!important}
+}
 </style>

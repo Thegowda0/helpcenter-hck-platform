@@ -853,4 +853,97 @@ body.hc-agent-overview-open{overflow:hidden!important}
 @media(hover:none){
  #hc-agents-admin .hc-agent-menu-panel{box-shadow:0 12px 30px rgba(24,34,58,.16)!important}
 }
+
+/* v0.2.68: final responsive navigation, directory layout and detached action menu portal */
+#hc-agents-admin .hc-agents-workspace-nav{
+ position:relative!important;top:auto!important;z-index:2!important;
+ display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
+ align-items:stretch!important;gap:7px!important;max-width:100%!important;
+ margin:0 0 16px!important;padding:8px!important;overflow:visible!important;
+ border:1px solid #e5e9f1!important;border-radius:12px!important;background:#f8f9fc!important;
+ box-shadow:none!important;backdrop-filter:none!important
+}
+#hc-agents-admin .hc-agents-workspace-nav a{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;
+ gap:8px!important;min-width:0!important;min-height:39px!important;padding:8px 10px!important;
+ border:1px solid #e5e9f1!important;border-radius:9px!important;background:#fff!important;
+ color:#58657a!important;font-size:10px!important;font-weight:750!important;
+ line-height:1.3!important;white-space:normal!important;overflow-wrap:anywhere!important
+}
+#hc-agents-admin .hc-agents-workspace-nav a i{display:grid;place-items:center;flex:0 0 18px;width:18px;color:#655cc1;font-size:13px}
+#hc-agents-admin .hc-agents-workspace-nav a:hover,#hc-agents-admin .hc-agents-workspace-nav a:focus-visible{
+ border-color:#c9c4ed!important;background:#f5f4ff!important;color:#493fae!important
+}
+#hc-agents-admin .hc-agents-workspace-nav a:focus-visible{outline:3px solid rgba(91,81,188,.18)!important;outline-offset:2px!important}
+#hc-agents-admin .hc-agent-directory-tools{
+ display:grid!important;grid-template-columns:minmax(180px,1fr) auto auto!important;
+ align-items:center!important;gap:9px!important;min-width:0!important;max-width:100%!important
+}
+#hc-agents-admin .hc-agent-directory-tools .hc-agent-search-wrap{min-width:0!important;width:100%!important;max-width:none!important}
+#hc-agents-admin .hc-agent-directory-tools .hc-agent-search-wrap input{width:100%!important;min-width:0!important;max-width:none!important;box-sizing:border-box!important}
+#hc-agents-admin .hc-agent-directory-filters{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-start!important;gap:4px!important;min-width:0!important}
+#hc-agents-admin .hc-agent-directory-filters button{min-width:0!important;white-space:nowrap!important}
+#hc-agents-admin .hc-agent-directory-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-end!important;gap:6px!important;min-width:0!important}
+#hc-agents-admin #hc-agent-directory-status{grid-column:1/-1!important;min-width:0!important;overflow-wrap:anywhere!important;margin:0!important}
+#hc-agents-admin .hc-agent-table-wrap{width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important;overflow-y:visible!important;overscroll-behavior-x:contain!important}
+#hc-agents-admin .hc-agent-table-wrap table{width:100%!important;min-width:900px!important;table-layout:fixed!important;border-collapse:separate!important}
+#hc-agents-admin .hc-agent-table-wrap td{min-width:0!important;overflow-wrap:anywhere!important;vertical-align:middle!important}
+#hc-agents-admin .hc-agent-identity-card,#hc-agents-admin .hc-agent-identity{min-width:0!important;max-width:100%!important}
+#hc-agents-admin .hc-agent-workload{grid-template-columns:minmax(0,1fr) 70px!important;gap:7px!important;min-width:0!important}
+#hc-agents-admin .hc-agent-ticket-overview{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;min-width:0!important}
+#hc-agents-admin .hc-agent-ticket-product{min-width:0!important;padding:7px!important;overflow-wrap:anywhere!important}
+#hc-agents-admin .hc-agent-row-actions{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;flex-wrap:nowrap!important;min-width:0!important}
+#hc-agents-admin .hc-agent-view-details{min-width:0!important;padding:7px 8px!important;font-size:9px!important}
+#hc-agents-admin .hc-agent-menu{position:relative!important;z-index:10!important;flex:0 0 auto!important}
+#hc-agents-admin .hc-agent-menu>summary{width:34px!important;height:34px!important;min-width:34px!important;padding:0!important}
+#hc-agents-admin .hc-agent-menu-panel{display:none!important;position:absolute!important;top:calc(100% + 5px)!important;right:0!important;left:auto!important;z-index:1000!important;width:215px!important;max-width:calc(100vw - 24px)!important;margin:0!important;padding:6px!important;border:1px solid #e1e6ef!important;border-radius:11px!important;background:#fff!important;box-shadow:0 12px 32px rgba(28,39,67,.16)!important}
+#hc-agents-admin .hc-agent-menu[open] .hc-agent-menu-panel{display:grid!important}
+#hc-agents-admin .hc-agent-menu-panel button{display:flex!important;align-items:center!important;gap:9px!important;width:100%!important;min-height:36px!important;padding:8px 9px!important;border:0!important;border-radius:7px!important;background:transparent!important;color:#48566d!important;text-align:left!important;font-size:10px!important;font-weight:700!important}
+#hc-agents-admin .hc-agent-menu-panel button i{display:inline-grid!important;place-items:center!important;flex:0 0 15px!important;width:15px!important;color:#7b70c9!important}
+#hc-agents-admin .hc-agent-menu-panel button:hover{background:#f5f4ff!important;color:#483eae!important}
+#hc-agents-admin .hc-agent-menu-panel button.is-danger,#hc-agents-admin .hc-agent-menu-panel button.is-danger i{color:#b34150!important}
+.hc-agent-menu-portal{
+ display:grid!important;gap:3px!important;box-sizing:border-box!important;
+ position:fixed!important;z-index:100220!important;visibility:visible!important;opacity:1!important;
+ padding:7px!important;border:1px solid #e1e6ef!important;border-radius:11px!important;
+ background:#fff!important;box-shadow:0 14px 34px rgba(28,39,67,.2)!important;
+ font-family:Inter,system-ui,sans-serif!important
+}
+.hc-agent-menu-portal button{
+ display:flex!important;align-items:center!important;gap:9px!important;width:100%!important;
+ min-height:37px!important;padding:8px 10px!important;border:0!important;border-radius:7px!important;
+ background:transparent!important;color:#48566d!important;text-align:left!important;
+ font:700 10px/1.35 Inter,system-ui,sans-serif!important;cursor:pointer!important;white-space:normal!important
+}
+.hc-agent-menu-portal button i{display:inline-grid!important;place-items:center!important;flex:0 0 15px!important;width:15px!important;color:#7b70c9!important}
+.hc-agent-menu-portal button:hover{background:#f5f4ff!important;color:#483eae!important}
+.hc-agent-menu-portal button.is-danger,.hc-agent-menu-portal button.is-danger i{color:#b34150!important}
+@media(max-width:1100px){
+ #hc-agents-admin .hc-agents-workspace-nav{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #hc-agents-admin .hc-agent-directory-tools{grid-template-columns:minmax(0,1fr) auto!important}
+ #hc-agents-admin .hc-agent-directory-filters{grid-column:1/-1!important;grid-row:2!important}
+ #hc-agents-admin .hc-agent-directory-actions{grid-column:2!important;grid-row:1!important}
+ #hc-agents-admin #hc-agent-directory-status{grid-column:1/-1!important}
+}
+@media(max-width:680px){
+ #hc-agents-admin .hc-agents-workspace-nav{grid-template-columns:repeat(2,minmax(0,1fr))!important;position:relative!important}
+ #hc-agents-admin .hc-agents-workspace-nav a{min-height:37px!important;padding:8px!important}
+ #hc-agents-admin .hc-agent-directory-tools{grid-template-columns:minmax(0,1fr)!important;padding:10px!important}
+ #hc-agents-admin .hc-agent-directory-tools .hc-agent-search-wrap,
+ #hc-agents-admin .hc-agent-directory-filters,
+ #hc-agents-admin .hc-agent-directory-actions,
+ #hc-agents-admin #hc-agent-directory-status{grid-column:1!important;grid-row:auto!important}
+ #hc-agents-admin .hc-agent-directory-filters{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #hc-agents-admin .hc-agent-directory-filters button{width:100%!important;white-space:normal!important}
+ #hc-agents-admin .hc-agent-directory-actions{justify-content:flex-start!important}
+ #hc-agents-admin .hc-agent-directory-actions button{flex:1 1 auto!important}
+ #hc-agents-admin .hc-agent-table-wrap{overflow:visible!important;border:0!important}
+ #hc-agents-admin .hc-agent-table-wrap table{min-width:0!important;display:block!important}
+ #hc-agents-admin .hc-agent-menu-panel{position:static!important;width:100%!important;max-width:100%!important;margin-top:6px!important}
+ #hc-agents-admin .hc-agent-workload{grid-template-columns:minmax(0,1fr) 68px!important}
+}
+@media(max-width:390px){
+ #hc-agents-admin .hc-agents-workspace-nav{grid-template-columns:minmax(0,1fr)!important}
+}
+
 </style>

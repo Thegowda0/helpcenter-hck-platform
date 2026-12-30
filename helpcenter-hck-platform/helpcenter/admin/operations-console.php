@@ -1909,6 +1909,37 @@ window.hcAdmin = {
 }
 
 </style>
+
+<style id="hcops-email-template-summary-icons-final-v0268">
+.hcops-email-template-editor>summary{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;min-width:0!important;max-width:100%!important;padding:11px 13px!important}
+.hcops-email-template-editor>summary:after{content:none!important;display:none!important}
+.hcops-email-template-editor>summary .hcops-template-summary-icon{display:grid!important;place-items:center!important;flex:0 0 32px!important;width:32px!important;height:32px!important;margin:0!important;border-radius:9px!important;background:#eeedff!important;color:#5a51c6!important;font-size:13px!important}
+.hcops-email-template-editor>summary .hcops-template-summary-copy{display:grid!important;align-content:center!important;gap:3px!important;flex:1 1 auto!important;min-width:0!important;margin:0!important}
+.hcops-email-template-editor>summary .hcops-template-summary-copy strong{display:block!important;margin:0!important;color:#27364d!important;font-size:11px!important;line-height:1.4!important;font-weight:800!important;overflow-wrap:anywhere!important}
+.hcops-email-template-editor>summary .hcops-template-summary-copy small{display:block!important;margin:0!important;color:#7f8a9d!important;font-size:9px!important;line-height:1.45!important;font-weight:500!important;overflow-wrap:anywhere!important}
+.hcops-email-template-editor>summary .hcops-template-chevron{display:inline-grid!important;place-items:center!important;flex:0 0 18px!important;width:18px!important;margin:0 0 0 auto!important;color:#929caf!important;font-size:11px!important}
+.hcops-email-template-editor[open]>summary .hcops-template-chevron{transform:rotate(180deg)!important}
+@media(max-width:600px){
+ .hcops-email-template-editor>summary{align-items:flex-start!important;gap:8px!important;padding:10px!important}
+ .hcops-email-template-editor>summary .hcops-template-summary-icon{flex-basis:29px!important;width:29px!important;height:29px!important}
+ .hcops-email-template-editor>summary .hcops-template-chevron{margin-top:7px!important}
+}
+</style>
+<script id="hcops-kpi-icon-fallback-v0268">
+(function(){
+ 'use strict';
+ document.querySelectorAll('.hcops-kpi strong[data-kpi="unassigned"],.hcops-kpi strong[data-kpi="unassigned_actionable"]').forEach(function(value){
+  var card=value.closest('.hcops-kpi'),head=card&&card.querySelector('.hcops-kpi-head');
+  if(!head||head.querySelector('.hcops-kpi-icon'))return;
+  card.style.setProperty('--kpi-glow','#f2efff');
+  card.style.setProperty('--kpi-icon-bg','#f2efff');
+  card.style.setProperty('--kpi-icon','#655abd');
+  var icon=document.createElement('span');icon.className='hcops-kpi-icon';icon.setAttribute('aria-hidden','true');
+  var glyph=document.createElement('i');glyph.className='fa-solid fa-inbox';icon.appendChild(glyph);head.appendChild(icon);
+ });
+})();
+</script>
+
 </body>
 </html>
 

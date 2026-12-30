@@ -4788,3 +4788,28 @@ body.woocommerce-account [class*="floating"][class*="order"] {
  .hck-stars{gap:5px!important}
  .hck-stars .hck-star{font-size:32px!important;min-width:30px;min-height:36px;padding:2px}
 }
+/* v0.2.68: explicit specificity fixes for customer dashboard and ticket list subject wrapping */
+.hck-page-dashboard .hck-ticket-row,.hck-page-my-tickets .hck-ticket-row{max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
+.hck-page-dashboard .hck-ticket-content,.hck-page-my-tickets .hck-ticket-content{flex:1 1 auto!important;min-width:0!important;max-width:100%!important;overflow:hidden!important}
+.hck-page-dashboard .hck-ticket-subject,.hck-page-my-tickets .hck-ticket-subject{
+ display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ overflow:visible!important;text-overflow:clip!important;white-space:normal!important;
+ overflow-wrap:anywhere!important;word-break:break-word!important;line-height:1.45!important
+}
+.hck-page-dashboard .hck-ticket-top,.hck-page-my-tickets .hck-ticket-top{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ flex-wrap:wrap!important;gap:6px 9px!important;min-width:0!important
+}
+.hck-page-dashboard .hck-ticket-number,.hck-page-my-tickets .hck-ticket-number{min-width:0!important;max-width:100%!important;overflow-wrap:anywhere!important}
+.hck-page-dashboard .hck-ticket-meta,.hck-page-my-tickets .hck-ticket-meta{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:6px 10px!important;min-width:0!important}
+.hck-page-view .hck-customer-reopen-request,.hck-page-view .hck-reopen-card{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important}
+.hck-page-view .hck-customer-reopen-request h3,.hck-page-view .hck-reopen-card h3{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important;line-height:1.35!important}
+.hck-page-view .hck-customer-reopen-request textarea{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
+.hck-stars .hck-star{color:#c5cbd5!important;cursor:pointer!important;transition:color .12s ease,transform .12s ease!important}
+.hck-stars .hck-star i{color:inherit!important;-webkit-text-fill-color:currentColor!important}
+.hck-stars .hck-star.active,.hck-stars .hck-star.active i{color:#f59e0b!important;-webkit-text-fill-color:#f59e0b!important}
+.hck-stars .hck-star:focus-visible{outline:3px solid rgba(245,158,11,.25)!important;outline-offset:2px!important;border-radius:7px!important}
+@media(max-width:640px){
+ .hck-page-dashboard .hck-ticket-row,.hck-page-my-tickets .hck-ticket-row{align-items:flex-start!important;gap:9px!important;padding:12px!important}
+ .hck-page-dashboard .hck-ticket-subject,.hck-page-my-tickets .hck-ticket-subject{font-size:12px!important;line-height:1.45!important}
+}
