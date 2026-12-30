@@ -1765,7 +1765,6 @@ body.hck-body {
     .hck-badge-lg { margin-left: auto !important; padding: 4px 10px !important; font-size: 9px !important; }
 }
 
-sudo tee -a /var/www/hckimg.site/public/wp-content/themes/elessi-theme-child/hck-ticket/assets/customer/customer.css > /dev/null << 'EOF'
 
 /* Reopen card */
 .hck-reopen-card { text-align: center; padding: 32px 24px; }
@@ -1799,7 +1798,7 @@ sudo tee -a /var/www/hckimg.site/public/wp-content/themes/elessi-theme-child/hck
     border: 1px solid #E2E8F0;
 }
 .hck-system-msg span i { font-size: 11px; opacity: 0.7; }
-EOF
+
 /* =============================================
    GLOBAL BUTTON FIX — APPLIES EVERYWHERE
    ============================================= */
