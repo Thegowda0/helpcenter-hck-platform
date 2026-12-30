@@ -12,6 +12,7 @@ const login = read("functions/api/auth/login.js");
 const session = read("functions/api/auth/session.js");
 const adminApi = read("functions/api/admin/articles.js");
 const loginModule = await import("../functions/api/auth/login.js");
+const stateCheckModule = await import("../functions/api/auth/state-check.js");
 const callbackModule = await import("../functions/api/auth/callback.js");
 const app = read("app.js");
 const css = read("styles.css");
@@ -31,6 +32,8 @@ assert.match(callback, /hasStateCookie: !!expected/);
 assert.match(callback, /github_authorization_error_/);
 assert.match(login, /scope.*public_repo|public_repo/);
 assert.match(login, /target\.searchParams\.set\("state", state\)/);
+assert.match(login, /same-origin page/);
+assert.match(login, /Cloudflare-CDN-Cache-Control/);
 assert.match(session, /login: session\.login/);
 assert.doesNotMatch(session, /token:\s*session\.token/);
 assert.match(adminApi, /sameOrigin\(request\)/);
@@ -83,14 +86,37 @@ const loginResponse = await loginModule.onRequestGet({
   request: new Request(base + "/api/auth/login"),
   env: oauthEnv
 });
-assert.equal(loginResponse.status, 302, "login must redirect to GitHub");
-const authorizeUrl = new URL(loginResponse.headers.get("Location"));
+assert.equal(loginResponse.status, 200, "login must first return a same-origin cookie verification page");
+assert.equal(loginResponse.headers.get("Location"), null, "login must not leave for GitHub before cookie verification");
+assert.match(loginResponse.headers.get("Cache-Control") || "", /no-store/, "login response must not be cached");
+assert.match(loginResponse.headers.get("Cloudflare-CDN-Cache-Control") || "", /no-store/, "Cloudflare edge caching must be disabled for login");
+const loginHtml = await loginResponse.text();
+const authorizeMatch = loginHtml.match(/const authorizeUrl=("https:\/\/github\.com[^"]+");/);
+assert.ok(authorizeMatch, "login page must hold the GitHub authorization URL until the cookie probe succeeds");
+const authorizeUrl = new URL(JSON.parse(authorizeMatch[1]));
 assert.equal(authorizeUrl.origin, "https://github.com");
 assert.equal(authorizeUrl.pathname, "/login/oauth/authorize");
 assert.match(authorizeUrl.searchParams.get("state") || "", /^[a-f0-9]{64}$/, "login must send a high-entropy state value");
 assert.equal(authorizeUrl.searchParams.get("redirect_uri"), base + "/api/auth/callback");
-assert.match(loginResponse.headers.get("Set-Cookie") || "", new RegExp("hc_docs_oauth_state_v2=" + authorizeUrl.searchParams.get("state")));
-assert.match(loginResponse.headers.get("Set-Cookie") || "", /Path=\//, "state cookie must be available at the root callback path");
+const setCookie = loginResponse.headers.get("Set-Cookie") || "";
+assert.match(setCookie, new RegExp("hc_docs_oauth_state_v2=" + authorizeUrl.searchParams.get("state")));
+assert.match(setCookie, /Path=\//, "state cookie must be available at the root callback path");
+assert.match(loginHtml, /fetch\("\/api\/auth\/state-check"/);
+assert.match(loginHtml, /window\.location\.replace\(authorizeUrl\)/);
+const cookiePair = setCookie.split(";")[0];
+const cookieProbe = await stateCheckModule.onRequestGet({
+  request: new Request(base + "/api/auth/state-check", { headers: { Cookie: cookiePair } }),
+  env: oauthEnv
+});
+assert.equal(cookieProbe.status, 200, "state check must confirm a cookie delivered by the login response");
+assert.equal((await cookieProbe.json()).cookiePresent, true);
+const missingCookieProbe = await stateCheckModule.onRequestGet({
+  request: new Request(base + "/api/auth/state-check"),
+  env: oauthEnv
+});
+assert.equal(missingCookieProbe.status, 409, "state check must detect when the browser did not retain the cookie");
+assert.equal((await missingCookieProbe.json()).cookiePresent, false);
+assert.match(cookieProbe.headers.get("Cache-Control") || "", /no-store/, "cookie probe must not be cached");
 
 const deniedCallback = await callbackModule.onRequestGet({
   request: new Request(base + "/api/auth/callback?error=access_denied"),
