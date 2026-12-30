@@ -9,7 +9,7 @@ const plugin = read(root + 'helpcenter-hck-platform.php');
 assert.match(manager, /const DB_VERSION='1\.3\.3'/, 'the additive registry schema migration has a new DB version');
 
 const columnsStart = manager.indexOf('private static function schema_columns()');
-const columnsEnd = manager.indexOf('/** Return true only when all Index Manager tables', columnsStart);
+const columnsEnd = manager.indexOf('/** Return true only when all manager tables', columnsStart);
 assert.ok(columnsStart >= 0 && columnsEnd > columnsStart, 'registry and job snapshot columns are centrally declared');
 const columns = manager.slice(columnsStart, columnsEnd);
 for (const column of [
@@ -17,7 +17,7 @@ for (const column of [
   'unexpected_vector_count', 'metadata_mismatch_count', 'vector_health_status',
   'vector_audit_at', 'vector_health_error', 'quality_score', 'checked_at',
   'index_dimension', 'index_total_vector_count', 'namespace_vector_count',
-  'audit_namespace', 'index_fullness', 'stats_captured_at'
+  'audit_namespace', 'index_fullness', 'stats_captured_at', 'last_cursor'
 ]) {
   assert.ok(columns.includes("'" + column + "'"), 'schema migration declares ' + column);
 }
@@ -30,9 +30,11 @@ assert.ok(completeStart >= 0 && ensureStart > completeStart && installStart > en
   'schema inspection and repair helpers are placed before install');
 
 const complete = manager.slice(completeStart, ensureStart);
-assert.ok(complete.includes("array('sources','jobs','job_items')"), 'the fast path verifies all manager tables exist');
+assert.ok(complete.includes('self::required_columns()'), 'the fast path verifies the required columns for all manager tables');
+assert.ok(complete.includes('self::required_indexes()'), 'the fast path verifies every required index');
+assert.ok(complete.includes("SHOW TABLES LIKE "), 'the fast path verifies that each manager table exists');
 assert.ok(complete.includes("SHOW COLUMNS FROM "), 'the fast path inspects real table columns');
-assert.ok(complete.includes('self::schema_columns()'), 'the fast path verifies every required additive column');
+assert.ok(complete.includes('SHOW INDEX FROM '), 'the fast path inspects real table indexes');
 
 const ensure = manager.slice(ensureStart, installStart);
 assert.ok(ensure.includes('ALTER TABLE '), 'missing fields are added with a non-destructive ALTER TABLE');
