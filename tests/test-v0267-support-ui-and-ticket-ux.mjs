@@ -70,7 +70,8 @@ assert.ok(searchLog.includes("aria-sort')") || searchLog.includes("setAttribute(
 // Customer login: [hidden] wins against grid display, each nonce field has no duplicate ID,
 // and OTP delivery routes through its own editable essential template.
 assert.ok(login.includes('.hck-auth-form[hidden],#hckEmailOtpLogin[hidden]{display:none!important}'));
-assert.ok(!login.includes("wp_nonce_field('hck_customer_login'"));
+assert.equal((login.match(/wp_nonce_field\('hck_customer_login'/g) || []).length, 4);
+assert.ok(login.includes("str_replace(' id=\"hck_customer_login_nonce\"'"), 'WordPress nonce helper output drops the repeated ID while preserving the nonce name');
 assert.ok(login.includes("hck_send_template_mail("));
 assert.ok(login.includes("'email_customer_login_otp'"));
 assert.ok(hckEmails.includes("'email_customer_login_otp'"));
