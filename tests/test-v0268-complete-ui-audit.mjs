@@ -77,7 +77,7 @@ assert.ok(supportSettings.includes('fa-solid fa-comments'));
 assert.ok(supportSettings.includes('fa-solid fa-clock'));
 assert.ok(supportSettings.includes('fa-solid fa-bell'));
 assert.ok(supportSettings.includes('fa-solid fa-sliders'));
-assert.ok(supportSettings.includes('hcops-helpcenter-general-navigation-and-master-toggle-final-v0268'));
+assert.ok(supportSettings.includes('hcops-helpcenter-general-navigation-and-master-toggle-final'));
 assert.ok(supportSettings.includes('position:relative!important;top:auto!important'));
 assert.ok(supportSettings.includes('.hc-support-media-master-toggle + .hc-field-guide'));
 
