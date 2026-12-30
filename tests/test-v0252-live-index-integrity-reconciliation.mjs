@@ -9,7 +9,7 @@ const manager=read(root+'helpcenter/class-hc-ai-index-manager.php');
 const config=read(root+'helpcenter/admin/operations/config-ai-knowledgebase.php');
 const plugin=read(root+'helpcenter-hck-platform.php');
 
-assert.ok(manager.includes("const DB_VERSION='1.3.1'"),'Index Manager schema advances non-destructively for audit snapshots.');
+assert.ok(manager.includes("const DB_VERSION='1.3.2'"),'Index Manager schema advances non-destructively for audit snapshots.');
 for(const field of ['index_dimension','index_total_vector_count','namespace_vector_count','audit_namespace','index_fullness','stats_captured_at'])
  assert.ok(manager.includes(field),'Audit job snapshot is missing '+field+'.');
 assert.ok(ai.includes('public static function index_audit_snapshot_for_manager()'),'Audit captures a live Pinecone index/namespace snapshot.');
