@@ -946,8 +946,8 @@ HC_PUSH_RENEWAL_JS;
         $ajax=admin_url('admin-ajax.php'); $nonce=wp_create_nonce('hc_web_push');
         $agent=is_user_logged_in() && self::is_agent_user(get_current_user_id());
         $config=array('enabled'=>(bool)$public,'browserEnabled'=>(HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'),'publicKey'=>$public,'ajax'=>$ajax,'nonce'=>$nonce,'agent'=>$agent,'userId'=>get_current_user_id(),'serviceWorker'=>home_url('/hc-web-push-sw.js'),'visitorKey'=>'hc_ai_visitor_v49','ticketKey'=>'hc_ai_sessions_v49_active_support_ticket');
-        echo '<script>window.HCWebPushConfig='.wp_json_encode($config).';</script>';
-        echo '<script src="'.esc_url(HC_URL.'assets/js/hc-web-push.js?ver='.self::VERSION).'" defer></script>';
+        echo '<script data-cfasync="false">window.HCWebPushConfig='.wp_json_encode($config).';</script>';
+        echo '<script data-cfasync="false" src="'.esc_url(HC_URL.'assets/js/hc-web-push.js?ver='.self::VERSION).'" defer></script>';
         if ($agent && $show_agent_prompt) echo '<div id="hc-agent-push-optin" style="position:fixed;right:18px;bottom:18px;z-index:99999;background:#20243a;color:#fff;padding:10px 12px;border-radius:10px;font:13px system-ui;box-shadow:0 5px 20px #0003"><span>Get ticket alerts when away?</span> <button type="button" data-hc-enable-push style="margin-left:8px">Enable</button> <button type="button" aria-label="Dismiss" onclick="this.parentNode.remove()" style="margin-left:4px">×</button></div>';
     }
 

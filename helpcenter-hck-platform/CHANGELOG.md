@@ -1,3 +1,10 @@
+## 0.2.62 — Stabilize realtime and browser-push script loading with Cloudflare
+
+- Add `data-cfasync="false"` before `src` on the Human Support Ably SDK, realtime client and live-support client script tags so Cloudflare Rocket Loader cannot defer those dependent scripts independently.
+- Apply the same exclusion to the site-wide Web Push configuration bootstrap and its dependent client script.
+- Add a regression test for the script execution order and Rocket Loader exclusions; retain the previous handoff-policy and Index Manager protections.
+- This is a script-loading compatibility fix only. It does not change Ably credentials, channel permissions, VAPID keys, push subscriptions, ticket data or stored conversations.
+
 ## 0.2.61 — Fix Human Support handoff-policy fallback
 
 - Read `hc_ai_support_handoff_policy` once into a local variable with the `timeout` default, then validate the local value. This removes the second unguarded settings-array access that caused an `Undefined array key` PHP warning when the setting had never been saved.
