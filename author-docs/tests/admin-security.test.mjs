@@ -55,7 +55,7 @@ assert.match(categoriesApi, /Move those articles to another category first/);
 assert.ok(categories.length >= 8);
 assert.ok([...new Set(JSON.parse(read("docs.json")).map(x => x.section))].every(x => categories.includes(x)));
 assert.ok(changelog.length > 0);
-assert.ok(changelog.every(entry => /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.date) && entry.title && Array.isArray(entry.items)));
+assert.ok(changelog.every(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.date) && entry.title && Array.isArray(entry.items)));
 
 assert.match(app, /location\.pathname==="\/admin"/);
 assert.match(app, /location\.pathname==="\/admin\/"/);
