@@ -48,6 +48,7 @@ assert.match(adminApi, /"home",\s*"admin",\s*"reference",\s*"deployment"/);
 assert.match(app, /location\.pathname==="\/admin"/);
 assert.match(app, /location\.pathname==="\/admin\/"/);
 assert.match(app, /function isAdminRoute\(\)/);
+assert.match(app, /async function init\(\)\{if\(isAdminRoute\(\)\)/);
 assert.match(app, /if\(isAdminRoute\(\)\)\{route\(\);return\}/);
 assert.match(app, /await loadAdminDocs\(\);adminDashboard\(\)/);
 assert.match(app, /get\("admin"\)==="1"/);
