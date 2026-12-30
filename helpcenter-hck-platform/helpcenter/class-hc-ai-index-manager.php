@@ -117,6 +117,8 @@ class HC_AI_Index_Manager {
     'checked_at'=>'datetime DEFAULT NULL'
    ),
    'jobs'=>array(
+    'filter_mode'=>"varchar(24) NOT NULL DEFAULT ''",
+    'filter_category_id'=>'bigint(20) unsigned NOT NULL DEFAULT 0',
     'last_cursor'=>'bigint(20) unsigned NOT NULL DEFAULT 0',
     'index_dimension'=>'int(10) unsigned NOT NULL DEFAULT 0',
     'index_total_vector_count'=>'bigint(20) unsigned NOT NULL DEFAULT 0',

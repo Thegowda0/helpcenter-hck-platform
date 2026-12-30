@@ -38,7 +38,7 @@ assert.ok(retry.includes('HC_AI::index_operation_guard_for_manager(0,true)')&&re
 assert.ok(retry.indexOf("$active_row=$wpdb->get_row")<retry.indexOf('update_option(self::ACTIVE_JOB,$job,false)'), 'The current active job is read and checked before a retry takes ownership of the pointer.');
 assert.ok(manager.includes("filter_mode varchar(24) NOT NULL DEFAULT ''"),'Retry jobs persist the filter mode in the job history table.');
 assert.ok(manager.includes('filter_category_id bigint(20) unsigned NOT NULL DEFAULT 0'),'Retry jobs persist their category scope in the job history table.');
-assert.ok(manager.includes("const DB_VERSION='1.3.2'"),'The schema version migrates existing job history with the retry-scope columns.');
+assert.ok(manager.includes("const DB_VERSION='1.3.3'"),'The schema version migrates existing job history with the retry-scope columns.');
 assert.ok(manager.includes("public static function begin_job($type,$total,$filter_mode='',$filter_category_id=0,$allow_retry_lock=false)"),'Job creation persists retry filter/category and receives explicit lease ownership.');
 assert.ok(manager.includes("self::begin_job('targeted_reindex',$total,$mode,$cat,true)"),'New targeted jobs persist their exact filter scope and pass retry-lock ownership explicitly.');
 assert.ok(retry.includes("SELECT id,job_type,status,cursor,filter_mode,filter_category_id"),'Retry resumes load saved scope and the durable database cursor.');
