@@ -41,8 +41,8 @@ assert.ok(manager.includes('filter_category_id bigint(20) unsigned NOT NULL DEFA
 assert.ok(manager.includes("const DB_VERSION='1.3.3'"),'The schema version migrates existing job history with the retry-scope columns.');
 assert.ok(manager.includes("public static function begin_job($type,$total,$filter_mode='',$filter_category_id=0,$allow_retry_lock=false)"),'Job creation persists retry filter/category and receives explicit lease ownership.');
 assert.ok(manager.includes("self::begin_job('targeted_reindex',$total,$mode,$cat,true)"),'New targeted jobs persist their exact filter scope and pass retry-lock ownership explicitly.');
-assert.ok(retry.includes("SELECT id,job_type,status,cursor,filter_mode,filter_category_id"),'Retry resumes load saved scope and the durable database cursor.');
-assert.ok(retry.includes("$after=absint($resume['cursor']??0)"),'Client-supplied after_id cannot skip records when resuming a retry.');
+assert.ok(retry.includes("SELECT id,job_type,status,last_cursor,filter_mode,filter_category_id"),'Retry resumes load saved scope and the durable database cursor.');
+assert.ok(retry.includes("$after=absint($resume['last_cursor']??0)"),'Client-supplied after_id cannot skip records when resuming a retry.');
 assert.ok(retry.includes("$mode=$stored_mode;$cat=absint($resume['filter_category_id']??0)"),'A resumed retry cannot change its original filter/category between requests.');
 const stalePointer=retry.slice(retry.indexOf('if($active&&$active!==$job)'),retry.indexOf('update_option(self::ACTIVE_JOB,$job,false)'));
 assert.ok(stalePointer.includes('delete_option(self::ACTIVE_JOB);$active=0;'),'A stale active pointer is cleared in both the option and local state.');

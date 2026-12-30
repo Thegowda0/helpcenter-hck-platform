@@ -73,8 +73,8 @@ assert.ok(jobs.includes("'retry_request_active'=>$retry_request_active"),'Job Hi
 const syncStart=manager.indexOf('public static function sync_active_job()');
 const syncEnd=manager.indexOf('private static function admin_check()',syncStart);
 const sync=manager.slice(syncStart,syncEnd);
-assert.ok(sync.includes('SELECT id,job_type,status,cursor,last_error'),'Job synchronization reads the durable job cursor and last error.');
-assert.ok(sync.includes("$is_full?absint(get_option('hc_ai_index_cursor',0)):absint($job['cursor']??0)"),'Targeted retries keep their own stored cursor when Job History refreshes.');
+assert.ok(sync.includes('SELECT id,job_type,status,last_cursor,last_error'),'Job synchronization reads the durable job cursor and last error.');
+assert.ok(sync.includes("$is_full?absint(get_option('hc_ai_index_cursor',0)):absint($job['last_cursor']??0)"),'Targeted retries keep their own stored cursor when Job History refreshes.');
 assert.ok(sync.includes("$is_full?sanitize_textarea_field((string)get_option('hc_ai_index_last_error','')):sanitize_textarea_field((string)($job['last_error']??''))"),'Targeted retries keep their own last error instead of inheriting the full-index error.');
 const auditStart=manager.indexOf('public static function ajax_vector_audit_start()');
 const auditEnd=manager.indexOf('public static function vector_audit_batch()',auditStart);
@@ -90,7 +90,7 @@ const retry=manager.slice(retryStart,retryEnd);
 assert.ok(retry.includes('HC_AI::index_operation_guard_for_manager($job,true)'),'Retry resume reruns the central guard while ignoring only its own job and retry lock.');
 assert.ok(retry.includes('HC_AI::index_operation_guard_for_manager(0,true)'),'A new retry checks for orphan jobs while allowing its own request lock.');
 assert.ok(retry.includes("self::begin_job('targeted_reindex',$total,$mode,$cat,true)"),'Targeted job creation passes its own retry-lock ownership explicitly.');
-assert.ok(retry.includes('SELECT id,job_type,status,cursor,filter_mode,filter_category_id'),'A resumed retry reads persisted filter scope and database cursor.');
+assert.ok(retry.includes('SELECT id,job_type,status,last_cursor,filter_mode,filter_category_id'),'A resumed retry reads persisted filter scope and database cursor.');
 
 assert.ok(config.includes('data-hc-resume-targeted-retry='),'Job History renders a resume action for active targeted retry jobs.');
 assert.ok(config.includes('Resume retry from saved cursor'),'The recovery action explains that it resumes from the server-saved cursor.');
