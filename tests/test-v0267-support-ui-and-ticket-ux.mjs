@@ -82,7 +82,10 @@ assert.ok(login.includes("hck_send_template_mail("));
 assert.ok(login.includes("'email_customer_login_otp'"));
 assert.ok(hckEmails.includes("'email_customer_login_otp'"));
 assert.ok(hckEmails.includes("'email_customer_login_otp' => '[{site_name}] Your customer sign-in code'"));
-assert.ok(hckEmails.includes("'email_customer_login_otp'),"));
+const senderStart = hckEmails.indexOf('function hck_send_template_mail');
+const senderEnd = hckEmails.indexOf('\n}', senderStart);
+assert.ok(senderStart >= 0 && senderEnd > senderStart);
+assert.ok(hckEmails.slice(senderStart, senderEnd).includes("'email_customer_login_otp'"));
 assert.ok(hckSettings.includes("'email_customer_login_otp' => array('Customer Sign-in Code (OTP)'"));
 
 // One final closed/resolved card is shown only after the reopen window is unavailable.
