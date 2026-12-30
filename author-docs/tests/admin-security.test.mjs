@@ -13,6 +13,7 @@ const session = read("functions/api/auth/session.js");
 const adminApi = read("functions/api/admin/articles.js");
 const loginModule = await import("../functions/api/auth/login.js");
 const stateCheckModule = await import("../functions/api/auth/state-check.js");
+const healthModule = await import("../functions/api/auth/health.js");
 const callbackModule = await import("../functions/api/auth/callback.js");
 const app = read("app.js");
 const css = read("styles.css");
@@ -117,6 +118,23 @@ const missingCookieProbe = await stateCheckModule.onRequestGet({
 assert.equal(missingCookieProbe.status, 409, "state check must detect when the browser did not retain the cookie");
 assert.equal((await missingCookieProbe.json()).cookiePresent, false);
 assert.match(cookieProbe.headers.get("Cache-Control") || "", /no-store/, "cookie probe must not be cached");
+
+const healthResponse = await healthModule.onRequestGet({
+  request: new Request(base + "/api/auth/health"),
+  env: oauthEnv
+});
+assert.equal(healthResponse.status, 200);
+const healthData = await healthResponse.json();
+assert.equal(healthData.build, "oauth-cookie-probe-2026-12-30-1");
+assert.equal(healthData.functionRouting, "active");
+assert.deepEqual(healthData.configured, {
+  githubClientId: true,
+  githubClientSecret: true,
+  docsSessionsKv: true
+});
+assert.equal(healthData.stateCookie, "not_received");
+assert.doesNotMatch(JSON.stringify(healthData), /test-secret|access_token|hc_docs_oauth_state_v2=[a-f0-9]/);
+assert.match(healthResponse.headers.get("Cache-Control") || "", /no-store/);
 
 const deniedCallback = await callbackModule.onRequestGet({
   request: new Request(base + "/api/auth/callback?error=access_denied"),
