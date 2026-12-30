@@ -354,7 +354,7 @@ if (!empty($related) && function_exists('wc_get_order')) {
         </button>
     </form>
 </div>
-<?php elseif ($ticket->status === 'closed' && empty($ticket->merged_into)): ?>
+<?php elseif ($ticket->status === 'closed' && empty($ticket->merged_into) && !$reopen_allowed): ?>
 <div class="hck-card hck-reopen-card">
     <div class="hck-reopen-icon"><i class="fas fa-lock"></i></div>
     <h3>This ticket is closed</h3>
