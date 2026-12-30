@@ -37,7 +37,7 @@ fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 for(const f of ["index.html","styles.css","app.js","docs.json","_redirects"])fs.copyFileSync(path.join(here,"..",f),path.join(out,f));
 const adminOut=path.join(out,"admin");
 fs.mkdirSync(adminOut,{recursive:true});
-fs.copyFileSync(path.join(here,"admin","index.html"),path.join(adminOut,"index.html"));
+fs.copyFileSync(path.join(here,"..","admin","index.html"),path.join(adminOut,"index.html"));
 fs.writeFileSync(path.join(out,"reference.json"),JSON.stringify({generatedAt:new Date().toISOString(),sourceVersion,entries:unique}));
 fs.writeFileSync(path.join(out,"build-meta.json"),JSON.stringify({sourceVersion,entryCount:unique.length,generatedAt:new Date().toISOString()}));
 console.log("Built author portal with "+unique.length+" source reference entries from "+root);
