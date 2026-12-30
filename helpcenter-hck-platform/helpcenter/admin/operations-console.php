@@ -1912,6 +1912,28 @@ window.hcAdmin = {
  .hcops-assignment-save-row{align-items:stretch!important;flex-direction:column!important}
  .hcops-assignment-save-row button,.hcops-quick-replies-savebar button{width:100%!important}
 }
+
+/* v0.2.67: compact, responsive HelpCenter email template accordions */
+.hcops-email-template-editor{min-width:0;max-width:100%;margin:0 0 9px;border:1px solid #e5e9f1;border-radius:11px;background:#fff;overflow:hidden}
+.hcops-email-template-editor>summary{display:flex;align-items:center;gap:11px;min-width:0;max-width:100%;padding:12px 14px;background:#f8fafc;color:#26364d;cursor:pointer;list-style:none;box-sizing:border-box}
+.hcops-email-template-editor>summary::-webkit-details-marker{display:none}
+.hcops-template-summary-icon{display:inline-grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:9px;background:#eeedff;color:#5a51c6;font-size:13px}
+.hcops-template-summary-copy{display:grid;gap:3px;flex:1 1 auto;min-width:0}
+.hcops-template-summary-copy strong{display:block;color:#27364d;font-size:12px;font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+.hcops-template-summary-copy small{display:block;color:#7f8a9d;font-size:10px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+.hcops-template-chevron{flex:0 0 auto;margin-left:auto;color:#929caf;font-size:11px;transition:transform .16s ease}
+.hcops-email-template-editor[open]>summary .hcops-template-chevron{transform:rotate(180deg)}
+.hcops-email-template-editor>summary:hover{background:#f3f4fb}
+.hcops-email-template-editor>summary:focus-visible{outline:3px solid rgba(99,91,219,.2);outline-offset:-3px}
+.hcops-email-template-editor>label,.hcops-email-template-editor>.hcops-template-tokens{display:block;margin:12px 14px}
+.hcops-email-template-editor input.large-text,.hcops-email-template-editor textarea.large-text{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:600px){
+ .hcops-email-template-editor>summary{align-items:flex-start;gap:9px;padding:10px}
+ .hcops-template-summary-icon{flex-basis:30px;width:30px;height:30px}
+ .hcops-template-chevron{margin-top:8px}
+ .hcops-email-template-editor>label,.hcops-email-template-editor>.hcops-template-tokens{margin:10px}
+}
+
 </style>
 </body>
 </html>
