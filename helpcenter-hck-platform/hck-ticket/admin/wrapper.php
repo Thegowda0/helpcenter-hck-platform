@@ -150,6 +150,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                 <span>Customer View</span>
             </a>
             <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>" target="_blank" class="hck-sidebar-link"><i class="fas fa-circle-question"></i><span>Help Center Admin</span></a>
+            <a href="https://helpcenter-author-docs.pages.dev/" target="_blank" rel="noopener noreferrer" class="hck-sidebar-link"><i class="fas fa-book-open"></i><span>Technical Docs</span></a>
             <?php endif; ?>
             <a href="<?php echo esc_url(wp_logout_url($is_agent_workspace ? home_url('/support-agent/login/') : home_url('/ticket/admin/'))); ?>" class="hck-sidebar-link">
                 <i class="fas fa-sign-out-alt"></i>

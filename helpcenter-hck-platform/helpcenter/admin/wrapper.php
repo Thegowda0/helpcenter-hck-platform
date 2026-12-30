@@ -38,12 +38,14 @@ $menu_items = array(
     array('id'=>'support-command-center','group'=>'SUPPORT','label'=>'Support Overview','url'=>home_url('/support-operations/'),'icon'=>'fa-gauge-high','pages'=>array('support-operations-console')),
     array('id'=>'settings','group'=>'ADMINISTRATION','label'=>'Settings','url'=>home_url('/helpcenter/admin/section/settings/'),'icon'=>'fa-sliders','pages'=>array('admin-settings')),
     array('id'=>'documentation','group'=>'ADMINISTRATION','label'=>'Documentation','url'=>home_url('/helpcenter/admin/documentation/'),'icon'=>'fa-book-open-reader','pages'=>array('admin-documentation')),
+    array('id'=>'technical-docs','group'=>'ADMINISTRATION','label'=>'Technical Docs','url'=>'https://helpcenter-author-docs.pages.dev/','icon'=>'fa-book-open','pages'=>array(),'external'=>true),
 );
 
 
 if (!current_user_can('manage_options') && class_exists('HC_Live_Support') && HC_Live_Support::can_manage()) {
     $allowed_support_menu_ids = array();
     if (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user()) $allowed_support_menu_ids[] = 'support-command-center';
+    $allowed_support_menu_ids[] = 'technical-docs';
     $menu_items = array_values(array_filter($menu_items, function($item) use ($allowed_support_menu_ids) { return in_array($item['id'], $allowed_support_menu_ids, true); }));
 }
 
@@ -214,7 +216,7 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
                 if ($item['id'] === 'knowledge-base') $badge = $counts['articles'] + $counts['categories'] + $counts['faqs'];
                 if ($item['id'] === 'support-command-center') $badge = $counts['support'];
             ?>
-            <a href="<?php echo esc_url($item['url']); ?>" <?php echo $item['id'] === 'support-command-center' ? 'target="_blank" rel="noopener noreferrer"' : ''; ?> class="hc-admin-nav-link <?php echo $active ? 'active' : ''; ?>">
+            <a href="<?php echo esc_url($item['url']); ?>" <?php echo !empty($item['external']) || $item['id'] === 'support-command-center' ? 'target="_blank" rel="noopener noreferrer"' : ''; ?> class="hc-admin-nav-link <?php echo $active ? 'active' : ''; ?>">
                 <i class="fas <?php echo esc_attr($item['icon']); ?>"></i>
                 <span><?php echo esc_html($item['label']); ?></span>
                 <?php if (in_array($item['id'], array('knowledge-base','support-command-center'), true) && $badge > 0): $badge_label = $badge > 999 ? '999+' : (string) $badge; $badge_title = number_format_i18n($badge) . ' ' . strtolower($item['label']); ?><span class="hc-admin-nav-badge" title="<?php echo esc_attr($badge_title); ?>" aria-label="<?php echo esc_attr($badge_title); ?>"><?php echo esc_html($badge_label); ?></span><?php endif; ?>
