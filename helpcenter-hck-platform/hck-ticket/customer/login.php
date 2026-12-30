@@ -364,7 +364,7 @@ button,input{font:inherit}
    </div>
    <?php if ($notice !== ''): ?><div class="hck-auth-notice <?php echo $notice_type === 'success' ? 'is-success' : 'is-error'; ?>" role="status"><i class="fa-solid <?php echo $notice_type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'; ?>"></i><span><?php echo esc_html($notice); ?></span></div><?php endif; ?>
    <form method="post" class="hck-auth-form" id="hckPasswordLogin" <?php echo $active_mode === 'password' ? '' : 'hidden'; ?>>
-    <input type="hidden" name="hck_customer_login_nonce" value="<?php echo esc_attr(wp_create_nonce('hck_customer_login')); ?>">
+    <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
     <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
     <input type="hidden" name="hck_login_mode" value="password">
     <label class="hck-auth-honeypot">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
@@ -376,7 +376,7 @@ button,input{font:inherit}
    <section id="hckEmailOtpLogin" <?php echo $active_mode === 'otp' ? '' : 'hidden'; ?>>
     <?php if ($otp_sent): ?>
     <form method="post" class="hck-auth-form">
-     <input type="hidden" name="hck_customer_login_nonce" value="<?php echo esc_attr(wp_create_nonce('hck_customer_login')); ?>">
+     <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
      <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
      <input type="hidden" name="otp_email" value="<?php echo esc_attr($otp_email); ?>">
      <input type="hidden" name="hck_login_mode" value="verify_otp">
@@ -386,7 +386,7 @@ button,input{font:inherit}
     </form>
     <div class="hck-auth-divider">Didn't receive a code?</div>
     <form method="post" class="hck-auth-form">
-     <input type="hidden" name="hck_customer_login_nonce" value="<?php echo esc_attr(wp_create_nonce('hck_customer_login')); ?>">
+     <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
      <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
      <input type="hidden" name="otp_email" value="<?php echo esc_attr($otp_email); ?>">
      <input type="hidden" name="hck_login_mode" value="resend_otp">
@@ -394,7 +394,7 @@ button,input{font:inherit}
     </form>
     <?php else: ?>
     <form method="post" class="hck-auth-form">
-     <input type="hidden" name="hck_customer_login_nonce" value="<?php echo esc_attr(wp_create_nonce('hck_customer_login')); ?>">
+     <?php echo str_replace(' id="hck_customer_login_nonce"', '', wp_nonce_field('hck_customer_login', 'hck_customer_login_nonce', false, false)); ?>
      <input type="hidden" name="redirect_to" value="<?php echo esc_attr($redirect_to); ?>">
      <input type="hidden" name="hck_login_mode" value="send_otp">
      <label class="hck-auth-honeypot">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
