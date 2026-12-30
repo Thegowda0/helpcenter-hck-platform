@@ -55,9 +55,12 @@ assert.match(css, /@media\(max-width:760px\)/);
 assert.match(css, /\.sidebar\.open/);
 assert.match(css, /\.admin-grid/);
 assert.match(css, /\.admin-field textarea/);
-assert.match(html, /href="\/\?admin=1"/);
+assert.match(html, /href="\/admin\/"/);
 assert.match(html, /href="\/styles\.css"/);
 assert.match(html, /src="\/app\.js(?:\?[^\"]*)?"/);
+assert.match(adminHtml, /id="content"/);
+assert.match(adminHtml, /src="\/app\.js(?:\?[^\"]*)?"/);
+assert.match(adminHtml, /<title>Documentation Admin/);
 assert.match(adminHtml, /id="content"/);
 assert.match(adminHtml, /src="\/app\.js(?:\?[^\"]*)?"/);
 assert.match(adminHtml, /<title>Documentation Admin/);
@@ -146,7 +149,6 @@ const deniedCallback = await callbackModule.onRequestGet({
   env: oauthEnv
 });
 assert.equal(deniedCallback.status, 302);
-assert.match(deniedCallback.headers.get("Location") || "", /\/admin\/\?error=/);
 assert.match(deniedCallback.headers.get("Location") || "", /\/admin\/\?error=/);
 assert.match(deniedCallback.headers.get("Location") || "", /github_authorization_error_access_denied/,
   "provider denial must not be mislabeled as missing state");
