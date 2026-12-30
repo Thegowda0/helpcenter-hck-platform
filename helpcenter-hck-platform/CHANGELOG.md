@@ -1,3 +1,18 @@
+## 0.2.67 — Responsive Support Operations and HCK customer experience fixes
+
+- Restore the inbox icon and highlighted KPI treatment for unassigned actionable work in Support Operations.
+- Improve the Support Agents workspace navigation, search/filter/action layout, responsive directory table and floating row action menu; make agent profile avatars round.
+- Centralize per-agent HelpCenter capacity editing in the Agent Directory. Remove duplicate per-agent editors and the obsolete Performance-panel save handler while preserving global defaults and separate HCK limits.
+- Compact saved quick replies into preview rows with Edit/Delete actions revealed on hover or focus and available on touch devices.
+- Open the HelpCenter Email Templates studio by default and add icon-led, responsive summaries to the operational email-template disclosures.
+- Improve responsive layout for AI model selectors, long model IDs, schedule/cost fields, article/source filters, dataset textarea, support attachment controls, settings navigation and HelpCenter admin search fields.
+- Add working accessible ascending/descending sorting to all Search Analytics tables.
+- Constrain the floating HelpCenter assistant launcher on small screens.
+- Add an editable HCK Customer Sign-in Code (OTP) email template and route customer portal OTP mail through the existing template pipeline. Treat the OTP as an essential account email even when optional notifications are disabled.
+- Fix customer login method visibility and mobile layout, while retaining WordPress nonce helpers and removing duplicate nonce field IDs.
+- Consolidate closed/reopen ticket states, prevent long customer ticket subjects from overflowing, make rating stars cumulative and keyboard-accessible, and polish HCK admin empty states, merge-ticket selectors and customer notes.
+- Add v0.2.67 regression coverage for the above UI, login, email, sorting, capacity and ticket-state behavior. No database schema, ticket/customer records, credentials, uploads or AI vectors are modified.
+
 ## 0.2.66 — Isolate admin workspaces and remove duplicate AI panels
 
 - Render every inactive top-level Support Operations workspace with the native `hidden` attribute from the first response; the selected workspace is the only one displayed.
