@@ -231,7 +231,7 @@ jobs:
           node tests/test-v0258-external-technical-docs-link.mjs
           node tests/test-v0260-index-manager-dbdelta-schema-repair.mjs
           node tests/test-v0262-realtime-rocket-loader-exclusions.mjs
-          node tests/test-v0263-configuration-markup-and-css-layers.mjs
+          node tests/test-v0264-admin-css-rollback-and-config-panels.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs

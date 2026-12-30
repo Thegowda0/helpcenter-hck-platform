@@ -1,3 +1,11 @@
+## 0.2.64 — Restore previous frontend CSS and repair blank configuration panels
+
+- Revert the v0.2.63 HelpCenter frontend stylesheet expansion. The frontend wrapper is restored to its previous `frontend.css`, `frontend-cards.css` and `frontend-article.css` set; `frontend-refresh.css` and `frontend-final.css` are no longer added by that change.
+- Revert the Support Operations responsive CSS source edit to its exact pre-v0.2.63 form. No other admin-wide stylesheet is changed.
+- Repair malformed markup in the AI provider configuration include: close its preview CSS blocks before the following platform sections and remove an orphaned analytics script tail that had an unmatched closing tag. This allows the later Ably and Push panel markup to be parsed as HTML instead of being swallowed by an open style block.
+- Keep the two literal escaped newline markup fixes from v0.2.63. Add regression checks for the CSS rollback, balanced AI include tags, Ably/Push panel markup and their existing client/server hooks.
+- No credentials, settings, tickets, conversation history, push subscriptions, database rows or AI vectors are changed by this repair.
+
 ## 0.2.63 — Repair configuration markup and complete the HelpCenter responsive CSS stack
 
 - Remove two literal escaped newline prefixes that were printed as text before AI configuration style blocks.
