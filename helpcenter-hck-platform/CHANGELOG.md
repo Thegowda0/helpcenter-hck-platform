@@ -1,3 +1,9 @@
+## 0.2.59 — Runtime recovery for missing Index Manager columns
+
+- If the article registry row query reports a missing registry column, inspect and repair the current site's source-registry table immediately, then retry the read once.
+- If the additive repair cannot be verified, stop with HTTP 503 and a clear migration diagnostic instead of returning the original SQL error.
+- Preserve existing registry rows and vectors; no table rebuild, truncation or re-index is performed.
+
 ## 0.2.58 — AI Index Manager schema recovery and Technical Docs navigation
 
 - Repair the AI Index Manager registry schema synchronously when the manager registers, before any administrator AJAX list/index/unindex request can run. The schema check no longer waits for a later init callback.

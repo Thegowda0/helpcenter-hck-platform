@@ -421,6 +421,18 @@ class HC_AI_Index_Manager {
    ORDER BY a.updated_at DESC,a.id DESC LIMIT %d OFFSET %d";
   $params2=$params;$params2[]=$per;$params2[]=($page-1)*$per;
   $rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A);
+  // A live schema can change between the request bootstrap and this read (for
+  // example after a multisite blog switch or a partially completed upgrade).
+  // Repair the exact source table and retry once when MySQL reports a missing
+  // registry column. Never continue to indexing/unindexing with a failed query.
+  if($wpdb->last_error!==''&&stripos($wpdb->last_error,'Unknown column')!==false&&stripos($wpdb->last_error,'s.')!==false){
+   $source_columns=self::schema_columns()['sources']??array();
+   if($source_columns&&self::ensure_schema_columns(self::table('sources'),$source_columns)){
+    $rows=$wpdb->get_results($wpdb->prepare($sql,$params2),ARRAY_A);
+   }else{
+    wp_send_json_error(array('message'=>'The article registry schema is missing required columns and automatic repair failed. No indexing or unindexing action was started. Check the WordPress PHP error log for the failed ALTER TABLE operation.'),503);
+   }
+  }
   if($wpdb->last_error!=='')wp_send_json_error(array('message'=>'The article registry found matching records but could not load their rows: '.sanitize_text_field($wpdb->last_error)),500);
   if(!is_array($rows))wp_send_json_error(array('message'=>'The article registry returned an invalid row set. No indexing actions were started; refresh and try again.'),500);
 
