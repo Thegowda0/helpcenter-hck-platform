@@ -1,3 +1,10 @@
+## 0.2.65 — Restore Support Operations tab visibility
+
+- Fix the top-level workspace visibility rule so only the active Support Operations panel can be displayed; inactive panels remain hidden even before the navigation script applies its state.
+- Respect the native `hidden` state for detached AI workspace sub-panels rather than forcing hidden panels to display.
+- Keep the tab navigation handlers, configuration selection, realtime/notification modules, database records and public HelpCenter frontend styles unchanged.
+- Add regression coverage for top-level and nested workspace visibility.
+
 ## 0.2.64 — Restore previous frontend CSS and repair blank configuration panels
 
 - Revert the v0.2.63 HelpCenter frontend stylesheet expansion. The frontend wrapper is restored to its previous `frontend.css`, `frontend-cards.css` and `frontend-article.css` set; `frontend-refresh.css` and `frontend-final.css` are no longer added by that change.
