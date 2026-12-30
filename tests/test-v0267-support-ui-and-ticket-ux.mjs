@@ -60,6 +60,7 @@ for (const token of [
   '#hcAiIndexStatusFilter',
   '.hc-support-settings-nav{position:static',
   '.hc-support-media-master-toggle>input[type="checkbox"]',
+  '.hc-support-media-master-toggle + .hc-field-guide',
   '.hc-search-wrap{display:flex',
   '.hc-settings-workspace-nav{position:static!important'
 ]) assert.ok(adminFinal.includes(token), token);
