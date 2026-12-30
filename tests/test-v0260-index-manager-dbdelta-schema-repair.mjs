@@ -10,7 +10,7 @@ const humanSupport = read(root + 'helpcenter/admin/human-support.php');
 assert.match(manager, /const DB_VERSION='1\.3\.3'/, 'Index Manager schema version advances for the corrected table migration');
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.60');
+assert.equal(header, '0.2.61');
 assert.equal(runtime, header);
 
 const createStatements = [...manager.matchAll(/dbDelta\("CREATE TABLE \{\$([sji])\} \(\n([\s\S]*?)\n  \) \{\$c\};"\);/g)];
@@ -63,6 +63,10 @@ assert.ok(manager.includes('schema verification failed after dbDelta and additiv
 assert.ok(manager.indexOf('self::migrate_legacy_job_cursor()') < manager.indexOf("update_option('hc_ai_index_manager_db_version',self::DB_VERSION,false)"),
   'the schema version advances only after schema and cursor migrations succeed');
 
-assert.ok(humanSupport.includes("$s['hc_ai_support_handoff_policy'] ?? 'timeout'"),
-  'Human Support safely defaults the handoff policy when the setting is absent');
-console.log('PASS: v0.2.60 uses dbDelta-compatible schemas, preserves legacy job cursors and verifies all registry tables.');
+assert.match(humanSupport, /^\$hc_handoff_policy_setting = \$s\['hc_ai_support_handoff_policy'\] \?\? 'timeout';$/m,
+  'Human Support reads the optional handoff policy once with a safe default');
+assert.match(humanSupport, /^\$hc_handoff_policy = in_array\(\$hc_handoff_policy_setting, array\('timeout','wait_assignment'\), true\) \? \$hc_handoff_policy_setting : 'timeout';$/m,
+  'Only the validated local value is reused; no second settings-array read occurs');
+assert.equal((humanSupport.match(/\$s\['hc_ai_support_handoff_policy'\]/g) || []).length, 1,
+  'the missing setting is accessed exactly once');
+console.log('PASS: v0.2.61 safely defaults the handoff policy and retains the v0.2.60 Index Manager schema protections.');

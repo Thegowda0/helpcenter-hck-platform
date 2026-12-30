@@ -1,3 +1,9 @@
+## 0.2.61 — Fix Human Support handoff-policy fallback
+
+- Read `hc_ai_support_handoff_policy` once into a local variable with the `timeout` default, then validate the local value. This removes the second unguarded settings-array access that caused an `Undefined array key` PHP warning when the setting had never been saved.
+- Preserve both configured behaviors (`timeout` and `wait_assignment`) and keep `timeout` as the fallback for missing or invalid values.
+- No database migration, ticket movement, indexing change, or vector cleanup is performed by this fix.
+
 ## 0.2.60 — Repair AI Index Manager table installation on MariaDB
 
 - Rewrite all three Index Manager `dbDelta()` table definitions with one column or index per line, matching WordPress schema-parser requirements.

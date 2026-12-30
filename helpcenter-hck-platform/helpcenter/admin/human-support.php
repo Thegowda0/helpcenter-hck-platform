@@ -2,7 +2,8 @@
 if (!defined('ABSPATH')) exit;
 $s = HC_Core::get_all_settings();
 $hc_handoff_timeout_minutes = max(1, min(60, absint($s['hc_ai_support_handoff_timeout_minutes'] ?? '5') ?: 5));
-$hc_handoff_policy = in_array(($s['hc_ai_support_handoff_policy'] ?? 'timeout'), array('timeout','wait_assignment'), true) ? $s['hc_ai_support_handoff_policy'] : 'timeout';
+$hc_handoff_policy_setting = $s['hc_ai_support_handoff_policy'] ?? 'timeout';
+$hc_handoff_policy = in_array($hc_handoff_policy_setting, array('timeout','wait_assignment'), true) ? $hc_handoff_policy_setting : 'timeout';
 $hc_handoff_timeout_label = $hc_handoff_timeout_minutes . ' minute' . ($hc_handoff_timeout_minutes === 1 ? '' : 's');
 $can_edit_support_settings = current_user_can('manage_options');
 ?>
