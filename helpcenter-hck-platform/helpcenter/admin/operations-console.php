@@ -142,8 +142,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-agent-metrics>div{padding:8px;border-radius:9px;background:#f8f9fc}
 .hcops-agent-metrics strong{display:block;color:#2c3a51;font-size:14px;font-weight:800}
 .hcops-agent-metrics small{display:block;margin-top:3px;color:#8a95a6;font-size:8px;line-height:1.3}
-.hcops-agent-capacity-edit{display:flex;align-items:center;gap:6px;margin-top:12px}
-.hcops-agent-capacity-edit input{width:72px;min-height:31px;padding:5px 7px;border:1px solid #dfe5ee;border-radius:8px;font:600 10px Inter,sans-serif}
+.hcops-agent-capacity-note{display:flex;align-items:flex-start;gap:7px;margin:12px 0 0;padding:8px 10px;border:1px solid #e8ebf4;border-radius:8px;background:#fafbfe;color:#7b879a;font-size:9px;line-height:1.5}.hcops-agent-capacity-note i{color:#6e65c7;margin-top:2px}
 .hcops-empty{padding:30px 14px;text-align:center;color:#929caf;font-size:11px}
 .hcops-callout{display:flex;align-items:flex-start;gap:10px;padding:13px 14px;border:1px solid #e2e6f6;border-radius:11px;background:#f8f8ff;color:#656e84;font-size:10px;line-height:1.6}
 .hcops-callout i{margin-top:2px;color:#5f58bd}
@@ -368,7 +367,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-agent-profile-head h3{margin:0;color:#24324a;font-size:17px}
 .hcops-agent-profile-head p{margin:4px 0;color:#65728a;font-size:11px;overflow-wrap:anywhere}
 .hcops-agent-profile-head small{color:#939daf;font-size:9px}
-.hcops-agent-profile-avatar{display:grid;place-items:center;width:50px;height:50px;flex:0 0 50px;border-radius:15px;background:linear-gradient(145deg,#e9e9ff,#f2efff);color:#4d45b2;font-size:18px;font-weight:850}
+.hcops-agent-profile-avatar{display:grid;place-items:center;width:50px;height:50px;flex:0 0 50px;border-radius:50%;background:linear-gradient(145deg,#e9e9ff,#f2efff);color:#4d45b2;font-size:18px;font-weight:850}
 .hcops-agent-detail-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px}
 .hcops-agent-detail-kpis>div{min-width:0;padding:13px;border:1px solid #edf0f5;border-radius:11px;background:#f9fafc}
 .hcops-agent-detail-kpis strong{display:block;color:#27364e;font-size:19px;font-weight:850;overflow-wrap:anywhere}
@@ -521,10 +520,20 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 @media(max-width:680px){.hcops-quick-replies-guide{grid-template-columns:minmax(0,1fr)}.hcops-quick-replies-toolbar,.hcops-quick-replies-savebar{align-items:stretch;flex-direction:column}.hcops-quick-reply-fields{grid-template-columns:minmax(0,1fr)}}
 
 /* v0.1.49 — message-only quick reply library editor */
-.hcops-quick-reply-row{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
-.hcops-quick-reply-row-head{margin-bottom:0!important}
-.hcops-quick-reply-message-label{display:grid!important;gap:7px!important;color:#66748a!important;font-size:10px!important;font-weight:800!important}
-.hcops-quick-reply-row textarea{width:100%!important;min-height:76px!important;font-family:inherit!important;font-size:12px!important;line-height:1.55!important}
+.hcops-quick-reply-row{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:7px!important;padding:10px!important;border-radius:10px!important;min-width:0}
+.hcops-quick-reply-row-head{margin-bottom:0!important;min-width:0}
+.hcops-quick-reply-row-head>strong{font-size:10px!important}
+.hcops-quick-reply-row-actions{display:flex;align-items:center;gap:5px}
+.hcops-quick-reply-row-actions button{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:4px 7px;border:1px solid #e2e6ef;border-radius:7px;background:#fff;color:#68748a;font-size:9px;font-weight:750;cursor:pointer}
+.hcops-quick-reply-row-actions [data-qr-edit]:hover{border-color:#cbc7ef;background:#f7f6ff;color:#5146bd}
+.hcops-quick-reply-remove{border-color:#f0d9d9!important;color:#a34b4b!important}
+.hcops-quick-reply-row-actions{opacity:0;transition:opacity .15s ease}
+.hcops-quick-reply-row:hover .hcops-quick-reply-row-actions,.hcops-quick-reply-row:focus-within .hcops-quick-reply-row-actions{opacity:1}
+.hcops-quick-reply-preview{min-width:0;max-height:66px;overflow:auto;padding:8px 10px;border:1px solid #edf0f5;border-radius:8px;background:#fafbfe;color:#536179;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.hcops-quick-reply-message-label{display:grid!important;gap:5px!important;margin-top:0!important;color:#66748a!important;font-size:9px!important;font-weight:800!important}
+.hcops-quick-reply-row textarea{width:100%!important;min-height:58px!important;font-family:inherit!important;font-size:11px!important;line-height:1.5!important}
+.hcops-quick-reply-row [hidden]{display:none!important}
+@media(hover:none){.hcops-quick-reply-row-actions{opacity:1}}
 .hcops-quick-replies-guide-example strong+span{margin-top:2px!important}
 </style></head>
 <body class="hc-admin-body hcops-body">
@@ -690,7 +699,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <div class="hcops-kpis">
      <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>HelpCenter conversations only</small></article>
      <article class="hcops-kpi"><div class="hcops-kpi-head">HCK active work</div><strong data-kpi="hck_active_workload">—</strong><small>HCK tickets only</small></article>
-    <article class="hcops-kpi"><div class="hcops-kpi-head">Unassigned tickets</div><strong data-kpi="unassigned">—</strong><small>Both queues</small></article>
+    <article class="hcops-kpi" style="--kpi-glow:#f2efff;--kpi-icon-bg:#f2efff;--kpi-icon:#655abd"><div class="hcops-kpi-head">Unassigned actionable work <span class="hcops-kpi-icon" aria-hidden="true"><i class="fa-solid fa-inbox"></i></span></div><strong data-kpi="unassigned">—</strong><small>Open work that needs an agent · both queues</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents ready to receive</div><strong data-kpi="assignable_agents">—</strong><small>At least one enabled queue; see product readiness below</small></article>
      <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter spare slots</div><strong data-kpi="hc_spare_capacity_slots">—</strong><small>Verified slots across HelpCenter-ready agents</small></article>
      <article class="hcops-kpi"><div class="hcops-kpi-head">HCK spare slots</div><strong data-kpi="hck_spare_capacity_slots">—</strong><small>Verified slots across HCK-ready agents</small></article>
@@ -840,16 +849,18 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <div id="hcopsQuickReplyRows" class="hcops-quick-reply-rows">
     <?php foreach ($hc_quick_reply_templates as $template): ?>
     <article class="hcops-quick-reply-row" data-quick-reply-row>
-     <div class="hcops-quick-reply-row-head"><strong>Saved reply</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove reply"><i class="fa-solid fa-trash"></i> Remove</button></div>
-     <label class="hcops-quick-reply-message-label"><span>Reply message</span><textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."><?php echo esc_textarea($template['message'] ?? ''); ?></textarea></label>
+     <div class="hcops-quick-reply-row-head"><strong>Saved reply</strong><div class="hcops-quick-reply-row-actions"><button type="button" data-qr-edit aria-expanded="false"><i class="fa-regular fa-pen-to-square"></i> Edit</button><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove reply"><i class="fa-solid fa-trash"></i><span>Delete</span></button></div></div>
+     <div class="hcops-quick-reply-preview" data-qr-preview><?php echo esc_html($template['message'] ?? ''); ?></div>
+     <label class="hcops-quick-reply-message-label" hidden><span>Reply message</span><textarea rows="2" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."><?php echo esc_textarea($template['message'] ?? ''); ?></textarea></label>
     </article>
     <?php endforeach; ?>
    </div>
    <div class="hcops-quick-replies-savebar"><span id="hcopsQuickReplyStatus" role="status" aria-live="polite"><?php echo empty($hc_quick_reply_templates) ? 'No replies saved. Nothing will be suggested to agents.' : count($hc_quick_reply_templates) . ' replies ready for the Agent Desk.'; ?></span><button type="button" id="hcopsQuickReplySave" class="hcops-button hcops-button-primary"><i class="fa-solid fa-floppy-disk"></i> Save quick replies</button></div>
    <template id="hcopsQuickReplyRowTemplate">
-    <article class="hcops-quick-reply-row" data-quick-reply-row>
-     <div class="hcops-quick-reply-row-head"><strong>Saved reply</strong><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove reply"><i class="fa-solid fa-trash"></i> Remove</button></div>
-     <label class="hcops-quick-reply-message-label"><span>Reply message</span><textarea rows="3" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."></textarea></label>
+    <article class="hcops-quick-reply-row is-editing" data-quick-reply-row>
+     <div class="hcops-quick-reply-row-head"><strong>Saved reply</strong><div class="hcops-quick-reply-row-actions"><button type="button" data-qr-edit aria-expanded="true"><i class="fa-solid fa-check"></i> Done</button><button type="button" data-qr-remove class="hcops-quick-reply-remove" aria-label="Remove reply"><i class="fa-solid fa-trash"></i><span>Delete</span></button></div></div>
+     <div class="hcops-quick-reply-preview" data-qr-preview hidden></div>
+     <label class="hcops-quick-reply-message-label"><span>Reply message</span><textarea rows="2" maxlength="4000" data-qr-message placeholder="Hi, {customer name}."></textarea></label>
     </article>
    </template>
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Quick reply editing is restricted to site administrators.</span></div><?php endif; ?>
@@ -1105,18 +1116,38 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     return false;
    }
    var row=quickReplyTemplate.content.firstElementChild.cloneNode(true);
-   var field=row.querySelector('[data-qr-message]');
+   var field=row.querySelector('[data-qr-message]'),preview=row.querySelector('[data-qr-preview]'),label=row.querySelector('.hcops-quick-reply-message-label');
    if(!field){showOpsToast('The quick reply template is missing its message field.','error');return false;}
    field.value=message||'';
+   row.classList.add('is-editing');
+   if(label)label.hidden=false;
+   if(preview)preview.hidden=true;
    quickReplyRows.appendChild(row);
    field.focus();
    return true;
   }
   quickReplyAdd?.addEventListener('click',function(){quickReplyAddRow('');});
   quickReplyRows?.addEventListener('click',function(event){
+   var editButton=event.target.closest('[data-qr-edit]');
+   if(editButton){
+    var editRow=editButton.closest('[data-quick-reply-row]');if(!editRow)return;
+    var editing=!editRow.classList.contains('is-editing'),field=editRow.querySelector('[data-qr-message]'),label=editRow.querySelector('.hcops-quick-reply-message-label'),preview=editRow.querySelector('[data-qr-preview]');
+    editRow.classList.toggle('is-editing',editing);
+    if(label)label.hidden=!editing;
+    if(preview){preview.hidden=editing;if(!editing)preview.textContent=field&&field.value.trim()?field.value.trim():'No message yet.';}
+    editButton.setAttribute('aria-expanded',editing?'true':'false');
+    editButton.innerHTML=editing?'<i class="fa-solid fa-check"></i> Done':'<i class="fa-regular fa-pen-to-square"></i> Edit';
+    if(editing&&field)field.focus();
+    return;
+   }
    var button=event.target.closest('[data-qr-remove]');if(!button)return;
    var row=button.closest('[data-quick-reply-row]');if(row)row.remove();
    if(quickReplyStatus)quickReplyStatus.textContent='Reply removed from this draft. Save to apply the change.';
+  });
+  quickReplyRows?.addEventListener('input',function(event){
+   if(!event.target.matches('[data-qr-message]'))return;
+   var row=event.target.closest('[data-quick-reply-row]'),preview=row&&row.querySelector('[data-qr-preview]');
+   if(preview)preview.textContent=event.target.value.trim()||'No message yet.';
   });
   quickReplySave?.addEventListener('click',async function(){
    if(!quickReplyRows||!quickReplySave){
@@ -1232,7 +1263,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    }
    if(a.force_logged_out)heartbeat='Forced logout · sign-in required';
     var capacityWarning='';
-    return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span><span class="hcops-agent-status '+(ready?'is-online':'')+'">'+esc(state)+'</span><small class="hcops-agent-routing-reason">'+esc(a.routing_reason||'')+'</small></span></div><div class="hcops-agent-product-routing">'+productLine('HelpCenter',a,'hc')+productLine('HCK',a,'hck')+'</div><div class="hcops-agent-load"><span>HelpCenter conversations</span><strong>'+esc(hcLoad)+'</strong></div><div class="hcops-agent-load"><span>HCK tickets</span><strong>'+esc(hckLoad)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+esc(trend)+'</strong><small>Resolved · 7d / prior 7d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div><div><strong>'+esc(heartbeat)+'</strong><small>Last heartbeat · 35s freshness window</small></div><div><strong>'+esc(available)+'</strong><small>Current availability session</small></div></div><div class="hcops-agent-capacity-edit"><label for="hcops-cap-'+a.id+'">HelpCenter limit</label><input id="hcops-cap-'+a.id+'" type="number" min="1" max="500" value="'+a.hc_capacity+'" data-capacity-input="'+a.id+'"><button class="hcops-small-btn" type="button" data-capacity-save="'+a.id+'">Save</button><span class="hcops-assignment-state" data-capacity-status="'+a.id+'"></span></div></article>'
+    return '<article class="hcops-agent-card"><div class="hcops-agent-card-head"><span class="hcops-agent-avatar">'+esc((a.name||'?').trim().charAt(0).toUpperCase())+'</span><span class="hcops-agent-identity"><strong>'+esc(a.name)+'</strong><small>'+esc(a.email)+'</small></span><span><span class="hcops-agent-status '+(ready?'is-online':'')+'">'+esc(state)+'</span><small class="hcops-agent-routing-reason">'+esc(a.routing_reason||'')+'</small></span></div><div class="hcops-agent-product-routing">'+productLine('HelpCenter',a,'hc')+productLine('HCK',a,'hck')+'</div><div class="hcops-agent-load"><span>HelpCenter conversations</span><strong>'+esc(hcLoad)+'</strong></div><div class="hcops-agent-load"><span>HCK tickets</span><strong>'+esc(hckLoad)+'</strong></div><div class="hcops-agent-metrics"><div><strong>'+fmt(a.resolved_30d)+'</strong><small>Resolved · 30d</small></div><div><strong>'+esc(trend)+'</strong><small>Resolved · 7d / prior 7d</small></div><div><strong>'+fmt(a.overdue)+'</strong><small>Overdue HCK</small></div><div><strong>'+esc(avg)+'</strong><small>Avg first reply · HCK</small></div><div><strong>'+esc(resolution)+'</strong><small>Avg resolution · HCK</small></div><div><strong>'+esc(heartbeat)+'</strong><small>Last heartbeat · 35s freshness window</small></div><div><strong>'+esc(available)+'</strong><small>Current availability session</small></div></div><p class="hcops-agent-capacity-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Manage this agent’s HelpCenter limit in Support Agents → Agent directory.</span></p></article>'
   }).join('');
  }
  function renderDispatchDiagnostics(data){
