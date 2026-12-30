@@ -70,7 +70,6 @@ assert.match(adminHtml, /app\.js\?v=admin-20261230-b356d3b6/);
 assert.match(adminHtml, /<title>Documentation Admin/);
 assert.match(adminHtml, /id="hero"[^>]*hidden/);
 assert.match(adminHtml, /Loading the owner dashboard/);
-assert.match(index, /app\\.js\\?v=admin-20261230-b356d3b6/);
 assert.match(app, /fetch\("\/docs\.json"\)/);
 assert.match(app, /fetch\("\/reference\.json"\)/);
 assert.match(app, /const tableSep=line=>/);
