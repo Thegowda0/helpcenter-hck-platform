@@ -6,7 +6,7 @@ const root = 'helpcenter-hck-platform/';
 const manager = read(root + 'helpcenter/class-hc-ai-index-manager.php');
 const plugin = read(root + 'helpcenter-hck-platform.php');
 
-assert.match(manager, /const DB_VERSION='1\.3\.1'/, 'the additive registry schema migration has a new DB version');
+assert.match(manager, /const DB_VERSION='1\.3\.2'/, 'the additive registry schema migration has a new DB version');
 
 const columnsStart = manager.indexOf('private static function schema_columns()');
 const columnsEnd = manager.indexOf('/** Return true only when all Index Manager tables', columnsStart);
@@ -57,6 +57,6 @@ assert.ok(articleList.includes('s.vector_health_status'), 'the article registry 
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.57');
+assert.equal(header, '0.2.58');
 assert.equal(runtime, header);
-console.log('PASS: v0.2.57 repairs missing Index Manager registry columns without deleting source rows or vectors.');
+console.log('PASS: v0.2.58 repairs missing Index Manager registry columns without deleting source rows or vectors.');

@@ -2,9 +2,11 @@
 /** Scalable AI index source registry, job history and safe admin controls. */
 if (!defined('ABSPATH')) exit;
 class HC_AI_Index_Manager {
- const DB_VERSION='1.3.1'; const ACTIVE_JOB='hc_ai_index_active_job_id';
+ const DB_VERSION='1.3.2'; const ACTIVE_JOB='hc_ai_index_active_job_id';
+ private static $schema_ready = false;
  public static function register(){
-  add_action('init',array(__CLASS__,'install'),35);
+  // hc_boot runs during init; repair synchronously before admin-ajax dispatch.
+  self::ensure_schema_ready();
   add_action('hc_ai_index_manifest_updated',array(__CLASS__,'manifest_updated'),10,2);
   add_action('hc_ai_index_batch_updated',array(__CLASS__,'sync_active_job'));
   add_action('hc_ai_vector_audit_batch',array(__CLASS__,'vector_audit_batch'));
@@ -209,6 +211,20 @@ class HC_AI_Index_Manager {
   $legacy=get_option('hc_ai_article_index_manifest',array());if(is_array($legacy))foreach($legacy as $id=>$entry)if(is_array($entry))self::store_entry(absint($entry['article_id']??$id),$entry);
   update_option('hc_ai_index_manager_manifest_backfilled',current_time('mysql'),false);
  }
+ /**
+  * Verify and repair the registry schema before AJAX handlers read or mutate rows.
+  * Called during hc_boot and again from admin_check as a fail-closed guard.
+  */
+ private static function ensure_schema_ready(){
+  if(self::$schema_ready)return true;
+  self::install();
+  self::$schema_ready=self::schema_is_complete();
+  if(!self::$schema_ready){
+   global $wpdb;
+   error_log('HC AI Index Manager: registry schema is still incomplete after repair. '.$wpdb->last_error);
+  }
+  return self::$schema_ready;
+ }
  private static function datetime($v){$v=trim((string)$v);return preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/',$v)?$v:null;}
  private static function store_entry($id,$entry){
   global $wpdb;$id=absint($id);if(!$id||!is_array($entry))return;$vectors=is_array($entry['vector_ids']??null)?$entry['vector_ids']:array();
@@ -360,7 +376,10 @@ class HC_AI_Index_Manager {
   $wpdb->update(self::table('jobs'),$update,array('id'=>$id));
   if($terminal)delete_option(self::ACTIVE_JOB);
  }
- private static function admin_check(){if(!current_user_can('manage_options')||!wp_verify_nonce($_POST['nonce']??'','hc_nonce'))wp_send_json_error(array('message'=>'Unauthorized'),403);}
+ private static function admin_check(){
+  if(!current_user_can('manage_options')||!wp_verify_nonce($_POST['nonce']??'','hc_nonce'))wp_send_json_error(array('message'=>'Unauthorized'),403);
+  if(!self::ensure_schema_ready())wp_send_json_error(array('message'=>'The AI Index Manager database schema is incomplete and could not be repaired. No indexing or unindexing action was started. Check the WordPress PHP error log for the failed table/column migration, then retry.'),503);
+ }
  private static function live_sql($alias='a'){return class_exists('HC_Lifecycle')?HC_Lifecycle::sql_article_live($alias):"{$alias}.status='published' AND {$alias}.deleted_at IS NULL";}
  private static function conditions($query,$status,$category,$after=0){
   global $wpdb;$w=array(self::live_sql('a'));$p=array();
