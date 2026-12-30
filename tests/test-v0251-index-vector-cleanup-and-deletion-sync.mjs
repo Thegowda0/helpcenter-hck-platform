@@ -57,6 +57,6 @@ assert.ok(extended.includes("hc_ai_extended_partial_cleanup_pending"),
 
 const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
 const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
-assert.equal(header, '0.2.57');
+assert.equal(header, '0.2.58');
 assert.equal(runtime,header);
 console.log('PASS: v0.2.53 deleted-source registry reconciliation and safe partial-upsert cleanup for article, FAQ and WordPress vectors.');
