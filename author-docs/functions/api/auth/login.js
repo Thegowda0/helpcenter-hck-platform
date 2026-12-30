@@ -15,6 +15,6 @@ export async function onRequestGet({ request, env }) {
   // cookie was retired when STATE_COOKIE was versioned; clearing it here
   // creates an unnecessary second Set-Cookie header on the critical hop.
   return redirect(target.toString(), {
-    "Set-Cookie": cookieHeader(STATE_COOKIE, state, { path: "/api/auth/callback", maxAge: 600 })
+    "Set-Cookie": cookieHeader(STATE_COOKIE, state, { path: "/", maxAge: 600 })
   });
 }
