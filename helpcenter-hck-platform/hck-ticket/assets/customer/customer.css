@@ -4760,3 +4760,32 @@ body.woocommerce-account [class*="floating"][class*="order"] {
 .hck-page-view .hck-attachment-preview-name{min-width:0;overflow-wrap:anywhere}
 .hck-page-view .hck-file-download{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;padding:5px 8px;border:1px solid rgba(48,92,142,.2);border-radius:7px;background:rgba(255,255,255,.8);color:var(--hck-primary,#27659a);font-size:10px;font-weight:700;text-decoration:none}
 @media(max-width:520px){.hck-page-view .hck-admin-msg-files.hck-attachment-preview-grid{grid-template-columns:minmax(0,1fr)}.hck-page-view .hck-attachment-pdf-preview{height:180px}}
+
+/* v0.2.67: ticket list overflow, compact reopen cards and cumulative rating stars */
+.hck-ticket-list{display:flex;flex-direction:column;gap:12px;min-width:0;max-width:100%}
+.hck-ticket-row{display:flex;align-items:flex-start;gap:12px;min-width:0;max-width:100%;padding:14px 15px;box-sizing:border-box}
+.hck-ticket-status-dot{flex:0 0 10px;margin-top:7px}
+.hck-ticket-content{flex:1 1 auto;min-width:0;max-width:100%;overflow:hidden}
+.hck-ticket-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.hck-ticket-number{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.hck-ticket-subject{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.45}
+.hck-ticket-meta{min-width:0;gap:8px 13px;overflow-wrap:anywhere}
+.hck-ticket-arrow{flex:0 0 auto;margin-top:4px}
+.hck-page-view .hck-customer-reopen-request,.hck-page-view .hck-reopen-card{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.hck-page-view .hck-customer-reopen-request h3,.hck-page-view .hck-reopen-card h3{display:flex;align-items:center;gap:9px;flex-wrap:wrap;line-height:1.35}
+.hck-page-view .hck-customer-reopen-request textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical}
+.hck-page-view .hck-customer-reopen-request .hck-btn,.hck-page-view .hck-reopen-card .hck-btn{max-width:100%;white-space:normal}
+.hck-stars .hck-star.active,.hck-stars .hck-star.active i{color:#F59E0B!important;-webkit-text-fill-color:#F59E0B!important}
+.hck-stars .hck-star{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:38px}
+@media(max-width:640px){
+ .hck-ticket-list{gap:9px}
+ .hck-ticket-row{gap:9px;padding:12px!important;border-radius:12px!important}
+ .hck-ticket-subject{font-size:13px!important;margin:6px 0!important;line-height:1.42!important}
+ .hck-ticket-number{font-size:10px!important}
+ .hck-ticket-meta{font-size:10px!important}
+ .hck-ticket-arrow{font-size:11px!important}
+ .hck-page-view .hck-customer-reopen-request,.hck-page-view .hck-reopen-card{padding:15px!important}
+ .hck-page-view .hck-customer-reopen-request .hck-btn,.hck-page-view .hck-reopen-card .hck-btn{width:100%;justify-content:center}
+ .hck-stars{gap:5px!important}
+ .hck-stars .hck-star{font-size:32px!important;min-width:30px;min-height:36px;padding:2px}
+}
