@@ -1,3 +1,10 @@
+## 0.2.58 — AI Index Manager schema recovery and Technical Docs navigation
+
+- Repair the AI Index Manager registry schema synchronously when the manager registers, before any administrator AJAX list/index/unindex request can run. The schema check no longer waits for a later init callback.
+- Advance the Index Manager schema to 1.3.2 and verify required source and job columns after the additive repair. If the schema still cannot be verified, return a clear HTTP 503 and stop the action before it can query or mutate registry records.
+- Keep the recovery non-destructive: no source registry rows, job history or Pinecone vectors are dropped or truncated, and the repair does not trigger a full re-index.
+- Add a separate external **Technical Docs** link to both HelpCenter and HCK administration sidebars, opening the standalone documentation portal in a new tab.
+
 ## 0.2.57 — Searchable documentation hub and contextual help
 
 - Add a responsive HelpCenter administration documentation hub with grouped starter guides for platform architecture, setup, knowledge sources, AI/RAG and indexing, bot customization, support operations, agents, queues, realtime, notifications, HCK tickets, SLAs, Cloudflare infrastructure, attachments, security and troubleshooting.
