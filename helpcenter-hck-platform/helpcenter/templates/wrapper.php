@@ -19,7 +19,6 @@ $htext   = HC_Core::get_setting('hc_header_text', '#0F172A');
 $nav_categories = HC_Core::get_categories(0, 'published');
 
 // Cache-busted asset versions
-$css_v = file_exists(HC_PATH . 'assets/css/frontend.css') ? filemtime(HC_PATH . 'assets/css/frontend.css') : HC_VERSION;
 $js_v  = file_exists(HC_PATH . 'assets/js/frontend.js')  ? filemtime(HC_PATH . 'assets/js/frontend.js')  : HC_VERSION;
 ?><!DOCTYPE html>
 <html <?php language_attributes(); ?>>
@@ -33,10 +32,21 @@ $js_v  = file_exists(HC_PATH . 'assets/js/frontend.js')  ? filemtime(HC_PATH . '
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap">
 <link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/hc-platform-typography.css?v=' . (defined('HC_PATH') && is_file(HC_PATH . 'assets/css/hc-platform-typography.css') ? filemtime(HC_PATH . 'assets/css/hc-platform-typography.css') : (defined('HC_VERSION') ? HC_VERSION : '1'))); ?>">
 
-<!-- Help Center CSS -->
-<link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/frontend.css?v=' . $css_v); ?>">
-<link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/frontend-cards.css?v=' . $css_v); ?>">
-<link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/frontend-article.css?v=' . $css_v); ?>">
+<!-- Help Center CSS: load legacy components first, then the current responsive layers. -->
+<?php
+$hc_frontend_css_layers = array(
+    'frontend.css',
+    'frontend-cards.css',
+    'frontend-article.css',
+    'frontend-refresh.css',
+    'frontend-final.css',
+);
+foreach ($hc_frontend_css_layers as $hc_frontend_css_file):
+    $hc_frontend_css_path = HC_PATH . 'assets/css/' . $hc_frontend_css_file;
+    if (!is_file($hc_frontend_css_path)) continue;
+?>
+<link rel="stylesheet" href="<?php echo esc_url(HC_ASSETS . 'css/' . $hc_frontend_css_file . '?v=' . filemtime($hc_frontend_css_path)); ?>">
+<?php endforeach; ?>
 
 <!-- Dynamic colors -->
 <style id="hc-dynamic-css">
