@@ -111,6 +111,7 @@ $hc_files = array(
     'class-hc-live-support.php',
     'class-hc-realtime.php',
     'class-hc-agent-portal.php',
+    'class-hc-agent-team-management.php',
     'class-hc-agent-announcements.php',
     'class-hc-agent-notifications.php',
     'class-hc-agent-bug-reports.php',
@@ -151,6 +152,7 @@ function hc_boot() {
     if (class_exists('HC_Live_Support')) { HC_Live_Support::register(); }
     if (class_exists('HC_Realtime')) { HC_Realtime::register(); }
     if (class_exists('HC_Agent_Portal')) { HC_Agent_Portal::register(); }
+    if (class_exists('HC_Agent_Team_Management')) { HC_Agent_Team_Management::register(); }
     if (class_exists('HC_Agent_Announcements')) { HC_Agent_Announcements::register(); }
     if (class_exists('HC_Agent_Notifications')) { HC_Agent_Notifications::register(); }
     if (class_exists('HC_Agent_Bug_Reports')) { HC_Agent_Bug_Reports::register(); }
