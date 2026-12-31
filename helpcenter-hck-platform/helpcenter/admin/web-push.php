@@ -28,7 +28,7 @@ $ready = !empty($status['installed']) && !empty($keys['publicKey']);
 <div class="hc-webpush-page">
     <div class="hc-webpush-hero">
         <div class="hc-webpush-hero-icon"><i class="fas fa-bell"></i></div>
-        <div><span class="hc-webpush-eyebrow">CUSTOMER EXPERIENCE</span><h2>Browser notifications</h2><p>Let agents and customers receive important support alerts even when they are away from the HelpCenter tab.</p></div>
+        <div><h2>Browser notifications</h2><p>Let agents and customers receive important support alerts even when they are away from the HelpCenter tab.</p></div>
         <span class="hc-webpush-status <?php echo $ready ? 'is-ready' : 'is-pending'; ?>"><?php echo $ready ? 'Ready' : 'Setup required'; ?></span>
     </div>
 
