@@ -266,3 +266,44 @@ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search select{flex:0 1 190px!import
  body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-count{width:100%!important;max-width:100%!important}
 }
 
+
+/* v0.2.69 PDF fixes: SEO KPI tiles, true input icon alignment, Knowledge Base sorting controls */
+body.hc-admin-body .hc-admin-stats .hc-admin-stat{display:flex!important;align-items:center!important;gap:12px!important;min-width:0!important;padding:15px!important;border:1px solid #e7ebf2!important;border-radius:12px!important;background:#fff!important;box-shadow:0 3px 12px rgba(26,40,66,.035)!important}
+body.hc-admin-body .hc-admin-stat-icon{display:grid!important;place-items:center!important;flex:0 0 38px!important;width:38px!important;height:38px!important;border:1px solid #e4e2fa!important;border-radius:11px!important;background:#f1f0ff!important;color:#5c54c2!important;font-size:15px!important}
+body.hc-admin-body .hc-admin-stat:nth-child(2) .hc-admin-stat-icon{border-color:#dceafa!important;background:#eef5ff!important;color:#4778ae!important}
+body.hc-admin-body .hc-admin-stat:nth-child(3) .hc-admin-stat-icon{border-color:#f5e7d3!important;background:#fff6e9!important;color:#a87525!important}
+body.hc-admin-body .hc-admin-stat:nth-child(4) .hc-admin-stat-icon{border-color:#dcefe4!important;background:#ecf8f0!important;color:#24825c!important}
+body.hc-admin-body .hc-admin-stat>div{display:grid!important;gap:3px!important;min-width:0!important}
+body.hc-admin-body .hc-admin-stat-value{display:block!important;line-height:1.15!important}
+body.hc-admin-body .hc-admin-stat-label{display:block!important;line-height:1.35!important;overflow-wrap:anywhere!important}
+body.hc-admin-body .hc-search-wrap{position:relative!important;display:flex!important;align-items:center!important;flex:1 1 260px!important;min-width:0!important;width:100%!important;max-width:100%!important}
+body.hc-admin-body .hc-search-wrap>.hc-search-icon{position:absolute!important;left:13px!important;top:50%!important;transform:translateY(-50%)!important;z-index:2!important;display:block!important;margin:0!important;color:#8995a8!important;font-size:12px!important;pointer-events:none!important}
+body.hc-admin-body .hc-search-wrap>input[type="text"],
+body.hc-admin-body .hc-search-wrap>input[type="search"]{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;min-height:40px!important;height:auto!important;box-sizing:border-box!important;padding:9px 40px 9px 39px!important;border:1px solid #dfe5ef!important;border-radius:9px!important;background:#fff!important;color:#344158!important;font-size:11px!important;line-height:1.4!important}
+body.hc-admin-body .hc-search-wrap>input::placeholder{color:#9aa5b5!important;opacity:1}
+body.hc-admin-body .hc-search-wrap>.hc-search-spinner{position:absolute!important;right:12px!important;top:50%!important;transform:translateY(-50%)!important;z-index:2!important;margin:0!important;pointer-events:none!important;color:#7770cb!important}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-admin-filters,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-admin-filters,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-admin-filters{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-admin-filters>.hc-search-wrap,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-admin-filters>.hc-search-wrap,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-admin-filters>.hc-search-wrap{flex:1 1 260px!important;min-width:0!important;width:auto!important}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search select,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search select,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search select{flex:0 1 190px!important;width:auto!important;min-width:0!important;max-width:100%!important}
+body.hc-admin-body .hc-kb-sort-button{display:inline-flex!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;max-width:100%!important;padding:4px 0!important;border:0!important;background:transparent!important;color:inherit!important;font:inherit!important;font-weight:750!important;line-height:1.35!important;text-align:left!important;white-space:normal!important;cursor:pointer!important}
+body.hc-admin-body .hc-kb-sort-button i{flex:0 0 auto!important;color:#929daf!important;font-size:10px!important}
+body.hc-admin-body .hc-kb-sort-button[aria-pressed="true"]{color:#5148b6!important}
+body.hc-admin-body .hc-kb-sort-button[aria-pressed="true"] i{color:#5148b6!important}
+@media(max-width:640px){
+ body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-admin-filters,
+ body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-admin-filters,
+ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-admin-filters{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+ body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap,
+ body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap,
+ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap{width:100%!important;min-width:0!important}
+ body.hc-admin-body .hc-admin-toolbar.hc-articles-search select,
+ body.hc-admin-body .hc-admin-toolbar.hc-cats-search select,
+ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search select{width:100%!important;max-width:100%!important}
+}
+
