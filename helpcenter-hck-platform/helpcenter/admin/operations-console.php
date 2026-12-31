@@ -680,8 +680,8 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <div class="hcops-page-heading"><div><h2>Team performance</h2><p>Compare separate HelpCenter and HCK workload, response performance and completed work across the combined team.</p></div><select class="hcops-select" id="hcops-performance-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents <span class="hcops-kpi-icon"><i class="fa-solid fa-users"></i></span></div><strong data-kpi="agent_count">—</strong><small>Eligible support staff</small></article>
-     <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>Across HelpCenter conversations</small></article>
-     <article class="hcops-kpi"><div class="hcops-kpi-head">HCK active work</div><strong data-kpi="hck_active_workload">—</strong><small>Across actionable HCK tickets</small></article>
+     <article class="hcops-kpi" style="--kpi-glow:#eef6ff;--kpi-icon-bg:#eef6ff;--kpi-icon:#4777a8"><div class="hcops-kpi-head">HelpCenter active work <span class="hcops-kpi-icon"><i class="fa-solid fa-headset" aria-hidden="true"></i></span></div><strong data-kpi="hc_active_workload">—</strong><small>Across HelpCenter conversations</small></article>
+     <article class="hcops-kpi" style="--kpi-glow:#f2efff;--kpi-icon-bg:#f2efff;--kpi-icon:#655abd"><div class="hcops-kpi-head">HCK active work <span class="hcops-kpi-icon"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span></div><strong data-kpi="hck_active_workload">—</strong><small>Across actionable HCK tickets</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Completed in period <span class="hcops-kpi-icon"><i class="fa-solid fa-circle-check"></i></span></div><strong data-kpi="completed">—</strong><small>Closed HelpCenter + resolved HCK</small></article>
    </div>
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Agent workload & performance</h3><p>HelpCenter and HCK capacity are managed separately. Resolution and first-response signals are shown where recorded.</p></div></div><div class="hcops-agent-performance" id="hcops-performance-grid"><div class="hcops-empty">Loading agent performance…</div></div></article>
@@ -1401,7 +1401,14 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   var html=''
    +'<article class="hcops-card hcops-agent-detail-card"><div class="hcops-card-body">'
    +'<div class="hcops-agent-profile-head"><div class="hcops-agent-profile-avatar">'+esc(initial)+'</div><div><h3>'+esc(a.name||'Support agent')+'</h3><p>'+esc(a.email||'No work email on record')+'</p><small>Login: '+esc(a.login||'—')+' · Agent ID: #'+Number(a.id)+'</small></div><span class="hcops-badge '+stateClass+'">'+esc(state)+'</span></div>'
-   +'<div class="hcops-agent-detail-kpis"><div><strong>'+(a.hc_active==null?'Unverified':fmt(a.hc_active)+' / '+fmt(a.hc_capacity))+'</strong><small>HelpCenter conversations / limit</small></div><div><strong>'+(a.hck_active==null?'Unverified':fmt(a.hck_active)+' / '+fmt(a.hck_capacity))+'</strong><small>HCK tickets / limit</small></div><div><strong>'+fmt(a.resolved_30d||0)+'</strong><small>Resolved / closed · 30 days</small></div><div><strong>'+(a.followups_created_30d==null?'Not tracked':fmt(a.followups_created_30d))+'</strong><small>Follow-up tickets · 30 days</small></div><div><strong>'+fmt(pendingAgent)+'</strong><small>Replies waiting for agent</small></div><div><strong>'+fmt(pendingCustomer)+'</strong><small>Waiting for customer</small></div><div><strong>'+fmt(a.overdue||0)+'</strong><small>HCK SLA breaches</small></div></div>'
+   +'<div class="hcops-agent-detail-kpis">'
+   +'<div><span class="hcops-agent-detail-metric-icon"><i class="fa-solid fa-headset" aria-hidden="true"></i></span><strong>'+(a.hc_active==null?'Unverified':fmt(a.hc_active)+' / '+fmt(a.hc_capacity))+'</strong><small>HelpCenter conversations / limit</small></div>'
+   +'<div><span class="hcops-agent-detail-metric-icon"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span><strong>'+(a.hck_active==null?'Unverified':fmt(a.hck_active)+' / '+fmt(a.hck_capacity))+'</strong><small>HCK tickets / limit</small></div>'
+   +'<div><span class="hcops-agent-detail-metric-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><strong>'+fmt(a.resolved_30d||0)+'</strong><small>Resolved / closed · 30 days</small></div>'
+   +'<div><span class="hcops-agent-detail-metric-icon"><i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i></span><strong>'+(a.followups_created_30d==null?'Not tracked':fmt(a.followups_created_30d))+'</strong><small>Follow-up tickets · 30 days</small></div>'
+   +'<div><span class="hcops-agent-detail-metric-icon"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></span><strong>'+fmt(pendingAgent)+'</strong><small>Replies waiting for agent</small></div>'
+   +'<div><span class="hcops-agent-detail-metric-icon"><i class="fa-solid fa-user-clock" aria-hidden="true"></i></span><strong>'+fmt(pendingCustomer)+'</strong><small>Waiting for customer</small></div>'
+   +'<div><span class="hcops-agent-detail-metric-icon"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i></span><strong>'+fmt(a.overdue||0)+'</strong><small>HCK SLA breaches</small></div></div>'
    +'</div></article>'
    +'<div class="hcops-agent-detail-grid"><article class="hcops-card"><div class="hcops-card-head"><div><h3>Availability & product routing</h3><p>Presence and independent capacity checks</p></div></div><div class="hcops-card-body"><dl class="hcops-agent-detail-list"><div><dt>Current available session</dt><dd>'+availability+'</dd></div><div><dt>Last workspace activity</dt><dd>'+(a.last_seen?ago(a.last_seen):'Not recorded')+'</dd></div><div><dt>Heartbeat</dt><dd>'+esc(a.heartbeat_status||'Not reported')+'</dd></div><div><dt>Available time today</dt><dd>'+seconds(a.available_seconds_today||0)+'</dd></div><div><dt>HelpCenter utilization</dt><dd>'+(a.hc_utilisation==null?'Unverified':fmt(a.hc_utilisation)+'%')+'</dd></div><div><dt>HelpCenter slots remaining</dt><dd>'+fmt(a.hc_capacity_remaining||0)+'</dd></div><div><dt>HCK utilization</dt><dd>'+(a.hck_utilisation==null?'Unverified':fmt(a.hck_utilisation)+'%')+'</dd></div><div><dt>HCK slots remaining</dt><dd>'+fmt(a.hck_capacity_remaining||0)+'</dd></div><div><dt>HelpCenter routing</dt><dd>'+esc(a.hc_routing_label||'Not reported')+'</dd></div><div><dt>HCK routing</dt><dd>'+esc(a.hck_routing_label||'Not reported')+'</dd></div></dl><p class="hcops-agent-detail-note">'+esc(a.hc_routing_reason||'HelpCenter routing unavailable')+' '+esc(a.hck_routing_reason||'HCK routing unavailable')+'</p></div></article>'
    +'<article class="hcops-card"><div class="hcops-card-head"><div><h3>Response & throughput</h3><p>Only stored measurements are displayed</p></div></div><div class="hcops-card-body"><dl class="hcops-agent-detail-list"><div><dt>Average first response (HCK)</dt><dd>'+minutes(a.avg_response_minutes)+'</dd></div><div><dt>Average resolution (HCK)</dt><dd>'+minutes(a.avg_resolution_minutes)+'</dd></div><div><dt>Resolved this week</dt><dd>'+fmt(a.resolved_7d||0)+'</dd></div><div><dt>Resolved previous week</dt><dd>'+fmt(a.resolved_previous_7d||0)+'</dd></div><div><dt>HelpCenter longest agent wait</dt><dd>'+seconds(a.hc_oldest_agent_wait_seconds||0)+'</dd></div><div><dt>HelpCenter longest customer wait</dt><dd>'+seconds(a.hc_oldest_customer_wait_seconds||0)+'</dd></div><div><dt>HCK longest agent wait</dt><dd>'+seconds(a.hck_oldest_agent_wait_seconds||0)+'</dd></div><div><dt>HCK longest customer wait</dt><dd>'+seconds(a.hck_oldest_customer_wait_seconds||0)+'</dd></div></dl><p class="hcops-agent-detail-note">HCK response and resolution averages use retained message timestamps; they are not inferred where timing evidence is absent.</p></div></article></div>'
@@ -1939,6 +1946,31 @@ window.hcAdmin = {
  });
 })();
 </script>
+
+
+<style id="hcops-kpi-metric-icons-final-v0269">
+.hcops-agent-detail-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:9px!important;margin-top:15px!important}
+.hcops-agent-detail-kpis>div{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-content:start!important;gap:7px!important;min-width:0!important;padding:11px!important;border:1px solid #e7ebf3!important;border-radius:11px!important;background:#fff!important;box-shadow:0 2px 8px rgba(27,40,66,.025)!important}
+.hcops-agent-detail-metric-icon{display:grid!important;place-items:center!important;width:29px!important;height:29px!important;border:1px solid #e7e6fb!important;border-radius:9px!important;background:#f2f1ff!important;color:#5b54bd!important;font-size:12px!important}
+.hcops-agent-detail-kpis>div:nth-child(2) .hcops-agent-detail-metric-icon{background:#eef5ff!important;border-color:#dfebfb!important;color:#4778ae!important}
+.hcops-agent-detail-kpis>div:nth-child(3) .hcops-agent-detail-metric-icon{background:#eaf8f0!important;border-color:#d8efe2!important;color:#24825c!important}
+.hcops-agent-detail-kpis>div:nth-child(5) .hcops-agent-detail-metric-icon,.hcops-agent-detail-kpis>div:nth-child(6) .hcops-agent-detail-metric-icon{background:#fff6e8!important;border-color:#f5e9d2!important;color:#a87525!important}
+.hcops-agent-detail-kpis>div:nth-child(7) .hcops-agent-detail-metric-icon{background:#fff0f0!important;border-color:#f6dddd!important;color:#bb5260!important}
+.hcops-agent-detail-kpis strong{margin:0!important;font-size:18px!important;line-height:1.2!important}
+.hcops-agent-detail-kpis small{margin:0!important;font-size:9px!important;line-height:1.4!important}
+.hcops-kb-health-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;color:#78869a;font-size:10px}
+.hcops-kb-health-meta>strong{color:#536178}
+.hcops-kb-health-meta>strong i{margin-right:5px;color:#7b73ce}
+.hcops-kb-health-kpis{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(145px,1fr))!important;gap:10px!important;margin:13px 0 15px!important}
+#hcops-kb-health-panel .hcops-kpi{min-width:0!important;min-height:105px!important;padding:13px!important}
+#hcops-kb-health-panel .hcops-kpi-head{justify-content:flex-start!important;align-items:center!important;gap:8px!important}
+#hcops-kb-health-panel .hcops-kpi-head .hcops-kpi-icon{flex:0 0 29px!important;width:29px!important;height:29px!important;border-radius:9px!important}
+.hcops-kb-health-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:0 0 15px}
+.hcops-kb-health-actions .button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;min-height:38px!important;padding:8px 13px!important;border-radius:9px!important}
+.hcops-kb-health-actions #hcKbHealthRunStatus{font-size:10px;color:#758197}
+@media(max-width:900px){.hcops-agent-detail-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:600px){.hcops-agent-detail-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.hcops-agent-detail-kpis>div{padding:9px!important}}
+</style>
 
 </body>
 </html>
