@@ -17,8 +17,9 @@ const agents = read(root + 'helpcenter/admin/operations/agents-manager.php');
 const emailTemplates = read(root + 'helpcenter/admin/operations/email-templates-helpcenter.php');
 const adminFinal = read(root + 'helpcenter/assets/css/admin-final.css');
 
-assert.ok(plugin.includes('* Version: 0.2.69'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
+const releaseVersion = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
+assert.ok(releaseVersion, 'Plugin release version must exist.');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + releaseVersion + "')"), 'Runtime and plugin header versions must match.');
 
 // AI conversation controls must operate on the cards actually rendered by this panel.
 for (const attr of ['data-conversation-id', 'data-conversation-created', 'data-conversation-updated', 'data-conversation-username', 'data-conversation-messages', 'data-conversation-ticket-id']) {
