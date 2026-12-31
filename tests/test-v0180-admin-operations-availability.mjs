@@ -41,11 +41,13 @@ assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', 
 console.log('PASS: /support-operations/ route receives a one-time rewrite refresh');
 
 const configurationStart = operationsView.indexOf('id="hcops-configuration-panel"');
-const configurationEnd = operationsView.indexOf('id="hcops-bot-panel"', configurationStart);
-const configurationPanel = operationsView.slice(configurationStart, configurationEnd);
-assert.match(configurationPanel, /current_user_can\('manage_options'\) && defined\('HC_PATH'\)/,
+const configurationGuardStart = operationsView.lastIndexOf("if (current_user_can('manage_options') && defined('HC_PATH')):", configurationStart);
+assert.ok(configurationStart >= 0 && configurationGuardStart >= 0,
+  'Configuration retains its own HelpCenter-only administrator guard');
+const configurationGuard = operationsView.slice(configurationGuardStart, configurationStart);
+assert.match(configurationGuard, /current_user_can\('manage_options'\) && defined\('HC_PATH'\)/,
   'HelpCenter-owned Configuration remains available without requiring the optional HCK bridge');
-assert.doesNotMatch(configurationPanel, /current_user_can\('manage_options'\) && defined\('HCK_ADMIN'\) && defined\('HC_PATH'\)/,
+assert.doesNotMatch(configurationGuard, /HCK_ADMIN/,
   'missing HCK constants cannot hide the entire Configuration section');
 assert.match(operationsView, /id="hcops-email-templates-panel"[\s\S]*current_user_can\('manage_options'\) && defined\('HCK_ADMIN'\) && defined\('HC_PATH'\)/,
   'the combined Email Templates panel independently checks that both product modules are available');
