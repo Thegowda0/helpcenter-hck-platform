@@ -2004,6 +2004,179 @@ window.hcAdmin = {
 }
 </style>
 
+
+<style id="hcops-kpi-icons-and-agent-profile-v0269">
+/* Put each Operations KPI icon at the upper-left edge, next to its title. */
+.hcops-app .hcops-kpis .hcops-kpi{
+ position:relative!important;min-width:0!important;overflow:hidden!important;
+ padding:14px 15px 15px!important;border:1px solid #e8eaf2!important;
+ border-radius:13px!important;background:linear-gradient(145deg,#fff 0%,#fbfbff 100%)!important;
+ box-shadow:0 4px 14px rgba(33,42,79,.045)!important;box-sizing:border-box!important;
+}
+.hcops-app .hcops-kpis .hcops-kpi-head{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;
+ gap:8px!important;min-width:0!important;min-height:32px!important;
+ margin:0 0 9px!important;padding-left:39px!important;
+ color:#6b778b!important;font-size:10px!important;font-weight:750!important;line-height:1.35!important;
+ overflow-wrap:anywhere!important;
+}
+.hcops-app .hcops-kpis .hcops-kpi-icon{
+ position:absolute!important;left:14px!important;right:auto!important;top:14px!important;
+ display:grid!important;place-items:center!important;width:29px!important;height:29px!important;
+ min-width:29px!important;margin:0!important;border-radius:9px!important;
+ background:var(--kpi-icon-bg,#f1efff)!important;color:var(--kpi-icon,#6258b8)!important;
+ box-shadow:inset 0 0 0 1px rgba(88,82,160,.045)!important;
+ font-size:12px!important;line-height:1!important;
+}
+.hcops-app .hcops-kpis .hcops-kpi-icon i{display:block!important;color:inherit!important;font-size:12px!important}
+.hcops-app .hcops-kpis .hcops-kpi>strong{
+ display:block!important;margin:0!important;color:#27354d!important;
+ font-size:24px!important;font-weight:850!important;line-height:1.15!important;
+ font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important;
+}
+.hcops-app .hcops-kpis .hcops-kpi>small{
+ display:block!important;margin-top:6px!important;color:#8994a5!important;
+ font-size:9px!important;line-height:1.45!important;overflow-wrap:anywhere!important;
+}
+.hcops-app .hcops-kpis .hcops-kpi:hover{
+ border-color:#dcdaf3!important;box-shadow:0 7px 18px rgba(33,42,79,.075)!important;
+ transform:translateY(-1px)!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-selector-card,
+#hcops-agent-details-panel .hcops-agent-detail-card,
+#hcops-agent-details-panel .hcops-agent-detail-grid>.hcops-card{
+ min-width:0!important;border:1px solid #e7eaf2!important;border-radius:14px!important;
+ background:#fff!important;box-shadow:0 5px 17px rgba(27,40,70,.045)!important;
+ overflow:hidden!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-selector-card .hcops-card-body{
+ padding:15px!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-tools{
+ display:grid!important;grid-template-columns:minmax(0,1.4fr) minmax(180px,.8fr)!important;
+ gap:9px!important;width:100%!important;min-width:0!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-search{
+ display:flex!important;align-items:center!important;gap:8px!important;
+ min-width:0!important;width:100%!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-search input,
+#hcops-agent-details-panel .hcops-agent-detail-tools select{
+ width:100%!important;min-width:0!important;max-width:100%!important;
+ min-height:40px!important;box-sizing:border-box!important;border-radius:9px!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-card>.hcops-card-body{
+ padding:17px!important;background:linear-gradient(160deg,#fff 0%,#fcfcff 100%)!important;
+}
+#hcops-agent-details-panel .hcops-agent-profile-head{
+ display:flex!important;align-items:center!important;gap:13px!important;
+ min-width:0!important;padding:4px 2px 15px!important;
+ border-bottom:1px solid #eef0f5!important;
+}
+#hcops-agent-details-panel .hcops-agent-profile-avatar{
+ display:grid!important;place-items:center!important;flex:0 0 52px!important;
+ width:52px!important;height:52px!important;border-radius:50%!important;
+ border:3px solid #fff!important;box-shadow:0 0 0 1px #e2e1f6,0 5px 12px rgba(67,61,151,.12)!important;
+ background:linear-gradient(145deg,#e9e9ff,#f2efff)!important;color:#5148b2!important;
+ font-size:19px!important;font-weight:850!important;
+}
+#hcops-agent-details-panel .hcops-agent-profile-head>div{flex:1 1 auto!important;min-width:0!important}
+#hcops-agent-details-panel .hcops-agent-profile-head h3{
+ margin:0!important;color:#26364f!important;font-size:15px!important;font-weight:850!important;
+ line-height:1.35!important;overflow-wrap:anywhere!important;
+}
+#hcops-agent-details-panel .hcops-agent-profile-head p{
+ margin:4px 0!important;color:#68768b!important;font-size:10px!important;
+ line-height:1.45!important;overflow-wrap:anywhere!important;
+}
+#hcops-agent-details-panel .hcops-agent-profile-head small{
+ display:block!important;color:#919bad!important;font-size:9px!important;
+ line-height:1.45!important;overflow-wrap:anywhere!important;
+}
+#hcops-agent-details-panel .hcops-agent-profile-head>.hcops-badge{
+ flex:0 0 auto!important;max-width:100%!important;white-space:normal!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-kpis{
+ display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ gap:9px!important;margin:15px 0 0!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-kpis>div{
+ position:relative!important;display:flex!important;flex-direction:column!important;
+ justify-content:center!important;min-width:0!important;min-height:82px!important;
+ padding:12px!important;border:1px solid #e8ebf3!important;border-radius:11px!important;
+ background:linear-gradient(145deg,#fff 0%,#f9faff 100%)!important;
+ box-shadow:0 2px 8px rgba(32,43,78,.035)!important;box-sizing:border-box!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-kpis>div:before{
+ content:""!important;position:absolute!important;top:11px!important;left:0!important;
+ width:3px!important;height:24px!important;border-radius:0 4px 4px 0!important;background:#8178d4!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-kpis strong{
+ display:block!important;color:#293951!important;font-size:19px!important;
+ font-weight:850!important;line-height:1.2!important;font-variant-numeric:tabular-nums!important;
+ overflow-wrap:anywhere!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-kpis small{
+ display:block!important;margin-top:6px!important;color:#8591a4!important;
+ font-size:9px!important;line-height:1.4!important;overflow-wrap:anywhere!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-grid{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ align-items:start!important;gap:12px!important;margin:13px 0!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-grid>.hcops-card .hcops-card-head{
+ padding:13px 15px!important;border-bottom:1px solid #eef0f5!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-grid>.hcops-card .hcops-card-body{
+ padding:12px 15px!important;min-width:0!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-list>div{
+ align-items:flex-start!important;gap:10px!important;padding:9px 0!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-list dt{
+ flex:0 1 48%!important;min-width:0!important;line-height:1.45!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-list dd{
+ flex:1 1 auto!important;min-width:0!important;overflow-wrap:anywhere!important;
+ line-height:1.45!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-tickets{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:8px!important;padding:0 14px 14px!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-ticket{
+ min-width:0!important;padding:11px!important;border-radius:10px!important;
+ box-shadow:0 2px 8px rgba(32,43,78,.03)!important;
+}
+#hcops-agent-details-panel .hcops-agent-detail-ticket strong,
+#hcops-agent-details-panel .hcops-agent-detail-ticket small,
+#hcops-agent-details-panel .hcops-agent-detail-ticket em{
+ max-width:100%!important;overflow-wrap:anywhere!important;word-break:break-word!important;
+}
+@media(max-width:1050px){
+ #hcops-agent-details-panel .hcops-agent-detail-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #hcops-agent-details-panel .hcops-agent-detail-tools{grid-template-columns:minmax(0,1fr)!important}
+}
+@media(max-width:680px){
+ .hcops-app .hcops-kpis .hcops-kpi{padding:12px!important}
+ .hcops-app .hcops-kpis .hcops-kpi-head{padding-left:37px!important}
+ #hcops-agent-details-panel .hcops-agent-detail-card>.hcops-card-body{padding:12px!important}
+ #hcops-agent-details-panel .hcops-agent-detail-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
+ #hcops-agent-details-panel .hcops-agent-detail-grid{grid-template-columns:minmax(0,1fr)!important}
+ #hcops-agent-details-panel .hcops-agent-detail-tickets{grid-template-columns:minmax(0,1fr)!important;padding:0 10px 12px!important}
+ #hcops-agent-details-panel .hcops-agent-profile-head{flex-wrap:wrap!important;gap:10px!important}
+ #hcops-agent-details-panel .hcops-agent-profile-head>.hcops-badge{margin-left:62px!important}
+}
+@media(max-width:360px){
+ #hcops-agent-details-panel .hcops-agent-detail-kpis{grid-template-columns:minmax(0,1fr)!important}
+ #hcops-agent-details-panel .hcops-agent-detail-kpis>div{min-height:68px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .hcops-app .hcops-kpis .hcops-kpi{transition:none!important}
+ .hcops-app .hcops-kpis .hcops-kpi:hover{transform:none!important}
+}
+</style>
+
 </body>
 </html>
 
