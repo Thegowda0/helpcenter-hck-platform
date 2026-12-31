@@ -240,14 +240,13 @@ hc_native_ops_check(
     'HelpCenter General retains HelpCenter-specific settings while removing duplicated workload controls and account actions'
 );
 hc_native_ops_check(
-    strpos($src['hck_general'], "'all'") !== false
-    && strpos($src['hck_emails'], "\$hcops_hck_settings_section = 'automation'") !== false
-    && strpos($src['hck_emails'], "\$hcops_hck_settings_section = 'email'") !== false
-    && substr_count($src['hck_emails'], "include HCK_ADMIN . 'settings.php';") === 2
-    && strpos($src['hck_settings'], "array('automation','email')") !== false
-    && strpos($src['hck_wrapper'], "array('email','automation')") !== false
-    && strpos($src['hck_wrapper'], "? 'email-hck' : 'general'") !== false,
-    'HCK general settings and separate automation/email forms both render in Operations; legacy automation links reach the lifecycle tab'
+    strpos($src['hck_general'], "\$hcops_hck_settings_section = 'all'") !== false
+    && strpos($src['hck_emails'], "settings_section = 'email';") !== false
+    && substr_count($src['hck_emails'], "include HCK_ADMIN . 'settings.php';") === 1
+    && strpos($src['hck_settings'], "array('automation','all')") !== false
+    && strpos($src['hck_settings'], "if (\$hck_settings_section === 'email')") !== false
+    && strpos($src['hck_wrapper'], "\$settings_target = (\$legacy_hck_settings === 'email') ? 'email-hck' : 'general';") !== false,
+    'HCK automation stays in General Settings, Email Templates has one HCK settings form, and legacy routes land on the correct combined pages'
 );
 hc_native_ops_check(
     strpos($src['helpcenter_emails'], 'pending_reply_subject') !== false
