@@ -10,6 +10,7 @@ const adminJs = read(root + 'helpcenter/assets/js/admin.js');
 const searchLog = read(root + 'helpcenter/admin/search-log.php');
 const operations = read(root + 'helpcenter/admin/operations-console.php');
 const customerCss = read(root + 'hck-ticket/assets/customer/customer.css');
+const customerJs = read(root + 'hck-ticket/assets/customer/customer.js');
 const productionUpgrades = read(root + 'helpcenter/class-hc-production-upgrades.php');
 const generalSettings = read(root + 'helpcenter/admin/operations/config-helpcenter-general.php');
 const agents = read(root + 'helpcenter/admin/operations/agents-manager.php');
@@ -68,7 +69,12 @@ assert.ok(operations.includes('data-kpi="unassigned"'));
 
 // Cumulative customer ratings keep the selected star and all previous stars animated.
 assert.ok(customerCss.includes('@keyframes hckRatingStarPop'));
-assert.ok(customerCss.includes('.hck-stars .hck-star.active{animation:hckRatingStarPop'));
+assert.ok(customerCss.includes('.hck-stars .hck-star.is-selected-pop{animation:hckRatingStarPop'));
+assert.ok(customerCss.includes('.hck-stars .hck-star.is-hovered'));
+assert.ok(customerJs.includes('function previewRating(rating)'));
+assert.ok(customerJs.includes("addEventListener('mouseenter'"));
+assert.ok(customerJs.includes("addEventListener('mouseleave'"));
+assert.ok(customerJs.includes("addEventListener('click', function() { setRating"));
 assert.ok(customerCss.includes('prefers-reduced-motion:reduce'));
 
 console.log('v0.2.69 PDF-directed repair regressions passed.');
