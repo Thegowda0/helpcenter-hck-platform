@@ -8,23 +8,23 @@ if (!defined('ABSPATH')) exit;
 $page = get_query_var('hc_page') ?: 'admin-dashboard';
 $legacy_hub = sanitize_key(get_query_var('hc_hub'));
 if ($page === 'admin-ai-platform' || ($page === 'admin-hub' && $legacy_hub === 'ai-platform')) {
-    wp_safe_redirect(home_url('/support-operations/#configuration-ai'));
+    wp_safe_redirect(home_url('/support-operations/configuration/ai/'));
     exit;
 }
 if ($page === 'admin-web-push') {
-    wp_safe_redirect(home_url('/support-operations/#configuration-push'));
+    wp_safe_redirect(home_url('/support-operations/configuration/push/'));
     exit;
 }
 if ($page === 'admin-human-support') {
-    wp_safe_redirect(home_url('/support-operations/#history-helpcenter'));
+    wp_safe_redirect(home_url('/support-operations/history/helpcenter/'));
     exit;
 }
 if ($page === 'admin-agents' || ($page === 'admin-hub' && $legacy_hub === 'agents-team')) {
-    wp_safe_redirect(home_url('/support-operations/#agents'));
+    wp_safe_redirect(home_url('/support-operations/agents/'));
     exit;
 }
 if ($page === 'admin-hub' && $legacy_hub === 'support-operations') {
-    wp_safe_redirect(home_url('/support-operations/#general'));
+    wp_safe_redirect(home_url('/support-operations/general/'));
     exit;
 }
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
