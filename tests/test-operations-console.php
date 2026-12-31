@@ -267,10 +267,10 @@ hc_ops_check(
     'original HCK Settings, Human Support and HelpCenter Admin navigation no longer host the moved editors'
 );
 hc_ops_check(
-    strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
-    && strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false
+    strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/configuration/ai/'))") !== false
+    && strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/configuration/push/'))") !== false
     && strpos($hck_admin_wrapper, "'r2-storage','cloudflare'") !== false
-    && strpos($hck_admin_wrapper, "home_url('/support-operations/#configuration-' . \$target)") !== false,
+    && strpos($hck_admin_wrapper, "home_url('/support-operations/configuration/' . \$target . '/')") !== false,
     'legacy editor URLs redirect to the corresponding Support Operations configuration modules'
 );
 hc_ops_check(
@@ -281,9 +281,9 @@ hc_ops_check(
     'Ably saves use an isolated allowlist and preserve the encrypted credential handler without resetting Human Support checkboxes'
 );
 hc_ops_check(
-    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false
-    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare')") !== false
-    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/#configuration-r2'))") !== false,
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/configuration/r2/')))") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/configuration/cloudflare/')))") !== false
+    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/configuration/r2/'))") !== false,
     'R2 and Cloudflare save actions return to their native Operations editors without replacing encrypted credential stores'
 );
 hc_ops_check(
@@ -295,9 +295,9 @@ hc_ops_check(
     'Human Support exposes both live-queue handoff policies and a configurable timeout instead of a stale fixed five-minute value'
 );
 hc_ops_check(
-    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false
-    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare')") !== false
-    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/#configuration-r2'))") !== false,
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/configuration/r2/')))") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/configuration/cloudflare/')))") !== false
+    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/configuration/r2/'))") !== false,
     'R2 and Cloudflare actions return to the relocated Support Operations modules instead of the retired settings routes'
 );
 hc_ops_check(
@@ -367,7 +367,7 @@ hc_ops_check(
     'Support Operations provides new-tab entry points to HCK Ticket Admin, HelpCenter Admin and the HelpCenter homepage'
 );
 hc_ops_check(
-    strpos($hck_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#history-hck'))") === false
+    strpos($hck_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/history/hck/'))") === false
     && strpos($hck_admin_wrapper, "hck_admin_url('tickets/')") !== false
     && strpos($hck_dashboard, 'hck-dash-volume') !== false
     && strpos($hck_dashboard, 'hck-dash-status-layout') !== false

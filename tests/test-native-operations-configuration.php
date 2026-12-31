@@ -159,10 +159,10 @@ hc_native_ops_check(
     'the Ably credential can only be saved from its isolated Operations scope and continues using the encrypted save handler'
 );
 hc_native_ops_check(
-    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
-    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false
+    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/configuration/ai/'))") !== false
+    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/configuration/push/'))") !== false
     && strpos($src['hck_wrapper'], "'r2-storage','cloudflare'") !== false
-    && strpos($src['hck_wrapper'], "home_url('/support-operations/#configuration-' . \$target)") !== false,
+    && strpos($src['hck_wrapper'], "home_url('/support-operations/configuration/' . \$target . '/')") !== false,
     'legacy AI, Web Push, R2 and Cloudflare URLs redirect to the matching Operations module'
 );
 hc_native_ops_check(
@@ -172,8 +172,8 @@ hc_native_ops_check(
     'Ably uses a scoped allowlist and retains the existing encryption handler without unrelated checkbox resets'
 );
 hc_native_ops_check(
-    strpos($src['r2_handlers'], "home_url('/support-operations/')") !== false
-    && strpos($src['cloudflare_handlers'], "home_url('/support-operations/')") !== false,
+    strpos($src['r2_handlers'], "home_url('/support-operations/configuration/r2/')") !== false
+    && strpos($src['cloudflare_handlers'], "home_url('/support-operations/configuration/cloudflare/')") !== false,
     'R2 and Cloudflare form submissions return to their Operations module after saving'
 );
 hc_native_ops_check(
@@ -278,12 +278,12 @@ hc_native_ops_check(
     'manual assignment is migrated once and HelpCenter and HCK assignment controls remain independent'
 );
 hc_native_ops_check(
-    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-helpcenter'))") !== false
-    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#agents'))") !== false
-    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-hck'))") === false
+    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/history/helpcenter/'))") !== false
+    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/agents/'))") !== false
+    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/history/hck/'))") === false
     && strpos($src['hck_wrapper'], "hck_admin_url('tickets/')") !== false
     && strpos($src['hck_wrapper'], "target=\"_blank\" rel=\"noopener noreferrer\"") !== false
-    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#sla'))") !== false
+    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/sla/'))") !== false
     && strpos($src['section_hub'], "'support-operations'=>array(") === false
     && strpos($src['section_hub'], "'agents-team'=>array(") === false
     && strpos($src['hck_hub'], "'agents-team'=>array(") === false
