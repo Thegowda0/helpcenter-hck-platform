@@ -89,10 +89,10 @@ final class HC_Agent_Team_Management {
     public static function get_manager_options($exclude_id = 0, $include_assigned_admins = false) {
         $ids = self::manager_ids($exclude_id);
         if ($include_assigned_admins) {
-            global $wpdb;
-            $tables = self::tables();
-            $admin_ids = $wpdb->get_col($wpdb->prepare("SELECT DISTINCT tm.manager_id FROM {$tables['teams']} tm INNER JOIN {$wpdb->usermeta} um ON um.user_id=tm.manager_id AND um.meta_key=%s WHERE um.meta_value LIKE %s", $wpdb->prefix . 'capabilities', '%administrator%'));
-            foreach ((array)$admin_ids as $admin_id) if (absint($admin_id)!==absint($exclude_id)) $ids[] = absint($admin_id);
+            // Administrators remain valid fallback managers for existing teams
+            // and provide a safe destination when the last support manager leaves.
+            $admins = get_users(array('role'=>'administrator','orderby'=>'display_name','order'=>'ASC','fields'=>'ID','number'=>500));
+            foreach ((array)$admins as $admin_id) if (absint($admin_id)!==absint($exclude_id)) $ids[] = absint($admin_id);
             $ids = array_values(array_unique(array_filter($ids)));
         }
         if (!$ids) {
