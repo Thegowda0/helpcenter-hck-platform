@@ -12,6 +12,7 @@ final class HC_Agent_Team_Management {
         add_action('wp_ajax_hc_agent_team_admin', array(__CLASS__, 'admin_action'));
         add_action('set_user_role', array(__CLASS__, 'role_changed'), 100, 3);
         add_action('deleted_user', array(__CLASS__, 'cleanup_deleted_user'), 100, 3);
+        add_action('hc_agent_team_expire_queue_exclusion', array(__CLASS__, 'expire_queue_exclusion'), 10, 2);
     }
 
     private static function tables() {
@@ -346,11 +347,13 @@ final class HC_Agent_Team_Management {
             return new WP_Error('invalid_queue_agent', 'Choose a valid support agent and product queue.');
         }
         $expires = null;
+        $expiry_timestamp = 0;
         if ($excluded && $expires_at !== '') {
             $zone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
             $date = DateTimeImmutable::createFromFormat('Y-m-d\\TH:i', $expires_at, $zone);
             $timestamp = $date ? $date->getTimestamp() : false;
             if (!$timestamp || $timestamp <= current_datetime()->getTimestamp()) return new WP_Error('invalid_queue_expiry', 'Queue exclusion expiry must be a future date and time.');
+            $expiry_timestamp = $timestamp;
             $expires = wp_date('Y-m-d H:i:s', $timestamp, $zone);
         }
         $tables = self::tables();
@@ -366,6 +369,11 @@ final class HC_Agent_Team_Management {
         );
         $saved = $wpdb->replace($tables['queues'], $data, array('%d','%s','%d','%s','%s','%d','%s'));
         if (!$saved) return new WP_Error('queue_update_failed', 'Queue participation could not be saved. ' . $wpdb->last_error);
+        if ($excluded && $expiry_timestamp) {
+            if (!wp_schedule_single_event($expiry_timestamp, 'hc_agent_team_expire_queue_exclusion', array($user_id, $product))) {
+                error_log('[HelpCenter teams] Could not schedule queue exclusion expiry for agent ' . $user_id . ' (' . $product . '). The expiry remains enforced when the queue is next evaluated.');
+            }
+        }
         $new = array('excluded'=>(bool)$data['is_excluded'],'reason'=>$data['reason'],'expires_at'=>$expires ?: '');
         self::audit($actor_id, $user_id, 'queue_' . $product, $old, $new);
         if (!$excluded) {
@@ -373,6 +381,45 @@ final class HC_Agent_Team_Management {
             if ($product === 'hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'queue_participation_restored');
         }
         return true;
+    }
+
+    public static function expire_queue_exclusion($user_id, $product) {
+        global $wpdb;
+        $user_id = absint($user_id);
+        $product = sanitize_key($product);
+        if (!$user_id || !in_array($product, array('helpcenter','hck'), true)) return;
+        $tables = self::tables();
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT is_excluded,reason,expires_at FROM {$tables['queues']} WHERE user_id=%d AND product=%s",
+            $user_id,
+            $product
+        ));
+        if (!$row || empty($row->is_excluded) || empty($row->expires_at)) return;
+        $zone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        $expiry = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $row->expires_at, $zone);
+        if (!$expiry) {
+            error_log('[HelpCenter teams] Invalid stored queue expiry for agent ' . $user_id . ' (' . $product . ').');
+            return;
+        }
+        if ($expiry->getTimestamp() > current_datetime()->getTimestamp()) {
+            wp_schedule_single_event($expiry->getTimestamp(), 'hc_agent_team_expire_queue_exclusion', array($user_id, $product));
+            return;
+        }
+        $old = array('excluded'=>true,'reason'=>(string)$row->reason,'expires_at'=>(string)$row->expires_at);
+        $updated = $wpdb->update($tables['queues'], array(
+            'is_excluded'=>0,
+            'reason'=>'',
+            'expires_at'=>null,
+            'updated_by'=>0,
+            'updated_at'=>current_time('mysql'),
+        ), array('user_id'=>$user_id,'product'=>$product), array('%d','%s','%s','%d','%s'), array('%d','%s'));
+        if ($updated === false) {
+            error_log('[HelpCenter teams] Queue exclusion expiry could not be applied for agent ' . $user_id . ' (' . $product . '): ' . $wpdb->last_error);
+            return;
+        }
+        self::audit(0, $user_id, 'queue_' . $product, $old, array('excluded'=>false,'reason'=>'','expires_at'=>'','expired'=>true));
+        if ($product === 'helpcenter' && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+        if ($product === 'hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'queue_exclusion_expired');
     }
 
     private static function audit($actor_id, $subject_id, $action, $old, $new) {
