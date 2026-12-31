@@ -81,7 +81,9 @@ assert.ok(hckLoader.includes("$legacy_operations_redirect = in_array($page, arra
 assert.ok(!hckLoader.includes("$legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla','admin-email-templates')"));
 
 // General Settings is one continuous page with separate product groups, no product-switch tabs.
-const generalPanel = operations.slice(operations.indexOf('id="hcops-general-panel"'), operations.indexOf('class="hcops-footer-note"'));
+const generalPanelStart = operations.indexOf('id="hcops-general-panel"');
+const generalPanelEnd = operations.indexOf('class="hcops-footer-note"', generalPanelStart);
+const generalPanel = operations.slice(generalPanelStart, generalPanelEnd);
 assert.ok(generalPanel.includes('data-general-content="helpcenter"'));
 assert.ok(generalPanel.includes('data-general-content="hck"'));
 assert.ok(generalPanel.includes('HelpCenter settings'));
