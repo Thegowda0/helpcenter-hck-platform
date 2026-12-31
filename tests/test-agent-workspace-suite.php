@@ -137,10 +137,12 @@ hc_suite_check(
     strpos($source['support_ui'], 'hcAdminUploadNotificationSound') !== false
     && strpos($source['support_ui'], 'hcAdminRemoveNotificationSound') !== false
     && strpos($source['support_ui'], '<audio controls') !== false
-    && strpos($source['portal'], 'hcAgentNewTicketSound') !== false
-    && strpos($source['portal'], 'hcAgentReplySound') !== false
+    && strpos($source['portal'], 'hcAgentNewTicketSound') === false
+    && strpos($source['portal'], 'hcAgentReplySound') === false
+    && strpos($source['portal'], 'hcAgentAnnouncementSound') === false
+    && strpos($source['portal'], "playAgentAlert(HCAG.alertSound||'urgent')") !== false
     && strpos($source['portal'], 'new Audio(HCAG.alertSoundUrl)') !== false,
-    'admins can upload and preview custom sounds while agents choose separate assignment and reply sounds'
+    'admins select the single sound while agents can mute, set volume and preview without choosing event-specific sounds'
 );
 
 hc_suite_check(
@@ -180,10 +182,10 @@ hc_suite_check(
 );
 
 hc_suite_check(
-    strpos($source['portal'], 'hcAgentAnnouncementSound') !== false
-    && strpos($source['portal'], "agentAlertEventPrefs.announcement") !== false
+    strpos($source['portal'], 'hcAgentAnnouncementSound') === false
+    && strpos($source['portal'], "playAgentAlert(HCAG.alertSound||'urgent')") !== false
     && strpos($source['announcements'], "hc-agent-announcement-received") !== false,
-    'agents can choose a separate alert sound for new team announcements'
+    'team announcements use the administrator-selected alert sound'
 );
 
 $crm_composer_decl = strpos($source['portal'], "let crmComposerMode='reply'");
