@@ -865,30 +865,76 @@
     // =============================================
     var stars = document.querySelectorAll('.hck-stars .hck-star');
     if (stars.length) {
-        function setRating(rating) {
+        var starsHost = document.querySelector('.hck-stars');
+        var ratingInput = document.getElementById('hckRatingValue');
+        var selectedRating = Math.max(0, Math.min(5, parseInt(ratingInput ? ratingInput.value : '0', 10) || 0));
+
+        function paintRating(rating, preview) {
             rating = Math.max(0, Math.min(5, parseInt(rating, 10) || 0));
-            var inp = document.getElementById('hckRatingValue');
-            if (inp) inp.value = String(rating);
             stars.forEach(function(st) {
-                var selected = (parseInt(st.getAttribute('data-rating'), 10) || 0) <= rating && rating > 0;
-                st.classList.toggle('active', selected);
-                st.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                var value = parseInt(st.getAttribute('data-rating'), 10) || 0;
+                var active = value > 0 && value <= rating;
+                st.classList.toggle('active', active);
+                st.classList.toggle('is-rating-preview', !!preview && active && rating > selectedRating);
+                st.setAttribute('aria-pressed', value <= selectedRating && selectedRating > 0 ? 'true' : 'false');
             });
         }
+
+        function commitRating(rating) {
+            selectedRating = Math.max(0, Math.min(5, parseInt(rating, 10) || 0));
+            if (ratingInput) ratingInput.value = String(selectedRating);
+            paintRating(selectedRating, false);
+            stars.forEach(function(st) {
+                var value = parseInt(st.getAttribute('data-rating'), 10) || 0;
+                st.classList.remove('is-rating-pop');
+                if (value > 0 && value <= selectedRating) {
+                    st.style.setProperty('--hck-star-delay', ((value - 1) * 45) + 'ms');
+                    // Restart the animation when the same rating is selected twice.
+                    void st.offsetWidth;
+                    st.classList.add('is-rating-pop');
+                }
+            });
+        }
+
         stars.forEach(function(st) {
+            var value = parseInt(st.getAttribute('data-rating'), 10) || 0;
             st.setAttribute('role', 'button');
             st.setAttribute('tabindex', '0');
-            st.setAttribute('aria-pressed', st.classList.contains('active') ? 'true' : 'false');
-            st.addEventListener('click', function() { setRating(this.getAttribute('data-rating')); });
+            st.setAttribute('aria-label', 'Rate ' + value + ' star' + (value === 1 ? '' : 's'));
+            st.setAttribute('aria-pressed', value <= selectedRating && selectedRating > 0 ? 'true' : 'false');
+
+            st.addEventListener('pointerenter', function() {
+                paintRating(value, true);
+            });
+            st.addEventListener('focus', function() {
+                paintRating(value, true);
+            });
+            st.addEventListener('click', function() {
+                commitRating(value);
+            });
             st.addEventListener('keydown', function(event) {
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    setRating(this.getAttribute('data-rating'));
+                    commitRating(value);
+                } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                    event.preventDefault();
+                    var nextValue = Math.max(1, Math.min(5, value + (event.key === 'ArrowRight' ? 1 : -1)));
+                    var nextStar = document.querySelector('.hck-stars .hck-star[data-rating="' + nextValue + '"]');
+                    if (nextStar) nextStar.focus();
                 }
             });
         });
-    }
 
+        if (starsHost) {
+            starsHost.addEventListener('pointerleave', function() {
+                paintRating(selectedRating, false);
+            });
+            starsHost.addEventListener('focusout', function(event) {
+                if (!starsHost.contains(event.relatedTarget)) paintRating(selectedRating, false);
+            });
+        }
+        paintRating(selectedRating, false);
+    }
     var rateForm = document.getElementById('hckRateForm');
     if (rateForm) {
         rateForm.addEventListener('submit', function(e) {
