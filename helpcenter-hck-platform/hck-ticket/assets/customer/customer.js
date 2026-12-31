@@ -865,6 +865,13 @@
     // =============================================
     var stars = document.querySelectorAll('.hck-stars .hck-star');
     if (stars.length) {
+        function previewRating(rating) {
+            rating = Math.max(0, Math.min(5, parseInt(rating, 10) || 0));
+            stars.forEach(function(st) {
+                var hovered = (parseInt(st.getAttribute('data-rating'), 10) || 0) <= rating && rating > 0;
+                st.classList.toggle('is-hovered', hovered);
+            });
+        }
         function setRating(rating) {
             rating = Math.max(0, Math.min(5, parseInt(rating, 10) || 0));
             var inp = document.getElementById('hckRatingValue');
@@ -872,13 +879,22 @@
             stars.forEach(function(st) {
                 var selected = (parseInt(st.getAttribute('data-rating'), 10) || 0) <= rating && rating > 0;
                 st.classList.toggle('active', selected);
+                st.classList.remove('is-selected-pop');
                 st.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                if (selected) {
+                    void st.offsetWidth;
+                    st.classList.add('is-selected-pop');
+                }
             });
         }
         stars.forEach(function(st) {
             st.setAttribute('role', 'button');
             st.setAttribute('tabindex', '0');
             st.setAttribute('aria-pressed', st.classList.contains('active') ? 'true' : 'false');
+            st.addEventListener('mouseenter', function() { previewRating(this.getAttribute('data-rating')); });
+            st.addEventListener('mouseleave', function() { previewRating(0); });
+            st.addEventListener('focus', function() { previewRating(this.getAttribute('data-rating')); });
+            st.addEventListener('blur', function() { previewRating(0); });
             st.addEventListener('click', function() { setRating(this.getAttribute('data-rating')); });
             st.addEventListener('keydown', function(event) {
                 if (event.key === 'Enter' || event.key === ' ') {
