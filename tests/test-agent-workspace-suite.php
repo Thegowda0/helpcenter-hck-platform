@@ -137,10 +137,15 @@ hc_suite_check(
     strpos($source['support_ui'], 'hcAdminUploadNotificationSound') !== false
     && strpos($source['support_ui'], 'hcAdminRemoveNotificationSound') !== false
     && strpos($source['support_ui'], '<audio controls') !== false
-    && strpos($source['portal'], 'hcAgentNewTicketSound') !== false
-    && strpos($source['portal'], 'hcAgentReplySound') !== false
-    && strpos($source['portal'], 'new Audio(HCAG.alertSoundUrl)') !== false,
-    'admins can upload and preview custom sounds while agents choose separate assignment and reply sounds'
+    && strpos($source['portal'], 'Sound selected by admin') !== false
+    && strpos($source['portal'], "HCAG.alertSound||'urgent'") !== false
+    && strpos($source['portal'], 'new Audio(HCAG.alertSoundUrl)') !== false
+    && strpos($source['portal'], 'hc_agent_alert_muted_') !== false
+    && strpos($source['portal'], 'hc_agent_alert_volume_') !== false
+    && strpos($source['portal'], 'hcAgentNewTicketSound') === false
+    && strpos($source['portal'], 'hcAgentReplySound') === false
+    && strpos($source['portal'], 'agentAlertEventPrefs') === false,
+    'admins choose and preview the single global sound while agents only mute it or adjust local volume'
 );
 
 hc_suite_check(
@@ -180,10 +185,10 @@ hc_suite_check(
 );
 
 hc_suite_check(
-    strpos($source['portal'], 'hcAgentAnnouncementSound') !== false
-    && strpos($source['portal'], "agentAlertEventPrefs.announcement") !== false
+    strpos($source['portal'], "window.addEventListener('hc-agent-announcement-received',function(){playAgentAlert(HCAG.alertSound||'urgent');});") !== false
+    && strpos($source['portal'], 'hcAgentAnnouncementSound') === false
     && strpos($source['announcements'], "hc-agent-announcement-received") !== false,
-    'agents can choose a separate alert sound for new team announcements'
+    'new team announcements use the same administrator-selected sound as all other agent alerts'
 );
 
 $crm_composer_decl = strpos($source['portal'], "let crmComposerMode='reply'");

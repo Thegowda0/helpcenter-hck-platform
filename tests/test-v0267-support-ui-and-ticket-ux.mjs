@@ -18,8 +18,8 @@ const customerCss = read(root + 'hck-ticket/assets/customer/customer.css');
 const customerJs = read(root + 'hck-ticket/assets/customer/customer.js');
 const hckAdminCss = read(root + 'hck-ticket/assets/admin/admin.css');
 
-assert.ok(plugin.includes('* Version: 0.2.68'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.68')"));
+assert.ok(plugin.includes('* Version: 0.2.69'));
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
 
 // Support Operations: KPI icon, rounded profile, compact edit-in-place quick replies,
 // and only one individual HelpCenter capacity editor.
@@ -98,12 +98,14 @@ assert.ok(customerCss.includes('.hck-ticket-content{flex:1 1 auto;min-width:0'))
 assert.ok(customerCss.includes('.hck-ticket-subject{max-width:100%;min-width:0'));
 assert.ok(customerCss.includes('.hck-stars .hck-star.active,.hck-stars .hck-star.active i{color:#F59E0B!important'));
 assert.ok(customerJs.includes("var stars = document.querySelectorAll('.hck-stars .hck-star')"));
-assert.ok(customerJs.includes("<= rating && rating > 0"));
-assert.ok(customerJs.includes("st.setAttribute('aria-pressed', selected ? 'true' : 'false')"));
+assert.ok(customerJs.includes("value <= selectedRating && selectedRating > 0"));
+assert.ok(customerJs.includes("st.setAttribute('aria-pressed', value <= selectedRating && selectedRating > 0 ? 'true' : 'false')"));
+assert.ok(customerJs.includes("addEventListener('pointerenter'"));
+assert.ok(customerJs.includes("st.classList.add('is-rating-pop')"));
 
 // HCK admin empty state, merge selector and Customer 360 notes remain within their cards.
 assert.ok(hckAdminCss.includes('.hck-admin-card-body.hck-admin-empty{display:flex'));
 assert.ok(hckAdminCss.includes('#hckMergeTarget{display:block;width:100%'));
 assert.ok(hckAdminCss.includes('.hck-c360-note>div{display:flex'));
 
-console.log('PASS: v0.2.68 admin, agent, AI, search sorting, HCK email/login, rating and ticket-state UI regressions.');
+console.log('PASS: v0.2.69 admin, agent, AI, search sorting, HCK email/login, rating and ticket-state UI regressions.');

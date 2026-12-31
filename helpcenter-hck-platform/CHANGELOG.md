@@ -1,3 +1,16 @@
+## 0.2.69 — Repairs based on the supplied UI audit PDF
+
+- Fix Knowledge Base article, category and FAQ sorting by using explicit SQL allow-list keys; preserve existing header markup, show the active sort direction accessibly, and reset pagination after a sort change.
+- Keep Search Log's dedicated sortable headers and sort search phrases by the phrase itself rather than the adjacent last-searched timestamp.
+- Correct the Articles, Categories and FAQs search-field magnifying-glass positioning.
+- Apply AI Knowledgebase and Support Settings responsive CSS to the actual Support Operations body wrapper; prevent a CSS comment from rendering as a repeated version notice.
+- Replace the rigid Agent Directory section strip with wrapping navigation and a responsive mobile agent-card layout; align directory search, filters, actions, workload and detached menus.
+- Make the administrator-selected notification sound authoritative in the agent workspace; remove agent-side sound selectors while retaining local mute, volume, test and browser-notification controls.
+- Restore Font Awesome icons on the Workload & Assignment and Team Performance metric cards.
+- Redesign HelpCenter operational email-template disclosures as compact icon-led, left-aligned rows.
+- Improve HCK customer dashboard ticket-card spacing, borders and long-subject wrapping; center the My Tickets empty-state icon.
+- Add cumulative star hover/focus preview, animated selection, keyboard operation and reduced-motion support.
+
 ## 0.2.68 — Complete Support and HCK UI audit
 
 - Complete the Support Agents responsive layout: replace the horizontal section strip with a responsive icon-led grid, reflow directory controls and table rows, and style the action menu after its script moves it to the document body.

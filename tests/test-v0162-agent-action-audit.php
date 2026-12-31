@@ -17,7 +17,7 @@ hc_v0162_check(strpos($portal, "testSound.addEventListener('click'") !== false, 
 hc_v0162_check(strpos($portal, 'function playAgentAlert(name,preview)') !== false && strpos($portal, '(!preview&&agentAlertMuted)') !== false, 'explicit sound preview can bypass local mute without changing the mute setting');
 hc_v0162_check(strpos($portal, 'testSound.disabled=true') !== false && strpos($portal, 'testSound.title=') !== false, 'test preview visibly disables when sound is blocked by administrator policy');
 hc_v0162_check(strpos($portal, 'agentAlertPrefs.volume<=0') !== false && strpos($portal, 'Set the volume above 0 to hear the test sound.') !== false, 'zero-volume preview explains why no sound can be heard');
-hc_v0162_check(strpos($portal, "status.textContent=agentAlertMuted?'Previewing the selected ticket sound. Incoming alerts remain muted.'") !== false, 'preview reports that routine alerts stay muted');
+hc_v0162_check(strpos($portal, "status.textContent=agentAlertMuted?'Previewing the administrator-selected sound. Incoming alerts remain muted.':'Playing the administrator-selected sound.'") !== false, 'preview reports that routine alerts stay muted');
 hc_v0162_check(strpos($portal, "wrap.querySelector('#hcAgentCloseAlerts').addEventListener('click'") !== false, 'notification panel close button works');
 hc_v0162_check(strpos($push, "e.target.closest('[data-hc-enable-push]')") !== false, 'browser notification button is handled by the shared push permission controller');
 hc_v0162_check(strpos($portal, "emailSend?.addEventListener('click'") !== false, 'send follow-up email button has a real send handler');

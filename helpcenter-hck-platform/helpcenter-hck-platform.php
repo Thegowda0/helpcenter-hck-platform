@@ -2,13 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.68
+ * Version: 0.2.69
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
-// v0.2.68: Complete the requested admin/mobile CSS audit, repair detached agent-menu styling, and fix remaining ticket/search layout edge cases.
+// v0.2.69: Fix PDF-reported Knowledge Base sorting, Support Operations wrappers, agent notification controls, and customer ticket/rating UI.
 // v0.2.67: Improve agent/admin responsive UI, add editable customer OTP email, fix HCK ticket states and search analytics sorting.
 // v0.2.66: Isolate admin workspaces at render time and remove duplicated AI analytics/history markup.
 // v0.2.65: Restore strict hidden-state handling for top-level and nested Support Operations panels.
@@ -275,7 +275,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.68');
+    define('HC_PLATFORM_VERSION', '0.2.69');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

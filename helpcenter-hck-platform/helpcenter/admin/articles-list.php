@@ -159,11 +159,11 @@ $base_url = home_url('/helpcenter/admin/articles/');
             <thead>
                 <tr>
                     <th style="width:36px;"><input type="checkbox" class="hc-check-all" data-target=".hc-articles-tbody" id="hc-articles-select-all"></th>
-                    <th>Title</th>
-                    <th>Category</th>
-                    <th>Status</th>
-                    <th>Views</th>
-                    <th>Last Action</th>
+                    <th data-orderby="title">Title</th>
+                    <th data-orderby="category">Category</th>
+                    <th data-orderby="status">Status</th>
+                    <th data-orderby="views">Views</th>
+                    <th data-orderby="last_action">Last Action</th>
                     <th style="width:140px;">Actions</th>
                 </tr>
             </thead>

@@ -173,7 +173,7 @@ var ids=document.getElementById('hcAiSupportAgentIds'),form=document.getElementB
 </style>
 
 <style id="hcops-helpcenter-general-navigation-and-master-toggle-final">
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav{
  position:relative!important;top:auto!important;z-index:2!important;
  display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
  flex-wrap:initial!important;gap:6px!important;max-width:100%!important;
@@ -181,51 +181,90 @@ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{
  border:1px solid #e5e9f1!important;border-radius:12px!important;background:#f8f9fc!important;
  box-shadow:none!important;backdrop-filter:none!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a{
  display:flex!important;align-items:center!important;justify-content:flex-start!important;
  gap:8px!important;min-width:0!important;min-height:39px!important;padding:8px 9px!important;
  border:1px solid #e5e9f1!important;border-radius:9px!important;background:#fff!important;
  color:#58657a!important;font-size:10px!important;line-height:1.3!important;
  font-weight:750!important;text-decoration:none!important;white-space:normal!important;overflow-wrap:anywhere!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a i{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a i{
  display:grid!important;place-items:center!important;flex:0 0 17px!important;width:17px!important;
  color:#655cc1!important;font-size:12px!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a:hover,
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a:focus-visible{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a:hover,
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a:focus-visible{
  border-color:#c9c4ed!important;background:#f5f4ff!important;color:#493fae!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle{
  display:flex!important;align-items:flex-start!important;gap:11px!important;min-width:0!important;
  margin:0!important;line-height:1.5!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle>input[type="checkbox"]{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle>input[type="checkbox"]{
  display:block!important;flex:0 0 18px!important;width:18px!important;height:18px!important;
  min-height:18px!important;margin:3px 0 0!important;accent-color:#5d55c8!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle>span{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle>span{
  display:grid!important;gap:5px!important;min-width:0!important;flex:1 1 auto!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle strong{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle strong{
  display:block!important;margin:0!important;color:#344158!important;font-size:13px!important;line-height:1.45!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle small{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle small{
  display:block!important;max-width:850px!important;color:#7b879b!important;font-size:11px!important;
  line-height:1.55!important;overflow-wrap:anywhere!important
 }
-body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{
  display:block!important;margin:10px 0 0 29px!important;font-size:11px!important;line-height:1.5!important
 }
 @media(max-width:980px){
- body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 @media(max-width:640px){
- body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:repeat(2,minmax(0,1fr))!important}
- body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav a{min-height:37px!important;padding:8px!important}
- body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{margin-left:0!important}
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a{min-height:37px!important;padding:8px!important}
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{margin-left:0!important}
 }
 @media(max-width:360px){
- body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:minmax(0,1fr)!important}
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
+
+<style id="hcops-helpcenter-general-nav-wrap-v0269">
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav{
+ display:flex!important;flex-wrap:wrap!important;align-items:stretch!important;
+ gap:7px!important;position:relative!important;top:auto!important;
+ width:100%!important;max-width:100%!important;min-width:0!important;
+ margin:0 0 15px!important;padding:8px!important;overflow:visible!important;
+}
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a{
+ display:flex!important;flex:1 1 145px!important;align-items:center!important;
+ justify-content:flex-start!important;gap:8px!important;min-width:0!important;
+ min-height:39px!important;padding:8px 10px!important;white-space:normal!important;
+ overflow-wrap:anywhere!important;line-height:1.3!important;
+}
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a i{
+ display:grid!important;place-items:center!important;flex:0 0 17px!important;width:17px!important;
+}
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle{
+ display:flex!important;align-items:flex-start!important;gap:11px!important;min-width:0!important;
+}
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle>input[type=checkbox]{
+ display:block!important;flex:0 0 18px!important;width:18px!important;height:18px!important;
+ min-height:18px!important;margin:3px 0 0!important;
+}
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle>span{
+ display:grid!important;flex:1 1 auto!important;min-width:0!important;gap:5px!important;
+}
+body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{
+ display:block!important;margin:9px 0 0 29px!important;max-width:850px!important;
+ line-height:1.5!important;overflow-wrap:anywhere!important;
+}
+@media(max-width:640px){
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a{flex:1 1 calc(50% - 7px)!important}
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-media-master-toggle + .hc-field-guide{margin-left:0!important}
+}
+@media(max-width:380px){
+ body:is(.hc-admin-body,.hcops-body) .hcops-app #hcSettingsForm .hc-support-settings-nav a{flex:1 1 100%!important}
 }
 </style>
