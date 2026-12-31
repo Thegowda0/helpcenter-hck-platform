@@ -658,7 +658,7 @@
     if (settingsForm) {
         settingsForm.addEventListener('submit', function(e) {
             e.preventDefault();
-            var btn = this.querySelector('button[type="submit"]');
+            var btn = document.querySelector('button[type="submit"][form="hckSettingsForm"]') || this.querySelector('button[type="submit"]');
             var orig = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
             btn.disabled = true;
@@ -666,7 +666,7 @@
             var payload = {};
             new FormData(settingsForm).forEach(function(v, k) { payload[k] = v; });
             // Ensure checkboxes that are unchecked are sent as '0'
-            settingsForm.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {
+            document.querySelectorAll('#hckSettingsForm input[type="checkbox"],input[type="checkbox"][form="hckSettingsForm"]').forEach(function(cb) {
                 if (!cb.checked) payload[cb.name] = '0';
             });
             

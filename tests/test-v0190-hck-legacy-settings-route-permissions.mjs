@@ -14,8 +14,12 @@ assert.match(loader, /\$can_access_legacy_operations_redirect\s*=\s*\$legacy_ope
   'the exception is limited to users who already qualify as HCK supervisors');
 assert.match(loader, /array\('admin-settings','admin-sla'\)[\s\S]{0,180}!current_user_can\('manage_options'\)\s*&&\s*!\$can_access_legacy_operations_redirect/,
   'non-supervisor non-admins are still blocked while supervisors may reach the redirect');
-assert.match(wrapper, /if\s*\(\$hck_page\s*===\s*'admin-settings'\)[\s\S]{0,260}wp_safe_redirect\(home_url\(\$settings_target\s*===\s*'email-hck'\s*\?\s*'\/ticket\/admin\/email-templates\/'\s*:\s*'\/support-operations\/general\/'\)\)/,
-  'legacy email settings go to the unified HCK Email Templates page and all other settings go to combined General Settings');
+assert.match(wrapper, /if\s*\(\$hck_page\s*===\s*'admin-settings'\)[\s\S]{0,280}wp_safe_redirect\(home_url\(\$settings_target\s*===\s*'email-templates'\s*\?\s*'\/support-operations\/email-templates\/'\s*:\s*'\/support-operations\/general\/'\)\)/,
+  'legacy email settings go to Support Operations Email Templates and all other settings go to combined General Settings');
+assert.match(wrapper, /if\s*\(\$hck_page\s*===\s*'admin-email-templates'\)[\s\S]{0,160}wp_safe_redirect\(home_url\('\/support-operations\/email-templates\/'\)\)/,
+  'the former HCK Email Templates page redirects to the single Support Operations Email Templates page');
+assert.ok(!wrapper.includes("home_url('/ticket/admin/email-templates/')"),
+  'the former HCK admin Email Templates URL is no longer a destination');
 assert.match(wrapper, /if\s*\(\$hck_page\s*===\s*'admin-settings'\s*&&\s*in_array\(\$legacy_hck_settings,\s*array\('r2-storage','cloudflare'\),\s*true\)\)[\s\S]{0,220}wp_safe_redirect\(home_url\('\/support-operations\/configuration\//,
   'legacy R2 and Cloudflare settings reach their direct Configuration pages');
 assert.match(wrapper, /\$hck_page\s*===\s*'admin-sla'[\s\S]{0,200}wp_safe_redirect\(home_url\('\/support-operations\/sla\/'\)\)/,

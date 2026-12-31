@@ -10,7 +10,7 @@ if (!current_user_can('manage_options') && !(function_exists('hck_is_supervisor_
 $hcops_route_segments = array_values(array_filter(array_map('sanitize_key', explode('/', trim((string) get_query_var('hc_ops_section'), '/')))));
 $hcops_initial_section = $hcops_route_segments[0] ?? 'overview';
 $hcops_initial_subsection = $hcops_route_segments[1] ?? '';
-$hcops_route_sections = array('overview','tickets','agents','agent-details','workload','performance','sla','configuration','bot','indexing','training','ai-analytics','kb-health','history','quick-replies','general');
+$hcops_route_sections = array('overview','tickets','agents','agent-details','workload','performance','sla','configuration','bot','indexing','training','ai-analytics','kb-health','history','quick-replies','email-templates','general');
 if (!in_array($hcops_initial_section, $hcops_route_sections, true)) {
     $hcops_initial_section = 'overview';
     $hcops_initial_subsection = '';
@@ -459,12 +459,31 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 }
 
 
-.hcops-general-product-settings{min-width:0;margin:0 0 18px;padding:16px;border:1px solid #e3e8f0;border-radius:14px;background:#fff;box-shadow:0 4px 14px rgba(25,39,66,.035)}
-.hcops-general-product-settings:last-of-type{margin-bottom:0}
-.hcops-general-product-heading{display:flex;align-items:center;gap:10px;margin:0 0 13px;padding:0 0 12px;border-bottom:1px solid #edf0f5}
-.hcops-general-product-heading>span{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:10px;background:#f0efff;color:#5146bd}
-.hcops-general-product-heading h3{margin:0;color:#29374e;font-size:14px;font-weight:800}
-.hcops-general-product-heading p{margin:3px 0 0;color:#8490a3;font-size:10px;line-height:1.5}
+.hcops-general-workspace{display:grid;grid-template-columns:218px minmax(0,1fr);align-items:start;gap:15px;min-width:0}
+.hcops-general-nav{position:sticky;top:12px;display:grid;gap:5px;min-width:0;padding:8px;border:1px solid #e3e8f0;border-radius:13px;background:#fff;box-shadow:0 3px 12px rgba(25,39,66,.035)}
+.hcops-general-nav button{display:flex;align-items:center;gap:9px;min-width:0;min-height:42px;padding:9px 10px;border:1px solid transparent;border-radius:9px;background:transparent;color:#68758a;text-align:left;font:700 10px Inter,sans-serif;cursor:pointer}
+.hcops-general-nav button i{display:grid;place-items:center;flex:0 0 17px;width:17px;color:#858da1}
+.hcops-general-nav button:hover{background:#f7f8fc;color:#3d4860}
+.hcops-general-nav button.is-active{border-color:#dcd9f5;background:#f3f2ff;color:#4d44ae}
+.hcops-general-nav button.is-active i{color:#554bb8}
+.hcops-general-stage{min-width:0}.hcops-general-content{display:none;min-width:0}.hcops-general-content.is-active{display:block}
+.hcops-general-content>header{margin:0 0 12px;padding:1px 1px 10px;border-bottom:1px solid #e6eaf1}
+.hcops-general-content>header h3{margin:0;color:#29374e;font-size:14px;font-weight:800}
+.hcops-general-content>header p{margin:4px 0 0;color:#7f8ba0;font-size:10px;line-height:1.5}
+.hcops-general-content-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:11px;min-width:0}
+.hcops-general-setting-card{min-width:0;max-width:100%;overflow:hidden;border:1px solid #e3e8f0;border-radius:12px;background:#fff;box-shadow:0 3px 12px rgba(25,39,66,.035)}
+.hcops-general-setting-owner{display:flex;align-items:center;min-height:30px;padding:7px 12px;border-bottom:1px solid #edf0f5;background:#fafbfe;color:#7b86a0;font-size:8px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
+.hcops-general-setting-card>.hc-admin-card{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.hcops-general-setting-card .hc-admin-card-head{padding:12px 13px!important}.hcops-general-setting-card .hc-admin-card-body{padding:12px 13px!important}
+.hcops-general-setting-card>.hck-admin-field-group{margin:0!important;padding:13px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important}
+.hcops-general-setting-card>.hck-admin-field-group h3{margin:0 0 10px!important;color:#2d3c53!important;font-size:12px!important;font-weight:850!important}
+.hcops-general-setting-card .hck-admin-field-row{gap:9px!important}
+.hcops-general-savebar{position:sticky;bottom:10px;z-index:30;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:13px 0 4px;padding:11px 13px;border:1px solid #dfe5ef;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 8px 24px rgba(25,39,66,.09);backdrop-filter:blur(12px)}
+.hcops-general-savebar>span:first-child{margin-right:auto;color:#7b879b;font-size:9px;line-height:1.45}.hcops-general-save-label{color:#748096;font-size:9px;font-weight:800}
+.hcops-general-save-button{min-height:37px!important;padding:8px 11px!important;font-size:10px!important}.hcops-general-source{display:none!important}
+@media(max-width:950px){.hcops-general-workspace{grid-template-columns:185px minmax(0,1fr);gap:10px}.hcops-general-content-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.hcops-general-workspace{grid-template-columns:minmax(0,1fr)}.hcops-general-nav{position:relative;top:auto;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.hcops-general-nav button{flex:0 0 auto;white-space:nowrap}.hcops-general-content-grid{grid-template-columns:minmax(0,1fr)}.hcops-general-savebar{align-items:stretch;justify-content:flex-start}.hcops-general-savebar>span:first-child{flex:1 0 100%}.hcops-general-save-label{align-self:center}.hcops-general-save-button{flex:1 1 auto}}
+
 .hcops-analytics-tabs a,.hcops-history-tabs a{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:8px 11px;border:1px solid transparent;border-radius:8px;background:transparent;color:#6b778c;text-decoration:none;font:700 10px Inter,sans-serif}
 .hcops-analytics-tabs a.is-active,.hcops-history-tabs a.is-active{border-color:#dcd9f5;background:#f3f2ff;color:#4c43ad}
 .hcops-config-tabs a.hcops-config-tab{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:#69768a;text-decoration:none;font:700 10px Inter,sans-serif}
@@ -593,26 +612,26 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   <div class="hcops-brand"><span class="hcops-brand-mark"><i class="fa-solid fa-headset"></i></span><span><strong>Support Command</strong><small>Unified operations</small></span><button type="button" class="hcops-mobile-sidebar-close" id="hcops-mobile-sidebar-close" aria-label="Close navigation"><i class="fa-solid fa-xmark"></i></button></div>
   <div class="hcops-nav-label">OVERVIEW & OPERATIONS</div>
   <nav class="hcops-nav" aria-label="Support Command Center">
-   <a href="<?php echo esc_url(home_url('/support-operations/')); ?>" data-ops-tab="overview" class="is-active"><i class="fa-solid fa-gauge-high" title="Operational dashboard" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Operational dashboard</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/tickets/')); ?>" data-ops-tab="tickets"><i class="fa-solid fa-ticket" title="Unified queue" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Unified queue</span></span><b class="hcops-nav-count" data-kpi="queue_total">—</b></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/workload/')); ?>" data-ops-tab="workload"><i class="fa-solid fa-scale-balanced" title="Workload &amp; assignment" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Workload & assignment</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/sla/')); ?>" data-ops-tab="sla"><i class="fa-solid fa-stopwatch" title="SLA monitoring" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">SLA monitoring</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/')); ?>" data-ops-tab="overview" class="<?php echo $hcops_initial_section === 'overview' ? 'is-active' : ''; ?>"><i class="fa-solid fa-gauge-high" title="Operational dashboard" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Operational dashboard</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/tickets/')); ?>" data-ops-tab="tickets" class="<?php echo $hcops_initial_section === 'tickets' ? 'is-active' : ''; ?>"><i class="fa-solid fa-ticket" title="Unified queue" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Unified queue</span></span><b class="hcops-nav-count" data-kpi="queue_total">—</b></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/workload/')); ?>" data-ops-tab="workload" class="<?php echo $hcops_initial_section === 'workload' ? 'is-active' : ''; ?>"><i class="fa-solid fa-scale-balanced" title="Workload &amp; assignment" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Workload & assignment</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/sla/')); ?>" data-ops-tab="sla" class="<?php echo $hcops_initial_section === 'sla' ? 'is-active' : ''; ?>"><i class="fa-solid fa-stopwatch" title="SLA monitoring" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">SLA monitoring</span></span></a>
    <div class="hcops-nav-label">TEAM MANAGEMENT</div>
-   <a href="<?php echo esc_url(home_url('/support-operations/agents/')); ?>" data-ops-tab="agents"><i class="fa-solid fa-users-gear" title="Support agents" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Support agents</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/agent-details/')); ?>" data-ops-tab="agent-details"><i class="fa-solid fa-id-card-clip" title="Agent details" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Agent details</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/performance/')); ?>" data-ops-tab="performance"><i class="fa-solid fa-chart-line" title="Team analytics &amp; feedback" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Team analytics & feedback</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/agents/')); ?>" data-ops-tab="agents" class="<?php echo $hcops_initial_section === 'agents' ? 'is-active' : ''; ?>"><i class="fa-solid fa-users-gear" title="Support agents" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Support agents</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/agent-details/')); ?>" data-ops-tab="agent-details" class="<?php echo $hcops_initial_section === 'agent-details' ? 'is-active' : ''; ?>"><i class="fa-solid fa-id-card-clip" title="Agent details" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Agent details</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/performance/')); ?>" data-ops-tab="performance" class="<?php echo $hcops_initial_section === 'performance' ? 'is-active' : ''; ?>"><i class="fa-solid fa-chart-line" title="Team analytics &amp; feedback" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Team analytics & feedback</span></span></a>
    <?php if (current_user_can('manage_options')): ?>
    <div class="hcops-nav-label">AI & KNOWLEDGE</div>
-   <a href="<?php echo esc_url(home_url('/support-operations/bot/')); ?>" data-ops-tab="bot"><i class="fa-solid fa-robot" title="Bot customization" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Bot customization</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/indexing/')); ?>" data-ops-tab="indexing"><i class="fa-solid fa-layer-group" title="Knowledge indexing" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Knowledge indexing</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/training/')); ?>" data-ops-tab="training"><i class="fa-solid fa-graduation-cap" title="AI training" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">AI training</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/ai-analytics/')); ?>" data-ops-tab="ai-analytics"><i class="fa-solid fa-chart-pie" title="AI analytics &amp; feedback" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">AI analytics & feedback</span></span></a>
-    <a href="<?php echo esc_url(home_url('/support-operations/kb-health/')); ?>" data-ops-tab="kb-health"><i class="fa-solid fa-heart-pulse" title="KB Health" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">KB Health</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/bot/')); ?>" data-ops-tab="bot" class="<?php echo $hcops_initial_section === 'bot' ? 'is-active' : ''; ?>"><i class="fa-solid fa-robot" title="Bot customization" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Bot customization</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/indexing/')); ?>" data-ops-tab="indexing" class="<?php echo $hcops_initial_section === 'indexing' ? 'is-active' : ''; ?>"><i class="fa-solid fa-layer-group" title="Knowledge indexing" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Knowledge indexing</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/training/')); ?>" data-ops-tab="training" class="<?php echo $hcops_initial_section === 'training' ? 'is-active' : ''; ?>"><i class="fa-solid fa-graduation-cap" title="AI training" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">AI training</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/ai-analytics/')); ?>" data-ops-tab="ai-analytics" class="<?php echo $hcops_initial_section === 'ai-analytics' ? 'is-active' : ''; ?>"><i class="fa-solid fa-chart-pie" title="AI analytics &amp; feedback" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">AI analytics & feedback</span></span></a>
+    <a href="<?php echo esc_url(home_url('/support-operations/kb-health/')); ?>" data-ops-tab="kb-health" class="<?php echo $hcops_initial_section === 'kb-health' ? 'is-active' : ''; ?>"><i class="fa-solid fa-heart-pulse" title="KB Health" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">KB Health</span></span></a>
    <?php endif; ?>
-   <a href="<?php echo esc_url(home_url('/support-operations/history/')); ?>" data-ops-tab="history"><i class="fa-solid fa-clock-rotate-left" title="Conversation history" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Conversation history</span></span></a>
+   <a href="<?php echo esc_url(home_url('/support-operations/history/')); ?>" data-ops-tab="history" class="<?php echo $hcops_initial_section === 'history' ? 'is-active' : ''; ?>"><i class="fa-solid fa-clock-rotate-left" title="Conversation history" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Conversation history</span></span></a>
    <div class="hcops-nav-label">PLATFORM SETTINGS</div>
-   <?php if (current_user_can('manage_options')): ?><a href="<?php echo esc_url(home_url('/support-operations/configuration/')); ?>" data-ops-tab="configuration"><i class="fa-solid fa-sliders" title="Configuration" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Configuration</span></span></a><?php endif; ?>
-   <?php if (current_user_can('manage_options')): ?><a href="<?php echo esc_url(home_url('/support-operations/quick-replies/')); ?>" data-ops-tab="quick-replies"><i class="fa-solid fa-wand-magic-sparkles" title="Quick replies" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Quick replies</span></span></a><a href="<?php echo esc_url(home_url('/support-operations/general/')); ?>" data-ops-tab="general"><i class="fa-solid fa-gear" title="General settings" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></a><?php endif; ?>
+   <?php if (current_user_can('manage_options')): ?><a href="<?php echo esc_url(home_url('/support-operations/configuration/')); ?>" data-ops-tab="configuration" class="<?php echo $hcops_initial_section === 'configuration' ? 'is-active' : ''; ?>"><i class="fa-solid fa-sliders" title="Configuration" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Configuration</span></span></a><?php endif; ?>
+   <?php if (current_user_can('manage_options')): ?><a href="<?php echo esc_url(home_url('/support-operations/quick-replies/')); ?>" data-ops-tab="quick-replies" class="<?php echo $hcops_initial_section === 'quick-replies' ? 'is-active' : ''; ?>"><i class="fa-solid fa-wand-magic-sparkles" title="Quick replies" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Quick replies</span></span></a><a href="<?php echo esc_url(home_url('/support-operations/email-templates/')); ?>" data-ops-tab="email-templates" class="<?php echo $hcops_initial_section === 'email-templates' ? 'is-active' : ''; ?>"><i class="fa-solid fa-envelope-open-text" title="Email templates" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Email templates</span></span></a><a href="<?php echo esc_url(home_url('/support-operations/general/')); ?>" data-ops-tab="general" class="<?php echo $hcops_initial_section === 'general' ? 'is-active' : ''; ?>"><i class="fa-solid fa-gear" title="General settings" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></a><?php endif; ?>
   </nav>
   <div class="hcops-sidebar-foot">
    <a href="<?php echo esc_url(home_url('/helpcenter/admin/documentation/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-circle-info"></i><span>Documentation &amp; Guides</span></a>
@@ -630,7 +649,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </header>
   <div class="hcops-health-report" id="hcops-health-report" role="status" aria-live="polite" hidden></div>
 
-  <section class="hcops-panel is-active" id="hcops-overview-panel" data-ops-panel="overview">
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'overview' ? ' is-active' : ''; ?>" id="hcops-overview-panel" data-ops-panel="overview"<?php echo $hcops_initial_section === 'overview' ? '' : ' hidden'; ?>>
    <div class="hcops-page-heading hcops-overview-heading"><div><h2>Operational intelligence</h2><p>Understand demand, backlog composition, priority pressure and team readiness across the two independent support systems.</p><small id="hcops-last-updated">Loading current metrics…</small></div><label class="hcops-chart-range">Reporting window<select class="hcops-select" id="hcops-overview-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label></div>
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Tickets in queue <span class="hcops-kpi-icon"><i class="fa-solid fa-ticket"></i></span></div><strong data-kpi="queue_total">—</strong><small>HelpCenter + HCK, kept separate</small></article>
@@ -685,7 +704,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Assignment readiness</h3><p>Each queue checks its own active-work count and capacity limit.</p></div><a class="hcops-link" href="<?php echo esc_url(home_url('/support-operations/workload/')); ?>">Workload policy <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-callout"><i class="fa-solid fa-shield-halved"></i><span>Agent identity, availability, presence and cooldown are shared. HelpCenter conversations and HCK tickets have separate active-work limits and cannot consume each other’s capacity.</span></div></div></article>
   </section>
 
-  <section class="hcops-panel" id="hcops-tickets-panel" data-ops-panel="tickets" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'tickets' ? ' is-active' : ''; ?>" id="hcops-tickets-panel" data-ops-panel="tickets"<?php echo $hcops_initial_section === 'tickets' ? '' : ' hidden'; ?>>
    <div class="hcops-page-heading"><div><h2>Unified ticket queue</h2><p>Search and review both products in one place. Assignment is sent through each product’s existing guarded workflow.</p></div><div class="hcops-queue-heading-count"><span>Open queue <strong data-kpi="queue_total">—</strong></span><span id="hcops-ticket-count" class="hcops-badge">— tickets shown</span></div></div>
    <article class="hcops-card">
     <div class="hcops-ticket-toolbar">
@@ -699,7 +718,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <p class="hcops-footer-note">Ticket detail links open the existing authorized HelpCenter Agent Desk or HCK ticket detail view. Ticket records, transcripts and customer permissions are not copied or merged by this dashboard.</p>
   </section>
 
-  <section class="hcops-panel" id="hcops-agents-panel" data-ops-panel="agents" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'agents' ? ' is-active' : ''; ?>" id="hcops-agents-panel" data-ops-panel="agents"<?php echo $hcops_initial_section === 'agents' ? '' : ' hidden'; ?>>
    <div class="hcops-page-heading"><div><h2>Support agent administration</h2><p>Search, create, edit, set availability, force logout, send secure password-reset emails and remove agent accounts. HCK team workload remains visible here as a separate product view.</p></div></div>
    <?php if(current_user_can('manage_options')): ?>
    <div class="hcops-native-workspace-section"><div class="hcops-native-workspace-title"><h3>HelpCenter support agents</h3><p>Agent directory, account creation, availability, account access, force logout, workload eligibility and secure password-reset email.</p></div><?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/agents-manager.php')): include HC_PATH . 'admin/operations/agents-manager.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter agent management could not load because its Operations module file is missing.</span></div><?php endif; ?></div>
@@ -709,19 +728,19 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php endif; ?>
   </section>
 
-  <section class="hcops-panel" id="hcops-agent-details-panel" data-ops-panel="agent-details" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'agent-details' ? ' is-active' : ''; ?>" id="hcops-agent-details-panel" data-ops-panel="agent-details"<?php echo $hcops_initial_section === 'agent-details' ? '' : ' hidden'; ?>>
    <div class="hcops-page-heading"><div><h2>Agent details</h2><p>Operational profile across HelpCenter and HCK. Availability time is read from the agent availability-session ledger; response metrics are shown only where retained message timestamps support them.</p></div></div>
    <article class="hcops-card hcops-agent-detail-selector-card"><div class="hcops-card-head"><div><h3>Find a team member</h3><p>Search by agent name, work email, login ID or account ID. Select a result to inspect the operational profile.</p></div></div><div class="hcops-card-body"><div class="hcops-agent-detail-tools"><label class="hcops-agent-detail-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="hcops-agent-detail-search" placeholder="Search agents by name, email or login ID…" autocomplete="off"></label><select class="hcops-select" id="hcops-agent-detail-select" aria-label="Select support agent"><option value="">Loading agents…</option></select></div></div></article>
    <div id="hcops-agent-detail-view"><div class="hcops-empty">Choose an agent to view their operational details.</div></div>
   </section>
 
-  <section class="hcops-panel" id="hcops-performance-panel" data-ops-panel="performance" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'performance' ? ' is-active' : ''; ?>" id="hcops-performance-panel" data-ops-panel="performance"<?php echo $hcops_initial_section === 'performance' ? '' : ' hidden'; ?>>
    <nav class="hcops-analytics-tabs" role="tablist" aria-label="Analytics and feedback views">
     <a href="<?php echo esc_url(home_url('/support-operations/performance/team/')); ?>" class="is-active" data-analytics-view="team" aria-selected="true"><i class="fa-solid fa-chart-line"></i> Team performance</a>
     <a href="<?php echo esc_url(home_url('/support-operations/performance/hck-csat/')); ?>" data-analytics-view="hck-csat" aria-selected="false"><i class="fa-solid fa-star"></i> HCK satisfaction</a>
     <a href="<?php echo esc_url(home_url('/support-operations/ai-analytics/')); ?>" data-analytics-view="helpcenter-feedback" aria-selected="false"><i class="fa-solid fa-robot"></i> HelpCenter AI feedback</a>
    </nav>
-   <div class="hcops-analytics-content is-active" data-analytics-content="team">
+   <div class="hcops-analytics-content<?php echo $hcops_initial_section === 'performance' && $hcops_initial_subsection === 'team' ? ' is-active' : ''; ?>" data-analytics-content="team"<?php echo $hcops_initial_section === 'performance' && $hcops_initial_subsection === 'team' ? '' : ' hidden'; ?>>
     <div class="hcops-page-heading"><div><h2>Team performance</h2><p>Compare separate HelpCenter and HCK workload, response performance and completed work across the combined team.</p></div><select class="hcops-select" id="hcops-performance-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents <span class="hcops-kpi-icon"><i class="fa-solid fa-users"></i></span></div><strong data-kpi="agent_count">—</strong><small>Eligible support staff</small></article>
@@ -733,13 +752,13 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <p class="hcops-footer-note">Average first-response time is calculated from HCK public replies with retained message timestamps. It is not inferred for agents or tickets that have no response record. Resolution totals combine HelpCenter closed / archived conversations with HCK resolved / closed tickets.</p>
   
    </div>
-   <div class="hcops-analytics-content" data-analytics-content="hck-csat" hidden>
+   <div class="hcops-analytics-content<?php echo $hcops_initial_section === 'performance' && $hcops_initial_subsection === 'hck-csat' ? ' is-active' : ''; ?>" data-analytics-content="hck-csat"<?php echo $hcops_initial_section === 'performance' && $hcops_initial_subsection === 'hck-csat' ? '' : ' hidden'; ?>>
     <div class="hcops-config-intro"><h2>Customer satisfaction & ticket feedback</h2><p>Recorded customer ratings, comments, resolution outcome and agent-level rating signals from HCK ticket history.</p></div>
     <?php if (function_exists('hck_phase2_admin_csat_page')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php hck_phase2_admin_csat_page(); ?><?php else: ?><div class="hcops-empty">HCK satisfaction reporting is available to administrators.</div><?php endif; ?>
    </div>
   </section>
 
-  <section class="hcops-panel" id="hcops-workload-panel" data-ops-panel="workload" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'workload' ? ' is-active' : ''; ?>" id="hcops-workload-panel" data-ops-panel="workload"<?php echo $hcops_initial_section === 'workload' ? '' : ' hidden'; ?>>
     <div class="hcops-config-intro"><h2>Workload & assignment</h2><p>HelpCenter conversations and HCK tickets use separate capacity limits. Agent identity, availability, presence and cooldown remain shared.</p></div>
    <div class="hcops-kpis">
      <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>HelpCenter conversations only</small></article>
@@ -793,7 +812,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div></article>
   </section>
 
-  <section class="hcops-panel" id="hcops-sla-panel" data-ops-panel="sla" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'sla' ? ' is-active' : ''; ?>" id="hcops-sla-panel" data-ops-panel="sla"<?php echo $hcops_initial_section === 'sla' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>HCK SLA policies & breaches</h2><p>HCK first-response and resolution targets remain separate from HelpCenter human-handoff queue wait time. The live HCK breach list is also shown on the Operational Dashboard.</p></div>
    <?php if (current_user_can('manage_options')): ?>
     <?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'sla.php')): ?>
@@ -806,7 +825,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   </section>
 
   <?php if (current_user_can('manage_options') && defined('HC_PATH')): ?>
-  <section class="hcops-panel" id="hcops-configuration-panel" data-ops-panel="configuration" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'configuration' ? ' is-active' : ''; ?>" id="hcops-configuration-panel" data-ops-panel="configuration"<?php echo $hcops_initial_section === 'configuration' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>Platform configuration</h2><p>Storage, infrastructure, realtime and AI provider/retrieval credentials live here. Bot appearance, indexing, training, AI analytics and conversation history have dedicated workspaces.</p></div>
    <div class="hcops-config-shell">
     <nav class="hcops-config-tabs" role="tablist" aria-label="Platform configuration modules">
@@ -817,23 +836,23 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <a href="<?php echo esc_url(home_url('/support-operations/configuration/push/')); ?>" class="hcops-config-tab" role="tab" aria-selected="false" data-config-editor="push" aria-controls="hcops-config-push"><i class="fa-solid fa-bell"></i><span>Push notifications</span></a>
     </nav>
     <div class="hcops-config-panels">
-     <section class="hcops-config-content is-active" id="hcops-config-r2" data-config-panel="r2" role="tabpanel">
+     <section class="hcops-config-content<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'r2' ? ' is-active' : ''; ?>" id="hcops-config-r2" data-config-panel="r2" role="tabpanel"<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'r2' ? '' : ' hidden'; ?>>
       <?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/config-r2-storage.php')): $hck_settings_section = 'r2-storage'; include HCK_ADMIN . 'operations/config-r2-storage.php'; else: ?>
        <div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HCK storage settings are unavailable because the HCK module did not load. HelpCenter AI and realtime settings remain available.</span></div>
       <?php endif; ?>
      </section>
-     <section class="hcops-config-content" id="hcops-config-cloudflare" data-config-panel="cloudflare" role="tabpanel" hidden>
+     <section class="hcops-config-content<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'cloudflare' ? ' is-active' : ''; ?>" id="hcops-config-cloudflare" data-config-panel="cloudflare" role="tabpanel"<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'cloudflare' ? '' : ' hidden'; ?>>
       <?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/config-cloudflare.php')): $hck_settings_section = 'cloudflare'; include HCK_ADMIN . 'operations/config-cloudflare.php'; else: ?>
        <div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>Cloudflare settings are unavailable because the HCK module did not load.</span></div>
       <?php endif; ?>
      </section>
-     <section class="hcops-config-content" id="hcops-config-ai" data-config-panel="ai" role="tabpanel" hidden>
+     <section class="hcops-config-content<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'ai' ? ' is-active' : ''; ?>" id="hcops-config-ai" data-config-panel="ai" role="tabpanel"<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'ai' ? '' : ' hidden'; ?>>
       <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-ai-knowledgebase.php')): include HC_PATH . 'admin/operations/config-ai-knowledgebase.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>AI provider and knowledge-base settings could not load because their module file is missing.</span></div><?php endif; ?>
      </section>
-     <section class="hcops-config-content" id="hcops-config-ably" data-config-panel="ably" role="tabpanel" hidden>
+     <section class="hcops-config-content<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'ably' ? ' is-active' : ''; ?>" id="hcops-config-ably" data-config-panel="ably" role="tabpanel"<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'ably' ? '' : ' hidden'; ?>>
       <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-ably.php')): include HC_PATH . 'admin/operations/config-ably.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>Ably settings could not load because their module file is missing.</span></div><?php endif; ?>
      </section>
-     <section class="hcops-config-content" id="hcops-config-push" data-config-panel="push" role="tabpanel" hidden>
+     <section class="hcops-config-content<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'push' ? ' is-active' : ''; ?>" id="hcops-config-push" data-config-panel="push" role="tabpanel"<?php echo $hcops_initial_section === 'configuration' && $hcops_initial_subsection === 'push' ? '' : ' hidden'; ?>>
       <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/web-push.php')): include HC_PATH . 'admin/web-push.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>Push notification controls could not load because the Web Push module file is missing.</span></div><?php endif; ?>
      </section>
     </div>
@@ -842,48 +861,48 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  
   </section>
   <?php endif; ?>
-  <section class="hcops-panel" id="hcops-bot-panel" data-ops-panel="bot" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'bot' ? ' is-active' : ''; ?>" id="hcops-bot-panel" data-ops-panel="bot"<?php echo $hcops_initial_section === 'bot' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>Bot customization</h2><p>Customize visitor-facing assistant identity, welcome flow, appearance, launcher, message styles, prompts and handoff presentation. Provider credentials stay under Configuration.</p></div>
    <div class="hcops-ai-workspace" id="hcops-bot-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading chatbot customization controls…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Bot Customization requires a site administrator account with the WordPress manage_options capability.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-indexing-panel" data-ops-panel="indexing" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'indexing' ? ' is-active' : ''; ?>" id="hcops-indexing-panel" data-ops-panel="indexing"<?php echo $hcops_initial_section === 'indexing' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>Knowledge indexing</h2><p>Manage published-article selection, indexing controls, source registry and retrieval test quality. Pinecone credentials remain under Configuration.</p></div>
    <div class="hcops-ai-workspace" id="hcops-indexing-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading indexing tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Knowledge indexing requires a site administrator account.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-training-panel" data-ops-panel="training" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'training' ? ' is-active' : ''; ?>" id="hcops-training-panel" data-ops-panel="training"<?php echo $hcops_initial_section === 'training' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>Train AI</h2><p>Manage manually curated training material and custom knowledge separately from automatic HelpCenter article indexing.</p></div>
    <div class="hcops-ai-workspace" id="hcops-training-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI training tools…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI training requires a site administrator account.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-ai-analytics-panel" data-ops-panel="ai-analytics" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'ai-analytics' ? ' is-active' : ''; ?>" id="hcops-ai-analytics-panel" data-ops-panel="ai-analytics"<?php echo $hcops_initial_section === 'ai-analytics' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>AI analytics & feedback</h2><p>Review visitor feedback, unanswered questions and available usage indicators from retained HelpCenter AI records.</p></div>
    <div class="hcops-ai-workspace" id="hcops-ai-analytics-content"><?php if (current_user_can('manage_options')): ?><div class="hcops-empty">Loading AI feedback and analytics…</div><?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>AI analytics and feedback require a site administrator account.</span></div><?php endif; ?></div>
   </section>
-  <section class="hcops-panel" id="hcops-kb-health-panel" data-ops-panel="kb-health" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'kb-health' ? ' is-active' : ''; ?>" id="hcops-kb-health-panel" data-ops-panel="kb-health"<?php echo $hcops_initial_section === 'kb-health' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>KB Health</h2><p>Monthly automated review of published HelpCenter articles. Potential contradictions are advisory and never modify published content.</p></div>
    <?php if (current_user_can('manage_options') && class_exists('HC_Production_Upgrades')): HC_Production_Upgrades::render_kb_health_panel(); else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>KB Health requires a site administrator account.</span></div><?php endif; ?>
   </section>
-  <section class="hcops-panel" id="hcops-history-panel" data-ops-panel="history" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'history' ? ' is-active' : ''; ?>" id="hcops-history-panel" data-ops-panel="history"<?php echo $hcops_initial_section === 'history' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>Conversation history</h2><p>Review HelpCenter live support conversations and HCK tickets from one place. Their transcript storage, visibility rules and ticket workflows remain independent. AI chatbot history opens from the same workspace.</p></div>
    <nav class="hcops-history-tabs" role="tablist" aria-label="Conversation history sources">
     <a href="<?php echo esc_url(home_url('/support-operations/history/helpcenter/')); ?>" class="is-active" data-history-view="helpcenter" aria-selected="true"><i class="fa-solid fa-headset"></i> HelpCenter live conversations</a>
     <a href="<?php echo esc_url(home_url('/support-operations/history/hck/')); ?>" data-history-view="hck" aria-selected="false"><i class="fa-solid fa-ticket"></i> HCK ticket history</a>
     <a href="<?php echo esc_url(home_url('/support-operations/history/ai/')); ?>" data-history-view="ai" aria-selected="false"><i class="fa-solid fa-robot"></i> AI chatbot history</a>
    </nav>
-   <div class="hcops-history-content is-active" data-history-content="helpcenter">
+   <div class="hcops-history-content<?php echo $hcops_initial_section === 'history' && $hcops_initial_subsection === 'helpcenter' ? ' is-active' : ''; ?>" data-history-content="helpcenter"<?php echo $hcops_initial_section === 'history' && $hcops_initial_subsection === 'helpcenter' ? '' : ' hidden'; ?>>
     <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/history-helpcenter.php')): include HC_PATH . 'admin/operations/history-helpcenter.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter conversation history could not load because its module file is missing.</span></div><?php endif; ?>
    </div>
-   <div class="hcops-history-content" data-history-content="hck" hidden>
+   <div class="hcops-history-content<?php echo $hcops_initial_section === 'history' && $hcops_initial_subsection === 'hck' ? ' is-active' : ''; ?>" data-history-content="hck"<?php echo $hcops_initial_section === 'history' && $hcops_initial_subsection === 'hck' ? '' : ' hidden'; ?>>
     <div class="hcops-native-workspace-title"><h3>HCK ticket records</h3><p>Search and filter ticket history by customer, status, priority or assigned agent. Open a ticket to view its complete customer and internal transcript.</p></div>
     <?php if ((current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())) && defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/history-hck.php')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/history-hck.php'; ?><?php else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HCK ticket history is unavailable because the HCK module or its history view file did not load.</span></div><?php endif; ?>
    </div>
-   <div class="hcops-history-content" data-history-content="ai" hidden>
+   <div class="hcops-history-content<?php echo $hcops_initial_section === 'history' && $hcops_initial_subsection === 'ai' ? ' is-active' : ''; ?>" data-history-content="ai"<?php echo $hcops_initial_section === 'history' && $hcops_initial_subsection === 'ai' ? '' : ' hidden'; ?>>
     <div class="hcops-native-workspace-title"><h3>AI chatbot conversations</h3><p>Search retained visitor sessions, inspect full visitor and assistant transcripts, review related chats and inspect recorded conversation attachments.</p></div>
     <div class="hcops-ai-workspace" id="hcops-ai-history-content"><div class="hcops-empty">Loading retained AI conversations…</div></div>
    </div>
   </section>
 
   <?php $hc_quick_reply_templates = class_exists('HC_Agent_Portal') ? HC_Agent_Portal::quick_reply_templates() : array(); ?>
-  <section class="hcops-panel" id="hcops-quick-replies-panel" data-ops-panel="quick-replies" hidden>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'quick-replies' ? ' is-active' : ''; ?>" id="hcops-quick-replies-panel" data-ops-panel="quick-replies"<?php echo $hcops_initial_section === 'quick-replies' ? '' : ' hidden'; ?>>
    <div class="hcops-config-intro"><h2>Quick replies</h2><p>Add the reply text you want agents to reuse. As they type, the Agent Desk searches inside every saved message and shows matching suggestions. There are no trigger phrases or template names to maintain.</p></div>
    <?php if (current_user_can('manage_options')): ?>
    <div class="hcops-quick-replies-guide">
@@ -911,19 +930,63 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Quick reply editing is restricted to site administrators.</span></div><?php endif; ?>
   </section>
 
-  <section class="hcops-panel" id="hcops-general-panel" data-ops-panel="general" hidden>
-   <div class="hcops-config-intro"><h2>General settings</h2><p>HelpCenter and HCK editors now live in the Operations workspace, while each retains its own settings store and save handler.</p></div>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'email-templates' ? ' is-active' : ''; ?>" id="hcops-email-templates-panel" data-ops-panel="email-templates"<?php echo $hcops_initial_section === 'email-templates' ? '' : ' hidden'; ?>>
+   <div class="hcops-page-heading"><div><h2>Email templates</h2><p>Manage HCK Ticket and HelpCenter messages in one place. Existing placeholders, settings stores and delivery workflows remain connected.</p></div></div>
+   <?php if (current_user_can('manage_options') && defined('HCK_ADMIN') && defined('HC_PATH') && is_file(HCK_ADMIN . 'operations/email-templates-hck.php')): ?>
+    <?php include HCK_ADMIN . 'operations/email-templates-hck.php'; ?>
+   <?php else: ?>
+    <div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>Email template editing requires a site administrator account and both support modules to be loaded.</span></div>
+   <?php endif; ?>
+  </section>
+  <section class="hcops-panel<?php echo $hcops_initial_section === 'general' ? ' is-active' : ''; ?>" id="hcops-general-panel" data-ops-panel="general"<?php echo $hcops_initial_section === 'general' ? '' : ' hidden'; ?>>
+   <div class="hcops-page-heading"><div><h2>General settings</h2><p>One workspace organised by how support operates, not by which product originally owned each option. HelpCenter and HCK retain their separate settings stores.</p></div></div>
    <?php if (current_user_can('manage_options')): ?>
-  <section class="hcops-general-product-settings hcops-workspace-content is-active" data-general-content="helpcenter"><div class="hcops-general-product-heading"><span><i class="fa-solid fa-headset" aria-hidden="true"></i></span><div><h3>HelpCenter settings</h3><p>Conversation and agent-support preferences, notifications, follow-up and file sharing.</p></div></div>
-    
-    <?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-helpcenter-general.php')): include HC_PATH . 'admin/operations/config-helpcenter-general.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter general settings could not load because their module file is missing.</span></div><?php endif; ?>
-   </section>
-   <section class="hcops-general-product-settings hcops-workspace-content" data-general-content="hck"><div class="hcops-general-product-heading"><span><i class="fa-solid fa-ticket" aria-hidden="true"></i></span><div><h3>HCK Ticket settings</h3><p>Ticket categories, numbering, lifecycle, attachment limits and ticket-specific behavior.</p></div></div>
-    
-    <?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/config-hck-general.php')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/config-hck-general.php'; ?><?php else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HCK ticket settings are unavailable because the HCK module did not load.</span></div><?php endif; ?>
-   </section>
+   <div class="hcops-general-workspace" id="hcops-general-workspace">
+    <nav class="hcops-general-nav" role="tablist" aria-label="General settings categories">
+     <button type="button" class="is-active" data-general-view="experience" aria-selected="true"><i class="fa-solid fa-sliders"></i><span>Experience & identity</span></button>
+     <button type="button" data-general-view="ticket-setup" aria-selected="false"><i class="fa-solid fa-ticket"></i><span>Ticket setup</span></button>
+     <button type="button" data-general-view="automation" aria-selected="false"><i class="fa-solid fa-gears"></i><span>Automation & lifecycle</span></button>
+     <button type="button" data-general-view="files" aria-selected="false"><i class="fa-solid fa-paperclip"></i><span>Files & attachments</span></button>
+     <button type="button" data-general-view="notifications" aria-selected="false"><i class="fa-solid fa-bell"></i><span>Notifications</span></button>
+    </nav>
+    <div class="hcops-general-stage">
+     <div id="hcops-general-status" aria-live="polite"></div>
+     <section class="hcops-general-content is-active" data-general-content="experience"><header><h3>Experience & identity</h3><p>Set the customer-facing support identity and context available to agents.</p></header><div class="hcops-general-content-grid" data-general-target="experience"><div class="hcops-empty">Loading settings…</div></div></section>
+     <section class="hcops-general-content" data-general-content="ticket-setup" hidden><header><h3>Ticket setup</h3><p>Manage ticket categories and identifiers customers and agents see.</p></header><div class="hcops-general-content-grid" data-general-target="ticket-setup"></div></section>
+     <section class="hcops-general-content" data-general-content="automation" hidden><header><h3>Automation & lifecycle</h3><p>Control follow-up behaviour, reminders and ticket lifecycle automation.</p></header><div class="hcops-general-content-grid" data-general-target="automation"></div></section>
+     <section class="hcops-general-content" data-general-content="files" hidden><header><h3>Files & attachments</h3><p>Configure conversation uploads and HCK ticket attachment limits in one workspace.</p></header><div class="hcops-general-content-grid" data-general-target="files"></div></section>
+     <section class="hcops-general-content" data-general-content="notifications" hidden><header><h3>Notifications</h3><p>Configure shared agent sound and browser notification policy.</p></header><div class="hcops-general-content-grid" data-general-target="notifications"></div></section>
+    </div>
+   </div>
+   <div class="hcops-general-savebar" id="hcops-general-actions"><span>Each product saves through its existing secure settings handler.</span></div>
+   <div class="hcops-general-source" id="hcops-general-source" hidden>
+    <div id="hcops-general-hc-source"><?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-helpcenter-general.php')): include HC_PATH . 'admin/operations/config-helpcenter-general.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter settings could not load because their module file is missing.</span></div><?php endif; ?></div>
+    <div id="hcops-general-hck-source"><?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/config-hck-general.php')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/config-hck-general.php'; ?><?php else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HCK settings are unavailable because the HCK module did not load.</span></div><?php endif; ?></div>
+   </div>
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>General configuration is restricted to site administrators.</span></div><?php endif; ?>
   </section>
+<script id="hcops-general-settings-unified-v0272">
+(function(){
+ 'use strict';
+ var workspace=document.getElementById('hcops-general-workspace'),source=document.getElementById('hcops-general-source');if(!workspace||!source)return;
+ function setOwner(node,id){node.querySelectorAll('input,select,textarea,button').forEach(function(control){control.setAttribute('form',id);});}
+ function move(id,key,owner,form){var node=document.getElementById(id),target=workspace.querySelector('[data-general-target="'+key+'"]');if(!node||!target)return;var card=document.createElement('article');card.className='hcops-general-setting-card';var meta=document.createElement('div');meta.className='hcops-general-setting-owner';meta.textContent=owner;card.appendChild(meta);setOwner(node,form);card.appendChild(node);target.appendChild(card);}
+ var hcs=document.getElementById('hcops-general-hc-source'),hcks=document.getElementById('hcops-general-hck-source');
+ var hcForm=hcs&&hcs.querySelector('#hcSettingsForm'),hckForm=hcks&&hcks.querySelector('#hckSettingsForm');
+ if(!hcForm||!hckForm){var status=document.getElementById('hcops-general-status');if(status)status.textContent='One or more settings modules could not be loaded. Check the PHP error log and confirm both support modules are enabled.';return;}
+ [['support-context','experience','HelpCenter','hcSettingsForm'],['hck-setting-general','experience','HCK Ticket','hckSettingsForm'],['hck-setting-categories','ticket-setup','HCK Ticket','hckSettingsForm'],['hck-setting-identity','ticket-setup','HCK Ticket','hckSettingsForm'],['support-followup','automation','HelpCenter','hcSettingsForm'],['hck-setting-automation','automation','HCK Ticket','hckSettingsForm'],['support-media','files','HelpCenter','hcSettingsForm'],['support-attachments','files','HelpCenter','hcSettingsForm'],['hck-setting-attachments','files','HCK Ticket','hckSettingsForm'],['support-notifications','notifications','HelpCenter','hcSettingsForm']].forEach(function(r){move(r[0],r[1],r[2],r[3]);});
+ var cleanup=document.getElementById('hck-setting-cleanup'),fileTarget=workspace.querySelector('[data-general-target="files"]');if(cleanup&&fileTarget){var cc=document.createElement('article');cc.className='hcops-general-setting-card';var cm=document.createElement('div');cm.className='hcops-general-setting-owner';cm.textContent='HCK Ticket';cc.appendChild(cm);cc.appendChild(cleanup);fileTarget.appendChild(cc);}
+ var dock=document.getElementById('hcops-general-actions');if(dock){
+  var hcActions=hcForm.querySelector('.hc-support-save-dock'),hckActions=hckForm.querySelector('.hck-admin-form-actions');
+  if(hcActions){var hb=hcActions.querySelector('#hcSettingsSaveBtn')||hcActions.querySelector('button[type="submit"]');var hl=document.createElement('span');hl.className='hcops-general-save-label';hl.textContent='HelpCenter';if(hb){hb.setAttribute('form','hcSettingsForm');hb.type='submit';hb.classList.add('hcops-general-save-button');dock.appendChild(hl);dock.appendChild(hb);}hcActions.remove();}
+  if(hckActions){var kb=hckActions.querySelector('button[type="submit"]');var kl=document.createElement('span');kl.className='hcops-general-save-label';kl.textContent='HCK Ticket';if(kb){kb.id='hcopsHckGeneralSaveBtn';kb.setAttribute('form','hckSettingsForm');kb.type='submit';kb.classList.add('hcops-general-save-button');dock.appendChild(kl);dock.appendChild(kb);}hckActions.remove();}
+ }
+ var buttons=Array.prototype.slice.call(workspace.querySelectorAll('[data-general-view]')),panels=Array.prototype.slice.call(workspace.querySelectorAll('[data-general-content]'));
+ function activate(key){if(!panels.some(function(p){return p.dataset.generalContent===key;}))key='experience';buttons.forEach(function(b){var on=b.dataset.generalView===key;b.classList.toggle('is-active',on);b.setAttribute('aria-selected',on?'true':'false');});panels.forEach(function(p){var on=p.dataset.generalContent===key;p.hidden=!on;p.classList.toggle('is-active',on);});}
+ buttons.forEach(function(b){b.addEventListener('click',function(){activate(b.dataset.generalView);});});
+ workspace.querySelectorAll('[data-general-target]').forEach(function(t){var empty=t.querySelector('.hcops-empty');if(empty)empty.remove();});activate('experience');source.hidden=true;
+})();
+</script>
   <p class="hcops-footer-note">Support Command Center · Existing MySQL records remain the live source of truth. Ably remains the realtime transport. Cloudflare remains the mirror / limited-read pilot.</p>
  </main>
 </div>
@@ -933,7 +996,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  var root=document.getElementById('hc-support-command-center');if(!root)return;
  var ajax=root.dataset.ajax,opsNonce=root.dataset.nonce,hcNonce=root.dataset.hcNonce,hckNonce=root.dataset.hckNonce;
  var snapshot=null,product='all',range=30,assignmentPolicyDirty=false,agentDetailsSelectedId=0;
- var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents','agent-details':'Agent details',workload:'Workload & assignment',performance:'Team analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'Knowledge indexing',training:'AI training','ai-analytics':'AI analytics & feedback','kb-health':'KB Health',history:'Conversation history','quick-replies':'Quick replies',general:'General settings'};
+ var names={overview:'Operational dashboard',tickets:'Unified queue',agents:'Support agents','agent-details':'Agent details',workload:'Workload & assignment',performance:'Team analytics & feedback',sla:'SLA monitoring',configuration:'Configuration',bot:'Bot customization',indexing:'Knowledge indexing',training:'AI training','ai-analytics':'AI analytics & feedback','kb-health':'KB Health',history:'Conversation history','quick-replies':'Quick replies','email-templates':'Email templates',general:'General settings'};
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function fmt(v){return Number(v||0).toLocaleString()}
  function ago(v){if(!v)return '—';var d=new Date(String(v).replace(' ','T'));if(isNaN(d.getTime()))return esc(v);return d.toLocaleString()}
@@ -953,6 +1016,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   'kb-health':'hcops-kb-health-panel',
   history:'hcops-history-panel',
   'quick-replies':'hcops-quick-replies-panel',
+  'email-templates':'hcops-email-templates-panel',
   general:'hcops-general-panel'
  };
  function ensurePanelsInRoot(){

@@ -24,15 +24,15 @@ const webPush = read(root + 'helpcenter/admin/web-push.php');
 const changelog = read(root + 'CHANGELOG.md');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
-assert.equal(version, '0.2.71');
+assert.equal(version, '0.2.72');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + version + "')"));
 
 // Direct Support Operations routes are registered and survive the early bootstrap fallback.
 assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/([a-z0-9-]+(?:\\/[a-z0-9-]+)?)/?$'"));
 assert.ok(rewrite.includes("'index.php?hc_page=support-operations-console&hc_ops_section=$matches[1]'"));
 assert.ok(rewrite.includes("$vars[] = 'hc_ops_section';"));
-assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== '0.2.71'"));
-assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.71', false)"));
+assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== '0.2.72'"));
+assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.72', false)"));
 const matcherStart = plugin.indexOf('function hc_platform_support_operations_is_request()');
 const matcherEnd = plugin.indexOf("if (!function_exists('hc_platform_support_operations_request_fallback'))", matcherStart);
 assert.ok(matcherStart >= 0 && matcherEnd > matcherStart);
@@ -48,7 +48,7 @@ for (const route of [
   '/support-operations/configuration/ably/','/support-operations/history/helpcenter/',
   '/support-operations/history/hck/','/support-operations/bot/','/support-operations/indexing/',
   '/support-operations/training/','/support-operations/ai-analytics/','/support-operations/kb-health/',
-  '/support-operations/quick-replies/','/support-operations/general/'
+  '/support-operations/quick-replies/','/support-operations/email-templates/','/support-operations/general/'
 ]) assert.ok(operations.includes(route), 'Missing Support Operations destination: ' + route);
 assert.ok(operations.includes('data-initial-section="<?php echo esc_attr($hcops_initial_section); ?>"'));
 assert.ok(operations.includes('data-initial-subsection="<?php echo esc_attr($hcops_initial_subsection); ?>"'));
@@ -59,7 +59,8 @@ assert.ok(!operations.includes("history.replaceState(null,'','#"));
 assert.ok(!operations.includes('data-ops-tab="email"'));
 assert.ok(!operations.includes('id="hcops-email-panel"'));
 assert.ok(!operations.includes('data-email-view'));
-assert.ok(!operations.includes('data-general-view'));
+for (const category of ['experience','ticket-setup','automation','files','notifications']) assert.ok(operations.includes('data-general-view="'+category+'"'));
+assert.ok(operations.includes('hcops-general-settings-unified-v0272'));
 assert.ok(!operations.includes('hcops-eyebrow'));
 assert.ok(!operations.includes('SERVICE LEVEL MONITORING'));
 assert.ok(!helpcenterGeneral.includes('HELP CENTER GENERAL'));
@@ -72,33 +73,39 @@ assert.ok(!operations.includes("home_url('/ticket/admin/email-templates/')"));
 // Old HelpCenter and HCK links are redirected to real paths, not fragment URLs.
 assert.ok(!helpcenterWrapper.includes('support-operations/#'));
 assert.ok(!hckWrapper.includes('support-operations/#'));
-assert.ok(hckWrapper.includes("home_url('/ticket/admin/email-templates/')"));
-assert.ok(hckWrapper.includes("case 'admin-email-templates': include HCK_ADMIN . 'operations/email-templates-hck.php'; break;"));
-assert.ok(hckWrapper.includes("'admin-email-templates' => 'email-templates'"));
+assert.ok(hckWrapper.includes("home_url('/support-operations/email-templates/')"));
+assert.ok(!hckWrapper.includes("home_url('/ticket/admin/email-templates/')"));
 assert.ok(hckRewrite.includes("index.php?hck_page=admin-email-templates"));
 assert.ok(hckLoader.includes("'admin-email-templates'"));
 assert.ok(hckLoader.includes("$legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla'), true)"));
 assert.ok(!hckLoader.includes("$legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla','admin-email-templates')"));
 
-// General Settings is one continuous page with separate product groups, no product-switch tabs.
+// General Settings is rebuilt as one topic-based workspace, not a product stack.
 const generalPanelStart = operations.indexOf('id="hcops-general-panel"');
 const generalPanelEnd = operations.indexOf('class="hcops-footer-note"', generalPanelStart);
 const generalPanel = operations.slice(generalPanelStart, generalPanelEnd);
-assert.ok(generalPanel.includes('data-general-content="helpcenter"'));
-assert.ok(generalPanel.includes('data-general-content="hck"'));
-assert.ok(generalPanel.includes('HelpCenter settings'));
-assert.ok(generalPanel.includes('HCK Ticket settings'));
-assert.ok(!generalPanel.includes('data-general-view'));
-assert.ok(generalPanel.includes('class="hcops-general-product-settings hcops-workspace-content is-active" data-general-content="helpcenter"'));
-assert.ok(generalPanel.includes('class="hcops-general-product-settings hcops-workspace-content" data-general-content="hck">'));
-assert.ok(!generalPanel.includes('data-general-content="hck" hidden'));
+for (const category of ['experience','ticket-setup','automation','files','notifications']) {
+  assert.ok(generalPanel.includes('data-general-view="'+category+'"'), 'Missing category tab: '+category);
+  assert.ok(generalPanel.includes('data-general-content="'+category+'"'), 'Missing category panel: '+category);
+}
+assert.ok(generalPanel.includes('id="hcops-general-source"'));
 assert.ok(generalPanel.includes("include HC_PATH . 'admin/operations/config-helpcenter-general.php'"));
 assert.ok(generalPanel.includes("include HCK_ADMIN . 'operations/config-hck-general.php'"));
-assert.ok(operations.includes('.hcops-general-product-settings{'));
-assert.ok(operations.includes('.hcops-general-product-heading{'));
-assert.ok(operations.includes('@media(max-width:720px){.hcops-general-product-settings'));
+assert.ok(generalPanel.includes('hcops-general-settings-unified-v0272'));
+assert.ok(operations.includes('.hcops-general-workspace{'));
+assert.ok(operations.includes('.hcops-general-nav button.is-active'));
+assert.ok(operations.includes('.hcops-general-setting-card'));
 
-// One HCK Admin Email Templates page now includes HCK's combined config/editor and all HelpCenter templates.
+// The requested route and nested routes are active in the initial HTML, before JavaScript executes.
+assert.ok(operations.includes("data-ops-panel=\"email-templates\""));
+assert.ok(operations.includes("$hcops_initial_section === 'tickets' ? ' is-active' : ''"));
+assert.ok(operations.includes("$hcops_initial_section === 'overview' ? '' : ' hidden'"));
+assert.ok(operations.includes("$hcops_initial_subsection === 'hck' ? '' : ' hidden'"));
+
+// The combined HCK-designed email studio is mounted inside Support Operations.
+assert.ok(operations.includes("include HCK_ADMIN . 'operations/email-templates-hck.php'"));
+assert.ok(operations.includes('id="hcops-email-templates-panel"'));
+assert.ok(operations.includes("'email-templates':'Email templates'"));
 assert.ok(hckEmailPage.includes('<h1>Email Templates</h1>'));
 assert.ok(hckEmailPage.includes("$hcops_hck_settings_section = 'email';"));
 assert.equal((hckEmailPage.match(/include HCK_ADMIN \. 'settings\.php'/g) || []).length, 1);
@@ -156,11 +163,11 @@ assert.ok(adminCss.includes('min-width:780px'));
 // The CSS comment no longer leaks into the rendered AI settings page.
 assert.ok(!aiKnowledge.includes('/* v0.2.68: compact AI indexing controls and provider/model selection cards */'));
 assert.ok(aiKnowledge.includes('<style id="hc-ai-knowledge-layout-final-v0268">'));
-assert.ok(changelog.startsWith('## 0.2.71 — Unified admin pages and direct Support Operations routes'));
+assert.ok(changelog.startsWith('## 0.2.72 — Server-rendered Support Operations and unified settings'));
 
 for (const [name, source] of Object.entries({operations, hckEmailPage, helpcenterTemplate, templateData, adminCss, helpcenterGeneral, webPush})) {
   assert.equal((source.match(/<style\b/gi) || []).length, (source.match(/<\/style>/gi) || []).length, name + ' style tags must be balanced');
   assert.equal((source.match(/<script\b/gi) || []).length, (source.match(/<\/script>/gi) || []).length, name + ' script tags must be balanced');
 }
 
-console.log('PASS: v0.2.71 unified admin pages, direct routes, and Knowledge Base UI audit.');
+console.log('PASS: v0.2.72 server-rendered Support Operations, unified settings and email template routing.');

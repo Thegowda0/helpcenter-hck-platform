@@ -13,13 +13,16 @@ const pluginVersionForAudit = (plugin.match(/^\s*\* Version:\s*([0-9.]+)/m) || [
 assert.ok(pluginVersionForAudit, 'plugin header version is present');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + pluginVersionForAudit + "')"), 'runtime version matches the header');
 
-// Only the dashboard is visible in the server-rendered initial state.
+// Every top-level workspace is server-rendered from the requested direct route.
+// Overview is only visible for the root route; direct pages are visible before JavaScript runs.
 const topPanels = [...operations.matchAll(/<section class="hcops-panel[^"]*"[^>]*data-ops-panel="([^"]+)"[^>]*>/g)];
-assert.ok(topPanels.length >= 16, 'all Support Operations workspaces are present');
+assert.ok(topPanels.length >= 17, 'all Support Operations workspaces, including Email Templates, are present');
 for (const match of topPanels) {
   const key = match[1];
-  const hasHidden = /\shidden(?:\s|>)/i.test(match[0]);
-  assert.equal(hasHidden, key !== 'overview', key + ' has the correct server-rendered visibility');
+  assert.ok(match[0].includes("$hcops_initial_section === '" + key + "' ? ' is-active' : ''"),
+    key + ' active state is selected by the server-rendered route');
+  assert.ok(match[0].includes("$hcops_initial_section === '" + key + "' ? '' : ' hidden'"),
+    key + ' has the correct server-rendered visibility');
 }
 assert.ok(operations.includes('.hcops-panel[hidden]{display:none!important}'));
 assert.ok(operations.includes('.hcops-panel.is-active:not([hidden]){display:block!important}'));
@@ -28,10 +31,13 @@ assert.ok(!operations.includes('.hcops-panel.is-active{display:block!important}'
 assert.ok(operations.includes("panel.style.setProperty('display',active?'block':'none','important')"),
   'top-level tabs enforce visibility inline');
 
-// Configuration panels also start hidden and JavaScript enforces the selected one.
-for (const key of ['cloudflare', 'ai', 'ably', 'push']) {
-  const panel = operations.match(new RegExp('<section class="hcops-config-content"[^>]*data-config-panel="' + key + '"[^>]*>'));
-  assert.ok(panel && /\shidden(?:\s|>)/i.test(panel[0]), key + ' configuration panel starts hidden');
+// Nested Configuration panels use the requested child route in the initial HTML too.
+for (const key of ['r2', 'cloudflare', 'ai', 'ably', 'push']) {
+  const panel = operations.match(new RegExp('<section class="hcops-config-content[^"]*"[^>]*data-config-panel="' + key + '"[^>]*>'));
+  assert.ok(panel && panel[0].includes("$hcops_initial_section === 'configuration' && $hcops_initial_subsection === '" + key + "' ? ' is-active' : ''"),
+    key + ' configuration panel receives the server-rendered active state');
+  assert.ok(panel[0].includes("$hcops_initial_section === 'configuration' && $hcops_initial_subsection === '" + key + "' ? '' : ' hidden'"),
+    key + ' configuration panel starts hidden only when it is not requested');
 }
 assert.ok(operations.includes("panel.setAttribute('aria-hidden',active?'false':'true')"));
 assert.ok(operations.includes("panel.style.setProperty('display',active?'block':'none','important')"),
@@ -62,4 +68,4 @@ assert.equal(count(ably, /<form\b/gi), count(ably, /<\/form\s*>/gi));
 assert.equal(count(push, /<script\b/gi), count(push, /<\/script\s*>/gi));
 assert.ok(ably.includes('id="hcRealtimeTest"') && push.includes('id="hc-webpush-setup"'));
 
-console.log('PASS: inactive Support Operations/configuration tabs start hidden; AI analytics/history render once with balanced markup.');
+console.log('PASS: Support Operations and nested Configuration routes are server-rendered; AI analytics/history render once with balanced markup.');

@@ -187,7 +187,8 @@ assert.equal(activeOverview.classList.contains('is-active'), true, 'a missing de
 assert.ok(!source.includes('data-ops-tab="email"'), 'Email Templates is no longer a Support Operations tab');
 assert.ok(!source.includes('location.hash') && !source.includes('history.replaceState'), 'Support Operations uses clean page routes instead of hash navigation');
 assert.ok(hckEmailTemplates.includes('<h1>Email Templates</h1>'), 'the single Email Templates page exists in HCK admin');
-assert.ok(hckAdminWrapper.includes("home_url('/ticket/admin/email-templates/')"), 'Email Templates is linked from the HCK admin workspace');
+assert.ok(source.includes('data-ops-tab="email-templates"') && source.includes("home_url('/support-operations/email-templates/')"), 'Email Templates is linked from the Support Operations workspace');
+assert.ok(hckAdminWrapper.includes("wp_safe_redirect(home_url('/support-operations/email-templates/'))") && !hckAdminWrapper.includes("home_url('/ticket/admin/email-templates/')"), 'the legacy HCK Email Templates route redirects to Support Operations');
 assert.ok(source.includes('.hcops-panel[hidden]{display:none!important}'), 'hidden panels are forcibly hidden');
 assert.ok(source.includes('.hcops-panel.is-active:not([hidden]){display:block!important}'), 'only the selected visible panel is protected from conflicting stylesheet rules');
-console.log('PASS: Support Operations direct sections, panel recovery, accessibility state and HCK-only Email Templates routing.');
+console.log('PASS: Support Operations direct sections, panel recovery, accessibility state and unified Email Templates routing.');

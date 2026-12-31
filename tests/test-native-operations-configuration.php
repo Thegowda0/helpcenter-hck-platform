@@ -210,14 +210,14 @@ hc_native_ops_check(
     && strpos($ops, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false
-    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") === false
+    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
     && strpos($src['unified_email_templates'], "settings_section = 'email';") !== false
     && strpos($src['unified_email_templates'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/history-helpcenter.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/history-hck.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/team-workload.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'sla.php'") !== false,
-    'account, combined General Settings, history and SLA remain in Operations while all email templates share the HCK admin Email Templates page'
+    'account, combined General Settings, history, SLA and the combined Email Templates manager remain in Operations'
 );
 hc_native_ops_check(
     strpos($src['agents_manager'], "addEventListener('submit',async function(event)") !== false
@@ -245,7 +245,9 @@ hc_native_ops_check(
     && substr_count($src['hck_emails'], "include HCK_ADMIN . 'settings.php';") === 1
     && strpos($src['hck_settings'], "array('automation','all')") !== false
     && strpos($src['hck_settings'], "if (\$hck_settings_section === 'email')") !== false
-    && strpos($src['hck_wrapper'], "\$settings_target = (\$legacy_hck_settings === 'email') ? 'email-hck' : 'general';") !== false,
+    && strpos($src['hck_wrapper'], "\$settings_target = (\$legacy_hck_settings === 'email') ? 'email-templates' : 'general';") !== false
+    && strpos($src['hck_wrapper'], "home_url('/support-operations/email-templates/')") !== false
+    && strpos($src['hck_wrapper'], "home_url('/ticket/admin/email-templates/')") === false,
     'HCK automation stays in General Settings, Email Templates has one HCK settings form, and legacy routes land on the correct combined pages'
 );
 hc_native_ops_check(
@@ -340,16 +342,21 @@ hc_native_ops_check(
     'AI conversation history renders in the Conversation History workspace instead of routing through a shortcut button'
 );
 hc_native_ops_check(
-    strpos($ops, 'data-general-content="helpcenter"') !== false
-    && strpos($ops, 'data-general-content="hck"') !== false
-    && strpos($ops, 'data-general-view=') === false
-    && strpos($ops, 'data-email-view=') === false
-    && strpos($ops, 'data-general-content="hck" hidden') === false
-    && strpos($ops, 'id="hcops-email-panel"') === false
+    strpos($ops, 'data-general-view="experience"') !== false
+    && strpos($ops, 'data-general-view="ticket-setup"') !== false
+    && strpos($ops, 'data-general-view="automation"') !== false
+    && strpos($ops, 'data-general-view="files"') !== false
+    && strpos($ops, 'data-general-view="notifications"') !== false
+    && strpos($ops, 'data-general-content="experience"') !== false
+    && strpos($ops, 'id="hcops-general-source"') !== false
+    && strpos($ops, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
+    && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
+    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
+    && strpos($ops, 'id="hcops-email-templates-panel"') !== false
     && strpos($ops, 'location.hash') === false
     && strpos($src['hck_emails'], "settings_section = 'email';") !== false
     && strpos($src['hck_emails'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false,
-    'General Settings is a continuous combined page and unified Email Templates lives in the HCK admin'
+    'General Settings is a topic-based shared workspace and combined Email Templates is a Support Operations page'
 );
 hc_native_ops_check(
     strpos($ops, 'id="hcops-agent-detail-select"') !== false
