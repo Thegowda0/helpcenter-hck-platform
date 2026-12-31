@@ -6,7 +6,6 @@ $hc_handoff_timeout_label = $hc_handoff_timeout_minutes . ' minute' . ($hc_hando
 $can_edit_support_settings = current_user_can('manage_options');
 ?>
 <div class="hcops-native-settings"><div class="hcops-native-settings-head"><span class="hcops-eyebrow">HELP CENTER GENERAL</span><h2>HelpCenter support settings</h2><p>Conversation file sharing, queue routing, follow-up, notifications and HelpCenter attachment limits. Agent eligibility is now managed centrally in Support Agents.</p></div>
-<nav class="hc-support-settings-nav" aria-label="HelpCenter support settings"><a href="#support-media"><i class="fa-solid fa-paperclip" aria-hidden="true"></i><span>File sharing</span></a><a href="#support-context"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Conversation context</span></a><a href="#support-followup"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Follow-up</span></a><a href="#support-notifications"><i class="fa-solid fa-bell" aria-hidden="true"></i><span>Shared alerts</span></a><a href="#support-attachments"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>File limits</span></a></nav>
 <form id="hcSettingsForm" class="hc-admin-settings hc-support-settings-form">
 <input type="hidden" name="hc_settings_scope" value="support">
 <section class="hc-admin-card hc-support-media-master-card" id="support-media"><div class="hc-admin-card-head"><h3><i class="fas fa-paperclip"></i> Conversation file sharing</h3><span class="hc-support-media-state" id="hcSupportMediaState"><?php echo (($s['hc_ai_support_media_enabled']??'1')==='1')?'Enabled':'Disabled'; ?></span></div><div class="hc-admin-card-body"><label class="hc-admin-switch hc-support-media-master-toggle"><input type="checkbox" name="settings[hc_ai_support_media_enabled]" value="1" <?php checked(($s['hc_ai_support_media_enabled']??'1'),'1'); ?> id="hcSupportMediaToggle"> <span><strong>Allow visitors and agents to exchange attachments</strong><small>When enabled, customers and assigned agents can upload and send images, documents and other permitted files in active conversations.</small></span></label><p class="hc-field-guide">This is the master switch for HelpCenter conversation attachments. Save Support Settings after changing it.</p></div></section>
@@ -229,3 +228,56 @@ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle + 
  body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:minmax(0,1fr)!important}
 }
 </style>
+
+<style id="hc-support-settings-compact-final-v0269">
+body.hc-admin-body .hcops-native-settings{width:100%;max-width:1180px;margin:0 auto;min-width:0}
+body.hc-admin-body .hcops-native-settings-head{margin:0 0 15px;padding:0 1px}
+body.hc-admin-body .hcops-native-settings-head h2{margin:3px 0 5px;font-size:19px;line-height:1.3}
+body.hc-admin-body .hcops-native-settings-head p{margin:0;color:#7c8799;font-size:11px;line-height:1.55;max-width:760px}
+body.hc-admin-body #hcSettingsForm{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;max-width:100%;min-width:0}
+body.hc-admin-body #hcSettingsForm>.hc-admin-card{width:100%;max-width:100%;min-width:0;margin:0!important;border:1px solid #e4e9f1!important;border-radius:13px!important;overflow:hidden;background:#fff!important;box-shadow:0 3px 12px rgba(26,40,66,.035)!important}
+body.hc-admin-body #hcSettingsForm>.hc-admin-card>.hc-admin-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px!important;border-bottom:1px solid #edf0f5;background:#fbfcfe}
+body.hc-admin-body #hcSettingsForm>.hc-admin-card>.hc-admin-card-head h3{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;line-height:1.4}
+body.hc-admin-body #hcSettingsForm>.hc-admin-card>.hc-admin-card-head h3>i{display:grid;place-items:center;flex:0 0 29px;width:29px;height:29px;border-radius:8px;background:#f0efff;color:#5c53c4;font-size:12px}
+body.hc-admin-body #hcSettingsForm>.hc-admin-card>.hc-admin-card-body{padding:14px 15px!important;min-width:0}
+body.hc-admin-body #hcSettingsForm .hc-admin-field-row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start;gap:10px!important;margin:0!important;width:100%;min-width:0}
+body.hc-admin-body #hcSettingsForm .hc-admin-field{display:grid;align-content:start;gap:5px;min-width:0;width:100%;max-width:100%;padding:10px 11px;border:1px solid #edf0f5;border-radius:9px;background:#fbfcfe}
+body.hc-admin-body #hcSettingsForm .hc-admin-field>label{display:block;margin:0;color:#435169;font-size:10px;font-weight:750;line-height:1.4}
+body.hc-admin-body #hcSettingsForm .hc-admin-field>input:not([type="checkbox"]):not([type="range"]),
+body.hc-admin-body #hcSettingsForm .hc-admin-field>select,
+body.hc-admin-body #hcSettingsForm .hc-admin-field>textarea{display:block;width:100%!important;min-width:0!important;max-width:100%!important;min-height:36px;height:auto;box-sizing:border-box;padding:7px 9px!important;border:1px solid #dfe5ee!important;border-radius:7px!important;background:#fff!important;color:#34435a!important;font-size:11px!important;line-height:1.4!important}
+body.hc-admin-body #hcSettingsForm .hc-admin-field>small,
+body.hc-admin-body #hcSettingsForm .hc-field-guide{display:block;margin:0;color:#8792a4;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+body.hc-admin-body #hcSettingsForm .hc-support-notification-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body.hc-admin-body #hcSettingsForm .hc-support-notification-toggle{display:flex;flex-direction:column;justify-content:center;gap:6px}
+body.hc-admin-body #hcSettingsForm .hc-support-notification-toggle>label{display:flex;align-items:flex-start;gap:8px;margin:0;color:#435169;font-size:10px;line-height:1.45;font-weight:750}
+body.hc-admin-body #hcSettingsForm .hc-support-notification-toggle>label input{flex:0 0 auto;margin:2px 0 0;accent-color:#5b54c7}
+body.hc-admin-body #hcSettingsForm .hc-support-size-fields{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+body.hc-admin-body #hcSettingsForm .hc-support-media-master-toggle{display:flex!important;align-items:flex-start!important;gap:11px!important;margin:0!important;min-width:0}
+body.hc-admin-body #hcSettingsForm .hc-support-media-master-toggle>input{display:block!important;flex:0 0 18px!important;width:18px!important;height:18px!important;min-height:18px!important;margin:3px 0 0!important;accent-color:#5d55c8}
+body.hc-admin-body #hcSettingsForm .hc-support-media-master-toggle>span{display:grid!important;gap:5px!important;flex:1 1 auto!important;min-width:0!important}
+body.hc-admin-body #hcSettingsForm .hc-support-media-master-toggle strong{display:block!important;margin:0!important;color:#344158!important;font-size:12px!important;line-height:1.45!important}
+body.hc-admin-body #hcSettingsForm .hc-support-media-master-toggle small{display:block!important;max-width:850px;color:#7b879b!important;font-size:10px!important;line-height:1.55!important;overflow-wrap:anywhere}
+body.hc-admin-body #hcSettingsForm .hc-support-media-master-toggle+.hc-field-guide{margin:9px 0 0 29px!important}
+body.hc-admin-body #hcSettingsForm .hc-support-save-dock{left:270px;right:22px;bottom:16px;max-width:calc(100vw - 300px);padding:9px 11px 9px 14px;border-radius:11px}
+body.hc-admin-body #hcSettingsForm .hc-support-save-dock span{font-size:10px;line-height:1.4}
+body.hc-admin-body #hcSettingsForm .hc-support-save-dock button{min-height:37px!important;font-size:10px!important}
+@media(max-width:1050px){
+ body.hc-admin-body #hcSettingsForm .hc-support-save-dock{left:16px;right:16px;max-width:none}
+}
+@media(max-width:760px){
+ body.hc-admin-body #hcSettingsForm .hc-admin-field-row,
+ body.hc-admin-body #hcSettingsForm .hc-support-notification-grid{grid-template-columns:minmax(0,1fr)!important}
+ body.hc-admin-body #hcSettingsForm .hc-support-size-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body.hc-admin-body #hcSettingsForm>.hc-admin-card>.hc-admin-card-body{padding:12px!important}
+ body.hc-admin-body #hcSettingsForm .hc-support-save-dock{left:10px;right:10px;bottom:10px;gap:8px}
+ body.hc-admin-body #hcSettingsForm .hc-support-save-dock span{max-width:40%;font-size:9px}
+}
+@media(max-width:380px){
+ body.hc-admin-body #hcSettingsForm .hc-support-size-fields{grid-template-columns:minmax(0,1fr)!important}
+ body.hc-admin-body #hcSettingsForm .hc-support-save-dock{align-items:stretch;flex-direction:column}
+ body.hc-admin-body #hcSettingsForm .hc-support-save-dock span{max-width:100%}
+ body.hc-admin-body #hcSettingsForm .hc-support-save-dock button{width:100%}
+}
+</style>
+
