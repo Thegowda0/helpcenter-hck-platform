@@ -1651,6 +1651,18 @@ class HC_Ajax {
         $status   = isset($_POST['status']) ? sanitize_text_field($_POST['status']) : '';
         $view     = isset($_POST['view']) ? sanitize_key($_POST['view']) : ''; // HC_HANDLER_VIEW
         $cat      = isset($_POST['cat']) ? (int) $_POST['cat'] : 0;
+        $sort_dir = (isset($_POST['sort']) && strtolower($_POST['sort']) === 'asc') ? 'ASC' : 'DESC';
+        $orderby  = isset($_POST['orderby']) ? sanitize_key($_POST['orderby']) : '';
+        $allowed_article_sort = array(
+            'title' => 'a.title',
+            'category' => 'category_name',
+            'status' => 'a.status',
+            'views' => 'a.view_count',
+            'last_action' => 'a.updated_at',
+        );
+        $article_order_sql = array_key_exists($orderby, $allowed_article_sort)
+            ? "ORDER BY {$allowed_article_sort[$orderby]} {$sort_dir}, a.id DESC"
+            : 'ORDER BY a.updated_at DESC, a.created_at DESC, a.id DESC';
         // Search mode intentionally returns every matching row; pagination is hidden in the UI while searching.
         $page = 1;
 
@@ -1695,7 +1707,7 @@ class HC_Ajax {
         $sql = "SELECT a.*, (SELECT GROUP_CONCAT(DISTINCT cc.name ORDER BY cc.name SEPARATOR ', ') FROM {$wpdb->prefix}hc_article_categories ac JOIN {$wpdb->prefix}hc_categories cc ON cc.id = ac.category_id AND cc.deleted_at IS NULL WHERE ac.article_id = a.id) AS category_name
                 FROM {$t} a
                 WHERE $where_sql
-                ORDER BY a.updated_at DESC";
+                {$article_order_sql}";
         $rows = $params ? $wpdb->get_results($wpdb->prepare($sql, $params)) : $wpdb->get_results($sql);
 
         $out = array();
@@ -1772,7 +1784,7 @@ class HC_Ajax {
             ? (int) $wpdb->get_var($wpdb->prepare($count_sql, $params))
             : (int) $wpdb->get_var($count_sql);
 
-        $allowed_faq = array('question' => 'question', 'order' => 'sort_order', 'status' => 'status', 'last_action' => 'last_action_at');
+        $allowed_faq = array('question' => 'question', 'destination' => 'destination_type', 'order' => 'sort_order', 'status' => 'status', 'last_action' => 'last_action_at');
 $orderby = isset($_POST['orderby']) ? sanitize_key($_POST['orderby']) : '';
 $faq_order_sql = array_key_exists($orderby, $allowed_faq) ? "ORDER BY {$allowed_faq[$orderby]} $sort_dir" : "ORDER BY sort_order $sort_dir";
         $sql = "SELECT * FROM {$t} WHERE $where_sql $faq_order_sql, created_at DESC LIMIT %d OFFSET %d";
@@ -1935,7 +1947,7 @@ $faq_order_sql = array_key_exists($orderby, $allowed_faq) ? "ORDER BY {$allowed_
             ? (int) $wpdb->get_var($wpdb->prepare($count_sql, $params))
             : (int) $wpdb->get_var($count_sql);
 
-        $allowed_cats = array('name' => 'name', 'articles' => 'article_count', 'status' => 'status', 'last_action' => 'last_action_at', 'order' => 'sort_order');
+        $allowed_cats = array('name' => 'name', 'slug' => 'slug', 'articles' => 'article_count', 'status' => 'status', 'last_action' => 'last_action_at', 'order' => 'sort_order');
 $orderby = isset($_POST['orderby']) ? sanitize_key($_POST['orderby']) : '';
 $cat_order_sql = array_key_exists($orderby, $allowed_cats) ? "ORDER BY {$allowed_cats[$orderby]} $sort_dir" : "ORDER BY sort_order $sort_dir";
         $sql = "SELECT * FROM {$t} WHERE $where_sql $cat_order_sql, parent_id ASC, name ASC LIMIT %d OFFSET %d";
