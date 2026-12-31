@@ -670,12 +670,18 @@
                 if (!cb.checked) payload[cb.name] = '0';
             });
             
-            ajax('hck_save_settings', payload, function() {
+            ajax('hck_save_settings', payload, function(result) {
                 btn.innerHTML = orig;
                 btn.disabled = false;
-            }, function() {
+                settingsForm.dispatchEvent(new CustomEvent('hcops:settings-save-result', {
+                    detail: { system: 'hck', success: true, message: result && result.message ? result.message : 'HCK Ticket settings saved.' }
+                }));
+            }, function(error) {
                 btn.innerHTML = orig;
                 btn.disabled = false;
+                settingsForm.dispatchEvent(new CustomEvent('hcops:settings-save-result', {
+                    detail: { system: 'hck', success: false, message: error && error.message ? error.message : 'HCK Ticket settings could not be saved.' }
+                }));
             });
         });
     }
