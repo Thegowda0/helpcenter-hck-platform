@@ -36,7 +36,7 @@ if ($q !== '') {
 }
 
 $where_sql = 'WHERE ' . implode(' AND ', $where);
-$allowed_cats = array('name' => 'name', 'articles' => 'article_count', 'status' => 'status', 'last_action' => 'last_action_at', 'order' => 'sort_order');
+$allowed_cats = array('name' => 'name', 'slug' => 'slug', 'articles' => 'article_count', 'status' => 'status', 'last_action' => 'last_action_at', 'order' => 'sort_order');
 $orderby = isset($_GET['orderby']) ? sanitize_key($_GET['orderby']) : '';
 $sort = (isset($_GET['sort']) && strtolower($_GET['sort']) === 'asc') ? 'ASC' : 'DESC';
 if (array_key_exists($orderby, $allowed_cats)) {
@@ -131,12 +131,12 @@ $base_url = home_url('/helpcenter/admin/categories/');
             <thead>
                 <tr>
                     <th style="width:36px;"><input type="checkbox" class="hc-check-all" data-target=".hc-cats-tbody" id="hc-cats-select-all"></th>
-                    <th style="width:42px;">Move</th>
-                    <th>Name</th>
-                    <th>Slug</th>
-                    <th>Articles</th>
-                    <th>Status</th>
-                    <th>Last Action</th>
+                    <th style="width:42px;" data-sort-disabled="1">Move</th>
+                    <th data-sort-key="name">Name</th>
+                    <th data-sort-key="slug">Slug</th>
+                    <th data-sort-key="articles">Articles</th>
+                    <th data-sort-key="status">Status</th>
+                    <th data-sort-key="last_action">Last Action</th>
                     <th style="width:140px;">Actions</th>
                 </tr>
             </thead>
