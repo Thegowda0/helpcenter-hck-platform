@@ -86,8 +86,15 @@ final class HC_Agent_Team_Management {
         return $ids;
     }
 
-    public static function get_manager_options($exclude_id = 0) {
+    public static function get_manager_options($exclude_id = 0, $include_assigned_admins = false) {
         $ids = self::manager_ids($exclude_id);
+        if ($include_assigned_admins) {
+            global $wpdb;
+            $tables = self::tables();
+            $admin_ids = $wpdb->get_col($wpdb->prepare("SELECT DISTINCT tm.manager_id FROM {$tables['teams']} tm INNER JOIN {$wpdb->usermeta} um ON um.user_id=tm.manager_id AND um.meta_key=%s WHERE um.meta_value LIKE %s", $wpdb->prefix . 'capabilities', '%administrator%'));
+            foreach ((array)$admin_ids as $admin_id) if (absint($admin_id)!==absint($exclude_id)) $ids[] = absint($admin_id);
+            $ids = array_values(array_unique(array_filter($ids)));
+        }
         if (!$ids) {
             $admins = get_users(array('role' => 'administrator', 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ID', 'number' => 1));
             $ids = array_map('absint', (array) $admins);
@@ -380,11 +387,15 @@ final class HC_Agent_Team_Management {
     public static function role_changed($user_id, $new_role, $old_roles = array()) {
         $user_id = absint($user_id);
         $old_roles = (array)$old_roles;
-        if (in_array('hc_support_agent',$old_roles,true) && $new_role !== 'hc_support_agent') {
+        if ((in_array('hc_support_agent',$old_roles,true) && $new_role !== 'hc_support_agent') || (in_array('hc_support_manager',$old_roles,true) && $new_role !== 'hc_support_manager')) {
             global $wpdb;
             $tables = self::tables();
             $manager_id = self::default_manager_id($user_id);
-            if ($manager_id) $wpdb->update($tables['teams'],array('manager_id'=>$manager_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$user_id),array('%d','%d','%s'),array('%d'));
+            $team_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d", $user_id));
+            if ($manager_id) {
+                $wpdb->update($tables['teams'],array('manager_id'=>$manager_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$user_id),array('%d','%d','%s'),array('%d'));
+                foreach ((array)$team_ids as $team_agent_id) update_user_meta(absint($team_agent_id),'hc_support_manager_id',$manager_id);
+            }
             $wpdb->delete($tables['teams'],array('agent_id'=>$user_id),array('%d'));
             delete_user_meta($user_id, 'hc_support_manager_id');
         }
@@ -412,8 +423,8 @@ final class HC_Agent_Team_Management {
     public static function render_admin_panel() {
         if (!current_user_can('manage_options')) return;
         $agents = get_users(array('role'=>'hc_support_agent','orderby'=>'display_name','order'=>'ASC','number'=>1000));
-        $managers = self::get_manager_options();
-        $replacement_options = self::get_manager_options();
+        $managers = self::get_manager_options(0, true);
+        $replacement_options = self::get_manager_options(0, true);
         ?>
         <section class="hc-agents-card hc-agent-teams" id="hc-agent-teams">
             <div class="hc-agents-card-head"><div><span class="hc-agents-kicker">TEAM OWNERSHIP &amp; ROUTING</span><h2>Teams &amp; management</h2><p>Every support agent belongs to one manager. Queue participation is independent of login and availability.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-people-group"></i></span></div>
