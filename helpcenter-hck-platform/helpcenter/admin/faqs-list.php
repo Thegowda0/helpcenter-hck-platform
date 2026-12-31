@@ -32,14 +32,14 @@ $allowed_faq = array(
     'question'    => 'question',
     'destination' => 'destination_type',
     'status'      => 'status',
-    'last_action' => 'updated_at',
+    'last_action' => 'last_action_at',
     'order'       => 'sort_order'
 );
 
 if (array_key_exists($orderby, $allowed_faq)) {
     $faq_order_sql = "ORDER BY {$allowed_faq[$orderby]} $sort";
 } else {
-    $faq_order_sql = "ORDER BY updated_at DESC, created_at DESC";
+    $faq_order_sql = "ORDER BY last_action_at DESC, created_at DESC";
 }
 $orderby = isset($_GET["orderby"]) ? sanitize_key($_GET["orderby"]) : "";
 $sort = (isset($_GET["sort"]) && strtolower($_GET["sort"]) === "asc") ? "ASC" : "DESC";
@@ -65,7 +65,7 @@ $allowed_faq = array(
     'question'    => 'question',
     'destination' => 'destination_type',
     'status'      => 'status',
-    'last_action' => 'updated_at',
+    'last_action' => 'last_action_at',
     'order'       => 'sort_order'
 );
 
