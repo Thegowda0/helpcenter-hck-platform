@@ -100,7 +100,7 @@ hc_v149_check(
 
 hc_v149_check(
     strpos($source['web_push'], 'print_client_bootstrap($show_agent_prompt = false)') !== false
-    && strpos($source['portal'], 'id="hcAgentAlertSettings"') !== false
+    && strpos($source['portal'], "wrap.id='hcAgentAlertSettings'") !== false
     && strpos($source['portal'], 'Sound selected by admin') !== false
     && strpos($source['portal'], "window.addEventListener('hc-agent-announcement-received',function(){playAgentAlert(HCAG.alertSound||'urgent');});") !== false
     && strpos($source['portal'], 'hcAgentAnnouncementSound') === false
