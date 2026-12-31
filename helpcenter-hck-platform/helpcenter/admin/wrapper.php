@@ -221,6 +221,23 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
                 <span><?php echo esc_html($item['label']); ?></span>
                 <?php if (in_array($item['id'], array('knowledge-base','support-command-center'), true) && $badge > 0): $badge_label = $badge > 999 ? '999+' : (string) $badge; $badge_title = number_format_i18n($badge) . ' ' . strtolower($item['label']); ?><span class="hc-admin-nav-badge" title="<?php echo esc_attr($badge_title); ?>" aria-label="<?php echo esc_attr($badge_title); ?>"><?php echo esc_html($badge_label); ?></span><?php endif; ?>
             </a>
+            <?php if ($item['id'] === 'knowledge-base'): ?>
+            <?php
+                $hc_kb_submenu_items = array(
+                    array('label'=>'Articles','url'=>home_url('/helpcenter/admin/articles/'),'pages'=>array('admin-articles','admin-article-edit')),
+                    array('label'=>'Categories','url'=>home_url('/helpcenter/admin/categories/'),'pages'=>array('admin-categories','admin-category-edit')),
+                    array('label'=>'FAQs','url'=>home_url('/helpcenter/admin/faqs/'),'pages'=>array('admin-faqs','admin-faq-edit')),
+                    array('label'=>'Popular','url'=>home_url('/helpcenter/admin/popular/'),'pages'=>array('admin-popular')),
+                    array('label'=>'Revisions','url'=>home_url('/helpcenter/admin/section/knowledge-base/'),'pages'=>array('admin-revisions'))
+                );
+                $hc_kb_current_page = sanitize_key($page);
+            ?>
+            <nav class="hc-admin-nav-submenu" aria-label="Knowledge Base pages" <?php echo $active ? '' : 'hidden'; ?>>
+                <?php foreach ($hc_kb_submenu_items as $child): $child_active = in_array($hc_kb_current_page, $child['pages'], true); ?>
+                <a href="<?php echo esc_url($child['url']); ?>" class="<?php echo $child_active ? 'active' : ''; ?>" <?php echo $child_active ? 'aria-current="page"' : ''; ?>><?php echo esc_html($child['label']); ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <?php endif; ?>
             <?php endforeach; ?>
         </nav>
 
