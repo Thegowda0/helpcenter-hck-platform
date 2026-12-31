@@ -169,7 +169,8 @@ hc_ops_check(
     && strpos($ui, 'data-ops-tab="sla"') !== false
     && strpos($ui, 'data-ops-tab="configuration"') !== false
     && strpos($ui, 'data-ops-tab="history"') !== false
-    && strpos($ui, 'data-ops-tab="email"') !== false
+    && strpos($ui, 'data-ops-tab="email"') === false
+    && strpos($hck_admin_wrapper, "home_url('/ticket/admin/email-templates/')") !== false
     && strpos($ui, 'R2 file storage') !== false
     && strpos($ui, 'Cloudflare infrastructure') !== false
     && strpos($ui, 'AI providers & retrieval') !== false
