@@ -980,7 +980,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    </div>
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>General configuration is restricted to site administrators.</span></div><?php endif; ?>
   </section>
-<script id="hcops-general-settings-unified-v0272">
+<script id="hcops-general-settings-unified-v0273">
 (function(){
  'use strict';
  var workspace=document.getElementById('hcops-general-workspace'),source=document.getElementById('hcops-general-source');if(!workspace||!source)return;
