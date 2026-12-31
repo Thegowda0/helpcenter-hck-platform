@@ -982,37 +982,73 @@ var data = window.hcAdmin || {};
     function initSorting() {
         var tables = document.querySelectorAll('.hc-admin-table');
         if (!tables.length) return;
-        
+
+        // These values match the allow-listed keys in the PHP list queries.
+        // Never infer SQL keys from the visible column label alone.
+        var labelKeys = {
+            'title': 'title',
+            'category': 'category',
+            'status': 'status',
+            'views': 'views',
+            'last action': 'last_action',
+            'name': 'name',
+            'articles': 'articles',
+            'question': 'question',
+            'destination': 'destination',
+            'order': 'order'
+        };
+
         tables.forEach(function(table) {
-            var headers = table.querySelectorAll('th');
+            // Search Log has its own client-side sorter and accessible buttons.
+            if (table.querySelector('[data-hc-search-sort]')) return;
+
+            var headers = table.querySelectorAll('thead th');
             var urlParams = new URLSearchParams(window.location.search);
             var currentOrderBy = urlParams.get('orderby') || '';
-            var currentSort = urlParams.get('sort') || 'asc';
+            var currentSort = (urlParams.get('sort') || '').toLowerCase();
 
             headers.forEach(function(th) {
-                // Skip checkboxes, empty headers, and Actions
-                if (th.querySelector('input') || th.textContent.trim() === '' || th.textContent.includes('Actions')) return;
+                if (th.dataset.hcSortReady === '1') return;
+                if (th.querySelector('input') || th.textContent.trim() === '' || /actions/i.test(th.textContent)) return;
 
-                // Clean the header text: remove any existing icons or SVG tags
-                var cleanText = th.innerHTML.replace(/<i[^>]*><\/i>/g, '').trim();
-                
-                var colKey = cleanText.toLowerCase().replace(/\s+/g, '_');
-                th.style.cursor = 'pointer';
+                var label = th.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+                var colKey = th.getAttribute('data-orderby') || labelKeys[label];
+                if (!colKey) return;
 
-                // Add the single correct icon based on current sort state
-                if (currentOrderBy === colKey) {
-                    var icon = currentSort === 'desc' ? ' <i class="fas fa-sort-down" style="margin-left:4px;"></i>' : ' <i class="fas fa-sort-up" style="margin-left:4px;"></i>';
-                    th.innerHTML = cleanText + icon;
+                th.dataset.hcSortReady = '1';
+                th.dataset.orderby = colKey;
+
+                var trigger = document.createElement('button');
+                trigger.type = 'button';
+                trigger.className = 'hc-admin-sort-trigger';
+                trigger.setAttribute('aria-label', 'Sort by ' + th.textContent.trim());
+                trigger.style.cssText = 'display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:inherit;text-align:left;cursor:pointer';
+
+                // Move existing nodes intact so labels and any existing markup survive.
+                while (th.firstChild) trigger.appendChild(th.firstChild);
+
+                var icon = document.createElement('i');
+                icon.className = 'fas fa-sort hc-admin-sort-icon';
+                icon.setAttribute('aria-hidden', 'true');
+                icon.style.cssText = 'flex:0 0 auto;opacity:.38;font-size:11px';
+                trigger.appendChild(icon);
+                th.appendChild(trigger);
+
+                var isActive = currentOrderBy === colKey;
+                if (isActive) {
+                    icon.className = 'fas ' + (currentSort === 'asc' ? 'fa-sort-up' : 'fa-sort-down') + ' hc-admin-sort-icon';
+                    icon.style.opacity = '1';
+                    th.setAttribute('aria-sort', currentSort === 'asc' ? 'ascending' : 'descending');
                 } else {
-                    th.innerHTML = cleanText + ' <i class="fas fa-sort" style="opacity:0.3; margin-left:4px;"></i>';
+                    th.removeAttribute('aria-sort');
                 }
 
-                // Attach the click event
-                th.addEventListener('click', function() {
-                    var newSort = (currentOrderBy === colKey && currentSort === 'desc') ? 'asc' : 'desc';
+                trigger.addEventListener('click', function() {
+                    var nextDirection = isActive ? (currentSort === 'asc' ? 'desc' : 'asc') : 'desc';
                     var url = new URL(window.location.href);
                     url.searchParams.set('orderby', colKey);
-                    url.searchParams.set('sort', newSort);
+                    url.searchParams.set('sort', nextDirection);
+                    if (url.searchParams.has('paged')) url.searchParams.set('paged', '1');
                     window.location.href = url.toString();
                 });
             });
