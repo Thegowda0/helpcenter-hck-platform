@@ -950,7 +950,7 @@ if ($hc_selected_conv) {
         $hc_related_conversations = $wpdb->get_results($wpdb->prepare("SELECT c.id,c.title,(SELECT COUNT(*) FROM {$hc_msg_table} m WHERE m.conversation_id=c.id) AS message_count,c.created_at,c.updated_at,c.user_id FROM {$hc_conv_table} c WHERE c.user_id=%d AND c.id<>%d ORDER BY c.updated_at DESC LIMIT 15", (int)$hc_selected_conv['user_id'], $hc_selected_conv_id), ARRAY_A);
     }
 }
-$hc_conversation_rows = $wpdb->get_results("SELECT c.id,c.title,(SELECT COUNT(*) FROM {$hc_msg_table} m WHERE m.conversation_id=c.id) AS message_count,c.created_at,c.updated_at,c.user_id,c.visitor_hash,c.session_hash FROM {$hc_conv_table} c ORDER BY c.updated_at DESC,c.id DESC LIMIT 10", ARRAY_A);
+$hc_conversation_rows = $wpdb->get_results("SELECT c.id,c.title,(SELECT COUNT(*) FROM {$hc_msg_table} m WHERE m.conversation_id=c.id) AS message_count,c.created_at,c.updated_at,c.user_id,c.visitor_hash,c.session_hash FROM {$hc_conv_table} c ORDER BY c.updated_at DESC,c.id DESC LIMIT 50", ARRAY_A);
 $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
 ?>
 <section id="hc-ai-feedback-review" class="hc-admin-card hc-ai-analytics">
