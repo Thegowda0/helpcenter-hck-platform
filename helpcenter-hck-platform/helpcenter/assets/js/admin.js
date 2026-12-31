@@ -48,7 +48,7 @@ var data = window.hcAdmin || {};
             form.dataset.hcBound = '1';
             form.addEventListener('submit', function(e) {
                 e.preventDefault();
-                var btn = form.querySelector('#hcSettingsSaveBtn, #hcOpsAiSettingsSaveBtn') || document.querySelector('#hcOpsAiSettingsSaveBtn[form="'+form.id+'"]');
+                var btn = form.querySelector('#hcSettingsSaveBtn, #hcOpsAiSettingsSaveBtn') || document.querySelector('#hcSettingsSaveBtn[form="'+form.id+'"],#hcOpsAiSettingsSaveBtn[form="'+form.id+'"]');
                 var original = btn ? btn.innerHTML : '';
                 if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…'; }
                 var fd = new FormData(form);
@@ -79,7 +79,7 @@ var data = window.hcAdmin || {};
         form = form || document.getElementById('hcSettingsForm');
         if (!form) return;
         var isOpsAi = form.id === 'hcOpsAiSettingsForm';
-        var host = isOpsAi ? (document.getElementById('hcops-bot-content') || form) : form;
+        var host = isOpsAi ? (document.getElementById('hcops-bot-content') || form) : (form.id === 'hcSettingsForm' && document.getElementById('hcops-general-status') ? document.getElementById('hcops-general-status') : form);
         var old = host.querySelector('.hc-settings-save-notice'); if(old) old.remove();
         var n = document.createElement('div'); n.className='hc-admin-notice hc-settings-save-notice '+(error?'hc-notice-error':'hc-notice-success'); n.textContent=message;
         var dock = isOpsAi ? document.querySelector('#hcOpsAiSettingsSaveBtn[form="'+form.id+'"]')?.closest('.hc-admin-settings-foot') : null;
