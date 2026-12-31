@@ -1940,6 +1940,70 @@ window.hcAdmin = {
 })();
 </script>
 
+<style id="hcops-email-template-list-layout-v0269">
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-helpcenter-template-library{
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  margin:14px 0 0!important;padding:12px!important;box-sizing:border-box!important;
+  border:1px solid #e5e9f1!important;border-radius:14px!important;background:#f8f9fc!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-native-template-heading{
+  margin:0 0 10px!important;padding:0 2px!important;text-align:left!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor{
+  display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;
+  margin:7px 0!important;border:1px solid #e4e9f1!important;border-radius:11px!important;
+  background:#fff!important;overflow:hidden!important;box-sizing:border-box!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary{
+  display:grid!important;grid-template-columns:34px minmax(0,1fr) 18px!important;
+  align-items:center!important;justify-content:initial!important;gap:10px!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  padding:10px 12px!important;margin:0!important;box-sizing:border-box!important;
+  background:#fff!important;color:#27364d!important;text-align:left!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary:after{content:none!important;display:none!important}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary>.hcops-template-summary-icon{
+  display:grid!important;place-items:center!important;width:32px!important;height:32px!important;
+  min-width:32px!important;margin:0!important;border-radius:9px!important;background:#efeeff!important;
+  color:#5b51bc!important;font-size:13px!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary>.hcops-template-summary-copy{
+  display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+  justify-content:center!important;gap:3px!important;min-width:0!important;width:100%!important;
+  margin:0!important;padding:0!important;text-align:left!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary .hcops-template-summary-copy strong{
+  display:block!important;width:100%!important;margin:0!important;padding:0!important;
+  color:#2c3a50!important;font-size:11px!important;font-weight:800!important;
+  line-height:1.4!important;text-align:left!important;overflow-wrap:anywhere!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary .hcops-template-summary-copy small{
+  display:block!important;width:100%!important;margin:0!important;padding:0!important;
+  color:#8591a4!important;font-size:9px!important;font-weight:500!important;
+  line-height:1.45!important;text-align:left!important;overflow-wrap:anywhere!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary>.hcops-template-chevron{
+  display:grid!important;place-items:center!important;width:18px!important;height:18px!important;
+  margin:0!important;color:#8793a6!important;font-size:11px!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor[open]>summary{
+  border-bottom:1px solid #edf0f5!important;background:#fbfcff!important;
+}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary:hover{background:#f7f8ff!important}
+.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary:focus-visible{
+  outline:3px solid rgba(99,91,219,.22)!important;outline-offset:-3px!important;
+}
+@media(max-width:600px){
+ .hcops-workspace-content[data-email-content="helpcenter"] .hcops-helpcenter-template-library{padding:9px!important}
+ .hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary{
+   grid-template-columns:30px minmax(0,1fr) 16px!important;gap:8px!important;padding:10px!important;
+ }
+ .hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary>.hcops-template-summary-icon{
+   width:29px!important;height:29px!important;min-width:29px!important;font-size:12px!important;
+ }
+}
+</style>
+
 </body>
 </html>
 
