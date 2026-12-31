@@ -74,7 +74,7 @@ class HC_Rewrite {
         // Flush rewrite rules once after the corrective release adds or changes routes.
         if (get_option('hc_support_command_rewrite_version') !== '0.2.71') {
             flush_rewrite_rules(false);
-            update_option('hc_support_command_rewrite_version', '0.1.23', false);
+            update_option('hc_support_command_rewrite_version', '0.2.71', false);
         }
 
         // Fallback
