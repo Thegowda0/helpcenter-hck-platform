@@ -1,7 +1,7 @@
 ## 0.2.71 — Unified admin pages and direct Support Operations routes
 
 - Consolidate HCK Ticket and HelpCenter notification templates into the single HCK Admin **Email Templates** page while preserving existing WordPress option keys, template placeholders, nonce validation, and delivery workflows.
-- Render HCK ticket configuration and email notification controls once in the combined template workspace; remove the duplicate HelpCenter/HCK email workspace from Support Operations.
+- Render the native HCK email notification controls and every HCK email template once in the combined template workspace; keep General Settings separate and remove the duplicate HelpCenter/HCK email workspace from Support Operations.
 - Merge HelpCenter and HCK General Settings into one continuous, responsive page with clearly separated product groups and their existing save handlers.
 - Replace Support Operations hash-fragment navigation with direct, bookmarkable section URLs, including Configuration, Performance, and Conversation History subsections; update legacy HelpCenter/HCK redirects to hash-free destinations.
 - Add contextual Knowledge Base child navigation for Articles, Categories, FAQs, and Popular, visible only while the Knowledge Base section is active.
