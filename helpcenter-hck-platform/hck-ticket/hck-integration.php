@@ -206,7 +206,13 @@ function hck_get_online_support_agents() {
     $out = array();
     foreach ((array) $rows as $row) {
         $uid = absint($row->user_id);
-        if ($uid && get_userdata($uid)) $out[$uid] = (string) $row->last_seen;
+        if ($uid && get_userdata($uid)) {
+            // HCK queue participation is checked independently from HelpCenter.
+            // Existing ownership is untouched; this only removes excluded agents
+            // from the automatic new-ticket candidate pool.
+            if (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded($uid,'hck')) continue;
+            $out[$uid] = (string) $row->last_seen;
+        }
     }
     return $out;
 }

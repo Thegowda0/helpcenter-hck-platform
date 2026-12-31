@@ -16,8 +16,8 @@ const hckAdminJs = read(root + 'hck-ticket/assets/admin/admin.js');
 const changelog = read(root + 'CHANGELOG.md');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
-assert.equal(version, '0.2.73');
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.73')"));
+assert.equal(version, '0.2.74');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.74')"));
 assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== '0.2.73'"));
 assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.73', false)"));
 
@@ -103,7 +103,7 @@ assert.ok(operations.includes('window.history.replaceState(null,document.title,w
 assert.ok(operations.includes('.hcops-general-content-grid{display:block;columns:2;'));
 assert.ok(operations.includes('@media(max-width:820px)'));
 assert.ok(operations.includes('.hcops-general-save-button'));
-assert.ok(changelog.startsWith('## 0.2.73 — Unified email library and single General Settings save'));
+assert.ok(changelog.includes('## 0.2.73 — Unified email library and single General Settings save'));
 
 for (const [name, source] of Object.entries({operations, helpcenterEmail, hckEmailPage, helpcenterEmailData, hcAdminJs, hckAdminJs})) {
   assert.equal((source.match(/<style\b/gi) || []).length, (source.match(/<\/style>/gi) || []).length, name + ' style tags must be balanced');

@@ -1,0 +1,47 @@
+<?php
+/**
+ * Source-contract regression checks for Support Agent teams and queue participation.
+ * Run from repository root: php tests/test-support-agent-team-management.php
+ */
+$root=__DIR__.'/../helpcenter-hck-platform/';
+$team=(string)file_get_contents($root.'helpcenter/class-hc-agent-team-management.php');
+$portal=(string)file_get_contents($root.'helpcenter/class-hc-agent-portal.php');
+$hcLive=(string)file_get_contents($root.'helpcenter/class-hc-live-support.php');
+$hck=(string)file_get_contents($root.'hck-ticket/hck-integration.php');
+$admin=(string)file_get_contents($root.'helpcenter/admin/operations/agents-manager.php');
+$loader=(string)file_get_contents($root.'helpcenter/helpcenter.php');
+
+function hc_team_check($condition,$label) {
+    if (!$condition) { fwrite(STDERR,"FAIL: {$label}\n"); exit(1); }
+    echo "PASS: {$label}\n";
+}
+function hc_team_method($source,$start,$end) {
+    $a=strpos($source,$start);
+    $b=$a===false?false:strpos($source,$end,$a+strlen($start));
+    return ($a!==false&&$b!==false)?substr($source,$a,$b-$a):'';
+}
+hc_team_check(strpos($team,"'hc_agent_team_members'")!==false && strpos($team,"'hc_agent_queue_controls'")!==false && strpos($team,"'hc_agent_team_audit'")!==false,'team, queue-control and audit storage are defined separately');
+hc_team_check(strpos($team,"public static function get_manager_options")!==false && strpos($team,"get_users(array('role' => 'administrator'")!==false,'administrator fallback is available when no support manager exists');
+hc_team_check(strpos($team,'public static function migrate_existing_agents()')===false && strpos($team,'private static function migrate_existing_agents()')!==false,'existing support agents are backfilled by the migration');
+hc_team_check(strpos($team,"public static function assign_agent")!==false && strpos($team,'update_user_meta($agent_id, \'hc_support_manager_id\', $manager_id)')!==false,'manager relationship is persisted and mirrored for profile compatibility');
+hc_team_check(strpos($team,"public static function is_queue_excluded")!==false && strpos($team,'$product = sanitize_key($product)')!==false,'queue exclusion is independently addressable by product');
+hc_team_check(strpos($team,"wp_schedule_single_event")!==false && strpos($team,"public static function expire_queue_exclusion")!==false && strpos($team,"queue_exclusion_expired")!==false,'timed queue exclusions automatically restore participation and redispatch waiting work');
+hc_team_check(strpos($team,"expires_at")!==false && strpos($team,"Queue exclusion expiry must be a future date and time")!==false,'temporary queue exclusions validate a future expiry');
+hc_team_check(strpos($team,"public static function agents_for_manager")!==false && strpos($team,"public static function render_agent_profile_panel")!==false,'manager and agent profiles can retrieve their team relationship');
+hc_team_check(strpos($team,"public static function render_admin_panel")!==false && strpos($team,"data-team-manager")!==false && strpos($team,"data-team-queue")!==false,'Support Agent workspace renders manager assignment and queue controls');
+hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,"replacement_id")!==false && strpos($team,'wp_delete_user($manager_id)')!==false,'manager deletion requires a replacement and transfers the team first');
+hc_team_check(strpos($team,'$was_manager && $new_role === \'hc_support_agent\'')!==false && strpos($team,'$was_agent && $new_role !== \'hc_support_agent\'')!==false,'manager promotion and demotion preserve mandatory manager ownership');
+$create=hc_team_method($portal,'public static function create_agent() {','/**');
+hc_team_check(strpos($create,'$manager_id=absint($_POST[\'manager_id\']??0)')!==false && strpos($create,'Select an active manager before creating this agent.')!==false && strpos($create,'HC_Agent_Team_Management::assign_agent')!==false,'server-side agent creation requires and stores a manager assignment');
+$directory=hc_team_method($portal,'public static function agent_directory(){','public static function bulk_delete_agents()');
+hc_team_check(strpos($directory,'\'manager_id\'=>$manager_id')!==false && strpos($directory,'\'queue\'=>array(')!==false,'agent directory data includes manager and queue status');
+$claim=hc_team_method($portal,'public static function claim() {','public static function presence()');
+hc_team_check(strpos($claim,'is_queue_excluded($uid,\'helpcenter\')')!==false,'excluded HelpCenter agents cannot self-claim unassigned conversations');
+$hcEligible=hc_team_method($hcLive,'private static function eligible_agent_ids() {','private static function agent_capacity(');
+hc_team_check(strpos($hcEligible,'is_queue_excluded($id,\'helpcenter\')')!==false,'HelpCenter automatic assignment filters excluded agents');
+$hckOnline=hc_team_method($hck,'function hck_get_online_support_agents() {','/**');
+hc_team_check(strpos($hckOnline,'is_queue_excluded($uid,\'hck\')')!==false,'HCK automatic assignment filters excluded agents separately');
+hc_team_check(strpos($admin,'name="manager_id" required')!==false && strpos($admin,"id=\"hc-agent-manager-field\"")!==false,'agent creation form includes one mandatory conditional manager field');
+hc_team_check(strpos($admin,'HC_Agent_Team_Management::render_admin_panel()')!==false && strpos($admin,'href="#hc-agent-teams"')!==false,'team controls remain inside the existing Support Agent section');
+hc_team_check(strpos($loader,"'class-hc-agent-team-management.php'")!==false && strpos($loader,"HC_Agent_Team_Management::register()")!==false,'team management class is loaded and registered');
+echo "Support Agent team management regression checks passed.\n";
