@@ -14,8 +14,12 @@ if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-s
     exit;
 }
 if ($hck_page === 'admin-settings') {
-    $settings_target = ($legacy_hck_settings === 'email') ? 'email-hck' : 'general';
-    wp_safe_redirect(home_url($settings_target === 'email-hck' ? '/ticket/admin/email-templates/' : '/support-operations/general/'));
+    $settings_target = ($legacy_hck_settings === 'email') ? 'email-templates' : 'general';
+    wp_safe_redirect(home_url($settings_target === 'email-templates' ? '/support-operations/email-templates/' : '/support-operations/general/'));
+    exit;
+}
+if ($hck_page === 'admin-email-templates') {
+    wp_safe_redirect(home_url('/support-operations/email-templates/'));
     exit;
 }
 if ($hck_page === 'admin-sla' || ($hck_page === 'admin-hub' && sanitize_key(get_query_var('hck_hub')) === 'sla')) {
@@ -137,7 +141,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
             <?php if (hck_is_supervisor_user()): ?>
             <?php if (current_user_can('manage_options')): ?>
             <div class="hck-sidebar-section-label">ADMINISTRATION</div>
-            <a href="<?php echo esc_url(home_url('/ticket/admin/email-templates/')); ?>" class="hck-sidebar-link <?php echo $hck_page === 'admin-email-templates' ? 'active' : ''; ?>" <?php echo $hck_page === 'admin-email-templates' ? 'aria-current="page"' : ''; ?>><i class="fas fa-envelope-open-text"></i><span>Email Templates</span></a>
+            
             <?php endif; ?>
             <?php endif; ?>
             <?php endif; ?>
