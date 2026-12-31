@@ -5,9 +5,10 @@ import path from 'node:path';
 const file = path.join(process.cwd(), 'helpcenter-hck-platform/helpcenter/admin/operations-console.php');
 const source = fs.readFileSync(file, 'utf8');
 
-const slaStart = source.indexOf('<section class="hcops-panel" id="hcops-sla-panel"');
-const slaEnd = source.indexOf('</section>', slaStart);
-assert.ok(slaStart >= 0 && slaEnd > slaStart, 'HCK SLA panel must exist');
+const slaId = source.indexOf('id="hcops-sla-panel"');
+const slaStart = slaId >= 0 ? source.lastIndexOf('<section', slaId) : -1;
+const slaEnd = source.indexOf('</section>', slaId);
+assert.ok(slaStart >= 0 && slaId > slaStart && slaEnd > slaId, 'HCK SLA panel must exist');
 const slaPanel = source.slice(slaStart, slaEnd);
 assert.ok(
   slaPanel.includes("defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'sla.php')"),
