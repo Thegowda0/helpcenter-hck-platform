@@ -1021,6 +1021,14 @@ rows.sort(function(a,b){var x,y;if(key==='created'){x=+a.dataset.conversationCre
 var per=Math.max(1,Math.min(50,Number(size&&size.value)||10)),pages=Math.max(1,Math.ceil(rows.length/per));page=Math.min(page,pages);cards.forEach(function(x){x.hidden=true;x.style.display='none'});rows.slice((page-1)*per,page*per).forEach(function(x){x.hidden=false;x.style.display='';grid.appendChild(x)});if(count)count.textContent=rows.length+' conversation'+(rows.length===1?'':'s');if(pager){pager.innerHTML='';if(pages>1){var prev=document.createElement('button');prev.type='button';prev.textContent='Previous';prev.disabled=page<=1;prev.onclick=function(){page--;render()};var label=document.createElement('span');label.textContent='Page '+page+' of '+pages;var next=document.createElement('button');next.type='button';next.textContent='Next';next.disabled=page>=pages;next.onclick=function(){page++;render()};pager.append(prev,label,next)}}}
 if(search)search.addEventListener('input',function(){page=1;render()});if(sort)sort.addEventListener('change',function(){page=1;render()});if(size)size.addEventListener('change',function(){page=1;render()});render();})();
 </script>
+<style id="hc-ai-conversation-controls-style-v0269">
+#hc-ai-conversations-card .hc-ai-conversation-card[hidden]{display:none!important}
+#hc-ai-conversations-card #hcAiHistoryPagination{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:14px 0}
+#hc-ai-conversations-card #hcAiHistoryPagination button{min-height:34px;padding:7px 11px;border:1px solid #e2e5ef;border-radius:8px;background:#fff;color:#4e4a9d;font-weight:700;cursor:pointer}
+#hc-ai-conversations-card #hcAiHistoryPagination button:disabled{opacity:.45;cursor:not-allowed}
+#hc-ai-conversations-card #hcAiHistoryPagination span{font-size:11px;color:#69758a}
+@media(max-width:620px){#hc-ai-conversations-card .hc-ai-history-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}#hc-ai-conversations-card .hc-ai-history-controls>*{width:100%;min-width:0;max-width:100%}}
+</style>
 <style>
 .hc-admin-page-intro{margin:0 0 22px;padding:22px 24px;background:#fff;border:1px solid #e8eaf2;border-radius:14px}
 .hc-admin-page-intro h2{margin:0 0 6px;font-size:24px}.hc-admin-page-intro p{margin:0;color:#64748b}
