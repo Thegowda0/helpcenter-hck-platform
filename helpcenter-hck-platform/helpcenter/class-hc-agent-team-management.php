@@ -106,6 +106,14 @@ final class HC_Agent_Team_Management {
         return $options;
     }
 
+    public static function agents_for_manager($manager_id) {
+        global $wpdb;
+        $tables = self::tables();
+        $ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d ORDER BY agent_id ASC", absint($manager_id)));
+        $ids = array_values(array_filter(array_map('absint', (array) $ids)));
+        return $ids ? get_users(array('include'=>$ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)) : array();
+    }
+
     public static function default_manager_id($exclude_id = 0) {
         $options = self::get_manager_options($exclude_id);
         return !empty($options[0]['id']) ? (int) $options[0]['id'] : 0;
@@ -126,6 +134,7 @@ final class HC_Agent_Team_Management {
             "SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d",
             $agent_id
         ));
+        if (!$manager_id) $manager_id = absint(get_user_meta($agent_id, 'hc_support_manager_id', true));
         if ($manager_id && self::valid_manager_id($manager_id, $agent_id)) return $manager_id;
         return self::default_manager_id($agent_id);
     }
@@ -134,7 +143,8 @@ final class HC_Agent_Team_Management {
         global $wpdb;
         $agent_id = absint($agent_id);
         $manager_id = absint($manager_id);
-        if (!$agent_id || !self::staff_user($agent_id) || !in_array('hc_support_agent', (array) get_userdata($agent_id)->roles, true)) {
+        $agent_user = $agent_id ? get_userdata($agent_id) : false;
+        if (!$agent_id || !$agent_user || (!in_array('hc_support_agent', (array) $agent_user->roles, true) && !in_array('hc_support_manager', (array) $agent_user->roles, true))) {
             return new WP_Error('invalid_team_agent', 'Choose an existing support agent.');
         }
         if (!self::valid_manager_id($manager_id, $agent_id)) {
@@ -159,6 +169,7 @@ final class HC_Agent_Team_Management {
             ), array('%d','%d','%d','%s','%s'));
         }
         if ($saved === false) return new WP_Error('team_assignment_failed', 'The manager assignment could not be saved. ' . $wpdb->last_error);
+        update_user_meta($agent_id, 'hc_support_manager_id', $manager_id);
         if ($old !== $manager_id) self::audit($actor_id, $agent_id, 'manager_changed', array('manager_id' => $old), array('manager_id' => $manager_id));
         return true;
     }
@@ -171,9 +182,10 @@ final class HC_Agent_Team_Management {
             error_log('[HelpCenter teams] No administrator or support manager exists; existing agents were not assigned.');
             return;
         }
+        $tables = self::tables();
         foreach ($agents as $agent_id) {
-            $current = self::get_agent_manager_id($agent_id);
-            if ($current && self::valid_manager_id($current, $agent_id)) continue;
+            $stored = (int) $wpdb->get_var($wpdb->prepare("SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d", absint($agent_id)));
+            if ($stored && self::valid_manager_id($stored, $agent_id)) continue;
             $saved = self::assign_agent($agent_id, $manager_id, 0);
             if (is_wp_error($saved)) error_log('[HelpCenter teams] Could not migrate agent ' . (int) $agent_id . ': ' . $saved->get_error_message());
         }
@@ -348,12 +360,14 @@ final class HC_Agent_Team_Management {
             if (is_wp_error($released)) wp_send_json_error(array('message'=>'Manager account was not deleted: '.$released->get_error_message()),500);
             $tables = self::tables();
             if ($wpdb->query('START TRANSACTION') === false) wp_send_json_error(array('message'=>'Team transfer could not start safely. The manager remains in place but is signed out.'),503);
+            $team_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d", $manager_id));
             $moved = $wpdb->update($tables['teams'],array('manager_id'=>$replacement_id,'updated_by'=>$actor_id,'updated_at'=>current_time('mysql')),array('manager_id'=>$manager_id),array('%d','%d','%s'),array('%d'));
             if ($moved === false) {
                 $wpdb->query('ROLLBACK');
                 wp_send_json_error(array('message'=>'The team transfer failed. The manager was not deleted.'),500);
             }
             $wpdb->query('COMMIT');
+            foreach ((array)$team_ids as $team_agent_id) update_user_meta(absint($team_agent_id), 'hc_support_manager_id', $replacement_id);
             $team_count = max(0,(int)$moved);
             require_once ABSPATH . 'wp-admin/includes/user.php';
             if (!wp_delete_user($manager_id)) wp_send_json_error(array('message'=>'The team was transferred, but WordPress could not delete the manager account. The account remains logged out.'),500);
@@ -372,6 +386,7 @@ final class HC_Agent_Team_Management {
             $manager_id = self::default_manager_id($user_id);
             if ($manager_id) $wpdb->update($tables['teams'],array('manager_id'=>$manager_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$user_id),array('%d','%d','%s'),array('%d'));
             $wpdb->delete($tables['teams'],array('agent_id'=>$user_id),array('%d'));
+            delete_user_meta($user_id, 'hc_support_manager_id');
         }
         if ($new_role === 'hc_support_agent') {
             $current = self::get_agent_manager_id($user_id);
@@ -390,6 +405,7 @@ final class HC_Agent_Team_Management {
         $fallback = self::default_manager_id($id);
         if ($fallback) $wpdb->update($tables['teams'],array('manager_id'=>$fallback,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$id),array('%d','%d','%s'),array('%d'));
         $wpdb->delete($tables['teams'],array('agent_id'=>$id),array('%d'));
+        delete_user_meta($id, 'hc_support_manager_id');
         $wpdb->delete($tables['queues'],array('user_id'=>$id),array('%d'));
     }
 
@@ -407,7 +423,7 @@ final class HC_Agent_Team_Management {
                 <div><strong><?php echo count(array_filter($agents,function($a){return self::is_queue_excluded($a->ID,'helpcenter') || self::is_queue_excluded($a->ID,'hck');})); ?></strong><span>Agents excluded from at least one queue</span></div>
             </div>
             <div class="hc-agent-team-manager-list">
-            <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=get_users(array('role'=>'hc_support_agent','meta_key'=>'hc_support_manager_id','meta_value'=>$mid,'number'=>500)); ?>
+            <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=self::agents_for_manager($mid); ?>
                 <article class="hc-agent-team-manager-card">
                     <header><span class="hc-agent-team-avatar"><i class="fa-solid fa-user-tie"></i></span><span class="hc-agent-team-manager-identity"><strong><?php echo esc_html($manager_option['name']); ?></strong><small><?php echo esc_html($manager_option['email']); ?> · <?php echo $manager_option['role']==='administrator'?'Administrator fallback':'Support manager'; ?></small></span><span class="hc-agent-team-count"><?php echo count($members); ?> agents</span></header>
                     <div class="hc-agent-team-members"><?php if (!$members): ?><span>No agents assigned yet.</span><?php else: foreach ($members as $member): ?><span><?php echo esc_html($member->display_name?:$member->user_login); ?></span><?php endforeach; endif; ?></div>
@@ -513,7 +529,7 @@ final class HC_Agent_Team_Management {
         $user = get_userdata($user_id);
         if (!$user) return;
         if (in_array('hc_support_manager',(array)$user->roles,true)) {
-            $members = get_users(array('role'=>'hc_support_agent','meta_key'=>'hc_support_manager_id','meta_value'=>$user_id,'orderby'=>'display_name','order'=>'ASC','number'=>100));
+            $members = self::agents_for_manager($user_id);
             ?>
             <section class="hc-agent-profile-card hc-agent-my-team"><header><div><span class="eyebrow">TEAM MANAGEMENT</span><h4>My team</h4></div><i class="fa-solid fa-people-group"></i></header>
                 <p class="hc-agent-team-profile-count"><?php echo count($members); ?> agent(s) assigned to you.</p>
