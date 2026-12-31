@@ -1582,6 +1582,7 @@ button,input,textarea,select{font-family:inherit}
      <div class="hc-agent-profile-card hc-agent-profile-capacity-card"><header><div><span class="eyebrow">PRODUCT WORKLOAD</span><h4>Independent capacity use</h4></div></header><div class="hc-agent-profile-product-capacity"><div><strong>HelpCenter conversations</strong><b id="hcProfileActiveFraction">—</b></div><div class="hc-agent-profile-meter" id="hcProfileMeter" role="progressbar" aria-label="HelpCenter conversation workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcProfileMeterFill"></span></div></div><div class="hc-agent-profile-product-capacity"><div><strong>HCK tickets</strong><b id="hcProfileHckFraction">—</b></div><div class="hc-agent-profile-meter" id="hcProfileHckMeter" role="progressbar" aria-label="HCK ticket workload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="hcProfileHckMeterFill"></span></div></div><p>Agent identity and availability are shared, while HelpCenter and HCK have separate active-work limits.</p></div>
     <div class="hc-agent-profile-card hc-agent-profile-account-card"><header><div><span class="eyebrow">ACCOUNT DETAILS</span><h4>Your account</h4></div><i class="fa-solid fa-id-card"></i></header><dl><div><dt>Login ID</dt><dd><?php echo esc_html($u->user_login); ?></dd></div><div><dt>Email address</dt><dd><?php echo esc_html($u->user_email); ?></dd></div><div><dt>Role</dt><dd><?php echo in_array('hc_support_manager',(array)$u->roles,true) ? 'HelpCenter Support Manager' : 'HelpCenter Support Agent'; ?></dd></div><div><dt>Available today</dt><dd id="hcProfileAvailableToday">—</dd></div><div><dt>Last active</dt><dd id="hcProfileLastSeen">—</dd></div></dl></div>
    </section>
+   <?php if (class_exists('HC_Agent_Team_Management')) { HC_Agent_Team_Management::render_agent_profile_panel($u->ID); } ?>
    <div class="hc-agent-profile-footnote"><i class="fa-solid fa-shield-halved"></i><span>This profile is private to your signed-in agent account. Statistics are read from your own HelpCenter and HCK records.</span><button type="button" data-agent-profile-close>Done</button></div>
   </div>
  </section>
@@ -4284,8 +4285,22 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if ($mode==='auto' && strlen($pass)<12) { $pass=wp_generate_password(24,true,true); }
         if (!$login||!validate_username($login)||!is_email($email)||strlen($pass)<12||username_exists($login)||email_exists($email)) wp_send_json_error(array('message'=>'Please provide a unique Login ID, valid email and a password of at least 12 characters.'),400);
         $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';if($account_type==='manager'&&!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Only a site administrator can create a support-manager account.'),403);$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
+        $manager_id=absint($_POST['manager_id']??0);
+        if($account_type==='agent'){
+            if(!class_exists('HC_Agent_Team_Management'))wp_send_json_error(array('message'=>'Team management is unavailable. The agent account was not created.'),503);
+            $manager_options=HC_Agent_Team_Management::get_manager_options();$valid_manager_ids=array_map('absint',array_column($manager_options,'id'));
+            if(!$manager_id||!in_array($manager_id,$valid_manager_ids,true))wp_send_json_error(array('message'=>'Select an active manager before creating this agent.'),400);
+        }
         $id=wp_insert_user(array('user_login'=>$login,'user_email'=>$email,'display_name'=>$name?:$login,'user_pass'=>$pass,'role'=>$account_role));
         if (is_wp_error($id)) wp_send_json_error(array('message'=>$id->get_error_message()),400);
+        if($account_type==='agent'){
+            $team_assignment=HC_Agent_Team_Management::assign_agent($id,$manager_id,get_current_user_id());
+            if(is_wp_error($team_assignment)){
+                require_once ABSPATH.'wp-admin/includes/user.php';
+                wp_delete_user($id);
+                wp_send_json_error(array('message'=>'The agent account was rolled back because the manager could not be assigned. '.$team_assignment->get_error_message()),400);
+            }
+        }
         // New agents receive an independent HelpCenter conversation limit. HCK
         // tickets retain their own per-user capacity and default.
         $default_live_capacity=max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1'))?:1));
@@ -5117,6 +5132,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $out=array();
         foreach($users as $u){
+            $manager_id=class_exists('HC_Agent_Team_Management') && in_array('hc_support_agent',(array)$u->roles,true) ? HC_Agent_Team_Management::get_agent_manager_id($u->ID) : 0;
+            $manager_user=$manager_id?get_userdata($manager_id):false;
             $pr=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$u->ID),ARRAY_A);
             $online=!empty($pr['is_available'])&&self::is_presence_fresh($pr['last_seen']??'');
             $active=function_exists('hck_get_agent_helpcenter_workload_count')
@@ -5138,6 +5155,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             $out[]=array(
                 'id'=>(int)$u->ID,
                 'role'=>in_array('hc_support_manager',(array)$u->roles,true)?'manager':'agent',
+                'manager_id'=>$manager_id,
+                'manager_name'=>$manager_user?($manager_user->display_name?:$manager_user->user_login):'',
+                'queue'=>array(
+                    'helpcenter'=>class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::queue_state($u->ID,'helpcenter'):array('excluded'=>false),
+                    'hck'=>class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::queue_state($u->ID,'hck'):array('excluded'=>false),
+                ),
                 'name'=>$u->display_name?:$u->user_login,
                 'email'=>$u->user_email,
                 'login'=>$u->user_login,
@@ -5956,6 +5979,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $id=absint($_POST['ticket_id']??0); $uid=get_current_user_id();
         $ticket=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$t} WHERE id=%d",$id));
         if($ticket && in_array((string)$ticket->status,array('queued','active','waiting_agent','waiting_customer','pending_email'),true) && (int)$ticket->assigned_agent_id===0) {
+            if(class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded($uid,'helpcenter')) wp_send_json_error(array('message'=>'You are excluded from the HelpCenter assignment queue. Ask your manager or an administrator to restore queue participation.'),403);
             if(!class_exists('HC_Live_Support')) wp_send_json_error(array('message'=>'The live support assignment service is unavailable. Please refresh and retry.'),503);
             $claimed=HC_Live_Support::claim_queued_ticket($id,$uid);
             if(is_wp_error($claimed)) wp_send_json_error(array('message'=>$claimed->get_error_message(),'code'=>$claimed->get_error_code()),409);
