@@ -991,7 +991,7 @@ var data = window.hcAdmin || {};
 
             headers.forEach(function(th) {
                 // Skip checkboxes, empty headers, and Actions
-                if (th.querySelector('input') || th.textContent.trim() === '' || th.textContent.includes('Actions')) return;
+                if (th.querySelector('input') || th.textContent.trim() === '' || th.textContent.trim().toLowerCase() === 'action' || th.textContent.includes('Actions')) return;
 
                 // Clean the header text: remove any existing icons or SVG tags
                 var cleanText = th.innerHTML.replace(/<i[^>]*><\/i>/g, '').trim();
