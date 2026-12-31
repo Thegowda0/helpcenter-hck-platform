@@ -865,28 +865,71 @@
     // =============================================
     var stars = document.querySelectorAll('.hck-stars .hck-star');
     if (stars.length) {
+        var starGroup = stars[0].parentElement;
+        function applyStarPreview(rating) {
+            rating = Math.max(0, Math.min(5, parseInt(rating, 10) || 0));
+            if (starGroup) starGroup.classList.toggle('is-previewing', rating > 0);
+            stars.forEach(function(st) {
+                var value = parseInt(st.getAttribute('data-rating'), 10) || 0;
+                st.classList.toggle('is-preview', value > 0 && value <= rating);
+            });
+        }
+        function clearStarPreview() {
+            if (starGroup) starGroup.classList.remove('is-previewing');
+            stars.forEach(function(st) { st.classList.remove('is-preview'); });
+        }
         function setRating(rating) {
             rating = Math.max(0, Math.min(5, parseInt(rating, 10) || 0));
             var inp = document.getElementById('hckRatingValue');
             if (inp) inp.value = String(rating);
-            stars.forEach(function(st) {
-                var selected = (parseInt(st.getAttribute('data-rating'), 10) || 0) <= rating && rating > 0;
+            stars.forEach(function(st, index) {
+                var value = parseInt(st.getAttribute('data-rating'), 10) || 0;
+                var selected = value > 0 && value <= rating;
                 st.classList.toggle('active', selected);
+                st.classList.remove('is-preview');
+                st.classList.remove('is-rating-pop');
+                st.style.animationDelay = selected ? (index * 55) + 'ms' : '';
                 st.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                if (selected) {
+                    void st.offsetWidth;
+                    st.classList.add('is-rating-pop');
+                }
             });
+            if (starGroup) starGroup.classList.remove('is-previewing');
         }
         stars.forEach(function(st) {
             st.setAttribute('role', 'button');
             st.setAttribute('tabindex', '0');
             st.setAttribute('aria-pressed', st.classList.contains('active') ? 'true' : 'false');
+            st.setAttribute('aria-label', (st.getAttribute('data-rating') || '0') + ' out of 5 stars');
+            st.addEventListener('pointerenter', function() { applyStarPreview(this.getAttribute('data-rating')); });
+            st.addEventListener('focus', function() { applyStarPreview(this.getAttribute('data-rating')); });
             st.addEventListener('click', function() { setRating(this.getAttribute('data-rating')); });
+            st.addEventListener('animationend', function(event) {
+                if (event.animationName === 'hck-star-rating-pop') {
+                    this.classList.remove('is-rating-pop');
+                    this.style.animationDelay = '';
+                }
+            });
             st.addEventListener('keydown', function(event) {
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
                     setRating(this.getAttribute('data-rating'));
+                } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                    event.preventDefault();
+                    var current = parseInt(this.getAttribute('data-rating'), 10) || 1;
+                    var next = Math.max(1, Math.min(5, current + (event.key === 'ArrowRight' ? 1 : -1)));
+                    var target = starGroup.querySelector('[data-rating="' + next + '"]');
+                    if (target) { target.focus(); applyStarPreview(next); }
                 }
             });
         });
+        if (starGroup) {
+            starGroup.addEventListener('pointerleave', clearStarPreview);
+            starGroup.addEventListener('focusout', function(event) {
+                if (!starGroup.contains(event.relatedTarget)) clearStarPreview();
+            });
+        }
     }
 
     var rateForm = document.getElementById('hckRateForm');
