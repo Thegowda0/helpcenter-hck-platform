@@ -996,7 +996,7 @@ var data = window.hcAdmin || {};
                 var icon = button.querySelector('i');
                 var active = key === currentOrderBy;
                 if (icon) icon.className = 'fas ' + (active ? (currentSort === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort');
-                button.setAttribute('aria-label', 'Sort by ' + button.textContent.replace(/\\s+/g, ' ').trim());
+                button.setAttribute('aria-label', 'Sort by ' + button.textContent.replace(/\s+/g, ' ').trim());
                 button.setAttribute('aria-pressed', active ? 'true' : 'false');
                 var header = button.closest('th');
                 if (header) header.setAttribute('aria-sort', active ? (currentSort === 'asc' ? 'ascending' : 'descending') : 'none');
