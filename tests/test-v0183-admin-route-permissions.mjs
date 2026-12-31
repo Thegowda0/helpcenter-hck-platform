@@ -30,8 +30,8 @@ assert.doesNotMatch(helpcenter, /HC_Live_Support::can_manage\(\)\s*&&\s*\(\$page
   'the old broader live-support predicate is not used to authorize the redirected page');
 
 for (const route of [
-  ["admin-human-support", "/support-operations/#history-helpcenter"],
-  ["admin-hub", "/support-operations/#general"]
+  ["admin-human-support", "/support-operations/history/helpcenter/"],
+  ["admin-hub", "/support-operations/general/"]
 ]) {
   assert.ok(helpcenterWrapper.includes("$page === '" + route[0] + "'"),
     'legacy admin route remains recognized: ' + route[0]);
