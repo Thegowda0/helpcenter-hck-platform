@@ -982,43 +982,64 @@ var data = window.hcAdmin || {};
     function initSorting() {
         var tables = document.querySelectorAll('.hc-admin-table');
         if (!tables.length) return;
-        
+
         tables.forEach(function(table) {
-            var headers = table.querySelectorAll('th');
-            var urlParams = new URLSearchParams(window.location.search);
-            var currentOrderBy = urlParams.get('orderby') || '';
-            var currentSort = urlParams.get('sort') || 'asc';
+            table.querySelectorAll('thead th').forEach(function(th) {
+                // Search Log has its own row sorter. The disabled Move/selection/action
+                // columns are not database columns and must never receive sort handlers.
+                if (th.dataset.sortDisabled === '1' || th.querySelector('input,button,[data-hc-search-sort]')) return;
+                var key = String(th.dataset.sortKey || '').trim();
+                if (!key || th.dataset.hcSortReady === '1') return;
+                th.dataset.hcSortReady = '1';
 
-            headers.forEach(function(th) {
-                // Skip checkboxes, empty headers, and Actions
-                if (th.querySelector('input') || th.textContent.trim() === '' || th.textContent.includes('Actions')) return;
-
-                // Clean the header text: remove any existing icons or SVG tags
-                var cleanText = th.innerHTML.replace(/<i[^>]*><\/i>/g, '').trim();
-                
-                var colKey = cleanText.toLowerCase().replace(/\s+/g, '_');
+                var label = th.textContent.replace(/\\s+/g, ' ').trim();
+                if (!label || /^(?:actions?)$/i.test(label)) return;
                 th.style.cursor = 'pointer';
+                th.setAttribute('role', 'button');
+                th.setAttribute('tabindex', '0');
+                th.setAttribute('aria-label', 'Sort by ' + label);
 
-                // Add the single correct icon based on current sort state
-                if (currentOrderBy === colKey) {
-                    var icon = currentSort === 'desc' ? ' <i class="fas fa-sort-down" style="margin-left:4px;"></i>' : ' <i class="fas fa-sort-up" style="margin-left:4px;"></i>';
-                    th.innerHTML = cleanText + icon;
-                } else {
-                    th.innerHTML = cleanText + ' <i class="fas fa-sort" style="opacity:0.3; margin-left:4px;"></i>';
+                var icon = document.createElement('i');
+                icon.className = 'fas fa-sort hc-admin-sort-icon';
+                icon.setAttribute('aria-hidden', 'true');
+                icon.style.marginLeft = '5px';
+                icon.style.opacity = '.35';
+                th.appendChild(icon);
+
+                function syncSortState() {
+                    var params = new URLSearchParams(window.location.search);
+                    var active = params.get('orderby') === key;
+                    var direction = (params.get('sort') || 'desc').toLowerCase();
+                    icon.className = 'fas ' + (active ? (direction === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort') + ' hc-admin-sort-icon';
+                    icon.style.opacity = active ? '1' : '.35';
+                    th.setAttribute('aria-sort', active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none');
                 }
 
-                // Attach the click event
-                th.addEventListener('click', function() {
-                    var newSort = (currentOrderBy === colKey && currentSort === 'desc') ? 'asc' : 'desc';
+                function activateSort() {
+                    var params = new URLSearchParams(window.location.search);
+                    var currentKey = params.get('orderby') || '';
+                    var currentDirection = (params.get('sort') || 'desc').toLowerCase();
+                    var nextDirection = currentKey === key && currentDirection === 'desc' ? 'asc' : 'desc';
+                    params.set('orderby', key);
+                    params.set('sort', nextDirection);
+                    params.delete('paged');
+                    params.delete('page');
                     var url = new URL(window.location.href);
-                    url.searchParams.set('orderby', colKey);
-                    url.searchParams.set('sort', newSort);
-                    window.location.href = url.toString();
+                    url.search = params.toString();
+                    window.location.assign(url.toString());
+                }
+
+                th.addEventListener('click', activateSort);
+                th.addEventListener('keydown', function(event) {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        activateSort();
+                    }
                 });
+                syncSortState();
             });
         });
     }
-
     // =============================================
     // HELPERS
     // =============================================
