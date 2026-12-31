@@ -170,6 +170,8 @@ if (!function_exists('hc_platform_support_operations_is_request')) {
         return (bool) preg_match('/^[a-z0-9-]+(?:\/[a-z0-9-]+)?$/', $remainder);
     }
 
+}
+
 if (!function_exists('hc_platform_support_operations_request_fallback')) {
     function hc_platform_support_operations_request_fallback() {
         if (!hc_platform_support_operations_is_request()) return;
