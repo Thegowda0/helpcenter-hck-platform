@@ -13,6 +13,7 @@ if (!$hc_access_ids) $hc_access_ids = array_map('absint', (array) get_users(arra
 $hc_access_agent_ids = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
 $hc_access_ids = array_values(array_unique(array_merge($hc_access_ids,array_map('absint',(array)$hc_access_agent_ids))));
 $hc_access_users = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager','administrator','editor','author','shop_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>1000));
+$hc_manager_options = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::get_manager_options() : array();
 
 $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
 $agent_presence = array();
@@ -24,7 +25,7 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
 ?>
 <div id="hc-agents-admin" class="hc-agents-admin">
  <header class="hc-agents-hero"><div class="hc-agents-hero-icon"><i class="fa-solid fa-headset"></i></div><div><span class="hc-agents-eyebrow">HUMAN SUPPORT WORKSPACE</span><h1>Support Agents</h1><p>Manage agent accounts, access, availability and workload eligibility from one workspace.</p></div><a class="hc-agents-portal-link" href="<?php echo esc_url(home_url('/support-agent/login/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open agent portal</a></header>
- <nav class="hc-agents-workspace-nav" aria-label="Agent workspace sections"><a href="#hc-agent-create"><i class="fa-solid fa-user-plus"></i><span>Create account</span></a><a href="#hc-agent-directory"><i class="fa-solid fa-users"></i><span>Agent directory</span></a><a href="#hc-agent-access"><i class="fa-solid fa-shield-halved"></i><span>HelpCenter access</span></a><a href="#hc-agent-announcements"><i class="fa-solid fa-bullhorn"></i><span>Announcements</span></a><a href="#hc-agent-bug-reports"><i class="fa-solid fa-bug"></i><span>Bug reports</span></a></nav>
+ <nav class="hc-agents-workspace-nav" aria-label="Agent workspace sections"><a href="#hc-agent-create"><i class="fa-solid fa-user-plus"></i><span>Create account</span></a><a href="#hc-agent-directory"><i class="fa-solid fa-users"></i><span>Agent directory</span></a><a href="#hc-agent-teams"><i class="fa-solid fa-people-group"></i><span>Teams &amp; management</span></a><a href="#hc-agent-access"><i class="fa-solid fa-shield-halved"></i><span>HelpCenter access</span></a><a href="#hc-agent-announcements"><i class="fa-solid fa-bullhorn"></i><span>Announcements</span></a><a href="#hc-agent-bug-reports"><i class="fa-solid fa-bug"></i><span>Bug reports</span></a></nav>
  
 <?php if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_admin_panel(); ?>
  <?php if (class_exists('HC_Agent_Bug_Reports')) HC_Agent_Bug_Reports::render_admin_panel(); ?>
@@ -48,7 +49,8 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
     <div class="hc-agent-primary-grid">
      <label><span>Agent full name</span><input name="name" required maxlength="120" autocomplete="name" placeholder="e.g. Alex Morgan"></label>
      <label><span>Work email address</span><input type="email" name="email" required autocomplete="email" placeholder="agent@example.com"></label>
-     <label><span>Support account type</span><select name="account_type"><option value="agent">Support agent</option><option value="manager">Support manager · team lead</option></select><small>Managers use the same restricted support portal; this does not grant WordPress administrator access.</small></label>
+     <label><span>Support account type</span><select name="account_type" id="hc-agent-account-type"><option value="agent">Support agent</option><option value="manager">Support manager · team lead</option></select><small>Managers use the same restricted support portal; this does not grant WordPress administrator access.</small></label>
+     <label id="hc-agent-manager-field"><span>Assign manager <strong aria-hidden="true">*</strong></span><select name="manager_id" required><option value="">Select a manager</option><?php foreach ($hc_manager_options as $manager_option): ?><option value="<?php echo (int)$manager_option['id']; ?>"><?php echo esc_html($manager_option['name']); ?><?php echo $manager_option['role']==='administrator'?' · Administrator fallback':''; ?></option><?php endforeach; ?></select><small>Every new support agent must belong to one manager. Manager accounts do not need a manager assignment.</small></label>
     </div>
     <div class="hc-agent-capacity-row">
      <div><strong>Default HelpCenter conversation capacity</strong><small>Maximum active HelpCenter human-support conversations per agent. HCK tickets use their own separate limit in the HCK Team workspace.</small></div>
@@ -77,6 +79,7 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
   <div class="hc-agent-directory-tools"><label class="hc-agent-search-wrap"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="screen-reader-text">Search support agents</span><input type="search" id="hc-agent-directory-search" placeholder="Search name, email, login ID or agent ID…"></label><div class="hc-agent-directory-filters" role="group" aria-label="Filter agents by availability"><button type="button" class="is-active" data-agent-filter="all" aria-pressed="true">All agents</button><button type="button" data-agent-filter="available" aria-pressed="false">Available</button><button type="button" data-agent-filter="offline" aria-pressed="false">Offline</button><button type="button" data-agent-filter="managers" aria-pressed="false">Manager agents</button></div><div class="hc-agent-directory-actions"><button type="button" class="button" id="hc-agent-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button><button type="button" class="button button-link-delete" id="hc-agent-bulk-delete" disabled>Delete selected</button></div><span id="hc-agent-directory-status" aria-live="polite">Loading agent directory…</span></div>
   <div class="hc-agent-table-wrap"><table class="widefat striped"><thead><tr><th><input type="checkbox" id="hc-agent-select-all" aria-label="Select all agents"></th><th>Agent</th><th>Availability</th><th>Product workload</th><th>Ticket overview</th><th>Actions</th></tr></thead><tbody id="hc-agent-directory-body"><tr><td colspan="6"><div class="hc-agent-empty">Loading agent directory…</div></td></tr></tbody></table></div><div id="hc-agent-manage-result" class="hc-agent-result" aria-live="polite"></div>
  </section>
+ <?php if (class_exists('HC_Agent_Team_Management')) { HC_Agent_Team_Management::render_admin_panel(); } ?>
  
 </div>
 <style>
@@ -517,7 +520,9 @@ async function load(){if(status)status.textContent='Loading agent directory…';
  function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}
  var ajaxUrl=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>;
  var nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
- var form=root.querySelector('#hc-create-agent'),login=root.querySelector('#hc-agent-login-id'),nameField=form&&form.querySelector('[name=name]'),emailField=form&&form.querySelector('[name=email]'),manual=root.querySelector('#hc-agent-manual-password'),mode=root.querySelector('#hc-agent-password-mode');
+ var form=root.querySelector('#hc-create-agent'),login=root.querySelector('#hc-agent-login-id'),nameField=form&&form.querySelector('[name=name]'),emailField=form&&form.querySelector('[name=email]'),manual=root.querySelector('#hc-agent-manual-password'),mode=root.querySelector('#hc-agent-password-mode'),accountType=root.querySelector('#hc-agent-account-type'),managerField=root.querySelector('#hc-agent-manager-field'),managerSelect=managerField&&managerField.querySelector('[name=manager_id]');
+ function syncManagerField(){var needsManager=!accountType||accountType.value!=='manager';if(managerField)managerField.hidden=!needsManager;if(managerSelect){managerSelect.disabled=!needsManager;managerSelect.required=needsManager;if(!needsManager)managerSelect.value='';}}
+ if(accountType)accountType.addEventListener('change',syncManagerField);syncManagerField();
  function makeLogin(){
   if(!login||login.dataset.touched==='1')return;
   var emailPrefix=emailField&&emailField.value?emailField.value.split('@')[0]:'';
@@ -567,7 +572,7 @@ async function load(){if(status)status.textContent='Loading agent directory…';
     copy.addEventListener('click',function(){var credentials='Login: '+result.login+'\nPassword: '+result.temporary_password;if(!navigator.clipboard||!navigator.clipboard.writeText){notify('Clipboard access is unavailable in this browser. Copy the credentials manually.','warning');return;}navigator.clipboard.writeText(credentials).then(function(){notify('Temporary agent credentials copied. Store them securely.','success');}).catch(function(){notify('Browser blocked clipboard access. Copy the credentials manually.','error');});});
     wrap.append(code,copy);output.appendChild(wrap);
    }
-   form.reset();if(login)login.dataset.touched='';
+   form.reset();if(login)login.dataset.touched='';syncManagerField();
    if(mode)mode.value='auto';syncPasswordMode();
    var options=root.querySelector('#hc-agent-account-options');if(options)options.open=false;
    var generated=root.querySelector('#hc-agent-generated-password');if(generated){generated.hidden=true;var field=generated.querySelector('input');if(field)field.value='';}
