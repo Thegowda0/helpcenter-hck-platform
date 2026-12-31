@@ -21,7 +21,7 @@ assert.ok(plugin.includes('* Version: 0.2.69'));
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
 
 // AI conversation controls must operate on the cards actually rendered by this panel.
-for (const attr of ['data-conversation-id', 'data-conversation-created', 'data-conversation-updated', 'data-conversation-username', 'data-conversation-messages']) {
+for (const attr of ['data-conversation-id', 'data-conversation-created', 'data-conversation-updated', 'data-conversation-username', 'data-conversation-messages', 'data-conversation-ticket-id']) {
   assert.ok(ai.includes(attr), 'Missing AI conversation sort metadata: ' + attr);
 }
 assert.ok(ai.includes('hc-ai-conversation-controls-v0269'));
