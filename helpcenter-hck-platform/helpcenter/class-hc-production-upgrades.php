@@ -522,6 +522,7 @@ class HC_Production_Upgrades {
             echo '<p>No open findings are currently recorded. Automated checks do not replace an editorial review.</p>';
         }
         echo '</div></div>';
+        echo '<style id="hcops-kb-health-polish-v0269">#hcops-kb-health-card{min-width:0;max-width:100%;overflow:hidden}#hcops-kb-health-card .hcops-card-head{align-items:center;gap:14px}#hcops-kb-health-card .hcops-status-pill{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}#hcops-kb-health-card .hcops-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#hcops-kb-health-card .hcops-kpi{min-width:0;min-height:104px}#hcops-kb-health-card .hcops-kpi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}#hcops-kb-health-card .hcops-kb-health-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#hcops-kb-health-card #hcKbHealthRunNow{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 13px}#hcops-kb-health-card .hcops-table-wrap{max-width:100%;overflow-x:auto;border:1px solid #e5eaf1;border-radius:11px}@media(max-width:760px){#hcops-kb-health-card .hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#hcops-kb-health-card .hcops-card-head{align-items:flex-start;flex-wrap:wrap}}@media(max-width:460px){#hcops-kb-health-card .hcops-kpis{grid-template-columns:minmax(0,1fr)}#hcops-kb-health-card #hcKbHealthRunNow{width:100%}}</style>';
     }
 
     public static function serve_markdown_if_requested() {
@@ -625,16 +626,3 @@ class HC_Production_Upgrades {
     }
 }
 
-<style id="hcops-kb-health-polish-v0269">
-#hcops-kb-health-card{min-width:0;max-width:100%;overflow:hidden}
-#hcops-kb-health-card .hcops-card-head{align-items:center;gap:14px}
-#hcops-kb-health-card .hcops-status-pill{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
-#hcops-kb-health-card .hcops-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-#hcops-kb-health-card .hcops-kpi{min-width:0;min-height:104px}
-#hcops-kb-health-card .hcops-kpi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#hcops-kb-health-card .hcops-kb-health-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#hcops-kb-health-card #hcKbHealthRunNow{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 13px}
-#hcops-kb-health-card .hcops-table-wrap{max-width:100%;overflow-x:auto;border:1px solid #e5eaf1;border-radius:11px}
-@media(max-width:760px){#hcops-kb-health-card .hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#hcops-kb-health-card .hcops-card-head{align-items:flex-start;flex-wrap:wrap}}
-@media(max-width:460px){#hcops-kb-health-card .hcops-kpis{grid-template-columns:minmax(0,1fr)}#hcops-kb-health-card #hcKbHealthRunNow{width:100%}}
-</style>
