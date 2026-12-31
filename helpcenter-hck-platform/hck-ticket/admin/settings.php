@@ -63,7 +63,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
             </div>
             
 <?php endif; ?>
-<?php if (in_array($hck_settings_section, array('automation','email'), true)): ?>
+<?php if (in_array($hck_settings_section, array('automation','email','all'), true)): ?>
             <div class="hck-admin-field-group" id="hck-setting-automation">
                 <h3>Automation</h3>
                 <p class="hck-muted">Automatic HCK ticket assignment is controlled independently in <a href="<?php echo esc_url(home_url('/support-operations/workload/')); ?>">Support Operations → Workload & Assignment</a>. Turning it off keeps new actionable tickets unassigned for manual routing and does not change HelpCenter human-escalation routing.</p>
@@ -136,7 +136,7 @@ if (stripos($categories_value, 'helpcenter') === false) $categories_value = trim
 </script>
 <?php endif; ?>
 
-<?php if ($hck_settings_section === 'email'): ?>
+<?php if ($hck_settings_section === 'email' || (!empty($hcops_hck_embed) && $hck_settings_section === 'all')): ?>
 <!-- =============================================
      EMAIL NOTIFICATIONS
      ============================================= -->
