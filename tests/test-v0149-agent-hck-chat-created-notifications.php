@@ -100,10 +100,13 @@ hc_v149_check(
 
 hc_v149_check(
     strpos($source['web_push'], 'print_client_bootstrap($show_agent_prompt = false)') !== false
-    && strpos($source['portal'], 'id="hcAgentAnnouncementSound"') !== false
-    && strpos($source['portal'], "announcementSound.addEventListener('change',saveEventSounds)") !== false
+    && strpos($source['portal'], 'id="hcAgentAlertSettings"') !== false
+    && strpos($source['portal'], 'Sound selected by admin') !== false
+    && strpos($source['portal'], "window.addEventListener('hc-agent-announcement-received',function(){playAgentAlert(HCAG.alertSound||'urgent');});") !== false
+    && strpos($source['portal'], 'hcAgentAnnouncementSound') === false
+    && strpos($source['portal'], 'agentAlertEventPrefs') === false
     && strpos($source['portal'], "function notifyAgent(title,detail,id,dedupeKey)") !== false,
-    'floating away-alert banner is disabled while the in-workspace notification settings and toast alerts remain available'
+    'agent notification preferences use the in-workspace controls and all agent alerts use the administrator-selected sound'
 );
 
 hc_v149_check(
