@@ -83,10 +83,16 @@ hc_native_ops_check(
     'the configuration workspace contains no editor iframe or shortcut to another settings page'
 );
 hc_native_ops_check(
-    strpos($ops, 'configuration-(r2|cloudflare|ai|ably|push)') !== false
+    strpos($ops, "home_url('/support-operations/configuration/r2/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/cloudflare/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/ai/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/ably/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/push/')") !== false
+    && strpos($ops, 'data-initial-subsection=') !== false
+    && strpos($ops, 'initialSubsection') !== false
     && strpos($ops, 'chooseConfigEditor') !== false
     && strpos($ops, 'panel.hidden=!active') !== false,
-    'module selection keeps the user inside Support Operations and supports direct module anchors'
+    'each Configuration module has its own direct Support Operations route and opens the matching editor'
 );
 hc_native_ops_check(
     strpos($ops, 'HC_Web_Push::print_client_bootstrap(false)') !== false,
