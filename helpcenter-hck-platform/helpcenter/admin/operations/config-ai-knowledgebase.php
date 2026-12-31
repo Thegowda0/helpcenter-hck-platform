@@ -1647,3 +1647,71 @@ body.hc-admin-body .hc-ai-source-registry-head,body.hc-admin-body .hc-ai-article
  body.hc-admin-body .hc-ai-model-card{padding:10px!important}
 }
 </style>
+
+<style id="hc-ai-controls-compact-final-v0269">
+body.hc-admin-body #hcOpsAiSettingsForm{width:100%!important;max-width:100%!important;min-width:0!important}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions{
+ display:grid!important;grid-template-columns:minmax(0,1.2fr) minmax(150px,.8fr) minmax(140px,.8fr) auto!important;
+ align-items:center!important;gap:8px!important;width:100%!important;min-width:0!important;max-width:100%!important;
+ padding:9px!important;border:1px solid #e7ebf2!important;border-radius:10px!important;background:#fafbfe!important;box-sizing:border-box!important
+}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>input[type="search"],
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>select,
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>button{
+ display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;min-height:37px!important;
+ height:auto!important;box-sizing:border-box!important;padding:7px 9px!important;border-radius:8px!important;
+ font-size:10px!important;line-height:1.35!important;white-space:normal!important
+}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>label{min-width:0!important;max-width:100%!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiArticleFilter{grid-column:1/2!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiIndexStatusFilter{grid-column:2/3!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiArticleCategory{grid-column:3/4!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiIndexRefresh{grid-column:4/5!important;white-space:nowrap!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiExtendedSourceType{grid-column:auto!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiExtendedSourceSearch{grid-column:auto!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiExtendedSourceStatus{grid-column:auto!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiExtendedSourceRefresh{grid-column:auto!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiScheduleFrequency,
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiCostPerMillion,
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiFeedbackCalibrationDays,
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiRagReviewDays{
+ display:block!important;width:100%!important;max-width:300px!important;min-width:0!important;min-height:37px!important;
+ box-sizing:border-box!important;padding:7px 10px!important;border:1px solid #dfe5ee!important;border-radius:8px!important;
+ background:#fff!important;color:#3e4c64!important;font-size:10px!important
+}
+body.hc-admin-body #hcOpsAiSettingsForm #hcAiGoldenDataset{
+ display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ box-sizing:border-box!important;padding:10px 11px!important;border:1px solid #dfe5ee!important;border-radius:9px!important;
+ background:#fbfcfe!important;color:#45536b!important;font:10px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace!important;
+ overflow-wrap:anywhere!important;resize:vertical!important
+}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:9px!important}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-card{min-width:0!important;max-width:100%!important;padding:10px!important;gap:6px!important}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-card[hidden]{display:none!important}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-picker-trigger{width:100%!important;max-width:100%!important;min-width:0!important}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-picker-current{white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-picker-menu{max-height:min(320px,50vh)!important;overflow:auto!important}
+body.hc-admin-body #hcOpsAiSettingsForm #hcKbHealthRunNow{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;min-height:38px!important;padding:8px 13px!important;border-radius:9px!important;white-space:normal!important}
+@media(max-width:1020px){
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiArticleFilter,
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiIndexStatusFilter,
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiArticleCategory,
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiIndexRefresh{grid-column:auto!important}
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:640px){
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions{grid-template-columns:minmax(0,1fr)!important}
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>*{grid-column:1!important}
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>input,
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>select,
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-actions>button{width:100%!important}
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiScheduleFrequency,
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiCostPerMillion,
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiFeedbackCalibrationDays,
+ body.hc-admin-body #hcOpsAiSettingsForm #hcAiRagReviewDays{max-width:100%!important}
+ body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
+
