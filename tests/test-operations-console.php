@@ -27,6 +27,7 @@ $hc_ajax_file = $root . 'helpcenter/class-hc-ajax.php';
 $hck_sla_file = $root . 'hck-ticket/admin/sla.php';
 $agents_manager_file = $root . 'helpcenter/admin/operations/agents-manager.php';
 $web_push_file = $root . 'helpcenter/admin/web-push.php';
+$email_templates_file = $root . 'hck-ticket/admin/operations/email-templates-hck.php';
 $cloudflare_ops_file = $root . 'hck-ticket/admin/operations/config-cloudflare.php';
 $ably_ops_file = $root . 'helpcenter/admin/operations/config-ably.php';
 $helpcenter_general_ops_file = $root . 'helpcenter/admin/operations/config-helpcenter-general.php';
@@ -54,6 +55,7 @@ $sources = array(
     'HCK SLA editor' => file_get_contents($hck_sla_file),
     'Operations agent manager' => file_get_contents($agents_manager_file),
     'Operations Web Push editor' => file_get_contents($web_push_file),
+    'Unified email templates page' => file_get_contents($email_templates_file),
     'Operations Cloudflare editor' => file_get_contents($cloudflare_ops_file),
     'Operations Ably editor' => file_get_contents($ably_ops_file),
     'Operations HelpCenter general editor' => file_get_contents($helpcenter_general_ops_file),
@@ -75,6 +77,7 @@ function hc_ops_check($condition, $label) {
 
 $ops = $sources['operations data service'];
 $ui = $sources['operations workspace UI'];
+$email_templates = $sources['Unified email templates page'];
 $portal = $sources['agent portal'];
 $live = $sources['human support'];
 $ai = $sources['AI platform'];
@@ -193,10 +196,12 @@ hc_ops_check(
 hc_ops_check(
     strpos($ui, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
     && strpos($ui, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
-    && strpos($ui, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
-    && strpos($ui, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
+    && strpos($ui, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false
+    && strpos($ui, "include HCK_ADMIN . 'operations/email-templates-hck.php'") === false
+    && strpos($email_templates, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
+    && strpos($sources['HCK general settings page'], "array('automation','all')") !== false
     && strpos($ui, "include HCK_ADMIN . 'sla.php'") !== false,
-    'general settings, product email templates, HCK lifecycle automation and SLA editor are native Operations panels'
+    'General Settings is combined in Operations, Email Templates lives only in HCK admin, and HCK automation/SLA remain available'
 );
 hc_ops_check(
     strpos($hc_router, 'support-operations-console') !== false
