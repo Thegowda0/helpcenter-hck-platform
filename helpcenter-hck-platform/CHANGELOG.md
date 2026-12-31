@@ -1,3 +1,10 @@
+## 0.2.72 — Server-rendered Support Operations and unified settings
+
+- Render the requested Support Operations panel and nested Configuration, Performance, and History view in the initial HTML to remove the default-dashboard flash.
+- Move the combined HCK Ticket and HelpCenter email-template studio into Support Operations at `/support-operations/email-templates/`; redirect the former HCK Admin email-template route to the new page.
+- Rebuild General Settings as one topic-based workspace for experience, ticket setup, automation, files, and notifications. Existing HelpCenter and HCK forms keep their own secure save handlers and storage.
+- Keep direct route navigation, responsive navigation, and the Knowledge Base/admin fixes from v0.2.71 intact.
+
 ## 0.2.71 — Unified admin pages and direct Support Operations routes
 
 - Consolidate HCK Ticket and HelpCenter notification templates into the single HCK Admin **Email Templates** page while preserving existing WordPress option keys, template placeholders, nonce validation, and delivery workflows.
