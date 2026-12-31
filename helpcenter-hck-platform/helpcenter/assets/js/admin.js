@@ -996,7 +996,9 @@ var data = window.hcAdmin || {};
                 // Clean the header text: remove any existing icons or SVG tags
                 var cleanText = th.innerHTML.replace(/<i[^>]*><\/i>/g, '').trim();
                 
-                var colKey = cleanText.toLowerCase().replace(/\s+/g, '_');
+                var headingKey = cleanText.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').toLowerCase().replace(/\\s+/g, ' ').trim();
+                var sortAliases = {'title':'title','article':'title','category':'category','categories':'name','name':'name','status':'status','views':'views','view count':'views','last updated':'last_action','updated':'last_action','last action':'last_action','last activity':'last_action','created':'last_action','date':'last_action','display order':'order','order':'order','question':'question','faq':'question','destination':'destination','destination type':'destination','article count':'articles','articles':'articles'};
+                var colKey = sortAliases[headingKey] || headingKey.replace(/[^a-z0-9]+/g, '_');
                 th.style.cursor = 'pointer';
 
                 // Add the single correct icon based on current sort state
