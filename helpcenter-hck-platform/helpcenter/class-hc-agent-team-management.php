@@ -61,6 +61,13 @@ final class HC_Agent_Team_Management {
             KEY subject_created (subject_id,created_at),
             KEY actor_created (actor_id,created_at)
         ) {$charset};");
+        foreach ($tables as $table_name) {
+            $like = method_exists($wpdb, 'esc_like') ? $wpdb->esc_like($table_name) : addcslashes($table_name, '_%\\\\');
+            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like)) !== $table_name) {
+                error_log('[HelpCenter teams] Required team-management table could not be installed: ' . $table_name . '. Migration will retry on the next request.');
+                return;
+            }
+        }
         update_option('hc_agent_team_management_db_version', self::DB_VERSION, false);
         self::migrate_existing_agents();
     }
@@ -187,6 +194,7 @@ final class HC_Agent_Team_Management {
     }
 
     private static function migrate_existing_agents() {
+        global $wpdb;
         $agents = get_users(array('role' => 'hc_support_agent', 'fields' => 'ID', 'number' => 1000));
         if (!$agents) return;
         $manager_id = self::default_manager_id();
@@ -220,9 +228,13 @@ final class HC_Agent_Team_Management {
             return true;
         }
         if (!$row || empty($row->is_excluded)) return false;
-        if (!empty($row->expires_at) && strtotime($row->expires_at) <= current_time('timestamp')) {
+        if (!empty($row->expires_at)) {
+            $zone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+            $expiry = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $row->expires_at, $zone);
+            if ($expiry && $expiry->getTimestamp() <= current_datetime()->getTimestamp()) {
             $wpdb->update($tables['queues'], array('is_excluded'=>0,'reason'=>'','expires_at'=>null,'updated_at'=>current_time('mysql')), array('user_id'=>$user_id,'product'=>$product), array('%d','%s','%s','%s'), array('%d','%s'));
-            return false;
+                return false;
+            }
         }
         return true;
     }
@@ -238,7 +250,12 @@ final class HC_Agent_Team_Management {
             $product
         ), ARRAY_A);
         if (!$row) return array('excluded'=>false,'reason'=>'','expires_at'=>'','updated_at'=>'');
-        $expired = !empty($row['expires_at']) && strtotime($row['expires_at']) <= current_time('timestamp');
+        $expired = false;
+        if (!empty($row['expires_at'])) {
+            $zone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+            $expiry = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $row['expires_at'], $zone);
+            $expired = $expiry && $expiry->getTimestamp() <= current_datetime()->getTimestamp();
+        }
         return array(
             'excluded'=>!empty($row['is_excluded']) && !$expired,
             'reason'=>(string) $row['reason'],
@@ -256,9 +273,11 @@ final class HC_Agent_Team_Management {
         }
         $expires = null;
         if ($excluded && $expires_at !== '') {
-            $timestamp = strtotime($expires_at);
-            if (!$timestamp || $timestamp <= current_time('timestamp')) return new WP_Error('invalid_queue_expiry', 'Queue exclusion expiry must be a future date and time.');
-            $expires = wp_date('Y-m-d H:i:s', $timestamp);
+            $zone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+            $date = DateTimeImmutable::createFromFormat('Y-m-d\\TH:i', $expires_at, $zone);
+            $timestamp = $date ? $date->getTimestamp() : false;
+            if (!$timestamp || $timestamp <= current_datetime()->getTimestamp()) return new WP_Error('invalid_queue_expiry', 'Queue exclusion expiry must be a future date and time.');
+            $expires = wp_date('Y-m-d H:i:s', $timestamp, $zone);
         }
         $tables = self::tables();
         $old = self::queue_state($user_id, $product);
@@ -302,6 +321,7 @@ final class HC_Agent_Team_Management {
     }
 
     public static function admin_action() {
+        global $wpdb;
         self::admin_guard();
         $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
         $actor_id = get_current_user_id();
