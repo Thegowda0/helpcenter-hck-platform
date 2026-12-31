@@ -458,6 +458,9 @@ final class HC_Agent_Team_Management {
 
     public static function render_admin_panel() {
         if (!current_user_can('manage_options')) return;
+        global $wpdb;
+        $tables = self::tables();
+        $activity = $wpdb->get_results("SELECT * FROM {$tables['audit']} ORDER BY id DESC LIMIT 25");
         $agents = get_users(array('role'=>'hc_support_agent','orderby'=>'display_name','order'=>'ASC','number'=>1000));
         $managers = self::get_manager_options(0, true);
         $replacement_options = $managers;
@@ -498,7 +501,7 @@ final class HC_Agent_Team_Management {
                         <td><strong><?php echo esc_html($agent->display_name?:$agent->user_login); ?></strong><small><?php echo esc_html($agent->user_email); ?></small></td>
                         <td><select data-team-manager="<?php echo (int)$agent->ID; ?>"><?php foreach ($managers as $option): ?><option value="<?php echo (int)$option['id']; ?>" <?php selected($manager_id,(int)$option['id']); ?>><?php echo esc_html($option['name']); ?></option><?php endforeach; ?></select></td>
                         <td><select data-team-role="<?php echo (int)$agent->ID; ?>"><option value="agent" selected>Support agent</option><option value="manager">Promote to manager</option></select></td>
-                        <td><label class="hc-agent-queue-check"><input type="checkbox" data-team-queue="helpcenter" <?php checked(!$hc['excluded']); ?>> HelpCenter</label><label class="hc-agent-queue-check"><input type="checkbox" data-team-queue="hck" <?php checked(!$hck['excluded']); ?>> HCK Ticket</label></td>
+                        <td><label class="hc-agent-queue-check"><input type="checkbox" data-team-queue="helpcenter" <?php checked(!$hc['excluded']); ?>> Receive HelpCenter chats</label><?php if ($hc['excluded']): ?><small class="hc-agent-queue-note">Excluded<?php echo $hc['reason']!==''?' · '.esc_html($hc['reason']):''; ?><?php echo $hc['expires_at']!==''?' · until '.esc_html($hc['expires_at']):' · until restored'; ?></small><?php endif; ?><label class="hc-agent-queue-check"><input type="checkbox" data-team-queue="hck" <?php checked(!$hck['excluded']); ?>> Receive new HCK tickets</label><?php if ($hck['excluded']): ?><small class="hc-agent-queue-note">Excluded<?php echo $hck['reason']!==''?' · '.esc_html($hck['reason']):''; ?><?php echo $hck['expires_at']!==''?' · until '.esc_html($hck['expires_at']):' · until restored'; ?></small><?php endif; ?></td>
                         <td><button type="button" class="button button-small" data-team-save="<?php echo (int)$agent->ID; ?>">Save</button></td>
                     </tr>
                 <?php endforeach; ?>
@@ -506,6 +509,16 @@ final class HC_Agent_Team_Management {
             </div>
             <label class="hc-agent-queue-expiry"><span>Optional queue exclusion expiry</span><input type="datetime-local" id="hc-agent-team-queue-expiry"><small>Leave empty for a manual exclusion with no automatic expiry.</small></label>
             <label class="hc-agent-queue-expiry"><span>Optional exclusion reason</span><input type="text" id="hc-agent-team-queue-reason" maxlength="500" placeholder="e.g. Training, leave or temporarily unavailable"></label>
+            <div class="hc-agent-team-audit">
+                <div class="hc-agent-team-table-heading"><strong>Recent team activity</strong><small>Manager changes, role changes and queue participation updates</small></div>
+                <?php if (!$activity): ?><p class="hc-agent-team-no-activity">No team activity has been recorded yet.</p><?php else: ?>
+                <div class="hc-agent-team-audit-wrap"><table class="widefat striped"><thead><tr><th>Action</th><th>Account</th><th>Changed by</th><th>Date</th></tr></thead><tbody>
+                <?php foreach ($activity as $event): $actor=get_userdata((int)$event->actor_id); $subject=get_userdata((int)$event->subject_id); $action_label=ucwords(str_replace(array('_','-'),' ',(string)$event->action_key)); ?>
+                    <tr><td><?php echo esc_html($action_label); ?></td><td><?php echo esc_html($subject?($subject->display_name?:$subject->user_login):'Deleted account #'.(int)$event->subject_id); ?></td><td><?php echo esc_html($actor?($actor->display_name?:$actor->user_login):'System'); ?></td><td><?php echo esc_html((string)$event->created_at); ?></td></tr>
+                <?php endforeach; ?>
+                </tbody></table></div>
+                <?php endif; ?>
+            </div>
             <div id="hc-agent-team-status" role="status" aria-live="polite"></div>
         </section>
         <style id="hc-agent-team-management-style">
@@ -534,6 +547,15 @@ final class HC_Agent_Team_Management {
         #hc-agents-admin .hc-agent-team-table-wrap select,#hc-agents-admin .hc-agent-manager-delete select{max-width:190px;min-height:34px;font-size:10px}
         #hc-agents-admin .hc-agent-queue-check{display:block;margin:4px 0;font-size:10px;color:#58667c}
         #hc-agents-admin .hc-agent-queue-check input{width:auto;min-height:0}
+        #hc-agents-admin .hc-agent-queue-note{display:block;margin:0 0 5px 18px;color:#ad5a38;font-size:9px;max-width:220px}
+        #hc-agents-admin .hc-agent-manager-actions{display:flex;flex-wrap:wrap;gap:6px}
+        #hc-agents-admin .hc-agent-manager-actions button{font-size:10px;padding:4px 8px}
+        #hc-agents-admin .hc-agent-team-audit{margin-top:20px;padding-top:15px;border-top:1px solid #eceef4}
+        #hc-agents-admin .hc-agent-team-audit-wrap{overflow:auto}
+        #hc-agents-admin .hc-agent-team-audit table{min-width:560px}
+        #hc-agents-admin .hc-agent-team-audit th{font-size:9px;text-transform:uppercase;color:#7d8799}
+        #hc-agents-admin .hc-agent-team-audit td{font-size:10px;color:#526078}
+        #hc-agents-admin .hc-agent-team-no-activity{font-size:11px;color:#8892a2}
         #hc-agents-admin .hc-agent-queue-expiry{margin-top:12px;max-width:420px}
         #hc-agents-admin .hc-agent-team-status{margin-top:9px}
         @media(max-width:760px){#hc-agents-admin .hc-agent-team-summary{grid-template-columns:1fr 1fr}#hc-agents-admin .hc-agent-team-manager-list{grid-template-columns:1fr}#hc-agents-admin .hc-agent-manager-delete{align-items:stretch;flex-direction:column}}
