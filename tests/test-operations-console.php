@@ -173,13 +173,16 @@ hc_ops_check(
     && strpos($ui, 'data-ops-tab="configuration"') !== false
     && strpos($ui, 'data-ops-tab="history"') !== false
     && strpos($ui, 'data-ops-tab="email"') === false
-    && strpos($hck_admin_wrapper, "home_url('/ticket/admin/email-templates/')") !== false
+    && strpos($ui, 'data-ops-tab="email-templates"') !== false
+    && strpos($ui, '/support-operations/email-templates/') !== false
+    && strpos($hck_admin_wrapper, "home_url('/support-operations/email-templates/')") !== false
+    && strpos($hck_admin_wrapper, "home_url('/ticket/admin/email-templates/')") === false
     && strpos($ui, 'R2 file storage') !== false
     && strpos($ui, 'Cloudflare infrastructure') !== false
     && strpos($ui, 'AI providers & retrieval') !== false
     && strpos($ui, 'Ably realtime') !== false
     && strpos($ui, 'data-config-editor="push"') !== false,
-    'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration'
+    'central workspace groups R2, Cloudflare, AI/Pinecone and Ably under Configuration with one Support Operations email-template manager'
 );
 hc_ops_check(
     strpos($ui, "include HC_PATH . 'admin/operations/history-helpcenter.php'") !== false
@@ -197,11 +200,11 @@ hc_ops_check(
     strpos($ui, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
     && strpos($ui, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
     && strpos($ui, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false
-    && strpos($ui, "include HCK_ADMIN . 'operations/email-templates-hck.php'") === false
+    && strpos($ui, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
     && strpos($email_templates, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
     && strpos($sources['HCK general settings page'], "array('automation','all')") !== false
     && strpos($ui, "include HCK_ADMIN . 'sla.php'") !== false,
-    'General Settings is combined in Operations, Email Templates lives only in HCK admin, and HCK automation/SLA remain available'
+    'General Settings is combined in Operations, Email Templates lives in Support Operations, and HCK automation/SLA remain available'
 );
 hc_ops_check(
     strpos($hc_router, 'support-operations-console') !== false
