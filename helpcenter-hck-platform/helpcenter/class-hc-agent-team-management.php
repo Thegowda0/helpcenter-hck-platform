@@ -24,8 +24,11 @@ final class HC_Agent_Team_Management {
     }
 
     public static function install() {
-        if (get_option('hc_agent_team_management_db_version') === self::DB_VERSION) return;
         global $wpdb;
+        if (get_option('hc_agent_team_management_db_version') === self::DB_VERSION) {
+            if (get_option('hc_agent_team_management_migration_pending')) self::migrate_existing_agents();
+            return;
+        }
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $tables = self::tables();
         $charset = $wpdb->get_charset_collate();
@@ -220,19 +223,33 @@ final class HC_Agent_Team_Management {
     private static function migrate_existing_agents() {
         global $wpdb;
         $agents = get_users(array('role' => 'hc_support_agent', 'fields' => 'ID', 'number' => 1000));
-        if (!$agents) return;
+        if (!$agents) {
+            delete_option('hc_agent_team_management_migration_pending');
+            return true;
+        }
         $manager_id = self::default_manager_id();
         if (!$manager_id) {
-            error_log('[HelpCenter teams] No administrator or support manager exists; existing agents were not assigned.');
-            return;
+            update_option('hc_agent_team_management_migration_pending', 1, false);
+            error_log('[HelpCenter teams] No administrator or support manager exists; existing-agent migration will retry.');
+            return false;
         }
         $tables = self::tables();
+        $all_saved = true;
         foreach ($agents as $agent_id) {
-            $stored = (int) $wpdb->get_var($wpdb->prepare("SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d", absint($agent_id)));
+            $agent_id = absint($agent_id);
+            $stored = (int) $wpdb->get_var($wpdb->prepare("SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d", $agent_id));
             if ($stored && self::valid_manager_id($stored, $agent_id)) continue;
-            $saved = self::assign_agent($agent_id, $manager_id, 0);
-            if (is_wp_error($saved)) error_log('[HelpCenter teams] Could not migrate agent ' . (int) $agent_id . ': ' . $saved->get_error_message());
+            $meta_manager = absint(get_user_meta($agent_id, 'hc_support_manager_id', true));
+            $target_manager = $meta_manager && self::valid_manager_id($meta_manager, $agent_id) ? $meta_manager : $manager_id;
+            $saved = self::assign_agent($agent_id, $target_manager, 0);
+            if (is_wp_error($saved)) {
+                $all_saved = false;
+                error_log('[HelpCenter teams] Could not migrate agent ' . $agent_id . ': ' . $saved->get_error_message());
+            }
         }
+        if ($all_saved) delete_option('hc_agent_team_management_migration_pending');
+        else update_option('hc_agent_team_management_migration_pending', 1, false);
+        return $all_saved;
     }
 
     public static function is_queue_excluded($user_id, $product) {
