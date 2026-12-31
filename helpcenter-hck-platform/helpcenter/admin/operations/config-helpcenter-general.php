@@ -229,3 +229,17 @@ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle + 
  body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-settings-nav{grid-template-columns:minmax(0,1fr)!important}
 }
 </style>
+
+<style id="hcops-pdf-general-settings-polish-v0269">
+/* The five-link jump navigator duplicated the main Support Operations navigation. */
+.hcops-app #hcSettingsForm .hc-support-settings-nav{display:none!important}
+.hcops-app #hcSettingsForm .hc-support-agent-settings-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+.hcops-app #hcSettingsForm .hc-support-agent-setting{min-width:0!important;max-width:100%!important;box-sizing:border-box!important;padding:13px!important}
+.hcops-app #hcSettingsForm .hc-support-agent-setting-check{display:flex!important;align-items:flex-start!important;gap:9px!important;min-width:0!important}
+.hcops-app #hcSettingsForm .hc-support-agent-setting-check input{flex:0 0 auto!important;margin:2px 0 0!important}
+.hcops-app #hcSettingsForm .hc-support-agent-setting-check strong{min-width:0!important;overflow-wrap:anywhere!important}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle{display:flex!important;align-items:flex-start!important;gap:10px!important;max-width:100%!important}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle input{flex:0 0 auto!important;margin:3px 0 0!important}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle span{min-width:0!important;overflow-wrap:anywhere!important}
+@media(max-width:760px){.hcops-app #hcSettingsForm .hc-support-agent-settings-grid{grid-template-columns:minmax(0,1fr)!important}.hcops-app #hcSettingsForm .hc-support-settings-nav{display:none!important}}
+</style>
