@@ -1,3 +1,10 @@
+## 0.2.69 — PDF-directed functional repairs
+
+- Wire AI conversation-history search, sorting and page-size controls to the rendered conversation cards, including ID, username, message count and created/updated date ordering.
+- Correct universal HelpCenter table-sort key mapping so header clicks request server-supported sort fields rather than invalid URL parameters.
+- Make the administrator-selected notification sound authoritative in the agent workspace; remove per-agent sound selectors and event-sound overrides while retaining agent mute, local volume and sound preview.
+- Add focused regression coverage for these behaviors. No customer, ticket, knowledge-base, credential or vector records are changed.
+
 ## 0.2.68 — Complete Support and HCK UI audit
 
 - Complete the Support Agents responsive layout: replace the horizontal section strip with a responsive icon-led grid, reflow directory controls and table rows, and style the action menu after its script moves it to the document body.
