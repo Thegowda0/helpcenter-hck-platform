@@ -108,8 +108,14 @@ final class HC_Agent_Team_Management {
             $ids = array_values(array_unique(array_filter($ids)));
         }
         if (!$ids) {
-            $admins = get_users(array('role' => 'administrator', 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ID', 'number' => 1));
-            $ids = array_map('absint', (array) $admins);
+            $admins = get_users(array('role' => 'administrator', 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ID', 'number' => 500));
+            foreach ((array) $admins as $admin_id) {
+                $admin_id = absint($admin_id);
+                if ($admin_id && $admin_id !== absint($exclude_id)) {
+                    $ids[] = $admin_id;
+                    break;
+                }
+            }
         }
         $options = array();
         foreach ($ids as $id) {
@@ -412,7 +418,8 @@ final class HC_Agent_Team_Management {
             $replacement = $manager_id ?: self::default_manager_id($agent_id);
             if (!self::valid_manager_id($replacement,$agent_id)) wp_send_json_error(array('message'=>'Select another active manager before changing this manager into an agent.'),400);
             if ($wpdb->query('START TRANSACTION') === false) wp_send_json_error(array('message'=>'Role change could not start safely. No changes were made.'),503);
-            $old_team_count = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$tables['teams']} WHERE manager_id=%d",$agent_id));
+            $team_agent_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d",$agent_id));
+            $old_team_count = count((array)$team_agent_ids);
             $moved = true;
             if ($old_team_count) {
                 $moved = $wpdb->update($tables['teams'],array('manager_id'=>$replacement,'updated_by'=>$actor_id,'updated_at'=>current_time('mysql')),array('manager_id'=>$agent_id),array('%d','%d','%s'),array('%d'));
@@ -428,6 +435,7 @@ final class HC_Agent_Team_Management {
             }
             $user->set_role('hc_support_agent');
             $wpdb->query('COMMIT');
+            foreach ((array)$team_agent_ids as $team_agent_id) update_user_meta(absint($team_agent_id), 'hc_support_manager_id', $replacement);
             self::audit($actor_id,$agent_id,'role_changed',array('role'=>'manager'),array('role'=>'agent','manager_id'=>$replacement,'transferred_agents'=>$old_team_count));
             wp_send_json_success(array('message'=>'Manager changed to agent and their team was transferred.'));
         }
