@@ -1011,7 +1011,7 @@ var data = window.hcAdmin || {};
 
                 // Article, category and FAQ lists use server-side sorting so every page is ordered.
                 // Other admin tables (including SEO Audit) sort their rendered rows locally.
-                var serverSortable = /\\/(?:articles|categories|faqs)\\/?$/.test(window.location.pathname);
+                var serverSortable = /\/(?:articles|categories|faqs)\/?$/.test(window.location.pathname);
                 if (table.closest('.hc-search-analytics')) return;
                 th.addEventListener('click', function() {
                     if (serverSortable) {
@@ -1031,9 +1031,9 @@ var data = window.hcAdmin || {};
                         var cell = row.cells[column];
                         var raw = String(cell && (cell.getAttribute('data-sort-value') || cell.textContent) || '').trim().replace(/,/g, '');
                         var number = raw.replace(/%$/, '');
-                        var numeric = number !== '' && /^[-+]?\\d+(?:\\.\\d+)?$/.test(number);
+                        var numeric = number !== '' && /^[-+]?\d+(?:\.\d+)?$/.test(number);
                         var date = numeric ? NaN : Date.parse(raw);
-                        return {row:row,original:original,value:numeric ? Number(number) : (Number.isFinite(date) && /\\d{1,4}[-/ ]\\d{1,2}/.test(raw) ? date : raw.toLocaleLowerCase()),numeric:numeric,date:Number.isFinite(date) && /\\d{1,4}[-/ ]\\d{1,2}/.test(raw)};
+                        return {row:row,original:original,value:numeric ? Number(number) : (Number.isFinite(date) && /\d{1,4}[-/ ]\d{1,2}/.test(raw) ? date : raw.toLocaleLowerCase()),numeric:numeric,date:Number.isFinite(date) && /\d{1,4}[-/ ]\d{1,2}/.test(raw)};
                     });
                     rows.sort(function(a,b) {
                         var result = (a.numeric && b.numeric) || (a.date && b.date) ? a.value-b.value : String(a.value).localeCompare(String(b.value),undefined,{numeric:true,sensitivity:'base'});
