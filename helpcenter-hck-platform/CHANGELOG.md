@@ -1,3 +1,22 @@
+## 0.2.69 — Complete PDF-driven UI and behavior repairs
+
+- Make Knowledge Base sorting functional for Articles, Categories and FAQs by using explicit allowlisted column keys from table headers through initial SQL queries and AJAX results.
+- Stop the shared admin script from rewriting every table header; preserve Search Log's independent sorter and provide stable numeric/text sort values.
+- Correct the Knowledge Base search icon/input alignment and responsive search filters.
+- Add real Font Awesome icon markup to SEO Audit, KB Health, Workload & Assignment and Agent Details KPI cards.
+- Redesign HelpCenter Email Templates as compact icon-led accordion rows with clear descriptions, chevrons, responsive spacing and the requested expanded default state.
+- Simplify Support Settings: remove the oversized top navigator, use compact form grids and align the attachment master toggle and helper text.
+- Make AI indexing/model controls responsive, including schedule, cost, article/source filters, review windows and the golden-dataset field.
+- Refine Support Agents navigation, search/filter/action alignment, agent table/mobile cards and the floating action menu; keep per-agent HelpCenter capacity editing in Agent Directory only.
+- Make the administrator-selected notification sound authoritative for every agent alert. Agents retain local mute, volume, preview and browser-notification controls but cannot select event sounds.
+- Center the HCK My Tickets empty state, inset ticket rows with consistent borders and spacing, and prevent card edges from clipping.
+- Add cumulative star hover preview and staggered rating-selection animation, including keyboard support and reduced-motion handling.
+- Refine the HelpCenter-to-HCK follow-up handoff modal for desktop and mobile.
+- Restrict the duplicate-HelpCenter-loader diagnostic to the Plugins screen instead of repeating it across every WordPress admin page.
+- Add v0.2.69 regression coverage for sorting, rendered markup, icon hooks, responsive selectors, notification policy, ticket feedback and modal styling.
+
+No database schema, ticket/customer records, agent accounts, credentials, attachments, or AI vectors are modified.
+
 ## 0.2.68 — Complete Support and HCK UI audit
 
 - Complete the Support Agents responsive layout: replace the horizontal section strip with a responsive icon-led grid, reflow directory controls and table rows, and style the action menu after its script moves it to the document body.
