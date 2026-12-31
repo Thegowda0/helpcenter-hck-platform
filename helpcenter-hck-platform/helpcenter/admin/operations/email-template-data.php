@@ -4,7 +4,6 @@
  * Used by Support Operations and the HCK admin Email Templates page.
  */
 if (!defined('ABSPATH')) exit;
-if (!current_user_can('manage_options')) return;
 
 $defaults = array(
  'welcome_subject' => 'Your HelpCenter agent account',
@@ -45,7 +44,7 @@ $values = array(
  'contact_admin_body' => get_option('hc_contact_admin_body_template', $defaults['contact_admin_body'])
 );
 
-if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_email_templates')) {
+if (current_user_can('manage_options') && isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_email_templates')) {
  $values['welcome_subject'] = sanitize_text_field(wp_unslash($_POST['welcome_subject'] ?? ''));
  $values['welcome_body'] = sanitize_textarea_field(wp_unslash($_POST['welcome_body'] ?? ''));
  $values['reset_subject'] = sanitize_text_field(wp_unslash($_POST['reset_subject'] ?? ''));
@@ -74,7 +73,7 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
    'contact_admin_subject'=>'hc_contact_admin_subject_template',
    'contact_admin_body'=>'hc_contact_admin_body_template'
   ) as $field=>$option) {
-   $values[$field] = (substr($field,-7)==='_subject')
+   $values[$field] = (substr($field,-8)==='_subject')
     ? sanitize_text_field(wp_unslash($_POST[$field] ?? ''))
     : wp_kses_post(wp_unslash($_POST[$field] ?? ''));
    update_option($option, $values[$field]);
