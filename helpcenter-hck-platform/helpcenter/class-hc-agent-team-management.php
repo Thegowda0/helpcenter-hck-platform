@@ -387,24 +387,31 @@ final class HC_Agent_Team_Management {
     public static function role_changed($user_id, $new_role, $old_roles = array()) {
         $user_id = absint($user_id);
         $old_roles = (array)$old_roles;
-        if ((in_array('hc_support_agent',$old_roles,true) && $new_role !== 'hc_support_agent') || (in_array('hc_support_manager',$old_roles,true) && $new_role !== 'hc_support_manager')) {
+        $was_agent = in_array('hc_support_agent',$old_roles,true);
+        $was_manager = in_array('hc_support_manager',$old_roles,true);
+        if (($was_agent && $new_role !== 'hc_support_agent') || ($was_manager && $new_role !== 'hc_support_manager')) {
             global $wpdb;
             $tables = self::tables();
-            $manager_id = self::default_manager_id($user_id);
             $team_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d", $user_id));
-            if ($manager_id) {
-                $wpdb->update($tables['teams'],array('manager_id'=>$manager_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$user_id),array('%d','%d','%s'),array('%d'));
-                foreach ((array)$team_ids as $team_agent_id) update_user_meta(absint($team_agent_id),'hc_support_manager_id',$manager_id);
+            $replacement_id = self::default_manager_id($user_id);
+            if ($was_manager && $new_role === 'hc_support_agent') {
+                $existing_assignment = self::get_agent_manager_id($user_id);
+                if ($existing_assignment && self::valid_manager_id($existing_assignment,$user_id)) $replacement_id = $existing_assignment;
             }
-            $wpdb->delete($tables['teams'],array('agent_id'=>$user_id),array('%d'));
-            delete_user_meta($user_id, 'hc_support_manager_id');
+            if ($replacement_id) {
+                $wpdb->update($tables['teams'],array('manager_id'=>$replacement_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$user_id),array('%d','%d','%s'),array('%d'));
+                foreach ((array)$team_ids as $team_agent_id) update_user_meta(absint($team_agent_id),'hc_support_manager_id',$replacement_id);
+            }
+            if ($was_manager && $new_role === 'hc_support_agent' && $replacement_id) {
+                self::assign_agent($user_id,$replacement_id,0);
+            } else {
+                $wpdb->delete($tables['teams'],array('agent_id'=>$user_id),array('%d'));
+                delete_user_meta($user_id, 'hc_support_manager_id');
+            }
         }
-        if ($new_role === 'hc_support_agent') {
-            $current = self::get_agent_manager_id($user_id);
-            if (!$current) {
-                $fallback = self::default_manager_id($user_id);
-                if ($fallback) self::assign_agent($user_id,$fallback,0);
-            }
+        if ($new_role === 'hc_support_agent' && !self::get_agent_manager_id($user_id)) {
+            $fallback = self::default_manager_id($user_id);
+            if ($fallback) self::assign_agent($user_id,$fallback,0);
         }
     }
 
