@@ -1943,6 +1943,7 @@ window.hcAdmin = {
 
 <style id="hcops-pdf-card-polish-v0269">
 #hcops-workload-panel>.hcops-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
+.hcops-kpi-head{justify-content:flex-start!important;gap:9px!important}.hcops-kpi-head>.hcops-kpi-icon{order:-1!important;flex:0 0 32px!important}
 #hcops-workload-panel .hcops-kpi{min-height:112px;padding:15px!important}
 #hcops-workload-panel .hcops-kpi-head{align-items:center!important;min-height:31px!important;gap:9px!important}
 #hcops-workload-panel .hcops-kpi-icon{flex:0 0 32px!important;width:32px!important;height:32px!important;border-radius:10px!important}
