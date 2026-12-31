@@ -266,3 +266,30 @@ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search select{flex:0 1 190px!import
  body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-count{width:100%!important;max-width:100%!important}
 }
 
+
+
+/* v0.2.69: keep the magnifying-glass icon inside the Knowledge Base search field */
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap{
+ position:relative!important;isolation:isolate!important;
+}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap>.hc-search-icon,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap>.hc-search-icon,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap>.hc-search-icon{
+ position:absolute!important;left:13px!important;top:50%!important;right:auto!important;
+ z-index:2!important;display:block!important;width:14px!important;height:14px!important;
+ transform:translateY(-50%)!important;color:#8792a5!important;font-size:12px!important;
+ line-height:14px!important;pointer-events:none!important;
+}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap>input,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap>input,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap>input{
+ width:100%!important;min-width:0!important;max-width:100%!important;
+ padding-left:37px!important;padding-right:38px!important;box-sizing:border-box!important;
+}
+body.hc-admin-body .hc-admin-toolbar.hc-articles-search .hc-search-wrap>.hc-search-spinner,
+body.hc-admin-body .hc-admin-toolbar.hc-cats-search .hc-search-wrap>.hc-search-spinner,
+body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-wrap>.hc-search-spinner{
+ right:12px!important;z-index:2!important;
+}
