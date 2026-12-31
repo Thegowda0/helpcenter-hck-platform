@@ -73,6 +73,10 @@ assert.ok(supportSettings.includes('.hc-support-media-master-toggle>input[type=c
 // Support Operations cards and email-template list use the real markup/parent wrapper.
 assert.ok(ops.includes('fa-headset') && ops.includes('fa-ticket') && ops.includes('fa-user-check'));
 assert.ok(ops.includes('fa-comments') && ops.includes('fa-layer-group'));
+assert.ok(ops.includes('hcops-kpi-icons-and-agent-profile-v0269'));
+assert.ok(ops.includes('#hcops-agent-details-panel .hcops-agent-detail-kpis'));
+assert.ok(ops.includes('grid-template-columns:repeat(4,minmax(0,1fr))!important'));
+assert.ok(ops.includes('.hcops-app .hcops-kpis .hcops-kpi-icon{position:absolute!important;left:14px!important'));
 assert.ok(ops.includes('hcops-email-template-list-layout-v0269'));
 assert.ok(ops.includes('.hcops-workspace-content[data-email-content="helpcenter"] .hcops-email-template-editor>summary'));
 assert.ok(emailTemplates.includes('hcops-template-summary-icon'));
@@ -92,6 +96,9 @@ assert.ok(!ops.includes('hcops-agent-capacity-edit'));
 
 // Agent sound source is immutable from the agent UI; only mute, volume, test and browser alerts remain.
 assert.ok(agentPortal.includes('Sound selected by admin'));
+assert.ok(agentPortal.includes('hcFollowupConfirm'));
+assert.ok(agentPortal.includes('.hc-followup-dialog'));
+assert.ok(agentPortal.includes('@media(max-width:520px)'));
 assert.ok(agentPortal.includes("HCAG.alertSound||'urgent'"));
 assert.ok(agentPortal.includes('hc_agent_alert_muted_'));
 assert.ok(agentPortal.includes('hc_agent_alert_volume_'));
