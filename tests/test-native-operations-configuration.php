@@ -15,6 +15,7 @@ $files = array(
     'helpcenter_emails' => $root . 'helpcenter/admin/operations/email-templates-helpcenter.php',
     'hck_general' => $root . 'hck-ticket/admin/operations/config-hck-general.php',
     'hck_emails' => $root . 'hck-ticket/admin/operations/email-templates-hck.php',
+    'unified_email_templates' => $root . 'hck-ticket/admin/operations/email-templates-hck.php',
     'history_helpcenter' => $root . 'helpcenter/admin/operations/history-helpcenter.php',
     'history_hck' => $root . 'hck-ticket/admin/operations/history-hck.php',
     'team_workload' => $root . 'hck-ticket/admin/operations/team-workload.php',
@@ -83,10 +84,16 @@ hc_native_ops_check(
     'the configuration workspace contains no editor iframe or shortcut to another settings page'
 );
 hc_native_ops_check(
-    strpos($ops, 'configuration-(r2|cloudflare|ai|ably|push)') !== false
+    strpos($ops, "home_url('/support-operations/configuration/r2/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/cloudflare/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/ai/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/ably/')") !== false
+    && strpos($ops, "home_url('/support-operations/configuration/push/')") !== false
+    && strpos($ops, 'data-initial-subsection=') !== false
+    && strpos($ops, 'initialSubsection') !== false
     && strpos($ops, 'chooseConfigEditor') !== false
     && strpos($ops, 'panel.hidden=!active') !== false,
-    'module selection keeps the user inside Support Operations and supports direct module anchors'
+    'each Configuration module has its own direct Support Operations route and opens the matching editor'
 );
 hc_native_ops_check(
     strpos($ops, 'HC_Web_Push::print_client_bootstrap(false)') !== false,
@@ -159,10 +166,10 @@ hc_native_ops_check(
     'the Ably credential can only be saved from its isolated Operations scope and continues using the encrypted save handler'
 );
 hc_native_ops_check(
-    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
-    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false
+    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/configuration/ai/'))") !== false
+    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/configuration/push/'))") !== false
     && strpos($src['hck_wrapper'], "'r2-storage','cloudflare'") !== false
-    && strpos($src['hck_wrapper'], "home_url('/support-operations/#configuration-' . \$target)") !== false,
+    && strpos($src['hck_wrapper'], "home_url('/support-operations/configuration/' . \$target . '/')") !== false,
     'legacy AI, Web Push, R2 and Cloudflare URLs redirect to the matching Operations module'
 );
 hc_native_ops_check(
@@ -172,8 +179,8 @@ hc_native_ops_check(
     'Ably uses a scoped allowlist and retains the existing encryption handler without unrelated checkbox resets'
 );
 hc_native_ops_check(
-    strpos($src['r2_handlers'], "home_url('/support-operations/')") !== false
-    && strpos($src['cloudflare_handlers'], "home_url('/support-operations/')") !== false,
+    strpos($src['r2_handlers'], "home_url('/support-operations/configuration/r2/')") !== false
+    && strpos($src['cloudflare_handlers'], "home_url('/support-operations/configuration/cloudflare/')") !== false,
     'R2 and Cloudflare form submissions return to their Operations module after saving'
 );
 hc_native_ops_check(
@@ -202,13 +209,15 @@ hc_native_ops_check(
     strpos($ops, "include HC_PATH . 'admin/operations/agents-manager.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
-    && strpos($ops, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
-    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
+    && strpos($ops, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false
+    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") === false
+    && strpos($src['unified_email_templates'], "settings_section = 'email';") !== false
+    && strpos($src['unified_email_templates'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/history-helpcenter.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/history-hck.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/team-workload.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'sla.php'") !== false,
-    'all requested account, general, ticket, history, email and SLA editors are included in Operations'
+    'account, combined General Settings, history and SLA remain in Operations while all email templates share the HCK admin Email Templates page'
 );
 hc_native_ops_check(
     strpos($src['agents_manager'], "addEventListener('submit',async function(event)") !== false
@@ -231,14 +240,13 @@ hc_native_ops_check(
     'HelpCenter General retains HelpCenter-specific settings while removing duplicated workload controls and account actions'
 );
 hc_native_ops_check(
-    strpos($src['hck_general'], "'all'") !== false
-    && strpos($src['hck_emails'], "\$hcops_hck_settings_section = 'automation'") !== false
-    && strpos($src['hck_emails'], "\$hcops_hck_settings_section = 'email'") !== false
-    && substr_count($src['hck_emails'], "include HCK_ADMIN . 'settings.php';") === 2
-    && strpos($src['hck_settings'], "array('automation','email')") !== false
-    && strpos($src['hck_wrapper'], "array('email','automation')") !== false
-    && strpos($src['hck_wrapper'], "? 'email-hck' : 'general'") !== false,
-    'HCK general settings and separate automation/email forms both render in Operations; legacy automation links reach the lifecycle tab'
+    strpos($src['hck_general'], "\$hcops_hck_settings_section = 'all'") !== false
+    && strpos($src['hck_emails'], "settings_section = 'email';") !== false
+    && substr_count($src['hck_emails'], "include HCK_ADMIN . 'settings.php';") === 1
+    && strpos($src['hck_settings'], "array('automation','all')") !== false
+    && strpos($src['hck_settings'], "if (\$hck_settings_section === 'email')") !== false
+    && strpos($src['hck_wrapper'], "\$settings_target = (\$legacy_hck_settings === 'email') ? 'email-hck' : 'general';") !== false,
+    'HCK automation stays in General Settings, Email Templates has one HCK settings form, and legacy routes land on the correct combined pages'
 );
 hc_native_ops_check(
     strpos($src['helpcenter_emails'], 'pending_reply_subject') !== false
@@ -278,12 +286,12 @@ hc_native_ops_check(
     'manual assignment is migrated once and HelpCenter and HCK assignment controls remain independent'
 );
 hc_native_ops_check(
-    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-helpcenter'))") !== false
-    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/#agents'))") !== false
-    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#history-hck'))") === false
+    strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/history/helpcenter/'))") !== false
+    && strpos($src['helpcenter_wrapper'], "wp_safe_redirect(home_url('/support-operations/agents/'))") !== false
+    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/history/hck/'))") === false
     && strpos($src['hck_wrapper'], "hck_admin_url('tickets/')") !== false
     && strpos($src['hck_wrapper'], "target=\"_blank\" rel=\"noopener noreferrer\"") !== false
-    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/#sla'))") !== false
+    && strpos($src['hck_wrapper'], "wp_safe_redirect(home_url('/support-operations/sla/'))") !== false
     && strpos($src['section_hub'], "'support-operations'=>array(") === false
     && strpos($src['section_hub'], "'agents-team'=>array(") === false
     && strpos($src['hck_hub'], "'agents-team'=>array(") === false
@@ -332,15 +340,16 @@ hc_native_ops_check(
     'AI conversation history renders in the Conversation History workspace instead of routing through a shortcut button'
 );
 hc_native_ops_check(
-    strpos($ops, 'data-email-view="helpcenter"') !== false
-    && strpos($ops, 'data-email-view="hck"') !== false
-    && strpos($ops, 'data-general-view="helpcenter"') !== false
-    && strpos($ops, 'data-general-view="hck"') !== false
-    && strpos($ops, 'data-email-content="hck" hidden') !== false
-    && strpos($ops, 'data-general-content="hck" hidden') !== false
-    && strpos($ops, "emailMatch=currentHash.match(/^email-(helpcenter|hck)$/)") !== false
-    && strpos($ops, "generalMatch=currentHash.match(/^general-(helpcenter|hck)$/)") !== false,
-    'Email and General editors are separated into native product-specific sub-workspaces'
+    strpos($ops, 'data-general-content="helpcenter"') !== false
+    && strpos($ops, 'data-general-content="hck"') !== false
+    && strpos($ops, 'data-general-view=') === false
+    && strpos($ops, 'data-email-view=') === false
+    && strpos($ops, 'data-general-content="hck" hidden') === false
+    && strpos($ops, 'id="hcops-email-panel"') === false
+    && strpos($ops, 'location.hash') === false
+    && strpos($src['hck_emails'], "settings_section = 'email';") !== false
+    && strpos($src['hck_emails'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false,
+    'General Settings is a continuous combined page and unified Email Templates lives in the HCK admin'
 );
 hc_native_ops_check(
     strpos($ops, 'id="hcops-agent-detail-select"') !== false

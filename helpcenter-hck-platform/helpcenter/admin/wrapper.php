@@ -8,23 +8,23 @@ if (!defined('ABSPATH')) exit;
 $page = get_query_var('hc_page') ?: 'admin-dashboard';
 $legacy_hub = sanitize_key(get_query_var('hc_hub'));
 if ($page === 'admin-ai-platform' || ($page === 'admin-hub' && $legacy_hub === 'ai-platform')) {
-    wp_safe_redirect(home_url('/support-operations/#configuration-ai'));
+    wp_safe_redirect(home_url('/support-operations/configuration/ai/'));
     exit;
 }
 if ($page === 'admin-web-push') {
-    wp_safe_redirect(home_url('/support-operations/#configuration-push'));
+    wp_safe_redirect(home_url('/support-operations/configuration/push/'));
     exit;
 }
 if ($page === 'admin-human-support') {
-    wp_safe_redirect(home_url('/support-operations/#history-helpcenter'));
+    wp_safe_redirect(home_url('/support-operations/history/helpcenter/'));
     exit;
 }
 if ($page === 'admin-agents' || ($page === 'admin-hub' && $legacy_hub === 'agents-team')) {
-    wp_safe_redirect(home_url('/support-operations/#agents'));
+    wp_safe_redirect(home_url('/support-operations/agents/'));
     exit;
 }
 if ($page === 'admin-hub' && $legacy_hub === 'support-operations') {
-    wp_safe_redirect(home_url('/support-operations/#general'));
+    wp_safe_redirect(home_url('/support-operations/general/'));
     exit;
 }
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
@@ -221,6 +221,22 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
                 <span><?php echo esc_html($item['label']); ?></span>
                 <?php if (in_array($item['id'], array('knowledge-base','support-command-center'), true) && $badge > 0): $badge_label = $badge > 999 ? '999+' : (string) $badge; $badge_title = number_format_i18n($badge) . ' ' . strtolower($item['label']); ?><span class="hc-admin-nav-badge" title="<?php echo esc_attr($badge_title); ?>" aria-label="<?php echo esc_attr($badge_title); ?>"><?php echo esc_html($badge_label); ?></span><?php endif; ?>
             </a>
+            <?php if ($item['id'] === 'knowledge-base'): ?>
+            <?php
+                $hc_kb_submenu_items = array(
+                    array('label'=>'Articles','url'=>home_url('/helpcenter/admin/articles/'),'pages'=>array('admin-articles','admin-article-edit')),
+                    array('label'=>'Categories','url'=>home_url('/helpcenter/admin/categories/'),'pages'=>array('admin-categories','admin-category-edit')),
+                    array('label'=>'FAQs','url'=>home_url('/helpcenter/admin/faqs/'),'pages'=>array('admin-faqs','admin-faq-edit')),
+                    array('label'=>'Popular','url'=>home_url('/helpcenter/admin/popular/'),'pages'=>array('admin-popular')),
+                );
+                $hc_kb_current_page = sanitize_key($page);
+            ?>
+            <nav class="hc-admin-nav-submenu" aria-label="Knowledge Base pages" <?php echo $active ? '' : 'hidden'; ?>>
+                <?php foreach ($hc_kb_submenu_items as $child): $child_active = in_array($hc_kb_current_page, $child['pages'], true); ?>
+                <a href="<?php echo esc_url($child['url']); ?>" class="<?php echo $child_active ? 'active' : ''; ?>" <?php echo $child_active ? 'aria-current="page"' : ''; ?>><?php echo esc_html($child['label']); ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <?php endif; ?>
             <?php endforeach; ?>
         </nav>
 

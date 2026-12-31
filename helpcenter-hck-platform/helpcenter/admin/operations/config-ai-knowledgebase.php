@@ -124,7 +124,7 @@ $hc_ai_article_manifest = get_option('hc_ai_article_index_manifest', array()); i
     <div class="hc-admin-card" id="hc-ai-experience-card">
       <div class="hc-admin-card-head"><h3><i class="fa-solid fa-palette"></i> Bot Customization</h3><span class="hc-bot-head-note">Customer-facing appearance</span></div>
       <div class="hc-admin-card-body"><div class="hc-bot-customizer">
-        <div class="hc-bot-intro"><div><span class="hc-bot-eyebrow">CHAT EXPERIENCE</span><h2>Make the assistant feel like your brand</h2><p>Use one Bot identity, one brand/action colour and consistent customer-message colours in AI chat and human support. Preview every change before saving.</p></div><span class="hc-bot-save-hint"><i class="fa-regular fa-floppy-disk"></i> Applies after Save</span></div>
+        <div class="hc-bot-intro"><div><h2>Make the assistant feel like your brand</h2><p>Use one Bot identity, one brand/action colour and consistent customer-message colours in AI chat and human support. Preview every change before saving.</p></div><span class="hc-bot-save-hint"><i class="fa-regular fa-floppy-disk"></i> Applies after Save</span></div>
         <div class="hc-bot-layout"><div class="hc-bot-settings">
           <section class="hc-bot-card">
             <div class="hc-bot-card-heading"><i class="fa-solid fa-fingerprint"></i><div><h4>Identity & launcher</h4><p>The chosen Bot icon is shared by the launcher, header, welcome screen and Bot messages.</p></div></div>
@@ -1593,7 +1593,6 @@ if(search)search.addEventListener('input',function(){page=1;render()});if(sort)s
 #hc-ai-experience-card .hc-bot-preview-message .hc-bot-preview-typing{color:var(--pv-typing,#3b5d83)!important}
 </style>
 
-/* v0.2.68: compact AI indexing controls and provider/model selection cards */
 <style id="hc-ai-knowledge-layout-final-v0268">
 body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-grid,
 body.hc-admin-body .hc-ai-model-grid{

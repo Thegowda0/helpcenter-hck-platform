@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.70
+ * Version: 0.2.71
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
@@ -161,22 +161,30 @@ if (!defined('ABSPATH')) {
 if (!function_exists('hc_platform_support_operations_is_request')) {
     function hc_platform_support_operations_is_request() {
         $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
-        $request_path = (string) parse_url($request_uri, PHP_URL_PATH);
+        $request_path = rtrim((string) parse_url($request_uri, PHP_URL_PATH), '/');
         $target_url = function_exists('home_url') ? home_url('/support-operations/') : '/support-operations/';
-        $target_path = (string) parse_url($target_url, PHP_URL_PATH);
-        return rtrim('/' . ltrim($request_path, '/'), '/') === rtrim('/' . ltrim($target_path, '/'), '/');
+        $target_path = rtrim((string) parse_url($target_url, PHP_URL_PATH), '/');
+        if ($request_path === $target_path) return true;
+        if (strpos($request_path, $target_path . '/') !== 0) return false;
+        $remainder = trim(substr($request_path, strlen($target_path)), '/');
+        return (bool) preg_match('/^[a-z0-9-]+(?:\/[a-z0-9-]+)?$/', $remainder);
     }
 }
 
 if (!function_exists('hc_platform_support_operations_request_fallback')) {
     function hc_platform_support_operations_request_fallback() {
         if (!hc_platform_support_operations_is_request()) return;
+        $request_path = rtrim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/');
+        $target_path = rtrim((string) parse_url(home_url('/support-operations/'), PHP_URL_PATH), '/');
+        $section_path = trim(substr($request_path, strlen($target_path)), '/');
         if (function_exists('set_query_var')) {
             set_query_var('hc_page', 'support-operations-console');
+            set_query_var('hc_ops_section', $section_path);
         }
         $query = $GLOBALS['wp_query'] ?? null;
         if (is_object($query) && method_exists($query, 'set')) {
             $query->set('hc_page', 'support-operations-console');
+            $query->set('hc_ops_section', $section_path);
             $query->is_404 = false;
         }
     }
@@ -248,10 +256,7 @@ if (function_exists('add_action') && hc_platform_support_operations_is_request()
 
 if (defined('HC_VERSION')) {
     add_action('template_redirect', function () {
-        $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
-        $request_path = (string) parse_url($request_uri, PHP_URL_PATH);
-        $target_path = (string) parse_url(home_url('/support-operations/'), PHP_URL_PATH);
-        if (rtrim($request_path, '/') !== rtrim($target_path, '/')) return;
+        if (!hc_platform_support_operations_is_request()) return;
         wp_die(
             '<h1>Support Operations is blocked by a duplicate HelpCenter loader</h1><p>The HelpCenter core is already loaded before this plugin. Disable the legacy theme HelpCenter loader or duplicate HelpCenter plugin, then reload this page. HCK may remain loaded independently.</p>',
             'Duplicate HelpCenter installation',
@@ -283,7 +288,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.70');
+    define('HC_PLATFORM_VERSION', '0.2.71');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.

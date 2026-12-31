@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const source = fs.readFileSync('helpcenter-hck-platform/helpcenter/admin/operations-console.php', 'utf8');
+const hckEmailTemplates = fs.readFileSync('helpcenter-hck-platform/hck-ticket/admin/operations/email-templates-hck.php', 'utf8');
+const hckAdminWrapper = fs.readFileSync('helpcenter-hck-platform/hck-ticket/admin/wrapper.php', 'utf8');
 const namesStart = source.indexOf(' var names={');
 const definitionsEnd = source.indexOf(' // Recover the complete workspace before binding navigation', namesStart);
 assert.ok(namesStart >= 0 && definitionsEnd > namesStart, 'Support Operations tab definitions and controller exist.');
@@ -70,10 +72,10 @@ const api = context.__tabApi;
 const expectedKeys = [
   'overview', 'tickets', 'agents', 'agent-details', 'workload', 'performance',
   'sla', 'configuration', 'bot', 'indexing', 'training', 'ai-analytics',
-  'kb-health', 'history', 'quick-replies', 'email', 'general'
+  'kb-health', 'history', 'quick-replies', 'general'
 ];
 for (const key of expectedKeys) {
-  assert.ok(api.names[key], 'tab name is registered: ' + key);
+  assert.ok(api.names[key], 'section name is registered: ' + key);
   assert.ok(api.panelIds[key], 'stable fallback panel ID is registered: ' + key);
   assert.ok(source.includes('id="' + api.panelIds[key] + '" data-ops-panel="' + key + '"'),
     'rendered panel exists in the template: ' + key);
@@ -151,7 +153,7 @@ assert.equal(main.children.filter(item => item.dataset && item.dataset.opsPanel)
   'panel recovery neither duplicates nor drops workspace sections');
 
 for (const key of expectedKeys) {
-  api.setTab(key, true);
+  api.setTab(key, false);
   const target = panels.find(panel => panel.dataset.opsPanel === key);
   for (const panel of panels) {
     const active = panel === target;
@@ -165,7 +167,7 @@ for (const key of expectedKeys) {
   assert.equal(selectedButtons.length, 1, key + ' leaves one active navigation control');
   assert.equal(selectedButtons[0].dataset.opsTab, key, key + ' selects the matching navigation control');
   assert.equal(selectedButtons[0].attributes['aria-current'], 'page', key + ' marks the active tab for assistive technology');
-  assert.equal(context.history.lastHash, '#' + key, key + ' updates the workspace hash');
+  assert.equal(context.history.lastHash, '', key + ' keeps direct-route navigation free of hash fragments');
   assert.equal(title.textContent, 'Support Command Center · ' + api.names[key], key + ' updates the workspace title');
 }
 
@@ -182,6 +184,10 @@ assert.ok(toastMessages.some(item => item.type === 'error' && item.message.inclu
 assert.equal(activeOverview.hidden, false, 'a missing destination preserves the current visible panel');
 assert.equal(activeOverview.classList.contains('is-active'), true, 'a missing destination preserves the current active panel');
 
+assert.ok(!source.includes('data-ops-tab="email"'), 'Email Templates is no longer a Support Operations tab');
+assert.ok(!source.includes('location.hash') && !source.includes('history.replaceState'), 'Support Operations uses clean page routes instead of hash navigation');
+assert.ok(hckEmailTemplates.includes('<h1>Email Templates</h1>'), 'the single Email Templates page exists in HCK admin');
+assert.ok(hckAdminWrapper.includes("home_url('/ticket/admin/email-templates/')"), 'Email Templates is linked from the HCK admin workspace');
 assert.ok(source.includes('.hcops-panel[hidden]{display:none!important}'), 'hidden panels are forcibly hidden');
 assert.ok(source.includes('.hcops-panel.is-active:not([hidden]){display:block!important}'), 'only the selected visible panel is protected from conflicting stylesheet rules');
-console.log('PASS: v0.2.54 Support Operations tabs, detached-panel recovery and missing-panel fail-safe.');
+console.log('PASS: Support Operations direct sections, panel recovery, accessibility state and HCK-only Email Templates routing.');

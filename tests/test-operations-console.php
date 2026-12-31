@@ -27,6 +27,7 @@ $hc_ajax_file = $root . 'helpcenter/class-hc-ajax.php';
 $hck_sla_file = $root . 'hck-ticket/admin/sla.php';
 $agents_manager_file = $root . 'helpcenter/admin/operations/agents-manager.php';
 $web_push_file = $root . 'helpcenter/admin/web-push.php';
+$email_templates_file = $root . 'hck-ticket/admin/operations/email-templates-hck.php';
 $cloudflare_ops_file = $root . 'hck-ticket/admin/operations/config-cloudflare.php';
 $ably_ops_file = $root . 'helpcenter/admin/operations/config-ably.php';
 $helpcenter_general_ops_file = $root . 'helpcenter/admin/operations/config-helpcenter-general.php';
@@ -54,6 +55,7 @@ $sources = array(
     'HCK SLA editor' => file_get_contents($hck_sla_file),
     'Operations agent manager' => file_get_contents($agents_manager_file),
     'Operations Web Push editor' => file_get_contents($web_push_file),
+    'Unified email templates page' => file_get_contents($email_templates_file),
     'Operations Cloudflare editor' => file_get_contents($cloudflare_ops_file),
     'Operations Ably editor' => file_get_contents($ably_ops_file),
     'Operations HelpCenter general editor' => file_get_contents($helpcenter_general_ops_file),
@@ -75,6 +77,7 @@ function hc_ops_check($condition, $label) {
 
 $ops = $sources['operations data service'];
 $ui = $sources['operations workspace UI'];
+$email_templates = $sources['Unified email templates page'];
 $portal = $sources['agent portal'];
 $live = $sources['human support'];
 $ai = $sources['AI platform'];
@@ -169,7 +172,8 @@ hc_ops_check(
     && strpos($ui, 'data-ops-tab="sla"') !== false
     && strpos($ui, 'data-ops-tab="configuration"') !== false
     && strpos($ui, 'data-ops-tab="history"') !== false
-    && strpos($ui, 'data-ops-tab="email"') !== false
+    && strpos($ui, 'data-ops-tab="email"') === false
+    && strpos($hck_admin_wrapper, "home_url('/ticket/admin/email-templates/')") !== false
     && strpos($ui, 'R2 file storage') !== false
     && strpos($ui, 'Cloudflare infrastructure') !== false
     && strpos($ui, 'AI providers & retrieval') !== false
@@ -192,10 +196,12 @@ hc_ops_check(
 hc_ops_check(
     strpos($ui, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
     && strpos($ui, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
-    && strpos($ui, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
-    && strpos($ui, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
+    && strpos($ui, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false
+    && strpos($ui, "include HCK_ADMIN . 'operations/email-templates-hck.php'") === false
+    && strpos($email_templates, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
+    && strpos($sources['HCK general settings page'], "array('automation','all')") !== false
     && strpos($ui, "include HCK_ADMIN . 'sla.php'") !== false,
-    'general settings, product email templates, HCK lifecycle automation and SLA editor are native Operations panels'
+    'General Settings is combined in Operations, Email Templates lives only in HCK admin, and HCK automation/SLA remain available'
 );
 hc_ops_check(
     strpos($hc_router, 'support-operations-console') !== false
@@ -267,10 +273,10 @@ hc_ops_check(
     'original HCK Settings, Human Support and HelpCenter Admin navigation no longer host the moved editors'
 );
 hc_ops_check(
-    strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-ai'))") !== false
-    && strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#configuration-push'))") !== false
+    strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/configuration/ai/'))") !== false
+    && strpos($hc_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/configuration/push/'))") !== false
     && strpos($hck_admin_wrapper, "'r2-storage','cloudflare'") !== false
-    && strpos($hck_admin_wrapper, "home_url('/support-operations/#configuration-' . \$target)") !== false,
+    && strpos($hck_admin_wrapper, "home_url('/support-operations/configuration/' . \$target . '/')") !== false,
     'legacy editor URLs redirect to the corresponding Support Operations configuration modules'
 );
 hc_ops_check(
@@ -281,9 +287,9 @@ hc_ops_check(
     'Ably saves use an isolated allowlist and preserve the encrypted credential handler without resetting Human Support checkboxes'
 );
 hc_ops_check(
-    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false
-    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare')") !== false
-    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/#configuration-r2'))") !== false,
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/configuration/r2/')))") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/configuration/cloudflare/')))") !== false
+    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/configuration/r2/'))") !== false,
     'R2 and Cloudflare save actions return to their native Operations editors without replacing encrypted credential stores'
 );
 hc_ops_check(
@@ -295,9 +301,9 @@ hc_ops_check(
     'Human Support exposes both live-queue handoff policies and a configurable timeout instead of a stale fixed five-minute value'
 );
 hc_ops_check(
-    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/')).'#configuration-r2')") !== false
-    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/')) . '#configuration-cloudflare')") !== false
-    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/#configuration-r2'))") !== false,
+    strpos($r2_storage, "wp_safe_redirect(add_query_arg('r2_saved','1',home_url('/support-operations/configuration/r2/')))") !== false
+    && strpos($cloudflare_setup, "wp_safe_redirect(add_query_arg('hck_cf_notice', 'account_saved', home_url('/support-operations/configuration/cloudflare/')))") !== false
+    && strpos($r2_storage, "wp_safe_redirect(home_url('/support-operations/configuration/r2/'))") !== false,
     'R2 and Cloudflare actions return to the relocated Support Operations modules instead of the retired settings routes'
 );
 hc_ops_check(
@@ -367,7 +373,7 @@ hc_ops_check(
     'Support Operations provides new-tab entry points to HCK Ticket Admin, HelpCenter Admin and the HelpCenter homepage'
 );
 hc_ops_check(
-    strpos($hck_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/#history-hck'))") === false
+    strpos($hck_admin_wrapper, "wp_safe_redirect(home_url('/support-operations/history/hck/'))") === false
     && strpos($hck_admin_wrapper, "hck_admin_url('tickets/')") !== false
     && strpos($hck_dashboard, 'hck-dash-volume') !== false
     && strpos($hck_dashboard, 'hck-dash-status-layout') !== false

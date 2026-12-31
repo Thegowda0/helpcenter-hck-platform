@@ -11,6 +11,8 @@ const operationsClass = read('helpcenter-hck-platform/helpcenter/class-hc-operat
 const operationsView = read('helpcenter-hck-platform/helpcenter/admin/operations-console.php');
 const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 const aiSettings = read('helpcenter-hck-platform/helpcenter/admin/operations/config-ai-knowledgebase.php');
+const emailTemplatesPage = read('helpcenter-hck-platform/hck-ticket/admin/operations/email-templates-hck.php');
+const hckAdminWrapper = read('helpcenter-hck-platform/hck-ticket/admin/wrapper.php');
 
 const earlyRegistration = boot.indexOf('HC_Operations_Console::register();');
 const normalBoot = boot.indexOf("add_action('init', 'hc_boot', 5);");
@@ -32,9 +34,9 @@ console.log('PASS: Support Operation AJAX endpoints register early and safely');
 
 assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/?$'"),
   'Support Operation route remains registered');
-assert.ok(rewrite.includes("hc_support_command_rewrite_version') !== '0.1.23'"),
+assert.ok(rewrite.includes("hc_support_command_rewrite_version') !== '0.2.71'"),
   'existing installations trigger the new one-time rewrite refresh');
-assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.1.23', false)"),
+assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.71', false)"),
   'rewrite refresh marker advances only after the rules are registered');
 console.log('PASS: /support-operations/ route receives a one-time rewrite refresh');
 
@@ -46,13 +48,20 @@ for (const hckPath of [
   'operations/config-r2-storage.php',
   'operations/config-cloudflare.php',
   'operations/team-workload.php',
-  'operations/email-templates-hck.php',
   'operations/config-hck-general.php',
   'operations/history-hck.php'
 ]) {
   assert.ok(operationsView.includes("defined('HCK_ADMIN') && is_file(HCK_ADMIN . '" + hckPath + "')"),
     'HCK-only admin include is safely guarded: ' + hckPath);
 }
+assert.ok(operationsView.includes("include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false,
+  'HelpCenter email templates no longer render in Support Operations');
+assert.ok(emailTemplatesPage.includes('<h1>Email Templates</h1>'),
+  'HCK admin has one overall Email Templates page');
+assert.ok(emailTemplatesPage.includes("include HC_PATH . 'admin/operations/email-templates-helpcenter.php'"),
+  'the HCK Email Templates page includes all HelpCenter templates');
+assert.ok(hckAdminWrapper.includes("case 'admin-email-templates': include HCK_ADMIN . 'operations/email-templates-hck.php'; break;"),
+  'Email Templates is routed from the HCK Ticket admin only');
 console.log('PASS: HelpCenter settings no longer disappear with an unavailable HCK settings bridge');
 
 for (const [host, label] of [

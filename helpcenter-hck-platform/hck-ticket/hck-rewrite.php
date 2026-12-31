@@ -25,6 +25,7 @@ function hck_register_rewrites() {
     // =============================================
     add_rewrite_rule('^ticket/agent/?$',                  'index.php?hck_page=agent-dashboard', 'top');
     add_rewrite_rule('^ticket/admin/section/([a-z0-9-]+)/?$', 'index.php?hck_page=admin-hub&hck_hub=$matches[1]', 'top');
+    add_rewrite_rule('^ticket/admin/email-templates/?$', 'index.php?hck_page=admin-email-templates', 'top');
     add_rewrite_rule('^ticket/admin/?$',              'index.php?hck_page=admin-dashboard', 'top');
     add_rewrite_rule('^ticket/admin/tickets/?$',      'index.php?hck_page=admin-tickets',   'top');
     add_rewrite_rule('^ticket/admin/view/([0-9]+)/?$','index.php?hck_page=admin-view&hck_ticket=$matches[1]', 'top');

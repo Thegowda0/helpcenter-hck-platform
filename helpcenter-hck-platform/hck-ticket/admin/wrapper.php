@@ -10,28 +10,28 @@ $hck_page = get_query_var('hck_page') ?: 'admin-dashboard';
 $legacy_hck_settings = sanitize_key(get_query_var('hck_settings_section'));
 if ($hck_page === 'admin-settings' && in_array($legacy_hck_settings, array('r2-storage','cloudflare'), true)) {
     $target = $legacy_hck_settings === 'r2-storage' ? 'r2' : 'cloudflare';
-    wp_safe_redirect(home_url('/support-operations/#configuration-' . $target));
+    wp_safe_redirect(home_url('/support-operations/configuration/' . $target . '/'));
     exit;
 }
 if ($hck_page === 'admin-settings') {
-    $settings_target = in_array($legacy_hck_settings, array('email','automation'), true) ? 'email-hck' : 'general';
-    wp_safe_redirect(home_url('/support-operations/#' . $settings_target));
+    $settings_target = ($legacy_hck_settings === 'email') ? 'email-hck' : 'general';
+    wp_safe_redirect(home_url($settings_target === 'email-hck' ? '/ticket/admin/email-templates/' : '/support-operations/general/'));
     exit;
 }
 if ($hck_page === 'admin-sla' || ($hck_page === 'admin-hub' && sanitize_key(get_query_var('hck_hub')) === 'sla')) {
-    wp_safe_redirect(home_url('/support-operations/#sla'));
+    wp_safe_redirect(home_url('/support-operations/sla/'));
     exit;
 }
 if ($hck_page === 'admin-team' || ($hck_page === 'admin-hub' && sanitize_key(get_query_var('hck_hub')) === 'agents-team')) {
-    wp_safe_redirect(home_url('/support-operations/#agents'));
+    wp_safe_redirect(home_url('/support-operations/agents/'));
     exit;
 }
 if ($hck_page === 'admin-csat') {
-    wp_safe_redirect(home_url('/support-operations/#performance-hck-csat'));
+    wp_safe_redirect(home_url('/support-operations/performance/hck-csat/'));
     exit;
 }
 if ($hck_page === 'admin-hub' && sanitize_key(get_query_var('hck_hub')) === 'settings') {
-    wp_safe_redirect(home_url('/support-operations/#general'));
+    wp_safe_redirect(home_url('/support-operations/general/'));
     exit;
 }
 $hcops_embed = isset($_GET['hcops_embed']) && sanitize_text_field(wp_unslash($_GET['hcops_embed'])) === '1';
@@ -71,6 +71,7 @@ $menu = array(
     'admin-sla'       => 'sla',
     'admin-team'      => 'team',
     'admin-csat'      => 'csat',
+    'admin-email-templates' => 'email-templates',
 );
 $active = isset($menu[$hck_page]) ? $menu[$hck_page] : 'dashboard';
 if ($hck_page === 'admin-hub') {
@@ -136,6 +137,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
             <?php if (hck_is_supervisor_user()): ?>
             <?php if (current_user_can('manage_options')): ?>
             <div class="hck-sidebar-section-label">ADMINISTRATION</div>
+            <a href="<?php echo esc_url(home_url('/ticket/admin/email-templates/')); ?>" class="hck-sidebar-link <?php echo $hck_page === 'admin-email-templates' ? 'active' : ''; ?>" <?php echo $hck_page === 'admin-email-templates' ? 'aria-current="page"' : ''; ?>><i class="fas fa-envelope-open-text"></i><span>Email Templates</span></a>
             <?php endif; ?>
             <?php endif; ?>
             <?php endif; ?>
@@ -180,6 +182,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                     'admin-sla'       => 'SLA Management',
                     'admin-team'      => 'Team & Performance',
                     'admin-csat'      => 'Customer Satisfaction',
+                    'admin-email-templates' => 'Email Templates',
                 );
                 echo isset($titles[$hck_page]) ? esc_html($titles[$hck_page]) : 'Admin';
                 ?>
@@ -216,6 +219,7 @@ body.hcops-embedded .hck-settings-workspace-nav,body.hcops-embedded .hck-setting
                 case 'admin-customer':  include HCK_ADMIN . 'customer-view.php';  break;
                 case 'admin-customers': include HCK_ADMIN . 'customers.php';       break;
                 case 'admin-settings':  include HCK_ADMIN . 'settings.php';      break;
+                case 'admin-email-templates': include HCK_ADMIN . 'operations/email-templates-hck.php'; break;
                 case 'admin-sla':       include HCK_ADMIN . 'sla.php';           break;
                 case 'admin-team':      include HCK_ADMIN . 'team.php';          break;
                 case 'admin-csat':      hck_phase2_admin_csat_page();             break;

@@ -147,15 +147,15 @@ $base_url = home_url('/helpcenter/admin/articles/');
     </div>
 
     <?php if ($view !== 'trash'): ?>
-    <a href="<?php echo esc_url(home_url('/helpcenter/admin/articles/new/')); ?>" class="hc-admin-btn hc-admin-btn-primary">
-        <i class="fas fa-plus"></i> New Article
+    <a href="<?php echo esc_url(home_url('/helpcenter/admin/articles/new/')); ?>" class="hc-admin-btn hc-admin-btn-primary hc-admin-btn-sm hc-articles-create-button">
+        <i class="fas fa-plus" aria-hidden="true"></i> New Article
     </a>
     <?php endif; ?>
 </div>
 
 <div class="hc-admin-card">
-    <div class="hc-admin-card-body hc-flush">
-        <table class="hc-admin-table">
+    <div class="hc-admin-card-body hc-flush hc-articles-table-wrap">
+        <table class="hc-admin-table hc-articles-table">
             <thead>
                 <tr>
                     <th style="width:36px;"><input type="checkbox" class="hc-check-all" data-target=".hc-articles-tbody" id="hc-articles-select-all"></th>
