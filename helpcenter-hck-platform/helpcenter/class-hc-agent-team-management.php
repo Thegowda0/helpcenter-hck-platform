@@ -448,7 +448,7 @@ final class HC_Agent_Team_Management {
                     <?php if ($manager_option['role']==='manager'): ?>
                     <div class="hc-agent-manager-delete">
                         <label><span>Transfer this team to</span><select data-manager-replacement="<?php echo $mid; ?>"><?php foreach ($replacement_options as $replacement): if ((int)$replacement['id']===$mid) continue; ?><option value="<?php echo (int)$replacement['id']; ?>"><?php echo esc_html($replacement['name']); ?></option><?php endforeach; ?></select></label>
-                        <button type="button" class="button" data-delete-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; delete manager</button>
+                        <div class="hc-agent-manager-actions"><button type="button" class="button" data-demote-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; convert to agent</button><button type="button" class="button" data-delete-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; delete manager</button></div>
                     </div>
                     <?php endif; ?>
                 </article>
@@ -523,6 +523,17 @@ final class HC_Agent_Team_Management {
                         report('Team settings saved for agent #'+id+'.',false);
                         window.setTimeout(function(){window.location.reload()},650);
                     }catch(error){report(error.message||'Team settings could not be saved.',true)}
+                    finally{button.disabled=false}
+                });
+            });
+            root.querySelectorAll('[data-demote-manager]').forEach(function(button){
+                button.addEventListener('click',async function(){
+                    var id=button.dataset.demoteManager,selector=root.querySelector('[data-manager-replacement="'+id+'"]');
+                    if(!selector||!selector.value){report('Choose another manager before changing this account to an agent.',true);return}
+                    if(!window.confirm('Transfer this manager’s team and change this account to a support agent?'))return;
+                    button.disabled=true;
+                    try{var result=await request({task:'role',agent_id:id,role:'agent',manager_id:selector.value});if(!result.success)throw new Error(result.data&&result.data.message||'Role change failed');report(result.data.message,false);window.setTimeout(function(){window.location.reload()},650)}
+                    catch(error){report(error.message||'Role change failed.',true)}
                     finally{button.disabled=false}
                 });
             });
