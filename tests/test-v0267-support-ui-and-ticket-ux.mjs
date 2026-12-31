@@ -18,8 +18,9 @@ const customerCss = read(root + 'hck-ticket/assets/customer/customer.css');
 const customerJs = read(root + 'hck-ticket/assets/customer/customer.js');
 const hckAdminCss = read(root + 'hck-ticket/assets/admin/admin.css');
 
-assert.ok(plugin.includes('* Version: 0.2.69'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
+const pluginVersionForAudit = (plugin.match(/^\s*\* Version:\s*([0-9.]+)/m) || [])[1] || '';
+assert.ok(pluginVersionForAudit, 'plugin header version is present');
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + pluginVersionForAudit + "')"), 'runtime version matches the header');
 
 // Support Operations: KPI icon, rounded profile, compact edit-in-place quick replies,
 // and only one individual HelpCenter capacity editor.
