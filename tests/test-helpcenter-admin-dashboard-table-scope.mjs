@@ -30,8 +30,12 @@ assert.equal(summaryTables.filter(classes => classes.includes('hc-dashboard-summ
 assert.ok(summaryTables.every(classes => classes.includes('hc-dashboard-summary-table')),
   'every dashboard summary opts into the compact table style');
 
-for (const [name, source] of [['Articles', articles], ['Categories', categories], ['FAQs', faqs]]) {
+assert.match(articles, /<table class="hc-admin-table hc-articles-table"/,
+  'Articles management table retains the shared table class and its page-scoped responsive class');
+for (const [name, source] of [['Categories', categories], ['FAQs', faqs]]) {
   assert.match(source, /<table class="hc-admin-table"/, name + ' management table retains its normal table class');
+}
+for (const [name, source] of [['Articles', articles], ['Categories', categories], ['FAQs', faqs]]) {
   assert.doesNotMatch(source, /hc-dashboard-summary-table/,
     name + ' management table does not inherit dashboard-only column widths');
 }
