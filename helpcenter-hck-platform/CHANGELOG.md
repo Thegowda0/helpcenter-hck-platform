@@ -1,3 +1,12 @@
+## 0.2.74 — Integrated Support Agent teams and queue participation
+
+- Add mandatory manager assignment when creating a support agent; support-manager accounts continue to use the existing account-type flow without a manager assignment.
+- Add persistent agent-to-manager relationships, administrator fallback management when no support manager exists, existing-agent backfill, manager profiles, agent-facing My Manager / My Team profile details, and safe team transfer when a manager is demoted or removed.
+- Add role promotion/demotion controls and manager removal safeguards that transfer direct reports before deleting a manager account.
+- Add durable HelpCenter and HCK Ticket queue-exclusion controls, optional expiry/reason, and audit history. Excluded agents remain logged in and may continue existing work, but are omitted from new automatic assignments; HelpCenter queue self-claim is also blocked while excluded.
+- Show manager and product-specific queue participation in the Agent Directory and keep all manager controls inside the existing Support Agent area.
+- Preserve existing HelpCenter and HCK Ticket workload/capacity separation, agent announcement and bug-report systems, and existing ticket/conversation ownership.
+
 ## 0.2.73 — Unified email library and single General Settings save
 
 - Present HCK Ticket and HelpCenter messages in one continuous email-template accordion list; convert HelpCenter agent welcome and password-reset messages into matching entries with HCK-style preview and reset controls.
