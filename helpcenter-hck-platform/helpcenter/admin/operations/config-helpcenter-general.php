@@ -5,7 +5,7 @@ $hc_handoff_timeout_minutes = max(1, min(60, absint($s['hc_ai_support_handoff_ti
 $hc_handoff_timeout_label = $hc_handoff_timeout_minutes . ' minute' . ($hc_handoff_timeout_minutes === 1 ? '' : 's');
 $can_edit_support_settings = current_user_can('manage_options');
 ?>
-<div class="hcops-native-settings"><div class="hcops-native-settings-head"><span class="hcops-eyebrow">HELP CENTER GENERAL</span><h2>HelpCenter support settings</h2><p>Conversation file sharing, queue routing, follow-up, notifications and HelpCenter attachment limits. Agent eligibility is now managed centrally in Support Agents.</p></div>
+<div class="hcops-native-settings"><div class="hcops-native-settings-head"><h2>HelpCenter support settings</h2><p>Conversation file sharing, queue routing, follow-up, notifications and HelpCenter attachment limits. Agent eligibility is now managed centrally in Support Agents.</p></div>
 <nav class="hc-support-settings-nav" aria-label="HelpCenter support settings"><a href="#support-media"><i class="fa-solid fa-paperclip" aria-hidden="true"></i><span>File sharing</span></a><a href="#support-context"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Conversation context</span></a><a href="#support-followup"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Follow-up</span></a><a href="#support-notifications"><i class="fa-solid fa-bell" aria-hidden="true"></i><span>Shared alerts</span></a><a href="#support-attachments"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>File limits</span></a></nav>
 <form id="hcSettingsForm" class="hc-admin-settings hc-support-settings-form">
 <input type="hidden" name="hc_settings_scope" value="support">
