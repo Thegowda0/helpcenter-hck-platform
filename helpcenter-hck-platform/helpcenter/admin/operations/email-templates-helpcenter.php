@@ -150,15 +150,17 @@
    button.setAttribute('data-hc-email-token',token);button.setAttribute('aria-label','Insert '+token+' into email body');
    code.replaceWith(button);
   });
+  var actions=document.createElement('div');
+  actions.className='hcops-template-actions';
   var preview=document.createElement('button');
-  preview.type='button';preview.className='hcops-email-preview-trigger';
-  preview.innerHTML='<i class="fa-solid fa-eye" aria-hidden="true"></i> Preview email';
+  preview.type='button';preview.className='hcops-email-preview-trigger hck-admin-btn hck-admin-btn-primary hck-admin-btn-sm';
+  preview.innerHTML='<i class="fa-solid fa-eye" aria-hidden="true"></i> Preview';
   preview.addEventListener('click',function(){openPreview(details)});
-  tokenPanel.appendChild(preview);
+  actions.appendChild(preview);
   var subject=details.querySelector('input[name$="_subject"]');
   if(subject){
    var reset=document.createElement('button');
-   reset.type='button';reset.className='hcops-email-reset-trigger';
+   reset.type='button';reset.className='hcops-email-reset-trigger hck-admin-btn hck-admin-btn-outline hck-admin-btn-sm';
    reset.innerHTML='<i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset to Default';
    reset.addEventListener('click',function(){
     if(Object.prototype.hasOwnProperty.call(defaults,subject.name))subject.value=defaults[subject.name];
@@ -166,8 +168,9 @@
     subject.dispatchEvent(new Event('input',{bubbles:true}));
     body.dispatchEvent(new Event('input',{bubbles:true}));
    });
-   tokenPanel.appendChild(reset);
+   actions.appendChild(reset);
   }
+  details.appendChild(actions);
   tokenPanel.addEventListener('click',function(event){
    var button=event.target.closest('[data-hc-email-token]');
    if(button)insertToken(body,button.dataset.hcEmailToken);
