@@ -1951,13 +1951,13 @@ window.hcAdmin = {
 .hcops-agent-profile-avatar{width:58px!important;height:58px!important;flex:0 0 58px!important;border-radius:50%!important;box-shadow:0 5px 14px rgba(70,65,160,.12)!important}
 .hcops-agent-detail-kpis>div{min-height:86px!important;border-radius:12px!important;background:linear-gradient(145deg,#fff,#f8f9fd)!important}
 .hcops-agent-detail-kpis>div{position:relative!important;padding:42px 13px 13px!important;overflow:hidden!important}
-.hcops-agent-detail-kpis>div:before{position:absolute;top:11px;left:12px;display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#efedff;color:#5a50bd;font-family:"Font Awesome 7 Free";font-weight:900;font-size:11px;content:"\\f590"}
-.hcops-agent-detail-kpis>div:nth-child(2):before{content:"\\f145";background:#eaf7f0;color:#20815d}
-.hcops-agent-detail-kpis>div:nth-child(3):before{content:"\\f058";background:#eef4ff;color:#416ca8}
-.hcops-agent-detail-kpis>div:nth-child(4):before{content:"\\f021";background:#fff5e6;color:#a66e19}
-.hcops-agent-detail-kpis>div:nth-child(5):before{content:"\\f3e5";background:#f2efff;color:#655abd}
-.hcops-agent-detail-kpis>div:nth-child(6):before{content:"\\f007";background:#eef4ff;color:#416ca8}
-.hcops-agent-detail-kpis>div:nth-child(7):before{content:"\\f017";background:#fff5e6;color:#a66e19}
+.hcops-agent-detail-kpis>div:before{position:absolute;top:11px;left:12px;display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#efedff;color:#5a50bd;font-family:"Font Awesome 7 Free";font-weight:900;font-size:11px;content:"\f590"}
+.hcops-agent-detail-kpis>div:nth-child(2):before{content:"\f145";background:#eaf7f0;color:#20815d}
+.hcops-agent-detail-kpis>div:nth-child(3):before{content:"\f058";background:#eef4ff;color:#416ca8}
+.hcops-agent-detail-kpis>div:nth-child(4):before{content:"\f021";background:#fff5e6;color:#a66e19}
+.hcops-agent-detail-kpis>div:nth-child(5):before{content:"\f3e5";background:#f2efff;color:#655abd}
+.hcops-agent-detail-kpis>div:nth-child(6):before{content:"\f007";background:#eef4ff;color:#416ca8}
+.hcops-agent-detail-kpis>div:nth-child(7):before{content:"\f017";background:#fff5e6;color:#a66e19}
 
 .hcops-agent-detail-grid>.hcops-card{min-width:0!important;border-radius:13px!important}
 .hcops-email-template-editor{border-color:#e3e8f1!important;box-shadow:0 3px 12px rgba(28,39,67,.035)!important}
