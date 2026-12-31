@@ -39,10 +39,10 @@ $issue_total = count($issues);
 ?>
 <div class="hc-admin-page-head"><div><h1>SEO Audit</h1><p>Read-only checks for published Help Center articles. Nothing is changed automatically.</p></div><a class="hc-admin-link" href="<?php echo esc_url(home_url('/helpcenter-sitemap.xml')); ?>" target="_blank" rel="noopener">View XML Sitemap <i class="fas fa-arrow-up-right-from-square"></i></a></div>
 <div class="hc-admin-stats">
- <div class="hc-admin-stat"><div><span class="hc-admin-stat-value"><?php echo number_format_i18n(count($all)); ?></span><span class="hc-admin-stat-label">Published articles</span></div></div>
- <div class="hc-admin-stat"><div><span class="hc-admin-stat-value"><?php echo number_format_i18n($category_count); ?></span><span class="hc-admin-stat-label">Published categories</span></div></div>
- <div class="hc-admin-stat"><div><span class="hc-admin-stat-value"><?php echo number_format_i18n($issue_total); ?></span><span class="hc-admin-stat-label">Audit findings</span></div></div>
- <div class="hc-admin-stat"><div><span class="hc-admin-stat-value"><?php echo $schema_on ? 'Enabled' : 'Disabled'; ?></span><span class="hc-admin-stat-label">Schema output</span></div></div>
+ <div class="hc-admin-stat"><span class="hc-admin-stat-icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span><div><span class="hc-admin-stat-value"><?php echo number_format_i18n(count($all)); ?></span><span class="hc-admin-stat-label">Published articles</span></div></div>
+ <div class="hc-admin-stat"><span class="hc-admin-stat-icon"><i class="fa-solid fa-folder-tree" aria-hidden="true"></i></span><div><span class="hc-admin-stat-value"><?php echo number_format_i18n($category_count); ?></span><span class="hc-admin-stat-label">Published categories</span></div></div>
+ <div class="hc-admin-stat"><span class="hc-admin-stat-icon"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span><div><span class="hc-admin-stat-value"><?php echo number_format_i18n($issue_total); ?></span><span class="hc-admin-stat-label">Audit findings</span></div></div>
+ <div class="hc-admin-stat"><span class="hc-admin-stat-icon"><i class="fa-solid fa-code" aria-hidden="true"></i></span><div><span class="hc-admin-stat-value"><?php echo $schema_on ? 'Enabled' : 'Disabled'; ?></span><span class="hc-admin-stat-label">Schema output</span></div></div>
 </div>
 <div class="hc-admin-card"><div class="hc-admin-card-head"><h3>Site-wide checks</h3></div><div class="hc-admin-card-body"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px">
  <div><strong>Sitemap endpoint</strong><p><a href="<?php echo esc_url(home_url('/helpcenter-sitemap.xml')); ?>" target="_blank" rel="noopener"><?php echo esc_html(home_url('/helpcenter-sitemap.xml')); ?></a></p><small>Generated dynamically from currently public categories and articles.</small></div>
