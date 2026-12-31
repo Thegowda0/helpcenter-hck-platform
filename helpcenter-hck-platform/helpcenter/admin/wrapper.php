@@ -228,7 +228,6 @@ body.hcops-embedded .hc-support-save-dock{left:12px!important;right:12px!importa
                     array('label'=>'Categories','url'=>home_url('/helpcenter/admin/categories/'),'pages'=>array('admin-categories','admin-category-edit')),
                     array('label'=>'FAQs','url'=>home_url('/helpcenter/admin/faqs/'),'pages'=>array('admin-faqs','admin-faq-edit')),
                     array('label'=>'Popular','url'=>home_url('/helpcenter/admin/popular/'),'pages'=>array('admin-popular')),
-                    array('label'=>'Revisions','url'=>home_url('/helpcenter/admin/section/knowledge-base/'),'pages'=>array('admin-revisions'))
                 );
                 $hc_kb_current_page = sanitize_key($page);
             ?>
