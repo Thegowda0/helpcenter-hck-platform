@@ -4821,3 +4821,11 @@ body.woocommerce-account [class*="floating"][class*="order"] {
 .hck-stars .hck-star:focus-visible{outline:2px solid #d97706;outline-offset:3px;border-radius:5px}
 @keyframes hckRatingStarPop{0%{transform:scale(.82)}65%{transform:scale(1.16)}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.hck-stars .hck-star,.hck-stars .hck-star.active{animation:none!important;transition:none!important}}
+
+/* v0.2.69: keep customer empty-state and recent-ticket cards centered, framed and padded. */
+.hck-page-my-tickets .hck-empty,.hck-page-dashboard .hck-empty{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:38px 20px!important;margin:0!important}
+.hck-page-my-tickets .hck-empty>i,.hck-page-dashboard .hck-empty>i{display:block!important;position:static!important;float:none!important;margin:0 auto 14px!important;text-align:center!important;line-height:1!important}
+.hck-page-dashboard .hck-ticket-list,.hck-page-my-tickets .hck-ticket-list{gap:11px!important;padding:2px!important}
+.hck-page-dashboard .hck-ticket-row,.hck-page-my-tickets .hck-ticket-row{border:1px solid var(--c-border,#e2e8f0)!important;border-radius:13px!important;margin:0 0 2px!important;overflow:hidden!important;box-sizing:border-box!important}
+.hck-page-dashboard .hck-ticket-row:last-child,.hck-page-my-tickets .hck-ticket-row:last-child{margin-bottom:2px!important}
+.hck-page-dashboard .hck-ticket-list,.hck-page-my-tickets .hck-ticket-list{padding-bottom:4px!important}
