@@ -24,15 +24,15 @@ const webPush = read(root + 'helpcenter/admin/web-push.php');
 const changelog = read(root + 'CHANGELOG.md');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
-assert.equal(version, '0.2.72');
+assert.equal(version, '0.2.73');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + version + "')"));
 
 // Direct Support Operations routes are registered and survive the early bootstrap fallback.
 assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/([a-z0-9-]+(?:\\/[a-z0-9-]+)?)/?$'"));
 assert.ok(rewrite.includes("'index.php?hc_page=support-operations-console&hc_ops_section=$matches[1]'"));
 assert.ok(rewrite.includes("$vars[] = 'hc_ops_section';"));
-assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== '0.2.72'"));
-assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.72', false)"));
+assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== '0.2.73'"));
+assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.73', false)"));
 const matcherStart = plugin.indexOf('function hc_platform_support_operations_is_request()');
 const matcherEnd = plugin.indexOf("if (!function_exists('hc_platform_support_operations_request_fallback'))", matcherStart);
 assert.ok(matcherStart >= 0 && matcherEnd > matcherStart);
@@ -56,11 +56,12 @@ assert.ok(operations.includes("var initial=root.dataset.initialSection||'overvie
 assert.ok(operations.includes('function setNestedView('));
 assert.ok(!operations.includes('var currentHash='));
 assert.ok(!operations.includes("history.replaceState(null,'','#"));
+assert.ok(operations.includes('#hc-ai-tab-') && operations.includes('window.history.replaceState(null,document.title,window.location.pathname+window.location.search)'), 'known stale AI tab fragments are stripped while clean routes remain canonical');
 assert.ok(!operations.includes('data-ops-tab="email"'));
 assert.ok(!operations.includes('id="hcops-email-panel"'));
 assert.ok(!operations.includes('data-email-view'));
 for (const category of ['experience','ticket-setup','automation','files','notifications']) assert.ok(operations.includes('data-general-view="'+category+'"'));
-assert.ok(operations.includes('hcops-general-settings-unified-v0272'));
+assert.ok(operations.includes('hcops-general-settings-unified-v0273'));
 assert.ok(!operations.includes('hcops-eyebrow'));
 assert.ok(!operations.includes('SERVICE LEVEL MONITORING'));
 assert.ok(!helpcenterGeneral.includes('HELP CENTER GENERAL'));
@@ -111,8 +112,26 @@ assert.ok(hckEmailPage.includes("$hcops_hck_settings_section = 'email';"));
 assert.equal((hckEmailPage.match(/include HCK_ADMIN \. 'settings\.php'/g) || []).length, 1);
 assert.ok(hckEmailPage.includes("require_once HC_PATH . 'admin/operations/email-template-data.php'"));
 assert.ok(hckEmailPage.includes("include HC_PATH . 'admin/operations/email-templates-helpcenter.php'"));
-assert.ok(hckEmailPage.includes('hck-email-templates-group'));
-assert.ok(hckEmailPage.includes('hck-helpcenter-email-templates'));
+assert.ok(hckEmailPage.includes('hck-email-templates-stream'));
+assert.ok(!hckEmailPage.includes('hck-email-templates-group'));
+assert.ok(!hckEmailPage.includes('HCK Ticket email settings'));
+assert.ok(!hckEmailPage.includes('HelpCenter email settings'));
+assert.ok(helpcenterTemplate.includes('data-hc-template="welcome"'));
+assert.ok(helpcenterTemplate.includes('data-hc-template="reset"'));
+assert.ok(helpcenterTemplate.includes('class="hcops-email-template-editor"'));
+assert.ok(!helpcenterTemplate.includes('Email template studio'));
+assert.ok(!helpcenterTemplate.includes('HelpCenter support email templates'));
+assert.ok(helpcenterTemplate.includes('hcops-template-actions'));
+assert.ok(helpcenterTemplate.includes('Reset to Default'));
+assert.ok(operations.includes('id="hcops-general-save-all"'));
+assert.equal((operations.match(/id="hcops-general-save-all"/g)||[]).length,1);
+assert.ok(operations.includes('hcActions.hidden=true;') && operations.includes('hckActions.hidden=true;'));
+assert.ok(operations.includes('hcForm.requestSubmit(hcSubmit);hckForm.requestSubmit(hckSubmit);'));
+assert.ok(operations.includes('if(!staticSettingsRoute)'));
+assert.ok(operations.includes('.hcops-general-content-grid{display:block;columns:2;'));
+assert.ok(operations.includes('@media(max-width:820px)'));
+assert.ok(fs.readFileSync(new URL('../helpcenter-hck-platform/helpcenter/assets/js/admin.js', import.meta.url), 'utf8').includes("system: 'helpcenter'"));
+assert.ok(fs.readFileSync(new URL('../helpcenter-hck-platform/hck-ticket/assets/admin/admin.js', import.meta.url), 'utf8').includes("system: 'hck'"));
 assert.ok(hckEmailPage.includes("current_user_can('manage_options')"));
 assert.ok(hckSettings.includes("array('automation','all')"));
 assert.ok(hckSettings.includes("$hck_settings_section === 'email'"));
@@ -163,11 +182,11 @@ assert.ok(adminCss.includes('min-width:780px'));
 // The CSS comment no longer leaks into the rendered AI settings page.
 assert.ok(!aiKnowledge.includes('/* v0.2.68: compact AI indexing controls and provider/model selection cards */'));
 assert.ok(aiKnowledge.includes('<style id="hc-ai-knowledge-layout-final-v0268">'));
-assert.ok(changelog.startsWith('## 0.2.72 — Server-rendered Support Operations and unified settings'));
+assert.ok(changelog.startsWith('## 0.2.73 — Server-rendered Support Operations and unified settings'));
 
 for (const [name, source] of Object.entries({operations, hckEmailPage, helpcenterTemplate, templateData, adminCss, helpcenterGeneral, webPush})) {
   assert.equal((source.match(/<style\b/gi) || []).length, (source.match(/<\/style>/gi) || []).length, name + ' style tags must be balanced');
   assert.equal((source.match(/<script\b/gi) || []).length, (source.match(/<\/script>/gi) || []).length, name + ' script tags must be balanced');
 }
 
-console.log('PASS: v0.2.72 server-rendered Support Operations, unified settings and email template routing.');
+console.log('PASS: v0.2.73 server-rendered Support Operations, unified settings and email template routing.');
