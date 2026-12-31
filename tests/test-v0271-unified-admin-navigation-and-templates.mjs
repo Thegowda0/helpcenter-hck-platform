@@ -28,7 +28,7 @@ assert.equal(version, '0.2.71');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + version + "')"));
 
 // Direct Support Operations routes are registered and survive the early bootstrap fallback.
-assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/([a-z0-9-]+(?:\\/[a-z0-9-]+)?)/?));"));
+assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/([a-z0-9-]+(?:\\/[a-z0-9-]+)?)/?$'"));
 assert.ok(rewrite.includes("'index.php?hc_page=support-operations-console&hc_ops_section=$matches[1]'"));
 assert.ok(rewrite.includes("$vars[] = 'hc_ops_section';"));
 assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== '0.2.71'"));
