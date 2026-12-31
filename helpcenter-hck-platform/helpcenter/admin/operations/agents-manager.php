@@ -123,10 +123,10 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
      <label><span>Work email address</span><input type="email" name="email" required autocomplete="email" placeholder="agent@example.com"></label>
      <label><span>Support account type</span><select name="account_type"><option value="agent">Support agent</option><option value="manager">Support manager · team lead</option></select><small>Managers use the same restricted support portal; this does not grant WordPress administrator access.</small></label>
     </div>
-    <div class="hc-agent-capacity-row">
-     <div><strong>Default HelpCenter conversation capacity</strong><small>Maximum active HelpCenter human-support conversations per agent. HCK tickets use their own separate limit in the HCK Team workspace.</small></div>
-     <label><span class="screen-reader-text">Default HelpCenter conversation capacity</span><input type="number" name="live_capacity" min="1" max="500" step="1" value="<?php echo esc_attr($default_live_capacity); ?>" required aria-label="Default HelpCenter conversation capacity"></label>
-     <small class="hc-agent-capacity-default">Default: <?php echo esc_html($default_live_capacity); ?></small>
+    <div class="hc-agent-capacity-row hc-agent-capacity-inherited">
+     <div><strong>HelpCenter conversation capacity</strong><small>New agents inherit the current default (<?php echo esc_html($default_live_capacity); ?>). To set an individual limit, use Agent Directory → HC limit after the account is created. HCK ticket capacity stays separate.</small></div>
+     <span class="hc-agent-capacity-default"><i class="fa-solid fa-lock" aria-hidden="true"></i> Inherited default · <?php echo esc_html($default_live_capacity); ?></span>
+     <input type="hidden" name="live_capacity" value="<?php echo esc_attr($default_live_capacity); ?>">
     </div>
     <details class="hc-agent-advanced" id="hc-agent-account-options">
      <summary><span><strong>Account options</strong><small>Login ID and password settings · optional</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
@@ -319,6 +319,10 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
 #hc-agents-admin .hc-agent-workload-meter{height:6px;overflow:hidden;border-radius:99px;background:#edf0f5}
 #hc-agents-admin .hc-agent-workload-meter span{display:block;height:100%;border-radius:inherit;background:#6c63ca;transition:width .2s ease}
 #hc-agents-admin .hc-agent-workload-meter[aria-label^="0 of"] span{background:#aeb5c3}
+#hc-agents-admin .hc-agent-capacity-inherited{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 14px}
+#hc-agents-admin .hc-agent-capacity-inherited>div{min-width:0}
+#hc-agents-admin .hc-agent-capacity-inherited .hc-agent-capacity-default{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:7px 9px;border:1px solid #e5e9f1;border-radius:8px;background:#f7f8fc;color:#6d7890;font-size:10px;font-weight:750}
+@media(max-width:600px){#hc-agents-admin .hc-agent-capacity-inherited{grid-template-columns:minmax(0,1fr)}#hc-agents-admin .hc-agent-capacity-inherited .hc-agent-capacity-default{justify-self:start}}
 #hc-agents-admin .hc-agent-capacity-field{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px;margin:0;color:#8990a2;font-size:9px;font-weight:650}
 #hc-agents-admin .hc-agent-capacity-field input{width:52px;min-height:32px;padding:5px 6px;text-align:center;font-size:11px;font-weight:750}
 #hc-agents-admin .hc-agent-row-actions{display:flex;justify-content:flex-end}
