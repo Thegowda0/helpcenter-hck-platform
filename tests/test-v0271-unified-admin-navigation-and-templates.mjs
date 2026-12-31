@@ -103,7 +103,7 @@ assert.ok(hckEmailPage.includes("include HC_PATH . 'admin/operations/email-templ
 assert.ok(hckEmailPage.includes('hck-email-templates-group'));
 assert.ok(hckEmailPage.includes('hc-helpcenter-email-templates'));
 assert.ok(hckEmailPage.includes("current_user_can('manage_options')"));
-assert.ok(hckSettings.includes("$hck_settings_section === 'automation'"));
+assert.ok(hckSettings.includes("array('automation','all')"));
 assert.ok(hckSettings.includes("$hck_settings_section === 'email'"));
 assert.ok(hckSettings.includes('id="hckSettingsForm"'));
 assert.ok(hckSettings.includes('id="hckEmailSettingsForm"'));
