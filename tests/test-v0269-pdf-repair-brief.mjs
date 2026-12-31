@@ -36,7 +36,7 @@ assert.ok(ai.includes('.hc-ai-conversation-card[hidden]{display:none!important}'
 assert.ok(adminJs.includes('var sortAliases'));
 assert.ok(adminJs.includes("'last updated':'last_action'"));
 assert.ok(adminJs.includes("'article count':'articles'"));
-assert.ok(adminJs.includes("headingKey.replace(/\\s+/g, ' ')"));
+assert.ok(adminJs.includes(".toLowerCase().replace(/\\s+/g, ' ')"));
 assert.ok(searchLog.includes('hc-search-analytics-sort-v1'));
 assert.ok(searchLog.includes("root.addEventListener('click'"));
 assert.ok(adminJs.includes('if (serverSortable)'));
