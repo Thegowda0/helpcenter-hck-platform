@@ -513,6 +513,11 @@ final class HC_Agent_Team_Management {
         $tables = self::tables();
         $activity = $wpdb->get_results("SELECT * FROM {$tables['audit']} ORDER BY id DESC LIMIT 25");
         $agents = get_users(array('role'=>'hc_support_agent','orderby'=>'display_name','order'=>'ASC','number'=>1000));
+        $agent_ids = array_map('absint', wp_list_pluck($agents, 'ID'));
+        $manager_assignments = self::manager_assignments_for_users($agent_ids);
+        $queue_states = self::queue_states_for_users($agent_ids);
+        $excluded_agent_ids = array();
+        foreach ($agent_ids as $agent_id) if (!empty($queue_states[$agent_id]['helpcenter']['excluded']) || !empty($queue_states[$agent_id]['hck']['excluded'])) $excluded_agent_ids[] = $agent_id;
         $managers = self::get_manager_options(0, true);
         $replacement_options = $managers;
         $admin_replacements = get_users(array('role'=>'administrator','orderby'=>'display_name','order'=>'ASC','number'=>500));
@@ -528,7 +533,7 @@ final class HC_Agent_Team_Management {
             <div class="hc-agent-team-summary">
                 <div><strong><?php echo count($managers); ?></strong><span>Managers available for assignment</span></div>
                 <div><strong><?php echo count($agents); ?></strong><span>Support agents</span></div>
-                <div><strong><?php echo count(array_filter($agents,function($a){return self::is_queue_excluded($a->ID,'helpcenter') || self::is_queue_excluded($a->ID,'hck');})); ?></strong><span>Agents excluded from at least one queue</span></div>
+                <div><strong><?php echo count($excluded_agent_ids); ?></strong><span>Agents excluded from at least one queue</span></div>
             </div>
             <div class="hc-agent-team-manager-list">
             <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=self::agents_for_manager($mid); ?>
@@ -547,7 +552,7 @@ final class HC_Agent_Team_Management {
             <div class="hc-agent-team-table-wrap">
                 <div class="hc-agent-team-table-heading"><strong>Agent manager assignments &amp; queue participation</strong><small>Existing tickets and conversations are not moved by these controls.</small></div>
                 <table class="widefat striped"><thead><tr><th>Agent</th><th>Assigned manager</th><th>Role</th><th>Queue participation</th><th>Actions</th></tr></thead><tbody>
-                <?php foreach ($agents as $agent): $manager_id=self::get_agent_manager_id($agent->ID); $hc=self::queue_state($agent->ID,'helpcenter'); $hck=self::queue_state($agent->ID,'hck'); ?>
+                <?php foreach ($agents as $agent): $manager_id=(int)($manager_assignments[(int)$agent->ID]??0); $hc=$queue_states[(int)$agent->ID]['helpcenter']??array('excluded'=>false,'reason'=>'','expires_at'=>''); $hck=$queue_states[(int)$agent->ID]['hck']??array('excluded'=>false,'reason'=>'','expires_at'=>''); ?>
                     <tr data-team-agent="<?php echo (int)$agent->ID; ?>">
                         <td><strong><?php echo esc_html($agent->display_name?:$agent->user_login); ?></strong><small><?php echo esc_html($agent->user_email); ?></small></td>
                         <td><select data-team-manager="<?php echo (int)$agent->ID; ?>"><?php foreach ($managers as $option): ?><option value="<?php echo (int)$option['id']; ?>" <?php selected($manager_id,(int)$option['id']); ?>><?php echo esc_html($option['name']); ?></option><?php endforeach; ?></select></td>
