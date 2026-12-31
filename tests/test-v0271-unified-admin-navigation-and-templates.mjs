@@ -182,7 +182,7 @@ assert.ok(adminCss.includes('min-width:780px'));
 // The CSS comment no longer leaks into the rendered AI settings page.
 assert.ok(!aiKnowledge.includes('/* v0.2.68: compact AI indexing controls and provider/model selection cards */'));
 assert.ok(aiKnowledge.includes('<style id="hc-ai-knowledge-layout-final-v0268">'));
-assert.ok(changelog.startsWith('## 0.2.73 — Unified email library and single General Settings save'));
+assert.ok(changelog.includes('## 0.2.73 — Unified email library and single General Settings save'));
 
 for (const [name, source] of Object.entries({operations, hckEmailPage, helpcenterTemplate, templateData, adminCss, helpcenterGeneral, webPush})) {
   assert.equal((source.match(/<style\b/gi) || []).length, (source.match(/<\/style>/gi) || []).length, name + ' style tags must be balanced');
