@@ -340,15 +340,16 @@ hc_native_ops_check(
     'AI conversation history renders in the Conversation History workspace instead of routing through a shortcut button'
 );
 hc_native_ops_check(
-    strpos($ops, 'data-email-view="helpcenter"') !== false
-    && strpos($ops, 'data-email-view="hck"') !== false
-    && strpos($ops, 'data-general-view="helpcenter"') !== false
-    && strpos($ops, 'data-general-view="hck"') !== false
-    && strpos($ops, 'data-email-content="hck" hidden') !== false
-    && strpos($ops, 'data-general-content="hck" hidden') !== false
-    && strpos($ops, "emailMatch=currentHash.match(/^email-(helpcenter|hck)$/)") !== false
-    && strpos($ops, "generalMatch=currentHash.match(/^general-(helpcenter|hck)$/)") !== false,
-    'Email and General editors are separated into native product-specific sub-workspaces'
+    strpos($ops, 'data-general-content="helpcenter"') !== false
+    && strpos($ops, 'data-general-content="hck"') !== false
+    && strpos($ops, 'data-general-view=') === false
+    && strpos($ops, 'data-email-view=') === false
+    && strpos($ops, 'data-general-content="hck" hidden') === false
+    && strpos($ops, 'id="hcops-email-panel"') === false
+    && strpos($ops, 'location.hash') === false
+    && strpos($src['hck_emails'], "settings_section = 'email';") !== false
+    && strpos($src['hck_emails'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false,
+    'General Settings is a continuous combined page and unified Email Templates lives in the HCK admin'
 );
 hc_native_ops_check(
     strpos($ops, 'id="hcops-agent-detail-select"') !== false
