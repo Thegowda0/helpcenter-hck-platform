@@ -132,11 +132,11 @@ $base_url = home_url('/helpcenter/admin/categories/');
                 <tr>
                     <th style="width:36px;"><input type="checkbox" class="hc-check-all" data-target=".hc-cats-tbody" id="hc-cats-select-all"></th>
                     <th style="width:42px;">Move</th>
-                    <th>Name</th>
+                    <th data-orderby="name">Name</th>
                     <th>Slug</th>
-                    <th>Articles</th>
-                    <th>Status</th>
-                    <th>Last Action</th>
+                    <th data-orderby="articles">Articles</th>
+                    <th data-orderby="status">Status</th>
+                    <th data-orderby="last_action">Last Action</th>
                     <th style="width:140px;">Actions</th>
                 </tr>
             </thead>
