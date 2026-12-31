@@ -85,7 +85,7 @@ assert.ok(structuralMarkup.includes('id="hcops-mobile-nav-backdrop"')
   && structuralMarkup.includes('id="hcops-mobile-sidebar-close"'),
   'the drawer includes an overlay and an explicit close control');
 const drawerStart=source.indexOf("var mobileMenuToggle=document.getElementById('hcops-mobile-menu-toggle')");
-const drawerEnd=source.indexOf("root.querySelectorAll('[data-ops-go]')",drawerStart);
+const drawerEnd=source.indexOf("var initial=root.dataset.initialSection||'overview'",drawerStart);
 const drawerController=source.slice(drawerStart,drawerEnd);
 assert.ok(drawerStart>=0&&drawerEnd>drawerStart
   && drawerController.includes("mobileMenuToggle.addEventListener('click'")
