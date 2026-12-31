@@ -92,7 +92,7 @@ for (const category of ['experience','ticket-setup','automation','files','notifi
 assert.ok(generalPanel.includes('id="hcops-general-source"'));
 assert.ok(generalPanel.includes("include HC_PATH . 'admin/operations/config-helpcenter-general.php'"));
 assert.ok(generalPanel.includes("include HCK_ADMIN . 'operations/config-hck-general.php'"));
-assert.ok(generalPanel.includes('hcops-general-settings-unified-v0272'));
+assert.ok(generalPanel.includes('hcops-general-settings-unified-v0273'));
 assert.ok(operations.includes('.hcops-general-workspace{'));
 assert.ok(operations.includes('.hcops-general-nav button.is-active'));
 assert.ok(operations.includes('.hcops-general-setting-card'));
@@ -182,11 +182,11 @@ assert.ok(adminCss.includes('min-width:780px'));
 // The CSS comment no longer leaks into the rendered AI settings page.
 assert.ok(!aiKnowledge.includes('/* v0.2.68: compact AI indexing controls and provider/model selection cards */'));
 assert.ok(aiKnowledge.includes('<style id="hc-ai-knowledge-layout-final-v0268">'));
-assert.ok(changelog.startsWith('## 0.2.73 — Server-rendered Support Operations and unified settings'));
+assert.ok(changelog.startsWith('## 0.2.73 — Unified email library and single General Settings save'));
 
 for (const [name, source] of Object.entries({operations, hckEmailPage, helpcenterTemplate, templateData, adminCss, helpcenterGeneral, webPush})) {
   assert.equal((source.match(/<style\b/gi) || []).length, (source.match(/<\/style>/gi) || []).length, name + ' style tags must be balanced');
   assert.equal((source.match(/<script\b/gi) || []).length, (source.match(/<\/script>/gi) || []).length, name + ' script tags must be balanced');
 }
 
-console.log('PASS: v0.2.73 server-rendered Support Operations, unified settings and email template routing.');
+console.log('PASS: v0.2.73 unified email library, single settings save, and direct Support Operations navigation.');
