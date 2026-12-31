@@ -506,11 +506,11 @@ class HC_Production_Upgrades {
         $last = (string) get_option('hc_kb_health_last_run', '');
         $counts = $wpdb->get_results("SELECT finding_type,COUNT(*) AS total FROM {$table} WHERE status='open' GROUP BY finding_type", ARRAY_A);
         $rows = $wpdb->get_results("SELECT finding_type,severity,article_id,related_article_id,title,details,created_at FROM {$table} WHERE status='open' ORDER BY FIELD(severity,'critical','warning','info'),updated_at DESC,id DESC LIMIT 100", ARRAY_A);
-        echo '<div class="hcops-card"><div class="hcops-card-head"><div><h3><i class="fa-solid fa-heart-pulse"></i> Knowledge base health</h3><p>Monthly checks for broken links, stale articles receiving negative feedback and possible factual contradictions.</p></div><span class="hcops-status-pill">' . esc_html(ucwords(str_replace('_', ' ', $status))) . '</span></div><div class="hcops-card-body">';
+        echo '<div class="hcops-card hcops-kb-health-card" id="hcops-kb-health-card"><div class="hcops-card-head"><div><h3><i class="fa-solid fa-heart-pulse"></i> Knowledge base health</h3><p>Monthly checks for broken links, stale articles receiving negative feedback and possible factual contradictions.</p></div><span class="hcops-status-pill"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ' . esc_html(ucwords(str_replace('_', ' ', $status))) . '</span></div><div class="hcops-card-body">';
         echo '<p><strong>Last completed scan:</strong> ' . esc_html($last ?: 'Not yet run') . ' &nbsp; <strong>Schedule:</strong> Monthly</p><div class="hcops-kpis">';
-        foreach ((array) $counts as $count) echo '<article class="hcops-kpi"><div class="hcops-kpi-head">' . esc_html(ucwords(str_replace('_', ' ', $count['finding_type']))) . '</div><strong>' . (int) $count['total'] . '</strong><small>Open findings</small></article>';
-        if (!$counts) echo '<article class="hcops-kpi"><div class="hcops-kpi-head">No open findings</div><strong>0</strong><small>No issues flagged in the latest saved scan.</small></article>';
-        echo '</div><p><button type="button" class="button button-primary" id="hcKbHealthRunNow">Run KB Health scan now</button> <span id="hcKbHealthRunStatus" role="status" aria-live="polite"></span></p>';
+        foreach ((array) $counts as $count) { $type = (string) ($count['finding_type'] ?? 'finding'); $icon = strpos($type, 'link') !== false ? 'fa-link' : (strpos($type, 'stale') !== false ? 'fa-clock' : (strpos($type, 'contradiction') !== false ? 'fa-scale-balanced' : 'fa-triangle-exclamation')); echo '<article class="hcops-kpi"><div class="hcops-kpi-head">' . esc_html(ucwords(str_replace('_', ' ', $type))) . '<span class="hcops-kpi-icon"><i class="fa-solid ' . esc_attr($icon) . '" aria-hidden="true"></i></span></div><strong>' . (int) $count['total'] . '</strong><small>Open findings</small></article>'; }
+        if (!$counts) echo '<article class="hcops-kpi" style="--kpi-glow:#eaf7f0;--kpi-icon-bg:#eaf7f0;--kpi-icon:#20815d"><div class="hcops-kpi-head">No open findings <span class="hcops-kpi-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span></div><strong>0</strong><small>No issues flagged in the latest saved scan.</small></article>';
+        echo '</div><p class="hcops-kb-health-actions"><button type="button" class="button button-primary" id="hcKbHealthRunNow"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Run KB Health scan now</button> <span id="hcKbHealthRunStatus" role="status" aria-live="polite"></span></p>';
         if ($rows) {
             echo '<div class="hcops-table-wrap"><table class="widefat striped"><thead><tr><th>Finding</th><th>Severity</th><th>Article IDs</th><th>Details</th><th>Detected</th></tr></thead><tbody>';
             foreach ($rows as $row) {
@@ -522,6 +522,7 @@ class HC_Production_Upgrades {
             echo '<p>No open findings are currently recorded. Automated checks do not replace an editorial review.</p>';
         }
         echo '</div></div>';
+        echo '<style id="hcops-kb-health-polish-v0269">#hcops-kb-health-card{min-width:0;max-width:100%;overflow:hidden}#hcops-kb-health-card .hcops-card-head{align-items:center;gap:14px}#hcops-kb-health-card .hcops-status-pill{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}#hcops-kb-health-card .hcops-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#hcops-kb-health-card .hcops-kpi{min-width:0;min-height:104px}#hcops-kb-health-card .hcops-kpi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}#hcops-kb-health-card .hcops-kb-health-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#hcops-kb-health-card #hcKbHealthRunNow{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 13px}#hcops-kb-health-card .hcops-table-wrap{max-width:100%;overflow-x:auto;border:1px solid #e5eaf1;border-radius:11px}@media(max-width:760px){#hcops-kb-health-card .hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#hcops-kb-health-card .hcops-card-head{align-items:flex-start;flex-wrap:wrap}}@media(max-width:460px){#hcops-kb-health-card .hcops-kpis{grid-template-columns:minmax(0,1fr)}#hcops-kb-health-card #hcKbHealthRunNow{width:100%}}</style>';
     }
 
     public static function serve_markdown_if_requested() {
@@ -624,3 +625,4 @@ class HC_Production_Upgrades {
         return $children;
     }
 }
+

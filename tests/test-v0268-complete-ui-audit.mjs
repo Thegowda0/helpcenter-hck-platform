@@ -26,8 +26,8 @@ const hckAdminCss = read(root + 'hck-ticket/assets/admin/admin.css');
 const hckAdminWrapper = read(root + 'hck-ticket/admin/wrapper.php');
 const customerWrapper = read(root + 'hck-ticket/customer/wrapper.php');
 
-assert.ok(plugin.includes('* Version: 0.2.68'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.68')"));
+assert.ok(plugin.includes('* Version: 0.2.69'));
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
 
 // Unassigned KPI must always have the reference inbox icon, including older key markup.
 assert.ok(ops.includes('data-kpi="unassigned_actionable"'));
@@ -153,4 +153,4 @@ assert.ok(helpAdminWrapper.includes('font-awesome/7.3.1/css/all.min.css'));
 assert.ok(hckAdminWrapper.includes('font-awesome/7.3.1/css/all.min.css'));
 assert.ok(customerWrapper.includes('font-awesome/7.3.1/css/all.min.css'));
 
-console.log('PASS: v0.2.68 complete UI audit, responsive layouts, Font Awesome markup, capacity ownership, search sorting and HCK ticket/customer interactions.');
+console.log('PASS: v0.2.69 complete UI audit, responsive layouts, Font Awesome markup, capacity ownership, search sorting and HCK ticket/customer interactions.');

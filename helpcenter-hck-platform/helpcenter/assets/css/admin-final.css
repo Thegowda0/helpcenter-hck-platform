@@ -266,3 +266,9 @@ body.hc-admin-body .hc-admin-toolbar.hc-faqs-search select{flex:0 1 190px!import
  body.hc-admin-body .hc-admin-toolbar.hc-faqs-search .hc-search-count{width:100%!important;max-width:100%!important}
 }
 
+
+/* v0.2.69: place the search glyph inside the input's reserved leading gutter. */
+body.hc-admin-body .hc-admin-toolbar .hc-search-wrap{position:relative!important;display:flex!important;align-items:center!important;min-width:0!important}
+body.hc-admin-body .hc-admin-toolbar .hc-search-wrap>.hc-search-icon{position:absolute!important;left:13px!important;top:50%!important;transform:translateY(-50%)!important;z-index:2!important;display:inline-grid!important;place-items:center!important;width:16px!important;height:16px!important;margin:0!important;color:#8a95a8!important;pointer-events:none!important}
+body.hc-admin-body .hc-admin-toolbar .hc-search-wrap>input{padding-left:39px!important;padding-right:12px!important;min-width:0!important}
+body.hc-admin-body .hc-admin-toolbar .hc-search-wrap>input::placeholder{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

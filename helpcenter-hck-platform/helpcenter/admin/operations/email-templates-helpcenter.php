@@ -325,3 +325,15 @@ body.hcops-helpcenter-email-preview-open{overflow:hidden}
 @media(max-width:600px){.hcops-email-template-editor>summary{display:grid!important;grid-template-columns:32px minmax(0,1fr)!important;align-items:center!important;gap:5px 9px!important}.hcops-email-template-editor>summary:before{grid-row:1/3}.hcops-email-template-editor>summary span{grid-column:2;max-width:none!important;margin-left:0!important;text-align:left!important}.hcops-email-template-editor>.hc-template-field,.hcops-email-template-editor>.hcops-template-tokens{margin-right:12px!important;margin-left:12px!important}}
 </style>
 
+
+<style id="hc-helpcenter-email-template-studio-polish-v0269">
+#hc-agent-templates-panel .hcops-helpcenter-template-library{display:grid;gap:8px;min-width:0;max-width:100%;padding:14px;border:1px solid #e4e8f0;border-radius:14px;background:#f8f9fc}
+#hc-agent-templates-panel .hcops-email-template-editor{margin:0;border:1px solid #e4e8f0;border-radius:11px;background:#fff;box-shadow:0 2px 8px rgba(24,36,60,.035)}
+#hc-agent-templates-panel .hcops-email-template-editor>summary{display:grid;grid-template-columns:34px minmax(0,1fr) 22px;align-items:center;gap:11px;min-height:58px;padding:11px 13px}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#efedff;color:#5a50bd}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-copy{min-width:0}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-copy strong{font-size:11px;line-height:1.4}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-copy small{display:block;overflow-wrap:anywhere}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-chevron{justify-self:end;color:#7c83a0}
+@media(max-width:600px){#hc-agent-templates-panel .hcops-helpcenter-template-library{padding:9px}#hc-agent-templates-panel .hcops-email-template-editor>summary{grid-template-columns:30px minmax(0,1fr) 18px;gap:8px;padding:10px}}
+</style>

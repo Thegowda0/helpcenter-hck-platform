@@ -680,8 +680,8 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <div class="hcops-page-heading"><div><h2>Team performance</h2><p>Compare separate HelpCenter and HCK workload, response performance and completed work across the combined team.</p></div><select class="hcops-select" id="hcops-performance-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></div>
    <div class="hcops-kpis">
     <article class="hcops-kpi"><div class="hcops-kpi-head">Agents <span class="hcops-kpi-icon"><i class="fa-solid fa-users"></i></span></div><strong data-kpi="agent_count">—</strong><small>Eligible support staff</small></article>
-     <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>Across HelpCenter conversations</small></article>
-     <article class="hcops-kpi"><div class="hcops-kpi-head">HCK active work</div><strong data-kpi="hck_active_workload">—</strong><small>Across actionable HCK tickets</small></article>
+     <article class="hcops-kpi" style="--kpi-glow:#eef4ff;--kpi-icon-bg:#eef4ff;--kpi-icon:#416ca8"><div class="hcops-kpi-head">HelpCenter active work <span class="hcops-kpi-icon"><i class="fa-solid fa-headset"></i></span></div><strong data-kpi="hc_active_workload">—</strong><small>Across HelpCenter conversations</small></article>
+     <article class="hcops-kpi" style="--kpi-glow:#eaf7f0;--kpi-icon-bg:#eaf7f0;--kpi-icon:#20815d"><div class="hcops-kpi-head">HCK active work <span class="hcops-kpi-icon"><i class="fa-solid fa-ticket"></i></span></div><strong data-kpi="hck_active_workload">—</strong><small>Across actionable HCK tickets</small></article>
     <article class="hcops-kpi"><div class="hcops-kpi-head">Completed in period <span class="hcops-kpi-icon"><i class="fa-solid fa-circle-check"></i></span></div><strong data-kpi="completed">—</strong><small>Closed HelpCenter + resolved HCK</small></article>
    </div>
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Agent workload & performance</h3><p>HelpCenter and HCK capacity are managed separately. Resolution and first-response signals are shown where recorded.</p></div></div><div class="hcops-agent-performance" id="hcops-performance-grid"><div class="hcops-empty">Loading agent performance…</div></div></article>
@@ -700,9 +700,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter active work</div><strong data-kpi="hc_active_workload">—</strong><small>HelpCenter conversations only</small></article>
      <article class="hcops-kpi"><div class="hcops-kpi-head">HCK active work</div><strong data-kpi="hck_active_workload">—</strong><small>HCK tickets only</small></article>
     <article class="hcops-kpi" style="--kpi-glow:#f2efff;--kpi-icon-bg:#f2efff;--kpi-icon:#655abd"><div class="hcops-kpi-head">Unassigned actionable work <span class="hcops-kpi-icon" aria-hidden="true"><i class="fa-solid fa-inbox"></i></span></div><strong data-kpi="unassigned">—</strong><small>Open work that needs an agent · both queues</small></article>
-    <article class="hcops-kpi"><div class="hcops-kpi-head">Agents ready to receive</div><strong data-kpi="assignable_agents">—</strong><small>At least one enabled queue; see product readiness below</small></article>
-     <article class="hcops-kpi"><div class="hcops-kpi-head">HelpCenter spare slots</div><strong data-kpi="hc_spare_capacity_slots">—</strong><small>Verified slots across HelpCenter-ready agents</small></article>
-     <article class="hcops-kpi"><div class="hcops-kpi-head">HCK spare slots</div><strong data-kpi="hck_spare_capacity_slots">—</strong><small>Verified slots across HCK-ready agents</small></article>
+    <article class="hcops-kpi" style="--kpi-glow:#eef4ff;--kpi-icon-bg:#eef4ff;--kpi-icon:#416ca8"><div class="hcops-kpi-head">Agents ready to receive <span class="hcops-kpi-icon"><i class="fa-solid fa-user-check"></i></span></div><strong data-kpi="assignable_agents">—</strong><small>At least one enabled queue; see product readiness below</small></article>
+     <article class="hcops-kpi" style="--kpi-glow:#f2efff;--kpi-icon-bg:#f2efff;--kpi-icon:#655abd"><div class="hcops-kpi-head">HelpCenter spare slots <span class="hcops-kpi-icon"><i class="fa-solid fa-comments"></i></span></div><strong data-kpi="hc_spare_capacity_slots">—</strong><small>Verified slots across HelpCenter-ready agents</small></article>
+     <article class="hcops-kpi" style="--kpi-glow:#fff5e6;--kpi-icon-bg:#fff5e6;--kpi-icon:#a66e19"><div class="hcops-kpi-head">HCK spare slots <span class="hcops-kpi-icon"><i class="fa-solid fa-ticket-simple"></i></span></div><strong data-kpi="hck_spare_capacity_slots">—</strong><small>Verified slots across HCK-ready agents</small></article>
    </div>
    <article class="hcops-card hcops-dispatch-diagnostics-card"><div class="hcops-card-head"><div><h3>Why tickets are still waiting</h3><p>Read-only snapshot of the next queued records, the product's routing eligibility and the current agent blockers. This does not trigger assignment.</p></div><span class="hcops-diagnostics-updated" id="hcops-diagnostics-updated"></span></div><div class="hcops-dispatch-diagnostics" id="hcops-dispatch-diagnostics"><div class="hcops-empty">Loading dispatch diagnostics…</div></div><p class="hcops-policy-note">Queue order follows each product's configured priority and queue-age rules. Agent readiness is a current snapshot, not proof that a past dispatcher run acquired its locks or completed a ticket write. HelpCenter exposes its last recorded dispatch summary; HCK does not yet persist an equivalent per-run trace.</p></article>
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>Queue timing & HelpCenter capacity defaults</h3><p>Control how long a human handoff waits, how soon agents can receive follow-up work and the default HelpCenter conversation capacity.</p></div></div><div class="hcops-card-body">
@@ -1940,7 +1940,36 @@ window.hcAdmin = {
 })();
 </script>
 
+
+<style id="hcops-pdf-card-polish-v0269">
+#hcops-workload-panel>.hcops-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
+.hcops-kpi-head{justify-content:flex-start!important;gap:9px!important}.hcops-kpi-head>.hcops-kpi-icon{order:-1!important;flex:0 0 32px!important}
+#hcops-workload-panel .hcops-kpi{min-height:112px;padding:15px!important}
+#hcops-workload-panel .hcops-kpi-head{align-items:center!important;min-height:31px!important;gap:9px!important}
+#hcops-workload-panel .hcops-kpi-icon{flex:0 0 32px!important;width:32px!important;height:32px!important;border-radius:10px!important}
+.hcops-agent-profile-head{padding:16px!important;border:1px solid #e5e9f1!important;border-radius:14px!important;background:linear-gradient(135deg,#fbfcff,#f5f6ff)!important}
+.hcops-agent-profile-avatar{width:58px!important;height:58px!important;flex:0 0 58px!important;border-radius:50%!important;box-shadow:0 5px 14px rgba(70,65,160,.12)!important}
+.hcops-agent-detail-kpis>div{min-height:86px!important;border-radius:12px!important;background:linear-gradient(145deg,#fff,#f8f9fd)!important}
+.hcops-agent-detail-kpis>div{position:relative!important;padding:42px 13px 13px!important;overflow:hidden!important}
+.hcops-agent-detail-kpis>div:before{position:absolute;top:11px;left:12px;display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#efedff;color:#5a50bd;font-family:"Font Awesome 7 Free";font-weight:900;font-size:11px;content:"\f590"}
+.hcops-agent-detail-kpis>div:nth-child(2):before{content:"\f145";background:#eaf7f0;color:#20815d}
+.hcops-agent-detail-kpis>div:nth-child(3):before{content:"\f058";background:#eef4ff;color:#416ca8}
+.hcops-agent-detail-kpis>div:nth-child(4):before{content:"\f021";background:#fff5e6;color:#a66e19}
+.hcops-agent-detail-kpis>div:nth-child(5):before{content:"\f3e5";background:#f2efff;color:#655abd}
+.hcops-agent-detail-kpis>div:nth-child(6):before{content:"\f007";background:#eef4ff;color:#416ca8}
+.hcops-agent-detail-kpis>div:nth-child(7):before{content:"\f017";background:#fff5e6;color:#a66e19}
+
+.hcops-agent-detail-grid>.hcops-card{min-width:0!important;border-radius:13px!important}
+.hcops-email-template-editor{border-color:#e3e8f1!important;box-shadow:0 3px 12px rgba(28,39,67,.035)!important}
+.hcops-email-template-editor>summary{display:flex!important;align-items:center!important;gap:12px!important;min-height:56px!important;padding:11px 14px!important;background:#fff!important}
+.hcops-email-template-editor>summary .hcops-template-summary-icon{flex:0 0 34px!important;width:34px!important;height:34px!important}
+.hcops-email-template-editor>summary .hcops-template-summary-copy{flex:1 1 auto!important;min-width:0!important}
+.hcops-email-template-editor>summary .hcops-template-chevron{flex:0 0 auto!important;margin-left:auto!important}
+@media(max-width:900px){#hcops-workload-panel>.hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:560px){#hcops-workload-panel>.hcops-kpis{grid-template-columns:minmax(0,1fr)!important}.hcops-agent-detail-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.hcops-agent-detail-grid{grid-template-columns:minmax(0,1fr)!important}.hcops-email-template-editor>summary{display:flex!important;align-items:center!important}}
+</style>
 </body>
 </html>
+
 
 

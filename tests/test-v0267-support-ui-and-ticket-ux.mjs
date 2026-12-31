@@ -18,8 +18,8 @@ const customerCss = read(root + 'hck-ticket/assets/customer/customer.css');
 const customerJs = read(root + 'hck-ticket/assets/customer/customer.js');
 const hckAdminCss = read(root + 'hck-ticket/assets/admin/admin.css');
 
-assert.ok(plugin.includes('* Version: 0.2.68'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.68')"));
+assert.ok(plugin.includes('* Version: 0.2.69'));
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
 
 // Support Operations: KPI icon, rounded profile, compact edit-in-place quick replies,
 // and only one individual HelpCenter capacity editor.
@@ -106,4 +106,4 @@ assert.ok(hckAdminCss.includes('.hck-admin-card-body.hck-admin-empty{display:fle
 assert.ok(hckAdminCss.includes('#hckMergeTarget{display:block;width:100%'));
 assert.ok(hckAdminCss.includes('.hck-c360-note>div{display:flex'));
 
-console.log('PASS: v0.2.68 admin, agent, AI, search sorting, HCK email/login, rating and ticket-state UI regressions.');
+console.log('PASS: v0.2.69 admin, agent, AI, search sorting, HCK email/login, rating and ticket-state UI regressions.');
