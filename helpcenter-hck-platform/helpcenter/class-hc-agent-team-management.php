@@ -610,11 +610,19 @@ final class HC_Agent_Team_Management {
                 <div><strong><?php echo count($excluded_agent_ids); ?></strong><span>Agents excluded from at least one queue</span></div>
             </div>
             <div class="hc-agent-team-manager-list">
-            <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=self::agents_for_manager($mid); ?>
+            <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=self::agents_for_manager($mid); $manager_hc=$manager_option['role']==='manager'?self::queue_state($mid,'helpcenter'):array('excluded'=>false,'reason'=>'','expires_at'=>''); $manager_hck=$manager_option['role']==='manager'?self::queue_state($mid,'hck'):array('excluded'=>false,'reason'=>'','expires_at'=>''); ?>
                 <article class="hc-agent-team-manager-card">
                     <header><span class="hc-agent-team-avatar"><i class="fa-solid fa-user-tie"></i></span><span class="hc-agent-team-manager-identity"><strong><?php echo esc_html($manager_option['name']); ?></strong><small><?php echo esc_html($manager_option['email']); ?> · <?php echo $manager_option['role']==='administrator'?'Administrator fallback':'Support manager'; ?></small></span><span class="hc-agent-team-count"><?php echo count($members); ?> agents</span></header>
                     <div class="hc-agent-team-members"><?php if (!$members): ?><span>No agents assigned yet.</span><?php else: foreach ($members as $member): ?><span><?php echo esc_html($member->display_name?:$member->user_login); ?></span><?php endforeach; endif; ?></div>
                     <?php if ($manager_option['role']==='manager'): ?>
+                    <div class="hc-agent-manager-queue-controls">
+                        <strong>Manager queue participation</strong>
+                        <label class="hc-agent-queue-check"><input type="checkbox" data-manager-queue="helpcenter" data-current-enabled="<?php echo $manager_hc['excluded']?'0':'1'; ?>" <?php checked(!$manager_hc['excluded']); ?>> Receive new HelpCenter chats</label>
+                        <?php if ($manager_hc['excluded']): ?><small class="hc-agent-queue-note">Excluded<?php echo $manager_hc['reason']!==''?' · '.esc_html($manager_hc['reason']):''; ?><?php echo $manager_hc['expires_at']!==''?' · until '.esc_html($manager_hc['expires_at']):' · until restored'; ?></small><?php endif; ?>
+                        <label class="hc-agent-queue-check"><input type="checkbox" data-manager-queue="hck" data-current-enabled="<?php echo $manager_hck['excluded']?'0':'1'; ?>" <?php checked(!$manager_hck['excluded']); ?>> Receive new HCK tickets</label>
+                        <?php if ($manager_hck['excluded']): ?><small class="hc-agent-queue-note">Excluded<?php echo $manager_hck['reason']!==''?' · '.esc_html($manager_hck['reason']):''; ?><?php echo $manager_hck['expires_at']!==''?' · until '.esc_html($manager_hck['expires_at']):' · until restored'; ?></small><?php endif; ?>
+                        <button type="button" class="button button-small" data-manager-queue-save="<?php echo $mid; ?>">Save manager queue settings</button>
+                    </div>
                     <div class="hc-agent-manager-delete">
                         <label><span>Transfer this team to</span><select data-manager-replacement="<?php echo $mid; ?>"><?php foreach ($replacement_options as $replacement): if ((int)$replacement['id']===$mid) continue; ?><option value="<?php echo (int)$replacement['id']; ?>"><?php echo esc_html($replacement['name']); ?></option><?php endforeach; ?></select></label>
                         <div class="hc-agent-manager-actions"><button type="button" class="button" data-demote-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; convert to agent</button><button type="button" class="button" data-delete-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; delete manager</button></div>
@@ -678,6 +686,9 @@ final class HC_Agent_Team_Management {
         #hc-agents-admin .hc-agent-queue-check{display:block;margin:4px 0;font-size:10px;color:#58667c}
         #hc-agents-admin .hc-agent-queue-check input{width:auto;min-height:0}
         #hc-agents-admin .hc-agent-queue-note{display:block;margin:0 0 5px 18px;color:#ad5a38;font-size:9px;max-width:220px}
+        #hc-agents-admin .hc-agent-manager-queue-controls{margin:12px 0;padding:10px;border:1px solid #edf0f5;border-radius:9px;background:#fafbfe}
+        #hc-agents-admin .hc-agent-manager-queue-controls>strong{display:block;margin-bottom:7px;font-size:10px;color:#43516a}
+        #hc-agents-admin .hc-agent-manager-queue-controls button{margin-top:5px;font-size:10px}
         #hc-agents-admin .hc-agent-manager-actions{display:flex;flex-wrap:wrap;gap:6px}
         #hc-agents-admin .hc-agent-manager-actions button{font-size:10px;padding:4px 8px}
         #hc-agents-admin .hc-agent-team-audit{margin-top:20px;padding-top:15px;border-top:1px solid #eceef4}
@@ -711,6 +722,21 @@ final class HC_Agent_Team_Management {
                         report('Team settings saved for agent #'+id+'.',false);
                         window.setTimeout(function(){window.location.reload()},650);
                     }catch(error){report(error.message||'Team settings could not be saved.',true)}
+                    finally{button.disabled=false}
+                });
+            });
+            root.querySelectorAll('[data-manager-queue-save]').forEach(function(button){
+                button.addEventListener('click',async function(){
+                    var id=button.dataset.managerQueueSave,card=button.closest('.hc-agent-team-manager-card'),expiry=root.querySelector('#hc-agent-team-queue-expiry'),reason=root.querySelector('#hc-agent-team-queue-reason');
+                    button.disabled=true;
+                    try{
+                        for(var i=0;i<2;i++){
+                            var product=i===0?'helpcenter':'hck',choice=card.querySelector('[data-manager-queue="'+product+'"]');
+                            if(choice){var enabled=choice.checked?'1':'0',original=choice.dataset.currentEnabled;if(enabled!==original){var saved=await request({task:'queue',agent_id:id,product:product,excluded:choice.checked?'0':'1',reason:reason?reason.value:'',expires_at:expiry?expiry.value:''});if(!saved.success)throw new Error(saved.data&&saved.data.message||'Manager queue update failed');choice.dataset.currentEnabled=enabled;}}
+                        }
+                        report('Queue participation saved for manager #'+id+'.',false);
+                        window.setTimeout(function(){window.location.reload()},650);
+                    }catch(error){report(error.message||'Manager queue settings could not be saved.',true)}
                     finally{button.disabled=false}
                 });
             });
