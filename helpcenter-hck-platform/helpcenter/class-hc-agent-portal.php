@@ -5080,6 +5080,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         // Only aggregate counts are exposed here. Ticket subjects, customer details
         // and transcripts remain inside their existing authorized product workspaces.
         $directory_ids=array_values(array_unique(array_filter(array_map(function($user){return absint($user->ID);},(array)$users))));
+        $manager_assignments=class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::manager_assignments_for_users($directory_ids):array();
+        $queue_states=class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::queue_states_for_users($directory_ids):array();
         $ticket_overviews=array();
         foreach($directory_ids as $directory_id){
             $ticket_overviews[$directory_id]=array(
@@ -5132,7 +5134,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
         $out=array();
         foreach($users as $u){
-            $manager_id=class_exists('HC_Agent_Team_Management') && in_array('hc_support_agent',(array)$u->roles,true) ? HC_Agent_Team_Management::get_agent_manager_id($u->ID) : 0;
+            $manager_id=class_exists('HC_Agent_Team_Management') && in_array('hc_support_agent',(array)$u->roles,true) ? (int)($manager_assignments[(int)$u->ID]??0) : 0;
             $manager_user=$manager_id?get_userdata($manager_id):false;
             $pr=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$u->ID),ARRAY_A);
             $online=!empty($pr['is_available'])&&self::is_presence_fresh($pr['last_seen']??'');
@@ -5158,8 +5160,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'manager_id'=>$manager_id,
                 'manager_name'=>$manager_user?($manager_user->display_name?:$manager_user->user_login):'',
                 'queue'=>array(
-                    'helpcenter'=>class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::queue_state($u->ID,'helpcenter'):array('excluded'=>false),
-                    'hck'=>class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::queue_state($u->ID,'hck'):array('excluded'=>false),
+                    'helpcenter'=>$queue_states[(int)$u->ID]['helpcenter']??array('excluded'=>false),
+                    'hck'=>$queue_states[(int)$u->ID]['hck']??array('excluded'=>false),
                 ),
                 'name'=>$u->display_name?:$u->user_login,
                 'email'=>$u->user_email,
