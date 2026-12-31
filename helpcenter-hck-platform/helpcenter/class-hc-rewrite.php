@@ -73,9 +73,9 @@ class HC_Rewrite {
         add_rewrite_rule('^helpcenter/admin/web-push/?$', 'index.php?hc_page=admin-web-push', 'top');
 
         // Flush rewrite rules once after the corrective release adds or changes routes.
-        if (get_option('hc_support_command_rewrite_version') !== '0.2.72') {
+        if (get_option('hc_support_command_rewrite_version') !== '0.2.73') {
             flush_rewrite_rules(false);
-            update_option('hc_support_command_rewrite_version', '0.2.72', false);
+            update_option('hc_support_command_rewrite_version', '0.2.73', false);
         }
 
         // Fallback

@@ -63,7 +63,12 @@ assert.ok(productionUpgrades.includes('fa-circle-check'));
 assert.ok(productionUpgrades.includes('hcops-kb-health-actions'));
 assert.ok(generalSettings.includes('.hc-support-settings-nav{display:none!important}'));
 assert.ok(agents.includes('.hc-agent-directory-filters button{min-width:0!important'));
-assert.ok(emailTemplates.includes('hc-helpcenter-email-template-studio-polish-v0269'));
+assert.ok(emailTemplates.includes('data-hc-template="welcome"'));
+assert.ok(emailTemplates.includes('data-hc-template="reset"'));
+assert.ok(emailTemplates.includes('hcops-hck-email-design-parity'));
+assert.ok(emailTemplates.includes('hcops-email-template-editor'));
+assert.ok(emailTemplates.includes('hcops-template-actions'));
+assert.ok(!emailTemplates.includes('hc-helpcenter-email-template-studio-polish-v0269'));
 assert.ok(adminFinal.includes('.hc-search-wrap>.hc-search-icon{position:absolute!important'));
 
 // Existing legacy unassigned KPI markup must receive the reference inbox icon.

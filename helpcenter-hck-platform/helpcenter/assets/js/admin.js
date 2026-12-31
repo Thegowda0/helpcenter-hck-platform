@@ -84,6 +84,11 @@ var data = window.hcAdmin || {};
         var n = document.createElement('div'); n.className='hc-admin-notice hc-settings-save-notice '+(error?'hc-notice-error':'hc-notice-success'); n.textContent=message;
         var dock = isOpsAi ? document.querySelector('#hcOpsAiSettingsSaveBtn[form="'+form.id+'"]')?.closest('.hc-admin-settings-foot') : null;
         if (dock && dock.parentNode === host) host.insertBefore(n, dock); else host.insertBefore(n, host.firstChild);
+        if (form.id === 'hcSettingsForm') {
+            form.dispatchEvent(new CustomEvent('hcops:settings-save-result', {
+                detail: { system: 'helpcenter', success: !error, message: String(message || '') }
+            }));
+        }
     }
 
     // =============================================

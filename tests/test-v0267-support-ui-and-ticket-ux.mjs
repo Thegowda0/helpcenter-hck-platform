@@ -7,6 +7,7 @@ const plugin = read(root + 'helpcenter-hck-platform.php');
 const ops = read(root + 'helpcenter/admin/operations-console.php');
 const agents = read(root + 'helpcenter/admin/operations/agents-manager.php');
 const emailHelp = read(root + 'helpcenter/admin/operations/email-templates-helpcenter.php');
+const emailPage = read(root + 'hck-ticket/admin/operations/email-templates-hck.php');
 const adminFinal = read(root + 'helpcenter/assets/css/admin-final.css');
 const aiWidget = read(root + 'helpcenter/class-hc-ai.php');
 const searchLog = read(root + 'helpcenter/admin/search-log.php');
@@ -46,11 +47,15 @@ assert.ok(agents.includes('Number.isInteger(capacity)||capacity<1||capacity>500'
 assert.ok(agents.includes("request('hc_agent_manage'"));
 assert.ok(agents.includes('@media(max-width:600px)'));
 
-// HelpCenter email templates open by default, and operational summaries use icons/chevrons.
-assert.ok(emailHelp.includes('id="hc-agent-templates" open'));
+// HelpCenter templates are in the one unified email list and use the HCK accordion row design.
+assert.ok(emailHelp.includes('data-hc-template="welcome"'));
+assert.ok(emailHelp.includes('data-hc-template="reset"'));
+assert.ok(emailHelp.includes('<strong>Agent welcome</strong>'));
+assert.ok(emailHelp.includes('<strong>Password reset</strong>'));
 assert.ok(emailHelp.includes('hcops-template-summary-icon'));
 assert.ok(emailHelp.includes('hcops-template-chevron'));
-assert.ok(ops.includes('.hcops-email-template-editor>summary{display:flex'));
+assert.ok(emailPage.includes('hck-email-templates-stream'));
+assert.ok(emailPage.includes('.hcops-email-template-editor>summary{display:flex'));
 
 // Responsive AI/admin styles, support settings switch/nav, search controls and non-sticky
 // appearance workspace navigation.

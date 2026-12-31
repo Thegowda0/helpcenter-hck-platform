@@ -1,3 +1,11 @@
+## 0.2.73 — Unified email library and single General Settings save
+
+- Present HCK Ticket and HelpCenter messages in one continuous email-template accordion list; convert HelpCenter agent welcome and password-reset messages into matching entries with HCK-style preview and reset controls.
+- Keep all existing template option keys, placeholders, nonces, HCK/HelpCenter delivery workflows and separate secure save handlers.
+- Replace the two visible General Settings save buttons with one Save Settings action that submits both existing forms and reports each result.
+- Improve General Settings card layout, responsive inner navigation, switch alignment and sidebar scrollbar styling.
+- Strip only the known obsolete `#hc-ai-tab-*` URL fragment and skip dashboard snapshot polling on static General Settings and Email Templates routes.
+
 ## 0.2.72 — Server-rendered Support Operations and unified settings
 
 - Render the requested Support Operations panel and nested Configuration, Performance, and History view in the initial HTML to remove the default-dashboard flash.

@@ -55,20 +55,20 @@ $css_files = array('admin.css','admin-refresh.css','admin-final.css');
 <style>
 /* Support Command Center · isolated admin workspace */
 body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!important;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
-.hcops-app{--ops-ink:#1e293b;--ops-muted:#718096;--ops-line:#e5eaf1;--ops-primary:#5146bd;--ops-primary-soft:#f0efff;--ops-surface:#fff;display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;background:#f4f6fa}
-.hcops-sidebar{position:sticky;top:0;display:flex;flex-direction:column;height:100vh;min-height:0;padding:20px 14px;background:linear-gradient(180deg,#172238 0%,#202a43 100%);color:#e9edfa;z-index:30}
-.hcops-brand{display:flex;align-items:center;gap:11px;padding:4px 10px 22px;border-bottom:1px solid #ffffff18}
-.hcops-brand-mark{display:grid;place-items:center;width:39px;height:39px;flex:0 0 39px;border:1px solid #ffffff20;border-radius:13px;background:linear-gradient(135deg,#7168df,#4e58b6);color:#fff;font-size:17px;box-shadow:0 7px 18px #0e153c55}
+.hcops-app{--ops-ink:#1e293b;--ops-muted:#718096;--ops-line:#e5eaf1;--ops-primary:#5146bd;--ops-primary-soft:#f0efff;--ops-surface:#fff;display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh;background:#f4f6fa}
+.hcops-sidebar{position:sticky;top:0;display:flex;flex-direction:column;height:100vh;min-height:0;padding:17px 12px;background:linear-gradient(180deg,#172238 0%,#202a43 100%);color:#e9edfa;z-index:30}
+.hcops-brand{display:flex;align-items:center;gap:10px;padding:3px 8px 18px;border-bottom:1px solid #ffffff18}
+.hcops-brand-mark{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border:1px solid #ffffff20;border-radius:13px;background:linear-gradient(135deg,#7168df,#4e58b6);color:#fff;font-size:17px;box-shadow:0 7px 18px #0e153c55}
 .hcops-brand strong{display:block;color:#fff;font-size:13px;letter-spacing:-.02em}
 .hcops-brand small{display:block;margin-top:3px;color:#aab5cf;font-size:10px}
-.hcops-nav-label{margin:23px 10px 8px;color:#8693af;font-size:9px;font-weight:800;letter-spacing:.13em}
+.hcops-nav-label{margin:17px 8px 7px;color:#8693af;font-size:9px;font-weight:800;letter-spacing:.13em}
 .hcops-nav{display:grid;gap:5px;max-height:calc(100vh - 215px);overflow-y:auto;scrollbar-width:thin}
-.hcops-nav button{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:10px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#c0c9dc;text-align:left;font:600 12px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.hcops-nav button{display:flex;align-items:center;gap:11px;width:100%;min-height:39px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:transparent;color:#c0c9dc;text-align:left;font:600 11px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
 .hcops-nav button i{width:17px;color:#9eabd0;text-align:center}
 .hcops-nav button:hover{background:#ffffff0d;color:#fff}
 .hcops-nav button.is-active{background:linear-gradient(100deg,#5c54c3,#4d59a7);border-color:#8981e5;color:#fff;box-shadow:0 7px 18px #141a4150}
 .hcops-nav button.is-active i{color:#fff}
-.hcops-nav a[data-ops-tab]{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:10px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#c0c9dc;text-align:left;text-decoration:none;font:600 12px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s;box-sizing:border-box}
+.hcops-nav a[data-ops-tab]{display:flex;align-items:center;gap:11px;width:100%;min-height:39px;padding:8px 10px;border:1px solid transparent;border-radius:9px;background:transparent;color:#c0c9dc;text-align:left;text-decoration:none;font:600 11px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s;box-sizing:border-box}
 .hcops-nav a[data-ops-tab]>i{width:17px;color:#9eabd0;text-align:center}
 .hcops-nav a[data-ops-tab]:hover{background:#ffffff0d;color:#fff}
 .hcops-nav a[data-ops-tab].is-active{background:linear-gradient(100deg,#5c54c3,#4d59a7);border-color:#8981e5;color:#fff;box-shadow:0 7px 18px #141a4150}
@@ -87,7 +87,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-shortcut-grid a span{min-width:0}
 .hcops-shortcut-grid a strong{display:block;font-size:10px;line-height:1.4}
 .hcops-shortcut-grid a small{display:block;margin-top:3px;color:#8b96a8;font-size:9px;line-height:1.35}
-.hcops-sidebar-foot{margin-top:auto;padding:16px 8px 4px;border-top:1px solid #ffffff18;display:grid;gap:8px}
+.hcops-sidebar-foot{margin-top:auto;padding:12px 8px 4px;border-top:1px solid #ffffff18;display:grid;gap:8px}
 .hcops-sidebar-foot a{display:flex;align-items:center;gap:9px;color:#b6c2d8;text-decoration:none;font-size:11px;font-weight:600}
 .hcops-sidebar-foot a:hover{color:#fff}
 .hcops-main{min-width:0;padding:0 26px 40px}
@@ -459,30 +459,45 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 }
 
 
-.hcops-general-workspace{display:grid;grid-template-columns:218px minmax(0,1fr);align-items:start;gap:15px;min-width:0}
-.hcops-general-nav{position:sticky;top:12px;display:grid;gap:5px;min-width:0;padding:8px;border:1px solid #e3e8f0;border-radius:13px;background:#fff;box-shadow:0 3px 12px rgba(25,39,66,.035)}
-.hcops-general-nav button{display:flex;align-items:center;gap:9px;min-width:0;min-height:42px;padding:9px 10px;border:1px solid transparent;border-radius:9px;background:transparent;color:#68758a;text-align:left;font:700 10px Inter,sans-serif;cursor:pointer}
-.hcops-general-nav button i{display:grid;place-items:center;flex:0 0 17px;width:17px;color:#858da1}
+.hcops-general-workspace{display:grid;grid-template-columns:236px minmax(0,1fr);align-items:start;gap:16px;min-width:0}
+.hcops-general-nav{position:sticky;top:12px;display:grid;gap:4px;min-width:0;padding:9px;border:1px solid #e3e8f0;border-radius:13px;background:#fff;box-shadow:0 4px 16px rgba(25,39,66,.045)}
+.hcops-general-nav button{display:flex;align-items:center;gap:10px;min-width:0;min-height:43px;padding:10px 11px;border:1px solid transparent;border-radius:9px;background:transparent;color:#68758a;text-align:left;font:650 11px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.hcops-general-nav button i{display:grid;place-items:center;flex:0 0 18px;width:18px;color:#858da1}
 .hcops-general-nav button:hover{background:#f7f8fc;color:#3d4860}
-.hcops-general-nav button.is-active{border-color:#dcd9f5;background:#f3f2ff;color:#4d44ae}
+.hcops-general-nav button.is-active{border-color:#dcd9f5;background:#f3f2ff;color:#4d44ae;box-shadow:inset 3px 0 #6259cb}
 .hcops-general-nav button.is-active i{color:#554bb8}
 .hcops-general-stage{min-width:0}.hcops-general-content{display:none;min-width:0}.hcops-general-content.is-active{display:block}
-.hcops-general-content>header{margin:0 0 12px;padding:1px 1px 10px;border-bottom:1px solid #e6eaf1}
-.hcops-general-content>header h3{margin:0;color:#29374e;font-size:14px;font-weight:800}
-.hcops-general-content>header p{margin:4px 0 0;color:#7f8ba0;font-size:10px;line-height:1.5}
-.hcops-general-content-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:11px;min-width:0}
-.hcops-general-setting-card{min-width:0;max-width:100%;overflow:hidden;border:1px solid #e3e8f0;border-radius:12px;background:#fff;box-shadow:0 3px 12px rgba(25,39,66,.035)}
+.hcops-general-content>header{margin:0 0 13px;padding:2px 1px 11px;border-bottom:1px solid #e6eaf1}
+.hcops-general-content>header h3{margin:0;color:#29374e;font-size:15px;font-weight:800}
+.hcops-general-content>header p{margin:5px 0 0;color:#7f8ba0;font-size:11px;line-height:1.55}
+.hcops-general-content-grid{display:block;columns:2;column-gap:13px;min-width:0}
+.hcops-general-content-grid>.hcops-general-setting-card{display:inline-block;width:100%;margin:0 0 13px;vertical-align:top;break-inside:avoid;page-break-inside:avoid}
+.hcops-general-setting-card{min-width:0;max-width:100%;overflow:hidden;border:1px solid #e3e8f0;border-radius:12px;background:#fff;box-shadow:0 3px 13px rgba(25,39,66,.04)}
 .hcops-general-setting-owner{display:flex;align-items:center;min-height:30px;padding:7px 12px;border-bottom:1px solid #edf0f5;background:#fafbfe;color:#7b86a0;font-size:8px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
 .hcops-general-setting-card>.hc-admin-card{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
-.hcops-general-setting-card .hc-admin-card-head{padding:12px 13px!important}.hcops-general-setting-card .hc-admin-card-body{padding:12px 13px!important}
-.hcops-general-setting-card>.hck-admin-field-group{margin:0!important;padding:13px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important}
-.hcops-general-setting-card>.hck-admin-field-group h3{margin:0 0 10px!important;color:#2d3c53!important;font-size:12px!important;font-weight:850!important}
-.hcops-general-setting-card .hck-admin-field-row{gap:9px!important}
-.hcops-general-savebar{position:sticky;bottom:10px;z-index:30;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:13px 0 4px;padding:11px 13px;border:1px solid #dfe5ef;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 8px 24px rgba(25,39,66,.09);backdrop-filter:blur(12px)}
-.hcops-general-savebar>span:first-child{margin-right:auto;color:#7b879b;font-size:9px;line-height:1.45}.hcops-general-save-label{color:#748096;font-size:9px;font-weight:800}
-.hcops-general-save-button{min-height:37px!important;padding:8px 11px!important;font-size:10px!important}.hcops-general-source{display:none!important}
-@media(max-width:950px){.hcops-general-workspace{grid-template-columns:185px minmax(0,1fr);gap:10px}.hcops-general-content-grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:720px){.hcops-general-workspace{grid-template-columns:minmax(0,1fr)}.hcops-general-nav{position:relative;top:auto;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.hcops-general-nav button{flex:0 0 auto;white-space:nowrap}.hcops-general-content-grid{grid-template-columns:minmax(0,1fr)}.hcops-general-savebar{align-items:stretch;justify-content:flex-start}.hcops-general-savebar>span:first-child{flex:1 0 100%}.hcops-general-save-label{align-self:center}.hcops-general-save-button{flex:1 1 auto}}
+.hcops-general-setting-card .hc-admin-card-head{padding:13px 14px!important}.hcops-general-setting-card .hc-admin-card-body{padding:13px 14px!important}
+.hcops-general-setting-card>.hck-admin-field-group{margin:0!important;padding:14px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important}
+.hcops-general-setting-card>.hck-admin-field-group h3{margin:0 0 11px!important;color:#2d3c53!important;font-size:12px!important;font-weight:850!important}
+.hcops-general-setting-card .hck-admin-field-row{gap:10px!important}
+.hcops-general-setting-card .hc-admin-field,.hcops-general-setting-card .hck-admin-field{min-width:0}
+.hcops-general-setting-card .hc-admin-field input:not([type=checkbox]):not([type=radio]),.hcops-general-setting-card .hc-admin-field select,.hcops-general-setting-card .hck-admin-field input:not([type=checkbox]):not([type=radio]),.hcops-general-setting-card .hck-admin-field select{max-width:100%;min-width:0;box-sizing:border-box}
+.hcops-general-setting-card .hc-admin-switch{display:flex;align-items:center;gap:11px;min-width:0;line-height:1.45}
+.hcops-general-setting-card .hc-admin-switch>span,.hcops-general-setting-card .hck-admin-field-inline>label:last-child{min-width:0;overflow-wrap:anywhere}
+.hcops-general-savebar{position:sticky;bottom:10px;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0 4px;padding:12px 14px;border:1px solid #dfe5ef;border-radius:12px;background:rgba(255,255,255,.97);box-shadow:0 8px 24px rgba(25,39,66,.09);backdrop-filter:blur(12px)}
+.hcops-general-savebar>span:first-child{margin-right:auto;color:#748096;font-size:10px;line-height:1.45}
+.hcops-general-save-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px!important;padding:9px 16px!important;border:1px solid #5148b9!important;border-radius:9px!important;background:#5b55c8!important;color:#fff!important;font-size:11px!important;font-weight:750!important;cursor:pointer;box-shadow:0 4px 10px rgba(81,72,185,.15)}
+.hcops-general-save-button:hover{background:#4e48b9!important}
+.hcops-general-save-button:disabled{opacity:.65;cursor:wait}
+.hcops-general-source{display:none!important}
+.hcops-internal-save-trigger{display:none!important}
+.hcops-general-nav::-webkit-scrollbar,.hcops-sidebar .hcops-nav::-webkit-scrollbar{width:5px;height:5px}
+.hcops-general-nav::-webkit-scrollbar-thumb,.hcops-sidebar .hcops-nav::-webkit-scrollbar-thumb{border-radius:99px;background:#c8cedb}
+.hcops-sidebar .hcops-nav{scrollbar-width:thin;scrollbar-color:#68738f transparent}
+.hcops-sidebar{padding:17px 12px}
+.hcops-nav-label{margin:19px 9px 7px}
+@media(max-width:1100px){.hcops-general-workspace{grid-template-columns:215px minmax(0,1fr);gap:12px}.hcops-general-content-grid{columns:1}}
+@media(max-width:820px){.hcops-general-workspace{grid-template-columns:minmax(0,1fr)}.hcops-general-nav{position:relative;top:auto;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:6px}.hcops-general-nav button{flex:0 0 auto;white-space:nowrap}.hcops-general-content-grid{columns:2}}
+@media(max-width:620px){.hcops-general-content-grid{columns:1}.hcops-general-nav{padding:7px}.hcops-general-nav button{min-height:38px;padding:8px 9px;font-size:10px}.hcops-general-savebar{align-items:stretch;justify-content:stretch;flex-direction:column}.hcops-general-savebar>span:first-child{flex:auto}.hcops-general-save-button{width:100%}.hcops-general-setting-card .hc-admin-field-row,.hcops-general-setting-card .hck-admin-field-row{display:grid;grid-template-columns:minmax(0,1fr)!important}.hcops-sidebar{padding:12px 10px}}
 
 .hcops-analytics-tabs a,.hcops-history-tabs a{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:8px 11px;border:1px solid transparent;border-radius:8px;background:transparent;color:#6b778c;text-decoration:none;font:700 10px Inter,sans-serif}
 .hcops-analytics-tabs a.is-active,.hcops-history-tabs a.is-active{border-color:#dcd9f5;background:#f3f2ff;color:#4c43ad}
@@ -958,14 +973,14 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
      <section class="hcops-general-content" data-general-content="notifications" hidden><header><h3>Notifications</h3><p>Configure shared agent sound and browser notification policy.</p></header><div class="hcops-general-content-grid" data-general-target="notifications"></div></section>
     </div>
    </div>
-   <div class="hcops-general-savebar" id="hcops-general-actions"><span>Each product saves through its existing secure settings handler.</span></div>
+   <div class="hcops-general-savebar" id="hcops-general-actions"><span id="hcops-general-save-status" role="status" aria-live="polite">One action saves HelpCenter and HCK Ticket settings using their existing secure handlers.</span><button type="button" class="hcops-general-save-button" id="hcops-general-save-all"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save Settings</button></div>
    <div class="hcops-general-source" id="hcops-general-source" hidden>
     <div id="hcops-general-hc-source"><?php if (defined('HC_PATH') && is_file(HC_PATH . 'admin/operations/config-helpcenter-general.php')): include HC_PATH . 'admin/operations/config-helpcenter-general.php'; else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HelpCenter settings could not load because their module file is missing.</span></div><?php endif; ?></div>
     <div id="hcops-general-hck-source"><?php if (defined('HCK_ADMIN') && is_file(HCK_ADMIN . 'operations/config-hck-general.php')): ?><script>window.hckData=window.hckData||{ajaxUrl:<?php echo wp_json_encode($ajax_url); ?>,nonce:<?php echo wp_json_encode($hck_nonce); ?>};</script><?php include HCK_ADMIN . 'operations/config-hck-general.php'; ?><?php else: ?><div class="hcops-callout hcops-load-error"><i class="fa-solid fa-triangle-exclamation"></i><span>HCK settings are unavailable because the HCK module did not load.</span></div><?php endif; ?></div>
    </div>
    <?php else: ?><div class="hcops-callout"><i class="fa-solid fa-lock"></i><span>General configuration is restricted to site administrators.</span></div><?php endif; ?>
   </section>
-<script id="hcops-general-settings-unified-v0272">
+<script id="hcops-general-settings-unified-v0273">
 (function(){
  'use strict';
  var workspace=document.getElementById('hcops-general-workspace'),source=document.getElementById('hcops-general-source');if(!workspace||!source)return;
@@ -976,11 +991,51 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  if(!hcForm||!hckForm){var status=document.getElementById('hcops-general-status');if(status)status.textContent='One or more settings modules could not be loaded. Check the PHP error log and confirm both support modules are enabled.';return;}
  [['support-context','experience','HelpCenter','hcSettingsForm'],['hck-setting-general','experience','HCK Ticket','hckSettingsForm'],['hck-setting-categories','ticket-setup','HCK Ticket','hckSettingsForm'],['hck-setting-identity','ticket-setup','HCK Ticket','hckSettingsForm'],['support-followup','automation','HelpCenter','hcSettingsForm'],['hck-setting-automation','automation','HCK Ticket','hckSettingsForm'],['support-media','files','HelpCenter','hcSettingsForm'],['support-attachments','files','HelpCenter','hcSettingsForm'],['hck-setting-attachments','files','HCK Ticket','hckSettingsForm'],['support-notifications','notifications','HelpCenter','hcSettingsForm']].forEach(function(r){move(r[0],r[1],r[2],r[3]);});
  var cleanup=document.getElementById('hck-setting-cleanup'),fileTarget=workspace.querySelector('[data-general-target="files"]');if(cleanup&&fileTarget){var cc=document.createElement('article');cc.className='hcops-general-setting-card';var cm=document.createElement('div');cm.className='hcops-general-setting-owner';cm.textContent='HCK Ticket';cc.appendChild(cm);cc.appendChild(cleanup);fileTarget.appendChild(cc);}
- var dock=document.getElementById('hcops-general-actions');if(dock){
-  var hcActions=hcForm.querySelector('.hc-support-save-dock'),hckActions=hckForm.querySelector('.hck-admin-form-actions');
-  if(hcActions){var hb=hcActions.querySelector('#hcSettingsSaveBtn')||hcActions.querySelector('button[type="submit"]');var hl=document.createElement('span');hl.className='hcops-general-save-label';hl.textContent='HelpCenter';if(hb){hb.setAttribute('form','hcSettingsForm');hb.type='submit';hb.classList.add('hcops-general-save-button');dock.appendChild(hl);dock.appendChild(hb);}hcActions.remove();}
-  if(hckActions){var kb=hckActions.querySelector('button[type="submit"]');var kl=document.createElement('span');kl.className='hcops-general-save-label';kl.textContent='HCK Ticket';if(kb){kb.id='hcopsHckGeneralSaveBtn';kb.setAttribute('form','hckSettingsForm');kb.type='submit';kb.classList.add('hcops-general-save-button');dock.appendChild(kl);dock.appendChild(kb);}hckActions.remove();}
- }
+ var dock=document.getElementById('hcops-general-actions'),saveAll=document.getElementById('hcops-general-save-all'),saveStatus=document.getElementById('hcops-general-save-status');
+ var hcSubmit=hcForm.querySelector('#hcSettingsSaveBtn')||hcForm.querySelector('button[type="submit"]');
+ var hckSubmit=hckForm.querySelector('button[type="submit"]');
+ var hcActions=hcForm.querySelector('.hc-support-save-dock'),hckActions=hckForm.querySelector('.hck-admin-form-actions');
+ if(hcSubmit){hcSubmit.type='submit';hcSubmit.setAttribute('form','hcSettingsForm');hcSubmit.classList.add('hcops-internal-save-trigger');}
+ if(hckSubmit){hckSubmit.type='submit';hckSubmit.setAttribute('form','hckSettingsForm');hckSubmit.classList.add('hcops-internal-save-trigger');}
+ if(hcActions){hcActions.hidden=true;hcActions.setAttribute('aria-hidden','true');}
+ if(hckActions){hckActions.hidden=true;hckActions.setAttribute('aria-hidden','true');}
+ if(saveAll&&hcSubmit&&hckSubmit){
+  var saving=false,saveTimeout=0,received={helpcenter:false,hck:false},failed=[];
+  function finishSave(){
+   if(!received.helpcenter||!received.hck)return;
+   saving=false;window.clearTimeout(saveTimeout);
+   hcForm.removeEventListener('hcops:settings-save-result',onSaveResult);
+   hckForm.removeEventListener('hcops:settings-save-result',onSaveResult);
+   saveAll.disabled=false;saveAll.innerHTML='<i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save Settings';
+   if(failed.length){var errorText=failed.join(' ');if(saveStatus)saveStatus.textContent='Some settings were not saved: '+errorText;saveStatus.classList.add('is-error');}
+   else{if(saveStatus)saveStatus.textContent='All HelpCenter and HCK Ticket settings were saved successfully.';saveStatus.classList.remove('is-error');}
+  }
+  function onSaveResult(event){
+   var detail=event.detail||{},system=detail.system;
+   if(system!=='helpcenter'&&system!=='hck')return;
+   if(received[system])return;
+   received[system]=true;
+   if(!detail.success)failed.push((system==='helpcenter'?'HelpCenter: ':'HCK Ticket: ')+(detail.message||'Save failed.'));
+   if(detail.success&&saveStatus)saveStatus.textContent=(system==='helpcenter'?'HelpCenter saved. ':'HCK Ticket saved. ')+(received.helpcenter&&received.hck?'':'Waiting for the other settings handler…');
+   finishSave();
+  }
+  saveAll.addEventListener('click',function(){
+   if(saving)return;
+   if(!hcForm.reportValidity()||!hckForm.reportValidity())return;
+   saving=true;received={helpcenter:false,hck:false};failed=[];
+   saveAll.disabled=true;saveAll.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Saving…';
+   if(saveStatus){saveStatus.textContent='Saving HelpCenter and HCK Ticket settings…';saveStatus.classList.remove('is-error');}
+   hcForm.addEventListener('hcops:settings-save-result',onSaveResult);
+   hckForm.addEventListener('hcops:settings-save-result',onSaveResult);
+   saveTimeout=window.setTimeout(function(){
+    if(!saving)return;
+    failed.push('A settings handler did not return a result. Check the network request and try again.');
+    received.helpcenter=true;received.hck=true;finishSave();
+   },30000);
+   try{hcForm.requestSubmit(hcSubmit);hckForm.requestSubmit(hckSubmit);}
+   catch(error){failed.push(error&&error.message?error.message:'Could not start both settings saves.');received.helpcenter=true;received.hck=true;finishSave();}
+  });
+ }else if(saveAll){saveAll.disabled=true;saveAll.title='Both settings forms must be available to save all settings.';if(saveStatus)saveStatus.textContent='Both HelpCenter and HCK Ticket settings forms must load before settings can be saved.';}
  var buttons=Array.prototype.slice.call(workspace.querySelectorAll('[data-general-view]')),panels=Array.prototype.slice.call(workspace.querySelectorAll('[data-general-content]'));
  function activate(key){if(!panels.some(function(p){return p.dataset.generalContent===key;}))key='experience';buttons.forEach(function(b){var on=b.dataset.generalView===key;b.classList.toggle('is-active',on);b.setAttribute('aria-selected',on?'true':'false');});panels.forEach(function(p){var on=p.dataset.generalContent===key;p.hidden=!on;p.classList.toggle('is-active',on);});}
  buttons.forEach(function(b){b.addEventListener('click',function(){activate(b.dataset.generalView);});});
@@ -1132,6 +1187,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  }
  var initial=root.dataset.initialSection||'overview';
  var initialSubsection=root.dataset.initialSubsection||'';
+ // Earlier releases emitted this obsolete AI-tab fragment on General Settings links.
+ // Strip only that known legacy fragment; all current navigation uses clean routes.
+ if(/#hc-ai-tab-[a-z0-9_-]+$/i.test(String(window.location.href||''))&&window.history&&window.history.replaceState){
+  window.history.replaceState(null,document.title,window.location.pathname+window.location.search);
+ }
  setTab(names[initial]?initial:'overview',false);
  if(initial==='performance')setNestedView('[data-analytics-view]','[data-analytics-content]','data-analytics-view','data-analytics-content',initialSubsection||'team');
  if(initial==='history')setNestedView('[data-history-view]','[data-history-content]','data-history-view','data-history-content',initialSubsection||'helpcenter');
@@ -1702,10 +1762,14 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
   bindDashboardControl('hcops-agent-detail-select','change',function(){agentDetailsSelectedId=parseInt(this.value,10)||0;safeOpsRender('Agent details',renderAgentDetails);});
   bindDashboardControl('hcops-agent-detail-search','input',function(){safeOpsRender('Agent details',renderAgentDetails);});
   root.addEventListener('click',function(event){var trigger=event.target.closest('[data-open-agent-details]');if(!trigger)return;agentDetailsSelectedId=parseInt(trigger.getAttribute('data-agent'),10)||0;setTab('agent-details',true);renderAgentDetails();});
- if(missingDashboardControls.length)showOpsToast('Some Support Operations controls are missing from the rendered page: '+missingDashboardControls.join(', ')+'. Refresh and check the PHP error log if this continues.','warning');
- refresh();
- // Keep the operational summary current without forcing the user to reload the page.
- window.setInterval(function(){if(document.visibilityState==='visible')refresh()},60000);
+ var staticSettingsRoute=initial==='general'||initial==='email-templates';
+ if(initial==='overview'&&missingDashboardControls.length)showOpsToast('Some Support Operations controls are missing from the rendered page: '+missingDashboardControls.join(', ')+'. Refresh and check the PHP error log if this continues.','warning');
+ // Settings and template pages are server-rendered configuration workspaces. Do not request the
+ // live dashboard snapshot or start its timer on those routes.
+ if(!staticSettingsRoute){
+  refresh();
+  window.setInterval(function(){if(document.visibilityState==='visible')refresh()},60000);
+ }
 })();
 </script>
 <script>
