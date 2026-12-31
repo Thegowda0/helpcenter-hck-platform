@@ -1593,7 +1593,6 @@ if(search)search.addEventListener('input',function(){page=1;render()});if(sort)s
 #hc-ai-experience-card .hc-bot-preview-message .hc-bot-preview-typing{color:var(--pv-typing,#3b5d83)!important}
 </style>
 
-/* v0.2.68: compact AI indexing controls and provider/model selection cards */
 <style id="hc-ai-knowledge-layout-final-v0268">
 body.hc-admin-body #hcOpsAiSettingsForm .hc-ai-model-grid,
 body.hc-admin-body .hc-ai-model-grid{
