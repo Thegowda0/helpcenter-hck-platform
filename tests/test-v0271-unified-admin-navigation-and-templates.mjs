@@ -96,15 +96,15 @@ assert.ok(operations.includes('@media(max-width:720px){.hcops-general-product-se
 
 // One HCK Admin Email Templates page now includes HCK's combined config/editor and all HelpCenter templates.
 assert.ok(hckEmailPage.includes('<h1>Email Templates</h1>'));
-assert.ok(hckEmailPage.includes("$hcops_hck_settings_section = 'all';"));
+assert.ok(hckEmailPage.includes("$hcops_hck_settings_section = 'email';"));
 assert.equal((hckEmailPage.match(/include HCK_ADMIN \. 'settings\.php'/g) || []).length, 1);
 assert.ok(hckEmailPage.includes("require_once HC_PATH . 'admin/operations/email-template-data.php'"));
 assert.ok(hckEmailPage.includes("include HC_PATH . 'admin/operations/email-templates-helpcenter.php'"));
 assert.ok(hckEmailPage.includes('hck-email-templates-group'));
 assert.ok(hckEmailPage.includes('hc-helpcenter-email-templates'));
 assert.ok(hckEmailPage.includes("current_user_can('manage_options')"));
-assert.ok(hckSettings.includes("array('automation','email','all')"));
-assert.ok(hckSettings.includes("$hck_settings_section === 'email' || (!empty($hcops_hck_embed) && $hck_settings_section === 'all')"));
+assert.ok(hckSettings.includes("$hck_settings_section === 'automation'"));
+assert.ok(hckSettings.includes("$hck_settings_section === 'email'"));
 assert.ok(hckSettings.includes('id="hckSettingsForm"'));
 assert.ok(hckSettings.includes('id="hckEmailSettingsForm"'));
 assert.ok(hckSettings.includes('email_customer_login_otp'));
