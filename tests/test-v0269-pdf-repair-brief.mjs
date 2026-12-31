@@ -10,6 +10,11 @@ const adminJs = read(root + 'helpcenter/assets/js/admin.js');
 const searchLog = read(root + 'helpcenter/admin/search-log.php');
 const operations = read(root + 'helpcenter/admin/operations-console.php');
 const customerCss = read(root + 'hck-ticket/assets/customer/customer.css');
+const productionUpgrades = read(root + 'helpcenter/class-hc-production-upgrades.php');
+const generalSettings = read(root + 'helpcenter/admin/operations/config-helpcenter-general.php');
+const agents = read(root + 'helpcenter/admin/operations/agents-manager.php');
+const emailTemplates = read(root + 'helpcenter/admin/operations/email-templates-helpcenter.php');
+const adminFinal = read(root + 'helpcenter/assets/css/admin-final.css');
 
 assert.ok(plugin.includes('* Version: 0.2.69'));
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
@@ -32,6 +37,9 @@ assert.ok(adminJs.includes("'article count':'articles'"));
 assert.ok(adminJs.includes("headingKey.replace(/\\s+/g, ' ')"));
 assert.ok(searchLog.includes('hc-search-analytics-sort-v1'));
 assert.ok(searchLog.includes("root.addEventListener('click'"));
+assert.ok(adminJs.includes('if (serverSortable)'));
+assert.ok(adminJs.includes('body.appendChild(item.row)'));
+assert.ok(adminJs.includes("table.closest('.hc-search-analytics')"));
 
 // Agent sound choice comes only from administrator configuration; agents may mute and adjust volume.
 for (const selector of ['hcAgentNewTicketSound', 'hcAgentReplySound', 'hcAgentAnnouncementSound']) {
@@ -42,6 +50,17 @@ assert.ok(portal.includes("playAgentAlert(HCAG.alertSound||'urgent')"));
 assert.ok(portal.includes('hc-agent-admin-sound-note'));
 assert.ok(portal.includes('hcAgentSoundEnabled'));
 assert.ok(portal.includes('hcAgentAlertVolume'));
+
+// Workload and KB Health cards have visible icon slots and responsive action controls.
+assert.ok(operations.includes('HelpCenter active work <span class="hcops-kpi-icon">'));
+assert.ok(operations.includes('HCK spare slots <span class="hcops-kpi-icon">'));
+assert.ok(productionUpgrades.includes('hcops-kb-health-card'));
+assert.ok(productionUpgrades.includes('fa-circle-check'));
+assert.ok(productionUpgrades.includes('hcops-kb-health-actions'));
+assert.ok(generalSettings.includes('.hc-support-settings-nav{display:none!important}'));
+assert.ok(agents.includes('.hc-agent-directory-filters button{min-width:0!important'));
+assert.ok(emailTemplates.includes('hc-helpcenter-email-template-studio-polish-v0269'));
+assert.ok(adminFinal.includes('.hc-search-icon{position:absolute!important'));
 
 // Existing legacy unassigned KPI markup must receive the reference inbox icon.
 assert.ok(operations.includes('hcops-kpi-icon-fallback-v0268'));
