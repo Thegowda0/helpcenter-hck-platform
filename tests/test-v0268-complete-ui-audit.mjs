@@ -26,8 +26,8 @@ const hckAdminCss = read(root + 'hck-ticket/assets/admin/admin.css');
 const hckAdminWrapper = read(root + 'hck-ticket/admin/wrapper.php');
 const customerWrapper = read(root + 'hck-ticket/customer/wrapper.php');
 
-assert.ok(plugin.includes('* Version: 0.2.68'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.68')"));
+assert.ok(plugin.includes('* Version: 0.2.69'));
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
 
 // Unassigned KPI must always have the reference inbox icon, including older key markup.
 assert.ok(ops.includes('data-kpi="unassigned_actionable"'));
@@ -83,8 +83,8 @@ assert.ok(supportSettings.includes('.hc-support-media-master-toggle + .hc-field-
 
 // AI settings controls/models are compact and reflow without overflowing; inactive providers stay hidden.
 assert.ok(aiSettings.includes('hc-ai-knowledge-layout-final-v0268'));
-assert.ok(aiSettings.includes('body.hc-admin-body .hc-ai-model-card[hidden]{display:none!important}'));
-assert.ok(aiSettings.includes('body.hc-admin-body .hc-ai-model-picker-menu[hidden]{display:none!important}'));
+assert.ok(aiSettings.includes('body:is(.hc-admin-body,.hcops-body) .hc-ai-model-card[hidden]{display:none!important}'));
+assert.ok(aiSettings.includes('body:is(.hc-admin-body,.hcops-body) .hc-ai-model-picker-menu[hidden]{display:none!important}'));
 assert.ok(aiSettings.includes('#hcAiScheduleFrequency'));
 assert.ok(aiSettings.includes('#hcAiCostPerMillion'));
 assert.ok(aiSettings.includes('#hcAiArticleFilter'));
@@ -120,9 +120,13 @@ assert.equal((ticketView.match(/class="[^"]*hck-reopen-card[^"]*"/g) || []).leng
 
 // Rating interaction selects all stars up to the chosen value and gives them a visible active color.
 assert.ok(customerJs.includes("var stars = document.querySelectorAll('.hck-stars .hck-star')"));
-assert.ok(customerJs.includes("<= rating && rating > 0"));
-assert.ok(customerJs.includes("st.classList.toggle('active', selected)"));
-assert.ok(customerCss.includes('.hck-stars .hck-star.active,.hck-stars .hck-star.active i{color:#f59e0b!important'));
+assert.ok(customerJs.includes("value <= selectedRating && selectedRating > 0"));
+assert.ok(customerJs.includes("st.classList.toggle('active', active)"));
+assert.ok(customerJs.includes("addEventListener('pointerenter'"));
+assert.ok(customerJs.includes("addEventListener('keydown'"));
+assert.ok(customerCss.includes('@keyframes hck-customer-star-pop'));
+assert.ok(customerCss.includes('prefers-reduced-motion:reduce'));
+assert.ok(customerCss.includes('.hck-stars .hck-star.is-rating-pop'));
 
 // Customer login toggles the two forms and honors hidden even with display:grid styles.
 assert.ok(login.includes('.hck-auth-form[hidden],#hckEmailOtpLogin[hidden]{display:none!important}'));
@@ -153,4 +157,4 @@ assert.ok(helpAdminWrapper.includes('font-awesome/7.3.1/css/all.min.css'));
 assert.ok(hckAdminWrapper.includes('font-awesome/7.3.1/css/all.min.css'));
 assert.ok(customerWrapper.includes('font-awesome/7.3.1/css/all.min.css'));
 
-console.log('PASS: v0.2.68 complete UI audit, responsive layouts, Font Awesome markup, capacity ownership, search sorting and HCK ticket/customer interactions.');
+console.log('PASS: v0.2.69 complete UI audit, responsive layouts, Font Awesome markup, capacity ownership, search sorting and HCK ticket/customer interactions.');
