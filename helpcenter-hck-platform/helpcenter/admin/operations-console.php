@@ -68,9 +68,9 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
 .hcops-nav button:hover{background:#ffffff0d;color:#fff}
 .hcops-nav button.is-active{background:linear-gradient(100deg,#5c54c3,#4d59a7);border-color:#8981e5;color:#fff;box-shadow:0 7px 18px #141a4150}
 .hcops-nav button.is-active i{color:#fff}
-.hcops-nav a[data-ops-tab],.hcops-nav a.hcops-nav-external{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:10px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#c0c9dc;text-align:left;text-decoration:none;font:600 12px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s;box-sizing:border-box}
-.hcops-nav a[data-ops-tab]>i,.hcops-nav a.hcops-nav-external>i{width:17px;color:#9eabd0;text-align:center}
-.hcops-nav a[data-ops-tab]:hover,.hcops-nav a.hcops-nav-external:hover{background:#ffffff0d;color:#fff}
+.hcops-nav a[data-ops-tab]{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:10px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#c0c9dc;text-align:left;text-decoration:none;font:600 12px Inter,sans-serif;cursor:pointer;transition:background .15s,color .15s,border-color .15s;box-sizing:border-box}
+.hcops-nav a[data-ops-tab]>i{width:17px;color:#9eabd0;text-align:center}
+.hcops-nav a[data-ops-tab]:hover{background:#ffffff0d;color:#fff}
 .hcops-nav a[data-ops-tab].is-active{background:linear-gradient(100deg,#5c54c3,#4d59a7);border-color:#8981e5;color:#fff;box-shadow:0 7px 18px #141a4150}
 .hcops-nav a[data-ops-tab].is-active i{color:#fff}
 
@@ -612,7 +612,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <a href="<?php echo esc_url(home_url('/support-operations/history/')); ?>" data-ops-tab="history"><i class="fa-solid fa-clock-rotate-left" title="Conversation history" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Conversation history</span></span></a>
    <div class="hcops-nav-label">PLATFORM SETTINGS</div>
    <?php if (current_user_can('manage_options')): ?><a href="<?php echo esc_url(home_url('/support-operations/configuration/')); ?>" data-ops-tab="configuration"><i class="fa-solid fa-sliders" title="Configuration" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Configuration</span></span></a><?php endif; ?>
-   <?php if (current_user_can('manage_options')): ?><a href="<?php echo esc_url(home_url('/support-operations/quick-replies/')); ?>" data-ops-tab="quick-replies"><i class="fa-solid fa-wand-magic-sparkles" title="Quick replies" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Quick replies</span></span></a><a href="<?php echo esc_url(home_url('/ticket/admin/email-templates/')); ?>" class="hcops-nav-external"><i class="fa-solid fa-envelope-open-text" title="Email Templates" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Email Templates</span></span></a><a href="<?php echo esc_url(home_url('/support-operations/general/')); ?>" data-ops-tab="general"><i class="fa-solid fa-gear" title="General settings" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></a><?php endif; ?>
+   <?php if (current_user_can('manage_options')): ?><a href="<?php echo esc_url(home_url('/support-operations/quick-replies/')); ?>" data-ops-tab="quick-replies"><i class="fa-solid fa-wand-magic-sparkles" title="Quick replies" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Quick replies</span></span></a><a href="<?php echo esc_url(home_url('/support-operations/general/')); ?>" data-ops-tab="general"><i class="fa-solid fa-gear" title="General settings" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">General settings</span></span></a><?php endif; ?>
   </nav>
   <div class="hcops-sidebar-foot">
    <a href="<?php echo esc_url(home_url('/helpcenter/admin/documentation/')); ?>" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-circle-info"></i><span>Documentation &amp; Guides</span></a>
