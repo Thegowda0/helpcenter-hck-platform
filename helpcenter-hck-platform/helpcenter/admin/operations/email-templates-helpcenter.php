@@ -5,14 +5,14 @@
      <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Agent welcome</strong><small>Welcome email sent when a HelpCenter support agent account is created.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="welcome_subject" value="<?php echo esc_attr($values['welcome_subject']); ?>"></label>
      <label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="7" name="welcome_body"><?php echo esc_textarea($values['welcome_body']); ?></textarea></label>
-     <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{name}</code><code>{login}</code><code>{email}</code><code>{password}</code><code>{portal}</code></div>
+     <div class="hcops-template-tokens" data-token-panel="welcome"><b>Placeholders for this email</b><code>{name}</code><code>{login}</code><code>{email}</code><code>{password}</code><code>{portal}</code></div>
     </details>
 
     <details class="hcops-email-template-editor" data-hc-template="reset">
      <summary><span class="hcops-template-summary-icon"><i class="fa-solid fa-key" aria-hidden="true"></i></span><span class="hcops-template-summary-copy"><strong>Password reset</strong><small>Secure password-reset message sent to a HelpCenter agent.</small></span><i class="fa-solid fa-chevron-down hcops-template-chevron" aria-hidden="true"></i></summary>
      <label class="hc-template-field"><span>Email subject</span><input class="large-text" name="reset_subject" value="<?php echo esc_attr($values['reset_subject']); ?>"></label>
      <label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="7" name="reset_body"><?php echo esc_textarea($values['reset_body']); ?></textarea></label>
-     <div class="hcops-template-tokens"><b>Placeholders for this email</b><code>{name}</code><code>{login}</code><code>{email}</code><code>{portal}</code><code>{reset_url}</code></div>
+     <div class="hcops-template-tokens" data-token-panel="reset"><b>Placeholders for this email</b><code>{name}</code><code>{login}</code><code>{email}</code><code>{portal}</code><code>{reset_url}</code></div>
     </details>
 
     <details class="hcops-email-template-editor">
