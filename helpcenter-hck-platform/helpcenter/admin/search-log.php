@@ -124,7 +124,7 @@ foreach ((array)$quality_issues as $article) {
    if(icon){icon.className='fas '+(active?(dir==='asc'?'fa-sort-up':'fa-sort-down'):'fa-sort');icon.setAttribute('aria-hidden','true')}
   });
  }
- root.addEventListener('click',function(event){var button=event.target.closest('[data-hc-search-sort]');if(button&&root.contains(button))sort(button)});
+ root.addEventListener('click',function(event){var button=event.target.closest('[data-hc-search-sort]');if(button&&root.contains(button)){event.stopPropagation();sort(button)}});
  root.addEventListener('keydown',function(event){var button=event.target.closest('[data-hc-search-sort]');if(button&&(event.key==='Enter'||event.key===' ')){event.preventDefault();sort(button)}});
 })();
 </script>
