@@ -26,8 +26,7 @@ const ticketView = read(root + 'hck-ticket/customer/ticket-view.php');
 const hckAdminCss = read(root + 'hck-ticket/assets/admin/admin.css');
 
 assert.ok(plugin.includes('* Version: 0.2.69'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')')") === false
-  || plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
 
 // Knowledge Base sort controls must send the same allow-listed keys as the PHP queries.
 assert.ok(sortJs.includes("var currentSort = (urlParams.get('sort') || 'desc').toLowerCase()"));
