@@ -506,7 +506,7 @@ class HC_Production_Upgrades {
         $last = (string) get_option('hc_kb_health_last_run', '');
         $counts = $wpdb->get_results("SELECT finding_type,COUNT(*) AS total FROM {$table} WHERE status='open' GROUP BY finding_type", ARRAY_A);
         $rows = $wpdb->get_results("SELECT finding_type,severity,article_id,related_article_id,title,details,created_at FROM {$table} WHERE status='open' ORDER BY FIELD(severity,'critical','warning','info'),updated_at DESC,id DESC LIMIT 100", ARRAY_A);
-        echo '<div class="hcops-card"><div class="hcops-card-head"><div><h3><i class="fa-solid fa-heart-pulse"></i> Knowledge base health</h3><p>Monthly checks for broken links, stale articles receiving negative feedback and possible factual contradictions.</p></div><span class="hcops-status-pill">' . esc_html(ucwords(str_replace('_', ' ', $status))) . '</span></div><div class="hcops-card-body">';
+        echo '<div class="hcops-card hcops-kb-health-panel" id="hcops-kb-health-panel"><div class="hcops-card-head"><div><h3><i class="fa-solid fa-heart-pulse"></i> Knowledge base health</h3><p>Monthly checks for broken links, stale articles receiving negative feedback and possible factual contradictions.</p></div><span class="hcops-status-pill">' . esc_html(ucwords(str_replace('_', ' ', $status))) . '</span></div><div class="hcops-card-body">';
         echo '<p class="hcops-kb-health-meta"><strong><i class="fa-regular fa-clock" aria-hidden="true"></i> Last completed scan:</strong> ' . esc_html($last ?: 'Not yet run') . ' <span aria-hidden="true">·</span> <strong>Schedule:</strong> Monthly</p><div class="hcops-kpis hcops-kb-health-kpis">';
         $finding_icons = array(
             'broken_links' => 'fa-link',
