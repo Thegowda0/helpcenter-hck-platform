@@ -130,7 +130,7 @@ function hck_template_router() {
     // redirect to Support Operations, which already permits HCK supervisors.
     // Let supervisors reach only those redirect handlers; never render the old
     // settings/SLA templates for them. Browse-only staff remain read-only.
-    $legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla','admin-email-templates'), true);
+    $legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla'), true);
     $can_access_legacy_operations_redirect = $legacy_operations_redirect
         && function_exists('hck_is_supervisor_user')
         && hck_is_supervisor_user();
