@@ -8,6 +8,7 @@ const seo = read(root + 'helpcenter/admin/seo-audit.php');
 const adminFinal = read(root + 'helpcenter/assets/css/admin-final.css');
 const supportSettings = read(root + 'helpcenter/admin/operations/config-helpcenter-general.php');
 const email = read(root + 'helpcenter/admin/operations/email-templates-helpcenter.php');
+const emailPage = read(root + 'hck-ticket/admin/operations/email-templates-hck.php');
 const ai = read(root + 'helpcenter/admin/operations/config-ai-knowledgebase.php');
 const agents = read(root + 'helpcenter/admin/operations/agents-manager.php');
 const operations = read(root + 'helpcenter/admin/operations-console.php');
@@ -58,19 +59,21 @@ assert.ok(supportSettings.includes('hc-support-notification-grid'));
 assert.ok(supportSettings.includes('max-width:1160px!important'));
 assert.ok(supportSettings.includes('@media(max-width:720px)'));
 
-// The parent email-template disclosure is visible by default and has a real icon.
-assert.ok(email.includes('id="hc-agent-templates" open'));
-assert.ok(email.includes('hc-template-disclosure-icon'));
-assert.ok(email.includes('hc-template-disclosure-copy'));
-assert.ok(email.includes('hc-template-disclosure-chevron'));
-assert.ok(email.includes('hcops-email-template-rows-final-v0270'));
+// HelpCenter welcome/reset and operational emails are entries in the shared HCK-style template list.
+assert.ok(email.includes('id="hc-agent-template-form"'));
+assert.ok(email.includes('data-hc-template="welcome"'));
+assert.ok(email.includes('data-hc-template="reset"'));
+assert.ok(email.includes('<strong>Agent welcome</strong>'));
+assert.ok(email.includes('<strong>Password reset</strong>'));
 assert.ok(email.includes('Pending email follow-up · reply'));
 assert.ok(email.includes('Pending email follow-up · attachment'));
 assert.ok(email.includes('hcops-template-summary-icon'));
 assert.ok(email.includes('hcops-template-summary-copy'));
 assert.ok(email.includes('hcops-template-chevron'));
-assert.ok(email.includes('grid-template-columns:34px minmax(0,1fr) 20px!important'));
-assert.ok(email.includes('@media(max-width:720px)'));
+assert.ok(emailPage.includes('hck-email-templates-stream'));
+assert.ok(emailPage.includes('.hcops-email-template-editor>summary'));
+assert.ok(emailPage.includes('min-height:60px'));
+assert.ok(emailPage.includes('@media(max-width:680px)'));
 
 // AI model and index controls have bounded desktop grids and stacked mobile controls.
 assert.ok(ai.includes('hc-ai-controls-compact-v0270'));
