@@ -61,8 +61,8 @@ hc_cf_move_check(
     'existing R2 and Cloudflare authenticated save handlers and option stores remain authoritative'
 );
 hc_cf_move_check(
-    strpos($r2_handlers, "home_url('/support-operations/')") !== false
-    && strpos($cloudflare_handlers, "home_url('/support-operations/')") !== false,
+    strpos($r2_handlers, "home_url('/support-operations/configuration/r2/')") !== false
+    && strpos($cloudflare_handlers, "home_url('/support-operations/configuration/cloudflare/')") !== false,
     'R2 and Cloudflare saves return into Support Operations instead of the retired Settings routes'
 );
 echo "Native R2 and Cloudflare relocation regression checks passed.\n";
