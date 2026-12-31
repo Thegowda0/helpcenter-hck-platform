@@ -105,7 +105,7 @@ assert.equal((hckEmailPage.match(/include HCK_ADMIN \. 'settings\.php'/g) || [])
 assert.ok(hckEmailPage.includes("require_once HC_PATH . 'admin/operations/email-template-data.php'"));
 assert.ok(hckEmailPage.includes("include HC_PATH . 'admin/operations/email-templates-helpcenter.php'"));
 assert.ok(hckEmailPage.includes('hck-email-templates-group'));
-assert.ok(hckEmailPage.includes('hc-helpcenter-email-templates'));
+assert.ok(hckEmailPage.includes('hck-helpcenter-email-templates'));
 assert.ok(hckEmailPage.includes("current_user_can('manage_options')"));
 assert.ok(hckSettings.includes("array('automation','all')"));
 assert.ok(hckSettings.includes("$hck_settings_section === 'email'"));
