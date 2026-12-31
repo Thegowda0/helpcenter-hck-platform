@@ -1786,7 +1786,7 @@ class HC_Ajax {
 
         $allowed_faq = array('question' => 'question', 'destination' => 'destination_type', 'order' => 'sort_order', 'status' => 'status', 'last_action' => 'last_action_at');
 $orderby = isset($_POST['orderby']) ? sanitize_key($_POST['orderby']) : '';
-$faq_order_sql = array_key_exists($orderby, $allowed_faq) ? "ORDER BY {$allowed_faq[$orderby]} $sort_dir" : "ORDER BY sort_order $sort_dir";
+$faq_order_sql = array_key_exists($orderby, $allowed_faq) ? "ORDER BY {$allowed_faq[$orderby]} $sort_dir" : "ORDER BY last_action_at DESC";
         $sql = "SELECT * FROM {$t} WHERE $where_sql $faq_order_sql, created_at DESC LIMIT %d OFFSET %d";
         $params_with_limit = array_merge($params, array($per_page, $offset));
         $rows = $wpdb->get_results($wpdb->prepare($sql, $params_with_limit));
