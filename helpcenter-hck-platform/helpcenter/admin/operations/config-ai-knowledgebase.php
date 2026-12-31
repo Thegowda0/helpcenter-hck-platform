@@ -1012,6 +1012,16 @@ $hc_conversation_base_url = home_url('/support-operations/#configuration-ai');
  </div>
 </section>
 <script src="<?php echo esc_url(HC_ASSETS . 'js/live-conversations-admin.js?v=' . (file_exists(HC_PATH . 'assets/js/live-conversations-admin.js') ? filemtime(HC_PATH . 'assets/js/live-conversations-admin.js') : HC_VERSION)); ?>" defer></script>
+
+<style id="hc-ai-indexing-dropdown-polish-v0269">
+body.hc-admin-body .hc-ai-actions{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:9px!important;min-width:0!important;max-width:100%!important}
+body.hc-admin-body .hc-ai-actions>label{flex:0 0 auto!important;min-width:0!important;max-width:100%!important}
+body.hc-admin-body .hc-ai-actions>select{appearance:none!important;-webkit-appearance:none!important;flex:0 1 205px!important;width:auto!important;min-width:150px!important;max-width:100%!important;min-height:39px!important;padding:8px 34px 8px 11px!important;border:1px solid #d8dfeb!important;border-radius:9px!important;background-color:#fff!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23717d91' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important;color:#344158!important;font-size:11px!important;line-height:1.35!important;box-sizing:border-box!important}
+body.hc-admin-body .hc-ai-actions>input[type="search"],body.hc-admin-body .hc-ai-actions>input[type="number"]{flex:1 1 220px!important;width:auto!important;min-width:160px!important;max-width:100%!important;min-height:39px!important;box-sizing:border-box!important}
+body.hc-admin-body .hc-ai-actions>.hc-admin-btn{flex:0 0 auto!important;max-width:100%!important;white-space:normal!important}
+body.hc-admin-body .hc-ai-actions>span{flex:1 1 140px!important;min-width:0!important;overflow-wrap:anywhere!important}
+@media(max-width:680px){body.hc-admin-body .hc-ai-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:stretch!important}body.hc-admin-body .hc-ai-actions>label,body.hc-admin-body .hc-ai-actions>select,body.hc-admin-body .hc-ai-actions>input[type="search"],body.hc-admin-body .hc-ai-actions>input[type="number"],body.hc-admin-body .hc-ai-actions>.hc-admin-btn{width:100%!important;min-width:0!important;max-width:100%!important}body.hc-admin-body .hc-ai-actions>span{width:100%!important}}
+</style>
 <script id="hc-ai-conversation-controls-v0269">
 (function(){'use strict';var root=document.getElementById('hc-ai-conversations-card');if(!root||root.dataset.controlsReady==='1')return;root.dataset.controlsReady='1';
 var grid=root.querySelector('.hc-ai-conversation-grid'),search=document.getElementById('hcAiConversationSearch'),sort=document.getElementById('hcAiConversationSort'),size=document.getElementById('hcAiConversationPageSize'),count=document.getElementById('hcAiHistoryResultCount'),pager=document.getElementById('hcAiHistoryPagination');if(!grid)return;
