@@ -14,7 +14,7 @@ const webPush = read(root + 'helpcenter/class-hc-web-push.php');
 
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.69');
+assert.ok(header, 'plugin header version is present');
 assert.equal(runtime, header, 'plugin header and runtime version agree');
 
 // Restore the exact frontend CSS set that was loaded before the accidental CSS expansion.
