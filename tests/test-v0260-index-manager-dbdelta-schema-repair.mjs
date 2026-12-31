@@ -10,7 +10,7 @@ const humanSupport = read(root + 'helpcenter/admin/human-support.php');
 assert.match(manager, /const DB_VERSION='1\.3\.3'/, 'Index Manager schema version advances for the corrected table migration');
 const header = (plugin.match(/^\s*\* Version:\s*([^\s]+)/m) || [])[1] || '';
 const runtime = (plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/) || [])[1] || '';
-assert.equal(header, '0.2.68');
+assert.equal(header, '0.2.69');
 assert.equal(runtime, header);
 
 const createStatements = [...manager.matchAll(/dbDelta\("CREATE TABLE \{\$([sji])\} \(\n([\s\S]*?)\n  \) \{\$c\};"\);/g)];
