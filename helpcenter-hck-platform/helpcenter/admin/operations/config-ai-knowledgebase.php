@@ -1707,9 +1707,12 @@ body.hc-admin-body .hc-ai-actions:has(#hcAiExtendedSourceType){
  align-items:center!important;gap:7px!important;width:100%!important;padding:8px!important;
  border:1px solid #e8ebf2!important;border-radius:10px!important;background:#fafbfe!important
 }
-body.hc-admin-body .hc-ai-actions:has(#hcAiFeedbackCalibrationDays),
-body.hc-admin-body .hc-ai-actions:has(#hcAiRagReviewDays){
+body.hc-admin-body .hc-ai-actions:has(#hcAiFeedbackCalibrationDays){
  display:grid!important;grid-template-columns:minmax(0,1fr) minmax(145px,190px) auto minmax(0,1fr)!important;
+ align-items:center!important;gap:8px!important;width:100%!important;min-width:0!important
+}
+body.hc-admin-body .hc-ai-actions:has(#hcAiRagReviewDays){
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(145px,190px) auto auto minmax(0,1fr)!important;
  align-items:center!important;gap:8px!important;width:100%!important;min-width:0!important
 }
 body.hc-admin-body #hc-ai-indexing-card #hcAiIndexAutomation>.hc-ai-actions:has(#hcAiScheduleFrequency){
