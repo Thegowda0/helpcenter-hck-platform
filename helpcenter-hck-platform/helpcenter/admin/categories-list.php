@@ -36,7 +36,7 @@ if ($q !== '') {
 }
 
 $where_sql = 'WHERE ' . implode(' AND ', $where);
-$allowed_cats = array('name' => 'name', 'articles' => 'article_count', 'status' => 'status', 'last_action' => 'last_action_at', 'order' => 'sort_order');
+$allowed_cats = array('name' => 'name', 'slug' => 'slug', 'articles' => 'article_count', 'status' => 'status', 'last_action' => 'last_action_at', 'order' => 'sort_order');
 $orderby = isset($_GET['orderby']) ? sanitize_key($_GET['orderby']) : '';
 $sort = (isset($_GET['sort']) && strtolower($_GET['sort']) === 'asc') ? 'ASC' : 'DESC';
 if (array_key_exists($orderby, $allowed_cats)) {
@@ -132,11 +132,11 @@ $base_url = home_url('/helpcenter/admin/categories/');
                 <tr>
                     <th style="width:36px;"><input type="checkbox" class="hc-check-all" data-target=".hc-cats-tbody" id="hc-cats-select-all"></th>
                     <th style="width:42px;">Move</th>
-                    <th>Name</th>
-                    <th>Slug</th>
-                    <th>Articles</th>
-                    <th>Status</th>
-                    <th>Last Action</th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="name">Name <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="slug">Slug <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="articles">Articles <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="status">Status <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="last_action">Last Action <i class="fas fa-sort" aria-hidden="true"></i></button></th>
                     <th style="width:140px;">Actions</th>
                 </tr>
             </thead>

@@ -1,5 +1,5 @@
 <div class="hcops-native-settings"><div class="hcops-native-settings-head"><span class="hcops-eyebrow">HELP CENTER EMAIL</span><h2>HelpCenter agent email templates</h2><p>Agent welcome and secure password-reset templates. Only the relevant placeholders are shown beside these two templates.</p></div>
-<details class="hc-agents-disclosure" id="hc-agent-templates" open><summary><span><strong>Email templates</strong><small>Customize agent invitations and password resets, with a live preview.</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><section class="hc-agents-card hc-agent-templates" id="hc-agent-templates-panel"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">CUSTOMER & AGENT COMMUNICATION</span><h2>Email template studio</h2><p>Edit the emails sent for new agent accounts and password resets. Preview updates as you type.</p></div><span class="hc-agents-head-icon"><i class="fa-regular fa-envelope"></i></span></div>
+<details class="hc-agents-disclosure" id="hc-agent-templates" open><summary><span class="hc-template-disclosure-icon"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i></span><span class="hc-template-disclosure-copy"><strong>Email templates</strong><small>Customize agent invitations and password resets, with a live preview.</small></span><i class="fa-solid fa-chevron-down hc-template-disclosure-chevron" aria-hidden="true"></i></summary><section class="hc-agents-card hc-agent-templates" id="hc-agent-templates-panel"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">CUSTOMER & AGENT COMMUNICATION</span><h2>Email template studio</h2><p>Edit the emails sent for new agent accounts and password resets. Preview updates as you type.</p></div><span class="hc-agents-head-icon"><i class="fa-regular fa-envelope"></i></span></div>
   <form method="post" id="hc-agent-template-form"><?php wp_nonce_field('hc_agent_email_templates'); ?><input type="hidden" name="hc_agent_email_templates" value="1">
    <div class="hc-template-layout"><div class="hc-template-editor"><div class="hc-template-tabs" role="tablist"><button type="button" class="is-active" data-template="welcome" role="tab" aria-selected="true"><i class="fa-solid fa-user-plus"></i> Agent welcome</button><button type="button" data-template="reset" role="tab" aria-selected="false"><i class="fa-solid fa-key"></i> Password reset</button></div>
     <div class="hc-template-panel is-active" data-panel="welcome"><label class="hc-template-field"><span>Email subject</span><input class="large-text" name="welcome_subject" value="<?php echo esc_attr($values['welcome_subject']); ?>" data-preview-subject="welcome"></label><label class="hc-template-field"><span>Email message</span><textarea class="large-text" rows="10" name="welcome_body" data-preview-body="welcome"><?php echo esc_textarea($values['welcome_body']); ?></textarea></label></div>
@@ -337,3 +337,45 @@ body.hcops-helpcenter-email-preview-open{overflow:hidden}
 #hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-chevron{justify-self:end;color:#7c83a0}
 @media(max-width:600px){#hc-agent-templates-panel .hcops-helpcenter-template-library{padding:9px}#hc-agent-templates-panel .hcops-email-template-editor>summary{grid-template-columns:30px minmax(0,1fr) 18px;gap:8px;padding:10px}}
 </style>
+
+
+<style id="hcops-email-template-rows-final-v0270">
+#hc-agent-templates.hc-agents-disclosure{min-width:0!important;max-width:100%!important;overflow:hidden!important;border:1px solid #e3e8f0!important;border-radius:12px!important;background:#fff!important}
+#hc-agent-templates.hc-agents-disclosure>summary{display:grid!important;grid-template-columns:36px minmax(0,1fr) 20px!important;align-items:center!important;gap:10px!important;min-width:0!important;padding:11px 14px!important;list-style:none!important;background:#fbfcff!important;cursor:pointer!important}
+#hc-agent-templates.hc-agents-disclosure>summary::-webkit-details-marker{display:none!important}
+#hc-agent-templates.hc-agents-disclosure>summary:before,#hc-agent-templates.hc-agents-disclosure>summary:after{display:none!important;content:none!important}
+#hc-agent-templates.hc-agents-disclosure>summary .hc-template-disclosure-icon{display:grid!important;place-items:center!important;width:36px!important;height:36px!important;border:1px solid #e4e1fb!important;border-radius:10px!important;background:#f0efff!important;color:#5b53bf!important;font-size:14px!important}
+#hc-agent-templates.hc-agents-disclosure>summary .hc-template-disclosure-copy{display:grid!important;gap:3px!important;min-width:0!important;margin:0!important;text-align:left!important}
+#hc-agent-templates.hc-agents-disclosure>summary .hc-template-disclosure-copy strong{display:block!important;margin:0!important;color:#2c3a51!important;font-size:11px!important;font-weight:800!important;line-height:1.4!important}
+#hc-agent-templates.hc-agents-disclosure>summary .hc-template-disclosure-copy small{display:block!important;margin:0!important;color:#8490a3!important;font-size:9px!important;line-height:1.45!important;overflow-wrap:anywhere!important}
+#hc-agent-templates.hc-agents-disclosure>summary .hc-template-disclosure-chevron{display:grid!important;place-items:center!important;width:20px!important;height:20px!important;margin:0!important;border-radius:7px!important;background:#f0f1f7!important;color:#818da0!important;font-size:10px!important;transition:transform .16s ease!important}
+#hc-agent-templates.hc-agents-disclosure[open]>summary{border-bottom:1px solid #edf0f5!important;background:#fff!important}
+#hc-agent-templates.hc-agents-disclosure[open]>summary .hc-template-disclosure-chevron{transform:rotate(180deg)!important;color:#5b53bf!important;background:#f0efff!important}
+#hc-agent-templates.hc-agents-disclosure #hc-agent-templates-panel{border:0!important;border-radius:0!important;box-shadow:none!important}
+#hc-agent-templates-panel .hcops-email-template-editor{display:block!important;min-width:0!important;margin:0!important;padding:0!important;border:1px solid #e5e9f0!important;border-radius:10px!important;background:#fff!important;overflow:hidden!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary{display:grid!important;grid-template-columns:34px minmax(0,1fr) 20px!important;align-items:center!important;gap:10px!important;min-width:0!important;padding:10px 12px!important;cursor:pointer!important;list-style:none!important;background:#fff!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary::-webkit-details-marker{display:none!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary:before,#hc-agent-templates-panel .hcops-email-template-editor>summary:after{display:none!important;content:none!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-icon{display:grid!important;place-items:center!important;width:34px!important;height:34px!important;border:1px solid #e4e1fb!important;border-radius:9px!important;background:#f0efff!important;color:#5c53c4!important;font-size:13px!important;flex:0 0 34px!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-copy{display:grid!important;gap:3px!important;min-width:0!important;max-width:none!important;margin:0!important;text-align:left!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-copy strong{display:block!important;margin:0!important;color:#344158!important;font-size:10px!important;font-weight:800!important;line-height:1.4!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-copy small{display:block!important;margin:0!important;color:#8390a3!important;font-size:9px!important;line-height:1.45!important;overflow-wrap:anywhere!important}
+#hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-chevron{display:grid!important;place-items:center!important;width:20px!important;height:20px!important;margin:0!important;border-radius:7px!important;background:#f2f3f8!important;color:#8a94a5!important;font-size:10px!important;transition:transform .16s ease!important}
+#hc-agent-templates-panel .hcops-email-template-editor[open]>summary{border-bottom:1px solid #edf0f5!important;background:#fafaff!important;padding-bottom:10px!important}
+#hc-agent-templates-panel .hcops-email-template-editor[open]>summary .hcops-template-chevron{transform:rotate(180deg)!important;background:#efedff!important;color:#5c53c4!important}
+#hc-agent-templates-panel .hcops-email-template-editor .hc-template-field{display:grid!important;gap:6px!important;margin:12px!important;min-width:0!important}
+#hc-agent-templates-panel .hcops-email-template-editor .hcops-template-tokens{margin:0 12px 12px!important}
+@media(max-width:720px){
+ #hc-agent-templates-panel .hcops-helpcenter-template-library{gap:7px!important;padding:10px!important}
+ #hc-agent-templates-panel .hcops-email-template-editor>summary{grid-template-columns:30px minmax(0,1fr) 18px!important;gap:8px!important;padding:9px!important}
+ #hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-icon{width:30px!important;height:30px!important}
+ #hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-summary-copy{max-width:none!important;text-align:left!important}
+ #hc-agent-templates-panel .hcops-email-template-editor>summary .hcops-template-chevron{width:18px!important;height:18px!important}
+}
+@media(max-width:600px){
+ #hc-agent-templates.hc-agents-disclosure>summary{grid-template-columns:31px minmax(0,1fr) 18px!important;gap:8px!important;padding:9px!important}
+ #hc-agent-templates.hc-agents-disclosure>summary .hc-template-disclosure-icon{width:31px!important;height:31px!important}
+ #hc-agent-templates-panel{padding:10px!important}
+}
+</style>
+

@@ -1,3 +1,14 @@
+## 0.2.70 — Finish the PDF and pasted-brief UI audit
+
+- Restrict the duplicate HelpCenter loader warning to the WordPress Plugins screen so it no longer repeats across HelpCenter and HCK admin workspaces.
+- Add real Font Awesome icons to all four SEO Audit statistic cards.
+- Remove the sticky overlap from the main HelpCenter settings navigation and keep its section links below the page heading; align search icons inside their input gutters.
+- Hide the redundant Support Settings jump links inside Support Operations and compact the actual settings cards, field grids, attachment master toggle, notification toggles and save dock.
+- Repair the HelpCenter Email Templates disclosure header with an icon, left-aligned title/description, chevron and a compact three-column nested template accordion that wraps cleanly on mobile. Keep the parent disclosure expanded by default.
+- Compact AI model cards and constrain article/source filters, re-index schedule, embedding cost, feedback calibration, RAG review and Golden Dataset controls with responsive layouts.
+- Preserve existing agent-directory-only HelpCenter capacity editing, responsive action menus, admin-controlled notification sound, chatbot launcher, customer password/OTP switching, editable OTP email, HCK admin read-only/merge/C360 styling, My Tickets empty state and cumulative animated rating behavior.
+- Add a dedicated regression audit for the completed PDF and pasted brief. No database schema, ticket/customer records, agent accounts, credentials, attachments or AI vectors are modified.
+
 ## 0.2.69 — PDF-directed functional repairs
 
 - Wire AI conversation-history search, sorting and page-size controls to the rendered conversation cards, including ID, username, message count and created/updated date ordering.

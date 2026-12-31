@@ -243,3 +243,89 @@ body.hc-admin-body .hcops-app #hcSettingsForm .hc-support-media-master-toggle + 
 .hcops-app #hcSettingsForm .hc-support-media-master-toggle span{min-width:0!important;overflow-wrap:anywhere!important}
 @media(max-width:760px){.hcops-app #hcSettingsForm .hc-support-agent-settings-grid{grid-template-columns:minmax(0,1fr)!important}.hcops-app #hcSettingsForm .hc-support-settings-nav{display:none!important}}
 </style>
+
+
+<style id="hcops-support-settings-compact-v0270">
+/* The section links duplicate the Support Operations navigation and pushed the first card down. */
+.hcops-app .hc-support-settings-nav{display:none!important}
+.hcops-app .hc-support-page-panel #hcSettingsForm,
+.hcops-app #hcSettingsForm.hc-support-settings-form{
+ width:100%!important;max-width:1160px!important;min-width:0!important;margin:0 auto!important
+}
+.hcops-app #hcSettingsForm .hc-admin-card{
+ width:100%!important;max-width:100%!important;min-width:0!important;margin:0 0 12px!important;
+ border:1px solid #e5e9f1!important;border-radius:12px!important;overflow:hidden!important;
+ box-shadow:0 3px 12px rgba(24,39,68,.035)!important
+}
+.hcops-app #hcSettingsForm .hc-admin-card-head{
+ display:flex!important;align-items:center!important;gap:9px!important;min-height:48px!important;
+ padding:11px 14px!important;border-bottom:1px solid #edf0f5!important;background:#fbfcfe!important
+}
+.hcops-app #hcSettingsForm .hc-admin-card-head h3{margin:0!important;font-size:12px!important}
+.hcops-app #hcSettingsForm .hc-admin-card-body{padding:13px 14px!important;min-width:0!important}
+.hcops-app #hcSettingsForm .hc-admin-field-row{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;
+ align-items:start!important;margin:0 0 10px!important;min-width:0!important
+}
+.hcops-app #hcSettingsForm .hc-admin-field{
+ display:grid!important;align-content:start!important;gap:5px!important;min-width:0!important;
+ max-width:100%!important;margin:0 0 10px!important;padding:9px 10px!important;
+ border:1px solid #edf0f5!important;border-radius:9px!important;background:#fbfcfe!important
+}
+.hcops-app #hcSettingsForm .hc-admin-field>label{
+ display:block!important;margin:0!important;color:#4a5870!important;font-size:10px!important;
+ font-weight:750!important;line-height:1.4!important
+}
+.hcops-app #hcSettingsForm .hc-admin-field>input:not([type="checkbox"]):not([type="range"]),
+.hcops-app #hcSettingsForm .hc-admin-field>select,
+.hcops-app #hcSettingsForm .hc-admin-field>textarea{
+ width:100%!important;min-width:0!important;max-width:100%!important;min-height:35px!important;
+ box-sizing:border-box!important;padding:7px 9px!important;border:1px solid #dfe5ee!important;
+ border-radius:7px!important;background:#fff!important;color:#344158!important;font-size:10px!important
+}
+.hcops-app #hcSettingsForm .hc-admin-field>small,
+.hcops-app #hcSettingsForm .hc-field-guide{
+ display:block!important;margin:0!important;color:#8490a3!important;font-size:9px!important;
+ line-height:1.5!important;overflow-wrap:anywhere!important
+}
+.hcops-app #hcSettingsForm .hc-support-agent-settings-grid{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important
+}
+.hcops-app #hcSettingsForm .hc-support-agent-setting{min-width:0!important;padding:10px!important}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle{
+ display:flex!important;align-items:flex-start!important;gap:10px!important;min-width:0!important;margin:0!important
+}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle>input{
+ flex:0 0 18px!important;width:18px!important;height:18px!important;min-height:18px!important;margin:3px 0 0!important
+}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle>span{
+ display:grid!important;gap:5px!important;flex:1 1 auto!important;min-width:0!important
+}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle strong{
+ display:block!important;margin:0!important;color:#344158!important;font-size:11px!important;line-height:1.45!important
+}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle small{
+ display:block!important;max-width:850px!important;color:#78869b!important;font-size:9px!important;line-height:1.5!important;overflow-wrap:anywhere!important
+}
+.hcops-app #hcSettingsForm .hc-support-media-master-toggle+.hc-field-guide{margin:9px 0 0 28px!important}
+.hcops-app #hcSettingsForm .hc-support-size-fields{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+.hcops-app #hcSettingsForm .hc-support-notification-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.hcops-app #hcSettingsForm .hc-support-notification-toggle{min-width:0!important;padding:9px!important;border:1px solid #edf0f5!important;border-radius:9px!important;background:#fbfcfe!important}
+.hcops-app #hcSettingsForm .hc-support-save-dock{left:270px!important;right:20px!important;max-width:calc(100vw - 300px)!important;padding:9px 12px!important}
+@media(max-width:1050px){.hcops-app #hcSettingsForm .hc-support-save-dock{left:14px!important;right:14px!important;max-width:none!important}}
+@media(max-width:720px){
+ .hcops-app #hcSettingsForm .hc-admin-field-row,
+ .hcops-app #hcSettingsForm .hc-support-agent-settings-grid,
+ .hcops-app #hcSettingsForm .hc-support-notification-grid{grid-template-columns:minmax(0,1fr)!important}
+ .hcops-app #hcSettingsForm .hc-support-size-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .hcops-app #hcSettingsForm .hc-admin-card-body{padding:11px!important}
+ .hcops-app #hcSettingsForm .hc-support-save-dock{left:10px!important;right:10px!important;bottom:10px!important;gap:8px!important}
+}
+@media(max-width:380px){
+ .hcops-app #hcSettingsForm .hc-support-size-fields{grid-template-columns:minmax(0,1fr)!important}
+ .hcops-app #hcSettingsForm .hc-support-save-dock{align-items:stretch!important;flex-direction:column!important}
+ .hcops-app #hcSettingsForm .hc-support-save-dock span{max-width:100%!important}
+ .hcops-app #hcSettingsForm .hc-support-save-dock button{width:100%!important}
+}
+</style>
+

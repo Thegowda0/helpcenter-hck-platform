@@ -237,6 +237,7 @@ jobs:
           node tests/test-v0267-support-ui-and-ticket-ux.mjs
           node tests/test-v0268-complete-ui-audit.mjs
           node tests/test-v0269-pdf-repair-brief.mjs
+          node tests/test-v0270-pdf-final-audit.mjs
           node tests/test-ai-visitor-history-fallback.mjs
           node tests/test-ai-conversation-creation-lock.mjs
           node tests/test-ai-rate-limit-cloudflare.mjs
