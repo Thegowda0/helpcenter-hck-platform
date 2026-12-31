@@ -24,55 +24,19 @@ if ($view === 'trash') {
 
 $where_sql = 'WHERE ' . implode(' AND ', $where);
 
-$sort_dir = (isset($_GET['sort']) && strtolower($_GET['sort']) === 'desc') ? 'DESC' : 'ASC';
 $orderby = isset($_GET['orderby']) ? sanitize_key($_GET['orderby']) : '';
 $sort = (isset($_GET['sort']) && strtolower($_GET['sort']) === 'asc') ? 'ASC' : 'DESC';
-
 $allowed_faq = array(
     'question'    => 'question',
     'destination' => 'destination_type',
     'status'      => 'status',
     'last_action' => 'last_action_at',
-    'order'       => 'sort_order'
+    'order'       => 'sort_order',
 );
-
 if (array_key_exists($orderby, $allowed_faq)) {
-    $faq_order_sql = "ORDER BY {$allowed_faq[$orderby]} $sort";
+    $faq_order_sql = "ORDER BY {$allowed_faq[$orderby]} {$sort}, id DESC";
 } else {
-    $faq_order_sql = "ORDER BY last_action_at DESC, created_at DESC";
-}
-$orderby = isset($_GET["orderby"]) ? sanitize_key($_GET["orderby"]) : "";
-$sort = (isset($_GET["sort"]) && strtolower($_GET["sort"]) === "asc") ? "ASC" : "DESC";
-
-$allowed_faq = array(
-    "question"    => "question",
-    "destination" => "destination_type",
-    "status"      => "status",
-    "last_action" => "updated_at",
-    "order"       => "sort_order"
-);
-
-if (array_key_exists($orderby, $allowed_faq)) {
-    $faq_order_sql = "ORDER BY {$allowed_faq[$orderby]} $sort";
-} else {
-    $faq_order_sql = "ORDER BY updated_at DESC, created_at DESC";
-}
-
-$orderby = isset($_GET['orderby']) ? sanitize_key($_GET['orderby']) : '';
-$sort = (isset($_GET['sort']) && strtolower($_GET['sort']) === 'asc') ? 'ASC' : 'DESC';
-
-$allowed_faq = array(
-    'question'    => 'question',
-    'destination' => 'destination_type',
-    'status'      => 'status',
-    'last_action' => 'last_action_at',
-    'order'       => 'sort_order'
-);
-
-if (array_key_exists($orderby, $allowed_faq)) {
-    $faq_order_sql = "ORDER BY {$allowed_faq[$orderby]} $sort";
-} else {
-    $faq_order_sql = "ORDER BY updated_at DESC, created_at DESC";
+    $faq_order_sql = "ORDER BY last_action_at DESC, created_at DESC, id DESC";
 }
 $sql = "SELECT * FROM {$wpdb->prefix}hc_faqs $where_sql $faq_order_sql LIMIT " . max(10, min(100, (int) get_user_meta(get_current_user_id(), 'hc_admin_per_page', true) ?: 10));
 $faqs = $params
