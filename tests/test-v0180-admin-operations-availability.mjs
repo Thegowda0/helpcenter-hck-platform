@@ -34,9 +34,9 @@ console.log('PASS: Support Operation AJAX endpoints register early and safely');
 
 assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/?$'"),
   'Support Operation route remains registered');
-assert.ok(rewrite.includes("hc_support_command_rewrite_version') !== '0.2.71'"),
+assert.ok(rewrite.includes("hc_support_command_rewrite_version') !== '0.2.72'"),
   'existing installations trigger the new one-time rewrite refresh');
-assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.71', false)"),
+assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', '0.2.72', false)"),
   'rewrite refresh marker advances only after the rules are registered');
 console.log('PASS: /support-operations/ route receives a one-time rewrite refresh');
 
