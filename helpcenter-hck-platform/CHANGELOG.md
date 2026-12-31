@@ -3,6 +3,10 @@
 - Wire AI conversation-history search, sorting and page-size controls to the rendered conversation cards, including ID, username, message count and created/updated date ordering.
 - Correct universal HelpCenter table-sort key mapping so header clicks request server-supported sort fields rather than invalid URL parameters.
 - Make the administrator-selected notification sound authoritative in the agent workspace; remove per-agent sound selectors and event-sound overrides while retaining agent mute, local volume and sound preview.
+- Add missing icons and responsive card treatment to Workload & Assignment and KB Health, including a clear no-findings state and an icon-led scan action.
+- Remove the redundant HelpCenter Support Settings jump navigator; constrain setting toggles and cards to a responsive two-column / single-column layout.
+- Correct HelpCenter search-icon placement, agent-directory search/filter wrapping, HelpCenter email-template accordion alignment, and HCK customer empty-state/recent-ticket borders and spacing.
+- Apply responsive profile and KPI card refinements while preserving existing agent capacity ownership and ticket workflows.
 - Add focused regression coverage for these behaviors. No customer, ticket, knowledge-base, credential or vector records are changed.
 
 ## 0.2.68 — Complete Support and HCK UI audit
