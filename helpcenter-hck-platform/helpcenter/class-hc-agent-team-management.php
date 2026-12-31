@@ -158,6 +158,24 @@ final class HC_Agent_Team_Management {
         return self::default_manager_id($agent_id);
     }
 
+    public static function manager_assignments_for_users($user_ids) {
+        global $wpdb;
+        $ids = array_values(array_unique(array_filter(array_map('absint', (array)$user_ids))));
+        if (!$ids) return array();
+        $tables = self::tables();
+        $marks = implode(',', array_fill(0, count($ids), '%d'));
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT agent_id,manager_id FROM {$tables['teams']} WHERE agent_id IN ({$marks})", $ids), ARRAY_A);
+        $map = array();
+        foreach ((array)$rows as $row) $map[absint($row['agent_id'])] = absint($row['manager_id']);
+        foreach ($ids as $id) {
+            if (empty($map[$id]) || !self::valid_manager_id($map[$id], $id)) {
+                $stored_meta = absint(get_user_meta($id, 'hc_support_manager_id', true));
+                $map[$id] = $stored_meta && self::valid_manager_id($stored_meta, $id) ? $stored_meta : self::default_manager_id($id);
+            }
+        }
+        return $map;
+    }
+
     public static function assign_agent($agent_id, $manager_id, $actor_id = 0) {
         global $wpdb;
         $agent_id = absint($agent_id);
@@ -262,6 +280,39 @@ final class HC_Agent_Team_Management {
             'expires_at'=>$expired ? '' : (string) $row['expires_at'],
             'updated_at'=>(string) $row['updated_at'],
         );
+    }
+
+    public static function queue_states_for_users($user_ids) {
+        global $wpdb;
+        $ids = array_values(array_unique(array_filter(array_map('absint', (array)$user_ids))));
+        $states = array();
+        foreach ($ids as $id) $states[$id] = array(
+            'helpcenter'=>array('excluded'=>false,'reason'=>'','expires_at'=>'','updated_at'=>''),
+            'hck'=>array('excluded'=>false,'reason'=>'','expires_at'=>'','updated_at'=>''),
+        );
+        if (!$ids) return $states;
+        $tables = self::tables();
+        $marks = implode(',', array_fill(0, count($ids), '%d'));
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT user_id,product,is_excluded,reason,expires_at,updated_at FROM {$tables['queues']} WHERE user_id IN ({$marks})",
+            $ids
+        ), ARRAY_A);
+        $zone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        $now = current_datetime()->getTimestamp();
+        foreach ((array)$rows as $row) {
+            $id = absint($row['user_id']);
+            $product = sanitize_key($row['product']);
+            if (!isset($states[$id][$product])) continue;
+            $expiry = !empty($row['expires_at']) ? DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $row['expires_at'], $zone) : false;
+            $expired = $expiry && $expiry->getTimestamp() <= $now;
+            $states[$id][$product] = array(
+                'excluded'=>!empty($row['is_excluded']) && !$expired,
+                'reason'=>(string)$row['reason'],
+                'expires_at'=>$expired ? '' : (string)$row['expires_at'],
+                'updated_at'=>(string)$row['updated_at'],
+            );
+        }
+        return $states;
     }
 
     private static function set_queue_state($user_id, $product, $excluded, $reason, $expires_at, $actor_id) {
