@@ -89,10 +89,15 @@ final class HC_Agent_Team_Management {
     public static function get_manager_options($exclude_id = 0, $include_assigned_admins = false) {
         $ids = self::manager_ids($exclude_id);
         if ($include_assigned_admins) {
-            // Administrators remain valid fallback managers for existing teams
-            // and provide a safe destination when the last support manager leaves.
-            $admins = get_users(array('role'=>'administrator','orderby'=>'display_name','order'=>'ASC','fields'=>'ID','number'=>500));
-            foreach ((array)$admins as $admin_id) if (absint($admin_id)!==absint($exclude_id)) $ids[] = absint($admin_id);
+            // Keep administrators visible as managers only when they already own
+            // agents. The replacement selector separately offers admin fallbacks.
+            global $wpdb;
+            $tables = self::tables();
+            $assigned_ids = $wpdb->get_col("SELECT DISTINCT manager_id FROM {$tables['teams']}");
+            foreach ((array)$assigned_ids as $assigned_id) {
+                $assigned_id = absint($assigned_id);
+                if ($assigned_id !== absint($exclude_id) && user_can($assigned_id,'manage_options')) $ids[] = $assigned_id;
+            }
             $ids = array_values(array_unique(array_filter($ids)));
         }
         if (!$ids) {
@@ -421,7 +426,11 @@ final class HC_Agent_Team_Management {
         $id = absint($user_id);
         if (!$id) return;
         $fallback = self::default_manager_id($id);
-        if ($fallback) $wpdb->update($tables['teams'],array('manager_id'=>$fallback,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$id),array('%d','%d','%s'),array('%d'));
+        $direct_report_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d", $id));
+        if ($fallback) {
+            $wpdb->update($tables['teams'],array('manager_id'=>$fallback,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$id),array('%d','%d','%s'),array('%d'));
+            foreach ((array)$direct_report_ids as $direct_report_id) update_user_meta(absint($direct_report_id),'hc_support_manager_id',$fallback);
+        }
         $wpdb->delete($tables['teams'],array('agent_id'=>$id),array('%d'));
         delete_user_meta($id, 'hc_support_manager_id');
         $wpdb->delete($tables['queues'],array('user_id'=>$id),array('%d'));
@@ -431,7 +440,14 @@ final class HC_Agent_Team_Management {
         if (!current_user_can('manage_options')) return;
         $agents = get_users(array('role'=>'hc_support_agent','orderby'=>'display_name','order'=>'ASC','number'=>1000));
         $managers = self::get_manager_options(0, true);
-        $replacement_options = self::get_manager_options(0, true);
+        $replacement_options = $managers;
+        $admin_replacements = get_users(array('role'=>'administrator','orderby'=>'display_name','order'=>'ASC','number'=>500));
+        foreach ((array)$admin_replacements as $admin_replacement) {
+            $admin_id = (int)$admin_replacement->ID;
+            $exists = false;
+            foreach ($replacement_options as $option) if ((int)$option['id'] === $admin_id) $exists = true;
+            if (!$exists) $replacement_options[] = array('id'=>$admin_id,'name'=>(string)($admin_replacement->display_name?:$admin_replacement->user_login),'email'=>(string)$admin_replacement->user_email,'role'=>'administrator');
+        }
         ?>
         <section class="hc-agents-card hc-agent-teams" id="hc-agent-teams">
             <div class="hc-agents-card-head"><div><span class="hc-agents-kicker">TEAM OWNERSHIP &amp; ROUTING</span><h2>Teams &amp; management</h2><p>Every support agent belongs to one manager. Queue participation is independent of login and availability.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-people-group"></i></span></div>
