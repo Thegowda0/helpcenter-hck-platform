@@ -4,9 +4,13 @@ import assert from 'node:assert/strict';
 
 const phpPath = new URL('../helpcenter-hck-platform/helpcenter/admin/operations/agents-manager.php', import.meta.url);
 const php = fs.readFileSync(phpPath, 'utf8');
+const teamPath = new URL('../helpcenter-hck-platform/helpcenter/class-hc-agent-team-management.php', import.meta.url);
+const teamPhp = fs.readFileSync(teamPath, 'utf8');
 const scripts = [...php.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-assert.ok(scripts.length >= 3, 'Support Agent admin page should include its existing scripts and team-management actions');
-scripts.forEach((match, index) => {
+const teamScripts = [...teamPhp.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+assert.ok(scripts.length >= 3, 'Support Agent admin page should include its existing scripts');
+assert.ok(teamScripts.length >= 1, 'Integrated team renderer should include manager and queue control scripts');
+[...scripts, ...teamScripts].forEach((match, index) => {
   const js = match[1].replace(/<\?php[\s\S]*?\?>/g, 'null').trim();
   assert.ok(js.length > 0, 'Inline script ' + (index + 1) + ' should not be empty');
   new vm.Script(js, { filename: 'support-agent-admin-' + (index + 1) + '.js' });
