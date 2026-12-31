@@ -40,10 +40,15 @@ assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', 
   'rewrite refresh marker advances only after the rules are registered');
 console.log('PASS: /support-operations/ route receives a one-time rewrite refresh');
 
-assert.match(operationsView, /current_user_can\('manage_options'\) && defined\('HC_PATH'\)/,
-  'HelpCenter-owned configuration remains available without requiring the optional HCK bridge');
-assert.doesNotMatch(operationsView, /current_user_can\('manage_options'\) && defined\('HCK_ADMIN'\) && defined\('HC_PATH'\)/,
+const configurationStart = operationsView.indexOf('id="hcops-configuration-panel"');
+const configurationEnd = operationsView.indexOf('id="hcops-bot-panel"', configurationStart);
+const configurationPanel = operationsView.slice(configurationStart, configurationEnd);
+assert.match(configurationPanel, /current_user_can\('manage_options'\) && defined\('HC_PATH'\)/,
+  'HelpCenter-owned Configuration remains available without requiring the optional HCK bridge');
+assert.doesNotMatch(configurationPanel, /current_user_can\('manage_options'\) && defined\('HCK_ADMIN'\) && defined\('HC_PATH'\)/,
   'missing HCK constants cannot hide the entire Configuration section');
+assert.match(operationsView, /id="hcops-email-templates-panel"[\s\S]*current_user_can\('manage_options'\) && defined\('HCK_ADMIN'\) && defined\('HC_PATH'\)/,
+  'the combined Email Templates panel independently checks that both product modules are available');
 for (const hckPath of [
   'operations/config-r2-storage.php',
   'operations/config-cloudflare.php',
