@@ -19,5 +19,6 @@ assert.ok(php.includes('name="manager_id" required'), 'Agent creation must requi
 assert.ok(php.includes('hc-agent-manager-field[hidden]'), 'Manager selector must hide cleanly when creating a manager account');
 assert.ok(php.includes('syncManagerField()'), 'Account type changes must synchronise manager selector requirements');
 assert.ok(php.includes('HC_Agent_Team_Management::render_admin_panel()'), 'Team controls must render inside Support Agent');
+assert.ok(teamPhp.includes('enabled!==original'), 'Unchanged queue settings must not reset existing expiry/reason metadata');
 assert.ok(php.includes('data-team-save') === false, 'Team management markup is rendered by the integrated backend renderer, not duplicated in this admin template');
 console.log('Support Agent team management inline JavaScript regressions passed.');
