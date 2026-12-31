@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) exit;
 // CONSTANTS
 // =============================================
 if (!defined('HCK_VERSION')) define('HCK_VERSION',   '3.0.10');
-if (!defined('HCK_REWRITE_VERSION')) define('HCK_REWRITE_VERSION', '3.0.9-proxy-login-route');
+if (!defined('HCK_REWRITE_VERSION')) define('HCK_REWRITE_VERSION', '3.0.10-email-template-route');
 if (!defined('HCK_PATH')) define('HCK_PATH', trailingslashit(__DIR__));
 if (!defined('HCK_URL')) define('HCK_URL', trailingslashit(plugin_dir_url(__FILE__)));
 if (!defined('HCK_CUSTOMER')) define('HCK_CUSTOMER',  HCK_PATH . 'customer/');
@@ -122,7 +122,7 @@ function hck_template_router() {
 
     // Customer pages requiring login
     $customer_pages = array('dashboard', 'create', 'my-tickets', 'view'); // Password recovery pages intentionally remain public.
-    $admin_pages    = array('agent-dashboard', 'admin-dashboard', 'admin-hub', 'admin-tickets', 'admin-view', 'admin-customer', 'admin-customers', 'admin-settings', 'admin-sla', 'admin-team', 'admin-csat');
+    $admin_pages    = array('agent-dashboard', 'admin-dashboard', 'admin-hub', 'admin-tickets', 'admin-view', 'admin-customer', 'admin-customers', 'admin-settings', 'admin-sla', 'admin-team', 'admin-csat', 'admin-email-templates');
     
     // A non-supervisor agent's default landing page is the dedicated agent workspace.
     if ($page === 'admin-dashboard' && hck_is_agent() && !hck_is_supervisor_user()) { wp_safe_redirect(home_url('/ticket/agent/')); exit; }
@@ -130,7 +130,7 @@ function hck_template_router() {
     // redirect to Support Operations, which already permits HCK supervisors.
     // Let supervisors reach only those redirect handlers; never render the old
     // settings/SLA templates for them. Browse-only staff remain read-only.
-    $legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla'), true);
+    $legacy_operations_redirect = in_array($page, array('admin-settings','admin-sla','admin-email-templates'), true);
     $can_access_legacy_operations_redirect = $legacy_operations_redirect
         && function_exists('hck_is_supervisor_user')
         && hck_is_supervisor_user();
