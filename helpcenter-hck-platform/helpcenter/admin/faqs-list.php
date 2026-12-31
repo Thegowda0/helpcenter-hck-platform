@@ -163,11 +163,11 @@ function hc_faq_destination_label($faq) {
             <thead>
                 <tr>
                     <th style="width:36px;"><input type="checkbox" class="hc-check-all" data-target=".hc-faqs-tbody" id="hc-faqs-select-all"></th>
-                    <th>Question</th>
-                    <th>Destination</th>
-                    <th>Order</th>
-                    <th>Status</th>
-                    <th>Last Action</th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="question">Question <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="destination">Destination <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="order">Order <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="status">Status <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+                    <th><button type="button" class="hc-kb-sort-button" data-hc-kb-sort="last_action">Last Action <i class="fas fa-sort" aria-hidden="true"></i></button></th>
                     <th style="width:140px;">Actions</th>
                 </tr>
             </thead>
