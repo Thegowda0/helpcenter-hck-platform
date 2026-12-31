@@ -40,6 +40,15 @@ window.hckData = window.hckData || {
 .hck-email-templates-hero p{max-width:800px;margin:5px 0 0;color:#738198;font-size:11px;line-height:1.55}
 .hck-email-templates-stream{display:grid;gap:12px;min-width:0}
 .hck-email-templates-stream>.hck-admin-card{margin:0}
+.hck-email-templates-stream>#hck-setting-email{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}
+.hck-email-templates-stream>#hck-setting-email>.hck-admin-card-head{display:none!important}
+.hck-email-templates-stream>#hck-setting-email>.hck-admin-card-body{min-width:0;padding:0!important}
+.hck-email-templates-stream #hckEmailSettingsForm>.hck-admin-field-group:first-child{margin:0 0 14px!important;padding:14px 16px!important;border:1px solid #e3e8f0!important;border-radius:12px!important;background:#fff!important;box-shadow:0 3px 12px rgba(31,42,68,.035)!important}
+.hck-email-templates-stream #hckEmailSettingsForm>.hck-admin-field-group:nth-child(2){margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.hck-email-templates-stream #hckEmailSettingsForm>.hck-admin-field-group:nth-child(2)>h3{margin:0 0 5px!important;padding:0!important;color:#29374e!important;font-size:14px!important;font-weight:800!important}
+.hck-email-templates-stream #hckEmailSettingsForm>.hck-admin-field-group:nth-child(2)>p{margin:0 0 12px!important;color:#7b8799!important;font-size:10px!important;line-height:1.5!important}
+.hck-email-templates-stream #hckEmailSettingsForm .hck-email-template{width:100%;box-sizing:border-box}
+.hck-email-templates-stream #hckEmailSettingsForm .hck-admin-form-actions{margin:10px 0 0!important;padding:10px 0 0!important;border-top:1px solid #e8ebf2!important}
 .hck-email-templates-stream .hck-admin-card-head h2{font-size:13px}
 .hck-email-templates-stream .hck-admin-card-body{min-width:0}
 .hck-email-templates-stream .hck-settings-workspace-nav,.hck-email-templates-stream .hck-settings-workspace-intro{display:none!important}
