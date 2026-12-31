@@ -62,9 +62,12 @@ assert.ok(ops.includes('.hcops-quick-reply-row-actions{opacity:0'));
 assert.ok(ops.includes('.hcops-quick-reply-row:hover .hcops-quick-reply-row-actions'));
 assert.ok(ops.includes('@media(hover:none){.hcops-quick-reply-row-actions{opacity:1}}'));
 
-// Template studio is open, and the operational follow-up summaries have real icon markup
-// and a final, higher-specificity compact responsive summary layout.
-assert.ok(helpEmail.includes('id="hc-agent-templates" open'));
+// HelpCenter welcome/reset emails are entries in the unified HCK-style list;
+// operational follow-up rows retain their icon markup and responsive summary layout.
+assert.ok(helpEmail.includes('data-hc-template="welcome"'));
+assert.ok(helpEmail.includes('data-hc-template="reset"'));
+assert.ok(helpEmail.includes('<strong>Agent welcome</strong>'));
+assert.ok(helpEmail.includes('<strong>Password reset</strong>'));
 assert.ok(helpEmail.includes('hcops-template-summary-icon'));
 assert.ok(helpEmail.includes('fa-solid fa-reply'));
 assert.ok(ops.includes('hcops-email-template-summary-icons-final-v0268'));
