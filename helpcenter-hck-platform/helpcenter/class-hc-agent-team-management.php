@@ -673,10 +673,12 @@ final class HC_Agent_Team_Management {
         if (!$user) return;
         if (in_array('hc_support_manager',(array)$user->roles,true)) {
             $members = self::agents_for_manager($user_id);
+            $member_ids = array_map('absint', wp_list_pluck($members, 'ID'));
+            $queue_states = self::queue_states_for_users($member_ids);
             ?>
             <section class="hc-agent-profile-card hc-agent-my-team"><header><div><span class="eyebrow">TEAM MANAGEMENT</span><h4>My team</h4></div><i class="fa-solid fa-people-group"></i></header>
                 <p class="hc-agent-team-profile-count"><?php echo count($members); ?> agent(s) assigned to you.</p>
-                <?php if (!$members): ?><p>No agents are assigned to your team yet.</p><?php else: ?><ul><?php foreach($members as $member): ?><li><span><?php echo esc_html($member->display_name?:$member->user_login); ?></span><small><?php echo esc_html($member->user_email); ?></small></li><?php endforeach; ?></ul><?php endif; ?>
+                <?php if (!$members): ?><p>No agents are assigned to your team yet.</p><?php else: ?><ul><?php foreach($members as $member): $member_queue=$queue_states[(int)$member->ID]??array(); $hc_excluded=!empty($member_queue['helpcenter']['excluded']); $hck_excluded=!empty($member_queue['hck']['excluded']); ?><li><span><?php echo esc_html($member->display_name?:$member->user_login); ?><small><?php echo esc_html($member->user_email); ?></small></span><small><?php echo $hc_excluded?'HelpCenter queue excluded':'HelpCenter queue enabled'; ?> · <?php echo $hck_excluded?'HCK queue excluded':'HCK queue enabled'; ?></small></li><?php endforeach; ?></ul><?php endif; ?>
             </section>
             <style>.hc-agent-my-team ul{display:grid;gap:7px;margin:12px 0 0;padding:0;list-style:none}.hc-agent-my-team li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #e8edf4;border-radius:8px;font-size:11px}.hc-agent-my-team li small,.hc-agent-team-profile-count{color:#8390a3;font-size:10px}</style>
             <?php
@@ -685,11 +687,14 @@ final class HC_Agent_Team_Management {
         $manager_id = self::get_agent_manager_id($user_id);
         $manager = $manager_id ? get_userdata($manager_id) : false;
         if (!$manager) return;
+        $queue_state = self::queue_states_for_users(array($user_id));
+        $my_queues = $queue_state[$user_id] ?? array();
         ?>
         <section class="hc-agent-profile-card hc-agent-my-manager"><header><div><span class="eyebrow">YOUR TEAM</span><h4>My manager</h4></div><i class="fa-solid fa-user-tie"></i></header>
             <div class="hc-agent-my-manager-identity"><span class="hc-agent-my-manager-avatar"><?php echo esc_html(mb_strtoupper(mb_substr($manager->display_name?:$manager->user_login,0,1))); ?></span><div><strong><?php echo esc_html($manager->display_name?:$manager->user_login); ?></strong><small><?php echo esc_html($manager->user_email); ?></small><em><?php echo in_array('hc_support_manager',(array)$manager->roles,true)?'Support manager':'Administrator · default manager'; ?></em></div></div>
+            <p class="hc-agent-my-manager-queues"><?php echo !empty($my_queues['helpcenter']['excluded'])?'HelpCenter: not receiving new chats':'HelpCenter: eligible for new chats'; ?> · <?php echo !empty($my_queues['hck']['excluded'])?'HCK: not receiving new tickets':'HCK: eligible for new tickets'; ?></p>
         </section>
-        <style>.hc-agent-my-manager-identity{display:flex;align-items:center;gap:10px;margin-top:12px}.hc-agent-my-manager-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#efefff;color:#5146bd;font-weight:800}.hc-agent-my-manager-identity div{display:grid;gap:3px}.hc-agent-my-manager-identity strong{font-size:12px}.hc-agent-my-manager-identity small,.hc-agent-my-manager-identity em{font-size:10px;color:#8390a3;font-style:normal}</style>
+        <style>.hc-agent-my-manager-identity{display:flex;align-items:center;gap:10px;margin-top:12px}.hc-agent-my-manager-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#efefff;color:#5146bd;font-weight:800}.hc-agent-my-manager-identity div{display:grid;gap:3px}.hc-agent-my-manager-identity strong{font-size:12px}.hc-agent-my-manager-identity small,.hc-agent-my-manager-identity em{font-size:10px;color:#8390a3;font-style:normal}.hc-agent-my-manager-queues{margin:10px 0 0;color:#8390a3;font-size:10px;line-height:1.6}</style>
         <?php
     }
 }
