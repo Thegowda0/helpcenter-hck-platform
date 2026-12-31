@@ -15,6 +15,7 @@ $files = array(
     'helpcenter_emails' => $root . 'helpcenter/admin/operations/email-templates-helpcenter.php',
     'hck_general' => $root . 'hck-ticket/admin/operations/config-hck-general.php',
     'hck_emails' => $root . 'hck-ticket/admin/operations/email-templates-hck.php',
+    'unified_email_templates' => $root . 'hck-ticket/admin/operations/email-templates-hck.php',
     'history_helpcenter' => $root . 'helpcenter/admin/operations/history-helpcenter.php',
     'history_hck' => $root . 'hck-ticket/admin/operations/history-hck.php',
     'team_workload' => $root . 'hck-ticket/admin/operations/team-workload.php',
@@ -208,13 +209,15 @@ hc_native_ops_check(
     strpos($ops, "include HC_PATH . 'admin/operations/agents-manager.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/config-helpcenter-general.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
-    && strpos($ops, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
-    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
+    && strpos($ops, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false
+    && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") === false
+    && strpos($src['unified_email_templates'], "$hcops_hck_settings_section = 'email';") !== false
+    && strpos($src['unified_email_templates'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/history-helpcenter.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/history-hck.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/team-workload.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'sla.php'") !== false,
-    'all requested account, general, ticket, history, email and SLA editors are included in Operations'
+    'account, combined General Settings, history and SLA remain in Operations while all email templates share the HCK admin Email Templates page'
 );
 hc_native_ops_check(
     strpos($src['agents_manager'], "addEventListener('submit',async function(event)") !== false
