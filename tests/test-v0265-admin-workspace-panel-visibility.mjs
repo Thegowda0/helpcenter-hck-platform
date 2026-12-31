@@ -6,8 +6,8 @@ const root = 'helpcenter-hck-platform/';
 const operations = read(root + 'helpcenter/admin/operations-console.php');
 const plugin = read(root + 'helpcenter-hck-platform.php');
 
-assert.ok(plugin.includes('* Version: 0.2.68'));
-assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.68')"));
+assert.ok(plugin.includes('* Version: 0.2.69'));
+assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '0.2.69')"));
 
 // A non-hidden but inactive workspace must not be force-displayed.
 assert.ok(!operations.includes('.hcops-panel:not([hidden]){display:block!important}'));
