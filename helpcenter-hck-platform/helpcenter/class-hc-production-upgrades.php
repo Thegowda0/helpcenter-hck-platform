@@ -507,10 +507,23 @@ class HC_Production_Upgrades {
         $counts = $wpdb->get_results("SELECT finding_type,COUNT(*) AS total FROM {$table} WHERE status='open' GROUP BY finding_type", ARRAY_A);
         $rows = $wpdb->get_results("SELECT finding_type,severity,article_id,related_article_id,title,details,created_at FROM {$table} WHERE status='open' ORDER BY FIELD(severity,'critical','warning','info'),updated_at DESC,id DESC LIMIT 100", ARRAY_A);
         echo '<div class="hcops-card"><div class="hcops-card-head"><div><h3><i class="fa-solid fa-heart-pulse"></i> Knowledge base health</h3><p>Monthly checks for broken links, stale articles receiving negative feedback and possible factual contradictions.</p></div><span class="hcops-status-pill">' . esc_html(ucwords(str_replace('_', ' ', $status))) . '</span></div><div class="hcops-card-body">';
-        echo '<p><strong>Last completed scan:</strong> ' . esc_html($last ?: 'Not yet run') . ' &nbsp; <strong>Schedule:</strong> Monthly</p><div class="hcops-kpis">';
-        foreach ((array) $counts as $count) echo '<article class="hcops-kpi"><div class="hcops-kpi-head">' . esc_html(ucwords(str_replace('_', ' ', $count['finding_type']))) . '</div><strong>' . (int) $count['total'] . '</strong><small>Open findings</small></article>';
-        if (!$counts) echo '<article class="hcops-kpi"><div class="hcops-kpi-head">No open findings</div><strong>0</strong><small>No issues flagged in the latest saved scan.</small></article>';
-        echo '</div><p><button type="button" class="button button-primary" id="hcKbHealthRunNow">Run KB Health scan now</button> <span id="hcKbHealthRunStatus" role="status" aria-live="polite"></span></p>';
+        echo '<p class="hcops-kb-health-meta"><strong><i class="fa-regular fa-clock" aria-hidden="true"></i> Last completed scan:</strong> ' . esc_html($last ?: 'Not yet run') . ' <span aria-hidden="true">·</span> <strong>Schedule:</strong> Monthly</p><div class="hcops-kpis hcops-kb-health-kpis">';
+        $finding_icons = array(
+            'broken_links' => 'fa-link',
+            'broken_link' => 'fa-link',
+            'stale_articles' => 'fa-clock-rotate-left',
+            'negative_feedback' => 'fa-thumbs-down',
+            'contradictions' => 'fa-scale-balanced',
+            'factual_contradictions' => 'fa-scale-balanced',
+            'possible_contradictions' => 'fa-scale-balanced',
+        );
+        foreach ((array) $counts as $count) {
+            $finding_type = sanitize_key($count['finding_type']);
+            $finding_icon = isset($finding_icons[$finding_type]) ? $finding_icons[$finding_type] : 'fa-book-open';
+            echo '<article class="hcops-kpi"><div class="hcops-kpi-head"><span class="hcops-kpi-icon"><i class="fa-solid ' . esc_attr($finding_icon) . '" aria-hidden="true"></i></span><span>' . esc_html(ucwords(str_replace('_', ' ', $finding_type))) . '</span></div><strong>' . (int) $count['total'] . '</strong><small>Open findings</small></article>';
+        }
+        if (!$counts) echo '<article class="hcops-kpi" style="--kpi-glow:#eaf7f0;--kpi-icon-bg:#eaf7f0;--kpi-icon:#20815d"><div class="hcops-kpi-head"><span class="hcops-kpi-icon"><i class="fa-solid fa-shield-check" aria-hidden="true"></i></span><span>No open findings</span></div><strong>0</strong><small>No issues flagged in the latest saved scan.</small></article>';
+        echo '</div><p class="hcops-kb-health-actions"><button type="button" class="button button-primary" id="hcKbHealthRunNow"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Run KB Health scan now</button> <span id="hcKbHealthRunStatus" role="status" aria-live="polite"></span></p>';
         if ($rows) {
             echo '<div class="hcops-table-wrap"><table class="widefat striped"><thead><tr><th>Finding</th><th>Severity</th><th>Article IDs</th><th>Details</th><th>Detected</th></tr></thead><tbody>';
             foreach ($rows as $row) {
