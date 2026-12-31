@@ -1779,6 +1779,63 @@ body>#hcFollowupConfirm{z-index:100060!important}.hc-followup-dialog{position:re
  .hc-handoff-brief-card-head{padding:11px!important;}
  .hc-handoff-brief-card .hc-handoff-brief-body{padding:12px!important;font-size:11px!important;}
 }
+
+/* v0.2.69: final compact handoff dialog visual hierarchy */
+body>#hcFollowupConfirm .hc-followup-dialog{
+ width:min(540px,100%)!important;max-width:100%!important;max-height:min(88dvh,760px)!important;
+ border:1px solid #e1e6f0!important;border-radius:19px!important;background:#fff!important;
+ box-shadow:0 28px 90px rgba(8,18,36,.36)!important;overflow:auto!important
+}
+body>#hcFollowupConfirm .hc-followup-dialog-head{
+ display:grid!important;grid-template-columns:42px minmax(0,1fr) 32px!important;align-items:center!important;
+ gap:12px!important;padding:19px 21px 16px!important;border-bottom:1px solid #edf0f5!important;
+ background:linear-gradient(180deg,#fbfbff 0%,#fff 100%)!important
+}
+body>#hcFollowupConfirm .hc-followup-dialog-icon{
+ display:grid!important;place-items:center!important;width:42px!important;height:42px!important;
+ border:1px solid #e2e0fb!important;border-radius:12px!important;background:#f0efff!important;
+ color:#5c54c4!important;font-size:16px!important
+}
+body>#hcFollowupConfirm .hc-followup-dialog-head>div{display:grid!important;gap:3px!important;min-width:0!important}
+body>#hcFollowupConfirm .hc-followup-eyebrow{margin:0!important;color:#625bb9!important;font-size:8px!important;letter-spacing:.12em!important}
+body>#hcFollowupConfirm .hc-followup-dialog-head h2{margin:0!important;color:#26344b!important;font-size:18px!important;line-height:1.3!important;font-weight:800!important;letter-spacing:-.02em!important}
+body>#hcFollowupConfirm .hc-followup-dialog-head p{margin:0!important;color:#8490a2!important;font-size:10px!important;line-height:1.45!important}
+body>#hcFollowupConfirm .hc-followup-x{display:grid!important;place-items:center!important;width:31px!important;height:31px!important;padding:0!important;border:1px solid #e5e9f0!important;border-radius:9px!important;background:#fff!important;color:#8190a3!important}
+body>#hcFollowupConfirm .hc-followup-confirm-details{margin:14px 21px 10px!important;padding:12px 13px!important;border:1px solid #e6eaf2!important;border-radius:10px!important;background:#f8f9fd!important}
+body>#hcFollowupConfirm .hc-followup-confirm-details>small{margin:0 0 5px!important;color:#8b96a8!important;font-size:8px!important;letter-spacing:.1em!important}
+body>#hcFollowupConfirm .hc-followup-confirm-details>strong{display:block!important;color:#2f405a!important;font-size:11px!important;line-height:1.4!important;overflow-wrap:anywhere!important}
+body>#hcFollowupConfirm .hc-followup-confirm-details>p{margin:4px 0 0!important;color:#818da0!important;font-size:9px!important;line-height:1.45!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list{display:grid!important;gap:0!important;margin:0 21px 11px!important;border:1px solid #e8ecf3!important;border-radius:10px!important;background:#fff!important;overflow:hidden!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list>div{display:grid!important;grid-template-columns:30px minmax(0,1fr) 17px!important;align-items:center!important;gap:9px!important;min-width:0!important;padding:9px 11px!important;border-bottom:1px solid #edf0f5!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list>div:last-child{border-bottom:0!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list>div>i:first-child{display:grid!important;place-items:center!important;width:30px!important;height:30px!important;border:1px solid #e9e7fb!important;border-radius:9px!important;background:#f4f3ff!important;color:#615bc2!important;font-size:11px!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list>div>span{display:grid!important;gap:2px!important;min-width:0!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list>div>span strong{color:#3a4960!important;font-size:10px!important;line-height:1.35!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list>div>span small{color:#8893a5!important;font-size:9px!important;line-height:1.4!important}
+body>#hcFollowupConfirm .hc-followup-transfer-list>div>i:last-child{color:#24916a!important;font-size:11px!important}
+body>#hcFollowupConfirm .hc-followup-warning{display:grid!important;grid-template-columns:17px minmax(0,1fr)!important;gap:8px!important;margin:0 21px!important;padding:10px 11px!important;border:1px solid #f0dfb9!important;border-radius:9px!important;background:#fff9ec!important;color:#805d20!important;font-size:9px!important;line-height:1.5!important}
+body>#hcFollowupConfirm .hc-followup-warning>i{margin:1px 0 0!important;color:#c18a27!important}
+body>#hcFollowupConfirm .hc-followup-warning strong{display:block!important;margin-bottom:2px!important;color:#785719!important;font-size:9px!important}
+body>#hcFollowupConfirm .hc-followup-dialog-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;padding:14px 21px 17px!important;border-top:1px solid #edf0f5!important;background:#fbfcfe!important}
+body>#hcFollowupConfirm .hc-followup-dialog-actions button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;min-height:37px!important;padding:8px 13px!important;border:1px solid #dfe5ee!important;border-radius:8px!important;background:#fff!important;color:#65728a!important;font-size:10px!important;font-weight:750!important}
+body>#hcFollowupConfirm .hc-followup-dialog-actions button.is-confirm{border-color:#4d5bbb!important;background:#4d5bbb!important;color:#fff!important;box-shadow:0 4px 12px rgba(77,91,187,.2)!important}
+body>#hcFollowupConfirm .hc-followup-dialog-actions button.is-confirm:hover{background:#404fae!important}
+@media(max-width:600px){
+ body>#hcFollowupConfirm{place-items:center!important;padding:10px!important}
+ body>#hcFollowupConfirm .hc-followup-dialog{width:100%!important;max-height:calc(100dvh - 20px)!important;border-radius:15px!important}
+ body>#hcFollowupConfirm .hc-followup-dialog-head{grid-template-columns:36px minmax(0,1fr) 30px!important;gap:9px!important;padding:15px 14px 13px!important}
+ body>#hcFollowupConfirm .hc-followup-dialog-icon{width:36px!important;height:36px!important;border-radius:10px!important;font-size:14px!important}
+ body>#hcFollowupConfirm .hc-followup-dialog-head h2{font-size:16px!important}
+ body>#hcFollowupConfirm .hc-followup-confirm-details{margin:12px 14px 9px!important}
+ body>#hcFollowupConfirm .hc-followup-transfer-list{margin:0 14px 9px!important}
+ body>#hcFollowupConfirm .hc-followup-warning{margin:0 14px!important}
+ body>#hcFollowupConfirm .hc-followup-dialog-actions{padding:12px 14px 14px!important}
+ body>#hcFollowupConfirm .hc-followup-dialog-actions button{flex:1 1 auto!important}
+}
+@media(prefers-reduced-motion:reduce){
+ body>#hcFollowupConfirm .hc-followup-dialog,body>#hcFollowupConfirm .hc-followup-dialog *{scroll-behavior:auto!important;transition:none!important}
+}
+
 </style>
 <style id="hc-agent-header-title-modal-v156">
 /* Ticket header: keep all primary actions visible at narrow viewport widths. */
