@@ -19,6 +19,8 @@ const agentsManager = read(root + 'helpcenter/admin/operations/agents-manager.ph
 const articleList = read(root + 'helpcenter/admin/articles-list.php');
 const adminCss = read(root + 'helpcenter/assets/css/admin-final.css');
 const aiKnowledge = read(root + 'helpcenter/admin/operations/config-ai-knowledgebase.php');
+const helpcenterGeneral = read(root + 'helpcenter/admin/operations/config-helpcenter-general.php');
+const webPush = read(root + 'helpcenter/admin/web-push.php');
 const changelog = read(root + 'CHANGELOG.md');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
@@ -60,6 +62,10 @@ assert.ok(!operations.includes('data-email-view'));
 assert.ok(!operations.includes('data-general-view'));
 assert.ok(!operations.includes('hcops-eyebrow'));
 assert.ok(!operations.includes('SERVICE LEVEL MONITORING'));
+assert.ok(!helpcenterGeneral.includes('HELP CENTER GENERAL'));
+assert.ok(!webPush.includes('CUSTOMER EXPERIENCE'));
+assert.ok(!aiKnowledge.includes('CHAT EXPERIENCE'));
+assert.ok(aiKnowledge.includes('LIVE PREVIEW'));
 assert.ok(operations.includes('class="hcops-nav-external"'));
 assert.ok(operations.includes('<span class="hcops-nav-label-text">Email Templates</span>'));
 
@@ -148,7 +154,7 @@ assert.ok(!aiKnowledge.includes('/* v0.2.68: compact AI indexing controls and pr
 assert.ok(aiKnowledge.includes('<style id="hc-ai-knowledge-layout-final-v0268">'));
 assert.ok(changelog.startsWith('## 0.2.71 — Unified admin pages and direct Support Operations routes'));
 
-for (const [name, source] of Object.entries({operations, hckEmailPage, helpcenterTemplate, templateData, adminCss})) {
+for (const [name, source] of Object.entries({operations, hckEmailPage, helpcenterTemplate, templateData, adminCss, helpcenterGeneral, webPush})) {
   assert.equal((source.match(/<style\b/gi) || []).length, (source.match(/<\/style>/gi) || []).length, name + ' style tags must be balanced');
   assert.equal((source.match(/<script\b/gi) || []).length, (source.match(/<\/script>/gi) || []).length, name + ' script tags must be balanced');
 }
