@@ -211,7 +211,7 @@ hc_native_ops_check(
     && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") === false
     && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") === false
-    && strpos($src['unified_email_templates'], "$hcops_hck_settings_section = 'email';") !== false
+    && strpos($src['unified_email_templates'], "settings_section = 'email';") !== false
     && strpos($src['unified_email_templates'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false
     && strpos($ops, "include HC_PATH . 'admin/operations/history-helpcenter.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/history-hck.php'") !== false
