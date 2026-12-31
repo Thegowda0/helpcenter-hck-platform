@@ -1009,13 +1009,42 @@ var data = window.hcAdmin || {};
                     th.innerHTML = cleanText + ' <i class="fas fa-sort" style="opacity:0.3; margin-left:4px;"></i>';
                 }
 
-                // Attach the click event
+                // Article, category and FAQ lists use server-side sorting so every page is ordered.
+                // Other admin tables (including SEO Audit) sort their rendered rows locally.
+                var serverSortable = /\\/(?:articles|categories|faqs)\\/?$/.test(window.location.pathname);
+                if (table.closest('.hc-search-analytics')) return;
                 th.addEventListener('click', function() {
-                    var newSort = (currentOrderBy === colKey && currentSort === 'desc') ? 'asc' : 'desc';
-                    var url = new URL(window.location.href);
-                    url.searchParams.set('orderby', colKey);
-                    url.searchParams.set('sort', newSort);
-                    window.location.href = url.toString();
+                    if (serverSortable) {
+                        var newSort = (currentOrderBy === colKey && currentSort === 'desc') ? 'asc' : 'desc';
+                        var url = new URL(window.location.href);
+                        url.searchParams.set('orderby', colKey);
+                        url.searchParams.set('sort', newSort);
+                        window.location.href = url.toString();
+                        return;
+                    }
+                    var body = table.tBodies && table.tBodies[0];
+                    if (!body) return;
+                    var direction = th.dataset.hcLocalSortDirection === 'asc' ? 'desc' : 'asc';
+                    th.dataset.hcLocalSortDirection = direction;
+                    var column = Array.prototype.indexOf.call(th.parentNode.children, th);
+                    var rows = Array.prototype.slice.call(body.rows).map(function(row, original) {
+                        var cell = row.cells[column];
+                        var raw = String(cell && (cell.getAttribute('data-sort-value') || cell.textContent) || '').trim().replace(/,/g, '');
+                        var number = raw.replace(/%$/, '');
+                        var numeric = number !== '' && /^[-+]?\\d+(?:\\.\\d+)?$/.test(number);
+                        var date = numeric ? NaN : Date.parse(raw);
+                        return {row:row,original:original,value:numeric ? Number(number) : (Number.isFinite(date) && /\\d{1,4}[-/ ]\\d{1,2}/.test(raw) ? date : raw.toLocaleLowerCase()),numeric:numeric,date:Number.isFinite(date) && /\\d{1,4}[-/ ]\\d{1,2}/.test(raw)};
+                    });
+                    rows.sort(function(a,b) {
+                        var result = (a.numeric && b.numeric) || (a.date && b.date) ? a.value-b.value : String(a.value).localeCompare(String(b.value),undefined,{numeric:true,sensitivity:'base'});
+                        return (direction === 'asc' ? result : -result) || a.original-b.original;
+                    });
+                    rows.forEach(function(item){body.appendChild(item.row)});
+                    table.querySelectorAll('thead th').forEach(function(other){
+                        var active = other === th, icon = other.querySelector('i');
+                        other.setAttribute('aria-sort',active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none');
+                        if (icon) icon.className = 'fas ' + (active ? (direction === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort');
+                    });
                 });
             });
         });
