@@ -161,9 +161,9 @@ if (!defined('ABSPATH')) {
 if (!function_exists('hc_platform_support_operations_is_request')) {
     function hc_platform_support_operations_is_request() {
         $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
-        $request_path = untrailingslashit((string) parse_url($request_uri, PHP_URL_PATH));
+        $request_path = rtrim((string) parse_url($request_uri, PHP_URL_PATH), '/');
         $target_url = function_exists('home_url') ? home_url('/support-operations/') : '/support-operations/';
-        $target_path = untrailingslashit((string) parse_url($target_url, PHP_URL_PATH));
+        $target_path = rtrim((string) parse_url($target_url, PHP_URL_PATH), '/');
         if ($request_path === $target_path) return true;
         if (strpos($request_path, $target_path . '/') !== 0) return false;
         $remainder = trim(substr($request_path, strlen($target_path)), '/');
@@ -174,8 +174,8 @@ if (!function_exists('hc_platform_support_operations_is_request')) {
 if (!function_exists('hc_platform_support_operations_request_fallback')) {
     function hc_platform_support_operations_request_fallback() {
         if (!hc_platform_support_operations_is_request()) return;
-        $request_path = untrailingslashit((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
-        $target_path = untrailingslashit((string) parse_url(home_url('/support-operations/'), PHP_URL_PATH));
+        $request_path = rtrim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/');
+        $target_path = rtrim((string) parse_url(home_url('/support-operations/'), PHP_URL_PATH), '/');
         $section_path = trim(substr($request_path, strlen($target_path)), '/');
         if (function_exists('set_query_var')) {
             set_query_var('hc_page', 'support-operations-console');
