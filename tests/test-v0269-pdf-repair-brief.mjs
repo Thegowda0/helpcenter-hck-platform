@@ -60,7 +60,7 @@ assert.ok(productionUpgrades.includes('hcops-kb-health-actions'));
 assert.ok(generalSettings.includes('.hc-support-settings-nav{display:none!important}'));
 assert.ok(agents.includes('.hc-agent-directory-filters button{min-width:0!important'));
 assert.ok(emailTemplates.includes('hc-helpcenter-email-template-studio-polish-v0269'));
-assert.ok(adminFinal.includes('.hc-search-icon{position:absolute!important'));
+assert.ok(adminFinal.includes('.hc-search-wrap>.hc-search-icon{position:absolute!important'));
 
 // Existing legacy unassigned KPI markup must receive the reference inbox icon.
 assert.ok(operations.includes('hcops-kpi-icon-fallback-v0268'));
