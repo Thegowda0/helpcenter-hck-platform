@@ -28,6 +28,7 @@ assert.ok(ai.includes('hc-ai-conversation-controls-v0269'));
 assert.ok(ai.includes("search.addEventListener('input'"));
 assert.ok(ai.includes("sort.addEventListener('change'"));
 assert.ok(ai.includes("size.addEventListener('change'"));
+assert.ok(ai.includes('hc-ai-indexing-dropdown-polish-v0269'));
 assert.ok(ai.includes("grid.appendChild(x)"));
 assert.ok(ai.includes('.hc-ai-conversation-card[hidden]{display:none!important}'));
 
@@ -55,6 +56,7 @@ assert.ok(portal.includes('hcAgentAlertVolume'));
 // Workload and KB Health cards have visible icon slots and responsive action controls.
 assert.ok(operations.includes('HelpCenter active work <span class="hcops-kpi-icon">'));
 assert.ok(operations.includes('HCK spare slots <span class="hcops-kpi-icon">'));
+assert.ok(operations.includes('.hcops-kpi-head>.hcops-kpi-icon{order:-1!important'));
 assert.ok(productionUpgrades.includes('hcops-kb-health-card'));
 assert.ok(productionUpgrades.includes('fa-circle-check'));
 assert.ok(productionUpgrades.includes('hcops-kb-health-actions'));
