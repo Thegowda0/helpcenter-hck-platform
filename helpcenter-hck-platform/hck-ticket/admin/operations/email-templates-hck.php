@@ -21,9 +21,7 @@ window.hckData = window.hckData || {
   <section class="hck-email-templates-group">
     <div class="hck-email-templates-group-heading"><span class="hck-email-templates-group-icon"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span><div><h2>HCK Ticket email settings</h2><p>Customer/agent email notifications and ticket lifecycle messages.</p></div></div>
     <?php
-    $hcops_hck_settings_section = 'automation';
-    include HCK_ADMIN . 'settings.php';
-    $hcops_hck_settings_section = 'email';
+    $hcops_hck_settings_section = 'all';
     include HCK_ADMIN . 'settings.php';
     ?>
   </section>
