@@ -1005,7 +1005,7 @@ var data = window.hcAdmin || {};
             var headers = table.querySelectorAll('thead th');
             var urlParams = new URLSearchParams(window.location.search);
             var currentOrderBy = urlParams.get('orderby') || '';
-            var currentSort = (urlParams.get('sort') || '').toLowerCase();
+            var currentSort = (urlParams.get('sort') || 'desc').toLowerCase();
 
             headers.forEach(function(th) {
                 if (th.dataset.hcSortReady === '1') return;
