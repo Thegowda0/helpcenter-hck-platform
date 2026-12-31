@@ -1940,10 +1940,6 @@ window.hcAdmin = {
 })();
 </script>
 
-</body>
-</html>
-
-
 
 <style id="hcops-pdf-card-polish-v0269">
 #hcops-workload-panel>.hcops-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
@@ -1962,3 +1958,8 @@ window.hcAdmin = {
 @media(max-width:900px){#hcops-workload-panel>.hcops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:560px){#hcops-workload-panel>.hcops-kpis{grid-template-columns:minmax(0,1fr)!important}.hcops-agent-detail-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.hcops-agent-detail-grid{grid-template-columns:minmax(0,1fr)!important}.hcops-email-template-editor>summary{display:flex!important;align-items:center!important}}
 </style>
+</body>
+</html>
+
+
+
