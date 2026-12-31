@@ -28,12 +28,12 @@ hc_team_check(strpos($team,"public static function is_queue_excluded")!==false &
 hc_team_check(strpos($team,"expires_at")!==false && strpos($team,"Queue exclusion expiry must be a future date and time")!==false,'temporary queue exclusions validate a future expiry');
 hc_team_check(strpos($team,"public static function agents_for_manager")!==false && strpos($team,"public static function render_agent_profile_panel")!==false,'manager and agent profiles can retrieve their team relationship');
 hc_team_check(strpos($team,"public static function render_admin_panel")!==false && strpos($team,"data-team-manager")!==false && strpos($team,"data-team-queue")!==false,'Support Agent workspace renders manager assignment and queue controls');
-hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,"replacement_id")!==false && strpos($team,"wp_delete_user($manager_id)")!==false,'manager deletion requires a replacement and transfers the team first');
-hc_team_check(strpos($team,"$was_manager && $new_role === 'hc_support_agent'")!==false && strpos($team,"$was_agent && $new_role !== 'hc_support_agent'")!==false,'manager promotion and demotion preserve mandatory manager ownership');
+hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,"replacement_id")!==false && strpos($team,'wp_delete_user($manager_id)')!==false,'manager deletion requires a replacement and transfers the team first');
+hc_team_check(strpos($team,'$was_manager && $new_role === \'hc_support_agent\'')!==false && strpos($team,'$was_agent && $new_role !== \'hc_support_agent\'')!==false,'manager promotion and demotion preserve mandatory manager ownership');
 $create=hc_team_method($portal,'public static function create_agent() {','/**');
 hc_team_check(strpos($create,'$manager_id=absint($_POST[\'manager_id\']??0)')!==false && strpos($create,'Select an active manager before creating this agent.')!==false && strpos($create,'HC_Agent_Team_Management::assign_agent')!==false,'server-side agent creation requires and stores a manager assignment');
 $directory=hc_team_method($portal,'public static function agent_directory(){','public static function bulk_delete_agents()');
-hc_team_check(strpos($directory,"'manager_id'=>$manager_id")!==false && strpos($directory,"'queue'=>array(")!==false,'agent directory data includes manager and queue status');
+hc_team_check(strpos($directory,'\'manager_id\'=>$manager_id')!==false && strpos($directory,'\'queue\'=>array(')!==false,'agent directory data includes manager and queue status');
 $claim=hc_team_method($portal,'public static function claim() {','public static function presence()');
 hc_team_check(strpos($claim,'is_queue_excluded($uid,\'helpcenter\')')!==false,'excluded HelpCenter agents cannot self-claim unassigned conversations');
 $hcEligible=hc_team_method($hcLive,'private static function eligible_agent_ids() {','private static function agent_capacity(');
