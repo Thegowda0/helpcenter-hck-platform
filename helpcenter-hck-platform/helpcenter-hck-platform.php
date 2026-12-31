@@ -2,12 +2,13 @@
 /**
  * Plugin Name: HelpCenter + HCK Support Platform
  * Description: Standalone HelpCenter knowledge base, human support workspace, HCK ticket system, and Cloudflare storage integration.
- * Version: 0.2.69
+ * Version: 0.2.70
  * Requires at least: 6.4
  * Requires PHP: 8.2
  * Text Domain: helpcenter-hck-platform
  */
 
+// v0.2.70: Finish remaining PDF/pasted-brief fixes for SEO icons, admin settings navigation, AI/email responsive controls and scoped notices.
 // v0.2.69: Implement PDF-directed functional repairs for AI conversation controls, admin table sorting and agent notification sound authority.
 // v0.2.68: Complete the requested admin/mobile CSS audit, repair detached agent-menu styling, and fix remaining ticket/search layout edge cases.
 // v0.2.67: Improve agent/admin responsive UI, add editable customer OTP email, fix HCK ticket states and search analytics sorting.
@@ -257,11 +258,17 @@ if (defined('HC_VERSION')) {
             array('response' => 503)
         );
     }, -100);
+    // Show this diagnostic where the administrator can resolve duplicate plugin
+    // installations, not on every HelpCenter/HCK admin screen.
     add_action('admin_notices', function () {
-        if (!current_user_can('activate_plugins')) {
+        if (!current_user_can('activate_plugins') || !function_exists('get_current_screen')) {
             return;
         }
-        echo '<div class="notice notice-error"><p><strong>HelpCenter + HCK Support Platform:</strong> another HelpCenter copy has already been loaded. Disable the legacy HelpCenter theme loader or duplicate HelpCenter plugin before enabling this package. A separately loaded HCK module is supported and does not prevent this plugin from starting.</p></div>';
+        $screen = get_current_screen();
+        if (!$screen || $screen->id !== 'plugins') {
+            return;
+        }
+        echo '<div class="notice notice-error is-dismissible"><p><strong>HelpCenter + HCK Support Platform:</strong> another HelpCenter copy has already been loaded. Disable the legacy HelpCenter theme loader or duplicate HelpCenter plugin before enabling this package. A separately loaded HCK module is supported and does not prevent this plugin from starting.</p></div>';
     });
     return;
 }
@@ -276,7 +283,7 @@ if (!defined('HC_PLATFORM_URL')) {
     define('HC_PLATFORM_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('HC_PLATFORM_VERSION')) {
-    define('HC_PLATFORM_VERSION', '0.2.69');
+    define('HC_PLATFORM_VERSION', '0.2.70');
 }
 
 // v0.1.25: deduplicated cross-product queue recovery after workload-changing events.
