@@ -977,42 +977,36 @@ var data = window.hcAdmin || {};
     }
 
     // =============================================
-    // UNIVERSAL SORTING
-    // =============================================
+    // Knowledge Base sorting. Only explicit opt-in columns are sortable.
+    // Search Log and other pages own their sort controls; never rewrite their headers.
     function initSorting() {
-        var tables = document.querySelectorAll('.hc-admin-table');
-        if (!tables.length) return;
-        
-        tables.forEach(function(table) {
-            var headers = table.querySelectorAll('th');
-            var urlParams = new URLSearchParams(window.location.search);
-            var currentOrderBy = urlParams.get('orderby') || '';
-            var currentSort = urlParams.get('sort') || 'asc';
+        var bodies = document.querySelectorAll('.hc-articles-tbody,.hc-cats-tbody,.hc-faqs-tbody');
+        if (!bodies.length) return;
+        var urlParams = new URLSearchParams(window.location.search);
+        var currentOrderBy = urlParams.get('orderby') || '';
+        var currentSort = (urlParams.get('sort') || 'desc').toLowerCase();
 
-            headers.forEach(function(th) {
-                // Skip checkboxes, empty headers, and Actions
-                if (th.querySelector('input') || th.textContent.trim() === '' || th.textContent.includes('Actions')) return;
-
-                // Clean the header text: remove any existing icons or SVG tags
-                var cleanText = th.innerHTML.replace(/<i[^>]*><\/i>/g, '').trim();
-                
-                var colKey = cleanText.toLowerCase().replace(/\s+/g, '_');
-                th.style.cursor = 'pointer';
-
-                // Add the single correct icon based on current sort state
-                if (currentOrderBy === colKey) {
-                    var icon = currentSort === 'desc' ? ' <i class="fas fa-sort-down" style="margin-left:4px;"></i>' : ' <i class="fas fa-sort-up" style="margin-left:4px;"></i>';
-                    th.innerHTML = cleanText + icon;
-                } else {
-                    th.innerHTML = cleanText + ' <i class="fas fa-sort" style="opacity:0.3; margin-left:4px;"></i>';
-                }
-
-                // Attach the click event
-                th.addEventListener('click', function() {
-                    var newSort = (currentOrderBy === colKey && currentSort === 'desc') ? 'asc' : 'desc';
+        bodies.forEach(function(body) {
+            var table = body.closest('table');
+            if (!table) return;
+            table.querySelectorAll('thead [data-hc-kb-sort]').forEach(function(button) {
+                if (button.dataset.hcSortBound === '1') return;
+                button.dataset.hcSortBound = '1';
+                var key = button.getAttribute('data-hc-kb-sort') || '';
+                var icon = button.querySelector('i');
+                var active = key === currentOrderBy;
+                if (icon) icon.className = 'fas ' + (active ? (currentSort === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort');
+                button.setAttribute('aria-label', 'Sort by ' + button.textContent.replace(/\\s+/g, ' ').trim());
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+                var header = button.closest('th');
+                if (header) header.setAttribute('aria-sort', active ? (currentSort === 'asc' ? 'ascending' : 'descending') : 'none');
+                button.addEventListener('click', function(event) {
+                    event.preventDefault();
+                    var direction = (currentOrderBy === key && currentSort === 'desc') ? 'asc' : 'desc';
                     var url = new URL(window.location.href);
-                    url.searchParams.set('orderby', colKey);
-                    url.searchParams.set('sort', newSort);
+                    url.searchParams.set('orderby', key);
+                    url.searchParams.set('sort', direction);
+                    url.searchParams.delete('pg');
                     window.location.href = url.toString();
                 });
             });
