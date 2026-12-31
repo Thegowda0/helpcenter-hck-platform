@@ -66,8 +66,8 @@ assert.ok(!helpcenterGeneral.includes('HELP CENTER GENERAL'));
 assert.ok(!webPush.includes('CUSTOMER EXPERIENCE'));
 assert.ok(!aiKnowledge.includes('CHAT EXPERIENCE'));
 assert.ok(aiKnowledge.includes('LIVE PREVIEW'));
-assert.ok(operations.includes('class="hcops-nav-external"'));
-assert.ok(operations.includes('<span class="hcops-nav-label-text">Email Templates</span>'));
+assert.ok(!operations.includes('hcops-nav-external'));
+assert.ok(!operations.includes("home_url('/ticket/admin/email-templates/')"));
 
 // Old HelpCenter and HCK links are redirected to real paths, not fragment URLs.
 assert.ok(!helpcenterWrapper.includes('support-operations/#'));
