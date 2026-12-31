@@ -330,3 +330,31 @@ body.hc-admin-body .hc-admin-stat-value,body.hc-admin-body .hc-admin-stat-label{
  body.hc-admin-body .hc-settings-workspace-nav{grid-template-columns:minmax(0,1fr)!important}
 }
 
+/* Knowledge Base contextual sidebar navigation */
+.hc-admin-body .hc-admin-nav-submenu{display:grid;gap:3px;margin:3px 0 9px 37px;padding:4px 0 4px 10px;border-left:1px solid #dfe5f0}
+.hc-admin-body .hc-admin-nav-submenu[hidden]{display:none!important}
+.hc-admin-body .hc-admin-nav-submenu a{display:block;min-width:0;padding:7px 10px;border-radius:7px;color:#7a879a;text-decoration:none;font-size:11px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.hc-admin-body .hc-admin-nav-submenu a:hover{background:#f1f3fa;color:#4f46ad}
+.hc-admin-body .hc-admin-nav-submenu a.active{background:#f0efff;color:#5046b8;font-weight:800}
+@media(max-width:782px){.hc-admin-body .hc-admin-nav-submenu{margin-left:31px}}
+/* Compact Knowledge Base article list controls and restore its table header treatment. */
+.hc-admin-body .hc-articles-create-button{display:inline-flex!important;align-items:center;justify-content:center;gap:7px;width:auto!important;max-width:100%;min-height:34px;padding:7px 11px!important;border-radius:8px;font-size:11px!important;line-height:1.2!important;white-space:nowrap!important;flex:0 0 auto}
+.hc-admin-body .hc-articles-create-button i{font-size:11px}
+.hc-admin-body .hc-articles-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.hc-admin-body table.hc-articles-table{width:100%;min-width:850px;margin:0;border:0;border-collapse:separate;border-spacing:0;background:#fff;color:#344158;font-size:12px}
+.hc-admin-body table.hc-articles-table thead{background:#f6f8fc}
+.hc-admin-body table.hc-articles-table thead tr{background:#f6f8fc}
+.hc-admin-body table.hc-articles-table th{padding:12px 13px;border:0;border-bottom:1px solid #e6eaf1;background:#f6f8fc;color:#647187;text-align:left;font-size:10px;font-weight:800;line-height:1.35;letter-spacing:.045em;white-space:nowrap}
+.hc-admin-body table.hc-articles-table th:first-child{padding-left:14px}
+.hc-admin-body table.hc-articles-table td{padding:12px 13px;border:0;border-bottom:1px solid #edf0f5;background:#fff;color:#435067;font-size:11px;vertical-align:middle}
+.hc-admin-body table.hc-articles-table tbody tr:hover td{background:#fafbff}
+.hc-admin-body table.hc-articles-table tbody tr:last-child td{border-bottom:0}
+.hc-admin-body table.hc-articles-table .hc-kb-sort-button{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;white-space:nowrap;cursor:pointer}
+.hc-admin-body table.hc-articles-table .hc-kb-sort-button:hover{color:#5046b8}
+.hc-admin-body table.hc-articles-table .hc-kb-sort-button i{color:#9ba5b5;font-size:10px}
+.hc-admin-body table.hc-articles-table .hc-kb-sort-button[aria-sort="ascending"] i,
+.hc-admin-body table.hc-articles-table .hc-kb-sort-button[aria-sort="descending"] i{color:#5046b8}
+@media(max-width:640px){
+ .hc-admin-body .hc-articles-create-button{min-height:32px;padding:6px 9px!important;font-size:10px!important}
+ .hc-admin-body table.hc-articles-table{min-width:780px}
+}
