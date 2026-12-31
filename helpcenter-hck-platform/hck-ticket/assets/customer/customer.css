@@ -4916,3 +4916,37 @@ body.woocommerce-account [class*="floating"][class*="order"] {
   .hck-page-dashboard .hck-ticket-subject{font-size:11px!important}
   .hck-page-my-tickets .hck-empty,.hck-page-dashboard .hck-empty{padding:24px 12px!important}
 }
+
+
+/* v0.2.69: cumulative star hover and per-star selection feedback */
+.hck-stars .hck-star{
+  position:relative!important;
+  display:inline-grid!important;
+  place-items:center!important;
+  border-radius:9px!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+.hck-stars .hck-star.active,
+.hck-stars .hck-star.is-rating-preview{
+  color:#f5a623!important;
+  text-shadow:0 2px 9px rgba(245,166,35,.22)!important;
+}
+.hck-stars .hck-star:hover,
+.hck-stars .hck-star:focus-visible{
+  color:#f5a623!important;
+  outline:2px solid rgba(245,166,35,.28)!important;
+  outline-offset:1px!important;
+}
+.hck-stars .hck-star.is-rating-pop{
+  animation:hck-customer-star-pop .42s cubic-bezier(.2,.8,.25,1) var(--hck-star-delay,0ms) both!important;
+}
+@keyframes hck-customer-star-pop{
+  0%{transform:scale(.82) rotate(-9deg);filter:brightness(.9)}
+  48%{transform:scale(1.32) rotate(5deg);filter:brightness(1.12)}
+  76%{transform:scale(.96) rotate(-2deg)}
+  100%{transform:scale(1.08) rotate(0);filter:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .hck-stars .hck-star,
+  .hck-stars .hck-star.is-rating-pop{animation:none!important;transition:none!important}
+}
