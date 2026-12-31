@@ -98,8 +98,10 @@ assert.ok(customerCss.includes('.hck-ticket-content{flex:1 1 auto;min-width:0'))
 assert.ok(customerCss.includes('.hck-ticket-subject{max-width:100%;min-width:0'));
 assert.ok(customerCss.includes('.hck-stars .hck-star.active,.hck-stars .hck-star.active i{color:#F59E0B!important'));
 assert.ok(customerJs.includes("var stars = document.querySelectorAll('.hck-stars .hck-star')"));
-assert.ok(customerJs.includes("<= rating && rating > 0"));
-assert.ok(customerJs.includes("st.setAttribute('aria-pressed', selected ? 'true' : 'false')"));
+assert.ok(customerJs.includes("value <= selectedRating && selectedRating > 0"));
+assert.ok(customerJs.includes("st.setAttribute('aria-pressed', value <= selectedRating && selectedRating > 0 ? 'true' : 'false')"));
+assert.ok(customerJs.includes("addEventListener('pointerenter'"));
+assert.ok(customerJs.includes("st.classList.add('is-rating-pop')"));
 
 // HCK admin empty state, merge selector and Customer 360 notes remain within their cards.
 assert.ok(hckAdminCss.includes('.hck-admin-card-body.hck-admin-empty{display:flex'));
