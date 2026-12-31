@@ -4813,3 +4813,11 @@ body.woocommerce-account [class*="floating"][class*="order"] {
  .hck-page-dashboard .hck-ticket-row,.hck-page-my-tickets .hck-ticket-row{align-items:flex-start!important;gap:9px!important;padding:12px!important}
  .hck-page-dashboard .hck-ticket-subject,.hck-page-my-tickets .hck-ticket-subject{font-size:12px!important;line-height:1.45!important}
 }
+
+
+/* v0.2.69: animated cumulative rating selection */
+.hck-stars .hck-star{transition:transform .16s ease,color .16s ease,filter .16s ease;transform-origin:50% 65%}
+.hck-stars .hck-star.active{animation:hckRatingStarPop .24s ease-out both}
+.hck-stars .hck-star:focus-visible{outline:2px solid #d97706;outline-offset:3px;border-radius:5px}
+@keyframes hckRatingStarPop{0%{transform:scale(.82)}65%{transform:scale(1.16)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.hck-stars .hck-star,.hck-stars .hck-star.active{animation:none!important;transition:none!important}}
