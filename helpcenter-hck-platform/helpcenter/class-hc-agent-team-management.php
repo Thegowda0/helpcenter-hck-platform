@@ -1,0 +1,536 @@
+<?php
+/**
+ * Manager relationships, team controls and product-specific queue participation.
+ */
+if (!defined('ABSPATH')) exit;
+
+final class HC_Agent_Team_Management {
+    const DB_VERSION = '1.0.0';
+
+    public static function register() {
+        add_action('init', array(__CLASS__, 'install'), 34);
+        add_action('wp_ajax_hc_agent_team_admin', array(__CLASS__, 'admin_action'));
+        add_action('set_user_role', array(__CLASS__, 'role_changed'), 100, 3);
+        add_action('deleted_user', array(__CLASS__, 'cleanup_deleted_user'), 100, 3);
+    }
+
+    private static function tables() {
+        global $wpdb;
+        return array(
+            'teams' => $wpdb->prefix . 'hc_agent_team_members',
+            'queues' => $wpdb->prefix . 'hc_agent_queue_controls',
+            'audit' => $wpdb->prefix . 'hc_agent_team_audit',
+        );
+    }
+
+    public static function install() {
+        if (get_option('hc_agent_team_management_db_version') === self::DB_VERSION) return;
+        global $wpdb;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $tables = self::tables();
+        $charset = $wpdb->get_charset_collate();
+        dbDelta("CREATE TABLE {$tables['teams']} (
+            agent_id bigint(20) unsigned NOT NULL,
+            manager_id bigint(20) unsigned NOT NULL,
+            updated_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL,
+            updated_at datetime NOT NULL,
+            PRIMARY KEY  (agent_id),
+            KEY manager_id (manager_id)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$tables['queues']} (
+            user_id bigint(20) unsigned NOT NULL,
+            product varchar(20) NOT NULL,
+            is_excluded tinyint(1) NOT NULL DEFAULT 0,
+            reason varchar(500) NOT NULL DEFAULT '',
+            expires_at datetime NULL,
+            updated_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            updated_at datetime NOT NULL,
+            PRIMARY KEY  (user_id,product),
+            KEY excluded_expiry (is_excluded,expires_at)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$tables['audit']} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            subject_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            action_key varchar(60) NOT NULL,
+            old_value longtext NULL,
+            new_value longtext NULL,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            KEY subject_created (subject_id,created_at),
+            KEY actor_created (actor_id,created_at)
+        ) {$charset};");
+        update_option('hc_agent_team_management_db_version', self::DB_VERSION, false);
+        self::migrate_existing_agents();
+    }
+
+    private static function staff_user($user_id) {
+        $user = get_userdata(absint($user_id));
+        if (!$user) return false;
+        $roles = (array) $user->roles;
+        return in_array('hc_support_agent', $roles, true) || in_array('hc_support_manager', $roles, true);
+    }
+
+    private static function is_manager($user_id) {
+        $user = get_userdata(absint($user_id));
+        return $user && (in_array('hc_support_manager', (array) $user->roles, true) || user_can($user, 'manage_options'));
+    }
+
+    private static function manager_ids($exclude_id = 0) {
+        $users = get_users(array('role__in' => array('hc_support_manager'), 'orderby' => 'display_name', 'order' => 'ASC', 'number' => 500));
+        $ids = array();
+        foreach ((array) $users as $user) {
+            if ((int) $user->ID !== absint($exclude_id)) $ids[] = (int) $user->ID;
+        }
+        return $ids;
+    }
+
+    public static function get_manager_options($exclude_id = 0) {
+        $ids = self::manager_ids($exclude_id);
+        if (!$ids) {
+            $admins = get_users(array('role' => 'administrator', 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ID', 'number' => 1));
+            $ids = array_map('absint', (array) $admins);
+        }
+        $options = array();
+        foreach ($ids as $id) {
+            $user = get_userdata($id);
+            if (!$user) continue;
+            $options[] = array(
+                'id' => (int) $id,
+                'name' => (string) ($user->display_name ?: $user->user_login),
+                'email' => (string) $user->user_email,
+                'role' => in_array('hc_support_manager', (array) $user->roles, true) ? 'manager' : 'administrator',
+            );
+        }
+        return $options;
+    }
+
+    public static function default_manager_id($exclude_id = 0) {
+        $options = self::get_manager_options($exclude_id);
+        return !empty($options[0]['id']) ? (int) $options[0]['id'] : 0;
+    }
+
+    private static function valid_manager_id($manager_id, $agent_id = 0) {
+        $manager_id = absint($manager_id);
+        if (!$manager_id || $manager_id === absint($agent_id)) return false;
+        return self::is_manager($manager_id);
+    }
+
+    public static function get_agent_manager_id($agent_id) {
+        global $wpdb;
+        $agent_id = absint($agent_id);
+        if (!$agent_id) return 0;
+        $tables = self::tables();
+        $manager_id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d",
+            $agent_id
+        ));
+        if ($manager_id && self::valid_manager_id($manager_id, $agent_id)) return $manager_id;
+        return self::default_manager_id($agent_id);
+    }
+
+    public static function assign_agent($agent_id, $manager_id, $actor_id = 0) {
+        global $wpdb;
+        $agent_id = absint($agent_id);
+        $manager_id = absint($manager_id);
+        if (!$agent_id || !self::staff_user($agent_id) || !in_array('hc_support_agent', (array) get_userdata($agent_id)->roles, true)) {
+            return new WP_Error('invalid_team_agent', 'Choose an existing support agent.');
+        }
+        if (!self::valid_manager_id($manager_id, $agent_id)) {
+            return new WP_Error('invalid_team_manager', 'Choose an active manager or the administrator fallback.');
+        }
+        $tables = self::tables();
+        $old = (int) $wpdb->get_var($wpdb->prepare("SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d", $agent_id));
+        $now = current_time('mysql');
+        if ($old) {
+            $saved = $wpdb->update($tables['teams'], array(
+                'manager_id' => $manager_id,
+                'updated_by' => absint($actor_id),
+                'updated_at' => $now,
+            ), array('agent_id' => $agent_id), array('%d','%d','%s'), array('%d'));
+        } else {
+            $saved = $wpdb->insert($tables['teams'], array(
+                'agent_id' => $agent_id,
+                'manager_id' => $manager_id,
+                'updated_by' => absint($actor_id),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ), array('%d','%d','%d','%s','%s'));
+        }
+        if ($saved === false) return new WP_Error('team_assignment_failed', 'The manager assignment could not be saved. ' . $wpdb->last_error);
+        if ($old !== $manager_id) self::audit($actor_id, $agent_id, 'manager_changed', array('manager_id' => $old), array('manager_id' => $manager_id));
+        return true;
+    }
+
+    private static function migrate_existing_agents() {
+        $agents = get_users(array('role' => 'hc_support_agent', 'fields' => 'ID', 'number' => 1000));
+        if (!$agents) return;
+        $manager_id = self::default_manager_id();
+        if (!$manager_id) {
+            error_log('[HelpCenter teams] No administrator or support manager exists; existing agents were not assigned.');
+            return;
+        }
+        foreach ($agents as $agent_id) {
+            $current = self::get_agent_manager_id($agent_id);
+            if ($current && self::valid_manager_id($current, $agent_id)) continue;
+            $saved = self::assign_agent($agent_id, $manager_id, 0);
+            if (is_wp_error($saved)) error_log('[HelpCenter teams] Could not migrate agent ' . (int) $agent_id . ': ' . $saved->get_error_message());
+        }
+    }
+
+    public static function is_queue_excluded($user_id, $product) {
+        global $wpdb;
+        $user_id = absint($user_id);
+        $product = sanitize_key($product);
+        if (!$user_id || !in_array($product, array('helpcenter','hck'), true)) return false;
+        $tables = self::tables();
+        $wpdb->last_error = '';
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT is_excluded,expires_at FROM {$tables['queues']} WHERE user_id=%d AND product=%s",
+            $user_id,
+            $product
+        ));
+        if (!empty($wpdb->last_error)) {
+            error_log('[HelpCenter teams] Queue participation could not be verified for agent ' . $user_id . ' (' . $product . '): ' . $wpdb->last_error);
+            return true;
+        }
+        if (!$row || empty($row->is_excluded)) return false;
+        if (!empty($row->expires_at) && strtotime($row->expires_at) <= current_time('timestamp')) {
+            $wpdb->update($tables['queues'], array('is_excluded'=>0,'reason'=>'','expires_at'=>null,'updated_at'=>current_time('mysql')), array('user_id'=>$user_id,'product'=>$product), array('%d','%s','%s','%s'), array('%d','%s'));
+            return false;
+        }
+        return true;
+    }
+
+    public static function queue_state($user_id, $product) {
+        global $wpdb;
+        $tables = self::tables();
+        $user_id = absint($user_id);
+        $product = sanitize_key($product);
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT is_excluded,reason,expires_at,updated_at,updated_by FROM {$tables['queues']} WHERE user_id=%d AND product=%s",
+            $user_id,
+            $product
+        ), ARRAY_A);
+        if (!$row) return array('excluded'=>false,'reason'=>'','expires_at'=>'','updated_at'=>'');
+        $expired = !empty($row['expires_at']) && strtotime($row['expires_at']) <= current_time('timestamp');
+        return array(
+            'excluded'=>!empty($row['is_excluded']) && !$expired,
+            'reason'=>(string) $row['reason'],
+            'expires_at'=>$expired ? '' : (string) $row['expires_at'],
+            'updated_at'=>(string) $row['updated_at'],
+        );
+    }
+
+    private static function set_queue_state($user_id, $product, $excluded, $reason, $expires_at, $actor_id) {
+        global $wpdb;
+        $user_id = absint($user_id);
+        $product = sanitize_key($product);
+        if (!self::staff_user($user_id) || !in_array($product, array('helpcenter','hck'), true)) {
+            return new WP_Error('invalid_queue_agent', 'Choose a valid support agent and product queue.');
+        }
+        $expires = null;
+        if ($excluded && $expires_at !== '') {
+            $timestamp = strtotime($expires_at);
+            if (!$timestamp || $timestamp <= current_time('timestamp')) return new WP_Error('invalid_queue_expiry', 'Queue exclusion expiry must be a future date and time.');
+            $expires = wp_date('Y-m-d H:i:s', $timestamp);
+        }
+        $tables = self::tables();
+        $old = self::queue_state($user_id, $product);
+        $data = array(
+            'user_id'=>$user_id,
+            'product'=>$product,
+            'is_excluded'=>$excluded ? 1 : 0,
+            'reason'=>$excluded ? sanitize_text_field($reason) : '',
+            'expires_at'=>$expires,
+            'updated_by'=>absint($actor_id),
+            'updated_at'=>current_time('mysql'),
+        );
+        $saved = $wpdb->replace($tables['queues'], $data, array('%d','%s','%d','%s','%s','%d','%s'));
+        if (!$saved) return new WP_Error('queue_update_failed', 'Queue participation could not be saved. ' . $wpdb->last_error);
+        $new = array('excluded'=>(bool)$data['is_excluded'],'reason'=>$data['reason'],'expires_at'=>$expires ?: '');
+        self::audit($actor_id, $user_id, 'queue_' . $product, $old, $new);
+        if (!$excluded) {
+            if ($product === 'helpcenter' && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+            if ($product === 'hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'queue_participation_restored');
+        }
+        return true;
+    }
+
+    private static function audit($actor_id, $subject_id, $action, $old, $new) {
+        global $wpdb;
+        $tables = self::tables();
+        $wpdb->insert($tables['audit'], array(
+            'actor_id'=>absint($actor_id),
+            'subject_id'=>absint($subject_id),
+            'action_key'=>sanitize_key($action),
+            'old_value'=>wp_json_encode($old),
+            'new_value'=>wp_json_encode($new),
+            'created_at'=>current_time('mysql'),
+        ), array('%d','%d','%s','%s','%s','%s'));
+    }
+
+    private static function admin_guard() {
+        if (!is_user_logged_in() || !current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        }
+    }
+
+    public static function admin_action() {
+        self::admin_guard();
+        $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
+        $actor_id = get_current_user_id();
+        if ($task === 'assign_manager') {
+            $agent_id = absint($_POST['agent_id'] ?? 0);
+            $manager_id = absint($_POST['manager_id'] ?? 0);
+            $saved = self::assign_agent($agent_id, $manager_id, $actor_id);
+            if (is_wp_error($saved)) wp_send_json_error(array('message'=>$saved->get_error_message()),400);
+            wp_send_json_success(array('message'=>'Agent manager assignment updated.'));
+        }
+        if ($task === 'queue') {
+            $product = sanitize_key(wp_unslash($_POST['product'] ?? ''));
+            $excluded = !empty($_POST['excluded']);
+            $reason = sanitize_text_field(wp_unslash($_POST['reason'] ?? ''));
+            $expires = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
+            $saved = self::set_queue_state(absint($_POST['agent_id'] ?? 0), $product, $excluded, $reason, $expires, $actor_id);
+            if (is_wp_error($saved)) wp_send_json_error(array('message'=>$saved->get_error_message()),400);
+            wp_send_json_success(array('message'=>$excluded ? 'Agent excluded from the ' . strtoupper($product) . ' assignment queue.' : 'Agent restored to the ' . strtoupper($product) . ' assignment queue.'));
+        }
+        if ($task === 'role') {
+            $agent_id = absint($_POST['agent_id'] ?? 0);
+            $target_role = sanitize_key(wp_unslash($_POST['role'] ?? 'agent'));
+            $manager_id = absint($_POST['manager_id'] ?? 0);
+            $user = get_userdata($agent_id);
+            if (!$user || !in_array('hc_support_agent',(array)$user->roles,true) && !in_array('hc_support_manager',(array)$user->roles,true)) wp_send_json_error(array('message'=>'Support account not found.'),404);
+            if (!in_array($target_role,array('agent','manager'),true)) wp_send_json_error(array('message'=>'Choose a valid support role.'),400);
+            $tables = self::tables();
+            $is_manager = in_array('hc_support_manager',(array)$user->roles,true);
+            if ($target_role === 'manager') {
+                if ($is_manager) wp_send_json_success(array('message'=>'This account is already a manager.'));
+                $wpdb->delete($tables['teams'],array('agent_id'=>$agent_id),array('%d'));
+                $user->set_role('hc_support_manager');
+                self::audit($actor_id,$agent_id,'role_changed',array('role'=>'agent'),array('role'=>'manager'));
+                wp_send_json_success(array('message'=>'Agent promoted to support manager.'));
+            }
+            if (!$is_manager) wp_send_json_success(array('message'=>'This account is already an agent.'));
+            $replacement = $manager_id ?: self::default_manager_id($agent_id);
+            if (!self::valid_manager_id($replacement,$agent_id)) wp_send_json_error(array('message'=>'Select another active manager before changing this manager into an agent.'),400);
+            if ($wpdb->query('START TRANSACTION') === false) wp_send_json_error(array('message'=>'Role change could not start safely. No changes were made.'),503);
+            $old_team_count = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$tables['teams']} WHERE manager_id=%d",$agent_id));
+            $moved = true;
+            if ($old_team_count) {
+                $moved = $wpdb->update($tables['teams'],array('manager_id'=>$replacement,'updated_by'=>$actor_id,'updated_at'=>current_time('mysql')),array('manager_id'=>$agent_id),array('%d','%d','%s'),array('%d'));
+            }
+            if ($moved === false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The manager team could not be transferred. The role was not changed.'),500);
+            }
+            $assigned = self::assign_agent($agent_id,$replacement,$actor_id);
+            if (is_wp_error($assigned)) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>$assigned->get_error_message()),500);
+            }
+            $user->set_role('hc_support_agent');
+            $wpdb->query('COMMIT');
+            self::audit($actor_id,$agent_id,'role_changed',array('role'=>'manager'),array('role'=>'agent','manager_id'=>$replacement,'transferred_agents'=>$old_team_count));
+            wp_send_json_success(array('message'=>'Manager changed to agent and their team was transferred.'));
+        }
+        if ($task === 'delete_manager') {
+            $manager_id = absint($_POST['manager_id'] ?? 0);
+            $replacement_id = absint($_POST['replacement_id'] ?? 0);
+            $manager = get_userdata($manager_id);
+            if (!$manager || !in_array('hc_support_manager',(array)$manager->roles,true)) wp_send_json_error(array('message'=>'Support manager not found.'),404);
+            if (!$replacement_id) $replacement_id = self::default_manager_id($manager_id);
+            if (!self::valid_manager_id($replacement_id,$manager_id)) wp_send_json_error(array('message'=>'Choose another active manager or administrator before deleting this manager.'),400);
+            if (!class_exists('HC_Agent_Portal')) wp_send_json_error(array('message'=>'Agent account services are unavailable.'),503);
+            $released = HC_Agent_Portal::force_logout_agent_account($manager_id,$actor_id,'The support manager account is being removed by an administrator.');
+            if (is_wp_error($released)) wp_send_json_error(array('message'=>'Manager account was not deleted: '.$released->get_error_message()),500);
+            $tables = self::tables();
+            if ($wpdb->query('START TRANSACTION') === false) wp_send_json_error(array('message'=>'Team transfer could not start safely. The manager remains in place but is signed out.'),503);
+            $moved = $wpdb->update($tables['teams'],array('manager_id'=>$replacement_id,'updated_by'=>$actor_id,'updated_at'=>current_time('mysql')),array('manager_id'=>$manager_id),array('%d','%d','%s'),array('%d'));
+            if ($moved === false) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'The team transfer failed. The manager was not deleted.'),500);
+            }
+            $wpdb->query('COMMIT');
+            $team_count = max(0,(int)$moved);
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+            if (!wp_delete_user($manager_id)) wp_send_json_error(array('message'=>'The team was transferred, but WordPress could not delete the manager account. The account remains logged out.'),500);
+            self::audit($actor_id,$manager_id,'manager_deleted',array('team_size'=>$team_count),array('replacement_manager_id'=>$replacement_id));
+            wp_send_json_success(array('message'=>'Manager deleted and ' . $team_count . ' agent(s) transferred.'));
+        }
+        wp_send_json_error(array('message'=>'Unknown team-management action.'),400);
+    }
+
+    public static function role_changed($user_id, $new_role, $old_roles = array()) {
+        $user_id = absint($user_id);
+        $old_roles = (array)$old_roles;
+        if (in_array('hc_support_agent',$old_roles,true) && $new_role !== 'hc_support_agent') {
+            global $wpdb;
+            $tables = self::tables();
+            $manager_id = self::default_manager_id($user_id);
+            if ($manager_id) $wpdb->update($tables['teams'],array('manager_id'=>$manager_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$user_id),array('%d','%d','%s'),array('%d'));
+            $wpdb->delete($tables['teams'],array('agent_id'=>$user_id),array('%d'));
+        }
+        if ($new_role === 'hc_support_agent') {
+            $current = self::get_agent_manager_id($user_id);
+            if (!$current) {
+                $fallback = self::default_manager_id($user_id);
+                if ($fallback) self::assign_agent($user_id,$fallback,0);
+            }
+        }
+    }
+
+    public static function cleanup_deleted_user($user_id, $reassign = 0, $user = null) {
+        global $wpdb;
+        $tables = self::tables();
+        $id = absint($user_id);
+        if (!$id) return;
+        $fallback = self::default_manager_id($id);
+        if ($fallback) $wpdb->update($tables['teams'],array('manager_id'=>$fallback,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$id),array('%d','%d','%s'),array('%d'));
+        $wpdb->delete($tables['teams'],array('agent_id'=>$id),array('%d'));
+        $wpdb->delete($tables['queues'],array('user_id'=>$id),array('%d'));
+    }
+
+    public static function render_admin_panel() {
+        if (!current_user_can('manage_options')) return;
+        $agents = get_users(array('role'=>'hc_support_agent','orderby'=>'display_name','order'=>'ASC','number'=>1000));
+        $managers = self::get_manager_options();
+        $replacement_options = self::get_manager_options();
+        ?>
+        <section class="hc-agents-card hc-agent-teams" id="hc-agent-teams">
+            <div class="hc-agents-card-head"><div><span class="hc-agents-kicker">TEAM OWNERSHIP &amp; ROUTING</span><h2>Teams &amp; management</h2><p>Every support agent belongs to one manager. Queue participation is independent of login and availability.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-people-group"></i></span></div>
+            <div class="hc-agent-team-summary">
+                <div><strong><?php echo count($managers); ?></strong><span>Managers available for assignment</span></div>
+                <div><strong><?php echo count($agents); ?></strong><span>Support agents</span></div>
+                <div><strong><?php echo count(array_filter($agents,function($a){return self::is_queue_excluded($a->ID,'helpcenter') || self::is_queue_excluded($a->ID,'hck');})); ?></strong><span>Agents excluded from at least one queue</span></div>
+            </div>
+            <div class="hc-agent-team-manager-list">
+            <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=get_users(array('role'=>'hc_support_agent','meta_key'=>'hc_support_manager_id','meta_value'=>$mid,'number'=>500)); ?>
+                <article class="hc-agent-team-manager-card">
+                    <header><span class="hc-agent-team-avatar"><i class="fa-solid fa-user-tie"></i></span><span class="hc-agent-team-manager-identity"><strong><?php echo esc_html($manager_option['name']); ?></strong><small><?php echo esc_html($manager_option['email']); ?> · <?php echo $manager_option['role']==='administrator'?'Administrator fallback':'Support manager'; ?></small></span><span class="hc-agent-team-count"><?php echo count($members); ?> agents</span></header>
+                    <div class="hc-agent-team-members"><?php if (!$members): ?><span>No agents assigned yet.</span><?php else: foreach ($members as $member): ?><span><?php echo esc_html($member->display_name?:$member->user_login); ?></span><?php endforeach; endif; ?></div>
+                    <?php if ($manager_option['role']==='manager'): ?>
+                    <div class="hc-agent-manager-delete">
+                        <label><span>Transfer this team to</span><select data-manager-replacement="<?php echo $mid; ?>"><?php foreach ($replacement_options as $replacement): if ((int)$replacement['id']===$mid) continue; ?><option value="<?php echo (int)$replacement['id']; ?>"><?php echo esc_html($replacement['name']); ?></option><?php endforeach; ?></select></label>
+                        <button type="button" class="button" data-delete-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; delete manager</button>
+                    </div>
+                    <?php endif; ?>
+                </article>
+            <?php endforeach; ?>
+            </div>
+            <div class="hc-agent-team-table-wrap">
+                <div class="hc-agent-team-table-heading"><strong>Agent manager assignments &amp; queue participation</strong><small>Existing tickets and conversations are not moved by these controls.</small></div>
+                <table class="widefat striped"><thead><tr><th>Agent</th><th>Assigned manager</th><th>Role</th><th>Queue participation</th><th>Actions</th></tr></thead><tbody>
+                <?php foreach ($agents as $agent): $manager_id=self::get_agent_manager_id($agent->ID); $hc=self::queue_state($agent->ID,'helpcenter'); $hck=self::queue_state($agent->ID,'hck'); ?>
+                    <tr data-team-agent="<?php echo (int)$agent->ID; ?>">
+                        <td><strong><?php echo esc_html($agent->display_name?:$agent->user_login); ?></strong><small><?php echo esc_html($agent->user_email); ?></small></td>
+                        <td><select data-team-manager="<?php echo (int)$agent->ID; ?>"><?php foreach ($managers as $option): ?><option value="<?php echo (int)$option['id']; ?>" <?php selected($manager_id,(int)$option['id']); ?>><?php echo esc_html($option['name']); ?></option><?php endforeach; ?></select></td>
+                        <td><select data-team-role="<?php echo (int)$agent->ID; ?>"><option value="agent" selected>Support agent</option><option value="manager">Promote to manager</option></select></td>
+                        <td><label class="hc-agent-queue-check"><input type="checkbox" data-team-queue="helpcenter" <?php checked(!$hc['excluded']); ?>> HelpCenter</label><label class="hc-agent-queue-check"><input type="checkbox" data-team-queue="hck" <?php checked(!$hck['excluded']); ?>> HCK Ticket</label></td>
+                        <td><button type="button" class="button button-small" data-team-save="<?php echo (int)$agent->ID; ?>">Save</button></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody></table>
+            </div>
+            <label class="hc-agent-queue-expiry"><span>Optional queue exclusion expiry</span><input type="datetime-local" id="hc-agent-team-queue-expiry"><small>Leave empty for a manual exclusion with no automatic expiry.</small></label>
+            <label class="hc-agent-queue-expiry"><span>Optional exclusion reason</span><input type="text" id="hc-agent-team-queue-reason" maxlength="500" placeholder="e.g. Training, leave or temporarily unavailable"></label>
+            <div id="hc-agent-team-status" role="status" aria-live="polite"></div>
+        </section>
+        <style id="hc-agent-team-management-style">
+        #hc-agents-admin .hc-agent-teams{margin:18px 0}
+        #hc-agents-admin .hc-agent-team-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+        #hc-agents-admin .hc-agent-team-summary>div{display:grid;gap:4px;padding:13px;border:1px solid #e9edf4;border-radius:11px;background:#fafbfe}
+        #hc-agents-admin .hc-agent-team-summary strong{font-size:21px;color:#303b54}
+        #hc-agents-admin .hc-agent-team-summary span,#hc-agents-admin .hc-agent-team-manager-identity small{font-size:10px;color:#7b8799}
+        #hc-agents-admin .hc-agent-team-manager-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+        #hc-agents-admin .hc-agent-team-manager-card{min-width:0;padding:13px;border:1px solid #e6eaf2;border-radius:12px;background:#fff}
+        #hc-agents-admin .hc-agent-team-manager-card header{display:flex;align-items:center;gap:9px}
+        #hc-agents-admin .hc-agent-team-avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#f0efff;color:#5146bd}
+        #hc-agents-admin .hc-agent-team-manager-identity{display:grid;gap:3px;min-width:0;flex:1}
+        #hc-agents-admin .hc-agent-team-manager-identity strong{font-size:12px;color:#303a51}
+        #hc-agents-admin .hc-agent-team-count{padding:5px 8px;border-radius:20px;background:#f1f3f8;color:#59667c;font-size:9px}
+        #hc-agents-admin .hc-agent-team-members{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0;color:#778297;font-size:10px}
+        #hc-agents-admin .hc-agent-team-members span{padding:5px 7px;border-radius:7px;background:#f5f6fa}
+        #hc-agents-admin .hc-agent-manager-delete{display:flex;align-items:flex-end;gap:8px;padding-top:10px;border-top:1px solid #edf0f4}
+        #hc-agents-admin .hc-agent-manager-delete label,#hc-agents-admin .hc-agent-queue-expiry{display:grid;gap:5px;flex:1;color:#59667c;font-size:10px;font-weight:700}
+        #hc-agents-admin .hc-agent-team-table-wrap{overflow:auto}
+        #hc-agents-admin .hc-agent-team-table-heading{display:flex;justify-content:space-between;gap:10px;margin-bottom:9px}
+        #hc-agents-admin .hc-agent-team-table-heading strong{font-size:12px;color:#334057}
+        #hc-agents-admin .hc-agent-team-table-heading small{font-size:9px;color:#8993a4}
+        #hc-agents-admin .hc-agent-team-table-wrap table{min-width:760px}
+        #hc-agents-admin .hc-agent-team-table-wrap td small{display:block;margin-top:3px;color:#8b95a5;font-size:9px}
+        #hc-agents-admin .hc-agent-team-table-wrap select,#hc-agents-admin .hc-agent-manager-delete select{max-width:190px;min-height:34px;font-size:10px}
+        #hc-agents-admin .hc-agent-queue-check{display:block;margin:4px 0;font-size:10px;color:#58667c}
+        #hc-agents-admin .hc-agent-queue-check input{width:auto;min-height:0}
+        #hc-agents-admin .hc-agent-queue-expiry{margin-top:12px;max-width:420px}
+        #hc-agents-admin .hc-agent-team-status{margin-top:9px}
+        @media(max-width:760px){#hc-agents-admin .hc-agent-team-summary{grid-template-columns:1fr 1fr}#hc-agents-admin .hc-agent-team-manager-list{grid-template-columns:1fr}#hc-agents-admin .hc-agent-manager-delete{align-items:stretch;flex-direction:column}}
+        </style>
+        <script id="hc-agent-team-management-script">
+        (function(){
+            var root=document.getElementById('hc-agents-admin');if(!root)return;
+            var box=root.querySelector('#hc-agent-team-status'),ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
+            function request(data){var fd=new FormData();fd.append('action','hc_agent_team_admin');fd.append('nonce',nonce);Object.keys(data).forEach(function(key){fd.append(key,data[key])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
+            function report(message,error){if(box){box.textContent=message;box.style.color=error?'#b42318':'#21845e'}if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,error?'error':'success')}
+            root.querySelectorAll('[data-team-save]').forEach(function(button){
+                button.addEventListener('click',async function(){
+                    var id=button.dataset.teamSave,row=button.closest('tr'),manager=row.querySelector('[data-team-manager]'),role=row.querySelector('[data-team-role]'),managerChanged=true;
+                    button.disabled=true;
+                    try{
+                        if(manager&&manager.value){var moved=await request({task:'assign_manager',agent_id:id,manager_id:manager.value});if(!moved.success)throw new Error(moved.data&&moved.data.message||'Manager assignment failed')}
+                        if(role&&role.value==='manager'){var promoted=await request({task:'role',agent_id:id,role:'manager'});if(!promoted.success)throw new Error(promoted.data&&promoted.data.message||'Role change failed')}
+                        var expiry=root.querySelector('#hc-agent-team-queue-expiry'),reason=root.querySelector('#hc-agent-team-queue-reason');
+                        for(var i=0;i<2;i++){
+                            var product=i===0?'helpcenter':'hck',choice=row.querySelector('[data-team-queue="'+product+'"]');
+                            if(choice){var saved=await request({task:'queue',agent_id:id,product:product,excluded:choice.checked?'0':'1',reason:reason?reason.value:'',expires_at:expiry?expiry.value:''});if(!saved.success)throw new Error(saved.data&&saved.data.message||'Queue participation update failed')}
+                        }
+                        report('Team settings saved for agent #'+id+'.',false);
+                        window.setTimeout(function(){window.location.reload()},650);
+                    }catch(error){report(error.message||'Team settings could not be saved.',true)}
+                    finally{button.disabled=false}
+                });
+            });
+            root.querySelectorAll('[data-delete-manager]').forEach(function(button){
+                button.addEventListener('click',async function(){
+                    var id=button.dataset.deleteManager,selector=root.querySelector('[data-manager-replacement="'+id+'"]');
+                    if(!selector||!selector.value){report('Choose another manager before deleting this manager.',true);return}
+                    if(!window.confirm('Transfer this manager’s team and delete the manager account? Existing assigned work is not transferred.'))return;
+                    button.disabled=true;
+                    try{var result=await request({task:'delete_manager',manager_id:id,replacement_id:selector.value});if(!result.success)throw new Error(result.data&&result.data.message||'Manager deletion failed');report(result.data.message,false);window.setTimeout(function(){window.location.reload()},650)}
+                    catch(error){report(error.message||'Manager deletion failed.',true)}
+                    finally{button.disabled=false}
+                });
+            });
+        })();
+        </script>
+        <?php
+    }
+
+    public static function render_agent_profile_panel($user_id) {
+        $user_id = absint($user_id);
+        $user = get_userdata($user_id);
+        if (!$user) return;
+        if (in_array('hc_support_manager',(array)$user->roles,true)) {
+            $members = get_users(array('role'=>'hc_support_agent','meta_key'=>'hc_support_manager_id','meta_value'=>$user_id,'orderby'=>'display_name','order'=>'ASC','number'=>100));
+            ?>
+            <section class="hc-agent-profile-card hc-agent-my-team"><header><div><span class="eyebrow">TEAM MANAGEMENT</span><h4>My team</h4></div><i class="fa-solid fa-people-group"></i></header>
+                <p class="hc-agent-team-profile-count"><?php echo count($members); ?> agent(s) assigned to you.</p>
+                <?php if (!$members): ?><p>No agents are assigned to your team yet.</p><?php else: ?><ul><?php foreach($members as $member): ?><li><span><?php echo esc_html($member->display_name?:$member->user_login); ?></span><small><?php echo esc_html($member->user_email); ?></small></li><?php endforeach; ?></ul><?php endif; ?>
+            </section>
+            <style>.hc-agent-my-team ul{display:grid;gap:7px;margin:12px 0 0;padding:0;list-style:none}.hc-agent-my-team li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #e8edf4;border-radius:8px;font-size:11px}.hc-agent-my-team li small,.hc-agent-team-profile-count{color:#8390a3;font-size:10px}</style>
+            <?php
+            return;
+        }
+        $manager_id = self::get_agent_manager_id($user_id);
+        $manager = $manager_id ? get_userdata($manager_id) : false;
+        if (!$manager) return;
+        ?>
+        <section class="hc-agent-profile-card hc-agent-my-manager"><header><div><span class="eyebrow">YOUR TEAM</span><h4>My manager</h4></div><i class="fa-solid fa-user-tie"></i></header>
+            <div class="hc-agent-my-manager-identity"><span class="hc-agent-my-manager-avatar"><?php echo esc_html(mb_strtoupper(mb_substr($manager->display_name?:$manager->user_login,0,1))); ?></span><div><strong><?php echo esc_html($manager->display_name?:$manager->user_login); ?></strong><small><?php echo esc_html($manager->user_email); ?></small><em><?php echo in_array('hc_support_manager',(array)$manager->roles,true)?'Support manager':'Administrator · default manager'; ?></em></div></div>
+        </section>
+        <style>.hc-agent-my-manager-identity{display:flex;align-items:center;gap:10px;margin-top:12px}.hc-agent-my-manager-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#efefff;color:#5146bd;font-weight:800}.hc-agent-my-manager-identity div{display:grid;gap:3px}.hc-agent-my-manager-identity strong{font-size:12px}.hc-agent-my-manager-identity small,.hc-agent-my-manager-identity em{font-size:10px;color:#8390a3;font-style:normal}</style>
+        <?php
+    }
+}
