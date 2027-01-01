@@ -25,7 +25,8 @@ const staffRead = core.slice(
 );
 assert.match(staffRead, /hck_user_is_agent\(\$user_id\)/, 'staff readers include current agents');
 assert.match(staffRead, /hck_is_supervisor_user\(\$user_id\)/, 'staff readers include support supervisors');
-assert.match(staffRead, /user_can\(\$user_id,'hck_view_tickets'\) && !user_can\(\$user_id,'hc_agent_portal_access'\)/, 'only explicitly browse-only staff, not ordinary HelpCenter agents, are classified as HCK staff readers');
+assert.match(staffRead, /user_can\(\$user_id,'hck_view_tickets'\)/, 'an explicit HCK read-only grant makes the account an HCK staff reader');
+assert.doesNotMatch(staffRead, /hc_agent_portal_access/, 'HelpCenter portal membership does not suppress an explicit HCK read-only grant');
 assert.match(handler, /hck_user_can_view_staff_ticket\(\$ticket,\$user_id\)/, 'read-only staff can download attachments only on tickets they are allowed to view');
 assert.match(handler, /hck_user_can_access_ticket\(\$ticket,\s*\$user_id\)/, 'staff attachment access remains scoped to the current ticket policy');
 assert.match(handler, /\$latest_is_staff\s*=\s*\$user_id\s*>\s*0[\s\S]*?hck_user_can_view_staff_ticket\(\$latest_ticket,\$user_id\)/,
