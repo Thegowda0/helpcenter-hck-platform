@@ -8,11 +8,11 @@ const controlPanel = read('helpcenter-hck-platform/helpcenter/class-hc-control-p
 const portal = read('helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
 const teams = read('helpcenter-hck-platform/helpcenter/class-hc-agent-team-management.php');
 
-assert.match(shell, /teams-and-management\/managers/,
+assert.match(shell, /'managers'\s*=>\s*array\(/,
   'manager list remains a nested Teams & Management route');
-assert.match(shell, /teams-and-management\/performance/,
+assert.match(shell, /'performance'\s*=>\s*array\(/,
   'team performance remains a nested Teams & Management route');
-assert.match(shell, /teams-and-management\/workload/,
+assert.match(shell, /'workload'\s*=>\s*array\(/,
   'team workload remains a nested Teams & Management route');
 assert.match(shell, /HC_Control_Panel::render_team_managers\(\)/,
   'manager route renders the real manager/team directory');
@@ -20,7 +20,11 @@ assert.match(shell, /HC_Control_Panel::render_team_performance\(\)/,
   'performance route renders its server-side team report');
 assert.match(shell, /HC_Control_Panel::render_team_workload\(\)/,
   'workload route renders the independent product limit editor');
-assert.doesNotMatch(shell, /Functionality scheduled for Phase/,
+const teamStart = shell.indexOf("elseif ($cp_section === 'teams-and-management'):");
+const settingsStart = shell.indexOf("elseif ($cp_section === 'settings'):", teamStart);
+const teamBlock = teamStart >= 0 && settingsStart > teamStart ? shell.slice(teamStart, settingsStart) : '';
+assert.ok(teamBlock, 'the Teams & Management page branch exists');
+assert.doesNotMatch(teamBlock, /Functionality scheduled for Phase/,
   'Teams & Management no longer displays a phase placeholder');
 
 assert.match(controlPanel, /public static function render_team_managers\(\)/,
