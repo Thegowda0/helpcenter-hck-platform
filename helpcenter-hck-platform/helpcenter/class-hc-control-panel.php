@@ -577,7 +577,11 @@ final class HC_Control_Panel {
             return;
         }
         $rows = self::team_manager_rows();
-        $totals = self::summarize_team_agents(array_merge(...array_map(function ($row) { return $row['agents']; }, $rows ?: array(array('agents' => array())))));
+        $visible_agents = array();
+        foreach ($rows as $row) {
+            $visible_agents = array_merge($visible_agents, (array) ($row['agents'] ?? array()));
+        }
+        $totals = self::summarize_team_agents($visible_agents);
         ?>
         <div class="hcp-team-summary-grid">
             <article><span>Teams shown</span><strong><?php echo count($rows); ?></strong><small>Existing managers and assigned administrator fallbacks</small></article>
@@ -722,19 +726,23 @@ final class HC_Control_Panel {
                                 <td><span class="hcp-presence-pill <?php echo !empty($agent['online']) ? 'is-online' : 'is-offline'; ?>"><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></span></td>
                                 <td><?php echo $hc_active === null ? 'Unavailable' : $hc_active; ?></td>
                                 <td>
-                                    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-inline-capacity-form">
-                                        <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="capacity"><?php wp_nonce_field('hc_cp_agent_action'); ?>
-                                        <input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hc_capacity === null ? 1 : $hc_capacity; ?>" required aria-label="HelpCenter capacity for <?php echo esc_attr($agent['name']); ?>">
-                                        <button type="submit" class="hcp-small-button">Save</button>
-                                    </form>
+                                    <?php if ($hc_capacity === null): ?><span class="hcp-capacity-unavailable">Unavailable · not changed</span><?php else: ?>
+                                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-inline-capacity-form">
+                                            <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="capacity"><?php wp_nonce_field('hc_cp_agent_action'); ?>
+                                            <input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hc_capacity; ?>" required aria-label="HelpCenter capacity for <?php echo esc_attr($agent['name']); ?>">
+                                            <button type="submit" class="hcp-small-button">Save</button>
+                                        </form>
+                                    <?php endif; ?>
                                 </td>
                                 <td><?php echo $hck_active === null ? 'Unavailable' : $hck_active; ?></td>
                                 <td>
-                                    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-inline-capacity-form">
-                                        <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="hck_capacity"><?php wp_nonce_field('hc_cp_agent_action'); ?>
-                                        <input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hck_capacity === null ? 15 : $hck_capacity; ?>" required aria-label="HCK Ticket capacity for <?php echo esc_attr($agent['name']); ?>">
-                                        <button type="submit" class="hcp-small-button">Save</button>
-                                    </form>
+                                    <?php if ($hck_capacity === null): ?><span class="hcp-capacity-unavailable">Unavailable · not changed</span><?php else: ?>
+                                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-inline-capacity-form">
+                                            <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="hck_capacity"><?php wp_nonce_field('hc_cp_agent_action'); ?>
+                                            <input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hck_capacity; ?>" required aria-label="HCK Ticket capacity for <?php echo esc_attr($agent['name']); ?>">
+                                            <button type="submit" class="hcp-small-button">Save</button>
+                                        </form>
+                                    <?php endif; ?>
                                 </td>
                                 <td><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $id . '/')); ?>">Manage agent</a><?php if (!empty($agent['queue']['helpcenter']['excluded']) || !empty($agent['queue']['hck']['excluded'])): ?><small class="hcp-workload-excluded">Queue excluded: <?php echo !empty($agent['queue']['helpcenter']['excluded']) ? 'HelpCenter ' : ''; ?><?php echo !empty($agent['queue']['hck']['excluded']) ? 'HCK' : ''; ?></small><?php endif; ?></td>
                             </tr>
