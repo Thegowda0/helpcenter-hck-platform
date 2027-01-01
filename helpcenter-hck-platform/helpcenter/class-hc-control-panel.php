@@ -873,7 +873,7 @@ final class HC_Control_Panel {
             $success_message = 'General support settings saved. HelpCenter and HCK display settings remain in their own stores.';
         } elseif ($section === 'assignment') {
             $strategy = sanitize_key(self::settings_post_value('strategy'));
-            $queue_aging = (string) self::settings_post_value('queue_aging_enabled', '');
+            $queue_aging = self::settings_post_checkbox('queue_aging_enabled');
             $queue_interval = absint(self::settings_post_value('queue_aging_interval_minutes', 30));
             $cooldown = absint(self::settings_post_value('cooldown_minutes', 7));
             $handoff_timeout = absint(self::settings_post_value('handoff_timeout_minutes', 5));
@@ -1035,22 +1035,21 @@ final class HC_Control_Panel {
         $hck_title = hck_get_setting('hck_site_title', 'Support Center');
         $hck_color = hck_get_setting('hck_primary_color', '#6366F1');
         ?>
+        <?php self::render_settings_form_open('general'); ?>
         <section class="hcp-settings-grid">
             <article class="hcp-settings-card"><div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-building" aria-hidden="true"></i></span><div><h3>HCK Support Center identity</h3><p>Public ticket-center title and accent colour.</p></div></div>
-                <?php self::render_settings_form_open('general'); ?>
                 <label><span>Support Center title</span><input type="text" name="hck_site_title" maxlength="120" value="<?php echo esc_attr($hck_title); ?>" required></label>
                 <label><span>Primary colour</span><input type="color" name="hck_primary_color" value="<?php echo esc_attr($hck_color); ?>" required></label>
                 <div class="hcp-settings-card-foot"><span>Changes affect HCK customer-facing branding only.</span><button type="submit" class="hcp-small-button">Save branding</button></div>
-                <?php echo '</form>'; ?>
             </article>
             <article class="hcp-settings-card"><div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><div><h3>HelpCenter agent context</h3><p>Controls how much AI conversation context appears in assigned support tickets.</p></div></div>
-                <?php self::render_settings_form_open('general'); ?>
                 <label class="hcp-settings-switch"><input type="checkbox" name="hc_ai_support_show_ai_history" value="1" <?php checked($hc_history, '1'); ?>><span><strong>Show AI conversation history</strong><small>Allow assigned agents to review the complete AI conversation when handling a human handoff.</small></span></label>
                 <label><span>Realtime fallback polling</span><select name="hc_ai_support_poll_seconds"><?php for ($n=1; $n<=3; $n++): ?><option value="<?php echo $n; ?>" <?php selected($hc_poll, $n); ?>>Every <?php echo $n; ?> second<?php echo $n===1?'':'s'; ?></option><?php endfor; ?></select><small>Used only when Ably realtime delivery is disconnected.</small></label>
                 <div class="hcp-settings-card-foot"><span>Does not change Ably configuration or ticket ownership.</span><button type="submit" class="hcp-small-button">Save HelpCenter settings</button></div>
-                <?php echo '</form>'; ?>
             </article>
         </section>
+        <?php self::render_settings_save_button('Save general settings'); ?>
+        <?php echo '</form>'; ?>
         <?php
     }
 
