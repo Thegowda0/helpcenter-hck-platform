@@ -15,6 +15,8 @@ final class HC_Control_Panel {
         add_action('admin_post_hc_cp_assign_agent_manager', array(__CLASS__, 'handle_assign_agent_manager'));
         add_action('admin_post_hc_cp_agent_action', array(__CLASS__, 'handle_agent_action'));
         add_action('admin_post_hc_cp_settings_save', array(__CLASS__, 'handle_settings_save'));
+        add_action('admin_post_hc_cp_announcement_action', array(__CLASS__, 'handle_announcement_action'));
+        add_action('admin_post_hc_cp_bug_report_action', array(__CLASS__, 'handle_bug_report_action'));
     }
 
     private static function require_admin($nonce_action) {
@@ -1269,6 +1271,459 @@ final class HC_Control_Panel {
         elseif ($section === 'notifications') self::render_settings_notifications();
         elseif ($section === 'security') self::render_settings_security();
         elseif ($section === 'advanced') self::render_settings_advanced();
+    }
+
+
+    private static function require_manager_or_admin($nonce_action) {
+        $user = wp_get_current_user();
+        $is_manager = $user && in_array('hc_support_manager', (array) $user->roles, true);
+        if (!is_user_logged_in() || (!current_user_can('manage_options') && !$is_manager)) {
+            wp_die('<h1>Control Panel access required</h1><p>An administrator or Support Manager account is required.</p>', 'Control Panel access required', array('response' => 403));
+        }
+        check_admin_referer($nonce_action);
+    }
+
+    private static function table_is_available($table) {
+        global $wpdb;
+        $wpdb->last_error = '';
+        $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        return empty($wpdb->last_error) && $found === $table;
+    }
+
+    private static function current_manager_team_ids() {
+        if (current_user_can('manage_options')) return array();
+        if (!class_exists('HC_Agent_Team_Management')) return array();
+        $team = HC_Agent_Team_Management::agents_for_manager(get_current_user_id());
+        return array_values(array_unique(array_filter(array_map('absint', wp_list_pluck((array) $team, 'ID')))));
+    }
+
+    private static function announcement_recipient_ids($raw) {
+        $ids = is_array($raw) ? $raw : preg_split('/[,;\s]+/', (string) $raw);
+        $ids = array_values(array_unique(array_filter(array_map('absint', $ids))));
+        if (!$ids) return array();
+        $users = get_users(array(
+            'include' => $ids,
+            'role__in' => array('hc_support_agent', 'hc_support_manager'),
+            'fields' => 'ID',
+            'number' => 1000,
+        ));
+        return array_values(array_intersect($ids, array_map('absint', (array) $users)));
+    }
+
+    public static function handle_announcement_action() {
+        self::require_manager_or_admin('hc_cp_announcement_action');
+        global $wpdb;
+        $announcements = $wpdb->prefix . 'hc_agent_announcements';
+        $task = sanitize_key(wp_unslash($_POST['task'] ?? 'create'));
+        if (!self::table_is_available($announcements)) {
+            self::set_flash('announcements', 'error', 'Announcement storage is unavailable. No changes were made.');
+            self::redirect('announcements');
+        }
+
+        if ($task === 'archive') {
+            $id = absint($_POST['announcement_id'] ?? 0);
+            $row = $id ? $wpdb->get_row($wpdb->prepare("SELECT id,created_by,status FROM {$announcements} WHERE id=%d", $id)) : null;
+            if (!$row || (!current_user_can('manage_options') && (int) $row->created_by !== get_current_user_id())) {
+                self::set_flash('announcements', 'error', 'This announcement is not available for you to archive.');
+                self::redirect('announcements');
+            }
+            $saved = $wpdb->update($announcements, array('status' => 'archived', 'updated_at' => current_time('mysql')), array('id' => $id), array('%s','%s'), array('%d'));
+            self::set_flash('announcements', $saved === false ? 'error' : 'success', $saved === false ? 'The announcement could not be archived.' : 'Announcement archived.');
+            self::redirect('announcements');
+        }
+
+        if ($task !== 'create') {
+            self::set_flash('announcements', 'error', 'Unsupported announcement action.');
+            self::redirect('announcements');
+        }
+
+        $title = sanitize_text_field(wp_unslash($_POST['title'] ?? ''));
+        $message = sanitize_textarea_field(wp_unslash($_POST['message'] ?? ''));
+        $severity = sanitize_key(wp_unslash($_POST['severity'] ?? 'info'));
+        $link = esc_url_raw(wp_unslash($_POST['link_url'] ?? ''));
+        $title_length = function_exists('mb_strlen') ? mb_strlen($title) : strlen($title);
+        $message_length = function_exists('mb_strlen') ? mb_strlen($message) : strlen($message);
+        if ($title === '' || $title_length > 190 || $message === '' || $message_length > 5000
+            || !in_array($severity, array('info','important','urgent'), true)) {
+            self::set_flash('announcements', 'error', 'Enter a title, a message of up to 5,000 characters and a valid priority.');
+            self::redirect('announcements');
+        }
+
+        $recipients = array();
+        $audience = 'all';
+        if (current_user_can('manage_options')) {
+            $audience = sanitize_key(wp_unslash($_POST['audience'] ?? 'all'));
+            if (!in_array($audience, array('all','selected'), true)) $audience = 'all';
+            if ($audience === 'selected') {
+                $recipients = self::announcement_recipient_ids(wp_unslash($_POST['recipient_ids'] ?? array()));
+                if (!$recipients) {
+                    self::set_flash('announcements', 'error', 'Choose at least one Support Agent or Support Manager.');
+                    self::redirect('announcements');
+                }
+            }
+        } else {
+            $audience = 'selected';
+            $recipients = self::current_manager_team_ids();
+            $recipients[] = get_current_user_id();
+            $recipients = array_values(array_unique(array_filter(array_map('absint', $recipients))));
+            if (count($recipients) < 2) {
+                self::set_flash('announcements', 'error', 'Your team does not have any direct reports to receive this announcement yet.');
+                self::redirect('announcements');
+            }
+        }
+
+        $expires = null;
+        $expires_raw = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
+        if ($expires_raw !== '') {
+            $timestamp = strtotime($expires_raw);
+            if (!$timestamp || $timestamp <= current_time('timestamp')) {
+                self::set_flash('announcements', 'error', 'The expiry date and time must be in the future.');
+                self::redirect('announcements');
+            }
+            $expires = wp_date('Y-m-d H:i:s', $timestamp);
+        }
+
+        $now = current_time('mysql');
+        $saved = $wpdb->insert($announcements, array(
+            'title' => $title,
+            'message' => $message,
+            'severity' => $severity,
+            'audience' => $audience,
+            'recipient_ids' => $audience === 'selected' ? implode(',', $recipients) : '',
+            'link_url' => $link,
+            'published_at' => $now,
+            'expires_at' => $expires,
+            'status' => 'published',
+            'created_by' => get_current_user_id(),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ), array('%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s'));
+        if (!$saved) {
+            self::set_flash('announcements', 'error', 'The announcement could not be saved. Please retry.');
+            self::redirect('announcements');
+        }
+
+        $id = (int) $wpdb->insert_id;
+        $verified = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$announcements} WHERE id=%d AND status='published'", $id));
+        if (!$verified) {
+            self::set_flash('announcements', 'error', 'The announcement save could not be verified. Check the list before retrying.');
+            self::redirect('announcements');
+        }
+        if (class_exists('HC_Realtime') && method_exists('HC_Realtime', 'publish_staff_event')) {
+            HC_Realtime::publish_staff_event('agent.announcement', array('announcement_id' => $id, 'audience' => $audience));
+        }
+        self::set_flash('announcements', 'success', 'Announcement published and saved to the existing staff announcement feed.');
+        self::redirect('announcements');
+    }
+
+    public static function render_announcements() {
+        if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required.</div>';
+            return;
+        }
+        global $wpdb;
+        $announcements = $wpdb->prefix . 'hc_agent_announcements';
+        $reads = $wpdb->prefix . 'hc_agent_announcement_reads';
+        echo self::user_flash('announcements');
+        if (!self::table_is_available($announcements) || !self::table_is_available($reads)) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">The existing staff announcement service is not ready. The Control Panel has not created a second announcement store.</div>';
+            return;
+        }
+
+        $is_admin = current_user_can('manage_options');
+        $team_ids = self::current_manager_team_ids();
+        $rows = $wpdb->get_results("SELECT a.*,(SELECT COUNT(*) FROM {$reads} r WHERE r.announcement_id=a.id) AS read_count FROM {$announcements} a ORDER BY a.published_at DESC,a.id DESC LIMIT 80");
+        $visible = array();
+        foreach ((array) $rows as $row) {
+            if (!$is_admin && $row->audience !== 'all') {
+                $ids = array_values(array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $row->recipient_ids))));
+                if ((int) $row->created_by !== get_current_user_id()
+                    && !in_array(get_current_user_id(), $ids, true)
+                    && !array_intersect($team_ids, $ids)) continue;
+            }
+            $visible[] = $row;
+        }
+        $recipients = $is_admin ? get_users(array(
+            'role__in' => array('hc_support_agent','hc_support_manager'),
+            'orderby' => 'display_name',
+            'order' => 'ASC',
+            'number' => 1000,
+        )) : array();
+        ?>
+        <div class="hcp-content-intro">
+            <div><span class="hcp-kicker">TEAM COMMUNICATION</span><h2>Announcements</h2><p>Publish operational updates using the existing Agent Desk announcement feed. Read receipts remain shared with the Agent Desk.</p></div>
+            <span class="hcp-status-pill"><i></i> <?php echo count(array_filter($visible, function($row) { return $row->status === 'published'; })); ?> published</span>
+        </div>
+        <section class="hcp-form-card hcp-cp-announcement-form">
+            <div class="hcp-form-heading"><span class="hcp-form-icon"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i></span><div><h3>Publish an announcement</h3><p><?php echo $is_admin ? 'Send a notice to all support staff or selected recipients.' : 'This announcement will go only to your direct-report agents and your own manager account.'; ?></p></div></div>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
+                <input type="hidden" name="action" value="hc_cp_announcement_action"><input type="hidden" name="task" value="create"><?php wp_nonce_field('hc_cp_announcement_action'); ?>
+                <div class="hcp-form-grid">
+                    <label><span>Announcement title</span><input type="text" name="title" maxlength="190" required placeholder="e.g. Updated handoff process"></label>
+                    <label><span>Priority</span><select name="severity"><option value="info">Information</option><option value="important">Important</option><option value="urgent">Urgent</option></select></label>
+                    <?php if ($is_admin): ?>
+                        <label><span>Audience</span><select name="audience" id="hcp-announcement-audience"><option value="all">All support agents and managers</option><option value="selected">Selected staff</option></select></label>
+                    <?php else: ?>
+                        <label><span>Audience</span><input type="text" value="Your direct-report team" disabled><small>Managers cannot send a team announcement to other teams.</small></label>
+                    <?php endif; ?>
+                    <label><span>Optional link</span><input type="url" name="link_url" placeholder="https://…"></label>
+                    <label><span>Auto-expire (optional)</span><input type="datetime-local" name="expires_at"></label>
+                    <label class="hcp-form-wide"><span>Message</span><textarea name="message" rows="5" maxlength="5000" required placeholder="Write the announcement…"></textarea></label>
+                </div>
+                <?php if ($is_admin): ?>
+                    <div id="hcp-announcement-recipients" class="hcp-recipient-grid" hidden>
+                        <strong>Select recipients</strong>
+                        <div><?php foreach ($recipients as $recipient): ?><label><input type="checkbox" name="recipient_ids[]" value="<?php echo (int) $recipient->ID; ?>"> <span><?php echo esc_html($recipient->display_name ?: $recipient->user_login); ?></span><small><?php echo in_array('hc_support_manager', (array) $recipient->roles, true) ? 'Manager' : 'Agent'; ?></small></label><?php endforeach; ?></div>
+                    </div>
+                    <script>
+                    (function(){var audience=document.getElementById('hcp-announcement-audience'),box=document.getElementById('hcp-announcement-recipients');if(audience&&box)audience.addEventListener('change',function(){box.hidden=audience.value!=='selected'});})();
+                    </script>
+                <?php else: ?>
+                    <p class="hcp-form-note">Recipients are taken from the existing manager-to-agent team assignments at publish time. Changing team membership later does not rewrite a published audience.</p>
+                <?php endif; ?>
+                <div class="hcp-form-foot"><span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Uses the durable shared announcement and read-receipt tables. Nothing is sent through AJAX.</span><button type="submit" class="hcp-primary-button"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Publish announcement</button></div>
+            </form>
+        </section>
+        <section class="hcp-surface hcp-cp-announcement-list">
+            <div class="hcp-section-heading"><div><h3>Announcement history</h3><p>Recent notices and their read receipts.</p></div></div>
+            <?php if (!$visible): ?><p class="hcp-empty-state">No announcements are available in this workspace yet.</p><?php else: ?>
+                <div class="hcp-cp-announcement-grid">
+                <?php foreach ($visible as $row):
+                    $author = get_userdata((int) $row->created_by);
+                    $can_archive = $row->status === 'published' && ($is_admin || (int) $row->created_by === get_current_user_id());
+                    $audience_label = $row->audience === 'all' ? 'All support staff' : 'Selected staff';
+                    $read_count = (int) $row->read_count;
+                ?>
+                    <article class="hcp-cp-announcement-card">
+                        <header><span class="hcp-announcement-priority is-<?php echo esc_attr($row->severity); ?>"><?php echo esc_html(strtoupper($row->severity)); ?></span><span class="hcp-role-badge <?php echo $row->status === 'published' ? 'is-manager' : ''; ?>"><?php echo esc_html(ucfirst($row->status)); ?></span></header>
+                        <h3><?php echo esc_html($row->title); ?></h3>
+                        <p><?php echo nl2br(esc_html($row->message)); ?></p>
+                        <div class="hcp-cp-card-meta"><span><?php echo esc_html($audience_label); ?></span><span><?php echo $read_count; ?> read</span><span><?php echo esc_html($row->published_at); ?></span></div>
+                        <div class="hcp-cp-card-meta"><span>Published by <?php echo esc_html($author ? ($author->display_name ?: $author->user_login) : 'Former staff member'); ?></span><?php if (!empty($row->expires_at)): ?><span>Expires <?php echo esc_html($row->expires_at); ?></span><?php endif; ?></div>
+                        <?php if (!empty($row->link_url)): ?><a class="hcp-text-link" href="<?php echo esc_url($row->link_url); ?>" target="_blank" rel="noopener noreferrer">Open announcement link <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a><?php endif; ?>
+                        <?php if ($can_archive): ?><form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-cp-card-action"><input type="hidden" name="action" value="hc_cp_announcement_action"><input type="hidden" name="task" value="archive"><input type="hidden" name="announcement_id" value="<?php echo (int) $row->id; ?>"><?php wp_nonce_field('hc_cp_announcement_action'); ?><button type="submit" class="hcp-small-button is-danger">Archive announcement</button></form><?php endif; ?>
+                    </article>
+                <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+        <?php
+    }
+
+    public static function handle_bug_report_action() {
+        self::require_manager_or_admin('hc_cp_bug_report_action');
+        global $wpdb;
+        $table = $wpdb->prefix . 'hc_agent_bug_reports';
+        if (!self::table_is_available($table)) {
+            self::set_flash('bug-reports', 'error', 'Bug report storage is unavailable. No changes were made.');
+            self::redirect('bug-reports');
+        }
+        $id = absint($_POST['report_id'] ?? 0);
+        $status = sanitize_key(wp_unslash($_POST['status'] ?? 'new'));
+        if (!$id || !in_array($status, array('new','in_review','resolved'), true)) {
+            self::set_flash('bug-reports', 'error', 'Choose a valid report and status.');
+            self::redirect('bug-reports');
+        }
+        $row = $wpdb->get_row($wpdb->prepare("SELECT id,user_id FROM {$table} WHERE id=%d", $id));
+        if (!$row) {
+            self::set_flash('bug-reports', 'error', 'The selected bug report no longer exists.');
+            self::redirect('bug-reports');
+        }
+        if (!current_user_can('manage_options') && !in_array((int) $row->user_id, self::current_manager_team_ids(), true)) {
+            self::set_flash('bug-reports', 'error', 'Managers can update reports submitted by their own direct-report agents only.');
+            self::redirect('bug-reports');
+        }
+        $note = isset($_POST['admin_note']) ? sanitize_textarea_field(wp_unslash($_POST['admin_note'])) : '';
+        $note_length = function_exists('mb_strlen') ? mb_strlen($note) : strlen($note);
+        if ($note_length > 2000) {
+            self::set_flash('bug-reports', 'error', 'The internal note must be 2,000 characters or fewer.');
+            self::redirect('bug-reports');
+        }
+        $saved = $wpdb->update($table, array(
+            'status' => $status,
+            'admin_note' => $note,
+            'updated_at' => current_time('mysql'),
+        ), array('id' => $id), array('%s','%s','%s'), array('%d'));
+        self::set_flash('bug-reports', $saved === false ? 'error' : 'success', $saved === false ? 'The report could not be updated.' : 'Bug report status and internal note saved.');
+        self::redirect('bug-reports');
+    }
+
+    public static function render_bug_reports() {
+        if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required.</div>';
+            return;
+        }
+        global $wpdb;
+        $table = $wpdb->prefix . 'hc_agent_bug_reports';
+        echo self::user_flash('bug-reports');
+        if (!self::table_is_available($table)) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">The existing Agent Desk bug-report service is not ready. No replacement table has been created.</div>';
+            return;
+        }
+        $is_admin = current_user_can('manage_options');
+        $team_ids = self::current_manager_team_ids();
+        $status_filter = sanitize_key(wp_unslash($_GET['status'] ?? 'open'));
+        if (!in_array($status_filter, array('open','new','in_review','resolved','all'), true)) $status_filter = 'open';
+        $query = sanitize_text_field(wp_unslash($_GET['q'] ?? ''));
+        $rows = $wpdb->get_results("SELECT r.*,u.display_name,u.user_email,u.user_login FROM {$table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id ORDER BY FIELD(r.status,'new','in_review','resolved'),r.created_at DESC LIMIT 200");
+        $reports = array();
+        foreach ((array) $rows as $row) {
+            if (!$is_admin && !in_array((int) $row->user_id, $team_ids, true)) continue;
+            if ($status_filter === 'open' && $row->status === 'resolved') continue;
+            if ($status_filter !== 'open' && $status_filter !== 'all' && $row->status !== $status_filter) continue;
+            if ($query !== '') {
+                $haystack = (string) $row->title . ' ' . (string) $row->description . ' ' . (string) ($row->display_name ?: $row->user_login) . ' ' . (string) $row->user_email . ' ' . (string) $row->ticket_reference;
+                if (stripos($haystack, $query) === false) continue;
+            }
+            $reports[] = $row;
+        }
+        ?>
+        <div class="hcp-content-intro"><div><span class="hcp-kicker">PRODUCT QUALITY</span><h2>Bug Reports</h2><p>Review reports submitted from the Agent Desk. Managers can access reports from their own direct-report agents; administrators can access all reports.</p></div><span class="hcp-status-pill"><i></i> <?php echo count($reports); ?> reports in view</span></div>
+        <form method="get" action="<?php echo esc_url(home_url('/control-panel/bug-reports/')); ?>" class="hcp-cp-filter">
+            <label><span>Status</span><select name="status"><option value="open" <?php selected($status_filter,'open'); ?>>Open + In review</option><option value="new" <?php selected($status_filter,'new'); ?>>New</option><option value="in_review" <?php selected($status_filter,'in_review'); ?>>In review</option><option value="resolved" <?php selected($status_filter,'resolved'); ?>>Resolved</option><option value="all" <?php selected($status_filter,'all'); ?>>All reports</option></select></label>
+            <label><span>Search reports</span><input type="search" name="q" value="<?php echo esc_attr($query); ?>" placeholder="Title, report ID, agent or ticket"></label>
+            <button type="submit" class="hcp-small-button">Apply filters</button><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/bug-reports/')); ?>">Clear</a>
+        </form>
+        <?php if (!$reports): ?><p class="hcp-empty-state">No bug reports match this view.</p><?php else: ?>
+            <div class="hcp-cp-bug-list">
+            <?php foreach ($reports as $report):
+                $agent = $report->display_name ?: ($report->user_login ?: 'Former staff member');
+                $page_url = (string) $report->page_url;
+                $page_host = $page_url ? wp_parse_url($page_url, PHP_URL_HOST) : '';
+                $site_host = wp_parse_url(home_url('/'), PHP_URL_HOST);
+                if ($page_host && strtolower((string) $page_host) !== strtolower((string) $site_host)) $page_url = '';
+            ?>
+                <article class="hcp-surface hcp-cp-bug-card" id="bug-report-<?php echo (int) $report->id; ?>">
+                    <header><div><span class="hcp-kicker">REPORT #<?php echo (int) $report->id; ?> · <?php echo esc_html(strtoupper((string) $report->report_type)); ?></span><h3><?php echo esc_html($report->title); ?></h3></div><span class="hcp-role-badge <?php echo $report->status === 'resolved' ? 'is-agent' : 'is-manager'; ?>"><?php echo esc_html(ucwords(str_replace('_',' ',(string) $report->status))); ?></span></header>
+                    <div class="hcp-cp-bug-meta"><strong><?php echo esc_html($agent); ?></strong><span><?php echo esc_html((string) $report->user_email); ?></span><span><?php echo esc_html((string) $report->created_at); ?></span></div>
+                    <p class="hcp-cp-bug-description"><?php echo nl2br(esc_html((string) $report->description)); ?></p>
+                    <div class="hcp-cp-bug-context">
+                        <?php if (!empty($report->ticket_reference)): ?><span>Ticket: <?php echo esc_html($report->ticket_reference); ?></span><?php endif; ?>
+                        <?php if ($page_url): ?><a href="<?php echo esc_url($page_url); ?>" target="_blank" rel="noopener noreferrer">Open reported page</a><?php endif; ?>
+                        <?php if (!empty($report->browser_info)): ?><span><?php echo esc_html($report->browser_info); ?></span><?php endif; ?>
+                    </div>
+                    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-cp-bug-update">
+                        <input type="hidden" name="action" value="hc_cp_bug_report_action"><input type="hidden" name="report_id" value="<?php echo (int) $report->id; ?>"><?php wp_nonce_field('hc_cp_bug_report_action'); ?>
+                        <label><span>Status</span><select name="status"><option value="new" <?php selected($report->status,'new'); ?>>New</option><option value="in_review" <?php selected($report->status,'in_review'); ?>>In review</option><option value="resolved" <?php selected($report->status,'resolved'); ?>>Resolved</option></select></label>
+                        <label class="hcp-cp-bug-note"><span>Internal note (not shown to the reporting agent)</span><textarea name="admin_note" rows="2" maxlength="2000"><?php echo esc_textarea((string) $report->admin_note); ?></textarea></label>
+                        <button type="submit" class="hcp-small-button">Save update</button>
+                    </form>
+                </article>
+            <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+        <?php
+    }
+
+    public static function render_overview() {
+        if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required.</div>';
+            return;
+        }
+        global $wpdb;
+        $is_admin = current_user_can('manage_options');
+        $scope = $is_admin ? null : self::agent_directory_scope();
+        $directory_available = class_exists('HC_Agent_Portal') && method_exists('HC_Agent_Portal','get_agent_directory_data');
+        $directory = $directory_available ? HC_Agent_Portal::get_agent_directory_data($scope) : array();
+        $agents = array_values(array_filter((array) ($directory['agents'] ?? array()), function($agent) {
+            return ($agent['role'] ?? 'agent') === 'agent';
+        }));
+        $online = 0;
+        $hc_active = 0; $hck_active = 0;
+        $hc_unknown = !$agents; $hck_unknown = !$agents;
+        $excluded_hc = 0; $excluded_hck = 0;
+        foreach ($agents as $agent) {
+            if (!empty($agent['online'])) $online++;
+            if (!empty($agent['helpcenter_workload_available']) && is_numeric($agent['helpcenter_active'] ?? null)) $hc_active += (int) $agent['helpcenter_active'];
+            else $hc_unknown = true;
+            if (!empty($agent['hck_workload_available']) && is_numeric($agent['hck_active'] ?? null)) $hck_active += (int) $agent['hck_active'];
+            else $hck_unknown = true;
+            if (!empty($agent['queue']['helpcenter']['excluded'])) $excluded_hc++;
+            if (!empty($agent['queue']['hck']['excluded'])) $excluded_hck++;
+        }
+        $manager_count = $is_admin
+            ? (class_exists('HC_Agent_Team_Management') ? count(HC_Agent_Team_Management::get_manager_options(0,true)) : 0)
+            : 1;
+        $reports_table = $wpdb->prefix . 'hc_agent_bug_reports';
+        $open_reports = null;
+        $recent_reports = array();
+        if (self::table_is_available($reports_table)) {
+            if ($is_admin) {
+                $open_reports = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$reports_table} WHERE status<>'resolved'");
+                $recent_reports = $wpdb->get_results("SELECT r.*,u.display_name,u.user_email FROM {$reports_table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id ORDER BY FIELD(r.status,'new','in_review','resolved'),r.created_at DESC LIMIT 5");
+            } else {
+                $team_ids = self::current_manager_team_ids();
+                if ($team_ids) {
+                    $marks = implode(',', array_fill(0,count($team_ids),'%d'));
+                    $sql = $wpdb->prepare("SELECT COUNT(*) FROM {$reports_table} WHERE status<>'resolved' AND user_id IN ({$marks})", $team_ids);
+                    $open_reports = (int) $wpdb->get_var($sql);
+                    $sql = $wpdb->prepare("SELECT r.*,u.display_name,u.user_email FROM {$reports_table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id WHERE r.user_id IN ({$marks}) ORDER BY FIELD(r.status,'new','in_review','resolved'),r.created_at DESC LIMIT 5", $team_ids);
+                    $recent_reports = $wpdb->get_results($sql);
+                } else {
+                    $open_reports = 0;
+                }
+            }
+        }
+        $announcements_table = $wpdb->prefix . 'hc_agent_announcements';
+        $reads_table = $wpdb->prefix . 'hc_agent_announcement_reads';
+        $recent_announcements = array();
+        $unread_announcements = 0;
+        if (self::table_is_available($announcements_table) && self::table_is_available($reads_table)) {
+            $announcement_rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT a.*,r.read_at FROM {$announcements_table} a LEFT JOIN {$reads_table} r ON r.announcement_id=a.id AND r.user_id=%d WHERE a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s) ORDER BY a.published_at DESC LIMIT 60",
+                get_current_user_id(), current_time('mysql')
+            ));
+            $team_ids = self::current_manager_team_ids();
+            foreach ((array) $announcement_rows as $row) {
+                if (!$is_admin && $row->audience !== 'all') {
+                    $recipient_ids = array_values(array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $row->recipient_ids))));
+                    if ((int) $row->created_by !== get_current_user_id()
+                        && !in_array(get_current_user_id(), $recipient_ids, true)
+                        && !array_intersect($team_ids, $recipient_ids)) continue;
+                }
+                if (empty($row->read_at)) $unread_announcements++;
+                if (count($recent_announcements) < 5) $recent_announcements[] = $row;
+            }
+        }
+        $hc_value = $hc_unknown ? ($hc_active ? $hc_active . ' known' : 'Unavailable') : (string) $hc_active;
+        $hck_value = $hck_unknown ? ($hck_active ? $hck_active . ' known' : 'Unavailable') : (string) $hck_active;
+        ?>
+        <div class="hcp-content-intro"><div><span class="hcp-kicker">LIVE OPERATIONS</span><h2><?php echo $is_admin ? 'Platform overview' : 'Your team overview'; ?></h2><p><?php echo $is_admin ? 'Current support staff, team presence, separate product workloads and open internal issues.' : 'A manager-scoped view of your direct-report team and its operational workload.'; ?></p></div><span class="hcp-status-pill"><i></i> Live operational data</span></div>
+        <div class="hcp-stat-grid hcp-cp-overview-stats">
+            <?php foreach (array(
+                array('Support agents','fa-users',count($agents),'Accounts in this view'),
+                array('Online agents','fa-user-check',$online,'Presence from the existing heartbeat service'),
+                array('Manager teams','fa-diagram-project',$manager_count,$is_admin ? 'Existing manager ownership groups' : 'Your manager team'),
+                array('Open bug reports','fa-bug',$open_reports === null ? 'Unavailable' : $open_reports,'New and in-review reports'),
+            ) as $card): ?>
+                <article class="hcp-stat-card"><div class="hcp-stat-top"><span><?php echo esc_html($card[0]); ?></span><span class="hcp-stat-icon"><i class="fa-solid <?php echo esc_attr($card[1]); ?>" aria-hidden="true"></i></span></div><div class="hcp-stat-value"><?php echo esc_html((string) $card[2]); ?></div><div class="hcp-stat-note"><?php echo esc_html($card[3]); ?></div></article>
+            <?php endforeach; ?>
+        </div>
+        <div class="hcp-cp-overview-workload">
+            <section class="hcp-surface"><span class="hcp-kicker">HELP CENTER</span><h3><?php echo esc_html($hc_value); ?></h3><p>Active HelpCenter conversations<?php echo $hc_unknown ? ' · some workload data is unavailable' : ''; ?></p></section>
+            <section class="hcp-surface"><span class="hcp-kicker">HCK TICKETS</span><h3><?php echo esc_html($hck_value); ?></h3><p>Active HCK tickets<?php echo $hck_unknown ? ' · some workload data is unavailable' : ''; ?></p></section>
+            <section class="hcp-surface"><span class="hcp-kicker">QUEUE PARTICIPATION</span><h3><?php echo (int) $excluded_hc; ?> / <?php echo (int) $excluded_hck; ?></h3><p>Agents excluded from HelpCenter / HCK assignment queues respectively.</p></section>
+        </div>
+        <div class="hcp-cp-overview-columns">
+            <section class="hcp-surface">
+                <div class="hcp-section-heading"><div><h3>Recent bug reports</h3><p>Reports visible in your administrator or manager scope.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/bug-reports/')); ?>">View all</a></div>
+                <?php if (!$recent_reports): ?><p class="hcp-empty-state">No recent bug reports in this view.</p><?php else: ?>
+                    <div class="hcp-cp-overview-list"><?php foreach ($recent_reports as $report): ?><a href="<?php echo esc_url(home_url('/control-panel/bug-reports/?status=all&q=' . rawurlencode((string) $report->id))); ?>"><span><strong><?php echo esc_html($report->title); ?></strong><small>#<?php echo (int) $report->id; ?> · <?php echo esc_html($report->display_name ?: 'Former staff member'); ?> · <?php echo esc_html($report->created_at); ?></small></span><em><?php echo esc_html(ucwords(str_replace('_',' ',(string) $report->status))); ?></em></a><?php endforeach; ?></div>
+                <?php endif; ?>
+            </section>
+            <section class="hcp-surface">
+                <div class="hcp-section-heading"><div><h3>Latest announcements</h3><p><?php echo (int) $unread_announcements; ?> unread for your account.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/announcements/')); ?>">Open announcements</a></div>
+                <?php if (!$recent_announcements): ?><p class="hcp-empty-state">No current announcements.</p><?php else: ?>
+                    <div class="hcp-cp-overview-list"><?php foreach ($recent_announcements as $announcement): ?><div><span><strong><?php echo esc_html($announcement->title); ?></strong><small><?php echo esc_html($announcement->published_at); ?> · <?php echo esc_html(ucfirst((string) $announcement->severity)); ?></small></span><em><?php echo esc_html($announcement->read_at ? 'Read' : 'Unread'); ?></em></div><?php endforeach; ?></div>
+                <?php endif; ?>
+            </section>
+        </div>
+        <section class="hcp-cp-quick-links">
+            <a href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>"><i class="fa-solid fa-users" aria-hidden="true"></i><span><strong>Agent Directory</strong><small>Presence and separate product capacity</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            <a href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/')); ?>"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><span><strong>Teams & Management</strong><small>Manager ownership and team workload</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            <a href="<?php echo esc_url(home_url('/control-panel/settings/general/')); ?>"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span><strong>Control Panel Settings</strong><small>Assignment, notifications and security</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+        </section>
+        <?php
     }
 
     public static function render_create_agent() {
