@@ -2272,6 +2272,12 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
         if (!$target_eligible) {
             return $abort_assignment('That user cannot be assigned as an agent.', 400);
         }
+        $assignment_actor = $actor_id ? get_userdata($actor_id) : false;
+        if ($assignment_actor && in_array('hc_support_manager',(array)$assignment_actor->roles,true) && !user_can($actor_id,'manage_options')) {
+            if (!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_can_manage_agent($actor_id,$agent_id,'team_assign')) {
+                return $abort_assignment('Managers may assign HCK tickets only to their own direct reports.',403);
+            }
+        }
         if (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded($agent_id,'hck')) {
             if (!$override_queue_exclusion) {
                 return $abort_assignment('This agent is excluded from the HCK Ticket assignment queue. Restore queue participation or request an authorized override.', 409, 'queue_excluded');
