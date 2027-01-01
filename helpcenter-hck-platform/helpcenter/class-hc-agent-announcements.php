@@ -6,13 +6,14 @@
 if (!defined('ABSPATH')) exit;
 
 class HC_Agent_Announcements {
-    const VERSION = '1.0.0';
+    const VERSION = '1.1.0';
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 32);
         add_action('wp_ajax_hc_agent_announcement_admin', array(__CLASS__, 'admin_action'));
         add_action('wp_ajax_hc_agent_announcement_feed', array(__CLASS__, 'agent_feed'));
         add_action('wp_ajax_hc_agent_announcement_read', array(__CLASS__, 'mark_read'));
+        add_action('hc_agent_announcement_publish_scheduled', array(__CLASS__, 'publish_scheduled'), 10, 1);
     }
 
     private static function tables() {
@@ -100,6 +101,8 @@ class HC_Agent_Announcements {
             severity varchar(20) NOT NULL DEFAULT 'info',
             audience varchar(20) NOT NULL DEFAULT 'all',
             recipient_ids text NULL,
+            manager_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            target_roles text NULL,
             link_url text NULL,
             published_at datetime NOT NULL,
             expires_at datetime NULL,
@@ -109,7 +112,8 @@ class HC_Agent_Announcements {
             updated_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY status_published (status,published_at),
-            KEY expires_at (expires_at)
+            KEY expires_at (expires_at),
+            KEY manager_status (manager_id,status)
         ) {$charset};");
         dbDelta("CREATE TABLE {$tables['reads']} (
             announcement_id bigint(20) unsigned NOT NULL,
@@ -121,13 +125,24 @@ class HC_Agent_Announcements {
         update_option('hc_agent_announcements_db_version', self::VERSION, false);
     }
 
+    private static function request_guard() {
+        if (!is_user_logged_in() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message'=>'Your session expired. Refresh and try again.'),403);
+        }
+    }
+
     private static function admin_guard() {
-        if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+        self::request_guard();
+        if (!current_user_can('manage_options')) {
             wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
         }
     }
 
-    private static function agent_guard() {
+    private static function manager_can_publish($manager_id) {
+        return class_exists('HC_Agent_Team_Management')
+            && HC_Agent_Team_Management::actor_has_permission($manager_id,'team_announcements');
+    }
+        private static function agent_guard() {
         $user = wp_get_current_user();
         $allowed = $user && $user->exists()
             && class_exists('HC_Agent_Portal')
@@ -146,9 +161,26 @@ class HC_Agent_Announcements {
     }
 
     private static function visible_to($announcement, $user_id) {
+        $user_id = absint($user_id);
+        if (!$user_id) return false;
         if ($announcement->audience === 'all') return true;
-        $ids = array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $announcement->recipient_ids)));
-        return in_array((int) $user_id, $ids, true);
+        if ($announcement->audience === 'team') {
+            if (!class_exists('HC_Agent_Team_Management')) return false;
+            $manager_id = absint($announcement->manager_id ?? 0);
+            if (!$manager_id) return false;
+            if ($user_id === $manager_id) return true;
+            return HC_Agent_Team_Management::get_agent_manager_id($user_id) === $manager_id;
+        }
+        if ($announcement->audience === 'roles') {
+            $target_roles = array_filter(array_map('sanitize_key', preg_split('/[,;\s]+/', (string)($announcement->target_roles ?? ''))));
+            $user = get_userdata($user_id);
+            return $user && (bool)array_intersect($target_roles,(array)$user->roles);
+        }
+        if ($announcement->audience === 'selected') {
+            $ids = array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $announcement->recipient_ids)));
+            return in_array($user_id, $ids, true);
+        }
+        return false;
     }
 
     public static function admin_action() {
