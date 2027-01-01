@@ -837,6 +837,7 @@ final class HC_Agent_Team_Management {
                                 'team_view'=>'View own team',
                                 'team_queue'=>'Control own team queue participation',
                                 'team_assign'=>'Manage own team membership',
+                                'team_access'=>'Enable or disable own team product access',
                                 'team_availability'=>'Change own team availability',
                                 'team_capacity'=>'Adjust own team product capacities',
                                 'team_announcements'=>'Publish to own team',
