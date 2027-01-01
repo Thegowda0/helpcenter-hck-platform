@@ -2585,7 +2585,10 @@ body .layout.ticket-mode #composer .hc-quick-reply-suggestions {
         <script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script><script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script><script data-cfasync="false">const HCAG={ajax:<?php echo wp_json_encode($ajax); ?>,nonce:<?php echo wp_json_encode($nonce); ?>,hckNonce:<?php echo wp_json_encode($hck_nonce); ?>,agentName:<?php echo wp_json_encode($u->display_name?:$u->user_login); ?>,agentBase:<?php echo wp_json_encode(home_url('/support-agent/')); ?>,route:{ticket:<?php echo (int)$route_ticket; ?>,tab:<?php echo wp_json_encode($route_tab); ?>,view:<?php echo wp_json_encode($route_view); ?>},quickReplies:<?php echo wp_json_encode(self::quick_reply_templates()); ?>,maxFiles:<?php echo (int)max(1,min(3,absint(HC_Core::get_setting('hc_ai_support_max_files_per_message','3')))); ?>,currentUserId:<?php echo (int)get_current_user_id(); ?>,initialAvailable:<?php echo $initial_available?'true':'false'; ?>,alertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_notifications_enabled','1')==='1'?'true':'false'; ?>,browserAlertsEnabled:<?php echo HC_Core::get_setting('hc_ai_support_browser_notifications','1')==='1'?'true':'false'; ?>,alertSound:<?php echo wp_json_encode(HC_Core::get_setting('hc_ai_support_alert_sound','urgent')); ?>,alertVolume:<?php echo (float)max(0.2,min(1,(float)HC_Core::get_setting('hc_ai_support_alert_volume','0.9'))); ?>,alertSoundUrl:<?php echo wp_json_encode(esc_url(get_option('hc_ai_support_alert_sound_upload_url',''))); ?>};</script><script data-cfasync="false">
         (()=>{
  const $=s=>document.querySelector(s),layout=$('#layout');
- function agentRouteUrl(options={}){
+ if(window.location.hash.toLowerCase()==='#hc-ai-tab-knowledge'){
+  window.history.replaceState(window.history.state,document.title,window.location.pathname+window.location.search);
+ }
+function agentRouteUrl(options={}){
   const base=new URL(HCAG.agentBase||'/support-agent/',window.location.origin);
   if(options.ticket)return new URL('ticket/'+Number(options.ticket)+'/',base);
   if(options.view==='profile')return new URL('profile/',base);
