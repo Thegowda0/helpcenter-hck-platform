@@ -854,6 +854,7 @@ final class HC_Agent_Team_Management {
     public static function transfer_agents_to_manager($agent_ids, $manager_id, $actor_id = 0) {
         global $wpdb;
         $agent_ids = array_values(array_unique(array_filter(array_map('absint', (array) $agent_ids))));
+        sort($agent_ids, SORT_NUMERIC);
         $manager_id = absint($manager_id);
         $actor_id = absint($actor_id);
         if (!$agent_ids || count($agent_ids) > 500) {
@@ -868,92 +869,84 @@ final class HC_Agent_Team_Management {
                 return new WP_Error('invalid_team_transfer_agent', 'Every selected account must be an existing Support Agent. No agents were moved.');
             }
         }
-        if (!self::team_table_is_transactional()) {
-            return new WP_Error('team_transfer_storage_not_transactional', 'Team membership storage is not transaction-ready. No agents were moved.');
-        }
+
         $tables = self::tables();
+        // The relationship and its audit entry must commit or roll back together.
+        foreach (array($wpdb->users, $tables['teams'], $tables['audit']) as $required_table) {
+            $wpdb->last_error = '';
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $required_table), ARRAY_A);
+            if (!empty($wpdb->last_error) || !is_array($status) || empty($status['Engine'])
+                || strcasecmp((string) $status['Engine'], 'InnoDB') !== 0) {
+                return new WP_Error('team_transfer_storage_not_transactional', 'User, team and audit storage must support transactions before a transfer can be changed. No agents were moved.');
+            }
+        }
         if ($wpdb->query('START TRANSACTION') === false) {
             return new WP_Error('team_transfer_start_failed', 'The team transfer could not start safely. No agents were moved.');
         }
+
+        // Lock the destination first, then selected agents in ascending ID order.
+        // The shared writer reads each current team owner under lock and checks its
+        // audit insert before returning, so deletion/demotion cannot orphan a move.
+        $wpdb->last_error = '';
         $locked_manager = $wpdb->get_var($wpdb->prepare(
             "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
             $manager_id
         ));
-        if (!$locked_manager || !self::valid_manager_id($manager_id)) {
+        if (!$locked_manager || !empty($wpdb->last_error)) {
             $wpdb->query('ROLLBACK');
             return new WP_Error('team_transfer_manager_changed', 'The destination manager is no longer active. No agents were moved.');
         }
+        if (function_exists('clean_user_cache')) clean_user_cache($manager_id);
+        if (!self::valid_manager_id($manager_id)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('team_transfer_manager_changed', 'The destination manager is no longer active. No agents were moved.');
+        }
+
         $marks = implode(',', array_fill(0, count($agent_ids), '%d'));
+        $wpdb->last_error = '';
         $locked_agents = $wpdb->get_col($wpdb->prepare(
-            "SELECT ID FROM {$wpdb->users} WHERE ID IN ({$marks}) FOR UPDATE",
+            "SELECT ID FROM {$wpdb->users} WHERE ID IN ({$marks}) ORDER BY ID ASC FOR UPDATE",
             $agent_ids
         ));
-        if (count(array_unique(array_map('absint', (array) $locked_agents))) !== count($agent_ids)) {
+        $locked_agent_ids = is_array($locked_agents) ? array_values(array_unique(array_map('absint', $locked_agents))) : array();
+        sort($locked_agent_ids, SORT_NUMERIC);
+        if (!empty($wpdb->last_error) || !is_array($locked_agents) || $locked_agent_ids !== $agent_ids) {
             $wpdb->query('ROLLBACK');
             return new WP_Error('team_transfer_agent_changed', 'One or more selected accounts no longer exist. No agents were moved.');
         }
+
         $changes = array();
         foreach ($agent_ids as $agent_id) {
+            if (function_exists('clean_user_cache')) clean_user_cache($agent_id);
             $agent = get_userdata($agent_id);
             if (!$agent || !in_array('hc_support_agent', (array) $agent->roles, true)) {
                 $wpdb->query('ROLLBACK');
                 return new WP_Error('team_transfer_agent_role_changed', 'A selected account is no longer a Support Agent. No agents were moved.');
             }
-            $old_manager_id = (int) $wpdb->get_var($wpdb->prepare(
-                "SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d FOR UPDATE",
-                $agent_id
-            ));
-            if (!empty($wpdb->last_error)) {
+
+            $saved = self::write_agent_assignment_in_transaction($agent_id, $manager_id, $actor_id);
+            if (is_wp_error($saved)) {
                 $wpdb->query('ROLLBACK');
-                return new WP_Error('team_transfer_read_failed', 'Existing team membership could not be read safely. No agents were moved.');
+                return $saved;
             }
-            $now = current_time('mysql');
-            if ($old_manager_id) {
-                $saved = $wpdb->update(
-                    $tables['teams'],
-                    array('manager_id'=>$manager_id,'updated_by'=>$actor_id,'updated_at'=>$now),
-                    array('agent_id'=>$agent_id),
-                    array('%d','%d','%s'),
-                    array('%d')
-                );
-            } else {
-                $saved = $wpdb->insert(
-                    $tables['teams'],
-                    array('agent_id'=>$agent_id,'manager_id'=>$manager_id,'updated_by'=>$actor_id,'created_at'=>$now,'updated_at'=>$now),
-                    array('%d','%d','%d','%s','%s')
-                );
-            }
-            if ($saved === false) {
-                $wpdb->query('ROLLBACK');
-                return new WP_Error('team_transfer_write_failed', 'The selected team memberships could not all be saved. No agents were moved.');
-            }
-            $changes[] = array('agent_id'=>$agent_id,'old_manager_id'=>$old_manager_id,'new_manager_id'=>$manager_id);
+            $changes[] = array('agent_id'=>$agent_id,'old_manager_id'=>(int) $saved['old_manager_id']);
         }
+
         if ($wpdb->query('COMMIT') === false) {
             $wpdb->query('ROLLBACK');
-            return new WP_Error('team_transfer_commit_failed', 'The team transfer could not be committed. No agents were moved.');
+            return new WP_Error('team_transfer_commit_failed', 'The team transfer or its audit records could not be committed. No agents were moved.');
         }
+
         foreach ($changes as $change) {
             update_user_meta($change['agent_id'], 'hc_support_manager_id', $manager_id);
-            if ((int) $change['old_manager_id'] !== $manager_id) {
-                self::audit($actor_id, $change['agent_id'], 'manager_changed',
-                    array('manager_id'=>(int) $change['old_manager_id']),
-                    array('manager_id'=>$manager_id));
+            if (absint(get_user_meta($change['agent_id'], 'hc_support_manager_id', true)) !== $manager_id) {
+                error_log('[HelpCenter teams] Team transfer committed but its profile metadata mirror could not be synchronized for agent ' . absint($change['agent_id']) . '.');
             }
         }
         return array('moved'=>count($changes),'manager_id'=>$manager_id,'agent_ids'=>$agent_ids);
     }
 
 
-    /**
-     * Delete an empty Support Manager only. Direct reports must be transferred first.
-     * The invariant is enforced here so legacy and new endpoints cannot bypass it.
-     */
-
-    /**
-     * Stop capability-checked WordPress admin/API deletion of a Support Manager
-     * until every direct report has been moved to another manager.
-     */
     public static function guard_manager_delete_capability($caps, $cap, $user_id, $args) {
         if ($cap !== 'delete_user') return $caps;
         $manager_id = absint($args[0] ?? 0);

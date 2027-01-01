@@ -43,6 +43,22 @@ hc_team_check(
     && strpos($assignment_writer,'$audit_saved !== 1')!==false,
     'assignment locks and revalidates the destination manager and agent before writing its relationship and audit'
 );
+$bulk_transfer=hc_team_method($team,'public static function transfer_agents_to_manager(','public static function guard_manager_delete_capability(');
+hc_team_check(
+    strpos($bulk_transfer, "\$tables['audit']")!==false
+    && strpos($bulk_transfer,'ORDER BY ID ASC FOR UPDATE')!==false
+    && strpos($bulk_transfer,'write_agent_assignment_in_transaction(')!==false
+    && strpos($bulk_transfer, "\$wpdb->query('COMMIT')")!==false
+    && strpos($bulk_transfer,'self::audit(')===false,
+    'bulk transfer locks agents deterministically and writes checked audit records through the shared transaction before commit'
+);
+hc_team_check(
+    strpos($bulk_transfer,'clean_user_cache($manager_id)')!==false
+    && strpos($bulk_transfer,'clean_user_cache($agent_id)')!==false
+    && strpos($bulk_transfer,'$locked_agent_ids !== $agent_ids')!==false
+    && strpos($bulk_transfer,'$wpdb->last_error')!==false,
+    'bulk transfer revalidates cached manager and agent roles and fails closed on locked-row read errors'
+);
 $manager_demote=hc_team_method($team,'public static function change_support_role(','public static function transfer_agents_to_manager(');
 hc_team_check(
     strpos($manager_demote,'write_agent_assignment_in_transaction(')!==false

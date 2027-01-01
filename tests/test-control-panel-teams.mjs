@@ -118,6 +118,22 @@ assert.doesNotMatch(roleRenderer, /hcp-manager-create-card|Create a Support Mana
   'manager creation is not duplicated in Users & Roles');
 assert.match(teams, /public static function transfer_agents_to_manager\(/,
   'the team service provides one atomic transfer path for one or many agents');
+const bulkTransferStart = teams.indexOf('public static function transfer_agents_to_manager(');
+const bulkTransferEnd = teams.indexOf('public static function guard_manager_delete_capability(', bulkTransferStart);
+const bulkTransfer = bulkTransferStart >= 0 && bulkTransferEnd > bulkTransferStart
+  ? teams.slice(bulkTransferStart, bulkTransferEnd) : '';
+assert.ok(bulkTransfer, 'bulk team transfer service exists');
+assert.ok(bulkTransfer.includes("$tables['audit']"),
+  'bulk transfer requires the existing audit table to participate in its transaction');
+assert.match(bulkTransfer, /ORDER BY ID ASC FOR UPDATE/,
+  'bulk transfer locks selected agent rows in deterministic ID order');
+assert.ok(bulkTransfer.includes('write_agent_assignment_in_transaction('),
+  'bulk transfer uses the shared locked assignment and checked audit writer');
+assert.ok(!bulkTransfer.includes('self::audit('),
+  'bulk transfer does not write unchecked audit records after commit');
+assert.ok(bulkTransfer.indexOf('write_agent_assignment_in_transaction(') < bulkTransfer.indexOf("query('COMMIT')"),
+  'all bulk relationship and audit writes happen before the transaction commits');
+
 assert.match(teams, /team_table_is_transactional\(\)/,
   'team changes require transaction-ready relationship storage');
 assert.match(teams, /public static function delete_manager_account\(/,
