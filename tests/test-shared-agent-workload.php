@@ -15,6 +15,8 @@ function current_time($type = 'mysql', $gmt = false) {
 function wp_date($format, $timestamp = null, $timezone = null) { return gmdate($format, $timestamp ?: time()); }
 
 function absint($value) { return abs((int) $value); }
+function sanitize_key($value) { return preg_replace('/[^a-z0-9_\\-]/', '', strtolower((string) $value)); }
+function hck_get_setting($key, $default = '') { return $GLOBALS['test_hck_settings'][$key] ?? $default; }
 function user_can($user_id, $capability) { return !empty($GLOBALS['test_user_caps'][(int)$user_id][$capability]); }
 function wp_json_encode($value) { return json_encode($value); }
 $GLOBALS['test_cron_events'] = array();
@@ -34,8 +36,9 @@ function add_filter($hook, $callback, $priority = 10, $accepted_args = 1) { retu
 
 function get_userdata($user_id) {
     $user_id = (int) $user_id;
-    if (!in_array($user_id, array(42, 43, 44, 45, 46, 47), true)) return false;
-    return (object) array('ID' => $user_id, 'roles' => $user_id === 45 ? array('hc_support_agent') : array());
+    if (!in_array($user_id, array(42, 43, 44, 45, 46, 47, 100, 101), true)) return false;
+    $roles = in_array($user_id, array(42, 43, 44, 45, 46, 47), true) ? array('hc_support_agent') : array('hc_support_manager');
+    return (object) array('ID' => $user_id, 'roles' => $roles);
 }
 function get_user_meta($user_id, $key, $single = true) {
     return $GLOBALS['test_user_meta'][(int) $user_id][$key] ?? '';
@@ -44,6 +47,15 @@ function update_user_meta($user_id, $key, $value) {
     if (!isset($GLOBALS['test_user_meta'][(int) $user_id])) $GLOBALS['test_user_meta'][(int) $user_id] = array();
     $GLOBALS['test_user_meta'][(int) $user_id][$key] = $value;
     return true;
+}
+function delete_user_meta($user_id, $key) {
+    unset($GLOBALS['test_user_meta'][(int) $user_id][$key]);
+    return true;
+}
+
+class HC_Agent_Team_Management {
+    public static $manager_map = array(42=>100, 43=>100, 44=>101, 45=>100, 46=>101, 47=>101);
+    public static function get_agent_manager_id($agent_id) { return (int) (self::$manager_map[(int) $agent_id] ?? 0); }
 }
 
 class HC_Core {
@@ -264,6 +276,44 @@ check_result(hck_get_agent_helpcenter_capacity(45) === 4, 'configured default ap
 check_result(hck_get_agent_ticket_capacity(45) === 15, 'HelpCenter default never changes the HCK ticket limit');
 check_result(hck_get_agent_ticket_capacity(43) === 7, 'HelpCenter default never overrides a saved HCK capacity');
 check_result(hck_get_agent_helpcenter_capacity(42) === 5, 'HelpCenter default never overrides a saved HelpCenter capacity');
+
+$GLOBALS['test_user_meta'][100]['hc_cp_team_helpcenter_capacity'] = 8;
+check_result(hck_get_agent_helpcenter_capacity(45) === 8, 'HelpCenter inherits the assigned manager team default when no individual override exists');
+check_result(hck_get_agent_capacity_source(45, 'helpcenter') === 'team', 'HelpCenter capacity source identifies the manager/team default');
+$map = json_decode(HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+$map['45'] = 6;
+HC_Core::$settings['hc_ai_support_agent_capacity_json'] = wp_json_encode($map);
+unset($GLOBALS['hck_helpcenter_capacity_settings_cache']);
+check_result(hck_get_agent_helpcenter_capacity(45) === 6, 'individual HelpCenter override takes precedence over the manager/team default');
+check_result(hck_get_agent_capacity_source(45, 'helpcenter') === 'individual', 'HelpCenter capacity source identifies an individual override');
+unset($map['45']);
+HC_Core::$settings['hc_ai_support_agent_capacity_json'] = wp_json_encode($map);
+unset($GLOBALS['hck_helpcenter_capacity_settings_cache']);
+check_result(hck_get_agent_helpcenter_capacity(45) === 8, 'clearing the individual HelpCenter value restores the manager/team default');
+unset($GLOBALS['test_user_meta'][100]['hc_cp_team_helpcenter_capacity']);
+check_result(hck_get_agent_helpcenter_capacity(45) === 4, 'clearing the team HelpCenter value restores the global default');
+
+$GLOBALS['test_hck_settings']['hck_default_agent_capacity'] = '12';
+check_result(hck_get_agent_ticket_capacity(45) === 12, 'HCK agents inherit the independent global ticket default');
+$GLOBALS['test_user_meta'][100]['hc_cp_team_hck_capacity'] = 11;
+check_result(hck_get_agent_ticket_capacity(45) === 11, 'HCK agents inherit their manager team default above the global value');
+check_result(hck_get_agent_capacity_source(45, 'hck') === 'team', 'HCK capacity source identifies the manager/team default');
+update_user_meta(45, 'hck_agent_capacity', 9);
+check_result(hck_get_agent_ticket_capacity(45) === 9, 'individual HCK capacity takes precedence over the manager/team default');
+check_result(hck_get_agent_capacity_source(45, 'hck') === 'individual', 'HCK capacity source identifies an individual override');
+check_result(hck_clear_agent_ticket_capacity_override(45) === true, 'an individual HCK capacity override can be reset');
+check_result(hck_get_agent_ticket_capacity(45) === 11, 'resetting an HCK individual value restores the manager/team default');
+unset($GLOBALS['test_user_meta'][100]['hc_cp_team_hck_capacity']);
+check_result(hck_get_agent_ticket_capacity(45) === 12, 'clearing the HCK team value restores the independent global default');
+
+$map = json_decode(HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+$map['47'] = 13;
+HC_Core::$settings['hc_ai_support_agent_capacity_json'] = wp_json_encode($map);
+unset($GLOBALS['hck_helpcenter_capacity_settings_cache']);
+check_result(hck_get_agent_helpcenter_capacity(47) === 13, 'individual HelpCenter capacity can be set before testing reset');
+check_result(hck_clear_agent_helpcenter_capacity_override(47) === true, 'an individual HelpCenter capacity override can be reset');
+check_result(hck_get_agent_helpcenter_capacity(47) === 4, 'resetting HelpCenter individual capacity restores the global default');
+check_result(hck_get_agent_capacity_source(47, 'helpcenter') === 'global', 'capacity source changes back to global after individual reset');
 
 check_result(hck_sync_agent_ticket_capacity(42, 8) === true, 'HCK ticket capacity can be saved independently');
 check_result(hck_get_agent_ticket_capacity(42) === 8, 'HCK capacity reader returns the newly saved ticket limit');
