@@ -134,4 +134,27 @@ assert.doesNotMatch(customerDashboard, /\$col\s*=\s*hck_column_exists/,
 assert.doesNotMatch(customerDashboard, /\$wpdb->prepare\s*\(/,
   'customer dashboard does not call prepare without placeholders after using the prepared owner predicate');
 
+
+const adminTicketView = read('helpcenter-hck-platform/hck-ticket/admin/ticket-view.php');
+const adminCustomerView = read('helpcenter-hck-platform/hck-ticket/admin/customer-view.php');
+const historyOwner = body(core, 'hck_get_ticket_customer_history_where_sql');
+assert.match(historyOwner, /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'staff customer history starts from the canonical user/legacy customer owner predicate');
+assert.match(historyOwner, /COALESCE\(user_id,0\)=0 AND COALESCE\(customer_id,0\)=0/,
+  'email fallback is restricted to HCK tickets with neither account ID linked');
+assert.match(historyOwner, /LOWER\(customer_email\)=LOWER\(%s\)/,
+  'unlinked guest HCK history is matched by case-insensitive exact email');
+assert.match(adminTicketView, /hck_get_ticket_customer_history_where_sql\(\$history_user_id,\$history_email\)/,
+  'ticket detail uses the shared canonical owner rule for its customer history panel');
+assert.doesNotMatch(adminTicketView, /user_id=%d OR customer_id=%d OR customer_email=%s/,
+  'ticket detail cannot mix a different linked account through an email OR clause');
+assert.match(adminTicketView, /COALESCE\(user_id,0\)=0 AND LOWER\(visitor_email\)=LOWER\(%s\)/,
+  'HelpCenter chat history uses email only for conversations with no linked account');
+assert.match(adminCustomerView, /hck_get_ticket_customer_history_where_sql\(\$uid,\$email\)/,
+  'Customer 360 uses the same owner precedence as ticket detail');
+assert.doesNotMatch(adminCustomerView, /user_id=%d OR customer_id=%d OR \(\(\s*COALESCE/,
+  'Customer 360 does not treat a conflicting customer_id as an alternative owner');
+assert.match(adminCustomerView, /\$tickets = \$wpdb->get_results\(\$ticket_query\)/,
+  'Customer 360 executes the shared already-prepared identity predicate without re-preparing it');
+
 console.log('PASS: HCK ticket authorization, merged-ticket immutability, read-only access and independent reopen capacity');

@@ -62,7 +62,7 @@ function hck_phase2_merge_tickets($source_id, $target_id, $actor_id) {
     if ($source_id === $target_id) return new WP_Error('same_ticket', 'Choose two different tickets.');
     if (!empty($source->merged_into) || !empty($target->merged_into)) return new WP_Error('already_merged', 'A merged ticket cannot be used in another merge.');
     if (!hck_phase2_customer_matches($source, $target)) return new WP_Error('customer_mismatch', 'Tickets can only be merged when they belong to the same customer.');
-    if ((int)$source->user_id === 0 && empty($source->customer_email)) return new WP_Error('unverified_guest', 'Guest tickets need a matching customer email before they can be merged.');
+    if (hck_get_ticket_user_id($source) <= 0 && empty($source->customer_email)) return new WP_Error('unverified_guest', 'Guest tickets need a matching customer email before they can be merged.');
     $t = $wpdb->prefix;
     $hc_links=$t.'hck_hc_links';
     $wpdb->last_error = '';

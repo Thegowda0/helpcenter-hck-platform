@@ -793,6 +793,71 @@ function hck_get_ticket_customer_owner_where_sql($user_id) {
     return '1=0';
 }
 
+/**
+ * Prepared identity filter for staff-only customer history aggregation.
+ *
+ * A linked WordPress user ID is authoritative. The legacy customer_id column
+ * is consulted only when user_id is empty. Email may group only records with
+ * no account ID at all; it must never override a different linked account.
+ *
+ * Do not use this helper for customer-facing access: guest tickets still need
+ * the existing OTP claim flow before an account can open them.
+ */
+function hck_get_ticket_customer_history_where_sql($user_id, $email = '') {
+    global $wpdb;
+    $user_id = absint($user_id);
+    $email = sanitize_email((string)$email);
+    $tickets_table = $wpdb->prefix . 'hck_tickets';
+    $has_user_id = hck_column_exists($tickets_table, 'user_id');
+    $has_customer_id = hck_column_exists($tickets_table, 'customer_id');
+
+    if ($user_id) {
+        $owner_where = hck_get_ticket_customer_owner_where_sql($user_id);
+        if (!is_email($email)) return $owner_where;
+
+        if ($has_user_id && $has_customer_id) {
+            return $wpdb->prepare(
+                "({$owner_where} OR ((COALESCE(user_id,0)=0 AND COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s)))",
+                $email
+            );
+        }
+        if ($has_user_id) {
+            return $wpdb->prepare(
+                "({$owner_where} OR ((COALESCE(user_id,0)=0) AND LOWER(customer_email)=LOWER(%s)))",
+                $email
+            );
+        }
+        if ($has_customer_id) {
+            return $wpdb->prepare(
+                "({$owner_where} OR ((COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s)))",
+                $email
+            );
+        }
+        return '1=0';
+    }
+
+    if (!is_email($email)) return '1=0';
+    if ($has_user_id && $has_customer_id) {
+        return $wpdb->prepare(
+            '((COALESCE(user_id,0)=0 AND COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s))',
+            $email
+        );
+    }
+    if ($has_user_id) {
+        return $wpdb->prepare(
+            '((COALESCE(user_id,0)=0) AND LOWER(customer_email)=LOWER(%s))',
+            $email
+        );
+    }
+    if ($has_customer_id) {
+        return $wpdb->prepare(
+            '((COALESCE(customer_id,0)=0) AND LOWER(customer_email)=LOWER(%s))',
+            $email
+        );
+    }
+    return '1=0';
+}
+
 function hck_get_user_stats($user_id) {
     global $wpdb;
     $t = $wpdb->prefix . 'hck_tickets';

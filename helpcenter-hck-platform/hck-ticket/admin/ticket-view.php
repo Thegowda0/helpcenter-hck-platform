@@ -44,13 +44,26 @@ if (function_exists('hck_phase2_is_supervisor') && hck_phase2_is_supervisor() &&
 $can_handle = hck_user_can_handle_ticket($ticket);
 $can_assign = current_user_can('manage_options') || current_user_can('manage_woocommerce');
 $history_email = sanitize_email($ticket->customer_email ?: ($customer ? $customer->user_email : ''));
-$history_where = hck_get_ticket_user_id($ticket) ? $wpdb->prepare('(user_id=%d OR customer_id=%d OR customer_email=%s)',hck_get_ticket_user_id($ticket),hck_get_ticket_user_id($ticket),$history_email) : (is_email($history_email) ? $wpdb->prepare('customer_email=%s',$history_email) : '1=0');
+$history_user_id = hck_get_ticket_user_id($ticket);
+$history_where = hck_get_ticket_customer_history_where_sql($history_user_id,$history_email);
 $customer_history_tickets = $wpdb->get_results($wpdb->prepare("SELECT id,ticket_number,subject,status,source,category,created_at,agent_id FROM {$wpdb->prefix}hck_tickets WHERE {$history_where} AND id<>%d ORDER BY created_at DESC,id DESC LIMIT 500",$ticket_id));
 $customer_history_ticket_count = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}hck_tickets WHERE {$history_where}");
 $hc_history_table = $wpdb->prefix.'hc_ai_escalations';
 $customer_history_chats = array();
 $customer_history_chat_count = 0;
-if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_history_table))===$hc_history_table) { $hc_where=hck_get_ticket_user_id($ticket)?$wpdb->prepare('(user_id=%d OR visitor_email=%s)',hck_get_ticket_user_id($ticket),$history_email):(is_email($history_email)?$wpdb->prepare('visitor_email=%s',$history_email):'1=0'); $customer_history_chats=$wpdb->get_results("SELECT id,issue,status,created_at,assigned_agent_name FROM {$hc_history_table} WHERE {$hc_where} ORDER BY created_at DESC,id DESC LIMIT 500"); $customer_history_chat_count=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$hc_history_table} WHERE {$hc_where}"); }
+if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$hc_history_table))===$hc_history_table) {
+    if ($history_user_id > 0 && is_email($history_email)) {
+        $hc_where = $wpdb->prepare('(user_id=%d OR (COALESCE(user_id,0)=0 AND LOWER(visitor_email)=LOWER(%s)))',$history_user_id,$history_email);
+    } elseif ($history_user_id > 0) {
+        $hc_where = $wpdb->prepare('user_id=%d',$history_user_id);
+    } elseif (is_email($history_email)) {
+        $hc_where = $wpdb->prepare('(COALESCE(user_id,0)=0 AND LOWER(visitor_email)=LOWER(%s))',$history_email);
+    } else {
+        $hc_where = '1=0';
+    }
+    $customer_history_chats = $wpdb->get_results("SELECT id,issue,status,created_at,assigned_agent_name FROM {$hc_history_table} WHERE {$hc_where} ORDER BY created_at DESC,id DESC LIMIT 500");
+    $customer_history_chat_count = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$hc_history_table} WHERE {$hc_where}");
+}
 $admins   = get_users(array('role__in' => array('administrator','shop_manager','hc_support_agent'), 'orderby' => 'display_name', 'number' => 300));
 $hc_agents = get_users(array('capability' => 'hc_manage_ai_escalations', 'orderby' => 'display_name', 'number' => 300));
 $reply_agents = get_users(array('capability' => 'hck_reply_tickets', 'orderby' => 'display_name', 'number' => 300));
