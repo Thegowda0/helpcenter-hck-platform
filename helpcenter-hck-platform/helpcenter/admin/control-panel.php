@@ -1,0 +1,346 @@
+<?php
+/**
+ * Server-rendered Control Panel shell.
+ *
+ * Every workspace is a real route. Navigation uses ordinary links and GET
+ * requests; write operations will use nonce-protected POST handlers.
+ */
+if (!defined('ABSPATH')) exit;
+
+if (!is_user_logged_in()) {
+    auth_redirect();
+}
+
+$cp_user = wp_get_current_user();
+$cp_is_manager = in_array('hc_support_manager', (array) $cp_user->roles, true);
+if (!current_user_can('manage_options') && !$cp_is_manager) {
+    status_header(403);
+    wp_die(
+        '<h1>Control Panel access required</h1><p>Sign in with an administrator or authorised support manager account.</p>',
+        'Control Panel access required',
+        array('response' => 403)
+    );
+}
+
+nocache_headers();
+
+$cp_route = trim((string) get_query_var('hc_control_panel_route'), '/');
+$cp_segments = $cp_route === '' ? array() : array_values(array_filter(array_map('sanitize_title', explode('/', $cp_route))));
+$cp_section = $cp_segments[0] ?? 'overview';
+$cp_subsection = $cp_segments[1] ?? '';
+
+$cp_url = static function ($path = '') {
+    $path = trim((string) $path, '/');
+    return home_url('/control-panel/' . ($path !== '' ? $path . '/' : ''));
+};
+
+$cp_sections = array(
+    'overview' => array('label' => 'Overview', 'icon' => 'fa-chart-pie', 'description' => 'A live view of staff, teams and support operations.'),
+    'create-account' => array('label' => 'Create Account', 'icon' => 'fa-user-plus', 'description' => 'Create a staff account and assign its manager.'),
+    'agent-directory' => array('label' => 'Agent Directory', 'icon' => 'fa-users', 'description' => 'Find staff and manage individual operational settings.'),
+    'teams-and-management' => array('label' => 'Teams & Management', 'icon' => 'fa-diagram-project', 'description' => 'Manage managers, teams, performance and team workload.'),
+    'announcements' => array('label' => 'Announcements', 'icon' => 'fa-bullhorn', 'description' => 'Publish staff announcements and track who has read them.'),
+    'bug-reports' => array('label' => 'Bug Reports', 'icon' => 'fa-bug', 'description' => 'Review, assign and resolve internal issue reports.'),
+    'users-and-roles' => array('label' => 'Users & Roles', 'icon' => 'fa-user-shield', 'description' => 'Manage WordPress users and their staff roles.'),
+    'settings' => array('label' => 'Control Panel Settings', 'icon' => 'fa-sliders', 'description' => 'Configure global assignment, team and staff behaviour.'),
+);
+
+$cp_team_views = array(
+    'managers' => array('label' => 'Managers List', 'description' => 'Manager profiles, team membership and management controls.'),
+    'performance' => array('label' => 'Team Performance', 'description' => 'Compare manager teams and product-specific performance.'),
+    'workload' => array('label' => 'Team Workload', 'description' => 'Manage workload defaults for a team or an individual agent.'),
+);
+$cp_settings_views = array(
+    'general' => array('label' => 'General', 'description' => 'Basic Control Panel behaviour and display preferences.'),
+    'assignment' => array('label' => 'Ticket Assignment', 'description' => 'Global assignment defaults and capacity inheritance.'),
+    'team' => array('label' => 'Team Settings', 'description' => 'Manager permissions and team-level controls.'),
+    'availability' => array('label' => 'Availability', 'description' => 'Staff availability and queue participation defaults.'),
+    'notifications' => array('label' => 'Notifications', 'description' => 'Staff alerts, sounds and email notification preferences.'),
+    'security' => array('label' => 'Security & Access', 'description' => 'Session, access and audit settings.'),
+    'advanced' => array('label' => 'Advanced', 'description' => 'Advanced platform controls and system diagnostics.'),
+);
+
+$cp_valid = isset($cp_sections[$cp_section]);
+$cp_title = $cp_valid ? $cp_sections[$cp_section]['label'] : 'Page not found';
+$cp_description = $cp_valid ? $cp_sections[$cp_section]['description'] : 'The requested Control Panel page does not exist.';
+$cp_phase = 1;
+$cp_context = 'CONTROL PANEL';
+$cp_route_is_placeholder = true;
+
+if ($cp_valid && $cp_section === 'teams-and-management') {
+    if (!isset($cp_team_views[$cp_subsection])) $cp_subsection = 'managers';
+    $cp_title = $cp_team_views[$cp_subsection]['label'];
+    $cp_description = $cp_team_views[$cp_subsection]['description'];
+    $cp_phase = 4;
+    $cp_context = 'TEAMS & MANAGEMENT';
+}
+if ($cp_valid && $cp_section === 'settings') {
+    if (!isset($cp_settings_views[$cp_subsection])) $cp_subsection = 'general';
+    $cp_title = $cp_settings_views[$cp_subsection]['label'];
+    $cp_description = $cp_settings_views[$cp_subsection]['description'];
+    $cp_phase = 5;
+    $cp_context = 'CONTROL PANEL SETTINGS';
+}
+if ($cp_valid && $cp_section === 'create-account') $cp_phase = 6;
+if ($cp_valid && $cp_section === 'agent-directory') $cp_phase = 6;
+if ($cp_valid && $cp_section === 'announcements') $cp_phase = 7;
+if ($cp_valid && $cp_section === 'bug-reports') $cp_phase = 8;
+if ($cp_valid && $cp_section === 'users-and-roles') $cp_phase = 2;
+if ($cp_valid && $cp_section === 'overview') $cp_phase = 9;
+
+if (!$cp_valid) status_header(404);
+
+$cp_current_user_name = $cp_user->display_name ?: $cp_user->user_login;
+$cp_current_role = current_user_can('manage_options') ? 'Administrator' : 'Support Manager';
+$cp_search = isset($_GET['q']) ? sanitize_text_field(wp_unslash($_GET['q'])) : '';
+$cp_primary_nav = array('overview', 'create-account', 'agent-directory', 'teams-and-management', 'announcements', 'bug-reports');
+$cp_admin_nav = array('users-and-roles', 'settings');
+$cp_render_nav = static function ($keys) use ($cp_sections, $cp_url, $cp_section) {
+    foreach ($keys as $key) {
+        if (!isset($cp_sections[$key])) continue;
+        $item = $cp_sections[$key];
+        $active = $cp_section === $key;
+        echo '<a class="hcp-nav-link' . ($active ? ' is-active' : '') . '" href="' . esc_url($cp_url($key === 'overview' ? '' : $key)) . '"' . ($active ? ' aria-current="page"' : '') . '>';
+        echo '<i class="fa-solid ' . esc_attr($item['icon']) . '" aria-hidden="true"></i><span>' . esc_html($item['label']) . '</span>';
+        if ($key === 'teams-and-management') echo '<i class="fa-solid fa-chevron-right hcp-nav-chevron" aria-hidden="true"></i>';
+        echo '</a>';
+    }
+};
+
+if (!$cp_valid) {
+    $cp_title = 'Page not found';
+    $cp_description = 'The requested Control Panel route is not available.';
+}
+
+?><!doctype html>
+<html <?php language_attributes(); ?>>
+<head>
+<meta charset="<?php bloginfo('charset'); ?>">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title><?php echo esc_html($cp_title . ' · Control Panel · ' . get_bloginfo('name')); ?></title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap">
+<style>
+:root{--hcp-ink:#1c2740;--hcp-muted:#748098;--hcp-line:#e7ebf2;--hcp-bg:#f4f6fa;--hcp-card:#fff;--hcp-primary:#6558d8;--hcp-primary-soft:#f0efff;--hcp-sidebar:#172238;--hcp-sidebar-muted:#aab5c8;--hcp-green:#18845b;--hcp-shadow:0 8px 28px rgba(28,39,64,.055)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--hcp-ink);background:var(--hcp-bg)}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit}
+.hcp-app{min-height:100vh;display:grid;grid-template-columns:258px minmax(0,1fr)}
+.hcp-sidebar{position:sticky;top:0;height:100vh;overflow:auto;background:var(--hcp-sidebar);color:#fff;padding:23px 16px 18px;display:flex;flex-direction:column}
+.hcp-brand{display:flex;align-items:center;gap:11px;padding:2px 9px 26px;border-bottom:1px solid rgba(255,255,255,.1)}
+.hcp-brand-mark{width:39px;height:39px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(145deg,#887af4,#5548bd);font-size:17px;box-shadow:0 8px 22px rgba(92,78,204,.35)}
+.hcp-brand strong{display:block;font-size:14px;letter-spacing:.01em}
+.hcp-brand small{display:block;margin-top:4px;color:#aeb9cc;font-size:9px;font-weight:700;letter-spacing:.13em}
+.hcp-nav-group{margin-top:23px}
+.hcp-nav-label{padding:0 11px 9px;color:#8f9db5;font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.hcp-nav{display:grid;gap:4px}
+.hcp-nav-link{min-height:42px;display:flex;align-items:center;gap:11px;padding:0 11px;border:1px solid transparent;border-radius:9px;color:#c5cedc;font-size:11px;font-weight:600;transition:background .15s,border-color .15s,color .15s}
+.hcp-nav-link>i:first-child{width:17px;text-align:center;font-size:13px;color:#9caac1}
+.hcp-nav-link:hover{background:rgba(255,255,255,.07);color:#fff}
+.hcp-nav-link.is-active{background:rgba(126,111,244,.19);border-color:rgba(159,148,255,.19);color:#fff}
+.hcp-nav-link.is-active>i:first-child{color:#b7adff}
+.hcp-nav-chevron{margin-left:auto;font-size:9px;color:#8795ae}
+.hcp-sidebar-bottom{margin-top:auto;padding-top:20px}
+.hcp-sidebar-bottom a{display:flex;align-items:center;gap:10px;padding:11px;border-radius:8px;color:#aeb9cc;font-size:10px;font-weight:600}
+.hcp-sidebar-bottom a:hover{background:rgba(255,255,255,.07);color:#fff}
+.hcp-main{min-width:0;padding:0 34px 34px}
+.hcp-topbar{min-height:77px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--hcp-line);margin-bottom:29px}
+.hcp-topbar-left{display:flex;align-items:center;gap:15px;min-width:0}
+.hcp-mobile-nav{display:none;position:relative}
+.hcp-mobile-nav>summary{list-style:none;display:grid;place-items:center;width:39px;height:39px;border:1px solid var(--hcp-line);border-radius:10px;background:#fff;color:#47536b;cursor:pointer}
+.hcp-mobile-nav>summary::-webkit-details-marker{display:none}
+.hcp-mobile-nav[open] .hcp-mobile-menu{display:block}
+.hcp-mobile-menu{display:none;position:absolute;top:47px;left:0;z-index:30;width:min(290px,calc(100vw - 30px));padding:12px;border:1px solid var(--hcp-line);border-radius:13px;background:#fff;box-shadow:0 15px 50px rgba(25,35,56,.18)}
+.hcp-mobile-menu .hcp-nav-label{padding:10px 8px 7px;color:#909aae}
+.hcp-mobile-menu .hcp-nav-link{color:#536078}
+.hcp-mobile-menu .hcp-nav-link>i:first-child{color:#7f8aa0}
+.hcp-mobile-menu .hcp-nav-link:hover,.hcp-mobile-menu .hcp-nav-link.is-active{background:var(--hcp-primary-soft);color:#5145bd}
+.hcp-mobile-menu .hcp-nav-link.is-active>i:first-child{color:#5145bd}
+.hcp-page-heading{min-width:0}
+.hcp-page-heading small{display:block;margin-bottom:5px;color:var(--hcp-primary);font-size:9px;font-weight:800;letter-spacing:.13em}
+.hcp-page-heading h1{margin:0;color:var(--hcp-ink);font-size:20px;line-height:1.25;font-weight:800;letter-spacing:-.035em}
+.hcp-page-heading p{margin:5px 0 0;color:var(--hcp-muted);font-size:10px;line-height:1.5}
+.hcp-topbar-actions{display:flex;align-items:center;gap:13px}
+.hcp-search{position:relative;width:min(310px,28vw)}
+.hcp-search i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#9aa4b6;font-size:12px}
+.hcp-search input{width:100%;height:39px;padding:0 12px 0 34px;border:1px solid var(--hcp-line);border-radius:10px;background:#fff;color:var(--hcp-ink);font-size:10px;outline:none}
+.hcp-search input:focus{border-color:#a9a1f2;box-shadow:0 0 0 3px rgba(101,88,216,.1)}
+.hcp-user-menu{display:flex;align-items:center;gap:9px;padding-left:14px;border-left:1px solid var(--hcp-line)}
+.hcp-user-avatar{width:35px;height:35px;display:grid;place-items:center;border-radius:50%;background:#eceafe;color:#5549bd;font-size:11px;font-weight:800}
+.hcp-user-meta strong{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.hcp-user-meta small{display:block;margin-top:3px;color:var(--hcp-muted);font-size:9px}
+.hcp-logout{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--hcp-line);border-radius:9px;background:#fff;color:#718099;font-size:11px}
+.hcp-content{max-width:1500px;margin:0 auto}
+.hcp-content-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:0 0 20px}
+.hcp-content-intro h2{margin:0;font-size:17px;letter-spacing:-.025em}
+.hcp-content-intro p{margin:6px 0 0;color:var(--hcp-muted);font-size:10px;line-height:1.6}
+.hcp-kicker{display:block;margin-bottom:7px;color:#8893a8;font-size:9px;font-weight:800;letter-spacing:.13em}
+.hcp-status-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid #dbeee5;border-radius:99px;background:#f0faf5;color:var(--hcp-green);font-size:9px;font-weight:750;white-space:nowrap}
+.hcp-status-pill i{width:6px;height:6px;border-radius:50%;background:#24a574}
+.hcp-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.hcp-stat-card{padding:17px;border:1px solid var(--hcp-line);border-radius:13px;background:var(--hcp-card);box-shadow:var(--hcp-shadow)}
+.hcp-stat-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--hcp-muted);font-size:10px;font-weight:650}
+.hcp-stat-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:var(--hcp-primary-soft);color:var(--hcp-primary);font-size:13px}
+.hcp-stat-value{margin-top:13px;font-size:25px;font-weight:800;letter-spacing:-.04em}
+.hcp-stat-note{margin-top:4px;color:#929caf;font-size:9px}
+.hcp-surface{padding:19px;border:1px solid var(--hcp-line);border-radius:13px;background:#fff;box-shadow:var(--hcp-shadow)}
+.hcp-surface h3{margin:0 0 6px;font-size:12px}
+.hcp-surface p{margin:0;color:var(--hcp-muted);font-size:10px;line-height:1.7}
+.hcp-surface-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:14px}
+.hcp-placeholder{display:flex;align-items:flex-start;gap:14px;max-width:850px;padding:22px;border:1px dashed #cbd3e1;border-radius:13px;background:rgba(255,255,255,.72)}
+.hcp-placeholder-icon{flex:0 0 auto;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--hcp-primary-soft);color:var(--hcp-primary);font-size:16px}
+.hcp-placeholder h3{margin:1px 0 6px;font-size:13px}
+.hcp-placeholder p{margin:0;color:var(--hcp-muted);font-size:10px;line-height:1.7}
+.hcp-phase-note{display:inline-flex;margin-top:12px;padding:6px 9px;border:1px solid var(--hcp-line);border-radius:7px;background:#fff;color:#6f7c92;font-size:9px;font-weight:750}
+.hcp-subnav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding:5px;border:1px solid var(--hcp-line);border-radius:11px;background:#fff;width:max-content;max-width:100%}
+.hcp-subnav a{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:7px;color:#6e7a91;font-size:9px;font-weight:750}
+.hcp-subnav a:hover{background:#f6f5ff;color:#584bc3}
+.hcp-subnav a.is-active{background:var(--hcp-primary-soft);color:#5549bd}
+.hcp-home-link{display:inline-flex;align-items:center;gap:8px;margin-top:15px;color:var(--hcp-primary);font-size:10px;font-weight:750}
+.hcp-footer{display:flex;justify-content:space-between;gap:12px;margin-top:26px;padding-top:15px;border-top:1px solid var(--hcp-line);color:#98a2b3;font-size:9px}
+@media(max-width:1160px){.hcp-main{padding-right:23px;padding-left:23px}.hcp-search{width:230px}.hcp-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.hcp-app{grid-template-columns:1fr}.hcp-sidebar{display:none}.hcp-mobile-nav{display:block}.hcp-main{padding:0 18px 24px}.hcp-topbar{min-height:70px;margin-bottom:22px}.hcp-search{width:min(260px,35vw)}}
+@media(max-width:620px){.hcp-main{padding-right:13px;padding-left:13px}.hcp-topbar{align-items:flex-start;padding:14px 0;gap:10px}.hcp-topbar-left{align-items:flex-start}.hcp-page-heading h1{font-size:17px}.hcp-page-heading p{max-width:235px}.hcp-topbar-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}.hcp-search{order:3;width:100%;max-width:none}.hcp-user-menu{padding-left:8px}.hcp-user-meta{display:none}.hcp-stat-grid{gap:8px}.hcp-stat-card{padding:13px}.hcp-stat-value{font-size:21px}.hcp-surface-grid{grid-template-columns:1fr}.hcp-content-intro{align-items:flex-start;flex-direction:column}.hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-subnav a{justify-content:center}.hcp-footer{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="hcp-app">
+<aside class="hcp-sidebar" aria-label="Control Panel navigation">
+    <a class="hcp-brand" href="<?php echo esc_url($cp_url()); ?>">
+        <span class="hcp-brand-mark"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span>
+        <span><strong>Control Panel</strong><small>STAFF OPERATIONS</small></span>
+    </a>
+    <div class="hcp-nav-group">
+        <div class="hcp-nav-label">Workspace</div>
+        <nav class="hcp-nav" aria-label="Workspace">
+            <?php $cp_render_nav($cp_primary_nav); ?>
+        </nav>
+    </div>
+    <div class="hcp-nav-group">
+        <div class="hcp-nav-label">Administration</div>
+        <nav class="hcp-nav" aria-label="Administration">
+            <?php $cp_render_nav($cp_admin_nav); ?>
+        </nav>
+    </div>
+    <div class="hcp-sidebar-bottom">
+        <a href="<?php echo esc_url(home_url('/helpcenter/admin/documentation/')); ?>"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><span>Help & documentation</span></a>
+        <a href="<?php echo esc_url(home_url('/support-operations/')); ?>"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>Support Operations</span></a>
+    </div>
+</aside>
+
+<main class="hcp-main">
+    <header class="hcp-topbar">
+        <div class="hcp-topbar-left">
+            <details class="hcp-mobile-nav">
+                <summary aria-label="Open Control Panel navigation"><i class="fa-solid fa-bars" aria-hidden="true"></i></summary>
+                <div class="hcp-mobile-menu">
+                    <div class="hcp-nav-label">Workspace</div>
+                    <nav class="hcp-nav" aria-label="Mobile workspace">
+                        <?php $cp_render_nav($cp_primary_nav); ?>
+                    </nav>
+                    <div class="hcp-nav-label">Administration</div>
+                    <nav class="hcp-nav" aria-label="Mobile administration">
+                        <?php $cp_render_nav($cp_admin_nav); ?>
+                    </nav>
+                </div>
+            </details>
+            <div class="hcp-page-heading">
+                <small><?php echo esc_html($cp_context); ?></small>
+                <h1><?php echo esc_html($cp_title); ?></h1>
+                <p><?php echo esc_html($cp_description); ?></p>
+            </div>
+        </div>
+        <div class="hcp-topbar-actions">
+            <form class="hcp-search" method="get" action="<?php echo esc_url($cp_url('agent-directory')); ?>">
+                <label class="screen-reader-text" for="hcp-global-search">Search staff</label>
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <input id="hcp-global-search" type="search" name="q" value="<?php echo esc_attr($cp_search); ?>" placeholder="Search staff…">
+            </form>
+            <div class="hcp-user-menu">
+                <span class="hcp-user-avatar" aria-hidden="true"><?php echo esc_html(mb_strtoupper(mb_substr($cp_current_user_name, 0, 1))); ?></span>
+                <span class="hcp-user-meta"><strong><?php echo esc_html($cp_current_user_name); ?></strong><small><?php echo esc_html($cp_current_role); ?></small></span>
+                <a class="hcp-logout" href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>" aria-label="Sign out" title="Sign out"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></a>
+            </div>
+        </div>
+    </header>
+
+    <div class="hcp-content">
+        <?php if (!$cp_valid): ?>
+            <section class="hcp-surface">
+                <h3>We could not find that page</h3>
+                <p>The address is not a recognised Control Panel route. Use the navigation to open a valid workspace.</p>
+                <a class="hcp-home-link" href="<?php echo esc_url($cp_url()); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Return to Overview</a>
+            </section>
+        <?php elseif ($cp_section === 'overview'): ?>
+            <div class="hcp-content-intro">
+                <div><span class="hcp-kicker">STAFF OPERATIONS</span><h2>Control Panel overview</h2><p>One place to manage staff accounts, teams, workload, communication and issue reports.</p></div>
+                <span class="hcp-status-pill"><i></i> Workspace shell ready</span>
+            </div>
+            <div class="hcp-stat-grid">
+                <?php foreach (array(
+                    array('Staff accounts','fa-users','—','Connected in the directory phase'),
+                    array('Available agents','fa-user-check','—','Connected to presence data'),
+                    array('Manager teams','fa-diagram-project','—','Connected in team management'),
+                    array('Queue exclusions','fa-ban','—','Connected to assignment policy'),
+                ) as $card): ?>
+                    <article class="hcp-stat-card">
+                        <div class="hcp-stat-top"><span><?php echo esc_html($card[0]); ?></span><span class="hcp-stat-icon"><i class="fa-solid <?php echo esc_attr($card[1]); ?>" aria-hidden="true"></i></span></div>
+                        <div class="hcp-stat-value"><?php echo esc_html($card[2]); ?></div>
+                        <div class="hcp-stat-note"><?php echo esc_html($card[3]); ?></div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+            <div class="hcp-surface-grid">
+                <section class="hcp-surface"><h3>Build sequence</h3><p>The shell and direct routes are in place first. User roles, manager relationships, workload inheritance and the operational workspaces will be connected in their own tested phases.</p></section>
+                <section class="hcp-surface"><h3>Existing support systems</h3><p>HelpCenter conversations, HCK Ticket records, Ably realtime and the current assignment data remain in their existing systems while the Control Panel is built.</p></section>
+            </div>
+        <?php elseif ($cp_section === 'teams-and-management'): ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker">TEAM OPERATIONS</span><h2>Teams & Management</h2><p>Manager profiles, team membership, performance and workload have separate page routes.</p></div></div>
+            <nav class="hcp-subnav" aria-label="Teams and management pages">
+                <?php foreach ($cp_team_views as $key => $item): ?>
+                    <a href="<?php echo esc_url($cp_url('teams-and-management/' . $key)); ?>" class="<?php echo $cp_subsection === $key ? 'is-active' : ''; ?>" <?php echo $cp_subsection === $key ? 'aria-current="page"' : ''; ?>><?php echo esc_html($item['label']); ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <section class="hcp-placeholder">
+                <span class="hcp-placeholder-icon"><i class="fa-solid <?php echo esc_attr($cp_subsection === 'performance' ? 'fa-chart-line' : ($cp_subsection === 'workload' ? 'fa-scale-balanced' : 'fa-people-group')); ?>" aria-hidden="true"></i></span>
+                <div><h3><?php echo esc_html($cp_title); ?></h3><p><?php echo esc_html($cp_description); ?> This page will use the existing staff accounts and manager relationship records; it will not create a duplicate team database.</p><span class="hcp-phase-note">Functionality scheduled for Phase <?php echo (int) $cp_phase; ?></span></div>
+            </section>
+        <?php elseif ($cp_section === 'settings'): ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker">ADMINISTRATION</span><h2>Control Panel Settings</h2><p>Settings are separated into dedicated, directly addressable pages.</p></div></div>
+            <nav class="hcp-subnav" aria-label="Control Panel settings pages">
+                <?php foreach ($cp_settings_views as $key => $item): ?>
+                    <a href="<?php echo esc_url($cp_url('settings/' . $key)); ?>" class="<?php echo $cp_subsection === $key ? 'is-active' : ''; ?>" <?php echo $cp_subsection === $key ? 'aria-current="page"' : ''; ?>><?php echo esc_html($item['label']); ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <section class="hcp-placeholder">
+                <span class="hcp-placeholder-icon"><i class="fa-solid fa-sliders" aria-hidden="true"></i></span>
+                <div><h3><?php echo esc_html($cp_title); ?></h3><p><?php echo esc_html($cp_description); ?> Global defaults, manager overrides and individual overrides will be implemented separately and remain independent for HelpCenter and HCK Ticket.</p><span class="hcp-phase-note">Functionality scheduled for Phase <?php echo (int) $cp_phase; ?></span></div>
+            </section>
+        <?php else: ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_context); ?></span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_description); ?></p></div></div>
+            <section class="hcp-placeholder">
+                <span class="hcp-placeholder-icon"><i class="fa-solid <?php echo esc_attr($cp_sections[$cp_section]['icon']); ?>" aria-hidden="true"></i></span>
+                <div>
+                    <h3><?php echo esc_html($cp_title); ?> workspace</h3>
+                    <p>This is the dedicated page for <?php echo esc_html(strtolower($cp_sections[$cp_section]['label'])); ?>. Its data and actions will be connected in its planned implementation phase. This page is not using the old stacked-panel interface.</p>
+                    <span class="hcp-phase-note">Functionality scheduled for Phase <?php echo (int) $cp_phase; ?></span>
+                </div>
+            </section>
+        <?php endif; ?>
+        <footer class="hcp-footer"><span>Control Panel · Server-rendered workspace</span><span>HelpCenter + HCK Support Platform</span></footer>
+    </div>
+</main>
+</div>
+<script>
+(function () {
+    if (window.location.hash.toLowerCase() === '#hc-ai-tab-knowledge') {
+        window.history.replaceState(window.history.state, document.title, window.location.pathname + window.location.search);
+    }
+})();
+</script>
+</body>
+</html>
