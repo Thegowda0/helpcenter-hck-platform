@@ -448,6 +448,66 @@ button,input{font:inherit}
 @media(max-width:1120px){.hcp-directory-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.hcp-agent-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.hcp-agent-card-grid{grid-template-columns:1fr}.hcp-agent-manage-grid{grid-template-columns:1fr}.hcp-directory-toolbar{align-items:flex-start;flex-direction:column}.hcp-directory-filters{grid-template-columns:1fr 1fr}.hcp-directory-filters label:first-child{grid-column:1/-1}.hcp-capacity-form{grid-template-columns:1fr}.hcp-capacity-form button{width:100%}}
 @media(max-width:420px){.hcp-directory-filters{grid-template-columns:1fr}.hcp-directory-filters label:first-child{grid-column:auto}.hcp-queue-editor form{grid-template-columns:1fr}.hcp-queue-editor form label:last-of-type{grid-column:auto}}
+
+.hcp-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.hcp-section-heading h3{margin:0;font-size:12px}
+.hcp-section-heading p{margin:5px 0 0;color:var(--hcp-muted);font-size:9px;line-height:1.55}
+.hcp-cp-announcement-form{max-width:none;margin-bottom:16px}
+.hcp-recipient-grid{padding:13px;border:1px solid var(--hcp-line);border-radius:10px;background:#fafbfe}
+.hcp-recipient-grid>strong{display:block;margin-bottom:10px;font-size:10px}
+.hcp-recipient-grid>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hcp-recipient-grid label{display:flex;align-items:center;gap:7px;min-width:0;padding:8px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;font-size:9px}
+.hcp-recipient-grid label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hcp-recipient-grid label small{margin-left:auto;color:var(--hcp-muted);font-size:8px}
+.hcp-cp-announcement-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hcp-cp-announcement-card{min-width:0;padding:15px;border:1px solid var(--hcp-line);border-radius:12px;background:#fff}
+.hcp-cp-announcement-card>header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hcp-announcement-priority{display:inline-flex;padding:5px 7px;border-radius:6px;background:#f1f3f8;color:#647089;font-size:8px;font-weight:850;letter-spacing:.06em}
+.hcp-announcement-priority.is-important{background:#fff7e9;color:#97611d}
+.hcp-announcement-priority.is-urgent{background:#fff0f0;color:#a33c45}
+.hcp-cp-announcement-card h3{margin:11px 0 6px;font-size:13px;line-height:1.4}
+.hcp-cp-announcement-card>p{margin:0;color:#59667d;font-size:10px;line-height:1.65;overflow-wrap:anywhere}
+.hcp-cp-card-meta{display:flex;flex-wrap:wrap;gap:7px 12px;margin-top:10px;color:#8a95a7;font-size:8px}
+.hcp-cp-announcement-card>.hcp-text-link{margin-top:10px}
+.hcp-cp-card-action{margin-top:12px;padding-top:10px;border-top:1px solid #eef0f5}
+.hcp-cp-filter{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:15px;padding:13px;border:1px solid var(--hcp-line);border-radius:11px;background:#fff}
+.hcp-cp-filter label{display:grid;gap:5px;min-width:170px;color:#68758b;font-size:9px;font-weight:750}
+.hcp-cp-filter input,.hcp-cp-filter select{min-height:35px;padding:7px 9px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
+.hcp-cp-bug-list{display:grid;gap:12px;max-width:1200px}
+.hcp-cp-bug-card{min-width:0}
+.hcp-cp-bug-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.hcp-cp-bug-card>header h3{margin:3px 0 0;font-size:13px;line-height:1.4}
+.hcp-cp-bug-meta,.hcp-cp-bug-context{display:flex;flex-wrap:wrap;gap:7px 13px;margin-top:10px;color:#8792a5;font-size:8px;overflow-wrap:anywhere}
+.hcp-cp-bug-meta strong{color:#4d5a70;font-size:9px}
+.hcp-cp-bug-description{margin:12px 0;color:#56637a;font-size:10px;line-height:1.65;white-space:normal;overflow-wrap:anywhere}
+.hcp-cp-bug-context a,.hcp-cp-announcement-card a{color:var(--hcp-primary);font-weight:700}
+.hcp-cp-bug-update{display:grid;grid-template-columns:170px minmax(0,1fr) auto;align-items:end;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #edf0f5}
+.hcp-cp-bug-update label{display:grid;gap:5px;color:#68758b;font-size:9px;font-weight:750}
+.hcp-cp-bug-update select,.hcp-cp-bug-update textarea{width:100%;min-height:35px;padding:7px 9px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
+.hcp-cp-bug-update textarea{min-height:54px;resize:vertical}
+.hcp-cp-overview-workload{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.hcp-cp-overview-workload>.hcp-surface{min-width:0;padding:15px}
+.hcp-cp-overview-workload h3{margin:3px 0 5px;font-size:22px;letter-spacing:-.04em}
+.hcp-cp-overview-workload p{font-size:9px}
+.hcp-cp-overview-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.hcp-cp-overview-columns>.hcp-surface{min-width:0}
+.hcp-cp-overview-list{display:grid}
+.hcp-cp-overview-list>a,.hcp-cp-overview-list>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #edf0f5}
+.hcp-cp-overview-list>a:first-child,.hcp-cp-overview-list>div:first-child{border-top:0}
+.hcp-cp-overview-list span{display:grid;gap:4px;min-width:0}
+.hcp-cp-overview-list strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#39465d;font-size:9px}
+.hcp-cp-overview-list small{color:#929caf;font-size:8px}
+.hcp-cp-overview-list em{flex:0 0 auto;color:#8290a5;font-size:8px;font-style:normal}
+.hcp-cp-quick-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}
+.hcp-cp-quick-links>a{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid var(--hcp-line);border-radius:10px;background:#fff;color:#58657b}
+.hcp-cp-quick-links>a>i:first-child{color:var(--hcp-primary)}
+.hcp-cp-quick-links>a>span{display:grid;gap:4px;min-width:0;flex:1}
+.hcp-cp-quick-links strong{font-size:9px}
+.hcp-cp-quick-links small{color:#929caf;font-size:8px;line-height:1.4}
+.hcp-cp-quick-links>a>i:last-child{font-size:9px;color:#9aa4b5}
+@media(max-width:900px){.hcp-cp-overview-workload{grid-template-columns:1fr 1fr}.hcp-cp-quick-links{grid-template-columns:1fr}}
+@media(max-width:640px){.hcp-cp-announcement-grid,.hcp-cp-overview-columns{grid-template-columns:1fr}.hcp-recipient-grid>div{grid-template-columns:1fr}.hcp-cp-bug-update{grid-template-columns:1fr}.hcp-cp-bug-update button{width:100%}.hcp-cp-overview-workload{grid-template-columns:1fr}.hcp-cp-filter{align-items:stretch;flex-direction:column}.hcp-cp-filter label{width:100%}}
+
 </style>
 </head>
 <body>
@@ -523,28 +583,7 @@ button,input{font:inherit}
                 <a class="hcp-home-link" href="<?php echo esc_url($cp_url()); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Return to Overview</a>
             </section>
         <?php elseif ($cp_section === 'overview'): ?>
-            <div class="hcp-content-intro">
-                <div><span class="hcp-kicker">STAFF OPERATIONS</span><h2>Control Panel overview</h2><p>One place to manage staff accounts, teams, workload, communication and issue reports.</p></div>
-                <span class="hcp-status-pill"><i></i> Workspace shell ready</span>
-            </div>
-            <div class="hcp-stat-grid">
-                <?php foreach (array(
-                    array('Staff accounts','fa-users','—','Connected in the directory phase'),
-                    array('Available agents','fa-user-check','—','Connected to presence data'),
-                    array('Manager teams','fa-diagram-project','—','Connected in team management'),
-                    array('Queue exclusions','fa-ban','—','Connected to assignment policy'),
-                ) as $card): ?>
-                    <article class="hcp-stat-card">
-                        <div class="hcp-stat-top"><span><?php echo esc_html($card[0]); ?></span><span class="hcp-stat-icon"><i class="fa-solid <?php echo esc_attr($card[1]); ?>" aria-hidden="true"></i></span></div>
-                        <div class="hcp-stat-value"><?php echo esc_html($card[2]); ?></div>
-                        <div class="hcp-stat-note"><?php echo esc_html($card[3]); ?></div>
-                    </article>
-                <?php endforeach; ?>
-            </div>
-            <div class="hcp-surface-grid">
-                <section class="hcp-surface"><h3>Build sequence</h3><p>The shell and direct routes are in place first. User roles, manager relationships, workload inheritance and the operational workspaces will be connected in their own tested phases.</p></section>
-                <section class="hcp-surface"><h3>Existing support systems</h3><p>HelpCenter conversations, HCK Ticket records, Ably realtime and the current assignment data remain in their existing systems while the Control Panel is built.</p></section>
-            </div>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_overview(); } ?>
         <?php elseif ($cp_section === 'create-account'): ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker">STAFF ACCOUNTS</span><h2>Create Account</h2><p>Create a restricted Support Agent account. The only team relationship required during creation is its manager.</p></div></div>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_create_agent(); } ?>
@@ -584,6 +623,10 @@ button,input{font:inherit}
                 <?php endforeach; ?>
             </nav>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_settings($cp_subsection); } ?>
+        <?php elseif ($cp_section === 'announcements'): ?>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_announcements(); } ?>
+        <?php elseif ($cp_section === 'bug-reports'): ?>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_bug_reports(); } ?>
         <?php else: ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_context); ?></span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_description); ?></p></div></div>
             <section class="hcp-placeholder">
