@@ -15,6 +15,12 @@ $hc_access_ids = array_values(array_unique(array_merge($hc_access_ids,array_map(
 $hc_access_users = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager','administrator','editor','author','shop_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>1000));
 $hc_manager_options = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::get_manager_options() : array();
 
+$presence_table = $wpdb->prefix . 'hc_ai_support_presence';
+$agent_presence = array();
+$presence_rows = $wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$presence_table}", ARRAY_A);
+foreach ((array) $presence_rows as $presence_row) $agent_presence[(int)$presence_row['user_id']] = $presence_row;
+$ticket_table = $wpdb->prefix . 'hc_ai_escalations';
+
 $agent_views = array(
     'overview' => array('title'=>'Overview','description'=>'Live team health, product workload and issues that need attention.','icon'=>'fa-gauge-high'),
     'create' => array('title'=>'Create Agents & Roles','description'=>'Create support accounts and manage access to the support products.','icon'=>'fa-user-plus'),
@@ -76,13 +82,6 @@ $agent_bug_table = $wpdb->prefix . 'hc_agent_bug_reports';
 if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($agent_bug_table))) === $agent_bug_table) {
     $agent_open_bug_reports = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$agent_bug_table} WHERE status IN ('new','in_review','waiting_agent')");
 }
-
-
-$presence_table = $wpdb->prefix . 'hc_ai_support_presence';
-$agent_presence = array();
-$presence_rows = $wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$presence_table}", ARRAY_A);
-foreach ((array) $presence_rows as $presence_row) $agent_presence[(int)$presence_row['user_id']] = $presence_row;
-$ticket_table = $wpdb->prefix . 'hc_ai_escalations';
 
 
 ?>
