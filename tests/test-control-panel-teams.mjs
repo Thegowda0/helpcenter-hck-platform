@@ -159,4 +159,28 @@ assert.match(capacity, /hck_get_agent_manager_capacity_override/,
 assert.match(capacity, /hck_get_agent_capacity_source/,
   'Control Panel can display whether a product limit is individual, team or global');
 
-console.log('PASS: Control Panel Teams & Management routes, manager profiles, safe transfers/deletion, independent inherited product capacity and standard POST writes');
+
+assert.match(portal, /'available'=>false,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0/,
+  'product record totals start unavailable instead of reporting missing tables as zero');
+assert.match(portal, /empty\(\$wpdb->last_error\) && is_array\(\$hc_rows\)/,
+  'HelpCenter record totals are marked available only after a successful aggregate query');
+assert.match(portal, /empty\(\$wpdb->last_error\) && is_array\(\$hck_rows\)/,
+  'HCK record totals are marked available only after a successful aggregate query');
+assert.match(controlPanel, /'available_agents'=>0,'unavailable_agents'=>0,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0/,
+  'team performance tracks record availability separately from workload capacity');
+assert.match(controlPanel, /capacity_utilization/,
+  'team performance calculates capacity utilisation only when inputs are complete');
+assert.match(controlPanel, /Records verified for/,
+  'partial record coverage is labelled instead of shown as a false zero');
+assert.match(controlPanel, /Active .*Waiting/s,
+  'team performance reports active and waiting work separately');
+assert.match(controlPanel, /HelpCenter capacity use/,
+  'HelpCenter capacity utilisation is displayed independently');
+assert.match(controlPanel, /HCK capacity use/,
+  'HCK capacity utilisation is displayed independently');
+assert.match(controlPanel, /currently assigned to each team/,
+  'record totals disclose their assignment scope and are not presented as lifetime resolution history');
+assert.match(controlPanel, /not time-period performance or quality scores/,
+  'the report does not claim unsupported SLA, response-time or quality scores');
+
+console.log('PASS: Control Panel Teams & Management routes, manager profiles, safe transfers/deletion, independent inherited product capacity and verified team performance metrics');
