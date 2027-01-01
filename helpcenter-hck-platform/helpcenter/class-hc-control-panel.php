@@ -13,6 +13,7 @@ final class HC_Control_Panel {
         add_action('admin_post_hc_cp_create_manager', array(__CLASS__, 'handle_create_manager'));
         add_action('admin_post_hc_cp_transfer_team_agents', array(__CLASS__, 'handle_transfer_team_agents'));
         add_action('admin_post_hc_cp_delete_manager', array(__CLASS__, 'handle_delete_manager'));
+        add_action('admin_post_hc_cp_team_capacity_save', array(__CLASS__, 'handle_team_capacity_save'));
         add_action('admin_post_hc_cp_change_staff_role', array(__CLASS__, 'handle_change_staff_role'));
         add_action('admin_post_hc_cp_assign_agent_manager', array(__CLASS__, 'handle_assign_agent_manager'));
         add_action('admin_post_hc_cp_agent_action', array(__CLASS__, 'handle_agent_action'));
@@ -169,7 +170,7 @@ final class HC_Control_Panel {
         if (current_user_can('manage_options')) return true;
         $viewer = wp_get_current_user();
         if (!$viewer || !in_array('hc_support_manager', (array) $viewer->roles, true)) return false;
-        if (!in_array($task, array('availability', 'capacity', 'hck_capacity', 'queue'), true)) return false;
+        if (!in_array($task, array('availability', 'capacity', 'hck_capacity', 'reset_capacity', 'reset_hck_capacity', 'queue'), true)) return false;
         $scope = self::agent_directory_scope();
         return is_array($scope) && in_array(absint($agent_id), $scope, true);
     }
@@ -235,6 +236,39 @@ final class HC_Control_Panel {
         }
         self::set_flash('managers', 'success', 'Support Manager account deleted. Their team was already empty.');
         self::redirect('teams-and-management/managers');
+    }
+
+
+    public static function handle_team_capacity_save() {
+        if (!is_user_logged_in()) auth_redirect();
+        check_admin_referer('hc_cp_team_capacity_save');
+        $manager_id = absint($_POST['manager_id'] ?? 0);
+        $manager = $manager_id ? get_userdata($manager_id) : false;
+        $viewer_id = get_current_user_id();
+        $is_admin = current_user_can('manage_options');
+        $is_support_manager = $manager && in_array('hc_support_manager', (array) $manager->roles, true);
+        $is_admin_fallback = $manager && user_can($manager, 'manage_options');
+        if (!$manager || (!$is_support_manager && !$is_admin_fallback)
+            || (!$is_admin && (!$is_support_manager || $viewer_id !== $manager_id))) {
+            wp_die('<h1>Team access denied</h1><p>You can only change capacity defaults for your own manager team.</p>', 'Team access denied', array('response'=>403));
+        }
+        if (!class_exists('HC_Agent_Team_Management')) {
+            self::set_flash('managers', 'error', 'Team capacity services are unavailable. No values were changed.');
+            self::redirect('teams-and-management/managers/' . $manager_id);
+        }
+        $helpcenter = isset($_POST['helpcenter_capacity']) && !is_array($_POST['helpcenter_capacity'])
+            ? trim((string) wp_unslash($_POST['helpcenter_capacity'])) : '';
+        $hck = isset($_POST['hck_capacity']) && !is_array($_POST['hck_capacity'])
+            ? trim((string) wp_unslash($_POST['hck_capacity'])) : '';
+        $result = HC_Agent_Team_Management::save_manager_capacity_overrides(
+            $manager_id, array('helpcenter'=>$helpcenter,'hck'=>$hck), $viewer_id
+        );
+        if (is_wp_error($result)) {
+            self::set_flash('managers', 'error', $result->get_error_message());
+        } else {
+            self::set_flash('managers', 'success', 'Team defaults saved. Individual agent overrides still take precedence.');
+        }
+        self::redirect('teams-and-management/managers/' . $manager_id);
     }
 
     public static function handle_agent_action() {
@@ -433,6 +467,9 @@ final class HC_Control_Panel {
         $hck_queue = $agent['queue']['hck'] ?? array();
         $hc_capacity = is_numeric($agent['helpcenter_capacity'] ?? null) ? (int) $agent['helpcenter_capacity'] : 1;
         $hck_capacity = is_numeric($agent['hck_capacity'] ?? null) ? (int) $agent['hck_capacity'] : 15;
+        $hc_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'helpcenter') : 'global';
+        $hck_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'hck') : 'global';
+        $source_labels = array('individual'=>'Individual override','team'=>'Manager/team default','global'=>'Global default','unavailable'=>'Unavailable');
         ?>
         <div class="hcp-directory-toolbar">
             <div><a class="hcp-home-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Agent Directory</a><span class="hcp-kicker">AGENT PROFILE</span><h2><?php echo esc_html($agent['name']); ?></h2><p><?php echo esc_html($agent['email']); ?> · <?php echo esc_html($agent['login']); ?></p></div>
@@ -481,15 +518,17 @@ final class HC_Control_Panel {
                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form hcp-capacity-form">
                     <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="capacity">
                     <?php wp_nonce_field('hc_cp_agent_action'); ?>
-                    <label><span>HelpCenter conversation capacity</span><input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hc_capacity; ?>" required><small>Does not change HCK Ticket capacity.</small></label>
-                    <button type="submit" class="hcp-small-button">Save HelpCenter Limit</button>
+                    <label><span>HelpCenter conversation capacity</span><input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hc_capacity; ?>" required><small>Effective source: <?php echo esc_html($source_labels[$hc_source] ?? 'Unavailable'); ?>. Does not change HCK Ticket capacity.</small></label>
+                    <button type="submit" class="hcp-small-button">Save Individual HelpCenter Limit</button>
                 </form>
+                <?php if ($hc_source === 'individual') self::render_directory_action_form($id, 'reset_capacity', 'Use Team / Global Default'); ?>
                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form hcp-capacity-form">
                     <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="hck_capacity">
                     <?php wp_nonce_field('hc_cp_agent_action'); ?>
-                    <label><span>HCK Ticket capacity</span><input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hck_capacity; ?>" required><small>Does not change HelpCenter conversation capacity.</small></label>
-                    <button type="submit" class="hcp-small-button">Save HCK Limit</button>
+                    <label><span>HCK Ticket capacity</span><input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hck_capacity; ?>" required><small>Effective source: <?php echo esc_html($source_labels[$hck_source] ?? 'Unavailable'); ?>. Does not change HelpCenter conversation capacity.</small></label>
+                    <button type="submit" class="hcp-small-button">Save Individual HCK Limit</button>
                 </form>
+                <?php if ($hck_source === 'individual') self::render_directory_action_form($id, 'reset_hck_capacity', 'Use Team / Global Default'); ?>
             </section>
 
             <section class="hcp-form-card">
@@ -725,6 +764,9 @@ final class HC_Control_Panel {
             : array();
         $manager_name = (string) ($manager->display_name ?: $manager->user_login);
         $is_fallback = !$is_support_manager && $is_admin_fallback;
+        $team_capacity = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::get_manager_capacity_overrides($manager_id) : array('helpcenter'=>'','hck'=>'');
+        $global_hc_capacity = max(1, min(500, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')) ?: 1));
+        $global_hck_capacity = max(1, min(500, absint(function_exists('hck_get_setting') ? hck_get_setting('hck_default_agent_capacity', '15') : '15') ?: 15));
 
         echo self::user_flash('managers');
         ?>
@@ -747,6 +789,23 @@ final class HC_Control_Panel {
                 <article><span>HelpCenter active</span><strong><?php echo (int) $summary['helpcenter']['active']; ?></strong><small><?php echo $summary['helpcenter']['unknown'] ? 'Some data unavailable' : 'Conversation workload'; ?></small></article>
                 <article><span>HCK active</span><strong><?php echo (int) $summary['hck']['active']; ?></strong><small><?php echo $summary['hck']['unknown'] ? 'Some data unavailable' : 'Ticket workload'; ?></small></article>
             </div>
+        </section>
+        <section class="hcp-surface hcp-team-capacity-panel">
+            <div class="hcp-section-heading"><div><h3>Team capacity defaults</h3><p>These limits apply to agents without an individual override. Leave a field blank to inherit the global default.</p></div></div>
+            <div class="hcp-form-grid">
+                <article><strong>HelpCenter conversations</strong><p>Current team setting: <?php echo $team_capacity['helpcenter'] !== '' ? (int) $team_capacity['helpcenter'] : 'Inherit global (' . $global_hc_capacity . ')'; ?></p></article>
+                <article><strong>HCK Tickets</strong><p>Current team setting: <?php echo $team_capacity['hck'] !== '' ? (int) $team_capacity['hck'] : 'Inherit global (' . $global_hck_capacity . ')'; ?></p></article>
+            </div>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form hcp-team-capacity-form">
+                <input type="hidden" name="action" value="hc_cp_team_capacity_save"><input type="hidden" name="manager_id" value="<?php echo $manager_id; ?>">
+                <?php wp_nonce_field('hc_cp_team_capacity_save'); ?>
+                <div class="hcp-form-grid">
+                    <label><span>HelpCenter team default</span><input type="number" name="helpcenter_capacity" min="1" max="500" step="1" value="<?php echo esc_attr($team_capacity['helpcenter']); ?>" placeholder="Inherit global default"></label>
+                    <label><span>HCK Ticket team default</span><input type="number" name="hck_capacity" min="1" max="500" step="1" value="<?php echo esc_attr($team_capacity['hck']); ?>" placeholder="Inherit global default"></label>
+                </div>
+                <p class="hcp-form-note">Precedence: individual agent override, then this manager/team default, then the global product default. HelpCenter and HCK are independent.</p>
+                <button type="submit" class="hcp-primary-button"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Save Team Defaults</button>
+            </form>
         </section>
         <section class="hcp-surface">
             <div class="hcp-section-heading"><div><h3>Assigned Support Agents</h3><p>Moving an agent changes only the manager relationship. Existing HelpCenter conversations and HCK Tickets stay with their current owners.</p></div><strong><?php echo count($agents); ?> agent<?php echo count($agents) === 1 ? '' : 's'; ?></strong></div>
@@ -907,6 +966,9 @@ final class HC_Control_Panel {
                             $hc_capacity = is_numeric($agent['helpcenter_capacity'] ?? null) ? (int) $agent['helpcenter_capacity'] : null;
                             $hck_active = is_numeric($agent['hck_active'] ?? null) ? (int) $agent['hck_active'] : null;
                             $hck_capacity = is_numeric($agent['hck_capacity'] ?? null) ? (int) $agent['hck_capacity'] : null;
+                            $hc_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'helpcenter') : 'global';
+                            $hck_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'hck') : 'global';
+                            $source_labels = array('individual'=>'Individual','team'=>'Team default','global'=>'Global default','unavailable'=>'Unavailable');
                         ?>
                             <tr>
                                 <td><a href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $id . '/')); ?>"><strong><?php echo esc_html($agent['name']); ?></strong></a><small><?php echo esc_html($agent['email']); ?></small></td>
@@ -919,6 +981,8 @@ final class HC_Control_Panel {
                                             <input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hc_capacity; ?>" required aria-label="HelpCenter capacity for <?php echo esc_attr($agent['name']); ?>">
                                             <button type="submit" class="hcp-small-button">Save</button>
                                         </form>
+                                        <small>Source: <?php echo esc_html($source_labels[$hc_source] ?? 'Unavailable'); ?></small>
+                                        <?php if ($hc_source === 'individual') self::render_directory_action_form($id, 'reset_capacity', 'Reset'); ?>
                                     <?php endif; ?>
                                 </td>
                                 <td><?php echo $hck_active === null ? 'Unavailable' : $hck_active; ?></td>
@@ -929,6 +993,8 @@ final class HC_Control_Panel {
                                             <input type="number" name="capacity" min="1" max="500" step="1" value="<?php echo $hck_capacity; ?>" required aria-label="HCK Ticket capacity for <?php echo esc_attr($agent['name']); ?>">
                                             <button type="submit" class="hcp-small-button">Save</button>
                                         </form>
+                                        <small>Source: <?php echo esc_html($source_labels[$hck_source] ?? 'Unavailable'); ?></small>
+                                        <?php if ($hck_source === 'individual') self::render_directory_action_form($id, 'reset_hck_capacity', 'Reset'); ?>
                                     <?php endif; ?>
                                 </td>
                                 <td><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $id . '/')); ?>">Manage agent</a><?php if (!empty($agent['queue']['helpcenter']['excluded']) || !empty($agent['queue']['hck']['excluded'])): ?><small class="hcp-workload-excluded">Queue excluded: <?php echo !empty($agent['queue']['helpcenter']['excluded']) ? 'HelpCenter ' : ''; ?><?php echo !empty($agent['queue']['hck']['excluded']) ? 'HCK' : ''; ?></small><?php endif; ?></td>
@@ -1064,6 +1130,7 @@ final class HC_Control_Panel {
             $cooldown = absint(self::settings_post_value('cooldown_minutes', 7));
             $handoff_timeout = absint(self::settings_post_value('handoff_timeout_minutes', 5));
             $default_capacity = absint(self::settings_post_value('default_workload_capacity', 1));
+            $hck_default_capacity = absint(self::settings_post_value('hck_default_ticket_capacity', 15));
             $hc_auto = self::settings_post_checkbox('helpcenter_auto_assign');
             $hck_auto = self::settings_post_checkbox('hck_auto_assign');
             $handoff_policy = sanitize_key(self::settings_post_value('handoff_policy', 'timeout'));
@@ -1073,6 +1140,7 @@ final class HC_Control_Panel {
                 || $cooldown > 240
                 || $handoff_timeout < 1 || $handoff_timeout > 60
                 || $default_capacity < 1 || $default_capacity > 500
+                || $hck_default_capacity < 1 || $hck_default_capacity > 500
                 || !in_array($handoff_policy, array('timeout', 'wait_assignment'), true)) {
                 self::set_flash('settings-assignment', 'error', 'Check the routing strategy, queue-aging interval, cooldown, handoff policy and default capacity values. No settings were changed.');
                 self::redirect('settings/assignment');
@@ -1087,7 +1155,7 @@ final class HC_Control_Panel {
                 'hc_ai_support_default_workload_capacity' => (string) $default_capacity,
                 'hc_ai_support_auto_assign_enabled' => $hc_auto,
             );
-            $hck = array('hck_auto_assign_enabled' => $hck_auto);
+            $hck = array('hck_auto_assign_enabled' => $hck_auto, 'hck_default_agent_capacity' => (string) $hck_default_capacity);
             $success_message = 'HelpCenter and HCK assignment policies saved independently.';
         } elseif ($section === 'notifications') {
             $sound = sanitize_key(self::settings_post_value('hc_ai_support_alert_sound', 'urgent'));
@@ -1248,6 +1316,7 @@ final class HC_Control_Panel {
         $handoff_timeout = max(1, min(60, absint(HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes', '5')) ?: 5));
         $handoff_policy = HC_Core::get_setting('hc_ai_support_handoff_policy', 'timeout');
         $default_capacity = max(1, min(500, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')) ?: 1));
+        $hck_default_capacity = max(1, min(500, absint(function_exists('hck_get_setting') ? hck_get_setting('hck_default_agent_capacity', '15') : '15') ?: 15));
         $hc_auto = HC_Core::get_setting('hc_ai_support_auto_assign_enabled', '0');
         $hck_auto = hck_get_setting('hck_auto_assign_enabled', '0');
         ?>
@@ -1269,11 +1338,12 @@ final class HC_Control_Panel {
             </div>
         </section>
         <section class="hcp-settings-card">
-            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span><div><h3>Handoff and capacity defaults</h3><p>Set when a HelpCenter handoff becomes a follow-up and the default HelpCenter agent limit.</p></div></div>
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span><div><h3>Handoff and capacity defaults</h3><p>Set when a HelpCenter handoff becomes a follow-up and the independent global default capacity for each product.</p></div></div>
             <div class="hcp-settings-two-col">
                 <label><span>Handoff policy</span><select name="handoff_policy"><option value="timeout" <?php selected($handoff_policy, 'timeout'); ?>>Create follow-up after timeout</option><option value="wait_assignment" <?php selected($handoff_policy, 'wait_assignment'); ?>>Wait until an agent is assigned</option></select></label>
                 <label><span>Handoff timeout (minutes)</span><input type="number" name="handoff_timeout_minutes" min="1" max="60" value="<?php echo $handoff_timeout; ?>" required><small>Only used by the timeout policy.</small></label>
-                <label><span>Default HelpCenter conversation capacity</span><input type="number" name="default_workload_capacity" min="1" max="500" value="<?php echo $default_capacity; ?>" required><small>HCK Ticket capacity remains independently configured.</small></label>
+                <label><span>Default HelpCenter conversation capacity</span><input type="number" name="default_workload_capacity" min="1" max="500" value="<?php echo $default_capacity; ?>" required><small>Global default used when no agent or team override exists.</small></label>
+                <label><span>Default HCK Ticket capacity</span><input type="number" name="hck_default_ticket_capacity" min="1" max="500" value="<?php echo $hck_default_capacity; ?>" required><small>HCK's global default is stored separately from HelpCenter.</small></label>
             </div>
         </section>
         <?php self::render_settings_save_button('Save assignment policy'); ?>
