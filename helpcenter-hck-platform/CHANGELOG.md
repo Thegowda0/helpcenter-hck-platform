@@ -1,3 +1,15 @@
+## Unreleased — Control Panel Settings
+
+- Connect the seven Control Panel Settings routes to real server-rendered pages for General, Assignment, Team, Availability, Notifications, Security and Advanced settings.
+- Add nonce-protected standard POST saves for configurable settings, with InnoDB checks, transaction boundaries, read-after-write verification and HCK settings-cache invalidation.
+- Reuse existing HelpCenter and HCK settings stores; keep HelpCenter/HCK auto-assignment, email notifications, attachment policy and lifecycle settings independent where the underlying platform already separates them.
+- Add General controls for existing HCK branding and HelpCenter conversation context/fallback polling; add Assignment controls for routing strategy, independent product auto-assignment, queue aging, shared cooldown, handoff policy and HelpCenter default capacity.
+- Add Notifications controls for shared agent sound/browser alerts, HelpCenter follow-up recipients and HCK email settings; validate sound, volume and email inputs.
+- Add Security controls for HelpCenter conversation sharing, per-file limits, private attachment retention/cleanup and the HCK file size/extension allow-list. Blocked executable extensions remain filtered through the existing denylist.
+- Add Advanced HCK automatic-close/reminder/reopen-window controls with validation that reminders precede automatic closure.
+- Make Team and Availability settings pages display the existing enforced team/presence policies and live counts, with direct links to the actual manager, Agent Directory and workload controls instead of inventing unsupported global settings.
+- Add regression coverage for settings routes, request handling, transactional persistence, independent product settings, validation and no-AJAX page actions.
+
 ## Unreleased — Control Panel Teams & Management
 
 - Connect the Managers List, Team Performance and Team Workload routes to server-rendered views backed by the existing WordPress support roles, manager relationship records and assignment summaries.
