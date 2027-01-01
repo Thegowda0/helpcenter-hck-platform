@@ -723,6 +723,14 @@ final class HC_Agent_Team_Management {
             $replacement_id = absint($_POST['replacement_id'] ?? 0);
             $manager = get_userdata($manager_id);
             if (!$manager || !in_array('hc_support_manager',(array)$manager->roles,true)) wp_send_json_error(array('message'=>'Support manager not found.'),404);
+            $hc_owned = function_exists('hck_get_agent_helpcenter_workload_count') ? hck_get_agent_helpcenter_workload_count($manager_id) : null;
+            $hck_owned = function_exists('hck_get_agent_ticket_workload_count') ? hck_get_agent_ticket_workload_count($manager_id) : null;
+            if (!is_numeric($hc_owned) || !is_numeric($hck_owned) || (int)$hc_owned<0 || (int)$hck_owned<0) {
+                wp_send_json_error(array('message'=>'The manager’s active HC/HCK workload could not be verified. Reassign or resolve their work and retry; the manager account was not deleted.'),503);
+            }
+            if ((int)$hc_owned>0 || (int)$hck_owned>0) {
+                wp_send_json_error(array('message'=>'This manager still owns '.(int)$hc_owned.' HelpCenter conversation(s) and '.(int)$hck_owned.' HCK ticket(s). Reassign those items before deleting the account. Existing ownership has been preserved.'),409);
+            }
             if (!$replacement_id) $replacement_id = self::default_manager_id($manager_id);
             if (!self::valid_manager_id($replacement_id,$manager_id)) wp_send_json_error(array('message'=>'Choose another active manager or administrator before deleting this manager.'),400);
             if (!class_exists('HC_Agent_Portal')) wp_send_json_error(array('message'=>'Agent account services are unavailable.'),503);
