@@ -306,10 +306,16 @@ check_result(
     && strpos($hck_ajax_source, 'hck_get_agent_ticket_capacity($agent_id)') !== false,
     'HCK ticket claims from the agent portal use the shared HCK-only capacity and assignment writer'
 );
+$agent_create_service_start = strpos($hc_portal_source, 'public static function create_support_agent_account(');
+$agent_create_service_end = strpos($hc_portal_source, 'public static function create_agent()', $agent_create_service_start);
+$agent_create_service = ($agent_create_service_start !== false && $agent_create_service_end !== false)
+    ? substr($hc_portal_source, $agent_create_service_start, $agent_create_service_end - $agent_create_service_start)
+    : '';
 check_result(
-    strpos($hc_portal_source, 'hck_sync_agent_helpcenter_capacity($id, $live_capacity)') !== false
+    $agent_create_service !== ''
+    && strpos($agent_create_service, 'hck_sync_agent_helpcenter_capacity') !== false
     && strpos($hc_portal_source, 'hck_get_agent_helpcenter_workload_count((int)$u->ID)') !== false,
-    'new HelpCenter agents and the admin directory use HelpCenter-only capacity'
+    'shared agent creation and the admin directory use HelpCenter-only capacity'
 );
 check_result(
     strpos($hc_agents_admin_source, 'HelpCenter conversation capacity') !== false
