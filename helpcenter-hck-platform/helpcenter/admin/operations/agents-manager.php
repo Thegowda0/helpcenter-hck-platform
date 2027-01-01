@@ -680,6 +680,8 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
   '<div class="hc-agent-overview-control-grid">'+
    '<label>Role<select data-overview-role><option value="agent" '+(agent.role==='agent'?'selected':'')+'>Support agent</option><option value="manager" '+(agent.role==='manager'?'selected':'')+'>Support manager</option></select></label>'+managerField+
    '<label>Availability<select data-overview-availability><option value="1" '+(online?'selected':'')+'>Available</option><option value="0" '+(!online?'selected':'')+'>Offline</option></select></label>'+
+   '<label class="hc-agent-product-access-control"><span>HelpCenter access</span><select data-overview-access="helpcenter"><option value="1" '+(agent.helpcenter_access?'selected':'')+'>Enabled</option><option value="0" '+(!agent.helpcenter_access?'selected':'')+'>Disabled</option></select></label>'+
+   '<label class="hc-agent-product-access-control"><span>HCK Ticket access</span><select data-overview-access="hck"><option value="1" '+(agent.hck_access?'selected':'')+'>Enabled</option><option value="0" '+(!agent.hck_access?'selected':'')+'>Disabled</option></select></label>'+
    '<label>HelpCenter capacity<input type="number" min="1" max="500" value="'+capacity+'" data-overview-capacity="helpcenter"></label>'+
    '<label>HCK ticket capacity<input type="number" min="1" max="500" value="'+hckCapacity+'" data-overview-capacity="hck"></label></div>'+
   '<div class="hc-agent-overview-queues">'+
@@ -702,6 +704,10 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
    }
    var availability=controls.querySelector('[data-overview-availability]');
    if(availability&&((availability.value==='1')!==online))await manage('availability',{available:availability.value});
+   for(var accessIndex=0;accessIndex<2;accessIndex++){
+    var product=accessIndex===0?'helpcenter':'hck',accessControl=controls.querySelector('[data-overview-access="'+product+'"]'),oldAccess=product==='helpcenter'?!!agent.helpcenter_access:!!agent.hck_access,newAccess=accessControl.value==='1';
+    if(oldAccess!==newAccess)await call('hc_agent_team_admin',{task:'product_access',agent_id:agent.id,product:product,enabled:newAccess?'1':'0'});
+   }
    var hcCap=controls.querySelector('[data-overview-capacity="helpcenter"]'),hcValue=parseInt(hcCap.value,10);
    if(!Number.isInteger(hcValue)||hcValue<1||hcValue>500)throw new Error('HelpCenter capacity must be between 1 and 500.');
    if(hcValue!==capacity)await manage('capacity',{capacity:hcValue});
@@ -1409,4 +1415,4 @@ body.hc-agent-overview-open{overflow:hidden!important}
 #hc-agents-admin .hc-agent-overview-save-row{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-top:12px}
 #hc-agents-admin .hc-agent-overview-save-row span{color:#78869a;font-size:9px}
 @media(max-width:520px){#hc-agents-admin .hc-agent-overview-control-grid,#hc-agents-admin .hc-agent-overview-queue-meta{grid-template-columns:1fr}#hc-agents-admin .hc-agent-overview-queues{grid-template-columns:1fr}#hc-agents-admin .hc-agent-overview-queues span{text-align:left}#hc-agents-admin .hc-agent-overview-save-row{align-items:stretch;flex-direction:column}}
-</style>
+</style><style id="hc-agent-overview-product-access-v275">#hc-agents-admin .hc-agent-product-access-control{display:grid;gap:5px;color:#78859a;font-size:9px;font-weight:800}#hc-agents-admin .hc-agent-product-access-control select{width:100%;min-height:34px;padding:6px 8px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#43516a;font-size:10px}</style>
