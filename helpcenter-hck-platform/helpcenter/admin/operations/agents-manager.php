@@ -13,7 +13,7 @@ if (!$hc_access_ids) $hc_access_ids = array_map('absint', (array) get_users(arra
 $hc_access_agent_ids = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
 $hc_access_ids = array_values(array_unique(array_merge($hc_access_ids,array_map('absint',(array)$hc_access_agent_ids))));
 $hc_access_users = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager','administrator','editor','author','shop_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>1000));
-$hc_manager_options = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::get_manager_options() : array();
+$hc_manager_options = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::get_manager_options(0, true) : array();
 $hc_manager_replacement_options = $hc_manager_options;
 $hc_admin_replacements = get_users(array('role'=>'administrator','orderby'=>'display_name','order'=>'ASC','number'=>500));
 foreach ((array)$hc_admin_replacements as $admin_user) {
