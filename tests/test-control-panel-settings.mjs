@@ -96,11 +96,11 @@ assert.match(controlPanel, /hck_auto_close_enabled/,
 assert.match(controlPanel, /hck_reopen_window_days/,
   'the HCK reopen window remains stored in its existing WordPress option');
 
-assert.match(controlPanel, /public static function render_settings_team\(\)/,
+assert.match(controlPanel, /private static function render_settings_team\(\)/,
   'Team settings explain existing mandatory manager ownership and link to manager controls');
 assert.match(controlPanel, /teams-and-management\/managers/,
   'Team settings link to the existing manager directory');
-assert.match(controlPanel, /public static function render_settings_availability\(\)/,
+assert.match(controlPanel, /private static function render_settings_availability\(\)/,
   'Availability settings read the existing live presence data');
 assert.match(controlPanel, /is_presence_fresh|fresh \(35 seconds\)/,
   'Availability settings explain the existing heartbeat freshness rule');
