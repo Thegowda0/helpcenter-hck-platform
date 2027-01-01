@@ -1089,6 +1089,7 @@ final class HC_Agent_Team_Management {
             </style>
             <?php
             if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_manager_panel($user_id);
+            if (class_exists('HC_Agent_Bug_Reports') && self::actor_has_permission($user_id,'team_bug_reports')) HC_Agent_Bug_Reports::render_manager_panel($user_id);
             return;
         }
         $manager_id = self::get_agent_manager_id($user_id);
