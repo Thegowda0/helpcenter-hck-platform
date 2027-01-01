@@ -463,7 +463,7 @@ final class HC_Agent_Team_Management {
     }
 
     public static function default_manager_permissions() {
-        return array('team_view','team_queue','team_assign','team_announcements','team_bug_reports','team_notes','team_metrics');
+        return array('team_view','team_queue','team_assign','team_availability','team_capacity','team_announcements','team_bug_reports','team_notes','team_metrics');
     }
 
     public static function manager_permissions($manager_id) {
@@ -753,6 +753,8 @@ final class HC_Agent_Team_Management {
                                 'team_view'=>'View own team',
                                 'team_queue'=>'Control own team queue participation',
                                 'team_assign'=>'Manage own team membership',
+                                'team_availability'=>'Change own team availability',
+                                'team_capacity'=>'Adjust own team product capacities',
                                 'team_announcements'=>'Publish to own team',
                                 'team_bug_reports'=>'Triage own team bug reports',
                                 'team_notes'=>'Private coaching notes',
