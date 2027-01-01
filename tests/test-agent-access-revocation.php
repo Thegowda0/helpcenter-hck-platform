@@ -126,7 +126,18 @@ hc_access_check(strpos($push,'HC_Agent_Portal::user_has_helpcenter_access')!==fa
 $hckAgent=hc_access_method($hck,'function hck_user_is_agent(','function hck_user_can_access_ticket(');
 $hckAccess=hc_access_method($hck,'function hck_user_can_access_ticket(','function hck_valid_priorities(');
 $hckHandle=hc_access_method($hck,'function hck_user_can_handle_ticket(','function hck_filter_user_orders(');
-hc_access_check(strpos($hckAgent,'user_can($user_id')!==false,'HCK staff authorization evaluates current user capabilities by account ID');
+hc_access_check(
+    strpos($hckAgent,'user_can($user_id')!==false
+    && strpos($hckAgent,"user_can($user_id,'hc_manage_ai_escalations')")===false
+    && strpos($hckAgent,"user_can($user_id,'hck_reply_tickets')")!==false,
+    'HCK staff authorization requires HCK-specific capabilities and never treats HelpCenter escalation permission as HCK access'
+);
+$hckSupervisor=hc_access_method($hck,'function hck_is_supervisor_user(','function hck_user_can_view_staff_tickets(');
+hc_access_check(
+    strpos($hckSupervisor,'hc_manage_ai_escalations')===false
+    && strpos($hckSupervisor,'hc_agent_portal_access')===false,
+    'HCK supervisor visibility is not inferred from HelpCenter-specific capabilities'
+);
 hc_access_check(
     strpos($hckAccess,'hck_user_is_agent($user_id)')!==false
     && strpos($hckAccess,'hck_get_ticket_agent_id($ticket)===$user_id')!==false,

@@ -267,11 +267,11 @@ function hck_get_online_support_agents() {
         foreach (array('administrator','shop_manager','hc_support_agent') as $role) {
             $ids = array_merge($ids, array_map('absint', (array) get_users(array('role'=>$role,'fields'=>'ID','number'=>500))));
         }
-        foreach (array('manage_options','manage_woocommerce','hck_reply_tickets','hc_manage_ai_escalations','hc_agent_portal_access') as $cap) {
+        foreach (array('manage_options','manage_woocommerce','hck_reply_tickets') as $cap) {
             $ids = array_merge($ids, array_map('absint', (array) get_users(array('capability'=>$cap,'fields'=>'ID','number'=>500))));
         }
-        // Shared portal access is not enough for HCK replies. Keep only users
-        // accepted by the same authorization helper used by HCK ticket actions.
+        // HelpCenter-only portal/escalation capabilities are not HCK grants.
+        // Keep only users accepted by the same HCK-specific authorization helper.
         $eligible_ids = array_values(array_filter(array_unique(array_filter($ids)), static function($id) {
             return function_exists('hck_user_is_agent') && hck_user_is_agent($id);
         }));
