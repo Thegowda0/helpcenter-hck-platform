@@ -53,10 +53,10 @@ assert.match(controlPanel, /HC_Agent_Team_Management::update_queue_participation
   'queue exclusion must use the existing team/queue persistence service');
 assert.match(controlPanel, /HC_Agent_Team_Management::assign_agent/,
   'manager changes must use the existing manager relationship service');
-assert.match(controlPanel, /agents_for_manager\(get_current_user_id\(\)\)/,
+assert.match(controlPanel, /agents_for_manager\(\(int\) \$viewer->ID\)/,
   'managers must be restricted to their own direct reports');
-assert.match(portal, /Only a site administrator can delete a Support Agent account/,
-  'manager accounts cannot delete agents');
+assert.match(controlPanel, /\<\?php if \(\$is_admin\): \?\>[\s\S]*?render_directory_action_form\(\$id, 'delete'/,
+  'agent deletion controls must be rendered for administrators only');
 assert.match(controlPanel, /HC_Agent_Portal::delete_support_agent_account/,
   'agent deletion must reuse the safe logout and assignment-release service');
 
