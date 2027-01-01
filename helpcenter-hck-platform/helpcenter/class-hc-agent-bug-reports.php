@@ -460,8 +460,26 @@ class HC_Agent_Bug_Reports {
         (function(){
             var root=document.getElementById('hcAgentBugReportControl');if(!root)return;
             var open=root.querySelector('#hcAgentBugReportOpen'),dialog=root.querySelector('#hcAgentBugReportDialog'),form=root.querySelector('#hcAgentBugReportForm'),status=root.querySelector('#hcAgentBugReportStatus'),submit=root.querySelector('#hcAgentBugReportSubmit'),lastFocus=null;
+            var myList=root.querySelector('#hcAgentBugMyReportsList'),myRefresh=root.querySelector('#hcAgentBugMyReportsRefresh');
             var nonce=<?php echo wp_json_encode($nonce); ?>,ajax=<?php echo wp_json_encode($ajax_url); ?>;
-            function show(){lastFocus=document.activeElement;dialog.hidden=false;document.body.style.overflow='hidden';form.querySelector('[name=report_type]').focus()}
+            function requestMyReports(){var fd=new FormData();fd.append('action','hc_agent_bug_report_my_reports');fd.append('nonce',nonce);return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
+            function node(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
+            function loadMyReports(){
+                if(!myList)return;myList.textContent='Loading your reports…';
+                requestMyReports().then(function(r){
+                    if(!r.success)throw new Error(r.data&&r.data.message||'Your reports could not be loaded');
+                    myList.innerHTML='';var reports=r.data.reports||[];
+                    if(!reports.length){myList.appendChild(node('p','','You have not submitted any reports yet.'));return;}
+                    reports.forEach(function(a){
+                        var row=node('article','hc-agent-my-report'),title=node('strong','','#'+a.id+' · '+a.title),meta=node('small','',a.product.replace('_',' ').toUpperCase()+' · '+a.priority.toUpperCase()+' · '+a.status.replace('_',' ')+' · '+a.created_at),desc=node('p','',a.description);
+                        row.append(title,meta,desc);
+                        (a.attachments||[]).forEach(function(file){var link=node('a','','Download '+file.name);link.href=file.url;link.rel='nofollow';link.setAttribute('download',file.name);row.appendChild(link)});
+                        if(a.comments&&a.comments.length){var comments=node('div','hc-agent-my-report-comments');a.comments.forEach(function(comment){var p=node('p','','');p.textContent=comment.author+' · '+comment.created_at+'\n'+comment.body;comments.appendChild(p)});row.appendChild(comments);}
+                        myList.appendChild(row);
+                    });
+                }).catch(function(e){myList.textContent=e.message||'Your reports could not be loaded.'});
+            }
+            function show(){lastFocus=document.activeElement;dialog.hidden=false;document.body.style.overflow='hidden';form.querySelector('[name=report_type]').focus();loadMyReports()}
             function close(){dialog.hidden=true;document.body.style.overflow='';if(lastFocus&&lastFocus.focus)lastFocus.focus()}
             open.addEventListener('click',show);dialog.querySelectorAll('[data-hc-bug-close]').forEach(function(b){b.addEventListener('click',close)});
             document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!dialog.hidden)close()});
@@ -471,10 +489,11 @@ class HC_Agent_Bug_Reports {
                 fd.append('page_url',window.location.href);fd.append('browser_info',navigator.userAgent||'');
                 fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(r){
                     if(!r.success)throw new Error(r.data&&r.data.message||'The report could not be sent.');
-                    status.textContent=r.data.message+' Reference #'+r.data.report_id+'.';form.reset();
-                    submit.disabled=true;window.setTimeout(close,1800);
+                    status.textContent=r.data.message+' Reference #'+r.data.report_id+'.';form.reset();loadMyReports();
+                    window.setTimeout(close,1800);
                 }).catch(function(e){status.textContent=e.message||'The report could not be sent.';submit.disabled=false});
             });
+            if(myRefresh)myRefresh.addEventListener('click',loadMyReports);
             dialog.addEventListener('click',function(e){if(e.target===dialog)close()});
         })();
         </script>
