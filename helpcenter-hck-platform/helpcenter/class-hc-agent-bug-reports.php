@@ -388,15 +388,27 @@ class HC_Agent_Bug_Reports {
                 <div class="hc-agent-bug-report-backdrop" data-hc-bug-close></div>
                 <div class="hc-agent-bug-report-card">
                     <header><div><small>AGENT SUPPORT</small><h2 id="hcAgentBugReportTitle">Report a problem</h2><p>Send a technical issue or unexpected behaviour to the support administrators.</p></div><button type="button" data-hc-bug-close aria-label="Close report form"><i class="fa-solid fa-xmark"></i></button></header>
-                    <form id="hcAgentBugReportForm">
-                        <label>Issue category<select name="report_type"><option value="bug">Bug / unexpected behaviour</option><option value="technical">Technical problem</option><option value="display">Layout or display issue</option><option value="realtime">Realtime / notification issue</option><option value="attachment">Image or attachment issue</option><option value="other">Other</option></select></label>
-                        <label>Short title<input name="title" maxlength="190" required placeholder="e.g. Image upload fails in HCK reply"></label>
-                        <label>What happened?<textarea name="description" rows="5" maxlength="8000" required placeholder="Describe what you expected, what actually happened, and the steps to reproduce it."></textarea></label>
-                        <label>Related ticket (optional)<input name="ticket_reference" maxlength="100" placeholder="Ticket ID or reference"></label>
-                        <div class="hc-agent-bug-report-context"><i class="fa-solid fa-circle-info"></i><span>Current page and browser details are included to help diagnose the issue. Do not include passwords or private customer data.</span></div>
+                    <form id="hcAgentBugReportForm" enctype="multipart/form-data">
+                        <div class="hc-agent-bug-report-grid">
+                            <label>Product<select name="product"><option value="helpcenter">HelpCenter</option><option value="hck_ticket">HCK Ticket</option><option value="support_operations" selected>Support Operations</option></select></label>
+                            <label>Priority<select name="priority"><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option><option value="critical">Critical</option></select></label>
+                            <label>Issue category<select name="report_type"><option value="bug">Bug / unexpected behaviour</option><option value="technical">Technical problem</option><option value="display">Layout or display issue</option><option value="realtime">Realtime / notification issue</option><option value="attachment">Image or attachment issue</option><option value="other">Other</option></select></label>
+                            <label>Short title<input name="title" maxlength="190" required placeholder="e.g. Image upload fails in HCK reply"></label>
+                            <label class="hc-agent-bug-full">What happened?<textarea name="description" rows="3" maxlength="8000" required placeholder="Describe the problem and when it occurs."></textarea></label>
+                            <label>Expected behaviour<textarea name="expected_behavior" rows="2" maxlength="8000" placeholder="What should have happened?"></textarea></label>
+                            <label>Actual behaviour<textarea name="actual_behavior" rows="2" maxlength="8000" placeholder="What happened instead?"></textarea></label>
+                            <label class="hc-agent-bug-full">Steps to reproduce<textarea name="reproduction_steps" rows="3" maxlength="12000" placeholder="1. Open… 2. Select… 3. Observe…"></textarea></label>
+                            <label>Related ticket (optional)<input name="ticket_reference" maxlength="100" placeholder="Ticket ID or reference"></label>
+                            <label>Screenshot or file (max 5 MB)<input type="file" name="attachment" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain"><small>PNG, JPEG, WebP, GIF, PDF or TXT. Stored privately; only authorized staff can download it.</small></label>
+                        </div>
+                        <div class="hc-agent-bug-report-context"><i class="fa-solid fa-shield-halved"></i><span>Current page and browser details are included. Do not include passwords or private customer data.</span></div>
                         <div class="hc-agent-bug-report-status" id="hcAgentBugReportStatus" role="status" aria-live="polite"></div>
                         <footer><button type="button" data-hc-bug-close>Cancel</button><button type="submit" class="primary" id="hcAgentBugReportSubmit"><i class="fa-solid fa-paper-plane"></i> Send report</button></footer>
                     </form>
+                    <section class="hc-agent-my-reports">
+                        <header><div><strong>My Reports</strong><small>Track the reports you have submitted and see support-team replies.</small></div><button type="button" id="hcAgentBugMyReportsRefresh">Refresh</button></header>
+                        <div id="hcAgentBugMyReportsList" aria-live="polite"><p>Loading your reports…</p></div>
+                    </section>
                 </div>
             </section>
         </div>
@@ -420,10 +432,24 @@ class HC_Agent_Bug_Reports {
         .hc-agent-bug-report-context{display:flex;gap:8px;padding:10px;border:1px solid #e5eaf2;border-radius:9px;background:#f8faff;color:#7a879b;font-size:9px;line-height:1.5}
         .hc-agent-bug-report-context i{color:#6058bd}
         .hc-agent-bug-report-status{min-height:16px;color:#52617a;font-size:10px}
+        #hcAgentBugReportForm .hc-agent-bug-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+        #hcAgentBugReportForm .hc-agent-bug-report-grid>label{display:grid;gap:6px;color:#4f5e75;font-size:10px;font-weight:800}
+        #hcAgentBugReportForm .hc-agent-bug-full{grid-column:1/-1}
+        #hcAgentBugReportForm .hc-agent-bug-report-grid input[type=file]{padding:7px;font-size:9px}
+        #hcAgentBugReportForm .hc-agent-bug-report-grid small{color:#8b96a8;font-size:8px;line-height:1.45}
         #hcAgentBugReportForm footer{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
         #hcAgentBugReportForm footer button{min-height:36px;padding:8px 12px;border:1px solid #e0e5ee;border-radius:9px;background:#fff;color:#5d6980;font-size:10px;font-weight:750;cursor:pointer}
         #hcAgentBugReportForm footer button.primary{border-color:#5046b9;background:#5146bd;color:#fff}
-        @media(max-width:600px){#hcAgentBugReportOpen span{display:none}#hcAgentBugReportOpen{width:36px;justify-content:center;padding:0}#hcAgentBugReportDialog{padding:10px}.hc-agent-bug-report-card>header,#hcAgentBugReportForm{padding-right:14px;padding-left:14px}}
+        .hc-agent-my-reports{margin:0 20px 18px;padding:14px;border:1px solid #e5eaf2;border-radius:11px;background:#fafbfe}
+        .hc-agent-my-reports>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+        .hc-agent-my-reports>header div{display:grid;gap:3px}.hc-agent-my-reports>header strong{font-size:11px;color:#34445d}.hc-agent-my-reports>header small{color:#8b96a8;font-size:9px}
+        .hc-agent-my-reports>header button{border:1px solid #e1e6ef;border-radius:7px;background:#fff;color:#63718a;font-size:9px;padding:6px 8px}
+        .hc-agent-my-report{padding:10px 0;border-top:1px solid #e9edf3}.hc-agent-my-report strong{font-size:10px;color:#314159}.hc-agent-my-report small{color:#8894a6;font-size:8px}
+        .hc-agent-my-report p{margin:5px 0;color:#68778e;font-size:9px;line-height:1.5;white-space:pre-wrap}
+        .hc-agent-my-report-comments{display:grid;gap:6px;margin-top:8px;padding-left:9px;border-left:2px solid #e5e2fa}
+        .hc-agent-my-report-comments p{margin:0;padding:6px 8px;border-radius:7px;background:#fff}
+        .hc-agent-my-report a{display:inline-flex;margin:3px 8px 0 0;color:#4e55b4;font-size:9px;text-decoration:none}
+        @media(max-width:600px){#hcAgentBugReportOpen span{display:none}#hcAgentBugReportOpen{width:36px;justify-content:center;padding:0}#hcAgentBugReportDialog{padding:10px}.hc-agent-bug-report-grid{grid-template-columns:1fr!important}.hc-agent-bug-full{grid-column:auto!important}.hc-agent-bug-report-card>header,#hcAgentBugReportForm{padding-right:14px;padding-left:14px}}
         </style>
         <?php
     }
