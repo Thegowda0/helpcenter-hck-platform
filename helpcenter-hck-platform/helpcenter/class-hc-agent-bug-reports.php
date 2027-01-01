@@ -5,17 +5,20 @@
 if (!defined('ABSPATH')) exit;
 
 class HC_Agent_Bug_Reports {
-    const VERSION = '1.0.0';
+    const VERSION = '1.1.0';
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 33);
         add_action('wp_ajax_hc_agent_bug_report_submit', array(__CLASS__, 'submit'));
         add_action('wp_ajax_hc_agent_bug_report_admin', array(__CLASS__, 'admin_action'));
+        add_action('wp_ajax_hc_agent_bug_report_my_reports', array(__CLASS__, 'my_reports'));
+        add_action('wp_ajax_hc_agent_bug_attachment_download', array(__CLASS__, 'download_attachment'));
     }
 
-    private static function table() {
+    private static function table($kind = 'reports') {
         global $wpdb;
-        return $wpdb->prefix . 'hc_agent_bug_reports';
+        $suffix = array('reports'=>'hc_agent_bug_reports','comments'=>'hc_agent_bug_comments','attachments'=>'hc_agent_bug_attachments','history'=>'hc_agent_bug_history');
+        return $wpdb->prefix . ($suffix[$kind] ?? $suffix['reports']);
     }
 
     public static function install() {
@@ -23,27 +26,70 @@ class HC_Agent_Bug_Reports {
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $table = self::table();
+        $comments = self::table('comments');
+        $attachments = self::table('attachments');
+        $history = self::table('history');
         $charset = $wpdb->get_charset_collate();
         dbDelta("CREATE TABLE {$table} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             user_id bigint(20) unsigned NOT NULL,
             report_type varchar(40) NOT NULL DEFAULT 'other',
+            product varchar(32) NOT NULL DEFAULT 'support_operations',
+            priority varchar(16) NOT NULL DEFAULT 'normal',
             title varchar(190) NOT NULL,
             description longtext NOT NULL,
+            expected_behavior longtext NULL,
+            actual_behavior longtext NULL,
+            reproduction_steps longtext NULL,
             page_url text NULL,
             ticket_reference varchar(100) NULL,
             browser_info text NULL,
+            assigned_to bigint(20) unsigned NOT NULL DEFAULT 0,
             status varchar(24) NOT NULL DEFAULT 'new',
             admin_note text NULL,
             created_at datetime NOT NULL,
             updated_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY status_created (status,created_at),
-            KEY user_created (user_id,created_at)
+            KEY user_created (user_id,created_at),
+            KEY assigned_status (assigned_to,status),
+            KEY product_priority (product,priority)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$comments} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            report_id bigint(20) unsigned NOT NULL,
+            author_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            visibility varchar(16) NOT NULL DEFAULT 'public',
+            body longtext NOT NULL,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            KEY report_created (report_id,created_at)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$attachments} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            report_id bigint(20) unsigned NOT NULL,
+            file_name varchar(255) NOT NULL,
+            mime_type varchar(120) NOT NULL,
+            file_size bigint(20) unsigned NOT NULL DEFAULT 0,
+            file_data longblob NOT NULL,
+            uploaded_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            KEY report_id (report_id)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$history} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            report_id bigint(20) unsigned NOT NULL,
+            actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            action_key varchar(40) NOT NULL,
+            old_value longtext NULL,
+            new_value longtext NULL,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            KEY report_created (report_id,created_at)
         ) {$charset};");
         update_option('hc_agent_bug_reports_db_version', self::VERSION, false);
     }
-
     private static function agent_guard() {
         $uid=get_current_user_id();
         $is_agent=$uid>0 && class_exists('HC_Agent_Portal')
