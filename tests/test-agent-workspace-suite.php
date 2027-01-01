@@ -66,6 +66,32 @@ hc_suite_check(
     'announcement publishing supports priority, audience targeting, expiry, archive and read/unread tracking'
 );
 
+$cleanup_start = strpos($source['announcements'], 'public static function cleanup_deleted_agent_account(');
+$cleanup_end = $cleanup_start === false ? false : strpos($source['announcements'], 'public static function install()', $cleanup_start);
+$cleanup_source = ($cleanup_start !== false && $cleanup_end !== false)
+    ? substr($source['announcements'], $cleanup_start, $cleanup_end - $cleanup_start)
+    : '';
+hc_suite_check(
+    $cleanup_source !== ''
+    && strpos($cleanup_source, 'FIND_IN_SET(') !== false
+    && strpos($cleanup_source, "COALESCE(recipient_ids, '')") !== false
+    && strpos($cleanup_source, "REPLACE(recipient_ids, ';', ',')") === false
+    && strpos($cleanup_source, "CHAR(9), ','") !== false
+    && strpos($cleanup_source, "CHAR(10), ','") !== false
+    && strpos($cleanup_source, "CHAR(11), ','") !== false
+    && strpos($cleanup_source, "CHAR(12), ','") !== false
+    && strpos($cleanup_source, "CHAR(13), ','") !== false
+    && strpos($cleanup_source, "recipient_ids LIKE") === false
+    && strpos($cleanup_source, "'%'.$user_id.'%'") === false,
+    'deleted-agent cleanup finds exact recipient IDs in SQL across legacy delimiters, without substring LIKE matches'
+);
+hc_suite_check(
+    strpos($cleanup_source, 'if (!in_array($user_id,$ids,true)) continue;') !== false
+    && strpos($cleanup_source, "implode(',',$remaining)") !== false
+    && strpos($cleanup_source, "if (!empty($wpdb->last_error) || (string)$verified!==$clean)") !== false,
+    'deleted-agent cleanup retains exact PHP verification, removes only the deleted ID and verifies persisted recipients'
+);
+
 $feed_start = strpos($source['announcements'], 'public static function agent_feed()');
 $feed_end = $feed_start === false ? false : strpos($source['announcements'], 'public static function mark_read()', $feed_start);
 $feed_source = ($feed_start !== false && $feed_end !== false)

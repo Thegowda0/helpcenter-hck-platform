@@ -54,8 +54,31 @@ class HC_Agent_Announcements {
             $wpdb->last_error='';
             $rows=$wpdb->get_results($wpdb->prepare(
                 "SELECT id,recipient_ids FROM {$table_name}
-                 WHERE audience='selected' AND recipient_ids LIKE %s ORDER BY id ASC",
-                '%'.$user_id.'%'
+                 WHERE audience='selected'
+                   AND FIND_IN_SET(
+                       %d,
+                       REPLACE(
+                           REPLACE(
+                               REPLACE(
+                                   REPLACE(
+                                       REPLACE(
+                                           REPLACE(
+                                               REPLACE(COALESCE(recipient_ids, ''), ';', ','),
+                                               ' ', ','
+                                           ),
+                                           CHAR(9), ','
+                                       ),
+                                       CHAR(10), ','
+                                   ),
+                                   CHAR(11), ','
+                               ),
+                               CHAR(12), ','
+                           ),
+                           CHAR(13), ','
+                       )
+                   )
+                 ORDER BY id ASC",
+                $user_id
             ));
             if ($rows===null && !empty($wpdb->last_error)) {
                 error_log('[HelpCenter Announcements] Could not read selected recipients for deleted agent: '.$wpdb->last_error);
