@@ -2023,10 +2023,6 @@ final class HC_Control_Panel {
             self::set_flash('bug-reports', 'error', 'The selected bug report no longer exists.');
             self::redirect('bug-reports');
         }
-        if (!current_user_can('manage_options') && !in_array((int) $row->user_id, array_merge(self::current_manager_team_ids(), array(get_current_user_id())), true)) {
-            self::set_flash('bug-reports', 'error', 'Managers can update reports submitted by their own direct-report agents only.');
-            self::redirect('bug-reports');
-        }
         $note_raw = isset($_POST['admin_note']) && is_scalar($_POST['admin_note']) ? wp_unslash($_POST['admin_note']) : '';
         $note = sanitize_textarea_field($note_raw);
         $note_length = function_exists('mb_strlen') ? mb_strlen($note) : strlen($note);
@@ -2034,12 +2030,60 @@ final class HC_Control_Panel {
             self::set_flash('bug-reports', 'error', 'The internal note must be 2,000 characters or fewer.');
             self::redirect('bug-reports');
         }
-        $saved = $wpdb->update($table, array(
-            'status' => $status,
-            'admin_note' => $note,
-            'updated_at' => current_time('mysql'),
-        ), array('id' => $id), array('%s','%s','%s'), array('%d'));
-        self::set_flash('bug-reports', $saved === false ? 'error' : 'success', $saved === false ? 'The report could not be updated.' : 'Bug report status and internal note saved.');
+
+        $actor_id = get_current_user_id();
+        $updated_at = current_time('mysql');
+        $failure_message = 'The report could not be updated.';
+        if (current_user_can('manage_options')) {
+            // Administrators retain the existing unrestricted report-triage path.
+            $saved = $wpdb->update($table, array(
+                'status' => $status,
+                'admin_note' => $note,
+                'updated_at' => $updated_at,
+            ), array('id' => $id), array('%s','%s','%s'), array('%d'));
+        } else {
+            // Enforce the manager relationship in the same SQL statement as the
+            // write. A PHP-fetched team list can become stale between checking
+            // access and updating the report.
+            $teams_table = $wpdb->prefix . 'hc_agent_team_members';
+            if (!self::table_is_available($teams_table)) {
+                self::set_flash('bug-reports', 'error', 'Team ownership data is unavailable. No report changes were made.');
+                self::redirect('bug-reports');
+            }
+            $update_sql = "UPDATE ${table} AS r
+                LEFT JOIN ${teams_table} AS tm ON tm.agent_id = r.user_id
+                SET r.status = %s, r.admin_note = %s, r.updated_at = %s
+                WHERE r.id = %d AND (r.user_id = %d OR tm.manager_id = %d)";
+            $saved = $wpdb->query($wpdb->prepare(
+                $update_sql,
+                $status,
+                $note,
+                $updated_at,
+                $id,
+                $actor_id,
+                $actor_id
+            ));
+
+            // A zero-row result can mean an unchanged form submission. Confirm
+            // that the report is still in this manager's scope before treating
+            // that no-op as a successful save.
+            if ($saved === 0) {
+                $still_authorized = $wpdb->get_var($wpdb->prepare(
+                    "SELECT r.id FROM ${table} AS r
+                    LEFT JOIN ${teams_table} AS tm ON tm.agent_id = r.user_id
+                    WHERE r.id = %d AND (r.user_id = %d OR tm.manager_id = %d)
+                    LIMIT 1",
+                    $id,
+                    $actor_id,
+                    $actor_id
+                ));
+                if (!$still_authorized) {
+                    $saved = false;
+                    $failure_message = 'This report was reassigned or is no longer part of your team. No changes were made.';
+                }
+            }
+        }
+        self::set_flash('bug-reports', $saved === false ? 'error' : 'success', $saved === false ? $failure_message : 'Bug report status and internal note saved.');
         self::redirect('bug-reports');
     }
 

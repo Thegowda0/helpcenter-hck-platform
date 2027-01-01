@@ -55,6 +55,15 @@ assert.match(controlPanel, /admin_note/,
   'internal triage notes use the existing private admin_note field');
 assert.match(controlPanel, /array_merge\(self::current_manager_team_ids\(\), array\(get_current_user_id\(\)\)\)/,
   'managers can review their own reports and reports from direct-report agents only');
+assert.ok(controlPanel.includes('UPDATE ${table} AS r\n                LEFT JOIN ${teams_table} AS tm ON tm.agent_id = r.user_id'),
+  'manager bug-report updates join the live team relation in the write statement');
+assert.ok(controlPanel.includes('WHERE r.id = %d AND (r.user_id = %d OR tm.manager_id = %d)'),
+  'the same SQL update permits only the manager own report or a current direct-report submission');
+assert.ok(controlPanel.includes('SELECT r.id FROM ${table} AS r\n                    LEFT JOIN ${teams_table} AS tm'),
+  'an unchanged manager submission is only treated as successful while the report remains in scope');
+assert.match(controlPanel, /The internal note must be 2,000 characters or fewer/,
+  'private note length validation remains in place after the scope-safe update');
+
 assert.match(teams, /public static function agents_for_manager\(\$manager_id\)/,
   'team scope is sourced from the existing manager ownership service');
 
