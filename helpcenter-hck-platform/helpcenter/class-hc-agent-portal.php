@@ -5102,17 +5102,53 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
     }
 
-    public static function manage_agent() {
-        if (!self::supervisor() || !check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
-        $id=absint($_POST['agent_id']??0);$user=get_user_by('id',$id);
-        if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true) || in_array('hc_support_manager',(array)$user->roles,true))) wp_send_json_error(array('message'=>'Support agent or manager not found.'),404);
-        $is_admin=current_user_can('manage_options');
-        if(!$is_admin && (in_array('hc_support_manager',(array)$user->roles,true) || $id===get_current_user_id())) wp_send_json_error(array('message'=>'Only a site administrator can change another support manager or modify their own support-manager account.'),403);
-        $task=sanitize_key($_POST['task']??'');global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
-        if ($task==='availability') {
-            $on=absint($_POST['available']??0)?1:0;
-            if (self::set_availability_session($id,$on?'available':'offline','admin') === false) {
-                wp_send_json_error(array('message'=>'Agent availability and session tracking could not be updated.'),500);
+    /**
+     * Shared account-management service used by the classic endpoint and the
+     * server-rendered Control Panel. Team managers may change only their own
+     * direct reports; destructive/account-security actions remain admin-only.
+     */
+    public static function manage_agent_account($id, $task, $input = array(), $actor_id = 0) {
+        $id = absint($id);
+        $task = sanitize_key($task);
+        $input = is_array($input) ? $input : array();
+        $actor_id = absint($actor_id ?: get_current_user_id());
+        $user = $id ? get_userdata($id) : false;
+        if (!$user || !(in_array('hc_support_agent', (array) $user->roles, true)
+            || in_array('hc_support_manager', (array) $user->roles, true)
+            || user_can($user, 'hc_agent_portal_access')
+            || user_can($user, 'hc_manage_ai_escalations')
+            || user_can($user, 'hck_reply_tickets'))) {
+            return new WP_Error('agent_not_found', 'Support agent or manager not found.');
+        }
+
+        $is_admin = current_user_can('manage_options');
+        if (!$is_admin) {
+            if (!self::supervisor()
+                || $id === get_current_user_id()
+                || in_array('hc_support_manager', (array) $user->roles, true)) {
+                return new WP_Error('agent_action_forbidden', 'Only a site administrator can change another manager or modify their own support account.');
+            }
+            if (!class_exists('HC_Agent_Team_Management')) {
+                return new WP_Error('team_management_unavailable', 'Team permissions could not be verified.');
+            }
+            $team = HC_Agent_Team_Management::agents_for_manager(get_current_user_id());
+            $team_ids = array_map('absint', wp_list_pluck((array) $team, 'ID'));
+            if (!in_array($id, $team_ids, true)) {
+                return new WP_Error('agent_outside_manager_team', 'You can manage only agents assigned to your own team.');
+            }
+            if (in_array($task, array('force_logout', 'reset_password', 'rename', 'delete'), true)) {
+                return new WP_Error('administrator_required', 'Only a site administrator can perform this account-security action.');
+            }
+        }
+
+        $task_input = function($key, $default = '') use ($input) {
+            return isset($input[$key]) ? wp_unslash($input[$key]) : $default;
+        };
+
+        if ($task === 'availability') {
+            $on = absint($task_input('available', 0)) ? 1 : 0;
+            if (self::set_availability_session($id, $on ? 'available' : 'offline', 'admin') === false) {
+                return new WP_Error('availability_update_failed', 'Agent availability and session tracking could not be updated.');
             }
             if ($on) {
                 if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
@@ -5121,31 +5157,81 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 }
             }
             if (class_exists('HC_Realtime')) {
-                HC_Realtime::publish_agent_event($id, 'agent.presence', array('available'=>(bool) $on));
+                HC_Realtime::publish_agent_event($id, 'agent.presence', array('available' => (bool) $on));
             }
-        } elseif ($task==='capacity') {
-            $cap=max(1,min(500,absint($_POST['capacity']??1)));
+            return array('message' => $on ? 'Agent marked available.' : 'Agent marked offline.');
+        }
+
+        if ($task === 'capacity') {
+            $cap = max(1, min(500, absint($task_input('capacity', 1))));
             if (function_exists('hck_sync_agent_helpcenter_capacity')) {
-                if (!hck_sync_agent_helpcenter_capacity($id,$cap)) wp_send_json_error(array('message'=>'HelpCenter conversation capacity could not be saved.'),500);
+                if (!hck_sync_agent_helpcenter_capacity($id, $cap)) {
+                    return new WP_Error('helpcenter_capacity_failed', 'HelpCenter conversation capacity could not be saved.');
+                }
             } else {
-                $map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
-                if(!is_array($map))$map=array();
-                $map[(string)$id]=$cap;
-                HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($map));
+                $map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+                if (!is_array($map)) $map = array();
+                $map[(string) $id] = $cap;
+                HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
             }
-        } elseif ($task==='force_logout') {
-            $released=self::force_logout_agent_account(
+            return array('message' => 'HelpCenter conversation capacity updated.');
+        }
+
+        if ($task === 'hck_capacity') {
+            if (!function_exists('hck_sync_agent_ticket_capacity')) {
+                return new WP_Error('hck_capacity_unavailable', 'HCK Ticket capacity service is unavailable. No capacity was changed.');
+            }
+            $cap = max(1, min(500, absint($task_input('capacity', 1))));
+            if (!hck_sync_agent_ticket_capacity($id, $cap)) {
+                return new WP_Error('hck_capacity_failed', 'HCK Ticket capacity could not be saved.');
+            }
+            return array('message' => 'HCK Ticket capacity updated independently of HelpCenter.');
+        }
+
+        if ($task === 'force_logout') {
+            if (!$is_admin) return new WP_Error('administrator_required', 'Only a site administrator can force logout a support account.');
+            $released = self::force_logout_agent_account(
                 $id,
-                get_current_user_id(),
+                $actor_id,
                 'This ticket was returned to the support queue by an administrator.'
             );
-            if (is_wp_error($released)) wp_send_json_error(array('message'=>$released->get_error_message()),500);
-        } elseif ($task==='reset_password') {
-            $reset=retrieve_password($user->user_login); if(is_wp_error($reset))wp_send_json_error(array('message'=>$reset->get_error_message()),400);
-        } elseif ($task==='rename') {
-            $name=sanitize_text_field(wp_unslash($_POST['name']??''));$email=sanitize_email(wp_unslash($_POST['email']??''));if(!$name||!is_email($email))wp_send_json_error(array('message'=>'Enter a valid name and email.'),400);$result=wp_update_user(array('ID'=>$id,'display_name'=>$name,'user_email'=>$email));if(is_wp_error($result))wp_send_json_error(array('message'=>$result->get_error_message()),400);
-        } else wp_send_json_error(array('message'=>'Unknown agent action.'),400);
-        wp_send_json_success(array('message'=>'Agent details updated.'));
+            if (is_wp_error($released)) return $released;
+            return array('message' => 'Agent logged out and assigned work returned to its product queues.');
+        }
+
+        if ($task === 'reset_password') {
+            if (!$is_admin) return new WP_Error('administrator_required', 'Only a site administrator can reset a support account password.');
+            $reset = retrieve_password($user->user_login);
+            if (is_wp_error($reset)) return $reset;
+            return array('message' => 'Password reset email requested for the agent.');
+        }
+
+        if ($task === 'rename') {
+            if (!$is_admin) return new WP_Error('administrator_required', 'Only a site administrator can edit support account identity details.');
+            $name = sanitize_text_field($task_input('name'));
+            $email = sanitize_email($task_input('email'));
+            if (!$name || !is_email($email)) return new WP_Error('invalid_agent_identity', 'Enter a valid name and email.');
+            $email_owner = email_exists($email);
+            if ($email_owner && (int) $email_owner !== $id) return new WP_Error('agent_email_in_use', 'That email address belongs to another WordPress user.');
+            $result = wp_update_user(array('ID' => $id, 'display_name' => $name, 'user_email' => $email));
+            if (is_wp_error($result)) return $result;
+            return array('message' => 'Support account identity details updated.');
+        }
+
+        return new WP_Error('unknown_agent_action', 'Unknown agent action.');
+    }
+
+    public static function manage_agent() {
+        if (!self::supervisor() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
+        }
+        $id = absint($_POST['agent_id'] ?? 0);
+        $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
+        $result = self::manage_agent_account($id, $task, $_POST, get_current_user_id());
+        if (is_wp_error($result)) {
+            wp_send_json_error(array('message' => $result->get_error_message()), 400);
+        }
+        wp_send_json_success(is_array($result) ? $result : array('message' => 'Agent details updated.'));
     }
 
     public static function get_agent_directory_data($allowed_agent_ids = null) {
