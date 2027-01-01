@@ -74,8 +74,8 @@ assert.match(controlPanel, /public static function handle_agent_action\(\)/,
   'team workload edits use the shared Agent Directory post handler');
 assert.match(controlPanel, /can_manage_directory_agent\(\$agent_id, \$task\)/,
   'the shared write handler checks whether the current manager owns the target agent');
-assert.match(controlPanel, /array\('availability', 'capacity', 'hck_capacity', 'queue'\)/,
-  'managers are limited to availability, separate capacities and queue participation for their own agents');
+assert.match(controlPanel, /array\('availability', 'capacity', 'hck_capacity', 'reset_capacity', 'reset_hck_capacity', 'queue'\)/,
+  'managers are limited to availability, individual capacity overrides and resets, and queue participation for their own agents');
 assert.match(teams, /public static function update_queue_participation\(/,
   'queue participation continues to use the durable existing queue service');
 
