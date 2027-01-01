@@ -150,7 +150,6 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
         <?php elseif ($agent_view === 'create'): ?>
             <div class="hc-agent-create-view">
                 <div class="hc-agent-create-intro"><span class="hc-agent-create-step"><i class="fa-solid fa-user-plus"></i></span><div><h2>Create a support account</h2><p>Keep account creation simple. For a support agent, choose exactly one manager. Manager accounts are created or promoted separately.</p></div></div>
-                <?php
                 <section class="hc-agents-card hc-agent-access-card" id="hc-agent-access">
 <p>Choose which eligible team accounts may receive or reply to HelpCenter human-support conversations. HCK ticket permissions and HCK capacity are managed separately.</p>
  <div class="hc-agent-access-toolbar"><label class="hc-agent-access-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="hc-agent-access-search" placeholder="Search by name, email or role…"></label><span><?php echo count($hc_access_users); ?> eligible accounts</span></div>
