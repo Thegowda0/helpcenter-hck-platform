@@ -509,12 +509,20 @@ final class HC_Agent_Team_Management {
         global $wpdb;
         $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
         $actor_id = get_current_user_id();
-        if ($task === 'queue' || $task === 'assign_manager') {
+        if (in_array($task,array('queue','assign_manager','team_message'),true)) {
             self::request_guard();
             $agent_id = absint($_POST['agent_id'] ?? 0);
-            $permission = $task === 'queue' ? 'team_queue' : 'team_assign';
-            if (!self::actor_can_manage_agent($actor_id,$agent_id,$permission)) {
-                wp_send_json_error(array('message'=>'You do not have permission to manage this team member.'),403);
+            if ($task==='team_message') {
+                if (!$agent_id) {
+                    if (!self::actor_has_permission($actor_id,'team_messages')) wp_send_json_error(array('message'=>'Team message permission required.'),403);
+                } elseif (!self::actor_can_manage_agent($actor_id,$agent_id,'team_messages')) {
+                    wp_send_json_error(array('message'=>'You can post instructions only to your own team members.'),403);
+                }
+            } else {
+                $permission = $task === 'queue' ? 'team_queue' : 'team_assign';
+                if (!self::actor_can_manage_agent($actor_id,$agent_id,$permission)) {
+                    wp_send_json_error(array('message'=>'You do not have permission to manage this team member.'),403);
+                }
             }
         } else {
             self::admin_guard();
@@ -552,6 +560,26 @@ final class HC_Agent_Team_Management {
             if (!$saved) wp_send_json_error(array('message'=>'The private coaching note could not be saved.'),500);
             self::audit($actor_id,$agent_id,'manager_private_note_added',null,array('note_id'=>(int)$wpdb->insert_id));
             wp_send_json_success(array('message'=>'Private coaching note saved.','note_id'=>(int)$wpdb->insert_id));
+        }
+        if ($task === 'team_message') {
+            $agent_id=absint($_POST['agent_id']??0);
+            $message=sanitize_textarea_field(wp_unslash($_POST['message']??''));
+            $length=function_exists('mb_strlen')?mb_strlen($message):strlen($message);
+            if ($length<2 || $length>3000) wp_send_json_error(array('message'=>'Enter a team instruction between 2 and 3,000 characters.'),400);
+            if ($agent_id && !self::actor_can_manage_agent($actor_id,$agent_id,'team_messages')) wp_send_json_error(array('message'=>'This agent is outside your team.'),403);
+            if ($agent_id) $manager_id=$actor_id;
+            else $manager_id=$actor_id;
+            $tables=self::tables();
+            $saved=$wpdb->insert($tables['messages'],array(
+                'manager_id'=>$manager_id,
+                'agent_id'=>$agent_id,
+                'message_text'=>$message,
+                'created_by'=>$actor_id,
+                'created_at'=>current_time('mysql'),
+            ),array('%d','%d','%s','%d','%s'));
+            if (!$saved) wp_send_json_error(array('message'=>'The team instruction could not be saved.'),500);
+            self::audit($actor_id,$agent_id?:$manager_id,'team_message_posted',null,array('message_id'=>(int)$wpdb->insert_id,'agent_id'=>$agent_id));
+            wp_send_json_success(array('message'=>'Team instruction posted.','id'=>(int)$wpdb->insert_id));
         }
         if ($task === 'assign_manager') {
             $agent_id = absint($_POST['agent_id'] ?? 0);
@@ -959,6 +987,81 @@ final class HC_Agent_Team_Management {
         })();
         </script>
         <?php
+    }
+
+    private static function messages_for_agent($agent_id, $limit = 12) {
+        global $wpdb;
+        $agent_id=absint($agent_id);
+        if (!$agent_id) return array();
+        $manager_id=self::get_agent_manager_id($agent_id);
+        if (!$manager_id) return array();
+        $table=self::tables()['messages'];
+        $limit=max(1,min(30,absint($limit)?:12));
+        $rows=$wpdb->get_results($wpdb->prepare(
+            "SELECT m.id,m.message_text,m.created_at,m.agent_id,u.display_name
+             FROM {$table} m
+             LEFT JOIN {$wpdb->users} u ON u.ID=m.created_by
+             WHERE m.manager_id=%d AND (m.agent_id=0 OR m.agent_id=%d)
+             ORDER BY m.id DESC LIMIT %d",
+            $manager_id,$agent_id,$limit
+        ));
+        return is_array($rows)?array_reverse($rows):array();
+    }
+
+    private static function render_manager_team_messages($manager_id,$members) {
+        if (!self::actor_has_permission($manager_id,'team_messages')) return;
+        ?>
+        <section class="hc-agent-profile-card hc-agent-team-messages" id="hc-manager-team-messages">
+            <header><div><span class="eyebrow">TEAM COMMUNICATION</span><h4>Team instructions &amp; messages</h4><p>Post an instruction to your whole team or one direct report.</p></div><i class="fa-solid fa-message"></i></header>
+            <form id="hc-manager-team-message-form" class="hc-manager-team-message-form">
+                <label>Audience<select name="agent_id"><option value="0">Entire team</option><?php foreach($members as $member): ?><option value="<?php echo (int)$member->ID; ?>"><?php echo esc_html($member->display_name?:$member->user_login); ?></option><?php endforeach; ?></select></label>
+                <label>Message<textarea name="message" rows="3" maxlength="3000" required placeholder="Write a handover note, instruction or team update…"></textarea></label>
+                <div><span id="hc-manager-team-message-status" role="status" aria-live="polite"></span><button type="submit" class="button button-primary">Post message</button></div>
+            </form>
+            <div class="hc-agent-team-message-list">
+                <?php $messages=$manager_id?self::messages_for_manager($manager_id,20):array(); ?>
+                <?php if(!$messages): ?><p>No team messages have been posted yet.</p><?php else: foreach($messages as $message): ?>
+                    <article><p><?php echo nl2br(esc_html((string)$message->message_text)); ?></p><small><?php echo $message->agent_id?'For '.esc_html($message->agent_name?:'one agent'):'Entire team'; ?> · <?php echo esc_html((string)$message->created_at); ?></small></article>
+                <?php endforeach; endif; ?>
+            </div>
+            <script id="hc-manager-team-message-script">
+            (function(){
+                var root=document.getElementById('hc-manager-team-messages');if(!root||root.dataset.bound==='1')return;root.dataset.bound='1';
+                var form=root.querySelector('form'),status=root.querySelector('#hc-manager-team-message-status'),button=form.querySelector('button');
+                var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
+                form.addEventListener('submit',function(e){e.preventDefault();var data=new FormData(form),fd=new FormData();fd.append('action','hc_agent_team_admin');fd.append('nonce',nonce);fd.append('task','team_message');fd.append('agent_id',data.get('agent_id')||'0');fd.append('message',data.get('message')||'');button.disabled=true;status.textContent='Posting…';
+                    fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(result){if(!result.success)throw new Error(result.data&&result.data.message||'Message could not be posted');status.textContent=result.data.message;window.setTimeout(function(){window.location.reload()},500)}).catch(function(error){status.textContent=error.message||'Message could not be posted'}).finally(function(){button.disabled=false});
+                });
+            })();
+            </script>
+            <style>
+            .hc-agent-team-messages{margin-top:14px}
+            .hc-agent-team-message-form{display:grid;gap:9px;margin-top:10px;padding:11px;border:1px solid #e6eaf1;border-radius:10px;background:#fafbfe}
+            .hc-agent-team-message-form label{display:grid;gap:5px;color:#68768d;font-size:9px;font-weight:800}
+            .hc-agent-team-message-form select,.hc-agent-team-message-form textarea{width:100%;min-height:34px;padding:7px 9px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#42516a;font-size:10px}
+            .hc-agent-team-message-form>div{display:flex;align-items:center;justify-content:space-between;gap:9px}
+            .hc-agent-team-message-form [role=status]{color:#8290a4;font-size:9px}
+            .hc-agent-team-message-list{display:grid;gap:7px;margin-top:10px}
+            .hc-agent-team-message-list article{padding:9px 10px;border:1px solid #e9edf3;border-radius:8px;background:#fff}
+            .hc-agent-team-message-list p{margin:0;color:#4f5f77;font-size:10px;line-height:1.55}
+            .hc-agent-team-message-list small{display:block;margin-top:5px;color:#95a0b0;font-size:8px}
+            </style>
+        </section>
+        <?php
+    }
+
+    private static function messages_for_manager($manager_id,$limit=20) {
+        global $wpdb;
+        $table=self::tables()['messages'];
+        $limit=max(1,min(50,absint($limit)?:20));
+        $rows=$wpdb->get_results($wpdb->prepare(
+            "SELECT m.id,m.agent_id,m.message_text,m.created_at,u.display_name AS agent_name
+             FROM {$table} m
+             LEFT JOIN {$wpdb->users} u ON u.ID=m.agent_id
+             WHERE m.manager_id=%d ORDER BY m.id DESC LIMIT %d",
+            absint($manager_id),$limit
+        ));
+        return is_array($rows)?$rows:array();
     }
 
     private static function private_notes_for_manager($manager_id, $agent_id, $limit = 20) {
