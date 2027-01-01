@@ -7,6 +7,7 @@ $root = __DIR__ . '/../helpcenter-hck-platform/';
 $files = array(
     'bootstrap' => $root . 'helpcenter/helpcenter.php',
     'portal' => $root . 'helpcenter/class-hc-agent-portal.php',
+    'control_panel' => $root . 'helpcenter/class-hc-control-panel.php',
     'announcements' => $root . 'helpcenter/class-hc-agent-announcements.php',
     'notifications' => $root . 'helpcenter/class-hc-agent-notifications.php',
     'bug_reports' => $root . 'helpcenter/class-hc-agent-bug-reports.php',
@@ -83,7 +84,7 @@ hc_suite_check(
 );
 
 hc_suite_check(
-    strpos($source['portal'], "\$account_type==='manager'?'hc_support_manager':'hc_support_agent'") !== false
+    strpos($source['control_panel'], "'role' => 'hc_support_manager'") !== false
     && strpos($source['portal'], "'role__in'=>array('hc_support_agent','hc_support_manager')") !== false
     && strpos($source['agents_ui'], 'Manager agents') !== false
     && strpos($source['agents_ui'], 'value="manager">Support manager') !== false,
