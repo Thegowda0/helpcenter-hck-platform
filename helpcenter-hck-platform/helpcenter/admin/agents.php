@@ -18,7 +18,6 @@ $agent_users = get_users(array('role' => 'hc_support_agent', 'orderby' => 'displ
 $configured_agent_ids = array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', ''))));
 if ($configured_agent_ids) { $configured_users = get_users(array('include' => $configured_agent_ids, 'number' => 500)); $by_id = array(); foreach (array_merge((array)$agent_users,(array)$configured_users) as $au) { if (in_array('hc_support_agent',(array)$au->roles,true)) $by_id[(int)$au->ID]=$au; } $agent_users = array_values($by_id); usort($agent_users,function($a,$b){return strcasecmp($a->display_name,$b->display_name);}); }
 $capacity_map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true); if (!is_array($capacity_map)) $capacity_map = array();
-$default_live_capacity = max(1, min(500, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')) ?: 1));
 $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
 $agent_presence = array();
 $presence_rows = $wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$presence_table}", ARRAY_A);
@@ -47,11 +46,7 @@ if (isset($_POST['hc_agent_email_templates']) && check_admin_referer('hc_agent_e
      <label><span>Agent full name</span><input name="name" required maxlength="120" autocomplete="name" placeholder="e.g. Alex Morgan"></label>
      <label><span>Work email address</span><input type="email" name="email" required autocomplete="email" placeholder="agent@example.com"></label>
     </div>
-    <div class="hc-agent-capacity-row">
-      <div><strong>HelpCenter conversation capacity</strong><small>Maximum active HelpCenter conversations for this agent. HCK tickets use their own independent limit in the HCK Team workspace.</small></div>
-      <label><span class="screen-reader-text">HelpCenter conversation capacity</span><input type="number" name="live_capacity" min="1" max="500" step="1" value="<?php echo esc_attr($default_live_capacity); ?>" required aria-label="HelpCenter conversation capacity"></label>
-     <small class="hc-agent-capacity-default">Default: <?php echo esc_html($default_live_capacity); ?></small>
-    </div>
+    <p class="hc-agent-capacity-default">New agents inherit the assigned manager's product capacity defaults. Individual limits can be set later from the agent profile.</p>
     <details class="hc-agent-advanced" id="hc-agent-account-options">
      <summary><span><strong>Account options</strong><small>Login ID and password settings · optional</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
      <div class="hc-agent-advanced-grid">
