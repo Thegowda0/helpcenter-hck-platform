@@ -352,8 +352,8 @@ button,input{font:inherit}
 .hcp-form-grid label{display:grid;gap:7px;min-width:0;color:#536078;font-size:10px;font-weight:700}
 .hcp-form-grid label>span{display:flex;align-items:baseline;gap:6px}
 .hcp-form-grid label small{color:#8a95a8;font-size:9px;font-weight:500}
-.hcp-form-grid input,.hcp-form-grid select,.hcp-role-table select{width:100%;min-height:39px;padding:8px 10px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:10px}
-.hcp-form-grid input:focus,.hcp-form-grid select:focus,.hcp-role-table select:focus{outline:0;border-color:#aaa2ef;box-shadow:0 0 0 3px rgba(101,88,216,.1)}
+.hcp-form-grid input,.hcp-form-grid select,.hcp-form-grid textarea,.hcp-role-table select{width:100%;min-height:39px;padding:8px 10px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:10px}
+.hcp-form-grid input:focus,.hcp-form-grid select:focus,.hcp-form-grid textarea:focus,.hcp-role-table select:focus{outline:0;border-color:#aaa2ef;box-shadow:0 0 0 3px rgba(101,88,216,.1)}
 .hcp-form-wide{grid-column:1/-1}
 .hcp-form-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:13px;border-top:1px solid var(--hcp-line)}
 .hcp-form-foot>span{display:flex;align-items:center;gap:7px;color:var(--hcp-muted);font-size:9px;line-height:1.6}
