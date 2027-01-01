@@ -30,7 +30,8 @@ hc_team_check(
     strpos($assignment,'START TRANSACTION')!==false
     && strpos($assignment,'$wpdb->users')!==false
     && strpos($assignment,'write_agent_assignment_in_transaction(')!==false
-    && strpos($assignment,"query('COMMIT')")!==false,
+    && strpos($assignment,"query('COMMIT')")!==false
+    && strpos($assignment,'$tables[\'audit\']')!==false,
     'single-agent assignment is committed transactionally through the shared locked writer'
 );
 hc_team_check(
@@ -60,7 +61,14 @@ hc_team_check(strpos($team,"expires_at")!==false && strpos($team,"Queue exclusio
 hc_team_check(strpos($team,"public static function agents_for_manager")!==false && strpos($team,"public static function render_agent_profile_panel")!==false,'manager and agent profiles can retrieve their team relationship');
 hc_team_check(strpos($team,"public static function render_admin_panel")!==false && strpos($team,"data-team-manager")!==false && strpos($team,"data-team-queue")!==false,'Support Agent workspace renders manager assignment and queue controls');
 hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,'public static function delete_manager_account(')!==false && strpos($team,'manager_has_direct_reports')!==false && strpos($team,'Transfer every agent before deleting the manager.')!==false,'manager deletion is blocked until every direct report has already been transferred');
-hc_team_check(strpos($team,'$was_manager && $new_role === \'hc_support_agent\'')!==false && strpos($team,'$was_agent && $new_role !== \'hc_support_agent\'')!==false,'manager promotion and demotion preserve mandatory manager ownership');
+$role_service=hc_team_method($team,'public static function change_support_role(','public static function transfer_agents_to_manager(');
+hc_team_check(
+    strpos($role_service,"if ($target_role === 'manager')")!==false
+    && strpos($role_service,"$user->set_role('hc_support_manager')")!==false
+    && strpos($role_service,"$user->set_role('hc_support_agent')")!==false
+    && strpos($role_service,'write_agent_assignment_in_transaction(')!==false,
+    'manager promotion remains intact and demotion uses the locked assignment writer'
+);
 $role_changed=hc_team_method($team,'public static function role_changed(','public static function cleanup_deleted_user(');
 hc_team_check(
     strpos($team,'private static $managed_role_change')!==false
