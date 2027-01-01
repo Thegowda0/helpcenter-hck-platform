@@ -36,6 +36,8 @@ assert.match(managerProfileUpdate, /hc_support_manager/,
   'only Support Manager accounts can be edited from their manager profile');
 assert.match(managerProfileUpdate, /email_exists\(\$email\)/,
   'manager email edits reject addresses already owned by another WordPress user');
+assert.match(managerProfileUpdate, /strlen\(\$email\) > 100/,
+  'manager email edits enforce the WordPress user_email column length');
 assert.match(managerProfileUpdate, /wp_update_user\(/,
   'manager name and work email edits update the existing WordPress account');
 assert.match(managerProfileUpdate, /get_userdata\(\$manager_id\)/,
