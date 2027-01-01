@@ -250,9 +250,56 @@ button,input{font:inherit}
 .hcp-subnav a.is-active{background:var(--hcp-primary-soft);color:#5549bd}
 .hcp-home-link{display:inline-flex;align-items:center;gap:8px;margin-top:15px;color:var(--hcp-primary);font-size:10px;font-weight:750}
 .hcp-footer{display:flex;justify-content:space-between;gap:12px;margin-top:26px;padding-top:15px;border-top:1px solid var(--hcp-line);color:#98a2b3;font-size:9px}
+.hcp-team-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.hcp-team-summary-grid>article{display:grid;gap:6px;min-width:0;padding:15px;border:1px solid var(--hcp-line);border-radius:12px;background:#fff;box-shadow:var(--hcp-shadow)}
+.hcp-team-summary-grid span{color:var(--hcp-muted);font-size:9px;font-weight:700}
+.hcp-team-summary-grid strong{font-size:23px;font-weight:800;letter-spacing:-.04em}
+.hcp-team-summary-grid small{color:#929caf;font-size:9px;line-height:1.5}
+.hcp-manager-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.hcp-manager-card{min-width:0;padding:17px;border:1px solid var(--hcp-line);border-radius:13px;background:#fff;box-shadow:var(--hcp-shadow)}
+.hcp-manager-card>header{display:flex;align-items:center;gap:10px;min-width:0}
+.hcp-manager-avatar{flex:0 0 auto;width:39px;height:39px;display:grid;place-items:center;border-radius:11px;background:var(--hcp-primary-soft);color:var(--hcp-primary);font-size:15px}
+.hcp-manager-identity{display:grid;gap:3px;min-width:0;flex:1}
+.hcp-manager-identity strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.hcp-manager-identity small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hcp-muted);font-size:9px}
+.hcp-manager-identity .hcp-role-badge{width:max-content}
+.hcp-manager-agent-count{white-space:nowrap;color:#58647b;font-size:10px}
+.hcp-manager-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0;padding:11px 0;border-top:1px solid var(--hcp-line);border-bottom:1px solid var(--hcp-line)}
+.hcp-manager-metrics>div{display:grid;gap:5px;min-width:0}
+.hcp-manager-metrics span{color:var(--hcp-muted);font-size:8px;line-height:1.4}
+.hcp-manager-metrics strong{overflow-wrap:anywhere;font-size:12px}
+.hcp-manager-agent-list{display:flex;flex-wrap:wrap;gap:6px;min-height:26px}
+.hcp-manager-agent-list>a,.hcp-manager-agent-list>span{display:inline-flex;align-items:center;max-width:100%;padding:6px 8px;border:1px solid #edf0f5;border-radius:7px;background:#fafbfe;color:#57647b;font-size:9px}
+.hcp-manager-agent-list>a:hover{border-color:#d5d0fb;background:var(--hcp-primary-soft);color:#5145bd}
+.hcp-manager-card>footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:15px;padding-top:12px;border-top:1px solid var(--hcp-line)}
+.hcp-team-filter{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:0 0 14px;padding:13px;border:1px solid var(--hcp-line);border-radius:11px;background:#fff}
+.hcp-team-filter label{display:grid;gap:5px;min-width:165px;color:#59667c;font-size:9px;font-weight:700}
+.hcp-team-filter input,.hcp-team-filter select{min-height:35px;padding:0 10px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font-size:10px}
+.hcp-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:0 0 14px}
+.hcp-section-heading h3{margin:0 0 5px;font-size:12px}
+.hcp-section-heading p{margin:0;color:var(--hcp-muted);font-size:9px;line-height:1.6}
+.hcp-table-wrap{width:100%;overflow:auto}
+.hcp-team-table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0;font-size:10px}
+.hcp-team-table th{padding:10px 9px;border-bottom:1px solid var(--hcp-line);background:#fafbfe;color:#8590a4;text-align:left;font-size:8px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.hcp-team-table td{padding:11px 9px;border-bottom:1px solid #f0f2f6;color:#4d5a72;vertical-align:middle}
+.hcp-team-table tr:last-child td{border-bottom:0}
+.hcp-team-table td small{display:block;margin-top:4px;color:#8b95a5;font-size:8px;line-height:1.45}
+.hcp-team-table td>a strong{color:var(--hcp-ink)}
+.hcp-team-table td>a:hover strong{color:var(--hcp-primary)}
+.hcp-inline-capacity-form{display:flex;align-items:center;gap:5px;min-width:130px}
+.hcp-inline-capacity-form input{width:68px;min-height:32px;padding:0 7px;border:1px solid var(--hcp-line);border-radius:7px;font-size:10px}
+.hcp-inline-capacity-form .hcp-small-button{min-height:31px;padding:0 8px}
+.hcp-small-button{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 11px;border:1px solid #dcd8fb;border-radius:8px;background:#f5f4ff;color:#5549bd;font-size:9px;font-weight:750;white-space:nowrap;cursor:pointer}
+.hcp-small-button:hover{border-color:#bdb5f5;background:#eeecff}
+.hcp-text-link{color:var(--hcp-primary);font-size:9px;font-weight:750}
+.hcp-workload-excluded{color:#ad5a38!important}
+.hcp-presence-pill{display:inline-flex;padding:5px 7px;border-radius:20px;font-size:8px;font-weight:750}
+.hcp-presence-pill.is-online{background:#edf9f3;color:#13845a}
+.hcp-presence-pill.is-offline{background:#f2f4f7;color:#78849a}
+
 @media(max-width:1160px){.hcp-main{padding-right:23px;padding-left:23px}.hcp-search{width:230px}.hcp-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:900px){.hcp-app{grid-template-columns:1fr}.hcp-sidebar{display:none}.hcp-mobile-nav{display:block}.hcp-main{padding:0 18px 24px}.hcp-topbar{min-height:70px;margin-bottom:22px}.hcp-search{width:min(260px,35vw)}}
-@media(max-width:620px){.hcp-main{padding-right:13px;padding-left:13px}.hcp-topbar{align-items:flex-start;padding:14px 0;gap:10px}.hcp-topbar-left{align-items:flex-start}.hcp-page-heading h1{font-size:17px}.hcp-page-heading p{max-width:235px}.hcp-topbar-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}.hcp-search{order:3;width:100%;max-width:none}.hcp-user-menu{padding-left:8px}.hcp-user-meta{display:none}.hcp-stat-grid{gap:8px}.hcp-stat-card{padding:13px}.hcp-stat-value{font-size:21px}.hcp-surface-grid{grid-template-columns:1fr}.hcp-content-intro{align-items:flex-start;flex-direction:column}.hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-subnav a{justify-content:center}.hcp-footer{flex-direction:column}}
+@media(max-width:900px){.hcp-team-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-manager-card-grid{grid-template-columns:1fr}.hcp-app{grid-template-columns:1fr}.hcp-sidebar{display:none}.hcp-mobile-nav{display:block}.hcp-main{padding:0 18px 24px}.hcp-topbar{min-height:70px;margin-bottom:22px}.hcp-search{width:min(260px,35vw)}}
+@media(max-width:620px){.hcp-team-summary-grid{gap:8px}.hcp-team-summary-grid>article{padding:12px}.hcp-team-summary-grid strong{font-size:20px}.hcp-manager-card{padding:13px}.hcp-manager-metrics{grid-template-columns:1fr;gap:9px}.hcp-manager-metrics>div{grid-template-columns:1fr auto;align-items:center}.hcp-section-heading{flex-direction:column}.hcp-team-filter{align-items:stretch}.hcp-team-filter label{min-width:0;width:100%}.hcp-main{padding-right:13px;padding-left:13px}.hcp-topbar{align-items:flex-start;padding:14px 0;gap:10px}.hcp-topbar-left{align-items:flex-start}.hcp-page-heading h1{font-size:17px}.hcp-page-heading p{max-width:235px}.hcp-topbar-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}.hcp-search{order:3;width:100%;max-width:none}.hcp-user-menu{padding-left:8px}.hcp-user-meta{display:none}.hcp-stat-grid{gap:8px}.hcp-stat-card{padding:13px}.hcp-stat-value{font-size:21px}.hcp-surface-grid{grid-template-columns:1fr}.hcp-content-intro{align-items:flex-start;flex-direction:column}.hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-subnav a{justify-content:center}.hcp-footer{flex-direction:column}}
 </style>
 <style id="hcp-control-panel-staff-styles">
 .hcp-notice{margin:0 0 16px;padding:12px 14px;border:1px solid var(--hcp-line);border-radius:10px;background:#fff;color:#43516a;font-size:11px;line-height:1.6}
@@ -471,16 +518,27 @@ button,input{font:inherit}
             <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_agent_id ? 'AGENT PROFILE' : 'STAFF OPERATIONS'); ?></span><h2><?php echo $cp_agent_id ? 'Agent Profile' : 'Agent Directory'; ?></h2><p><?php echo $cp_agent_id ? 'Manage this agent using separate HelpCenter and HCK controls.' : 'Search staff, review separate product workloads, manage queue participation and open an individual agent profile.'; ?></p></div></div>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_agent_directory($cp_agent_id); } ?>
         <?php elseif ($cp_section === 'teams-and-management'): ?>
-            <div class="hcp-content-intro"><div><span class="hcp-kicker">TEAM OPERATIONS</span><h2>Teams & Management</h2><p>Manager profiles, team membership, performance and workload have separate page routes.</p></div></div>
+            <div class="hcp-content-intro">
+                <div><span class="hcp-kicker">TEAM OPERATIONS</span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_description); ?> Managers see only their own team; administrators can review all teams.</p></div>
+            </div>
             <nav class="hcp-subnav" aria-label="Teams and management pages">
                 <?php foreach ($cp_team_views as $key => $item): ?>
                     <a href="<?php echo esc_url($cp_url('teams-and-management/' . $key)); ?>" class="<?php echo $cp_subsection === $key ? 'is-active' : ''; ?>" <?php echo $cp_subsection === $key ? 'aria-current="page"' : ''; ?>><?php echo esc_html($item['label']); ?></a>
                 <?php endforeach; ?>
             </nav>
-            <section class="hcp-placeholder">
-                <span class="hcp-placeholder-icon"><i class="fa-solid <?php echo esc_attr($cp_subsection === 'performance' ? 'fa-chart-line' : ($cp_subsection === 'workload' ? 'fa-scale-balanced' : 'fa-people-group')); ?>" aria-hidden="true"></i></span>
-                <div><h3><?php echo esc_html($cp_title); ?></h3><p><?php echo esc_html($cp_description); ?> This page will use the existing staff accounts and manager relationship records; it will not create a duplicate team database.</p><span class="hcp-phase-note">Functionality scheduled for Phase <?php echo (int) $cp_phase; ?></span></div>
-            </section>
+            <?php
+                if (class_exists('HC_Control_Panel')) {
+                    if ($cp_subsection === 'managers') {
+                        HC_Control_Panel::render_team_managers();
+                    } elseif ($cp_subsection === 'performance') {
+                        HC_Control_Panel::render_team_performance();
+                    } elseif ($cp_subsection === 'workload') {
+                        HC_Control_Panel::render_team_workload();
+                    }
+                } else {
+                    echo '<div class="hcp-notice hcp-notice-error" role="alert">Team management services are unavailable.</div>';
+                }
+            ?>
         <?php elseif ($cp_section === 'settings'): ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker">ADMINISTRATION</span><h2>Control Panel Settings</h2><p>Settings are separated into dedicated, directly addressable pages.</p></div></div>
             <nav class="hcp-subnav" aria-label="Control Panel settings pages">
