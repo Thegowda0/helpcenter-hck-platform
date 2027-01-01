@@ -378,8 +378,14 @@ class HC_Agent_Announcements {
             $id
         ));
         if (!$row || $row->status!=='scheduled') return;
-        if (strtotime((string)$row->published_at) > current_time('timestamp')) {
-            wp_schedule_single_event(strtotime((string)$row->published_at),'hc_agent_announcement_publish_scheduled',array($id));
+        $zone=function_exists('wp_timezone')?wp_timezone():new DateTimeZone('UTC');
+        $publish_at=DateTimeImmutable::createFromFormat('Y-m-d H:i:s',(string)$row->published_at,$zone);
+        if (!$publish_at) {
+            error_log('[HelpCenter announcements] Invalid scheduled publication timestamp for announcement #'.$id.'.');
+            return;
+        }
+        if ($publish_at->getTimestamp() > current_datetime()->getTimestamp()) {
+            wp_schedule_single_event($publish_at->getTimestamp(),'hc_agent_announcement_publish_scheduled',array($id));
             return;
         }
         $updated = $wpdb->update($tables['announcements'],array('status'=>'published','updated_at'=>current_time('mysql')),array('id'=>$id,'status'=>'scheduled'),array('%s','%s'),array('%d','%s'));
