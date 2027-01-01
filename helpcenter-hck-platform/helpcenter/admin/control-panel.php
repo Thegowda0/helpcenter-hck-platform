@@ -227,8 +227,10 @@ button,input{font:inherit}
         </nav>
     </div>
     <div class="hcp-sidebar-bottom">
-        <a href="<?php echo esc_url(home_url('/helpcenter/admin/documentation/')); ?>"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><span>Help & documentation</span></a>
+        <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><span>HelpCenter Admin</span></a>
+        <?php if (current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())): ?>
         <a href="<?php echo esc_url(home_url('/support-operations/')); ?>"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>Support Operations</span></a>
+        <?php endif; ?>
     </div>
 </aside>
 
