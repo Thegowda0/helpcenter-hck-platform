@@ -11,6 +11,7 @@ final class HC_Control_Panel {
     public static function register() {
         add_action('admin_post_hc_cp_create_agent', array(__CLASS__, 'handle_create_agent'));
         add_action('admin_post_hc_cp_create_manager', array(__CLASS__, 'handle_create_manager'));
+        add_action('admin_post_hc_cp_update_manager_profile', array(__CLASS__, 'handle_update_manager_profile'));
         add_action('admin_post_hc_cp_transfer_team_agents', array(__CLASS__, 'handle_transfer_team_agents'));
         add_action('admin_post_hc_cp_delete_manager', array(__CLASS__, 'handle_delete_manager'));
         add_action('admin_post_hc_cp_team_capacity_save', array(__CLASS__, 'handle_team_capacity_save'));
@@ -197,6 +198,78 @@ final class HC_Control_Panel {
         self::redirect('agent-directory/' . $agent_id);
     }
 
+
+
+    public static function handle_update_manager_profile() {
+        self::require_admin('hc_cp_update_manager_profile');
+        $manager_id = absint($_POST['manager_id'] ?? 0);
+        $manager = $manager_id ? get_userdata($manager_id) : false;
+        if (!$manager || !in_array('hc_support_manager', (array) $manager->roles, true)) {
+            self::set_flash('managers', 'error', 'Only an existing Support Manager profile can be edited here. Administrator fallback accounts are managed through WordPress Users.');
+            self::redirect($manager_id ? 'teams-and-management/managers/' . $manager_id : 'teams-and-management/managers');
+        }
+
+        $name = isset($_POST['display_name']) && !is_array($_POST['display_name'])
+            ? sanitize_text_field(wp_unslash($_POST['display_name'])) : '';
+        $email = isset($_POST['user_email']) && !is_array($_POST['user_email'])
+            ? sanitize_email(wp_unslash($_POST['user_email'])) : '';
+        if ($name === '' || strlen($name) > 120 || !is_email($email)) {
+            self::set_flash('managers', 'error', 'Enter a manager name up to 120 characters and a valid work email address. No profile details were changed.');
+            self::redirect('teams-and-management/managers/' . $manager_id);
+        }
+
+        $email_owner = email_exists($email);
+        if ($email_owner && (int) $email_owner !== $manager_id) {
+            self::set_flash('managers', 'error', 'That work email address is already assigned to another WordPress account. No profile details were changed.');
+            self::redirect('teams-and-management/managers/' . $manager_id);
+        }
+
+        $old_name = (string) $manager->display_name;
+        $old_email = (string) $manager->user_email;
+        $updated = wp_update_user(array(
+            'ID' => $manager_id,
+            'display_name' => $name,
+            'user_email' => $email,
+        ));
+        if (is_wp_error($updated) || (int) $updated !== $manager_id) {
+            $message = is_wp_error($updated) ? $updated->get_error_message() : 'WordPress did not confirm the manager profile update.';
+            self::set_flash('managers', 'error', $message . ' The profile was not marked as saved.');
+            self::redirect('teams-and-management/managers/' . $manager_id);
+        }
+
+        $verified = get_userdata($manager_id);
+        if (!$verified
+            || (string) $verified->display_name !== $name
+            || strcasecmp((string) $verified->user_email, $email) !== 0) {
+            $rollback = wp_update_user(array(
+                'ID' => $manager_id,
+                'display_name' => $old_name,
+                'user_email' => $old_email,
+            ));
+            if (is_wp_error($rollback) || (int) $rollback !== $manager_id) {
+                error_log('[Control Panel] Manager profile verification failed and the previous profile values could not be restored for user ' . $manager_id . '.');
+            }
+            self::set_flash('managers', 'error', 'The updated manager details could not be verified. The previous values were restored where WordPress allowed it.');
+            self::redirect('teams-and-management/managers/' . $manager_id);
+        }
+
+        global $wpdb;
+        $audit_table = $wpdb->prefix . 'hc_agent_team_audit';
+        $audit_saved = $wpdb->insert($audit_table, array(
+            'actor_id' => get_current_user_id(),
+            'subject_id' => $manager_id,
+            'action_key' => 'manager_profile_updated',
+            'old_value' => wp_json_encode(array('display_name'=>$old_name,'user_email'=>$old_email)),
+            'new_value' => wp_json_encode(array('display_name'=>$name,'user_email'=>$email)),
+            'created_at' => current_time('mysql'),
+        ), array('%d','%d','%s','%s','%s','%s'));
+        if ($audit_saved === false) {
+            error_log('[Control Panel] Manager profile updated but its team audit record could not be written for user ' . $manager_id . ': ' . $wpdb->last_error);
+        }
+
+        self::set_flash('managers', 'success', 'Manager name and work email were updated and verified. The WordPress login ID and support role were unchanged.');
+        self::redirect('teams-and-management/managers/' . $manager_id);
+    }
 
     public static function handle_transfer_team_agents() {
         self::require_admin('hc_cp_transfer_team_agents');
@@ -831,6 +904,22 @@ final class HC_Control_Panel {
                 <article><span>HCK active</span><strong><?php echo (int) $summary['hck']['active']; ?></strong><small><?php echo $summary['hck']['unknown'] ? 'Some data unavailable' : 'Ticket workload'; ?></small></article>
             </div>
         </section>
+        <?php if ($is_admin && $is_support_manager): ?>
+        <section class="hcp-surface hcp-manager-edit-card">
+            <div class="hcp-section-heading"><div><h3>Manager details</h3><p>Update the manager’s display name and work email. The WordPress login ID and Support Manager role are kept unchanged.</p></div></div>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
+                <input type="hidden" name="action" value="hc_cp_update_manager_profile">
+                <input type="hidden" name="manager_id" value="<?php echo $manager_id; ?>">
+                <?php wp_nonce_field('hc_cp_update_manager_profile'); ?>
+                <div class="hcp-form-grid">
+                    <label><span>Manager full name</span><input type="text" name="display_name" maxlength="120" value="<?php echo esc_attr($manager->display_name); ?>" autocomplete="name" required></label>
+                    <label><span>Work email address</span><input type="email" name="user_email" maxlength="190" value="<?php echo esc_attr($manager->user_email); ?>" autocomplete="email" required></label>
+                </div>
+                <p class="hcp-form-note">Email changes are handled by WordPress. Use Users &amp; Roles to change the manager’s support role or transfer their team.</p>
+                <button type="submit" class="hcp-primary-button"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save Manager Details</button>
+            </form>
+        </section>
+        <?php endif; ?>
         <section class="hcp-surface hcp-team-capacity-panel">
             <div class="hcp-section-heading"><div><h3>Team capacity defaults</h3><p>These limits apply to agents without an individual override. Leave a field blank to inherit the global default.</p></div></div>
             <div class="hcp-form-grid">
