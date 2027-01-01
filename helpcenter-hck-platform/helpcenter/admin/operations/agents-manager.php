@@ -60,6 +60,7 @@ $agent_queue_states = class_exists('HC_Agent_Team_Management')
     : array();
 $agent_ids_only = array_map('absint', wp_list_pluck(array_values(array_filter($agent_users,function($user){return in_array('hc_support_agent',(array)$user->roles,true);})), 'ID'));
 $agent_manager_assignments = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::manager_assignments_for_users($agent_ids_only) : array();
+$agent_performance = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::performance_summary($agent_ids_only) : array();
 $agent_team_counts = array();
 foreach ($agent_manager_assignments as $assigned_agent_id=>$assigned_manager_id) {
     $assigned_manager_id=absint($assigned_manager_id);
@@ -191,6 +192,17 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
                     </section>
                     <section class="hc-agent-overview-panel">
                         <header><div><span class="hc-agents-kicker">RECENT ACTIVITY</span><h2>Team activity</h2><p>Latest manager, role and queue-participation changes.</p></div><i class="fa-solid fa-clock-rotate-left"></i></header>
+                        <div class="hc-agent-overview-performance">
+                            <?php foreach(array('helpcenter'=>'HelpCenter','hck'=>'HCK Ticket') as $product_key=>$product_label): $metric=$agent_performance[$product_key]??array(); ?>
+                                <div>
+                                    <strong><?php echo esc_html($product_label); ?></strong>
+                                    <span>First response: <?php echo isset($metric['avg_first_response_minutes'])&&$metric['avg_first_response_minutes']!==null?number_format_i18n($metric['avg_first_response_minutes'],1).' min':'Not recorded'; ?></span>
+                                    <span>Resolution: <?php echo isset($metric['avg_resolution_minutes'])&&$metric['avg_resolution_minutes']!==null?number_format_i18n($metric['avg_resolution_minutes'],1).' min':'Not recorded'; ?></span>
+                                    <span>Reopens: <?php echo isset($metric['reopens'])&&$metric['reopens']!==null?number_format_i18n($metric['reopens']):'Not recorded'; ?></span>
+                                    <span>Feedback: <?php echo isset($metric['feedback_average'])&&$metric['feedback_average']!==null?number_format_i18n($metric['feedback_average'],2).' / '.$metric['feedback_count'].' ratings':'Not recorded'; ?></span>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
                         <?php if (!$agent_activity): ?><p>No team activity recorded yet.</p><?php else: ?>
                             <div class="hc-agent-overview-activity">
                             <?php foreach ($agent_activity as $event): ?>
@@ -1294,6 +1306,10 @@ body.hc-agent-overview-open{overflow:hidden!important}
 #hc-agents-admin .hc-agent-overview-team-list strong{color:#42516a;font-size:9px}
 #hc-agents-admin .hc-agent-overview-team-list small{color:#9aa4b3;font-size:8px}
 #hc-agents-admin .hc-agent-overview-team-list b{flex:0 0 auto;color:#5146bd;font-size:9px}
+#hc-agents-admin .hc-agent-overview-performance{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+#hc-agents-admin .hc-agent-overview-performance>div{display:grid;gap:4px;padding:9px;border:1px solid #e8edf3;border-radius:8px;background:#fafbfe}
+#hc-agents-admin .hc-agent-overview-performance strong{color:#4b5870;font-size:9px}
+#hc-agents-admin .hc-agent-overview-performance span{color:#8793a5;font-size:8px;line-height:1.4}
 #hc-agents-admin .hc-agent-overview-activity{display:grid;gap:0;margin-top:8px}
 #hc-agents-admin .hc-agent-overview-activity>div{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:8px 0;border-bottom:1px solid #eef1f5}
 #hc-agents-admin .hc-agent-overview-activity strong{color:#45536a;font-size:9px}
