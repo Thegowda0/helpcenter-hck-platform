@@ -5,6 +5,7 @@
  */
 $root = __DIR__ . '/../helpcenter-hck-platform/';
 $portal = (string) file_get_contents($root . 'helpcenter/class-hc-agent-portal.php');
+$control_panel = (string) file_get_contents($root . 'helpcenter/class-hc-control-panel.php');
 $live = (string) file_get_contents($root . 'helpcenter/class-hc-live-support.php');
 $integration = (string) file_get_contents($root . 'hck-ticket/hck-integration.php');
 $hck_core = (string) file_get_contents($root . 'hck-ticket/hck-core.php');
@@ -23,7 +24,7 @@ function hc_v0173_check($ok, $message) {
 }
 
 $required_sources = array(
-    'Agent Desk portal' => $portal, 'HelpCenter live support' => $live,
+    'Agent Desk portal' => $portal, 'Control Panel staff roles' => $control_panel, 'HelpCenter live support' => $live,
     'HCK integration' => $integration, 'HCK core access helpers' => $hck_core,
     'HCK agent dashboard' => $hck_dashboard, 'Support Agents directory' => $agents_admin,
     'Agent chat stylesheet' => $chat_css, 'Agent dashboard stylesheet' => $polish_css,
@@ -141,8 +142,10 @@ hc_v0173_check(
 hc_v0173_check(
     strpos($portal, "if(\$id===\$actor_id)") !== false
     && strpos($portal, 'Only a site administrator can delete a support-manager account.') !== false
-    && strpos($portal, 'Only a site administrator can create a support-manager account.') !== false,
-    'support managers cannot delete themselves or manage other manager accounts; only admins create/delete managers'
+    && strpos($control_panel, "add_action('admin_post_hc_cp_create_manager'") !== false
+    && strpos($control_panel, "self::require_admin('hc_cp_create_manager')") !== false
+    && strpos($control_panel, "current_user_can('manage_options')") !== false,
+    'support managers cannot delete themselves or manage other manager accounts; manager creation is now administrator-only through Control Panel'
 );
 
 hc_v0173_check(
