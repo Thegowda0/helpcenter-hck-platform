@@ -8,6 +8,8 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 const ajax = read('helpcenter-hck-platform/hck-ticket/hck-ajax.php');
 const phase2 = read('helpcenter-hck-platform/hck-ticket/hck-phase2.php');
 const core = read('helpcenter-hck-platform/hck-ticket/hck-core.php');
+const integration = read('helpcenter-hck-platform/hck-ticket/hck-integration.php');
+const emails = read('helpcenter-hck-platform/hck-ticket/hck-emails.php');
 
 function body(source, name) {
   const start = source.indexOf(`function ${name}(`);
@@ -179,4 +181,23 @@ assert.ok(customerNoteWriter.includes('$customer_uid = hck_get_ticket_user_id($t
 assert.ok(customerNoteWriter.includes("'customer_user_id'=>$customer_uid,'customer_email'=>$email"),
   'new customer notes persist the canonical customer ID with the ticket email');
 
-console.log('PASS: HCK ticket authorization, merged-ticket immutability, read-only access and independent reopen capacity');
+const createGuestLinkStart = integration.indexOf('public static function create_guest_access_link(');
+const createGuestLinkEnd = integration.indexOf('\n    private static function create_guest_claim(', createGuestLinkStart);
+const createGuestLink = integration.slice(createGuestLinkStart, createGuestLinkEnd);
+assert.ok(createGuestLinkStart >= 0 && createGuestLinkEnd > createGuestLinkStart, 'guest link creation method exists');
+assert.match(createGuestLink, /hck_get_ticket_user_id\(\$ticket\)>0/, 'guest OTP links are never created for registered or deleted-account ticket owners, including legacy customer_id rows');
+assert.match(createGuestLink, /!empty\(\$ticket->merged_into\)/, 'guest OTP links are never created for merged source tickets');
+assert.match(createGuestLink, /strtolower\(sanitize_email\(\(string\)\(\$ticket->customer_email\?\?''\)\)\)!==strtolower\(\$email\)/, 'guest OTP links must target the ticket’s exact stored email address');
+assert.match(integration, /if \(!\$locked \|\| hck_get_ticket_user_id\(\$locked\)>0 \|\| !empty\(\$locked->merged_into\)\)/, 'resend access uses canonical user_id/customer_id ownership rather than user_id alone');
+assert.match(adminTicketView, /if \(\$can_handle && hck_get_ticket_user_id\(\$ticket\) <= 0 && !empty\(\$ticket->customer_email\)\)/, 'staff resend access control also hides the action for legacy-linked and deleted-account owners');
+
+const emailTagsStart = emails.indexOf('function hck_email_build_tags(');
+const emailTagsEnd = emails.indexOf('\n}', emailTagsStart) + 2;
+const emailTags = emails.slice(emailTagsStart, emailTagsEnd);
+assert.match(emailTags, /\$ticket_url = \(\$ticket_owner_id > 0 && !\$user\) \? '' : hck_customer_url/, 'emails do not expose a customer portal URL when the historical account owner no longer exists');
+assert.equal((emails.match(/\$is_guest = hck_get_ticket_user_id\(\$ticket\) <= 0;/g) || []).length, 4, 'new-ticket, reply, resolved and closed notifications classify guests from canonical ticket ownership');
+assert.doesNotMatch(emails, /if \(!\$user && class_exists\('HCK_HelpCenter_Integration'\)\)/, 'a missing WordPress account is not mistaken for an unclaimed guest ticket');
+assert.match(phase2, /\$target_owner_id <= 0 && class_exists\('HCK_HelpCenter_Integration'\)/, 'merge notification creates a new guest link only for genuinely guest-owned destination tickets');
+assert.match(phase2, /\$ticket_owner_id <= 0 && class_exists\('HCK_HelpCenter_Integration'\)/, 'reopen notification creates a guest link only for genuinely guest-owned tickets');
+
+console.log('PASS: HCK ownership, guest-token lifecycle, merged-ticket immutability, read-only access and independent reopen capacity');

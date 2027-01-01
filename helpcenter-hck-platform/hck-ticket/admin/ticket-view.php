@@ -280,7 +280,7 @@ if (is_array($related) && function_exists('wc_get_order')) {
                     <i class="fas fa-external-link-alt"></i> WordPress User Profile
                 </a>
                 <?php endif; ?>
-                <?php if ($can_handle && !$customer && empty($ticket->user_id) && !empty($ticket->customer_email)): ?>
+                <?php if ($can_handle && hck_get_ticket_user_id($ticket) <= 0 && !empty($ticket->customer_email)): ?>
                 <button type="button" id="hckResendGuestAccess" data-ticket-id="<?php echo (int)$ticket_id; ?>" class="hck-admin-btn hck-admin-btn-outline hck-admin-btn-sm" style="margin-top:12px;width:100%;justify-content:center;">
                     <i class="fas fa-paper-plane"></i> Resend secure guest access link
                 </button>

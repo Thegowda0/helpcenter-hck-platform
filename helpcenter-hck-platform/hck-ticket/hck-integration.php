@@ -1237,6 +1237,13 @@ class HCK_HelpCenter_Integration {
         global $wpdb;
         $email=sanitize_email($email); $ticket_id=absint($ticket_id);
         if (!$ticket_id || !is_email($email)) return false;
+        $wpdb->last_error='';
+        $ticket=hck_get_ticket($ticket_id);
+        if (!empty($wpdb->last_error) || !$ticket || !empty($ticket->merged_into)
+            || hck_get_ticket_user_id($ticket)>0
+            || strtolower(sanitize_email((string)($ticket->customer_email??'')))!==strtolower($email)) {
+            return false;
+        }
         $token=bin2hex(random_bytes(32)); $now=current_time('mysql');
         $expires=wp_date('Y-m-d H:i:s',time()+7*DAY_IN_SECONDS);
         $ok=$wpdb->insert($wpdb->prefix.'hck_guest_access_tokens',array('ticket_id'=>$ticket_id,'email'=>$email,'token_hash'=>hash('sha256',$token),'expires_at'=>$expires,'created_at'=>$now));
@@ -2104,7 +2111,7 @@ class HCK_HelpCenter_Integration {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'The ticket could not be locked safely. No guest-access link was changed.'),503);
         }
-        if (!$locked || (int)($locked->user_id??0)>0 || !empty($locked->merged_into)) {
+        if (!$locked || hck_get_ticket_user_id($locked)>0 || !empty($locked->merged_into)) {
             $wpdb->query('ROLLBACK');
             wp_send_json_error(array('message'=>'This ticket is already linked to an account, was merged, or no longer exists.'),404);
         }

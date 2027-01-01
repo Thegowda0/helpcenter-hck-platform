@@ -22,8 +22,8 @@ assert.match(resend,/hck_is_agent\(\)[\s\S]*check_ajax_referer\('hck_nonce','non
 assert.ok(resend.indexOf('START TRANSACTION')<resend.indexOf('SELECT * FROM {$tickets} WHERE id=%d FOR UPDATE')
   && resend.indexOf('hck_user_can_handle_ticket($locked)')>resend.indexOf('FOR UPDATE'),
   'current ticket ownership is rechecked only after the ticket row is locked');
-assert.match(resend,/\(int\)\(\$locked->user_id\?\?0\)>0\s*\|\|\s*!empty\(\$locked->merged_into\)/,
-  'resend is restricted to unclaimed, unmerged guest tickets');
+assert.match(resend,/hck_get_ticket_user_id\(\$locked\)>0\s*\|\|\s*!empty\(\$locked->merged_into\)/,
+  'resend is restricted to genuinely unclaimed, unmerged tickets, including legacy customer_id ownership');
 assert.match(resend,/hck_notification_transaction_tables\(array\(\$tickets,\$tokens,\$logs\),true\)/,
   'ticket, token, audit and notification/outbox storage readiness are checked before transaction');
 assert.match(create,/bin2hex\(random_bytes\(32\)\)[\s\S]*hash\('sha256',\$token\)/,
