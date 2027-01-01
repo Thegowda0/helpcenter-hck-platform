@@ -5029,8 +5029,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $id=absint($_POST['agent_id']??0);$user=get_user_by('id',$id);
         if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true) || in_array('hc_support_manager',(array)$user->roles,true))) wp_send_json_error(array('message'=>'Support agent or manager not found.'),404);
         $is_admin=current_user_can('manage_options');
-        if(!$is_admin && (in_array('hc_support_manager',(array)$user->roles,true) || $id===get_current_user_id())) wp_send_json_error(array('message'=>'Only a site administrator can change another support manager or modify their own support-manager account.'),403);
-        $task=sanitize_key($_POST['task']??'');global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
+        $task=sanitize_key($_POST['task']??'');
+        if(!$is_admin){
+            $permission=$task==='availability'?'team_availability':(in_array($task,array('capacity','hck_capacity'),true)?'team_capacity':'');
+            if(!$permission || !class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_can_manage_agent(get_current_user_id(),$id,$permission)){
+                wp_send_json_error(array('message'=>'You do not have permission to perform this action for this team member.'),403);
+            }
+        } elseif (in_array('hc_support_manager',(array)$user->roles,true) && !$is_admin) {
+            wp_send_json_error(array('message'=>'Only a site administrator can modify another support manager.'),403);
+        }
+        global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
         if ($task==='availability') {
             $on=absint($_POST['available']??0)?1:0;
             if (self::set_availability_session($id,$on?'available':'offline','admin') === false) {
@@ -5054,6 +5062,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 if(!is_array($map))$map=array();
                 $map[(string)$id]=$cap;
                 HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($map));
+            }
+        } elseif ($task==='hck_capacity') {
+            $cap=absint($_POST['capacity']??0);
+            if($cap<1||$cap>500)wp_send_json_error(array('message'=>'HCK ticket capacity must be between 1 and 500.'),400);
+            if(function_exists('hck_sync_agent_ticket_capacity')){
+                if(!hck_sync_agent_ticket_capacity($id,$cap))wp_send_json_error(array('message'=>'HCK ticket capacity could not be saved.'),500);
+            }else{
+                update_user_meta($id,'hck_agent_capacity',$cap);
             }
         } elseif ($task==='force_logout') {
             $released=self::force_logout_agent_account(
