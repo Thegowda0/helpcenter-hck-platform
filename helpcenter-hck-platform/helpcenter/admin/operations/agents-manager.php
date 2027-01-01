@@ -149,7 +149,9 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
             <section class="hc-agent-overview-view">
                 <div class="hc-agent-overview-kpis">
                     <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['directory']); ?>"><span>Support staff</span><strong><?php echo (int)$agent_total_count; ?></strong><small><?php echo (int)$agent_manager_count; ?> managers · <?php echo max(0,$agent_total_count-$agent_manager_count); ?> agents</small><i class="fa-solid fa-users"></i></a>
-                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['directory']); ?>"><span>Marked available</span><strong><?php echo (int)$agent_available_count; ?></strong><small>Based on staff availability state</small><i class="fa-solid fa-signal"></i></a>
+                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['directory']); ?>"><span>Available</span><strong><?php echo (int)$agent_available_count; ?></strong><small>Presence is fresh and below product capacity</small><i class="fa-solid fa-signal"></i></a>
+                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['directory']); ?>"><span>Busy / at capacity</span><strong><?php echo (int)$agent_busy_count; ?></strong><small>Available presence but on cooldown or capacity reached</small><i class="fa-solid fa-gauge-high"></i></a>
+                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['directory']); ?>"><span>Offline</span><strong><?php echo (int)$agent_offline_count; ?></strong><small>Not available or no recent presence heartbeat</small><i class="fa-solid fa-moon"></i></a>
                     <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['teams']); ?>"><span>Queue-excluded staff</span><strong><?php echo (int)$agent_excluded_count; ?></strong><small>Excluded from one or both product queues</small><i class="fa-solid fa-user-slash"></i></a>
                     <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['bug-reports']); ?>"><span>Open bug reports</span><strong><?php echo $agent_open_bug_reports === null ? '—' : (int)$agent_open_bug_reports; ?></strong><small>New, in review or awaiting agent response</small><i class="fa-solid fa-bug"></i></a>
                 </div>
@@ -160,17 +162,37 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
                         <header><span class="hc-agent-product-icon is-helpcenter"><i class="fa-solid fa-comments"></i></span><div><strong>HelpCenter</strong><small>Live human-support conversations</small></div></header>
                         <strong class="hc-agent-product-total"><?php echo (int)$agent_hc_workload_total; ?></strong><span class="hc-agent-product-caption">Active / waiting-agent assignments</span>
                         <div class="hc-agent-product-footer"><span>Unassigned queue</span><strong><?php echo $agent_unassigned_hc === null ? 'Unavailable' : (int)$agent_unassigned_hc; ?></strong></div>
+                        <div class="hc-agent-product-footer"><span>Pending customer follow-ups</span><strong><?php echo $agent_hc_followups === null ? 'Unavailable' : (int)$agent_hc_followups; ?></strong></div>
                     </article>
                     <article class="hc-agent-overview-product-card">
                         <header><span class="hc-agent-product-icon is-hck"><i class="fa-solid fa-ticket"></i></span><div><strong>HCK Ticket</strong><small>Ticket assignments</small></div></header>
                         <strong class="hc-agent-product-total"><?php echo (int)$agent_hck_workload_total; ?></strong><span class="hc-agent-product-caption">Active ticket assignments</span>
                         <div class="hc-agent-product-footer"><span>Unassigned queue</span><strong><?php echo $agent_unassigned_hck === null ? 'Unavailable' : (int)$agent_unassigned_hck; ?></strong></div>
+                        <div class="hc-agent-product-footer"><span>Awaiting customer response</span><strong><?php echo $agent_hck_followups === null ? 'Unavailable' : (int)$agent_hck_followups; ?></strong></div>
                     </article>
                 </div>
 
                 <div class="hc-agent-overview-lower-grid">
-                    <section class="hc-agent-overview-panel"><header><div><span class="hc-agents-kicker">TEAM MANAGEMENT</span><h2>Manage your teams</h2><p>Assign staff to managers and control new-work eligibility independently for each product.</p></div><i class="fa-solid fa-people-group"></i></header><a class="hc-agent-overview-link" href="<?php echo esc_url($agent_view_urls['teams']); ?>">Open Teams &amp; Management <i class="fa-solid fa-arrow-right"></i></a></section>
-                    <section class="hc-agent-overview-panel"><header><div><span class="hc-agents-kicker">STAFF COMMUNICATION</span><h2>Announcements</h2><p>Publish operational notices to all staff, selected people or a manager's team.</p></div><i class="fa-solid fa-bullhorn"></i></header><a class="hc-agent-overview-link" href="<?php echo esc_url($agent_view_urls['announcements']); ?>">Open Announcements <i class="fa-solid fa-arrow-right"></i></a></section>
+                    <section class="hc-agent-overview-panel">
+                        <header><div><span class="hc-agents-kicker">TEAM OWNERSHIP</span><h2>Teams at a glance</h2><p>Current manager assignment counts. Workload remains split by product.</p></div><i class="fa-solid fa-people-group"></i></header>
+                        <div class="hc-agent-overview-team-list">
+                            <?php foreach ($hc_manager_options as $manager_option): $manager_id=(int)$manager_option['id']; ?>
+                                <div><span><strong><?php echo esc_html($manager_option['name']); ?></strong><small><?php echo $manager_option['role']==='administrator'?'Administrator fallback':'Support manager'; ?></small></span><b><?php echo (int)($agent_team_counts[$manager_id]??0); ?> agents</b></div>
+                            <?php endforeach; ?>
+                        </div>
+                        <a class="hc-agent-overview-link" href="<?php echo esc_url($agent_view_urls['teams']); ?>">Open Teams &amp; Management <i class="fa-solid fa-arrow-right"></i></a>
+                    </section>
+                    <section class="hc-agent-overview-panel">
+                        <header><div><span class="hc-agents-kicker">RECENT ACTIVITY</span><h2>Team activity</h2><p>Latest manager, role and queue-participation changes.</p></div><i class="fa-solid fa-clock-rotate-left"></i></header>
+                        <?php if (!$agent_activity): ?><p>No team activity recorded yet.</p><?php else: ?>
+                            <div class="hc-agent-overview-activity">
+                            <?php foreach ($agent_activity as $event): ?>
+                                <div><strong><?php echo esc_html(ucwords(str_replace(array('_','-'),' ',(string)$event->action_key))); ?></strong><small><?php echo esc_html($event->subject_name?:'Account #'.(int)$event->subject_id); ?> · <?php echo esc_html($event->actor_name?:'System'); ?></small><time><?php echo esc_html((string)$event->created_at); ?></time></div>
+                            <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                        <a class="hc-agent-overview-link" href="<?php echo esc_url($agent_view_urls['announcements']); ?>">Open Announcements <i class="fa-solid fa-arrow-right"></i></a>
+                    </section>
                 </div>
             </section>
         <?php elseif ($agent_view === 'create'): ?>
@@ -1178,6 +1200,17 @@ body.hc-agent-overview-open{overflow:hidden!important}
 #hc-agents-admin .hc-agent-overview-panel>header>i{color:#8b83d0;font-size:15px}
 #hc-agents-admin .hc-agent-overview-link{display:inline-flex;align-items:center;gap:8px;margin-top:17px;color:#5146bd;text-decoration:none;font-size:10px;font-weight:800}
 #hc-agents-admin .hc-agent-overview-link:hover{color:#342d91}
+#hc-agents-admin .hc-agent-overview-team-list{display:grid;gap:7px;margin-top:12px}
+#hc-agents-admin .hc-agent-overview-team-list>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 9px;border:1px solid #edf0f5;border-radius:8px;background:#fafbfe}
+#hc-agents-admin .hc-agent-overview-team-list>div>span{display:grid;gap:3px;min-width:0}
+#hc-agents-admin .hc-agent-overview-team-list strong{color:#42516a;font-size:9px}
+#hc-agents-admin .hc-agent-overview-team-list small{color:#9aa4b3;font-size:8px}
+#hc-agents-admin .hc-agent-overview-team-list b{flex:0 0 auto;color:#5146bd;font-size:9px}
+#hc-agents-admin .hc-agent-overview-activity{display:grid;gap:0;margin-top:8px}
+#hc-agents-admin .hc-agent-overview-activity>div{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:8px 0;border-bottom:1px solid #eef1f5}
+#hc-agents-admin .hc-agent-overview-activity strong{color:#45536a;font-size:9px}
+#hc-agents-admin .hc-agent-overview-activity small{grid-column:1;color:#929dae;font-size:8px}
+#hc-agents-admin .hc-agent-overview-activity time{grid-column:2;grid-row:1/3;align-self:center;color:#a0a9b6;font-size:8px}
 #hc-agents-admin .hc-agent-create-intro{display:flex;align-items:center;gap:12px;margin:0 0 15px;padding:15px 17px;border:1px solid #e5e9f1;border-radius:13px;background:#fff}
 #hc-agents-admin .hc-agent-create-step{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:11px;background:#efefff;color:#574cc1;font-size:15px}
 #hc-agents-admin .hc-agent-create-intro h2{margin:0 0 4px;color:#304057;font-size:13px}
