@@ -1529,7 +1529,7 @@ final class HC_Control_Panel {
             self::set_flash('bug-reports', 'error', 'The selected bug report no longer exists.');
             self::redirect('bug-reports');
         }
-        if (!current_user_can('manage_options') && !in_array((int) $row->user_id, self::current_manager_team_ids(), true)) {
+        if (!current_user_can('manage_options') && !in_array((int) $row->user_id, array_merge(self::current_manager_team_ids(), array(get_current_user_id())), true)) {
             self::set_flash('bug-reports', 'error', 'Managers can update reports submitted by their own direct-report agents only.');
             self::redirect('bug-reports');
         }
@@ -1568,7 +1568,7 @@ final class HC_Control_Panel {
         $rows = $wpdb->get_results("SELECT r.*,u.display_name,u.user_email,u.user_login FROM {$table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id ORDER BY FIELD(r.status,'new','in_review','resolved'),r.created_at DESC LIMIT 200");
         $reports = array();
         foreach ((array) $rows as $row) {
-            if (!$is_admin && !in_array((int) $row->user_id, $team_ids, true)) continue;
+            if (!$is_admin && !in_array((int) $row->user_id, array_merge($team_ids, array(get_current_user_id())), true)) continue;
             if ($status_filter === 'open' && $row->status === 'resolved') continue;
             if ($status_filter !== 'open' && $status_filter !== 'all' && $row->status !== $status_filter) continue;
             if ($query !== '') {
@@ -1653,6 +1653,8 @@ final class HC_Control_Panel {
                 $recent_reports = $wpdb->get_results("SELECT r.*,u.display_name,u.user_email FROM {$reports_table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id ORDER BY FIELD(r.status,'new','in_review','resolved'),r.created_at DESC LIMIT 5");
             } else {
                 $team_ids = self::current_manager_team_ids();
+                $team_ids[] = get_current_user_id();
+                $team_ids = array_values(array_unique(array_filter(array_map('absint', $team_ids))));
                 if ($team_ids) {
                     $marks = implode(',', array_fill(0,count($team_ids),'%d'));
                     $sql = $wpdb->prepare("SELECT COUNT(*) FROM {$reports_table} WHERE status<>'resolved' AND user_id IN ({$marks})", $team_ids);
