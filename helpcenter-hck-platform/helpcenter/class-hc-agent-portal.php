@@ -5087,9 +5087,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function agent_directory(){
-        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator or authorized manager permission required.'),403);
         global $wpdb;
-        $agent_ids=self::eligible_support_agent_ids();
+        $actor_id=get_current_user_id();
+        if(!current_user_can('manage_options')){
+            if(!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_has_permission($actor_id,'team_view')) wp_send_json_error(array('message'=>'You do not have permission to view a team directory.'),403);
+            $team_users=HC_Agent_Team_Management::agents_for_manager($actor_id);
+            $agent_ids=array_map('absint',wp_list_pluck($team_users,'ID'));
+        }else{
+            $agent_ids=self::eligible_support_agent_ids();
+        }
         $users=$agent_ids?get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $presence=$wpdb->prefix.'hc_ai_support_presence';
 
@@ -5207,7 +5214,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
     }
     public static function bulk_delete_agents() {
-        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        if(!current_user_can('manage_options')||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Only a site administrator can delete support accounts.'),403);
         $raw=wp_unslash($_POST['agent_ids']??array());
         $ids=is_array($raw)?$raw:explode(',',(string)$raw);
         $ids=array_values(array_unique(array_filter(array_map('absint',$ids))));
@@ -5276,7 +5283,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     public static function search_agents() {
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Forbidden'),403);
         $q=sanitize_text_field(wp_unslash($_POST['q']??''));
-        $ids=self::eligible_support_agent_ids();
+        if(!current_user_can('manage_options')){
+            $actor_id=get_current_user_id();
+            if(!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_has_permission($actor_id,'team_view')) wp_send_json_error(array('message'=>'You do not have permission to search team members.'),403);
+            $team_users=HC_Agent_Team_Management::agents_for_manager($actor_id);
+            $ids=array_map('absint',wp_list_pluck($team_users,'ID'));
+        }else{
+            $ids=self::eligible_support_agent_ids();
+        }
         $args=array('include'=>$ids,'orderby'=>'display_name','order'=>'ASC','number'=>100);
         if($q!=='') { $args['search']='*'.esc_attr($q).'*'; $args['search_columns']=array('user_login','user_email','display_name'); }
         $users=$ids?get_users($args):array();
