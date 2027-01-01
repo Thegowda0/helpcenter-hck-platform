@@ -64,14 +64,14 @@ assert.match(controlPanel, /\<\?php if \(\$is_admin\): \?\>[\s\S]*?render_direct
 assert.match(controlPanel, /HC_Agent_Portal::delete_support_agent_account/,
   'agent deletion must reuse the safe logout and assignment-release service');
 
-assert.match(portal, /HelpCenter conversation capacity updated/,
-  'HelpCenter capacity remains a separate action');
-assert.match(portal, /HCK Ticket capacity updated independently/,
-  'HCK capacity remains a separate action');
+assert.match(portal, /HelpCenter individual capacity override saved/,
+  'HelpCenter individual capacity override remains a separate action and has an explicit reset-to-inherit path');
+assert.match(portal, /HCK Ticket individual capacity override saved/,
+  'HCK individual capacity override remains separate from HelpCenter and has its own reset-to-inherit path');
 assert.match(controlPanel, /Existing assignments were not removed/,
   'queue exclusion must preserve existing ticket and conversation ownership');
-assert.match(controlPanel, /task, array\('availability', 'capacity', 'hck_capacity', 'queue'\)/,
-  'team managers can manage only availability, separate capacities and queue inclusion for their own agents');
+assert.match(controlPanel, /task, array\('availability', 'capacity', 'hck_capacity', 'reset_capacity', 'reset_hck_capacity', 'queue'\)/,
+  'team managers can manage only availability, individual capacity overrides/resets and queue inclusion for their own agents');
 
 assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
   'the new Agent Directory and profile actions must not use AJAX');
