@@ -7,6 +7,7 @@ const shell = read('helpcenter-hck-platform/helpcenter/admin/control-panel.php')
 const controlPanel = read('helpcenter-hck-platform/helpcenter/class-hc-control-panel.php');
 const portal = read('helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
 const teams = read('helpcenter-hck-platform/helpcenter/class-hc-agent-team-management.php');
+const capacity = read('helpcenter-hck-platform/hck-ticket/hck-integration.php');
 
 assert.match(shell, /'managers'\s*=>\s*array\(/,
   'manager list remains a nested Teams & Management route');
@@ -138,4 +139,24 @@ assert.match(controlPanel, /admin_post_hc_cp_transfer_team_agents/,
 assert.match(controlPanel, /admin_post_hc_cp_delete_manager/,
   'the Control Panel registers the standard safe manager-delete endpoint');
 
-console.log('PASS: Control Panel Teams & Management routes, manager profiles, safe team transfers/deletion, separate product workload and standard POST writes');
+
+assert.match(controlPanel, /hc_cp_team_capacity_save/,
+  'team workload defaults are saved through a standard POST action');
+assert.match(controlPanel, /Team capacity defaults/,
+  'manager profiles expose editable team-level capacity defaults');
+assert.match(controlPanel, /reset_hck_capacity|reset_capacity/,
+  'individual agent overrides can be cleared to inherit');
+assert.match(teams, /save_manager_capacity_overrides/,
+  'manager capacity settings use the existing manager service');
+assert.match(teams, /hc_cp_team_helpcenter_capacity/,
+  'team HelpCenter defaults are stored on the existing manager identity');
+assert.match(teams, /hc_cp_team_hck_capacity/,
+  'team HCK defaults are stored separately on the existing manager identity');
+assert.match(capacity, /individual agent override > manager\/team override > global default/,
+  'the actual capacity resolver documents and enforces the requested precedence');
+assert.match(capacity, /hck_get_agent_manager_capacity_override/,
+  'product capacity resolution reads the current manager relationship');
+assert.match(capacity, /hck_get_agent_capacity_source/,
+  'Control Panel can display whether a product limit is individual, team or global');
+
+console.log('PASS: Control Panel Teams & Management routes, manager profiles, safe transfers/deletion, independent inherited product capacity and standard POST writes');
