@@ -2603,7 +2603,20 @@ class HC_Live_Support {
         if(!$owner&&!$supervisor)wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can transfer this ticket.'),403);
         if($target_id===(int)$ticket->assigned_agent_id)wp_send_json_success(array('message'=>$target_id?'This agent already owns the conversation.':'This conversation is already unassigned.'));
         $target=$target_id?get_userdata($target_id):false;
-        if($target_id&&(!$target||!in_array($target_id,self::eligible_agent_ids(),true)))wp_send_json_error(array('message'=>'Choose an enabled Human Support agent.'),400);
+        $target_enabled=$target && class_exists('HC_Agent_Portal')
+            ? HC_Agent_Portal::user_has_helpcenter_access($target_id,false)
+            : ($target && (user_can($target_id,'manage_options')||user_can($target_id,'hc_agent_portal_access')||user_can($target_id,'hc_manage_ai_escalations')));
+        if($target_id&&(!$target||!$target_enabled))wp_send_json_error(array('message'=>'Choose an enabled Human Support agent.'),400);
+        if($target_id&&!current_user_can('manage_options')&&class_exists('HC_Agent_Team_Management')&&in_array('hc_support_manager',(array)(wp_get_current_user()->roles??array()),true)){
+            if(!HC_Agent_Team_Management::actor_can_manage_agent(get_current_user_id(),$target_id,'team_assign'))wp_send_json_error(array('message'=>'Managers may assign HelpCenter conversations only to their own team members.'),403);
+        }
+        $queue_override=!empty($_POST['override_queue_exclusion']);
+        $queue_excluded=$target_id&&class_exists('HC_Agent_Team_Management')&&HC_Agent_Team_Management::is_queue_excluded($target_id,'helpcenter');
+        if($queue_excluded&&!$queue_override)wp_send_json_error(array('message'=>'This agent is excluded from the HelpCenter live-chat queue. Restore queue participation or request an authorized override.'),409);
+        if($queue_excluded&&$queue_override){
+            $override_allowed=current_user_can('manage_options')||(class_exists('HC_Agent_Team_Management')&&HC_Agent_Team_Management::actor_can_manage_agent(get_current_user_id(),$target_id,'team_queue'));
+            if(!$override_allowed)wp_send_json_error(array('message'=>'You are not authorized to override this agent’s HelpCenter queue exclusion.'),403);
+        }
         if($target_id&&!self::agent_is_online($target_id))wp_send_json_error(array('message'=>'That agent is currently offline. Choose an online agent so the visitor is not left waiting.'),409);
         if($target_id&&self::agent_in_cooldown($target_id))wp_send_json_error(array('message'=>'That agent is still in the post-resolution cooldown period.'),409);
         $capacity_lock_held=false;
@@ -2613,7 +2626,7 @@ class HC_Live_Support {
             'assigned_agent_id'=>$target?(int)$target->ID:0,'assigned_agent_name'=>$new_name,'status'=>$new_status,
             'agent_typing_at'=>null,'visitor_typing_at'=>null,'agent_connected_at'=>null,'last_agent_seen_at'=>null,
             'accepted_at'=>$target?$now:null,'last_activity'=>$now,'queue_started_at'=>(string)($ticket->queue_started_at?:$ticket->created_at)
-        ),static function($locked_ticket)use($new_name){$old=trim((string)($locked_ticket->assigned_agent_name??''))?:'Unassigned';return 'Ticket ownership changed from '.$old.' to '.$new_name.'.';},(int)$ticket->assigned_agent_id,'ticket.transferred');
+        ),static function($locked_ticket)use($new_name,$queue_excluded,$queue_override){$old=trim((string)($locked_ticket->assigned_agent_name??''))?:'Unassigned';$message='Ticket ownership changed from '.$old.' to '.$new_name.'.';if($queue_excluded&&$queue_override)$message.=' Authorized HelpCenter queue-exclusion override.';return $message;},(int)$ticket->assigned_agent_id,'ticket.transferred');
         if($capacity_lock_held)hck_release_agent_capacity_lock($target_id);
         if(is_wp_error($result)){$meta=$result->get_error_data();$http=is_array($meta)&&!empty($meta['status'])?absint($meta['status']):500;wp_send_json_error(array('message'=>$result->get_error_message()),$http);}
         if($target)wp_clear_scheduled_hook('hc_ai_escalation_timeout',array((int)$id));

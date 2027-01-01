@@ -113,7 +113,7 @@ $stats = hck_get_admin_stats();
         <?php if ($tickets): ?>
         <form id="hckBulkTicketForm" class="hck-bulk-ticket-form">
         <input type="hidden" name="nonce" value="<?php echo esc_attr(wp_create_nonce('hck_nonce')); ?>">
-        <div class="hck-bulk-toolbar"><div><strong>Bulk ticket actions</strong><span id="hckBulkSelectedCount">0 selected</span></div><select id="hckBulkAgentSelect" class="hck-admin-select"><option value="">Choose agent…</option><?php foreach ($admins as $a): ?><option value="<?php echo (int)$a->ID; ?>"><?php echo esc_html($a->display_name); ?></option><?php endforeach; ?></select><button type="button" class="hck-admin-btn hck-admin-btn-primary hck-admin-btn-sm" id="hckBulkAssignBtn"><i class="fas fa-user-check"></i> Assign selected</button><button type="button" class="hck-admin-btn hck-admin-btn-outline hck-admin-btn-sm" id="hckBulkRemoveBtn"><i class="fas fa-user-minus"></i> Remove from agent</button></div>
+        <div class="hck-bulk-toolbar"><div><strong>Bulk ticket actions</strong><span id="hckBulkSelectedCount">0 selected</span></div><?php if (current_user_can('manage_options') || (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_has_permission(get_current_user_id(),'team_queue'))): ?><label class="hck-queue-override"><input type="checkbox" id="hckBulkQueueOverride"> Override HCK queue exclusion</label><?php endif; ?><select id="hckBulkAgentSelect" class="hck-admin-select"><option value="">Choose agent…</option><?php foreach ($admins as $a): ?><option value="<?php echo (int)$a->ID; ?>"><?php echo esc_html($a->display_name); ?></option><?php endforeach; ?></select><button type="button" class="hck-admin-btn hck-admin-btn-primary hck-admin-btn-sm" id="hckBulkAssignBtn"><i class="fas fa-user-check"></i> Assign selected</button><button type="button" class="hck-admin-btn hck-admin-btn-outline hck-admin-btn-sm" id="hckBulkRemoveBtn"><i class="fas fa-user-minus"></i> Remove from agent</button></div>
         <table class="hck-admin-table hck-admin-table-hover">
             <thead>
     <tr>
@@ -179,3 +179,4 @@ $stats = hck_get_admin_stats();
     <?php endfor; ?>
 </div>
 <?php endif; ?>
+<style id="hck-bulk-queue-override-style">.hck-queue-override{display:inline-flex;align-items:center;gap:6px;color:#9a563d;font-size:10px;font-weight:700}.hck-queue-override input{width:auto;min-height:0;margin:0}</style>

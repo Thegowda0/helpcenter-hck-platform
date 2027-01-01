@@ -1,3 +1,14 @@
+## 0.2.75 — Complete Support Agent workspace and team operations rebuild
+
+- Replace the long anchor-jump staff page with a dedicated responsive six-view workspace: Overview, Create Agents & Roles, Agent Directory, Teams & Management, Announcements and Bug Reports. Manager functions remain inside Support Agent; the create-agent form adds only one required Assign Manager dropdown.
+- Rebuild the Agent Directory with role, manager, presence, product access, separate HelpCenter/HCK queue and workload filters, sorting, staff profile controls, and bulk manager/queue actions.
+- Add manager-scoped team dashboards with per-agent presence, separate HC/HCK workload and capacity, availability and access controls, queue participation, configurable permissions, private coaching notes, team messages and manager succession controls.
+- Add explicit product-access overrides for HelpCenter and HCK Ticket. Revoking one product first safely returns only that product’s current assignments; the other product’s access and workload remain separate.
+- Enforce queue exclusion for automatic and manual assignment in both products. Excluded users are not selected automatically; manual overrides require explicit confirmation, permission and an ownership-history audit entry. Timed exclusions automatically restore queue eligibility.
+- Rebuild announcements with all-staff, role, selected-person and manager-team audiences, scheduling, expiry, edit/archive controls and per-recipient read tracking. Managers may publish only to their own team.
+- Rebuild bug reporting with product, category, priority, expected/actual behaviour, reproduction steps and private attachments; add agent My Reports, authorized public replies, manager/admin triage, assignment, internal notes, request-information, resolve/reopen and activity history. Internal notes and attachments remain protected from unauthorized readers.
+- Preserve existing agent identities, login/workspace, HelpCenter and HCK ownership, product-specific capacity and existing announcements/bug-report records through additive migrations.
+
 ## 0.2.74 — Integrated Support Agent teams and queue participation
 
 - Add mandatory manager assignment when creating a support agent; support-manager accounts continue to use the existing account-type flow without a manager assignment.

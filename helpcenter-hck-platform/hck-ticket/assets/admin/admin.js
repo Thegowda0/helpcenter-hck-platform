@@ -213,7 +213,10 @@
         if(bulkAssignBusy)return;
         var ids=bulkChecks.filter(function(c){return c.checked;}).map(function(c){return c.value;});
         if(!ids.length){toast('Select at least one ticket.','error');return;}
+        var overrideControl=document.getElementById('hckBulkQueueOverride');
+        var overrideQueueExclusion=!!(agentId&&overrideControl&&overrideControl.checked);
         if(!confirm(agentId?'Assign '+ids.length+' selected ticket(s) to this agent?':'Remove the current agent from '+ids.length+' selected ticket(s)?'))return;
+        if(overrideQueueExclusion&&!confirm('This explicitly overrides the selected agent’s HCK queue exclusion. The override will be recorded in each ticket assignment history. Continue?'))return;
         var controls=[bulkAssignBtn,bulkRemoveBtn].filter(Boolean);
         var originals=controls.map(function(button){return {button:button,html:button.innerHTML,disabled:!!button.disabled};});
         bulkAssignBusy=true;
@@ -225,6 +228,7 @@
         fd.append('action','hck_bulk_assign_tickets');
         fd.append('nonce',data.nonce||'');
         fd.append('agent_id',String(agentId));
+        fd.append('override_queue_exclusion',overrideQueueExclusion?'1':'0');
         ids.forEach(function(id){fd.append('ticket_ids[]',id);});
         var reloadQueued=false;
         fetch(data.ajaxUrl,{method:'POST',credentials:'same-origin',body:fd})
@@ -360,7 +364,10 @@
     window.hckAdminChangeAgent = function(agentId) {
         var ticketId = getTicketId();
         if (!ticketId) return;
-        ajax('hck_admin_change_agent', { ticket_id: ticketId, agent_id: agentId });
+        var overrideControl=document.getElementById('hckQueueOverrideSingle');
+        var overrideQueueExclusion=!!(agentId&&overrideControl&&overrideControl.checked);
+        if(overrideQueueExclusion&&!confirm('This explicitly overrides the selected agent’s HCK queue exclusion. The override will be recorded in ticket assignment history. Continue?'))return;
+        ajax('hck_admin_change_agent', { ticket_id: ticketId, agent_id: agentId, override_queue_exclusion: overrideQueueExclusion?1:0 });
     };
     
     function getTicketId() {

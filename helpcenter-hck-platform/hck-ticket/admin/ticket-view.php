@@ -317,7 +317,11 @@ if (is_array($related) && function_exists('wc_get_order')) {
                     <?php foreach ($admins as $a): ?>
                     <option value="<?php echo (int) $a->ID; ?>" <?php selected($agent_id, $a->ID); ?>><?php echo esc_html($a->display_name); ?></option>
                     <?php endforeach; ?>
-                </select><?php else: ?><p class="hck-muted">Assignment is read-only for this ticket.</p><?php endif; ?>
+                </select>
+                <?php if (current_user_can('manage_options') || (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_has_permission(get_current_user_id(), 'team_queue'))): ?>
+                    <label class="hck-queue-override-single"><input type="checkbox" id="hckQueueOverrideSingle"> Override the selected agent's HCK queue exclusion</label>
+                <?php endif; ?>
+                <?php else: ?><p class="hck-muted">Assignment is read-only for this ticket.</p><?php endif; ?>
             </div>
         </div>
         <?php if ($assignment_history): ?>
@@ -428,3 +432,4 @@ function hckPhase2Post(action,data){var fd=new FormData();fd.append('action',act
 function hckReviewReopen(id,decision){var note=document.getElementById('hckReopenReviewNote');hckPhase2Post('hck_phase2_review_reopen',{request_id:id,decision:decision,note:note?note.value:''}).then(function(r){if(!r.success)throw new Error((r.data&&r.data.message)||'Could not review request');alert(r.data.message);location.reload();}).catch(function(e){alert(e.message);});}
 function hckMergeTicket(source){var select=document.getElementById('hckMergeTarget');if(!select||!select.value){alert('Please select the destination ticket.');return;}if(!confirm('Merge this ticket into the selected destination? Messages, attachments and history will be copied. The original ticket will become read-only.'))return;hckPhase2Post('hck_phase2_merge_ticket',{source_ticket_id:source,target_ticket_id:select.value}).then(function(r){if(!r.success)throw new Error((r.data&&r.data.message)||'Merge failed');window.location.href=r.data.redirect;}).catch(function(e){alert(e.message);});}
 </script>
+<style id="hck-single-queue-override-style">.hck-queue-override-single{display:flex;align-items:center;gap:7px;margin-top:8px;color:#9a563d;font-size:10px;font-weight:700}.hck-queue-override-single input{width:auto;min-height:0;margin:0}</style>

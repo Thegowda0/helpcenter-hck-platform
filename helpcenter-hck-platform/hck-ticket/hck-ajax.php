@@ -2150,7 +2150,7 @@ function hck_ajax_admin_change_status() {
  * and audit row have committed. The ticket row is then re-read under FOR UPDATE
  * so stale browser selections cannot overwrite a newer assignment.
  */
-function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_current_handler = false, $bulk_assignment = false, $require_unassigned = false, $notify_assignee = true) {
+function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_current_handler = false, $bulk_assignment = false, $require_unassigned = false, $notify_assignee = true, $override_queue_exclusion = false) {
     global $wpdb;
 
     $ticket_id = absint($ticket_id);
@@ -2272,6 +2272,26 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
         if (!$target_eligible) {
             return $abort_assignment('That user cannot be assigned as an agent.', 400);
         }
+        $assignment_actor = $actor_id ? get_userdata($actor_id) : false;
+        if ($assignment_actor && in_array('hc_support_manager',(array)$assignment_actor->roles,true) && !user_can($actor_id,'manage_options')) {
+            if (!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_can_manage_agent($actor_id,$agent_id,'team_assign')) {
+                return $abort_assignment('Managers may assign HCK tickets only to their own direct reports.',403);
+            }
+        }
+        if (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded($agent_id,'hck')) {
+            if (!$override_queue_exclusion) {
+                return $abort_assignment('This agent is excluded from the HCK Ticket assignment queue. Restore queue participation or request an authorized override.', 409, 'queue_excluded');
+            }
+            $override_allowed = user_can($actor_id,'manage_options')
+                || (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_can_manage_agent($actor_id,$agent_id,'team_queue'));
+            if (!$override_allowed) {
+                return $abort_assignment('You are not authorized to override this agent’s HCK queue exclusion.',403);
+            }
+        } elseif ($override_queue_exclusion) {
+            $override_allowed = user_can($actor_id,'manage_options')
+                || (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_can_manage_agent($actor_id,$agent_id,'team_queue'));
+            if (!$override_allowed) return $abort_assignment('You are not authorized to request a queue-exclusion override.',403);
+        }
     }
 
     if ($old_agent_id === $agent_id) {
@@ -2326,6 +2346,9 @@ function hck_commit_agent_assignment($ticket_id, $agent_id, $actor_id, $require_
     $details = $bulk_assignment
         ? sprintf('Bulk assignment changed from %s to %s by %s.', $old_name, $new_name, $actor_name)
         : sprintf('Ticket transferred from %s to %s by %s.', $old_name, $new_name, $actor_name);
+    if ($agent_id && $override_queue_exclusion && class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded($agent_id,'hck')) {
+        $details .= ' Authorized HCK queue-exclusion override.';
+    }
     $log_saved = $wpdb->insert($logs_table, array(
         'ticket_id' => $ticket_id,
         'user_id' => $actor_id,
@@ -2427,10 +2450,13 @@ function hck_ajax_admin_change_agent() {
         $agent_id,
         get_current_user_id(),
         !$is_supervisor,
-        false
+        false,
+        false,
+        true,
+        !empty($_POST['override_queue_exclusion'])
     );
 
-    if ($result['status'] === 'error' || $result['status'] === 'conflict' || $result['status'] === 'skipped' || $result['status'] === 'capacity') {
+    if ($result['status'] === 'error' || $result['status'] === 'conflict' || $result['status'] === 'skipped' || $result['status'] === 'capacity' || $result['status'] === 'queue_excluded') {
         wp_send_json_error(array('message' => $result['message']), (int) ($result['http_status'] ?? 409));
     }
     if ($result['status'] === 'unchanged') {
@@ -2475,17 +2501,26 @@ function hck_ajax_bulk_assign_tickets() {
     $updated = 0;
     $skipped = 0;
     $capacity_skipped = 0;
+    $queue_excluded_skipped = 0;
     $failed = 0;
     $actor_id = get_current_user_id();
+    $override_queue_exclusion = !empty($_POST['override_queue_exclusion']);
+    if ($override_queue_exclusion && !current_user_can('manage_options')
+        && (!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_has_permission($actor_id,'team_queue'))) {
+        wp_send_json_error(array('message'=>'Bulk queue override requires administrator or authorized team-queue permission.'),403);
+    }
 
     // Bulk operations intentionally retain per-ticket commit semantics: one
     // bad/locked ticket does not roll back earlier successful transfers.
     foreach ($ids as $id) {
-        $result = hck_commit_agent_assignment($id, $agent_id, $actor_id, false, true);
+        $result = hck_commit_agent_assignment($id, $agent_id, $actor_id, false, true, false, true, $override_queue_exclusion);
         if ($result['status'] === 'updated') {
             $updated++;
         } elseif ($result['status'] === 'capacity') {
             $capacity_skipped++;
+            $skipped++;
+        } elseif ($result['status'] === 'queue_excluded') {
+            $queue_excluded_skipped++;
             $skipped++;
         } elseif ($result['status'] === 'unchanged' || $result['status'] === 'skipped') {
             $skipped++;
@@ -2502,6 +2537,12 @@ function hck_ajax_bulk_assign_tickets() {
     $message = sprintf('%d ticket(s) updated. %d skipped.', $updated, $skipped);
     if ($capacity_skipped) {
         $message .= ' ' . $capacity_skipped . ' skipped because the selected agent reached their HCK ticket capacity.';
+    }
+    if ($queue_excluded_skipped) {
+        $message .= ' ' . $queue_excluded_skipped . ' skipped because the selected agent is excluded from the HCK queue.';
+    }
+    if ($override_queue_exclusion && $updated) {
+        $message .= ' An administrator explicitly overrode queue exclusion; each reassignment is logged.';
     }
     if ($failed) {
         $message .= ' ' . $failed . ' could not be saved because of a concurrent change or database error.';

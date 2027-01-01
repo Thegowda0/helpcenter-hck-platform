@@ -179,6 +179,9 @@ class HC_Agent_Portal {
         $user_id=absint($user_id);
         $user=$user_id?get_userdata($user_id):false;
         if (!$user) return false;
+        if (!user_can($user,'manage_options') && !user_can($user,'manage_woocommerce')
+            && class_exists('HC_Agent_Team_Management')
+            && !HC_Agent_Team_Management::product_access_enabled($user_id,'helpcenter')) return false;
 
         if (in_array('hc_support_agent',(array)$user->roles,true)
             || in_array('hc_support_manager',(array)$user->roles,true)
@@ -1633,7 +1636,7 @@ button,input,textarea,select{font-family:inherit}
 </nav><div class="hc-context-content" id="hcContextContent">
 <section class="hc-live-support-info-card" id="hcLiveSupportInfoCard" aria-label="Live HelpCenter support conversation" hidden><div class="hc-live-support-info-icon"><i class="fa-solid fa-headset" aria-hidden="true"></i></div><div class="hc-live-support-info-copy"><div class="hc-live-support-info-title"><strong>Live support conversation</strong><span><i class="fa-solid fa-circle"></i> Active</span></div><p>This conversation started in HelpCenter. You can respond to the customer, assign or resolve the conversation, and prepare a summary. Create an HCK follow-up ticket when further support is needed.</p></div></section>
 <details class="hc-right-section" data-context-section="customer" id="contextPaneCustomer" open><summary><i class="fa-solid fa-user"></i><span>Customer Information</span><i class="fa-solid fa-chevron-down"></i></summary><div class="hc-right-section-body"><div class="detail-row"><span>Name</span><strong id="detailName">—</strong></div><div class="detail-row"><span>Email</span><strong id="detailEmail">—</strong></div><div class="detail-row"><span>Phone</span><strong id="detailPhone">Not available</strong></div><div class="hc-customer-actions"><button class="btn" type="button" id="editCustomerInline"><i class="fa-solid fa-pen"></i> Edit customer</button><button class="btn" type="button" id="composeEmail"><i class="fa-regular fa-envelope"></i> Email</button></div><div id="convertLiveStatus" class="hc-live-info-card" aria-live="polite" hidden></div></div></details>
-<details class="hc-right-section" data-context-section="details" id="contextPaneDetails" open><summary><i class="fa-solid fa-clipboard-list"></i><span>Overview</span><i class="fa-solid fa-chevron-down"></i></summary><div class="hc-right-section-body"><div class="hc-ticket-id"><span>Ticket ID</span><strong id="detailId">—</strong></div><div class="hc-ticket-controls"><div class="hc-field"><label class="hc-field-label" for="prioritySelect">Priority</label><select id="prioritySelect" class="hc-context-input"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div><div class="hc-field"><label class="hc-field-label" for="ticketStatusSelect">Status</label><select id="ticketStatusSelect" class="hc-context-input"><option value="active">In progress</option><option value="waiting_customer">Waiting on customer</option></select></div><div class="hc-field"><label class="hc-field-label" for="subStatusSelect">Sub status</label><select id="subStatusSelect" class="hc-context-input"><option value="">Not set</option><option>New</option><option>In Progress</option><option>Awaiting Customer</option><option>Awaiting Internal Team</option><option>Resolved</option></select></div><div class="hc-field"><label class="hc-field-label" for="ticketTagsInput">Tags</label><input id="ticketTagsInput" class="hc-context-input" type="text" placeholder="Add tags, separated by commas"></div></div><span id="detailPriority" hidden>—</span><span id="detailStatus" hidden>—</span><span id="detailAssignedTo" hidden>—</span><button class="btn primary hc-save-context" id="saveTicketMeta" type="button" hidden><i class="fa-solid fa-floppy-disk"></i> Save updates</button><div class="detail-title">Assigned agent</div><div class="hc-assignment-owner">Current owner: <strong id="detailAssignedToAdditional">—</strong></div><div class="hc-assignment-picker" id="hcAssignmentPicker"><label class="hc-field-label" for="hcAssignmentPickerToggle">Reassign to</label><button type="button" class="hc-assignment-picker-toggle" id="hcAssignmentPickerToggle" aria-expanded="false"><span id="hcAssignmentPickerValue">Choose an agent or queue…</span><i class="fa-solid fa-chevron-down"></i></button><div class="hc-assignment-picker-panel" id="hcAssignmentPickerPanel" hidden><input id="assignAgentSearch" class="hc-context-input" type="search" placeholder="Search agent name, email or login…" autocomplete="off"><div id="hcAssignmentAgentOptions" class="hc-assignment-agent-options" role="listbox" aria-label="Available agents"></div></div><select id="assignAgent" class="hc-context-input" hidden><option value="0">Unassigned queue</option></select></div><button class="btn hc-save-context" type="button" id="assignTicket"><i class="fa-solid fa-user-check"></i> Reassign ticket</button><div class="detail-title">Original customer concern</div><div class="detail-card hc-issue-box" id="detailIssue">Select a ticket to view its details.</div><div class="detail-title">SLA</div><div class="hc-sla-card" id="agentSlaCard"><strong id="agentSlaLabel">SLA not scheduled</strong><small id="agentSlaDetail">A linked HCK ticket is required for an SLA countdown.</small></div></div></details>
+<details class="hc-right-section" data-context-section="details" id="contextPaneDetails" open><summary><i class="fa-solid fa-clipboard-list"></i><span>Overview</span><i class="fa-solid fa-chevron-down"></i></summary><div class="hc-right-section-body"><div class="hc-ticket-id"><span>Ticket ID</span><strong id="detailId">—</strong></div><div class="hc-ticket-controls"><div class="hc-field"><label class="hc-field-label" for="prioritySelect">Priority</label><select id="prioritySelect" class="hc-context-input"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div><div class="hc-field"><label class="hc-field-label" for="ticketStatusSelect">Status</label><select id="ticketStatusSelect" class="hc-context-input"><option value="active">In progress</option><option value="waiting_customer">Waiting on customer</option></select></div><div class="hc-field"><label class="hc-field-label" for="subStatusSelect">Sub status</label><select id="subStatusSelect" class="hc-context-input"><option value="">Not set</option><option>New</option><option>In Progress</option><option>Awaiting Customer</option><option>Awaiting Internal Team</option><option>Resolved</option></select></div><div class="hc-field"><label class="hc-field-label" for="ticketTagsInput">Tags</label><input id="ticketTagsInput" class="hc-context-input" type="text" placeholder="Add tags, separated by commas"></div></div><span id="detailPriority" hidden>—</span><span id="detailStatus" hidden>—</span><span id="detailAssignedTo" hidden>—</span><button class="btn primary hc-save-context" id="saveTicketMeta" type="button" hidden><i class="fa-solid fa-floppy-disk"></i> Save updates</button><div class="detail-title">Assigned agent</div><div class="hc-assignment-owner">Current owner: <strong id="detailAssignedToAdditional">—</strong></div><div class="hc-assignment-picker" id="hcAssignmentPicker"><label class="hc-field-label" for="hcAssignmentPickerToggle">Reassign to</label><button type="button" class="hc-assignment-picker-toggle" id="hcAssignmentPickerToggle" aria-expanded="false"><span id="hcAssignmentPickerValue">Choose an agent or queue…</span><i class="fa-solid fa-chevron-down"></i></button><div class="hc-assignment-picker-panel" id="hcAssignmentPickerPanel" hidden><input id="assignAgentSearch" class="hc-context-input" type="search" placeholder="Search agent name, email or login…" autocomplete="off"><div id="hcAssignmentAgentOptions" class="hc-assignment-agent-options" role="listbox" aria-label="Available agents"></div></div><select id="assignAgent" class="hc-context-input" hidden><option value="0">Unassigned queue</option></select></div><?php if(current_user_can('manage_options') || (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_has_permission(get_current_user_id(),'team_queue'))): ?><label class="hc-assignment-queue-override"><input type="checkbox" id="hcAssignmentQueueOverride"> Override the selected agent's queue exclusion</label><?php endif; ?><button class="btn hc-save-context" type="button" id="assignTicket"><i class="fa-solid fa-user-check"></i> Reassign ticket</button><div class="detail-title">Original customer concern</div><div class="detail-card hc-issue-box" id="detailIssue">Select a ticket to view its details.</div><div class="detail-title">SLA</div><div class="hc-sla-card" id="agentSlaCard"><strong id="agentSlaLabel">SLA not scheduled</strong><small id="agentSlaDetail">A linked HCK ticket is required for an SLA countdown.</small></div></div></details>
 <details class="hc-right-section" data-context-section="previous" id="contextPaneHistory"><summary><i class="fa-solid fa-ticket"></i><span>Previous Tickets</span><i class="fa-solid fa-chevron-down"></i></summary><div class="hc-right-section-body"><div class="detail-card" id="customerHistory"><span class="muted">Customer history will appear here.</span></div></div></details>
 <details class="hc-right-section" data-context-section="ai"><summary><i class="fa-solid fa-wand-magic-sparkles"></i><span>AI Summary</span><i class="fa-solid fa-chevron-down"></i></summary><div class="hc-right-section-body"><button class="btn" type="button" id="generateSummary"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate summary</button><div id="summarySide" class="summary-side" aria-live="polite">Generate an internal handover summary when needed.</div></div></details>
 <details class="hc-right-section" data-context-section="attachments"><summary><i class="fa-solid fa-paperclip"></i><span>Attachments</span><i class="fa-solid fa-chevron-down"></i></summary><div class="hc-right-section-body"><div class="detail-card" id="detailAttachments"><span class="muted">No attachments</span></div></div></details>
@@ -3560,7 +3563,7 @@ if(linkedLive&&!incremental){try{let liveResponse=await post('hc_agent_live_tick
   }
  });
  let searchMode=false;
- function renderAssignmentAgents(selected){let sel=$('#assignAgent');if(!sel)return;let term=($('#assignAgentSearch')?.value||'').trim().toLowerCase();let filtered=assignmentAgents.filter(a=>!term||String(a.name||'').toLowerCase().includes(term)||String(a.email||'').toLowerCase().includes(term)||String(a.login||'').toLowerCase().includes(term));let selectedAgent=assignmentAgents.find(a=>Number(a.id)===Number(selected));if(selectedAgent&&!filtered.some(a=>Number(a.id)===Number(selected)))filtered.unshift(selectedAgent);let options=[{id:0,label:'Unassigned queue',eligible:true}];filtered.forEach(a=>{let active=Number(a.active)||0,capacity=Math.max(1,Number(a.capacity)||1),isCurrent=Number(a.id)===Number(selected),eligible=isCurrent||(!!a.online&&active<capacity);options.push({id:Number(a.id),label:esc(a.name)+(a.online?' · Available':' · Offline')+' · '+active+'/'+capacity+' HelpCenter conversations'+(isCurrent?' · Current owner':''),eligible:eligible});});sel.innerHTML=options.map(o=>'<option value="'+o.id+'" '+(o.eligible?'':'disabled')+'>'+o.label+'</option>').join('');let wanted=String(selected||0);if(Array.from(sel.options).some(o=>o.value===wanted&&!o.disabled))sel.value=wanted;else if(!Array.from(sel.options).some(o=>o.value===sel.value&&!o.disabled))sel.value='0';let value=$('#hcAssignmentPickerValue'),list=$('#hcAssignmentAgentOptions');if(value){let chosen=Array.from(sel.options).find(o=>o.value===sel.value);value.textContent=chosen?chosen.textContent:'Choose an agent or queue…';}if(list){list.innerHTML=options.map(o=>'<button type="button" class="hc-assignment-agent-option" role="option" data-agent-id="'+o.id+'" aria-selected="'+(String(o.id)===sel.value?'true':'false')+'" '+(o.eligible?'':'disabled')+'><span>'+o.label+'</span><i class="fa-solid fa-check"></i></button>').join('')||'<div class="hc-assignment-empty">No matching agents</div>';}}
+ function renderAssignmentAgents(selected){let sel=$('#assignAgent');if(!sel)return;let term=($('#assignAgentSearch')?.value||'').trim().toLowerCase(),override=!!$('#hcAssignmentQueueOverride')?.checked;let filtered=assignmentAgents.filter(a=>!term||String(a.name||'').toLowerCase().includes(term)||String(a.email||'').toLowerCase().includes(term)||String(a.login||'').toLowerCase().includes(term));let selectedAgent=assignmentAgents.find(a=>Number(a.id)===Number(selected));if(selectedAgent&&!filtered.some(a=>Number(a.id)===Number(selected)))filtered.unshift(selectedAgent);let options=[{id:0,label:'Unassigned queue',eligible:true}];filtered.forEach(a=>{let active=Number(a.active)||0,capacity=Math.max(1,Number(a.capacity)||1),isCurrent=Number(a.id)===Number(selected),excluded=!!a.queue_excluded,eligible=isCurrent||(!!a.online&&active<capacity&&(!excluded||override));options.push({id:Number(a.id),label:esc(a.name)+(a.online?' · Available':' · Offline')+' · '+active+'/'+capacity+' HelpCenter conversations'+(excluded?' · QUEUE EXCLUDED':'')+(isCurrent?' · Current owner':''),eligible:eligible});});sel.innerHTML=options.map(o=>'<option value="'+o.id+'" '+(o.eligible?'':'disabled')+'>'+o.label+'</option>').join('');let wanted=String(selected||0);if(Array.from(sel.options).some(o=>o.value===wanted&&!o.disabled))sel.value=wanted;else if(!Array.from(sel.options).some(o=>o.value===sel.value&&!o.disabled))sel.value='0';let value=$('#hcAssignmentPickerValue'),list=$('#hcAssignmentAgentOptions');if(value){let chosen=Array.from(sel.options).find(o=>o.value===sel.value);value.textContent=chosen?chosen.textContent:'Choose an agent or queue…';}if(list){list.innerHTML=options.map(o=>'<button type="button" class="hc-assignment-agent-option" role="option" data-agent-id="'+o.id+'" aria-selected="'+(String(o.id)===sel.value?'true':'false')+'" '+(o.eligible?'':'disabled')+'><span>'+o.label+'</span><i class="fa-solid fa-check"></i></button>').join('')||'<div class="hc-assignment-empty">No matching agents</div>';}}
  $('#assignAgentSearch')?.addEventListener('input',()=>renderAssignmentAgents($('#assignAgent')?.value||0));
  $('#hcAssignmentPickerToggle')?.addEventListener('click',()=>{let panel=$('#hcAssignmentPickerPanel'),button=$('#hcAssignmentPickerToggle');if(!panel)return;panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',panel.hidden?'false':'true');if(!panel.hidden){$('#assignAgentSearch').value='';renderAssignmentAgents($('#assignAgent')?.value||0);$('#assignAgentSearch').focus();}});
  $('#hcAssignmentAgentOptions')?.addEventListener('click',e=>{let option=e.target.closest('[data-agent-id]');if(!option||option.disabled)return;let select=$('#assignAgent');select.value=String(option.dataset.agentId);renderAssignmentAgents(Number(select.value));$('#hcAssignmentPickerPanel').hidden=true;$('#hcAssignmentPickerToggle').setAttribute('aria-expanded','false');});
@@ -3871,7 +3874,8 @@ window.addEventListener('popstate',()=>{
  document.addEventListener('keydown',e=>{if(!titleEditModal||titleEditModal.hidden)return;if(e.key==='Escape'){e.preventDefault();closeTitleEditModal();}else if(e.key==='Tab'){let focusables=titleEditModal.querySelectorAll('button:not([disabled]),input:not([disabled])'),first=focusables[0],last=focusables[focusables.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
  titleEditForm?.addEventListener('submit',async e=>{e.preventDefault();if(!active)return;let next=String(titleEditInput.value||'').trim();if(!next||next.length>180){titleEditError.textContent='Enter a title between 1 and 180 characters.';titleEditError.hidden=false;titleEditInput.focus();return;}let ticketId=Number(active);titleEditSave.disabled=true;titleEditInput.disabled=true;titleEditSave.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Saving…';titleEditError.hidden=true;try{let r=await post('hc_agent_title_update',{ticket_id:ticketId,title:next});if(!r.success)throw new Error(r.data?.message||'Title could not be saved.');if(Number(active)===ticketId){$('#ticketTitle').textContent=r.data.title;let row=tickets.find(x=>Number(x.id)===ticketId);if(row)row.title=r.data.title;loadList(undefined,{silent:true});}closeTitleEditModal();}catch(err){titleEditError.textContent=err.message||'Title could not be saved. Please try again.';titleEditError.hidden=false;}finally{titleEditSave.disabled=false;titleEditInput.disabled=false;titleEditSave.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i> Save title';}});
  $('#generateSummary')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId(),b=$('#generateSummary'),box=$('#summarySide');if(!activeHck&&!ticketId)return;b.disabled=true;b.setAttribute('aria-busy','true');b.innerHTML='<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Generating…';box.classList.add('hc-summary-generating');box.setAttribute('aria-live','polite');box.textContent='';try{let r=activeHck?await postHck('hck_generate_ticket_ai_summary',{ticket_id:activeHck}):await post('hc_agent_summary',{ticket_id:ticketId});if(!r.success)throw new Error(r.data?.message||'Summary generation failed');box.classList.remove('hc-summary-generating');box.innerHTML='<article class="hc-ai-summary-card"><div class="hc-ai-summary-card-head"><i class="fa-solid fa-wand-magic-sparkles"></i> Final conversation summary</div><div class="hc-ai-summary-content">'+renderMarkdown(r.data.summary||'No summary returned.')+'</div></article>';b.innerHTML='<i class="fa-solid fa-rotate"></i> Regenerate summary';}catch(e){box.classList.remove('hc-summary-generating');box.textContent=e.message||'Could not generate summary.';b.innerHTML='<i class="fa-solid fa-rotate"></i> Try again';}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
-  $('#assignTicket')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId();if(!ticketId)return;let target=Number($('#assignAgent').value||0);if(!confirm('Reassign ticket #'+ticketId+' to '+($('#assignAgent').selectedOptions[0]?.textContent||'the unassigned queue')+'?'))return;let b=$('#assignTicket');b.disabled=true;try{let r=await post('hc_agent_transfer',{ticket_id:ticketId,agent_id:target});if(!r.success)throw new Error(r.data?.message||'Reassignment failed');goHome();}catch(e){/* post() reports reassignment request failures through the Agent Desk toast host. */}finally{b.disabled=false;}});
+  $('#hcAssignmentQueueOverride')?.addEventListener('change',()=>renderAssignmentAgents($('#assignAgent')?.value||0));
+  $('#assignTicket')?.addEventListener('click',async()=>{let ticketId=activeSupportTicketId();if(!ticketId)return;let target=Number($('#assignAgent').value||0),override=!!$('#hcAssignmentQueueOverride')?.checked;if(override&&!confirm('This explicitly overrides the selected agent’s HelpCenter queue exclusion. The override will be recorded in ticket history. Continue?'))return;if(!confirm('Reassign ticket #'+ticketId+' to '+($('#assignAgent').selectedOptions[0]?.textContent||'the unassigned queue')+'?'))return;let b=$('#assignTicket');b.disabled=true;try{let r=await post('hc_agent_transfer',{ticket_id:ticketId,agent_id:target,override_queue_exclusion:override?1:0});if(!r.success)throw new Error(r.data?.message||'Reassignment failed');goHome();}catch(e){/* post() reports reassignment request failures through the Agent Desk toast host. */}finally{b.disabled=false;}});
   var stagedAgentFiles=[],agentUploading=false,agentUploadXhr=null,agentUploadSequence=0,cancelAgentUpload=null;
   function clearStagedAgentFiles(){
    agentUploadSequence++;
@@ -4401,6 +4405,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     /** Atomically return an agent's actionable work to both independent product queues. */
+    public static function release_agent_product_access_work($agent_id,$actor_id,$product) {
+        $product=sanitize_key($product);
+        if (!in_array($product,array('helpcenter','hck'),true)) return new WP_Error('invalid_product','Choose HelpCenter or HCK Ticket.');
+        return self::release_agent_work_to_queue($agent_id,$actor_id,'Product access was revoked. '.$product.' assignments were returned to the product queue.',array($product));
+    }
+
     private static function release_agent_work_to_queue($agent_id,$actor_id,$reason,$products=array('helpcenter','hck')) {
         global $wpdb;
         $agent_id=absint($agent_id);
@@ -5029,8 +5039,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $id=absint($_POST['agent_id']??0);$user=get_user_by('id',$id);
         if (!$user || !(in_array('hc_support_agent',(array)$user->roles,true) || in_array('hc_support_manager',(array)$user->roles,true))) wp_send_json_error(array('message'=>'Support agent or manager not found.'),404);
         $is_admin=current_user_can('manage_options');
-        if(!$is_admin && (in_array('hc_support_manager',(array)$user->roles,true) || $id===get_current_user_id())) wp_send_json_error(array('message'=>'Only a site administrator can change another support manager or modify their own support-manager account.'),403);
-        $task=sanitize_key($_POST['task']??'');global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
+        $task=sanitize_key($_POST['task']??'');
+        if(!$is_admin){
+            $permission=$task==='availability'?'team_availability':(in_array($task,array('capacity','hck_capacity'),true)?'team_capacity':'');
+            if(!$permission || !class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_can_manage_agent(get_current_user_id(),$id,$permission)){
+                wp_send_json_error(array('message'=>'You do not have permission to perform this action for this team member.'),403);
+            }
+        } elseif (in_array('hc_support_manager',(array)$user->roles,true) && !$is_admin) {
+            wp_send_json_error(array('message'=>'Only a site administrator can modify another support manager.'),403);
+        }
+        global $wpdb;$presence=$wpdb->prefix.'hc_ai_support_presence';
         if ($task==='availability') {
             $on=absint($_POST['available']??0)?1:0;
             if (self::set_availability_session($id,$on?'available':'offline','admin') === false) {
@@ -5055,6 +5073,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $map[(string)$id]=$cap;
                 HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($map));
             }
+        } elseif ($task==='hck_capacity') {
+            $cap=absint($_POST['capacity']??0);
+            if($cap<1||$cap>500)wp_send_json_error(array('message'=>'HCK ticket capacity must be between 1 and 500.'),400);
+            if(function_exists('hck_sync_agent_ticket_capacity')){
+                if(!hck_sync_agent_ticket_capacity($id,$cap))wp_send_json_error(array('message'=>'HCK ticket capacity could not be saved.'),500);
+            }else{
+                update_user_meta($id,'hck_agent_capacity',$cap);
+            }
         } elseif ($task==='force_logout') {
             $released=self::force_logout_agent_account(
                 $id,
@@ -5071,9 +5097,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function agent_directory(){
-        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator or authorized manager permission required.'),403);
         global $wpdb;
-        $agent_ids=self::eligible_support_agent_ids();
+        $actor_id=get_current_user_id();
+        if(!current_user_can('manage_options')){
+            if(!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_has_permission($actor_id,'team_view')) wp_send_json_error(array('message'=>'You do not have permission to view a team directory.'),403);
+            $team_users=HC_Agent_Team_Management::agents_for_manager($actor_id);
+            $agent_ids=array_map('absint',wp_list_pluck($team_users,'ID'));
+        }else{
+            $agent_ids=self::eligible_support_agent_ids();
+        }
         $users=$agent_ids?get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $presence=$wpdb->prefix.'hc_ai_support_presence';
 
@@ -5159,6 +5192,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'role'=>in_array('hc_support_manager',(array)$u->roles,true)?'manager':'agent',
                 'manager_id'=>$manager_id,
                 'manager_name'=>$manager_user?($manager_user->display_name?:$manager_user->user_login):'',
+                'helpcenter_access'=>self::user_has_helpcenter_access((int)$u->ID,false),
+                'hck_access'=>function_exists('hck_user_can_view_staff_tickets') ? hck_user_can_view_staff_tickets((int)$u->ID) : (function_exists('hck_user_is_agent') && hck_user_is_agent((int)$u->ID)),
                 'queue'=>array(
                     'helpcenter'=>$queue_states[(int)$u->ID]['helpcenter']??array('excluded'=>false),
                     'hck'=>$queue_states[(int)$u->ID]['hck']??array('excluded'=>false),
@@ -5189,7 +5224,7 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
     }
     public static function bulk_delete_agents() {
-        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+        if(!current_user_can('manage_options')||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Only a site administrator can delete support accounts.'),403);
         $raw=wp_unslash($_POST['agent_ids']??array());
         $ids=is_array($raw)?$raw:explode(',',(string)$raw);
         $ids=array_values(array_unique(array_filter(array_map('absint',$ids))));
@@ -5258,7 +5293,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     public static function search_agents() {
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Forbidden'),403);
         $q=sanitize_text_field(wp_unslash($_POST['q']??''));
-        $ids=self::eligible_support_agent_ids();
+        if(!current_user_can('manage_options')){
+            $actor_id=get_current_user_id();
+            if(!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_has_permission($actor_id,'team_view')) wp_send_json_error(array('message'=>'You do not have permission to search team members.'),403);
+            $team_users=HC_Agent_Team_Management::agents_for_manager($actor_id);
+            $ids=array_map('absint',wp_list_pluck($team_users,'ID'));
+        }else{
+            $ids=self::eligible_support_agent_ids();
+        }
         $args=array('include'=>$ids,'orderby'=>'display_name','order'=>'ASC','number'=>100);
         if($q!=='') { $args['search']='*'.esc_attr($q).'*'; $args['search_columns']=array('user_login','user_email','display_name'); }
         $users=$ids?get_users($args):array();
@@ -5953,6 +5995,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $closed_by=''; if(!empty($ticket->closed_by_agent_id)){$u=get_userdata((int)$ticket->closed_by_agent_id);$closed_by=$u?($u->display_name.' ('.$u->user_email.')'):'';}
         $customer_phone=''; if(!empty($ticket->user_id)){foreach(array('billing_phone','phone','billing_phone_number') as $phone_key){$candidate=trim((string)get_user_meta((int)$ticket->user_id,$phone_key,true));if($candidate!==''){$customer_phone=$candidate;break;}}}
         $agent_ids=self::eligible_support_agent_ids();
+        if(!current_user_can('manage_options') && class_exists('HC_Agent_Team_Management') && in_array('hc_support_manager',(array)wp_get_current_user()->roles,true)){
+            if(HC_Agent_Team_Management::actor_has_permission(get_current_user_id(),'team_assign')){
+                $team_members=HC_Agent_Team_Management::agents_for_manager(get_current_user_id());
+                $agent_ids=array_values(array_intersect($agent_ids,array_map('absint',wp_list_pluck($team_members,'ID'))));
+            }else{
+                $agent_ids=array();
+            }
+        }
         $agents=array();
         if($agent_ids){
             $presence=$wpdb->prefix.'hc_ai_support_presence';
@@ -5968,7 +6018,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $capacity=function_exists('hck_get_agent_helpcenter_capacity')
                     ? hck_get_agent_helpcenter_capacity($agent_id)
                     : max(1,min(500,absint($fallback_capacity_map[(string)$agent_id]??1)));
-                $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity,'helpcenter_workload_available'=>is_numeric($active_count)&&(int)$active_count<PHP_INT_MAX);
+                $queue_state=class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::queue_state($agent_id,'helpcenter'):array('excluded'=>false,'reason'=>'');
+                $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity,'queue_excluded'=>!empty($queue_state['excluded']),'queue_reason'=>(string)($queue_state['reason']??''),'helpcenter_workload_available'=>is_numeric($active_count)&&(int)$active_count<PHP_INT_MAX);
             }
         }
         $sla=array('due_at'=>'','overdue'=>false,'due_soon'=>false,'label'=>'SLA not scheduled','detail'=>'A linked HCK ticket is required for an SLA countdown.');
@@ -6466,9 +6517,26 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $is_supervisor=self::workspace_note_supervisor();
         if((int)$ticket->assigned_agent_id!==$uid && !$is_supervisor) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
 
+        $current_owner_id=absint($ticket->assigned_agent_id??0);
+        $actor_user=wp_get_current_user();
+        if ($actor_user && in_array('hc_support_manager',(array)$actor_user->roles,true) && !current_user_can('manage_options') && $current_owner_id) {
+            if (!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_can_manage_agent($uid,$current_owner_id,'team_assign')) {
+                wp_send_json_error(array('message'=>'Managers may transfer or unassign HelpCenter conversations only when the current owner belongs to their own team.'),403);
+            }
+        }
         $ids=self::eligible_support_agent_ids();
         $target=$target_id?get_userdata($target_id):false;
         if($target_id && (!$target || !in_array($target_id,$ids,true))) wp_send_json_error(array('message'=>'Choose an enabled support agent.'),400);
+        $queue_override=!empty($_POST['override_queue_exclusion']);
+        $queue_excluded=$target_id && class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded($target_id,'helpcenter');
+        if($target_id && $is_supervisor && !current_user_can('manage_options') && class_exists('HC_Agent_Team_Management')) {
+            if(!HC_Agent_Team_Management::actor_can_manage_agent($uid,$target_id,'team_assign')) wp_send_json_error(array('message'=>'Managers may reassign HelpCenter conversations only to their own team members.'),403);
+        }
+        if($queue_excluded && !$queue_override) wp_send_json_error(array('message'=>'This agent is excluded from the HelpCenter live-chat queue. Restore queue participation or request an authorized override.'),409);
+        if($queue_excluded && $queue_override) {
+            $override_allowed=current_user_can('manage_options') || (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_can_manage_agent($uid,$target_id,'team_queue'));
+            if(!$override_allowed) wp_send_json_error(array('message'=>'You are not authorized to override this agent’s HelpCenter queue exclusion.'),403);
+        }
         if($target_id) {
             $presence=$wpdb->prefix.'hc_ai_support_presence';
             $presence_state=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$target_id),ARRAY_A);
@@ -6569,7 +6637,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $transfer_message_duplicate=false;
         $transfer_message_id=HC_Live_Support::insert_message(
             $id,(int)$locked_ticket->conversation_id,'system',0,'System',
-            'Ticket reassigned from '.$old_name.' to '.$new_name.'.','',
+            'Ticket reassigned from '.$old_name.' to '.$new_name.($queue_excluded && $queue_override?' (authorized HelpCenter queue-exclusion override).':'.'),
+            '',
             $transfer_message_duplicate,'not_required',false,false
         );
         if(!$transfer_message_id) {
@@ -7500,3 +7569,5 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
 
 }
+
+<style id="hc-assignment-queue-override-v275">.hc-assignment-queue-override{display:flex;align-items:center;gap:7px;margin:8px 0;color:#9a563d;font-size:10px;font-weight:700}.hc-assignment-queue-override input{width:auto;min-height:0;margin:0}</style>
