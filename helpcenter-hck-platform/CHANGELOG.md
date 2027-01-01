@@ -1,3 +1,11 @@
+## Unreleased — Control Panel foundation
+
+- Add the new server-rendered Control Panel at `/control-panel/` with separate Overview, Create Account, Agent Directory, Teams & Management, Announcements, Bug Reports, Users & Roles, and Settings routes.
+- Replace the old Support Agents navigation entry with Control Panel and redirect legacy agent-administration pages to the new Agent Directory route.
+- Use ordinary path navigation and GET page requests in the Control Panel shell; no AJAX navigation or AJAX data actions are included in the new workspace.
+- Remove the legacy `#hc-ai-tab-knowledge` fragment when opening Support Agent routes without changing their normal path/query route or making a network request.
+- Add route, navigation, no-AJAX, and legacy-fragment regression coverage.
+
 ## 0.2.74 — Integrated Support Agent teams and queue participation
 
 - Add mandatory manager assignment when creating a support agent; support-manager accounts continue to use the existing account-type flow without a manager assignment.
