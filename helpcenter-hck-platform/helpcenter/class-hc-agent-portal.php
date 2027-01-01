@@ -5148,10 +5148,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('message'=>'Agent details updated.'));
     }
 
-    public static function agent_directory(){
-        if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false))wp_send_json_error(array('message'=>'Administrator permission required.'),403);
+    public static function get_agent_directory_data($allowed_agent_ids = null) {
         global $wpdb;
         $agent_ids=self::eligible_support_agent_ids();
+        if (is_array($allowed_agent_ids)) {
+            $allowed_agent_ids = array_values(array_unique(array_filter(array_map('absint', $allowed_agent_ids))));
+            $agent_ids = array_values(array_intersect($agent_ids, $allowed_agent_ids));
+        }
         $users=$agent_ids?get_users(array('include'=>$agent_ids,'orderby'=>'display_name','order'=>'ASC','number'=>500)):array();
         $presence=$wpdb->prefix.'hc_ai_support_presence';
 
@@ -5264,7 +5267,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 )
             );
         }
-        wp_send_json_success(array('agents'=>$out,'count'=>count($out)));
+        return array('agents'=>$out,'count'=>count($out));
+    }
+
+    public static function agent_directory() {
+        if (!self::supervisor() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message'=>'Administrator permission required.'), 403);
+        }
+        wp_send_json_success(self::get_agent_directory_data());
     }
     public static function bulk_delete_agents() {
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
