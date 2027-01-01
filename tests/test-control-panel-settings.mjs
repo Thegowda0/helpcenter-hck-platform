@@ -116,4 +116,25 @@ assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfet
 assert.doesNotMatch(settingsBranch, /hcOpsAblyForm|hcSettingsForm|hckSettingsForm/,
   'the Control Panel does not embed old AJAX forms from the legacy settings screens');
 
+assert.match(controlPanel, /private static function control_panel_write_setting_values\(\$helpcenter_values = array\(\), \$hck_values = array\(\), \$option_values = array\(\)\)/,
+  'existing WordPress options can join the same settings transaction');
+assert.match(controlPanel, /\$tables\['options'\] = \$wpdb->options/,
+  'the existing WordPress options table is included only when needed');
+assert.match(controlPanel, /SELECT option_id FROM \{\$table\} WHERE option_name=%s LIMIT 1/,
+  'option writes update the existing option rather than creating a parallel setting');
+assert.match(controlPanel, /SELECT option_value FROM \{\$table\} WHERE option_name=%s LIMIT 1/,
+  'WordPress option writes are read back directly from the database');
+assert.match(controlPanel, /wp_cache_delete\('alloptions', 'options'\)/,
+  'WordPress all-options cache is invalidated after a committed option write');
+assert.match(controlPanel, /wp_cache_delete\('notoptions', 'options'\)/,
+  'WordPress negative option cache is invalidated when a missing option is inserted');
+assert.match(controlPanel, /control_panel_write_setting_values\(\$helpcenter, \$hck, \$options\)/,
+  'the Advanced page saves the HCK reopen-window option inside the same transaction');
+assert.doesNotMatch(controlPanel, /update_option\(\$option_key, \$option_value\)/,
+  'the Advanced page no longer writes the WordPress option after the settings transaction commits');
+assert.match(controlPanel, /if \(!is_scalar\(\$_POST\[\$key\]\)\) return ''/,
+  'array/object values in settings fields are rejected safely instead of causing PHP type errors');
+assert.match(controlPanel, /is_scalar\(\$_POST\['settings_section'\]\)/,
+  'the submitted settings section is checked as a scalar before sanitization');
+
 console.log('PASS: Control Panel settings routes, existing setting stores, safe saves and per-section controls');

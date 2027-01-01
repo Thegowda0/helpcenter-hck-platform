@@ -1179,13 +1179,15 @@ final class HC_Control_Panel {
         <?php
     }
 
-    private static function control_panel_write_setting_values($helpcenter_values = array(), $hck_values = array()) {
+    private static function control_panel_write_setting_values($helpcenter_values = array(), $hck_values = array(), $option_values = array()) {
         global $wpdb;
         $helpcenter_values = is_array($helpcenter_values) ? $helpcenter_values : array();
         $hck_values = is_array($hck_values) ? $hck_values : array();
+        $option_values = is_array($option_values) ? $option_values : array();
         $tables = array();
         if ($helpcenter_values) $tables['helpcenter'] = $wpdb->prefix . 'hc_settings';
         if ($hck_values) $tables['hck'] = $wpdb->prefix . 'hck_ticket_settings';
+        if ($option_values) $tables['options'] = $wpdb->options;
         if (!$tables) return true;
 
         foreach ($tables as $label => $table) {
@@ -1230,6 +1232,39 @@ final class HC_Control_Panel {
             return true;
         };
 
+        $write_option_group = function ($table, $values) use ($wpdb) {
+            foreach ($values as $raw_key => $raw_value) {
+                $key = sanitize_key($raw_key);
+                if ($key === '' || !is_scalar($raw_value)) {
+                    return new WP_Error('invalid_option_key', 'A WordPress option field had an invalid key or value.');
+                }
+                $value = (string) $raw_value;
+                $wpdb->last_error = '';
+                $option_id = $wpdb->get_var($wpdb->prepare("SELECT option_id FROM {$table} WHERE option_name=%s LIMIT 1", $key));
+                if (!empty($wpdb->last_error)) {
+                    return new WP_Error('option_read_failed', 'An existing WordPress option could not be read.');
+                }
+                if ($option_id) {
+                    $saved = $wpdb->update($table, array('option_value' => $value), array('option_name' => $key), array('%s'), array('%s'));
+                } else {
+                    $saved = $wpdb->insert($table, array(
+                        'option_name' => $key,
+                        'option_value' => $value,
+                        'autoload' => 'yes',
+                    ), array('%s', '%s', '%s'));
+                }
+                if ($saved === false) {
+                    return new WP_Error('option_write_failed', 'A WordPress option could not be saved.');
+                }
+                $wpdb->last_error = '';
+                $verified = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$table} WHERE option_name=%s LIMIT 1", $key));
+                if (!empty($wpdb->last_error) || $verified === null || (string) $verified !== $value) {
+                    return new WP_Error('option_verify_failed', 'A WordPress option save could not be verified.');
+                }
+            }
+            return true;
+        };
+
         if ($helpcenter_values) {
             $result = $write_group($tables['helpcenter'], $helpcenter_values);
             if (is_wp_error($result)) {
@@ -1244,6 +1279,13 @@ final class HC_Control_Panel {
                 return $result;
             }
         }
+        if ($option_values) {
+            $result = $write_option_group($tables['options'], $option_values);
+            if (is_wp_error($result)) {
+                $wpdb->query('ROLLBACK');
+                return $result;
+            }
+        }
         if ($wpdb->query('COMMIT') === false) {
             error_log('[Control Panel] Settings transaction commit could not be confirmed: ' . $wpdb->last_error);
             $wpdb->query('ROLLBACK');
@@ -1253,15 +1295,24 @@ final class HC_Control_Panel {
         foreach (array_keys($hck_values) as $key) {
             wp_cache_delete('hck_setting_' . sanitize_key($key), 'hck');
         }
+        if ($option_values) {
+            foreach (array_keys($option_values) as $key) {
+                wp_cache_delete(sanitize_key($key), 'options');
+            }
+            wp_cache_delete('alloptions', 'options');
+            wp_cache_delete('notoptions', 'options');
+        }
         return true;
     }
 
     private static function settings_post_value($key, $default = '') {
-        return isset($_POST[$key]) ? wp_unslash($_POST[$key]) : $default;
+        if (!isset($_POST[$key])) return $default;
+        if (!is_scalar($_POST[$key])) return '';
+        return wp_unslash($_POST[$key]);
     }
 
     private static function settings_post_checkbox($key) {
-        return isset($_POST[$key]) && (string) wp_unslash($_POST[$key]) === '1' ? '1' : '0';
+        return isset($_POST[$key]) && is_scalar($_POST[$key]) && (string) wp_unslash($_POST[$key]) === '1' ? '1' : '0';
     }
 
     public static function handle_settings_save() {
@@ -1269,7 +1320,9 @@ final class HC_Control_Panel {
             wp_die('<h1>Administrator access required</h1><p>Only a site administrator can change Control Panel settings.</p>', 'Administrator access required', array('response' => 403));
         }
 
-        $section = sanitize_key(wp_unslash($_POST['settings_section'] ?? ''));
+        $section_raw = isset($_POST['settings_section']) && is_scalar($_POST['settings_section'])
+            ? wp_unslash($_POST['settings_section']) : '';
+        $section = sanitize_key($section_raw);
         $editable_sections = array('general', 'assignment', 'notifications', 'security', 'advanced');
         if (!in_array($section, $editable_sections, true)) {
             wp_die('<h1>Invalid settings section</h1><p>This Control Panel section does not accept settings changes.</p>', 'Invalid settings section', array('response' => 400));
@@ -1421,17 +1474,10 @@ final class HC_Control_Panel {
             $success_message = 'Advanced HCK lifecycle settings saved.';
         }
 
-        $saved = self::control_panel_write_setting_values($helpcenter, $hck);
+        $saved = self::control_panel_write_setting_values($helpcenter, $hck, $options);
         if (is_wp_error($saved)) {
             self::set_flash('settings-' . $section, 'error', $saved->get_error_message());
             self::redirect('settings/' . $section);
-        }
-        foreach ($options as $option_key => $option_value) {
-            update_option($option_key, $option_value);
-            if ((string) get_option($option_key, '') !== (string) $option_value) {
-                self::set_flash('settings-' . $section, 'error', 'The settings table saved, but the WordPress option ' . $option_key . ' could not be verified.');
-                self::redirect('settings/' . $section);
-            }
         }
         if ($section === 'security') {
             wp_clear_scheduled_hook('hc_ai_attachment_cleanup_daily');
