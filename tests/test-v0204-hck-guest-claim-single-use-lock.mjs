@@ -90,6 +90,31 @@ assert.match(issuer,/\$ok===1 && empty\(\$wpdb->last_error\)/,
 assert.match(helper,/\$session_revoke_error!==''/,
   'a failed session-revocation read prevents an ambiguous claim from being reported as successful');
 
+const claimIdentityCheck=route.indexOf('self::guest_claim_ticket_matches($claim)');
+const postHandler=route.indexOf("if ($_SERVER['REQUEST_METHOD']==='POST'");
+const claimReload=route.indexOf('"SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s"',postHandler);
+const repeatedIdentityCheck=route.indexOf('self::guest_claim_ticket_matches($claim)',claimIdentityCheck+1);
+const otpDispatch=route.indexOf("hck_send_template_mail($claim->email, 'email_guest_otp'");
+assert.ok(claimIdentityCheck>=0&&claimIdentityCheck<postHandler&&repeatedIdentityCheck>claimReload&&repeatedIdentityCheck<otpDispatch,
+  'the claim page rejects a stale ticket/email identity before OTP handling and rechecks it after reloading the token');
+const identityMethodStart=source.indexOf('private static function guest_claim_ticket_matches(');
+const identityMethodEnd=source.indexOf('private static function create_guest_claim(',identityMethodStart);
+const identityMethod=source.slice(identityMethodStart,identityMethodEnd);
+assert.match(identityMethod,/hck_get_ticket\(\(int\)\$claim->ticket_id\)/,
+  'the claim-page identity guard reloads the authoritative ticket');
+assert.match(identityMethod,/!empty\(\$ticket->merged_into\)[\s\S]*hck_get_ticket_user_id\(\$ticket\)>0/,
+  'the claim-page identity guard rejects merged and account-owned tickets before sending OTP');
+assert.match(identityMethod,/hash_equals\(\$ticket_email,\$claim_email\)/,
+  'the claim-page identity guard binds the OTP token email to the current ticket email');
+
+const guestLinkStart=source.indexOf('public static function guest_link_for_chat(');
+const guestLinkEnd=source.indexOf('private static function claim_guest_access_token(',guestLinkStart);
+const guestLink=source.slice(guestLinkStart,guestLinkEnd);
+assert.match(guestLink,/SELECT \* FROM .*hck_guest_access_tokens/,
+  'cached guest chat links reload the complete active claim record before reuse');
+assert.match(guestLink,/self::guest_claim_ticket_matches\(\$valid\)/,
+  'cached guest chat links are reused only while the ticket remains bound to the same current guest email');
+
 assert.ok(route.includes('self::claim_guest_access_token((int)$fresh->id,$otp,$user)'),
   'the public claim route delegates the final OTP decision to the locked single-use helper');
 assert.ok(route.indexOf("SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s")>=0,

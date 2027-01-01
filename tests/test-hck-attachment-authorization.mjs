@@ -17,8 +17,12 @@ const guestSessionStart = core.indexOf('function hck_guest_session_ticket_id(');
 const guestSessionEnd = core.indexOf('\n}', guestSessionStart);
 assert.ok(guestSessionStart >= 0 && guestSessionEnd > guestSessionStart, 'shared guest-session validator exists');
 const guestSession = core.slice(guestSessionStart, guestSessionEnd + 2);
+assert.match(guestSession, /SELECT ticket_id,email FROM .*hck_guest_sessions/, 'guest-session authorization loads both the ticket scope and the verified session email');
 assert.match(guestSession, /hck_get_ticket\(\$ticket_id\)/, 'guest-session authorization reloads the current parent ticket');
 assert.match(guestSession, /hck_get_ticket_user_id\(\$ticket\)\s*>\s*0/, 'an old guest cookie stops authorizing access after the ticket becomes account-owned');
+assert.match(guestSession, /strtolower\(sanitize_email\(\(string\)\(\$row->email \?\? ''\)\)\)[\s\S]*strtolower\(sanitize_email\(\(string\)\(\$ticket->customer_email \?\? ''\)\)\)[\s\S]*hash_equals\(\$ticket_email, \$session_email\)/,
+  'guest-session authorization requires the current ticket email to match the email verified for that session');
+assert.match(guestSession, /!empty\(\$wpdb->last_error\)[\s\S]*return 0/, 'session lookup and ticket lookup failures both fail closed');
 assert.doesNotMatch(guestSession, /if\s*\([^)]*merged_into/, 'guest read access to a merged source ticket remains available as historical context');
 
 assert.match(handler, /hck_user_can_view_staff_ticket\(\$ticket,\$user_id\)/, 'staff access is ticket-specific rather than granted by account role alone');

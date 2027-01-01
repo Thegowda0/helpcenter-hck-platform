@@ -1266,6 +1266,21 @@ class HCK_HelpCenter_Integration {
         return $ok===1 && empty($wpdb->last_error) ? home_url('/ticket/claim/'.$token.'/') : false;
     }
 
+    /** Check that a guest OTP token still belongs to the ticket's current unowned customer identity. */
+    private static function guest_claim_ticket_matches($claim) {
+        global $wpdb;
+        if (!$claim || empty($claim->ticket_id) || empty($claim->email)) return false;
+
+        $wpdb->last_error='';
+        $ticket=hck_get_ticket((int)$claim->ticket_id);
+        if (!empty($wpdb->last_error) || !$ticket || !empty($ticket->merged_into)
+            || hck_get_ticket_user_id($ticket)>0) return false;
+
+        $claim_email=strtolower(sanitize_email((string)$claim->email));
+        $ticket_email=strtolower(sanitize_email((string)($ticket->customer_email??'')));
+        return $claim_email!=='' && $ticket_email!=='' && hash_equals($ticket_email,$claim_email);
+    }
+
     private static function create_guest_claim($ticket_id,$email,$name) {
         return self::create_guest_access_link($ticket_id,$email,$name);
     }
@@ -1276,8 +1291,8 @@ class HCK_HelpCenter_Integration {
         $key='hc_hck_guest_url_'.absint($hc_id); $url=(string)get_transient($key);
         if ($url) {
             $token=basename((string)wp_parse_url($url,PHP_URL_PATH));
-            $valid=preg_match('/^[A-Fa-f0-9]{64}$/',$token) ? $wpdb->get_var($wpdb->prepare('SELECT id FROM '.$wpdb->prefix.'hck_guest_access_tokens WHERE token_hash=%s AND used_at IS NULL AND expires_at>%s',hash('sha256',$token),current_time('mysql'))) : 0;
-            if ($valid) return $url;
+            $valid=preg_match('/^[A-Fa-f0-9]{64}$/',$token) ? $wpdb->get_row($wpdb->prepare('SELECT * FROM '.$wpdb->prefix.'hck_guest_access_tokens WHERE token_hash=%s AND used_at IS NULL AND expires_at>%s',hash('sha256',$token),current_time('mysql'))) : false;
+            if ($valid && self::guest_claim_ticket_matches($valid)) return $url;
         }
         $url=self::create_guest_access_link($ticket_id,$email,$name);
         if ($url) set_transient($key,$url,DAY_IN_SECONDS);
@@ -1594,7 +1609,9 @@ class HCK_HelpCenter_Integration {
         if (!preg_match('/^[A-Fa-f0-9]{64}$/',$token)) wp_die('This secure ticket link is invalid. Please request a new link.', 'Ticket access unavailable', array('response'=>410));
         $hash=hash('sha256',$token); $table=$wpdb->prefix.'hck_guest_access_tokens';
         $claim=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE token_hash=%s AND used_at IS NULL AND expires_at>%s",$hash,current_time('mysql')));
-        if (!$claim) wp_die('This secure ticket link has expired or has already been used. Please request a new ticket access email.', 'Ticket access unavailable', array('response'=>410));
+        if (!$claim || !self::guest_claim_ticket_matches($claim)) {
+            wp_die('This secure ticket link has expired or no longer matches the current ticket customer. Please contact support for a new access link.', 'Ticket access unavailable', array('response'=>410));
+        }
         $message='';
         if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['hck_guest_otp'])) {
             if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['_wpnonce']??'')),'hck_guest_access_'.$claim->id)) {
@@ -1676,7 +1693,9 @@ class HCK_HelpCenter_Integration {
             "SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s",
             (int)$claim->id,current_time('mysql')
         ));
-        if (!$claim) wp_die('This secure ticket link has expired or has already been used. Please request a new ticket access email.','Ticket access unavailable',array('response'=>410));
+        if (!$claim || !self::guest_claim_ticket_matches($claim)) {
+            wp_die('This secure ticket link has expired or no longer matches the current ticket customer. Please contact support for a new access link.','Ticket access unavailable',array('response'=>410));
+        }
         $last_sent_gmt = !empty($claim->otp_sent_at) ? get_gmt_from_date($claim->otp_sent_at) : '';
         $last_sent_ts = $last_sent_gmt ? strtotime($last_sent_gmt . ' UTC') : 0;
         if (!$last_sent_ts || (time()-$last_sent_ts)>60) {
