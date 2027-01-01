@@ -83,4 +83,15 @@ assert.match(teams, /public static function update_queue_participation\(/,
 assert.match(teams, /self::set_queue_state\(/,
   'queue participation updates must go through the existing durable queue state writer');
 
-console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads and standard POST actions');
+const legacyBulkDeleteStart = portal.indexOf('public static function bulk_delete_agents()');
+const legacyBulkDeleteEnd = portal.indexOf('public static function search_agents()', legacyBulkDeleteStart);
+const legacyBulkDelete = legacyBulkDeleteStart >= 0 && legacyBulkDeleteEnd > legacyBulkDeleteStart
+  ? portal.slice(legacyBulkDeleteStart, legacyBulkDeleteEnd) : '';
+assert.match(legacyBulkDelete, /HC_Agent_Team_Management::delete_manager_account/,
+  'legacy bulk deletion routes manager accounts through the empty-team-only deletion service');
+assert.match(teams, /guard_manager_delete_capability/,
+  'WordPress capability-checked user deletion is guarded for Support Managers with direct reports');
+assert.match(teams, /No team reassignment was performed/,
+  'deleted-user cleanup does not silently transfer a deleted manager\\'s direct reports');
+
+console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads, standard POST actions and legacy manager deletion safeguards');
