@@ -184,89 +184,206 @@ class HC_Agent_Announcements {
     }
 
     public static function admin_action() {
-        self::admin_guard();
+        self::request_guard();
         global $wpdb;
         $tables = self::tables();
         $task = sanitize_key(wp_unslash($_POST['task'] ?? 'list'));
+        $actor_id = get_current_user_id();
+        $is_admin = current_user_can('manage_options');
+        $is_manager = self::manager_can_publish($actor_id);
+        if (!$is_admin && !$is_manager) wp_send_json_error(array('message'=>'Announcement management permission required.'),403);
 
-        if ($task === 'create') {
+        if ($task === 'save' || $task === 'create' || $task === 'edit') {
+            $id = absint($_POST['announcement_id'] ?? 0);
             $title = sanitize_text_field(wp_unslash($_POST['title'] ?? ''));
             $message = sanitize_textarea_field(wp_unslash($_POST['message'] ?? ''));
             $severity = sanitize_key(wp_unslash($_POST['severity'] ?? 'info'));
             $audience = sanitize_key(wp_unslash($_POST['audience'] ?? 'all'));
             $link = esc_url_raw(wp_unslash($_POST['link_url'] ?? ''));
-            if (!in_array($severity, array('info', 'important', 'urgent'), true)) $severity = 'info';
-            if (!in_array($audience, array('all', 'selected'), true)) $audience = 'all';
-            $title_length = function_exists('mb_strlen') ? mb_strlen($title) : strlen($title);
-            $message_length = function_exists('mb_strlen') ? mb_strlen($message) : strlen($message);
-            if ($title === '' || $title_length > 190 || $message === '' || $message_length > 5000) {
-                wp_send_json_error(array('message' => 'Enter a title and message (up to 5,000 characters).'), 400);
+            $allowed_audiences = array('all','selected','team','roles');
+            if (!in_array($severity,array('info','important','urgent'),true)) $severity='info';
+            if (!in_array($audience,$allowed_audiences,true)) $audience='all';
+            $title_length = function_exists('mb_strlen')?mb_strlen($title):strlen($title);
+            $message_length = function_exists('mb_strlen')?mb_strlen($message):strlen($message);
+            if ($title==='' || $title_length>190 || $message==='' || $message_length>5000) {
+                wp_send_json_error(array('message'=>'Enter a title and message (up to 5,000 characters).'),400);
             }
-            $recipients = $audience === 'selected' ? self::recipient_ids(wp_unslash($_POST['recipient_ids'] ?? array())) : array();
-            if ($audience === 'selected' && !$recipients) {
-                wp_send_json_error(array('message' => 'Select at least one support agent or manager.'), 400);
+            $manager_id = 0;
+            $recipients = array();
+            $target_roles = array();
+            if ($is_manager && !$is_admin) {
+                if ($audience !== 'team') wp_send_json_error(array('message'=>'Managers may publish only to their own team.'),403);
+                $manager_id = $actor_id;
+            } else {
+                if ($audience === 'team') {
+                    $manager_id = absint($_POST['manager_id'] ?? 0);
+                    $manager = get_userdata($manager_id);
+                    if (!$manager || !in_array('hc_support_manager',(array)$manager->roles,true)) {
+                        wp_send_json_error(array('message'=>'Select an active support manager/team.'),400);
+                    }
+                } elseif ($audience === 'selected') {
+                    $recipients = self::recipient_ids(wp_unslash($_POST['recipient_ids'] ?? array()));
+                    $staff = get_users(array('include'=>$recipients,'role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>500));
+                    $recipients = array_values(array_intersect($recipients,array_map('absint',(array)$staff)));
+                    if (!$recipients) wp_send_json_error(array('message'=>'Select at least one active support agent or manager.'),400);
+                } elseif ($audience === 'roles') {
+                    $raw_roles = wp_unslash($_POST['target_roles'] ?? array());
+                    $raw_roles = is_array($raw_roles)?$raw_roles:array($raw_roles);
+                    $target_roles = array_values(array_intersect(array('hc_support_agent','hc_support_manager'),array_unique(array_map('sanitize_key',$raw_roles))));
+                    if (!$target_roles) wp_send_json_error(array('message'=>'Select at least one support role.'),400);
+                }
+            }
+
+            $zone = function_exists('wp_timezone')?wp_timezone():new DateTimeZone('UTC');
+            $now_timestamp = current_datetime()->getTimestamp();
+            $publish_raw = sanitize_text_field(wp_unslash($_POST['publish_at'] ?? ''));
+            $publish_timestamp = $publish_raw!=='' ? DateTimeImmutable::createFromFormat('Y-m-d\TH:i',$publish_raw,$zone) : false;
+            if ($publish_raw!=='' && (!$publish_timestamp || $publish_timestamp->getTimestamp()<=$now_timestamp)) {
+                wp_send_json_error(array('message'=>'Choose a future publication date and time, or leave it empty to publish immediately.'),400);
             }
             $expires_raw = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
-            $expires = null;
-            if ($expires_raw !== '') {
-                $timestamp = strtotime($expires_raw);
-                if (!$timestamp || $timestamp <= current_time('timestamp')) {
-                    wp_send_json_error(array('message' => 'The expiry must be a future date and time.'), 400);
-                }
-                $expires = wp_date('Y-m-d H:i:s', $timestamp);
+            $expires_timestamp = $expires_raw!=='' ? DateTimeImmutable::createFromFormat('Y-m-d\TH:i',$expires_raw,$zone) : false;
+            if ($expires_raw!=='' && (!$expires_timestamp || $expires_timestamp->getTimestamp()<=$now_timestamp)) {
+                wp_send_json_error(array('message'=>'The expiry must be a future date and time.'),400);
             }
-            $now = current_time('mysql');
-            $saved = $wpdb->insert($tables['announcements'], array(
-                'title' => $title,
-                'message' => $message,
-                'severity' => $severity,
-                'audience' => $audience,
-                'recipient_ids' => $audience === 'selected' ? implode(',', $recipients) : '',
-                'link_url' => $link,
-                'published_at' => $now,
-                'expires_at' => $expires,
-                'status' => 'published',
-                'created_by' => get_current_user_id(),
-                'created_at' => $now,
-                'updated_at' => $now,
-            ), array('%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s'));
-            if (!$saved) wp_send_json_error(array('message' => 'The announcement could not be saved. Please retry.'), 500);
+            if ($publish_timestamp && $expires_timestamp && $expires_timestamp->getTimestamp()<=$publish_timestamp->getTimestamp()) {
+                wp_send_json_error(array('message'=>'Expiry must be later than the scheduled publication time.'),400);
+            }
+            $published_at = $publish_timestamp ? $publish_timestamp->format('Y-m-d H:i:s') : current_time('mysql');
+            $expires = $expires_timestamp ? $expires_timestamp->format('Y-m-d H:i:s') : null;
+            $status = $publish_timestamp ? 'scheduled' : 'published';
 
-            // Shared staff-channel event is a refresh hint only; the durable feed above
-            // remains the source of truth and is also polled by the agent workspace.
-            if (class_exists('HC_Realtime') && method_exists('HC_Realtime', 'publish_staff_event')) {
-                HC_Realtime::publish_staff_event('agent.announcement', array(
-                    'announcement_id' => (int) $wpdb->insert_id,
-                    'audience' => $audience,
-                ));
+            $existing = null;
+            if ($id) {
+                $existing = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$tables['announcements']} WHERE id=%d",$id));
+                if (!$existing) wp_send_json_error(array('message'=>'Announcement not found.'),404);
+                if (!$is_admin && ((int)$existing->manager_id!==$actor_id || $existing->audience!=='team')) {
+                    wp_send_json_error(array('message'=>'You may edit only announcements published to your own team.'),403);
+                }
+                if ($is_manager && !$is_admin && $audience!=='team') wp_send_json_error(array('message'=>'Managers may publish only to their own team.'),403);
+                if ($is_manager && !$is_admin) $manager_id=$actor_id;
             }
-            wp_send_json_success(array('message' => 'Announcement published to the selected audience.', 'id' => (int) $wpdb->insert_id));
+
+            $data = array(
+                'title'=>$title,
+                'message'=>$message,
+                'severity'=>$severity,
+                'audience'=>$audience,
+                'recipient_ids'=>$audience==='selected'?implode(',',$recipients):'',
+                'manager_id'=>$manager_id,
+                'target_roles'=>$audience==='roles'?implode(',',$target_roles):'',
+                'link_url'=>$link,
+                'published_at'=>$published_at,
+                'expires_at'=>$expires,
+                'status'=>$status,
+                'updated_at'=>current_time('mysql'),
+            );
+            if ($id) {
+                $saved = $wpdb->update($tables['announcements'],$data,array('id'=>$id));
+            } else {
+                $data['created_by']=$actor_id;
+                $data['created_at']=current_time('mysql');
+                $saved = $wpdb->insert($tables['announcements'],$data);
+                $id = (int)$wpdb->insert_id;
+            }
+            if ($saved===false || (!$id && !$saved)) wp_send_json_error(array('message'=>'The announcement could not be saved. '.$wpdb->last_error),500);
+
+            wp_clear_scheduled_hook('hc_agent_announcement_publish_scheduled',array($id));
+            if ($status==='scheduled') {
+                $schedule_timestamp = $publish_timestamp->getTimestamp();
+                if (!wp_schedule_single_event($schedule_timestamp,'hc_agent_announcement_publish_scheduled',array($id))) {
+                    wp_send_json_error(array('message'=>'The announcement was saved, but its scheduled publication could not be registered. Retry the save.'),503);
+                }
+            } else {
+                self::publish_hint($id,$audience);
+            }
+            wp_send_json_success(array('message'=>$status==='scheduled'?'Announcement scheduled.':'Announcement published to its selected audience.','id'=>$id,'status'=>$status));
         }
 
         if ($task === 'archive') {
             $id = absint($_POST['announcement_id'] ?? 0);
-            if (!$id) wp_send_json_error(array('message' => 'Announcement not found.'), 404);
-            $updated = $wpdb->update($tables['announcements'], array('status' => 'archived', 'updated_at' => current_time('mysql')), array('id' => $id), array('%s','%s'), array('%d'));
-            if ($updated === false) wp_send_json_error(array('message' => 'The announcement could not be archived.'), 500);
-            wp_send_json_success(array('message' => 'Announcement archived.'));
+            if (!$id) wp_send_json_error(array('message'=>'Announcement not found.'),404);
+            $existing = $wpdb->get_row($wpdb->prepare("SELECT id,manager_id,audience FROM {$tables['announcements']} WHERE id=%d",$id));
+            if (!$existing) wp_send_json_error(array('message'=>'Announcement not found.'),404);
+            if (!$is_admin && ((int)$existing->manager_id!==$actor_id || $existing->audience!=='team')) wp_send_json_error(array('message'=>'You may archive only your own team announcements.'),403);
+            $updated = $wpdb->update($tables['announcements'],array('status'=>'archived','updated_at'=>current_time('mysql')),array('id'=>$id),array('%s','%s'),array('%d'));
+            wp_clear_scheduled_hook('hc_agent_announcement_publish_scheduled',array($id));
+            if ($updated===false) wp_send_json_error(array('message'=>'The announcement could not be archived.'),500);
+            wp_send_json_success(array('message'=>'Announcement archived.'));
         }
 
-        $rows = $wpdb->get_results("SELECT a.*, (SELECT COUNT(*) FROM {$tables['reads']} r WHERE r.announcement_id=a.id) AS read_count FROM {$tables['announcements']} a ORDER BY a.published_at DESC LIMIT 40");
+        if ($task !== 'list') wp_send_json_error(array('message'=>'Unknown announcement action.'),400);
+        if ($is_admin) {
+            $rows = $wpdb->get_results("SELECT a.*, (SELECT COUNT(*) FROM {$tables['reads']} r WHERE r.announcement_id=a.id) AS read_count FROM {$tables['announcements']} a ORDER BY a.published_at DESC LIMIT 80");
+        } else {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT a.*, (SELECT COUNT(*) FROM {$tables['reads']} r WHERE r.announcement_id=a.id) AS read_count
+                 FROM {$tables['announcements']} a
+                 WHERE a.manager_id=%d AND a.audience='team'
+                 ORDER BY a.published_at DESC LIMIT 80",
+                $actor_id
+            ));
+        }
         $out = array();
-        foreach ((array) $rows as $row) {
+        foreach ((array)$rows as $row) {
+            $recipients = 0;
+            if ($row->audience==='all') {
+                $recipients = count(get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'fields'=>'ID','number'=>1000)));
+            } elseif ($row->audience==='team' && class_exists('HC_Agent_Team_Management')) {
+                $recipients = count(HC_Agent_Team_Management::agents_for_manager((int)$row->manager_id))+1;
+            } elseif ($row->audience==='selected') {
+                $recipients = count(array_filter(array_map('absint',preg_split('/[,;\s]+/',(string)$row->recipient_ids))));
+            } elseif ($row->audience==='roles') {
+                $target_roles = array_filter(array_map('sanitize_key',preg_split('/[,;\s]+/',(string)$row->target_roles)));
+                $recipients = $target_roles ? count(get_users(array('role__in'=>$target_roles,'fields'=>'ID','number'=>1000))) : 0;
+            }
             $out[] = array(
-                'id' => (int) $row->id,
-                'title' => (string) $row->title,
-                'message' => (string) $row->message,
-                'severity' => (string) $row->severity,
-                'audience' => (string) $row->audience,
-                'published_at' => (string) $row->published_at,
-                'expires_at' => (string) ($row->expires_at ?? ''),
-                'status' => (string) $row->status,
-                'read_count' => (int) $row->read_count,
+                'id'=>(int)$row->id,
+                'title'=>(string)$row->title,
+                'message'=>(string)$row->message,
+                'severity'=>(string)$row->severity,
+                'audience'=>(string)$row->audience,
+                'manager_id'=>(int)($row->manager_id??0),
+                'target_roles'=>(string)($row->target_roles??''),
+                'published_at'=>(string)$row->published_at,
+                'expires_at'=>(string)($row->expires_at??''),
+                'status'=>(string)$row->status,
+                'read_count'=>(int)$row->read_count,
+                'recipient_count'=>$recipients,
+                'can_edit'=>$is_admin || (int)($row->manager_id??0)===$actor_id,
+                'created_by'=>(int)$row->created_by,
+                'link_url'=>(string)$row->link_url,
             );
         }
-        wp_send_json_success(array('announcements' => $out));
+        wp_send_json_success(array('announcements'=>$out));
+    }
+
+    public static function publish_hint($announcement_id, $audience = '') {
+        if (class_exists('HC_Realtime') && method_exists('HC_Realtime','publish_staff_event')) {
+            HC_Realtime::publish_staff_event('agent.announcement',array(
+                'announcement_id'=>absint($announcement_id),
+                'audience'=>sanitize_key($audience),
+            ));
+        }
+    }
+
+    public static function publish_scheduled($announcement_id) {
+        global $wpdb;
+        $tables = self::tables();
+        $id = absint($announcement_id);
+        if (!$id) return;
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT id,audience,published_at,status FROM {$tables['announcements']} WHERE id=%d",
+            $id
+        ));
+        if (!$row || $row->status!=='scheduled') return;
+        if (strtotime((string)$row->published_at) > current_time('timestamp')) {
+            wp_schedule_single_event(strtotime((string)$row->published_at),'hc_agent_announcement_publish_scheduled',array($id));
+            return;
+        }
+        $updated = $wpdb->update($tables['announcements'],array('status'=>'published','updated_at'=>current_time('mysql')),array('id'=>$id,'status'=>'scheduled'),array('%s','%s'),array('%d','%s'));
+        if ($updated===false || $updated===0) return;
+        self::publish_hint($id,(string)$row->audience);
     }
 
     public static function agent_feed() {
