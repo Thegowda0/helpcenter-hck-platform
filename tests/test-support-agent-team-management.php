@@ -55,7 +55,13 @@ hc_team_check(strpos($team,"add_filter('map_meta_cap', array(__CLASS__, 'guard_m
 $delete_cap=hc_team_method($team,'public static function guard_manager_delete_capability(','public static function delete_manager_account(');
 hc_team_check(strpos($delete_cap,'SELECT COUNT(*)')!==false && strpos($delete_cap,"return array('do_not_allow')")!==false,'native user deletion fails closed when direct reports cannot be counted or remain');
 $cleanup=hc_team_method($team,'public static function cleanup_deleted_user(','public static function render_admin_panel()');
-hc_team_check(strpos($cleanup,'No team reassignment was performed')!==false && strpos($cleanup,"\$wpdb->update(\$tables['teams']")===false,'deleted-user cleanup no longer silently transfers reports from a deleted manager');
+hc_team_check(
+    strpos($cleanup,'FOR UPDATE')!==false
+    && strpos($cleanup,'valid_manager_id($replacement_id)')!==false
+    && strpos($cleanup,"'deleted_manager_team_reassigned'")!==false
+    && strpos($cleanup,'Team records were preserved for administrator repair')!==false,
+    'deleted-user cleanup safely reassigns direct reports to a verified manager and preserves them when no replacement exists'
+);
 $bulk_delete=hc_team_method($portal,'public static function bulk_delete_agents() {','public static function search_agents()');
 hc_team_check(strpos($bulk_delete,'HC_Agent_Team_Management::delete_manager_account')!==false && strpos($bulk_delete,'HC_Agent_Team_Management::delete_manager_account') < strpos($bulk_delete,'$released=self::force_logout_agent_account('),'legacy bulk manager deletion checks direct reports before running the logout/delete path');
 hc_team_check(strpos($team,'Delete empty manager')!==false && strpos($team,'disabled(count($members)>0)')!==false,'legacy manager controls disable deletion until the team is empty');
