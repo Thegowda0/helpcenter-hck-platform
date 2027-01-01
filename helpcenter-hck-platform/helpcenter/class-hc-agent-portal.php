@@ -5159,6 +5159,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 'role'=>in_array('hc_support_manager',(array)$u->roles,true)?'manager':'agent',
                 'manager_id'=>$manager_id,
                 'manager_name'=>$manager_user?($manager_user->display_name?:$manager_user->user_login):'',
+                'helpcenter_access'=>self::user_has_helpcenter_access((int)$u->ID,false),
+                'hck_access'=>function_exists('hck_user_can_view_staff_tickets') ? hck_user_can_view_staff_tickets((int)$u->ID) : (function_exists('hck_user_is_agent') && hck_user_is_agent((int)$u->ID)),
                 'queue'=>array(
                     'helpcenter'=>$queue_states[(int)$u->ID]['helpcenter']??array('excluded'=>false),
                     'hck'=>$queue_states[(int)$u->ID]['hck']??array('excluded'=>false),
