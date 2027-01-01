@@ -413,18 +413,23 @@ $hck_identity_start = strpos($hck_core_source, 'function hck_user_is_agent(');
 $hck_identity_end = $hck_identity_start === false ? false : strpos($hck_core_source, 'function hck_is_agent(', $hck_identity_start + 1);
 $hck_identity_source = $hck_identity_start === false ? '' : substr($hck_core_source, $hck_identity_start, $hck_identity_end === false ? null : $hck_identity_end - $hck_identity_start);
 check_result(
-    strpos($hck_identity_source, "user_can(\$user_id,'manage_options')") !== false
-    && strpos($hck_identity_source, "user_can(\$user_id,'manage_woocommerce')") !== false
-    && strpos($hck_identity_source, "user_can(\$user_id,'hck_reply_tickets')") !== false
-    && strpos($hck_identity_source, "user_can(\$user_id,'hck_reply_tickets')") !== false
+    strpos($hck_identity_source, "user_can(\\$user_id,'manage_options')") !== false
+    && strpos($hck_identity_source, "user_can(\\$user_id,'manage_woocommerce')") !== false
+    && strpos($hck_identity_source, "user_can(\\$user_id,'hck_reply_tickets')") !== false
     && strpos($hck_identity_source, 'hc_manage_ai_escalations') === false
+    && strpos($hck_identity_source, 'hc_agent_portal_access') === false,
     'the canonical HCK handling gate requires HCK-specific staff permissions and rejects HelpCenter-only escalation/portal capabilities'
-    'the canonical HCK handling gate requires an HCK-capable staff permission and does not accept HelpCenter portal access alone'
 );
 
 $hck_online_start = strpos($hck_integration_source, 'function hck_get_online_support_agents()');
 $hck_online_end = $hck_online_start === false ? false : strpos($hck_integration_source, "\nfunction ", $hck_online_start + 1);
 $hck_online_source = $hck_online_start === false ? '' : substr($hck_integration_source, $hck_online_start, $hck_online_end === false ? null : $hck_online_end - $hck_online_start);
+check_result(
+    strpos($hck_online_source, "array('manage_options','manage_woocommerce','hck_reply_tickets')") !== false
+    && strpos($hck_online_source, 'hc_manage_ai_escalations') === false
+    && strpos($hck_online_source, 'hc_agent_portal_access') === false,
+    'HCK automatic-assignment candidate discovery uses HCK grants rather than HelpCenter-only capability names'
+);
 $ops_agents_start = strpos($ops_console_source, 'private static function agents(');
 $ops_agents_end = $ops_agents_start === false ? false : strpos($ops_console_source, 'private static function tickets(', $ops_agents_start + 1);
 $ops_agents_source = $ops_agents_start === false ? '' : substr($ops_console_source, $ops_agents_start, $ops_agents_end === false ? null : $ops_agents_end - $ops_agents_start);
