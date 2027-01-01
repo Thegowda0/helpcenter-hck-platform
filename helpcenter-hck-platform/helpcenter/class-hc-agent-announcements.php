@@ -437,6 +437,72 @@ class HC_Agent_Announcements {
         wp_send_json_success(array('message' => 'Marked as read.'));
     }
 
+    public static function render_manager_panel($manager_id) {
+        $manager_id = absint($manager_id);
+        if (!$manager_id || get_current_user_id() !== $manager_id || !self::manager_can_publish($manager_id)) return;
+        ?>
+        <section class="hc-agent-profile-card hc-manager-announcement-studio" id="hc-manager-announcements">
+            <header><div><span class="eyebrow">TEAM COMMUNICATION</span><h4>Team announcements</h4><p>Publish updates only to agents assigned to your team. Administrators can see and audit your posts.</p></div><i class="fa-solid fa-bullhorn"></i></header>
+            <form class="hc-manager-announcement-form" id="hc-manager-announcement-form">
+                <input type="hidden" name="announcement_id" value="">
+                <input type="hidden" name="audience" value="team">
+                <label>Title<input name="title" maxlength="190" required placeholder="e.g. Weekend support handover"></label>
+                <div class="hc-manager-announcement-row">
+                    <label>Priority<select name="severity"><option value="info">Information</option><option value="important">Important</option><option value="urgent">Urgent</option></select></label>
+                    <label>Optional link<input type="url" name="link_url" placeholder="https://…"></label>
+                </div>
+                <label>Message<textarea name="message" rows="4" maxlength="5000" required placeholder="Write an announcement for your team…"></textarea></label>
+                <div class="hc-manager-announcement-row">
+                    <label>Publish at (optional)<input type="datetime-local" name="publish_at"><small>Leave empty to publish immediately.</small></label>
+                    <label>Auto-expire (optional)<input type="datetime-local" name="expires_at"></label>
+                </div>
+                <div class="hc-manager-announcement-actions"><span id="hc-manager-announcement-status" role="status" aria-live="polite">Each team member receives an individual read receipt.</span><button type="button" class="button" id="hc-manager-announcement-cancel" hidden>Cancel edit</button><button type="submit" class="button button-primary" id="hc-manager-announcement-submit">Publish to my team</button></div>
+            </form>
+            <div class="hc-manager-announcement-list-head"><strong>My team's announcements</strong><button type="button" class="button" id="hc-manager-announcement-refresh">Refresh</button></div>
+            <div id="hc-manager-announcement-list" aria-live="polite"><p>Loading team announcements…</p></div>
+        </section>
+        <style>
+        .hc-manager-announcement-studio{margin-top:15px}
+        .hc-manager-announcement-studio>header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+        .hc-manager-announcement-studio>header>div{min-width:0}
+        .hc-manager-announcement-studio>header p{margin:4px 0;color:#8793a5;font-size:10px;line-height:1.55}
+        .hc-manager-announcement-studio>header>i{color:#736bc8;font-size:15px}
+        .hc-manager-announcement-form{display:grid;gap:10px;margin-top:13px;padding:13px;border:1px solid #e7e9f2;border-radius:11px;background:#fbfcff}
+        .hc-manager-announcement-form label{display:grid;gap:5px;color:#5b6980;font-size:10px;font-weight:800}
+        .hc-manager-announcement-form input,.hc-manager-announcement-form select,.hc-manager-announcement-form textarea{width:100%;min-width:0;min-height:36px;padding:8px 10px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#2e3d54;font-size:10px}
+        .hc-manager-announcement-form textarea{resize:vertical;line-height:1.55}
+        .hc-manager-announcement-form small{color:#99a3b2;font-size:8px;font-weight:500}
+        .hc-manager-announcement-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+        .hc-manager-announcement-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+        .hc-manager-announcement-actions span{flex:1;min-width:170px;color:#8a95a6;font-size:9px;line-height:1.45}
+        .hc-manager-announcement-list-head{display:flex;align-items:center;justify-content:space-between;gap:9px;margin:15px 0 7px}
+        .hc-manager-announcement-list-head strong{font-size:10px;color:#45536a}
+        .hc-manager-announcement-list{display:grid;gap:7px}
+        .hc-manager-announcement-item{display:flex;align-items:flex-start;gap:8px;padding:10px;border:1px solid #e9edf3;border-radius:9px;background:#fff}
+        .hc-manager-announcement-item>div{min-width:0;flex:1}
+        .hc-manager-announcement-item strong{font-size:10px;color:#304057}
+        .hc-manager-announcement-item p{margin:4px 0;color:#7c899e;font-size:9px;line-height:1.5;white-space:pre-wrap}
+        .hc-manager-announcement-item small{color:#9aa4b2;font-size:8px}
+        .hc-manager-announcement-item button{flex:0 0 auto}
+        @media(max-width:480px){.hc-manager-announcement-row{grid-template-columns:1fr}.hc-manager-announcement-actions{align-items:stretch;flex-direction:column}.hc-manager-announcement-actions span{min-width:0}}
+        </style>
+        <script id="hc-manager-announcement-client">
+        (function(){
+            var root=document.getElementById('hc-manager-announcements');if(!root||root.dataset.bound==='1')return;root.dataset.bound='1';
+            var form=root.querySelector('#hc-manager-announcement-form'),list=root.querySelector('#hc-manager-announcement-list'),status=root.querySelector('#hc-manager-announcement-status'),submit=root.querySelector('#hc-manager-announcement-submit'),cancel=root.querySelector('#hc-manager-announcement-cancel');
+            var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
+            function request(task,data){var fd=new FormData();fd.append('action','hc_agent_announcement_admin');fd.append('nonce',nonce);fd.append('task',task);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
+            function node(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
+            function reset(){form.reset();form.querySelector('[name=announcement_id]').value='';submit.textContent='Publish to my team';cancel.hidden=true}
+            function edit(a){form.querySelector('[name=announcement_id]').value=a.id;['title','message','severity','link_url','expires_at'].forEach(function(k){var f=form.querySelector('[name="'+k+'"]');if(f)f.value=a[k]||''});var publish=form.querySelector('[name=publish_at]');if(publish)publish.value=a.status==='scheduled'?(a.published_at||'').replace(' ','T').slice(0,16):'';submit.textContent='Save changes';cancel.hidden=false;form.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('[name=title]').focus()}
+            function load(){request('list',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Could not load announcements');list.innerHTML='';var rows=r.data.announcements||[];if(!rows.length){list.appendChild(node('p','','No team announcements yet.'));return;}rows.forEach(function(a){var row=node('article','hc-manager-announcement-item'),body=node('div'),title=node('strong','',a.title),message=node('p','',a.message),meta=node('small','',a.severity.toUpperCase()+' · '+a.read_count+'/'+a.recipient_count+' read · '+a.published_at+' · '+a.status);body.append(title,message,meta);row.appendChild(body);if(a.can_edit){var editButton=node('button','button','Edit');editButton.type='button';editButton.addEventListener('click',function(){edit(a)});row.appendChild(editButton);if(a.status!=='archived'){var archive=node('button','button','Archive');archive.type='button';archive.addEventListener('click',function(){if(!window.confirm('Archive this team announcement?'))return;archive.disabled=true;request('archive',{announcement_id:a.id}).then(function(x){if(!x.success)throw new Error(x.data&&x.data.message||'Archive failed');load()}).catch(function(e){status.textContent=e.message;archive.disabled=false})});row.appendChild(archive)}}list.appendChild(row)});}).catch(function(e){list.textContent=e.message||'Could not load team announcements'})}
+            form.addEventListener('submit',function(e){e.preventDefault();submit.disabled=true;status.textContent='Saving team announcement…';var d=new FormData(form),payload={announcement_id:d.get('announcement_id'),title:d.get('title'),message:d.get('message'),severity:d.get('severity'),audience:'team',link_url:d.get('link_url'),publish_at:d.get('publish_at'),expires_at:d.get('expires_at')};request('save',payload).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Save failed');status.textContent=r.data.message;reset();load()}).catch(function(e){status.textContent=e.message||'Could not save team announcement'}).finally(function(){submit.disabled=false})});
+            cancel.addEventListener('click',reset);root.querySelector('#hc-manager-announcement-refresh').addEventListener('click',load);load();
+        })();
+        </script>
+        <?php
+    }
+
     public static function render_admin_panel() {
         if (!current_user_can('manage_options')) return;
         $users = get_users(array(
