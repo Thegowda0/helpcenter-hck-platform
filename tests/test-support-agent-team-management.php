@@ -37,7 +37,7 @@ hc_team_check(strpos($portal,'self::create_support_agent_account($_POST, get_cur
 $directory_data=hc_team_method($portal,'public static function get_agent_directory_data(', 'public static function agent_directory()');
 $directory=hc_team_method($portal,'public static function agent_directory(){','public static function bulk_delete_agents()');
 hc_team_check(
-    strpos($directory_data, "'manager_id'=>$manager_id")!==false
+    strpos($directory_data, "'manager_id'=>\$manager_id")!==false
     && strpos($directory_data, "'queue'=>array(")!==false
     && strpos($directory, 'self::get_agent_directory_data(')!==false,
     'shared agent directory data service includes manager and queue status and the legacy endpoint delegates to it'
