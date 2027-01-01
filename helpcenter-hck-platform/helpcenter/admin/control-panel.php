@@ -29,6 +29,7 @@ $cp_segments = $cp_route === '' ? array() : array_values(array_filter(array_map(
 $cp_section = $cp_segments[0] ?? 'overview';
 $cp_subsection = $cp_segments[1] ?? '';
 $cp_agent_id = 0;
+$cp_manager_id = 0;
 
 $cp_url = static function ($path = '') {
     $path = trim((string) $path, '/');
@@ -67,7 +68,10 @@ if ($cp_valid && $cp_section === 'teams-and-management') {
         wp_safe_redirect($cp_url('teams-and-management/managers'), 301);
         exit;
     }
-    if (count($cp_segments) !== 2 || !isset($cp_team_views[$cp_subsection])) {
+    if ($cp_subsection === 'managers' && count($cp_segments) === 3 && ctype_digit($cp_segments[2])) {
+        $cp_manager_id = absint($cp_segments[2]);
+        if (!$cp_manager_id) $cp_valid = false;
+    } elseif (count($cp_segments) !== 2 || !isset($cp_team_views[$cp_subsection])) {
         $cp_valid = false;
     }
 }
@@ -99,8 +103,10 @@ $cp_context = 'CONTROL PANEL';
 $cp_route_is_placeholder = true;
 
 if ($cp_valid && $cp_section === 'teams-and-management') {
-    $cp_title = $cp_team_views[$cp_subsection]['label'];
-    $cp_description = $cp_team_views[$cp_subsection]['description'];
+    $cp_title = $cp_manager_id ? 'Manager Profile' : $cp_team_views[$cp_subsection]['label'];
+    $cp_description = $cp_manager_id
+        ? 'Manager details, assigned agents, team workload and safe account controls.'
+        : $cp_team_views[$cp_subsection]['description'];
     $cp_phase = 4;
     $cp_context = 'TEAMS & MANAGEMENT';
 }
@@ -604,7 +610,9 @@ button,input{font:inherit}
             </nav>
             <?php
                 if (class_exists('HC_Control_Panel')) {
-                    if ($cp_subsection === 'managers') {
+                    if ($cp_manager_id) {
+                        HC_Control_Panel::render_team_manager_profile($cp_manager_id);
+                    } elseif ($cp_subsection === 'managers') {
                         HC_Control_Panel::render_team_managers();
                     } elseif ($cp_subsection === 'performance') {
                         HC_Control_Panel::render_team_performance();
