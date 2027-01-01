@@ -86,7 +86,8 @@ assert.match(ticketAccess, /if \(hck_get_ticket_user_id\(\$ticket\)===\$user_id\
 
 const staffRead = body(core, 'hck_user_can_view_staff_tickets');
 assert.match(staffRead, /hck_is_supervisor_user\(\$user_id\)/, 'staff read helper includes supervisors');
-assert.match(staffRead, /user_can\(\$user_id,'hck_view_tickets'\) && !user_can\(\$user_id,'hc_agent_portal_access'\)/, 'staff read helper includes only browse-only users, not ordinary HelpCenter agents');
+assert.match(staffRead, /user_can\(\$user_id,'hck_view_tickets'\)/, 'staff read helper includes the explicit HCK browse-only grant');
+assert.doesNotMatch(staffRead, /hc_agent_portal_access/, 'HelpCenter portal membership does not suppress explicit HCK read-only access');
 assert.match(body(core, 'hck_user_can_view_staff_ticket'), /hck_user_can_view_staff_tickets\(\$user_id\)/, 'ticket-specific staff visibility starts with the global staff reader grant');
 assert.doesNotMatch(body(core, 'hck_user_can_handle_ticket'), /hck_user_can_view_staff_tickets/,
   'browse-only ticket visibility cannot grant reply/handling permission');
