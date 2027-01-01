@@ -667,6 +667,53 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
    '<article class="hc-agent-overview-ticket-card"><header><span class="hc-agent-overview-product-icon"><i class="fa-solid fa-comments"></i></span><span>HelpCenter</span></header><div class="hc-agent-overview-total">'+n(hc.total)+'</div><small>Total assigned</small><div class="hc-agent-overview-stats"><span><strong>'+n(hc.active)+'</strong>Active</span><span><strong>'+n(hc.waiting)+'</strong>Waiting</span><span><strong>'+n(hc.resolved)+'</strong>Resolved</span></div></article>'+
    '<article class="hc-agent-overview-ticket-card is-hck"><header><span class="hc-agent-overview-product-icon"><i class="fa-solid fa-ticket"></i></span><span>HCK Tickets</span></header><div class="hc-agent-overview-total">'+n(hck.total)+'</div><small>Total assigned</small><div class="hc-agent-overview-stats"><span><strong>'+n(hck.active)+'</strong>Active</span><span><strong>'+n(hck.waiting)+'</strong>Awaiting reply</span><span><strong>'+n(hck.resolved)+'</strong>Resolved</span></div></article>'+
    '</div><div class="hc-agent-overview-shared"><span><i class="fa-solid fa-comments"></i> HelpCenter conversations</span><strong>'+(active===null?'Unavailable':active+' / '+capacity)+'</strong></div><div class="hc-agent-overview-shared"><span><i class="fa-solid fa-ticket"></i> HCK tickets</span><strong>'+(hckActive===null?'Unavailable':hckActive+' / '+hckCapacity)+'</strong></div>';
+ var queue=agent.queue||{},hcQueue=queue.helpcenter||{},hckQueue=queue.hck||{};
+ function managerOptionsHtml(options,selected,exclude){
+  return (options||[]).filter(function(o){return Number(o.id)!==Number(exclude||0)}).map(function(o){return '<option value="'+Number(o.id)+'" '+(Number(o.id)===Number(selected)?'selected':'')+'>'+esc(o.name)+(o.role==='administrator'?' · Administrator fallback':'')+'</option>';}).join('');
+ }
+ var controls=document.createElement('section');controls.className='hc-agent-overview-management';
+ var managerField=agent.role==='manager'
+  ? '<label>Replacement manager (required before demotion)<select data-overview-replacement-manager><option value="">Choose replacement</option>'+managerOptionsHtml(managerReplacementOptions,0,agent.id)+'</select></label>'
+  : '<label>Assigned manager<select data-overview-manager>'+managerOptionsHtml(managerOptions,agent.manager_id||0,agent.id)+'</select></label>';
+ controls.innerHTML=
+  '<header><div><span class="hc-agents-kicker">ACCOUNT & TEAM CONTROLS</span><strong>Manage this staff account</strong><small>Existing chats and tickets stay with their current owners.</small></div></header>'+
+  '<div class="hc-agent-overview-control-grid">'+
+   '<label>Role<select data-overview-role><option value="agent" '+(agent.role==='agent'?'selected':'')+'>Support agent</option><option value="manager" '+(agent.role==='manager'?'selected':'')+'>Support manager</option></select></label>'+managerField+
+   '<label>Availability<select data-overview-availability><option value="1" '+(online?'selected':'')+'>Available</option><option value="0" '+(!online?'selected':'')+'>Offline</option></select></label>'+
+   '<label>HelpCenter capacity<input type="number" min="1" max="500" value="'+capacity+'" data-overview-capacity="helpcenter"></label>'+
+   '<label>HCK ticket capacity<input type="number" min="1" max="500" value="'+hckCapacity+'" data-overview-capacity="hck"></label></div>'+
+  '<div class="hc-agent-overview-queues">'+
+   '<label><input type="checkbox" data-overview-queue="helpcenter" '+(!hcQueue.excluded?'checked':'')+'> Receive new HelpCenter chats</label><span>'+(hcQueue.excluded?'Currently excluded from HelpCenter':'Included in HelpCenter queue')+'</span>'+
+   '<label><input type="checkbox" data-overview-queue="hck" '+(!hckQueue.excluded?'checked':'')+'> Receive new HCK tickets</label><span>'+(hckQueue.excluded?'Currently excluded from HCK Ticket':'Included in HCK queue')+'</span></div>'+
+  '<div class="hc-agent-overview-queue-meta"><label>Optional exclusion expiry<input type="datetime-local" data-overview-queue-expiry></label><label>Optional exclusion reason<input type="text" maxlength="500" data-overview-queue-reason placeholder="e.g. Training or leave"></label></div>'+
+  '<div class="hc-agent-overview-save-row"><span data-overview-save-status role="status" aria-live="polite"></span><button type="button" class="button button-primary" data-overview-save>Save account & team settings</button></div>';
+ modal.querySelector('[data-overview-content]').appendChild(controls);
+ controls.querySelector('[data-overview-save]').addEventListener('click',async function(){
+  var button=this,report=controls.querySelector('[data-overview-save-status]'),targetRole=controls.querySelector('[data-overview-role]').value;
+  var managerSelect=controls.querySelector('[data-overview-manager]'),replacementSelect=controls.querySelector('[data-overview-replacement-manager]');
+  button.disabled=true;report.textContent='Saving staff settings…';
+  async function call(action,data){var result=await request(action,data);if(!result.success)throw new Error(result.data&&result.data.message||'Could not save staff settings.');return result.data||{};}
+  async function manage(task,data){return call('hc_agent_manage',Object.assign({task:task,agent_id:agent.id},data||{}));}
+  try{
+   if(agent.role==='agent'&&managerSelect&&managerSelect.value&&Number(managerSelect.value)!==Number(agent.manager_id||0))await call('hc_agent_team_admin',{task:'assign_manager',agent_id:agent.id,manager_id:managerSelect.value});
+   if(targetRole!==agent.role){
+    if(targetRole==='agent'&&agent.role==='manager'&&(!replacementSelect||!replacementSelect.value))throw new Error('Choose a replacement manager before demoting this manager.');
+    await call('hc_agent_team_admin',{task:'role',agent_id:agent.id,role:targetRole,manager_id:replacementSelect?replacementSelect.value:0});
+   }
+   var availability=controls.querySelector('[data-overview-availability]');
+   if(availability&&((availability.value==='1')!==online))await manage('availability',{available:availability.value});
+   var hcCap=controls.querySelector('[data-overview-capacity="helpcenter"]'),hcValue=parseInt(hcCap.value,10);
+   if(!Number.isInteger(hcValue)||hcValue<1||hcValue>500)throw new Error('HelpCenter capacity must be between 1 and 500.');
+   if(hcValue!==capacity)await manage('capacity',{capacity:hcValue});
+   var hckCap=controls.querySelector('[data-overview-capacity="hck"]'),hckValue=parseInt(hckCap.value,10);
+   if(!Number.isInteger(hckValue)||hckValue<1||hckValue>500)throw new Error('HCK ticket capacity must be between 1 and 500.');
+   if(hckValue!==hckCapacity)await manage('hck_capacity',{capacity:hckValue});
+   var expiry=controls.querySelector('[data-overview-queue-expiry]').value,reason=controls.querySelector('[data-overview-queue-reason]').value;
+   for(var j=0;j<2;j++){var product=j===0?'helpcenter':'hck',checkbox=controls.querySelector('[data-overview-queue="'+product+'"]'),oldExcluded=product==='helpcenter'?!!hcQueue.excluded:!!hckQueue.excluded,newExcluded=!checkbox.checked;if(oldExcluded!==newExcluded)await call('hc_agent_team_admin',{task:'queue',agent_id:agent.id,product:product,excluded:newExcluded?'1':'0',reason:reason,expires_at:expiry});}
+   report('Staff settings saved.');notify('Staff settings saved.','success');closeAgentOverview();await load();
+  }catch(error){report(error.message||'Could not save staff settings.');notify(error.message||'Could not save staff settings.','error');}
+  finally{button.disabled=false;}
+ });
  modal.hidden=false;document.body.classList.add('hc-agent-overview-open');
  var dialog=modal.querySelector('.hc-agent-overview-dialog');if(dialog)dialog.focus();
 }
@@ -1344,4 +1391,22 @@ body.hc-agent-overview-open{overflow:hidden!important}
 #hc-agents-admin .hc-agent-bulk-queue-meta{display:flex;gap:9px;flex-wrap:wrap}
 #hc-agents-admin .hc-agent-bulk-queue-meta label{flex:1}
 @media(max-width:600px){#hc-agents-admin .hc-agent-bulk-transfer{align-items:stretch;flex-direction:column}#hc-agents-admin .hc-agent-bulk-transfer label{min-width:0}#hc-agents-admin .hc-agent-bulk-transfer button{width:100%}#hc-agents-admin .hc-agent-bulk-queues{display:grid;grid-template-columns:1fr 1fr}#hc-agents-admin .hc-agent-bulk-queues strong{grid-column:1/-1}}
+</style>
+<style id="hc-agent-overview-management-v275">
+#hc-agents-admin .hc-agent-overview-management{margin-top:16px;padding:14px;border:1px solid #e6eaf1;border-radius:12px;background:#fafbfe}
+#hc-agents-admin .hc-agent-overview-management>header{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px}
+#hc-agents-admin .hc-agent-overview-management>header>div{display:grid;gap:4px}
+#hc-agents-admin .hc-agent-overview-management>header strong{color:#33435b;font-size:12px}
+#hc-agents-admin .hc-agent-overview-management>header small{color:#8d99aa;font-size:9px}
+#hc-agents-admin .hc-agent-overview-control-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#hc-agents-admin .hc-agent-overview-control-grid label,#hc-agents-admin .hc-agent-overview-queue-meta label{display:grid;gap:5px;min-width:0;color:#78859a;font-size:9px;font-weight:800}
+#hc-agents-admin .hc-agent-overview-control-grid input,#hc-agents-admin .hc-agent-overview-control-grid select,#hc-agents-admin .hc-agent-overview-queue-meta input{width:100%;min-width:0;min-height:34px;padding:6px 8px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#43516a;font-size:10px}
+#hc-agents-admin .hc-agent-overview-queues{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;margin-top:12px;padding:10px;border:1px solid #e8edf4;border-radius:9px;background:#fff}
+#hc-agents-admin .hc-agent-overview-queues label{display:flex;align-items:center;gap:7px;color:#59677e;font-size:9px;font-weight:750}
+#hc-agents-admin .hc-agent-overview-queues input{width:auto;min-height:0;margin:0}
+#hc-agents-admin .hc-agent-overview-queues span{color:#99a3b2;font-size:8px;text-align:right}
+#hc-agents-admin .hc-agent-overview-queue-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+#hc-agents-admin .hc-agent-overview-save-row{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-top:12px}
+#hc-agents-admin .hc-agent-overview-save-row span{color:#78869a;font-size:9px}
+@media(max-width:520px){#hc-agents-admin .hc-agent-overview-control-grid,#hc-agents-admin .hc-agent-overview-queue-meta{grid-template-columns:1fr}#hc-agents-admin .hc-agent-overview-queues{grid-template-columns:1fr}#hc-agents-admin .hc-agent-overview-queues span{text-align:left}#hc-agents-admin .hc-agent-overview-save-row{align-items:stretch;flex-direction:column}}
 </style>
