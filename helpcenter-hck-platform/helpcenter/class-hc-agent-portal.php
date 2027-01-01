@@ -179,7 +179,9 @@ class HC_Agent_Portal {
         $user_id=absint($user_id);
         $user=$user_id?get_userdata($user_id):false;
         if (!$user) return false;
-        if (class_exists('HC_Agent_Team_Management') && !HC_Agent_Team_Management::product_access_enabled($user_id,'helpcenter')) return false;
+        if (!user_can($user,'manage_options') && !user_can($user,'manage_woocommerce')
+            && class_exists('HC_Agent_Team_Management')
+            && !HC_Agent_Team_Management::product_access_enabled($user_id,'helpcenter')) return false;
 
         if (in_array('hc_support_agent',(array)$user->roles,true)
             || in_array('hc_support_manager',(array)$user->roles,true)
