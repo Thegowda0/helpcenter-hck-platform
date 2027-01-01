@@ -5463,6 +5463,20 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $errors[]='Only a site administrator can delete a support-manager account.';
                 continue;
             }
+            if (in_array('hc_support_manager', (array)$user->roles, true)) {
+                if (!class_exists('HC_Agent_Team_Management')) {
+                    $errors[]=$user->user_login.': team-management safety service is unavailable; the manager was not deleted.';
+                    continue;
+                }
+                $manager_delete = HC_Agent_Team_Management::delete_manager_account($id, $actor_id);
+                if (is_wp_error($manager_delete)) {
+                    $errors[]=$user->user_login.': '.$manager_delete->get_error_message();
+                    continue;
+                }
+                $deleted++;
+                $deleted_ids[]=$id;
+                continue;
+            }
             $released=self::force_logout_agent_account(
                 $id,
                 $actor_id,
