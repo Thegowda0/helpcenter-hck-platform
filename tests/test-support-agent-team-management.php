@@ -106,8 +106,10 @@ hc_team_check(
 hc_team_check(
     strpos($restore,'$user->add_cap((string)$cap, (bool)$grant)')!==false
     && strpos($restore,'$verified_caps')!==false
-    && strpos($restore,'role/capability restoration was incomplete')!==false,
-    'failed external role transitions restore and verify both previous roles and direct user capabilities'
+    && strpos($restore,'role/capability restoration was incomplete')!==false
+    && strpos($restore,'self::$managed_role_change = true;') < strpos($restore,'$user->set_role($primary)')
+    && strpos($restore,'finally {') > strpos($restore,'$user->set_role($primary)'),
+    'failed external role transitions restore and verify prior roles/direct grants without recursively re-running team reassignment'
 );
 hc_team_check(
     strpos($role_service,'clean_user_cache($agent_id)')!==false

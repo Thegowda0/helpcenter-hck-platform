@@ -1250,16 +1250,23 @@ final class HC_Agent_Team_Management {
         }
 
         $primary = array_shift($roles);
-        $user->set_role($primary);
-        foreach ($roles as $role) $user->add_role($role);
-
         $restored_direct_caps = array();
         if (is_array($snapshot) && is_array($snapshot['caps'] ?? null)) {
             $role_keys = array_fill_keys($snapshot_roles, true);
             $restored_direct_caps = array_diff_key($snapshot['caps'], $role_keys);
+        }
+
+        // The rollback itself must not re-enter the external role-transition
+        // handler and repeat team reassignment while restoring the old roles.
+        self::$managed_role_change = true;
+        try {
+            $user->set_role($primary);
+            foreach ($roles as $role) $user->add_role($role);
             foreach ($restored_direct_caps as $cap => $grant) {
                 $user->add_cap((string)$cap, (bool)$grant);
             }
+        } finally {
+            self::$managed_role_change = false;
         }
 
         if (function_exists('clean_user_cache')) clean_user_cache($user_id);
