@@ -85,7 +85,7 @@ assert.match(controlPanel, /name="target_role" value="manager"/,
   'Users & Roles must include a promote-to-manager action');
 assert.match(controlPanel, /name="replacement_manager_id" required/,
   'Manager demotion must require selecting a replacement manager');
-assert.match(controlPanel, /WordPress administrator accounts remain separate/,
+assert.match(controlPanel, /Administrator accounts remain separate/,
   'role UI must keep administrators separate from support staff roles');
 
 console.log('PASS: Control Panel agent creation, manager creation, WordPress roles and standard POST workflows');
