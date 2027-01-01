@@ -443,6 +443,102 @@ final class HC_Agent_Team_Management {
         }
     }
 
+    /**
+     * Change a staff account's support role without duplicating manager state.
+     * Demotion transfers every direct report before changing the account role.
+     */
+    public static function change_support_role($agent_id, $target_role, $manager_id = 0, $actor_id = 0) {
+        global $wpdb;
+        $agent_id = absint($agent_id);
+        $target_role = sanitize_key($target_role);
+        $manager_id = absint($manager_id);
+        $actor_id = absint($actor_id);
+        $user = $agent_id ? get_userdata($agent_id) : false;
+
+        if (!$user || (!in_array('hc_support_agent', (array) $user->roles, true)
+            && !in_array('hc_support_manager', (array) $user->roles, true))) {
+            return new WP_Error('support_account_not_found', 'Support agent or manager not found.');
+        }
+        if (!in_array($target_role, array('agent', 'manager'), true)) {
+            return new WP_Error('invalid_support_role', 'Choose a valid support role.');
+        }
+
+        $tables = self::tables();
+        $is_manager = in_array('hc_support_manager', (array) $user->roles, true);
+
+        if ($target_role === 'manager') {
+            if ($is_manager) return true;
+            $removed = $wpdb->delete($tables['teams'], array('agent_id' => $agent_id), array('%d'));
+            if ($removed === false) {
+                return new WP_Error('manager_promotion_failed', 'The existing manager relationship could not be cleared. The account role was not changed.');
+            }
+            $user->set_role('hc_support_manager');
+            $updated_user = get_userdata($agent_id);
+            if (!$updated_user || !in_array('hc_support_manager', (array) $updated_user->roles, true)) {
+                return new WP_Error('manager_promotion_failed', 'WordPress could not apply the support-manager role.');
+            }
+            delete_user_meta($agent_id, 'hc_support_manager_id');
+            self::audit($actor_id, $agent_id, 'role_changed', array('role' => 'agent'), array('role' => 'manager'));
+            return true;
+        }
+
+        if (!$is_manager) return true;
+        $replacement = $manager_id ?: self::default_manager_id($agent_id);
+        if (!self::valid_manager_id($replacement, $agent_id)) {
+            return new WP_Error('replacement_manager_required', 'Select another active manager or administrator before changing this manager into an agent.');
+        }
+        if ($wpdb->query('START TRANSACTION') === false) {
+            return new WP_Error('role_transaction_failed', 'Role change could not start safely. No changes were made.');
+        }
+
+        $team_agent_ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d",
+            $agent_id
+        ));
+        $old_team_count = count((array) $team_agent_ids);
+        $moved = true;
+        if ($old_team_count) {
+            $moved = $wpdb->update(
+                $tables['teams'],
+                array('manager_id' => $replacement, 'updated_by' => $actor_id, 'updated_at' => current_time('mysql')),
+                array('manager_id' => $agent_id),
+                array('%d', '%d', '%s'),
+                array('%d')
+            );
+        }
+        if ($moved === false) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('team_transfer_failed', 'The manager team could not be transferred. The role was not changed.');
+        }
+
+        $assigned = self::assign_agent($agent_id, $replacement, $actor_id);
+        if (is_wp_error($assigned)) {
+            $wpdb->query('ROLLBACK');
+            return $assigned;
+        }
+
+        $user->set_role('hc_support_agent');
+        $updated_user = get_userdata($agent_id);
+        if (!$updated_user || !in_array('hc_support_agent', (array) $updated_user->roles, true)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('agent_demotion_failed', 'WordPress could not apply the support-agent role. The team transfer was rolled back.');
+        }
+
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('role_commit_failed', 'The role change could not be committed. Please review the account before retrying.');
+        }
+
+        foreach ((array) $team_agent_ids as $team_agent_id) {
+            update_user_meta(absint($team_agent_id), 'hc_support_manager_id', $replacement);
+        }
+        self::audit($actor_id, $agent_id, 'role_changed',
+            array('role' => 'manager'),
+            array('role' => 'agent', 'manager_id' => $replacement, 'transferred_agents' => $old_team_count)
+        );
+        return true;
+    }
+
     public static function admin_action() {
         global $wpdb;
         self::admin_guard();
@@ -468,42 +564,13 @@ final class HC_Agent_Team_Management {
             $agent_id = absint($_POST['agent_id'] ?? 0);
             $target_role = sanitize_key(wp_unslash($_POST['role'] ?? 'agent'));
             $manager_id = absint($_POST['manager_id'] ?? 0);
-            $user = get_userdata($agent_id);
-            if (!$user || !in_array('hc_support_agent',(array)$user->roles,true) && !in_array('hc_support_manager',(array)$user->roles,true)) wp_send_json_error(array('message'=>'Support account not found.'),404);
-            if (!in_array($target_role,array('agent','manager'),true)) wp_send_json_error(array('message'=>'Choose a valid support role.'),400);
-            $tables = self::tables();
-            $is_manager = in_array('hc_support_manager',(array)$user->roles,true);
-            if ($target_role === 'manager') {
-                if ($is_manager) wp_send_json_success(array('message'=>'This account is already a manager.'));
-                $wpdb->delete($tables['teams'],array('agent_id'=>$agent_id),array('%d'));
-                $user->set_role('hc_support_manager');
-                self::audit($actor_id,$agent_id,'role_changed',array('role'=>'agent'),array('role'=>'manager'));
-                wp_send_json_success(array('message'=>'Agent promoted to support manager.'));
+            $changed = self::change_support_role($agent_id, $target_role, $manager_id, $actor_id);
+            if (is_wp_error($changed)) {
+                wp_send_json_error(array('message' => $changed->get_error_message()), 400);
             }
-            if (!$is_manager) wp_send_json_success(array('message'=>'This account is already an agent.'));
-            $replacement = $manager_id ?: self::default_manager_id($agent_id);
-            if (!self::valid_manager_id($replacement,$agent_id)) wp_send_json_error(array('message'=>'Select another active manager before changing this manager into an agent.'),400);
-            if ($wpdb->query('START TRANSACTION') === false) wp_send_json_error(array('message'=>'Role change could not start safely. No changes were made.'),503);
-            $team_agent_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d",$agent_id));
-            $old_team_count = count((array)$team_agent_ids);
-            $moved = true;
-            if ($old_team_count) {
-                $moved = $wpdb->update($tables['teams'],array('manager_id'=>$replacement,'updated_by'=>$actor_id,'updated_at'=>current_time('mysql')),array('manager_id'=>$agent_id),array('%d','%d','%s'),array('%d'));
-            }
-            if ($moved === false) {
-                $wpdb->query('ROLLBACK');
-                wp_send_json_error(array('message'=>'The manager team could not be transferred. The role was not changed.'),500);
-            }
-            $assigned = self::assign_agent($agent_id,$replacement,$actor_id);
-            if (is_wp_error($assigned)) {
-                $wpdb->query('ROLLBACK');
-                wp_send_json_error(array('message'=>$assigned->get_error_message()),500);
-            }
-            $user->set_role('hc_support_agent');
-            $wpdb->query('COMMIT');
-            foreach ((array)$team_agent_ids as $team_agent_id) update_user_meta(absint($team_agent_id), 'hc_support_manager_id', $replacement);
-            self::audit($actor_id,$agent_id,'role_changed',array('role'=>'manager'),array('role'=>'agent','manager_id'=>$replacement,'transferred_agents'=>$old_team_count));
-            wp_send_json_success(array('message'=>'Manager changed to agent and their team was transferred.'));
+            wp_send_json_success(array('message' => $target_role === 'manager'
+                ? 'Agent promoted to support manager.'
+                : 'Manager converted to agent and their team transferred.'));
         }
         if ($task === 'delete_manager') {
             $manager_id = absint($_POST['manager_id'] ?? 0);
