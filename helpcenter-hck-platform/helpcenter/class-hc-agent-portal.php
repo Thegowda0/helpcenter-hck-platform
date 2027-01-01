@@ -5360,7 +5360,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         if (!self::supervisor() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
             wp_send_json_error(array('message'=>'Administrator permission required.'), 403);
         }
-        wp_send_json_success(self::get_agent_directory_data());
+        $allowed_ids = null;
+        if (!current_user_can('manage_options')) {
+            $allowed_ids = array();
+            if (class_exists('HC_Agent_Team_Management')) {
+                $team = HC_Agent_Team_Management::agents_for_manager(get_current_user_id());
+                $allowed_ids = array_values(array_unique(array_filter(array_map('absint', wp_list_pluck((array) $team, 'ID')))));
+            }
+        }
+        wp_send_json_success(self::get_agent_directory_data($allowed_ids));
     }
     /**
      * Delete one Support Agent from a classic POST workflow. Assigned work is
