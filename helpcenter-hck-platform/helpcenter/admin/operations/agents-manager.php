@@ -15,6 +15,67 @@ $hc_access_ids = array_values(array_unique(array_merge($hc_access_ids,array_map(
 $hc_access_users = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager','administrator','editor','author','shop_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>1000));
 $hc_manager_options = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::get_manager_options() : array();
 
+$agent_views = array(
+    'overview' => array('title'=>'Overview','description'=>'Live team health, product workload and issues that need attention.','icon'=>'fa-gauge-high'),
+    'create' => array('title'=>'Create Agents & Roles','description'=>'Create support accounts and manage access to the support products.','icon'=>'fa-user-plus'),
+    'directory' => array('title'=>'Agent Directory','description'=>'Search staff, review product workload and manage account actions.','icon'=>'fa-users'),
+    'teams' => array('title'=>'Teams & Management','description'=>'Manage managers, team membership, queue participation and team activity.','icon'=>'fa-people-group'),
+    'announcements' => array('title'=>'Announcements','description'=>'Publish operational updates to the right support staff and teams.','icon'=>'fa-bullhorn'),
+    'bug-reports' => array('title'=>'Bug Reports','description'=>'Triage product issues submitted by support staff.','icon'=>'fa-bug'),
+);
+$agent_view = sanitize_key(wp_unslash($_GET['agent_view'] ?? 'overview'));
+if (!isset($agent_views[$agent_view])) $agent_view = 'overview';
+$agent_request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : admin_url();
+$agent_base_url = remove_query_arg('agent_view', $agent_request_uri);
+$agent_view_urls = array();
+foreach ($agent_views as $view_key => $view_data) $agent_view_urls[$view_key] = add_query_arg('agent_view', $view_key, $agent_base_url);
+
+$agent_manager_users = array_values(array_filter((array)$agent_users, function($user) {
+    return in_array('hc_support_manager', (array)$user->roles, true);
+}));
+$agent_total_count = count($agent_users);
+$agent_manager_count = count($agent_manager_users);
+$agent_available_count = 0;
+$agent_excluded_count = 0;
+$agent_directory_user_ids = array_map('absint', wp_list_pluck($agent_users, 'ID'));
+$agent_queue_states = class_exists('HC_Agent_Team_Management')
+    ? HC_Agent_Team_Management::queue_states_for_users($agent_directory_user_ids)
+    : array();
+$agent_hc_workload_total = 0;
+$agent_hck_workload_total = 0;
+foreach ($agent_users as $agent_user) {
+    $agent_user_id = (int)$agent_user->ID;
+    $presence = $agent_presence[$agent_user_id] ?? array();
+    if (!empty($presence['is_available'])) $agent_available_count++;
+    $queues = $agent_queue_states[$agent_user_id] ?? array();
+    if (!empty($queues['helpcenter']['excluded']) || !empty($queues['hck']['excluded'])) $agent_excluded_count++;
+    if (function_exists('hck_get_agent_helpcenter_workload_count')) {
+        $count = hck_get_agent_helpcenter_workload_count($agent_user_id);
+        if (is_numeric($count) && (int)$count >= 0 && (int)$count < PHP_INT_MAX) $agent_hc_workload_total += (int)$count;
+    }
+    if (function_exists('hck_get_agent_ticket_workload_count')) {
+        $count = hck_get_agent_ticket_workload_count($agent_user_id);
+        if (is_numeric($count) && (int)$count >= 0 && (int)$count < PHP_INT_MAX) $agent_hck_workload_total += (int)$count;
+    }
+}
+$agent_unassigned_hc = null;
+$agent_unassigned_hck = null;
+$agent_open_bug_reports = null;
+$agent_hc_table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($ticket_table))) === $ticket_table;
+if ($agent_hc_table_exists) {
+    $agent_unassigned_hc = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$ticket_table} WHERE assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')");
+}
+$agent_hck_table = $wpdb->prefix . 'hck_tickets';
+$agent_hck_table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($agent_hck_table))) === $agent_hck_table;
+if ($agent_hck_table_exists) {
+    $agent_unassigned_hck = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$agent_hck_table} WHERE (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0) AND (merged_into IS NULL OR merged_into=0) AND status NOT IN ('resolved','closed')");
+}
+$agent_bug_table = $wpdb->prefix . 'hc_agent_bug_reports';
+if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($agent_bug_table))) === $agent_bug_table) {
+    $agent_open_bug_reports = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$agent_bug_table} WHERE status IN ('new','in_review','waiting_agent')");
+}
+
+
 $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
 $agent_presence = array();
 $presence_rows = $wpdb->get_results("SELECT user_id,is_available,last_seen,cooldown_until FROM {$presence_table}", ARRAY_A);
@@ -23,13 +84,71 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
 
 
 ?>
-<div id="hc-agents-admin" class="hc-agents-admin">
- <header class="hc-agents-hero"><div class="hc-agents-hero-icon"><i class="fa-solid fa-headset"></i></div><div><span class="hc-agents-eyebrow">HUMAN SUPPORT WORKSPACE</span><h1>Support Agents</h1><p>Manage agent accounts, access, availability and workload eligibility from one workspace.</p></div><a class="hc-agents-portal-link" href="<?php echo esc_url(home_url('/support-agent/login/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open agent portal</a></header>
- <nav class="hc-agents-workspace-nav" aria-label="Agent workspace sections"><a href="#hc-agent-create"><i class="fa-solid fa-user-plus"></i><span>Create account</span></a><a href="#hc-agent-directory"><i class="fa-solid fa-users"></i><span>Agent directory</span></a><a href="#hc-agent-teams"><i class="fa-solid fa-people-group"></i><span>Teams &amp; management</span></a><a href="#hc-agent-access"><i class="fa-solid fa-shield-halved"></i><span>HelpCenter access</span></a><a href="#hc-agent-announcements"><i class="fa-solid fa-bullhorn"></i><span>Announcements</span></a><a href="#hc-agent-bug-reports"><i class="fa-solid fa-bug"></i><span>Bug reports</span></a></nav>
- 
-<?php if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_admin_panel(); ?>
- <?php if (class_exists('HC_Agent_Bug_Reports')) HC_Agent_Bug_Reports::render_admin_panel(); ?>
-<section class="hc-agents-card hc-agent-access-card" id="hc-agent-access">
+<div id="hc-agents-admin" class="hc-agents-admin hc-agent-workspace">
+    <aside class="hc-agent-sidebar" aria-label="Support Agent navigation">
+        <div class="hc-agent-sidebar-brand">
+            <span class="hc-agent-sidebar-logo"><i class="fa-solid fa-headset"></i></span>
+            <span><strong>Support Agent</strong><small>TEAM WORKSPACE</small></span>
+        </div>
+        <nav class="hc-agent-sidebar-nav">
+            <?php foreach ($agent_views as $view_key => $view_data): ?>
+                <a href="<?php echo esc_url($agent_view_urls[$view_key]); ?>" class="<?php echo $agent_view === $view_key ? 'is-active' : ''; ?>" <?php echo $agent_view === $view_key ? 'aria-current="page"' : ''; ?>>
+                    <i class="fa-solid <?php echo esc_attr($view_data['icon']); ?>"></i><span><?php echo esc_html($view_data['title']); ?></span>
+                    <?php if ($view_key === 'bug-reports' && $agent_open_bug_reports !== null && $agent_open_bug_reports > 0): ?><em><?php echo (int)$agent_open_bug_reports; ?></em><?php endif; ?>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+        <div class="hc-agent-sidebar-footer">
+            <a href="<?php echo esc_url(home_url('/support-agent/login/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i><span>Open Agent Desk</span></a>
+        </div>
+    </aside>
+
+    <main class="hc-agent-workspace-main">
+        <header class="hc-agent-workspace-header">
+            <div class="hc-agent-workspace-heading">
+                <span class="hc-agents-eyebrow">SUPPORT OPERATIONS / STAFF</span>
+                <h1><?php echo esc_html($agent_views[$agent_view]['title']); ?></h1>
+                <p><?php echo esc_html($agent_views[$agent_view]['description']); ?></p>
+            </div>
+            <div class="hc-agent-workspace-header-actions">
+                <span class="hc-agent-workspace-staff-count"><i class="fa-solid fa-users"></i><?php echo (int)$agent_total_count; ?> staff</span>
+                <a class="hc-agent-workspace-open-portal" href="<?php echo esc_url(home_url('/support-agent/login/')); ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Agent Desk</a>
+            </div>
+        </header>
+
+        <?php if ($agent_view === 'overview'): ?>
+            <section class="hc-agent-overview-view">
+                <div class="hc-agent-overview-kpis">
+                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['directory']); ?>"><span>Support staff</span><strong><?php echo (int)$agent_total_count; ?></strong><small><?php echo (int)$agent_manager_count; ?> managers · <?php echo max(0,$agent_total_count-$agent_manager_count); ?> agents</small><i class="fa-solid fa-users"></i></a>
+                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['directory']); ?>"><span>Marked available</span><strong><?php echo (int)$agent_available_count; ?></strong><small>Based on staff availability state</small><i class="fa-solid fa-signal"></i></a>
+                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['teams']); ?>"><span>Queue-excluded staff</span><strong><?php echo (int)$agent_excluded_count; ?></strong><small>Excluded from one or both product queues</small><i class="fa-solid fa-user-slash"></i></a>
+                    <a class="hc-agent-overview-kpi" href="<?php echo esc_url($agent_view_urls['bug-reports']); ?>"><span>Open bug reports</span><strong><?php echo $agent_open_bug_reports === null ? '—' : (int)$agent_open_bug_reports; ?></strong><small>New, in review or awaiting agent response</small><i class="fa-solid fa-bug"></i></a>
+                </div>
+
+                <div class="hc-agent-overview-section-head"><div><span class="hc-agents-kicker">PRODUCT WORKLOAD</span><h2>Workload stays separate</h2><p>HelpCenter conversations and HCK tickets use their own capacity and assignment rules.</p></div></div>
+                <div class="hc-agent-overview-product-grid">
+                    <article class="hc-agent-overview-product-card">
+                        <header><span class="hc-agent-product-icon is-helpcenter"><i class="fa-solid fa-comments"></i></span><div><strong>HelpCenter</strong><small>Live human-support conversations</small></div></header>
+                        <strong class="hc-agent-product-total"><?php echo (int)$agent_hc_workload_total; ?></strong><span class="hc-agent-product-caption">Active / waiting-agent assignments</span>
+                        <div class="hc-agent-product-footer"><span>Unassigned queue</span><strong><?php echo $agent_unassigned_hc === null ? 'Unavailable' : (int)$agent_unassigned_hc; ?></strong></div>
+                    </article>
+                    <article class="hc-agent-overview-product-card">
+                        <header><span class="hc-agent-product-icon is-hck"><i class="fa-solid fa-ticket"></i></span><div><strong>HCK Ticket</strong><small>Ticket assignments</small></div></header>
+                        <strong class="hc-agent-product-total"><?php echo (int)$agent_hck_workload_total; ?></strong><span class="hc-agent-product-caption">Active ticket assignments</span>
+                        <div class="hc-agent-product-footer"><span>Unassigned queue</span><strong><?php echo $agent_unassigned_hck === null ? 'Unavailable' : (int)$agent_unassigned_hck; ?></strong></div>
+                    </article>
+                </div>
+
+                <div class="hc-agent-overview-lower-grid">
+                    <section class="hc-agent-overview-panel"><header><div><span class="hc-agents-kicker">TEAM MANAGEMENT</span><h2>Manage your teams</h2><p>Assign staff to managers and control new-work eligibility independently for each product.</p></div><i class="fa-solid fa-people-group"></i></header><a class="hc-agent-overview-link" href="<?php echo esc_url($agent_view_urls['teams']); ?>">Open Teams &amp; Management <i class="fa-solid fa-arrow-right"></i></a></section>
+                    <section class="hc-agent-overview-panel"><header><div><span class="hc-agents-kicker">STAFF COMMUNICATION</span><h2>Announcements</h2><p>Publish operational notices to all staff, selected people or a manager's team.</p></div><i class="fa-solid fa-bullhorn"></i></header><a class="hc-agent-overview-link" href="<?php echo esc_url($agent_view_urls['announcements']); ?>">Open Announcements <i class="fa-solid fa-arrow-right"></i></a></section>
+                </div>
+            </section>
+        <?php elseif ($agent_view === 'create'): ?>
+            <div class="hc-agent-create-view">
+                <div class="hc-agent-create-intro"><span class="hc-agent-create-step"><i class="fa-solid fa-user-plus"></i></span><div><h2>Create a support account</h2><p>Keep account creation simple. For a support agent, choose exactly one manager. Manager accounts are created or promoted separately.</p></div></div>
+                <?php
+                <section class="hc-agents-card hc-agent-access-card" id="hc-agent-access">
 <p>Choose which eligible team accounts may receive or reply to HelpCenter human-support conversations. HCK ticket permissions and HCK capacity are managed separately.</p>
  <div class="hc-agent-access-toolbar"><label class="hc-agent-access-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="hc-agent-access-search" placeholder="Search by name, email or role…"></label><span><?php echo count($hc_access_users); ?> eligible accounts</span></div>
  <div class="hc-agent-access-grid" id="hc-agent-access-grid">
@@ -42,8 +161,7 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
  </div>
  <div class="hc-agent-access-footer"><span id="hc-agent-access-status" role="status" aria-live="polite">Support agent and manager roles are automatically eligible. Other selected staff accounts are saved here.</span><button type="button" class="button button-primary" id="hc-agent-access-save"><i class="fa-solid fa-floppy-disk"></i> Save HelpCenter access</button></div>
 </section>
-
- <div class="hc-agents-grid">
+                 <div class="hc-agents-grid">
   <section class="hc-agents-card hc-agents-create" id="hc-agent-create"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">ACCESS MANAGEMENT</span><h2>Create an agent account</h2><p>Agent accounts are created by administrators and use a separate, restricted portal.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-user-plus"></i></span></div>
    <form id="hc-create-agent" class="hc-agent-form hc-agent-form-clean">
     <div class="hc-agent-primary-grid">
@@ -75,12 +193,20 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
   </section>
   
  </div>
-  <section class="hc-agents-card hc-agent-directory" id="hc-agent-directory"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">TEAM CONTROL CENTER</span><h2>Agent directory <span class="hc-agent-count"><?php echo count($agent_users); ?></span></h2><p>See who is available, review HelpCenter and HCK workload separately, and adjust the HelpCenter conversation limit. Account actions are grouped in one menu.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-users-gear"></i></span></div>
+            </div>
+        <?php elseif ($agent_view === 'directory'): ?>
+              <section class="hc-agents-card hc-agent-directory" id="hc-agent-directory"><div class="hc-agents-card-head"><div><span class="hc-agents-kicker">TEAM CONTROL CENTER</span><h2>Agent directory <span class="hc-agent-count"><?php echo count($agent_users); ?></span></h2><p>See who is available, review HelpCenter and HCK workload separately, and adjust the HelpCenter conversation limit. Account actions are grouped in one menu.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-users-gear"></i></span></div>
   <div class="hc-agent-directory-tools"><label class="hc-agent-search-wrap"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="screen-reader-text">Search support agents</span><input type="search" id="hc-agent-directory-search" placeholder="Search name, email, login ID or agent ID…"></label><div class="hc-agent-directory-filters" role="group" aria-label="Filter agents by availability"><button type="button" class="is-active" data-agent-filter="all" aria-pressed="true">All agents</button><button type="button" data-agent-filter="available" aria-pressed="false">Available</button><button type="button" data-agent-filter="offline" aria-pressed="false">Offline</button><button type="button" data-agent-filter="managers" aria-pressed="false">Manager agents</button></div><div class="hc-agent-directory-actions"><button type="button" class="button" id="hc-agent-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button><button type="button" class="button button-link-delete" id="hc-agent-bulk-delete" disabled>Delete selected</button></div><span id="hc-agent-directory-status" aria-live="polite">Loading agent directory…</span></div>
   <div class="hc-agent-table-wrap"><table class="widefat striped"><thead><tr><th><input type="checkbox" id="hc-agent-select-all" aria-label="Select all agents"></th><th>Agent</th><th>Availability</th><th>Product workload</th><th>Ticket overview</th><th>Actions</th></tr></thead><tbody id="hc-agent-directory-body"><tr><td colspan="6"><div class="hc-agent-empty">Loading agent directory…</div></td></tr></tbody></table></div><div id="hc-agent-manage-result" class="hc-agent-result" aria-live="polite"></div>
  </section>
- <?php if (class_exists('HC_Agent_Team_Management')) { HC_Agent_Team_Management::render_admin_panel(); } ?>
- 
+        <?php elseif ($agent_view === 'teams'): ?>
+            <?php if (class_exists('HC_Agent_Team_Management')) { HC_Agent_Team_Management::render_admin_panel(); } ?>
+        <?php elseif ($agent_view === 'announcements'): ?>
+            <?php if (class_exists('HC_Agent_Announcements')) { HC_Agent_Announcements::render_admin_panel(); } ?>
+        <?php elseif ($agent_view === 'bug-reports'): ?>
+            <?php if (class_exists('HC_Agent_Bug_Reports')) { HC_Agent_Bug_Reports::render_admin_panel(); } ?>
+        <?php endif; ?>
+    </main>
 </div>
 <style>
 #hc-agents-admin{--ha-ink:#20243a;--ha-muted:#737990;--ha-line:#e8eaf1;--ha-primary:#5146bd;max-width:1420px;color:var(--ha-ink);padding:8px 12px 32px 0}#hc-agents-admin *{box-sizing:border-box}#hc-agents-admin .hc-agents-hero{display:flex;align-items:center;gap:17px;padding:24px 26px;margin:12px 0 20px;background:linear-gradient(115deg,#24234d,#5146bd 72%,#7770d6);border-radius:18px;color:#fff;box-shadow:0 12px 28px #29265f20}#hc-agents-admin .hc-agents-hero-icon{width:54px;height:54px;display:grid;place-items:center;border-radius:16px;background:#ffffff20;font-size:23px}#hc-agents-admin .hc-agents-eyebrow,#hc-agents-admin .hc-agents-kicker{font-size:10px;letter-spacing:.12em;font-weight:800;opacity:.78}#hc-agents-admin .hc-agents-hero h1{color:#fff;font-size:25px;margin:4px 0}#hc-agents-admin .hc-agents-hero p{color:#e5e4ff;margin:0;font-size:13px}#hc-agents-admin .hc-agents-portal-link{margin-left:auto;display:inline-flex;gap:8px;align-items:center;padding:10px 14px;border:1px solid #ffffff55;border-radius:10px;color:#fff;text-decoration:none;font-weight:650;font-size:12px}#hc-agents-admin .hc-agents-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-bottom:18px}#hc-agents-admin .hc-agents-card{background:#fff;border:1px solid var(--ha-line);border-radius:16px;padding:23px;box-shadow:0 5px 18px #25264a08}#hc-agents-admin .hc-agents-card-head{display:flex;justify-content:space-between;gap:15px;margin-bottom:19px}#hc-agents-admin h2{font-size:17px;line-height:1.3;margin:5px 0 6px;color:var(--ha-ink)}#hc-agents-admin .hc-agents-card p{color:var(--ha-muted);font-size:12px;margin:0;line-height:1.6}#hc-agents-admin .hc-agents-kicker{color:#7770bf;opacity:1}#hc-agents-admin .hc-agents-head-icon{width:40px;height:40px;flex:0 0 40px;border-radius:12px;display:grid;place-items:center;background:#f0efff;color:#5a50bf;font-size:16px}#hc-agents-admin .hc-agent-form{display:grid;grid-template-columns:1fr 1fr;gap:14px}#hc-agents-admin .hc-agent-form label,#hc-agents-admin .hc-template-field{display:grid;gap:7px;font-size:12px;font-weight:700;color:#41465d}#hc-agents-admin #hc-agent-manager-field[hidden]{display:none!important}#hc-agents-admin input,#hc-agents-admin textarea,#hc-agents-admin select{width:100%;border:1px solid #dfe2ec;border-radius:9px;padding:10px 12px;min-height:40px;color:#252940;background:#fff;box-shadow:none;font-size:13px}#hc-agents-admin textarea{line-height:1.65;resize:vertical}#hc-agents-admin input:focus,#hc-agents-admin textarea:focus{border-color:#8279db;box-shadow:0 0 0 3px #8178d51c;outline:0}#hc-agents-admin .hc-agent-form-foot{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:5px}#hc-agents-admin .hc-agent-form-foot small{color:#7a8094;font-size:11px}#hc-agents-admin .hc-agent-form-foot small i{color:#258765;margin-right:5px}#hc-agents-admin .button-primary{background:var(--ha-primary)!important;border-color:var(--ha-primary)!important;border-radius:9px!important;padding:5px 15px!important;min-height:38px!important;display:inline-flex!important;align-items:center;gap:8px;font-weight:650!important}#hc-agents-admin .hc-agent-result{grid-column:1/-1;font-size:12px;color:#258765}#hc-agents-admin .hc-agent-url{display:flex;align-items:center;gap:8px;margin:17px 0;padding:10px;border:1px solid #e6e5f4;border-radius:10px;background:#f8f8fd}#hc-agents-admin .hc-agent-url code{font-size:11px;overflow-wrap:anywhere;flex:1;color:#5146bd}#hc-agents-admin .hc-copy-agent-url{border:0;background:#ecebfb;color:#5146bd;width:32px;height:32px;border-radius:8px;cursor:pointer}#hc-agents-admin .hc-agent-count{display:inline-grid;place-items:center;min-width:23px;height:23px;padding:0 6px;border-radius:99px;background:#efefff;color:#5146bd;font-size:11px;vertical-align:middle}#hc-agents-admin .hc-agent-table-wrap{overflow:auto}#hc-agents-admin .hc-agent-table-wrap table{border:0;box-shadow:none}#hc-agents-admin .hc-agent-table-wrap th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#777d91;padding:12px}#hc-agents-admin .hc-agent-table-wrap td{font-size:12px;padding:13px 12px;color:#555b70;vertical-align:middle}#hc-agents-admin .hc-agent-state{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:99px;font-size:10px;font-weight:700}#hc-agents-admin .hc-agent-state i{width:6px;height:6px;border-radius:50%;background:currentColor}#hc-agents-admin .hc-agent-state.is-online{background:#eaf8f1;color:#22865e}#hc-agents-admin .hc-agent-state.is-offline{background:#f1f2f6;color:#777d90}#hc-agents-admin .hc-agent-empty{display:grid;justify-items:center;gap:7px;padding:28px;color:#888da0;font-size:12px}#hc-agents-admin .hc-agent-empty i{font-size:24px;color:#7770bf}#hc-agents-admin .hc-agent-empty strong{color:#41465d}#hc-agents-admin .hc-agents-guide ul{list-style:none;padding:0;margin:0;display:grid;gap:11px}#hc-agents-admin .hc-agents-guide li{font-size:12px;color:#555b70}#hc-agents-admin .hc-agents-guide li i{color:#26936d;margin-right:8px}#hc-agents-admin .hc-template-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:22px}#hc-agents-admin .hc-template-tabs{display:flex;gap:7px;padding:5px;background:#f4f4fa;border-radius:11px;margin-bottom:18px}#hc-agents-admin .hc-template-tabs button{border:0;background:transparent;color:#70758a;padding:10px 13px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer}#hc-agents-admin .hc-template-tabs button.is-active{background:#fff;color:#5146bd;box-shadow:0 2px 8px #25264a12}#hc-agents-admin .hc-template-panel[hidden]{display:none}#hc-agents-admin .hc-template-panel{display:grid;gap:14px}#hc-agents-admin .hc-template-tokens{margin-top:17px;padding:14px;border:1px solid #e9e9f2;border-radius:11px;background:#fafaff}#hc-agents-admin .hc-template-tokens strong{font-size:12px}#hc-agents-admin .hc-template-tokens p{margin:3px 0 10px;font-size:11px}#hc-agents-admin .hc-template-tokens>div{display:flex;flex-wrap:wrap;gap:7px}#hc-agents-admin .hc-template-tokens button{border:1px solid #dedcf4;background:#fff;color:#5146bd;border-radius:7px;padding:6px 9px;font:600 11px monospace;cursor:pointer}#hc-agents-admin .hc-template-preview{border:1px solid #e7e8f0;border-radius:13px;background:#f7f8fc;padding:15px}#hc-agents-admin .hc-preview-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;color:#6d7288;font-size:10px;font-weight:800;letter-spacing:.09em}#hc-agents-admin .hc-preview-live{color:#258765;letter-spacing:0}#hc-agents-admin .hc-preview-live i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#2cba82;margin-right:5px}#hc-agents-admin .hc-preview-mail{background:#fff;border:1px solid #e9eaf1;border-radius:10px;padding:20px;box-shadow:0 4px 14px #25264a08}#hc-agents-admin .hc-preview-brand{display:flex;align-items:center;gap:10px;margin-bottom:17px}#hc-agents-admin .hc-preview-brand-icon{width:34px;height:34px;border-radius:10px;background:#efefff;color:#5146bd;display:grid;place-items:center}#hc-agents-admin .hc-preview-brand b,#hc-agents-admin .hc-preview-brand small{display:block}#hc-agents-admin .hc-preview-brand b{font-size:12px}#hc-agents-admin .hc-preview-brand small{font-size:10px;color:#8a8fa1;margin-top:2px}#hc-agents-admin .hc-preview-divider{height:1px;background:#eceef3;margin-bottom:17px}#hc-agents-admin .hc-preview-subject-label{font-size:9px;color:#9297a7;font-weight:800;letter-spacing:.1em}#hc-agents-admin .hc-preview-mail h3{font-size:16px;margin:5px 0 15px;color:#252940;overflow-wrap:anywhere}#hc-agents-admin .hc-preview-body{font-size:12px;line-height:1.75;color:#50566b;white-space:pre-wrap;overflow-wrap:anywhere;min-height:130px}#hc-agents-admin .hc-preview-footer{border-top:1px solid #eceef3;margin-top:19px;padding-top:12px;color:#999eac;font-size:10px}#hc-agents-admin .hc-preview-note{font-size:10px!important;margin:10px 2px 0!important}#hc-agents-admin .hc-template-save{display:flex;justify-content:space-between;align-items:center;gap:14px;border-top:1px solid #eceef3;margin-top:22px;padding-top:17px}#hc-agents-admin .hc-template-save>span{font-size:11px;color:#7a8094}#hc-agents-admin .hc-template-save>span i{color:#7770bf;margin-right:5px}
@@ -436,6 +562,7 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
 @media(max-width:720px){#hc-agents-admin .hc-agent-directory-tools{grid-template-columns:1fr}#hc-agents-admin .hc-agent-directory-tools .hc-agent-directory-actions,#hc-agents-admin .hc-agent-directory-tools .hc-agent-directory-filters{grid-column:1;grid-row:auto}#hc-agents-admin .hc-agent-directory-actions{display:flex;gap:7px}#hc-agents-admin .hc-agent-directory-actions button{flex:1}#hc-agents-admin .hc-agent-directory-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 
+<?php if ($agent_view === 'directory'): ?>
 <script>
 (function(){var root=document.getElementById('hc-agents-admin');if(!root)return;function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,body=root.querySelector('#hc-agent-directory-body'),search=root.querySelector('#hc-agent-directory-search'),status=root.querySelector('#hc-agent-directory-status'),bulk=root.querySelector('#hc-agent-bulk-delete'),all=root.querySelector('#hc-agent-select-all'),refresh=root.querySelector('#hc-agent-refresh'),timer=null,rows=[];function request(action,data){var fd=new FormData();fd.append('action',action);fd.append('nonce',nonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k][0]!==undefined&&data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}function selected(){return Array.prototype.slice.call(body.querySelectorAll('[data-agent-select]:checked')).map(function(x){return x.value})}function updateBulk(){var n=selected().length;if(bulk)bulk.disabled=!n;if(all){var checks=body.querySelectorAll('[data-agent-select]');all.checked=checks.length>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length}}function showAgentOverview(agent){
  if(!agent)return;
@@ -515,6 +642,7 @@ function render(){
 }
 async function load(){if(status)status.textContent='Loading agent directory…';try{var r=await request('hc_agent_directory',{});if(!r.success)throw new Error(r.data&&r.data.message||'Could not load agents');rows=r.data.agents||[];render()}catch(e){if(status)status.textContent=e.message;notify(e.message||'Agent directory could not be loaded.','error');body.innerHTML='<tr><td colspan="5"><div class="hc-agent-empty">Directory request failed. Use Refresh to retry.</div></td></tr>'}}if(search)search.addEventListener('input',function(){clearTimeout(timer);timer=setTimeout(render,180)});if(refresh)refresh.addEventListener('click',load);if(all)all.addEventListener('change',function(){body.querySelectorAll('[data-agent-select]').forEach(function(x){x.checked=all.checked});updateBulk()});function refreshWorkloadCell(input){var cell=input.closest('.hc-agent-workload');if(!cell)return;var activeNode=cell.querySelector('[data-agent-active]'),active=Math.max(0,parseInt(activeNode?activeNode.textContent:'0',10)||0),capacity=Math.max(1,Math.min(500,parseInt(input.value,10)||1)),percent=Math.max(0,Math.min(100,Math.round(active/capacity*100))),label=cell.querySelector('[data-agent-active]'),fill=cell.querySelector('.hc-agent-workload-meter span'),meter=cell.querySelector('.hc-agent-workload-meter');input.value=capacity;if(label)label.textContent=active+' / '+capacity;if(fill)fill.style.width=percent+'%';if(meter)meter.setAttribute('aria-label',active+' of '+capacity+' active-work slots used')}body.addEventListener('change',function(e){if(e.target.matches('[data-agent-select]'))updateBulk();if(e.target.matches('[data-agent-capacity]')){var input=e.target,capacity=Number(input.value);if(!Number.isInteger(capacity)||capacity<1||capacity>500){notify('Enter a whole-number HelpCenter capacity between 1 and 500.','warning');input.value=input.dataset.savedCapacity||input.defaultValue||'1';refreshWorkloadCell(input);return;}refreshWorkloadCell(input);if(status)status.textContent='Saving shared capacity…';input.disabled=true;request('hc_agent_manage',{agent_id:input.dataset.agentCapacity,task:'capacity',capacity:capacity}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Capacity update failed');input.dataset.savedCapacity=String(capacity);input.defaultValue=String(capacity);if(status)status.textContent=r.data.message||'Shared capacity saved.';notify(r.data.message||'Shared capacity saved.','success');}).catch(function(err){if(status)status.textContent=err.message;notify(err.message||'Capacity update failed.','error');load()}).finally(function(){input.disabled=false})}});document.addEventListener('click',async function(e){var b=e.target.closest('[data-agent-action]');if(!b||(!root.contains(b)&&!b.closest('.hc-agent-menu-portal')))return;var id=b.dataset.agent,task=b.dataset.agentAction,extra={agent_id:id,task:task};if(task==='edit'){var nm=prompt('Agent display name:',b.dataset.agentName||'');if(nm===null)return;var em=prompt('Agent email address:',b.dataset.agentEmail||'');if(em===null)return;extra.name=nm;extra.email=em}else if(task==='availability'){extra.available=b.dataset.available}else if(task==='force_logout'&&!confirm('Force logout this agent and return their active tickets to the queue?'))return;else if(task==='reset_password'&&!confirm('Send a secure password-reset email to this agent?'))return;b.disabled=true;try{var r=await request('hc_agent_manage',extra);if(!r.success)throw new Error(r.data&&r.data.message||'Agent action failed');if(status)status.textContent=r.data.message||'Agent updated.';notify(r.data.message||'Agent updated.','success');await load()}catch(err){if(status)status.textContent=err.message;notify(err.message||'Agent action failed.','error');}finally{b.disabled=false}});if(bulk)bulk.addEventListener('click',async function(){var ids=selected();if(!ids.length)return;if(!confirm('Permanently delete '+ids.length+' selected agent accounts? Their active tickets will be returned to the support queue.'))return;bulk.disabled=true;if(status)status.textContent='Deleting selected agent accounts…';try{var r=await request('hc_agent_bulk_delete',{agent_ids:ids});if(!r.success)throw new Error(r.data&&r.data.message||'Bulk deletion failed');if(status)status.textContent=r.data.message;notify(r.data.message||'Selected agents deleted.','success');await load()}catch(e){if(status)status.textContent=e.message;notify(e.message||'Bulk agent deletion failed.','error');}finally{updateBulk()}});load();})();
 </script>
+<?php endif; ?>
 <script>
 (function(){
  var root=document.getElementById('hc-agents-admin');if(!root)return;
