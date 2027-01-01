@@ -55,14 +55,14 @@ assert.match(controlPanel, /HC_Agent_Team_Management::assign_agent/,
   'manager changes must use the existing manager relationship service');
 assert.match(controlPanel, /agents_for_manager\(get_current_user_id\(\)\)/,
   'managers must be restricted to their own direct reports');
-assert.match(controlPanel, /Only a site administrator can delete a Support Agent account/,
+assert.match(portal, /Only a site administrator can delete a Support Agent account/,
   'manager accounts cannot delete agents');
 assert.match(controlPanel, /HC_Agent_Portal::delete_support_agent_account/,
   'agent deletion must reuse the safe logout and assignment-release service');
 
-assert.match(controlPanel, /HelpCenter conversation capacity updated/,
+assert.match(portal, /HelpCenter conversation capacity updated/,
   'HelpCenter capacity remains a separate action');
-assert.match(controlPanel, /HCK Ticket capacity updated independently/,
+assert.match(portal, /HCK Ticket capacity updated independently/,
   'HCK capacity remains a separate action');
 assert.match(controlPanel, /Existing assignments were not removed/,
   'queue exclusion must preserve existing ticket and conversation ownership');
