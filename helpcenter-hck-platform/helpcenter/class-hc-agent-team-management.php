@@ -12,6 +12,7 @@ final class HC_Agent_Team_Management {
         add_action('wp_ajax_hc_agent_team_admin', array(__CLASS__, 'admin_action'));
         add_action('set_user_role', array(__CLASS__, 'role_changed'), 100, 3);
         add_action('deleted_user', array(__CLASS__, 'cleanup_deleted_user'), 100, 3);
+        add_filter('map_meta_cap', array(__CLASS__, 'guard_manager_delete_capability'), 10, 4);
         add_action('hc_agent_team_expire_queue_exclusion', array(__CLASS__, 'expire_queue_exclusion'), 10, 2);
     }
 
@@ -769,6 +770,30 @@ final class HC_Agent_Team_Management {
      * Delete an empty Support Manager only. Direct reports must be transferred first.
      * The invariant is enforced here so legacy and new endpoints cannot bypass it.
      */
+
+    /**
+     * Stop capability-checked WordPress admin/API deletion of a Support Manager
+     * until every direct report has been moved to another manager.
+     */
+    public static function guard_manager_delete_capability($caps, $cap, $user_id, $args) {
+        if ($cap !== 'delete_user') return $caps;
+        $manager_id = absint($args[0] ?? 0);
+        $manager = $manager_id ? get_userdata($manager_id) : false;
+        if (!$manager || !in_array('hc_support_manager', (array) $manager->roles, true)) return $caps;
+
+        global $wpdb;
+        $tables = self::tables();
+        $wpdb->last_error = '';
+        $count = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$tables['teams']} WHERE manager_id=%d",
+            $manager_id
+        ));
+        if (!empty($wpdb->last_error) || $count === null || absint($count) > 0) {
+            return array('do_not_allow');
+        }
+        return $caps;
+    }
+
     public static function delete_manager_account($manager_id, $actor_id = 0) {
         global $wpdb;
         $manager_id = absint($manager_id);
@@ -876,6 +901,17 @@ final class HC_Agent_Team_Management {
             $wpdb->query('ROLLBACK');
             return new WP_Error('manager_delete_commit_failed', 'Manager deletion could not be committed. Refresh and verify the account before retrying.');
         }
+        $presence_deleted = $wpdb->delete($wpdb->prefix . 'hc_ai_support_presence', array('user_id'=>$manager_id), array('%d'));
+        if ($presence_deleted === false) {
+            error_log('[HelpCenter teams] Deleted empty manager ' . $manager_id . ' but could not remove its presence row: ' . $wpdb->last_error);
+        }
+        if (class_exists('HC_Core')) {
+            $configured = array_values(array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', '')))));
+            $updated = array_values(array_diff($configured, array($manager_id)));
+            if ($configured !== $updated && !HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $updated))) {
+                error_log('[HelpCenter teams] Deleted empty manager ' . $manager_id . ' but could not update the legacy HelpCenter allow-list.');
+            }
+        }
         return true;
     }
 
@@ -960,11 +996,15 @@ final class HC_Agent_Team_Management {
         $tables = self::tables();
         $id = absint($user_id);
         if (!$id) return;
-        $fallback = self::default_manager_id($id);
+        $wpdb->last_error = '';
         $direct_report_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d", $id));
-        if ($fallback) {
-            $wpdb->update($tables['teams'],array('manager_id'=>$fallback,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$id),array('%d','%d','%s'),array('%d'));
-            foreach ((array)$direct_report_ids as $direct_report_id) update_user_meta(absint($direct_report_id),'hc_support_manager_id',$fallback);
+        if (!empty($wpdb->last_error) || !is_array($direct_report_ids)) {
+            error_log('[HelpCenter teams] Could not verify direct reports during deleted-user cleanup for account ' . $id . '. Team records were left unchanged.');
+            return;
+        }
+        if ($direct_report_ids) {
+            error_log('[HelpCenter teams] Account ' . $id . ' was deleted outside the guarded manager flow while direct reports remained. No team reassignment was performed.');
+            return;
         }
         $wpdb->delete($tables['teams'],array('agent_id'=>$id),array('%d'));
         delete_user_meta($id, 'hc_support_manager_id');
@@ -1015,7 +1055,8 @@ final class HC_Agent_Team_Management {
                     </div>
                     <div class="hc-agent-manager-delete">
                         <label><span>Transfer this team to</span><select data-manager-replacement="<?php echo $mid; ?>"><?php foreach ($replacement_options as $replacement): if ((int)$replacement['id']===$mid) continue; ?><option value="<?php echo (int)$replacement['id']; ?>"><?php echo esc_html($replacement['name']); ?></option><?php endforeach; ?></select></label>
-                        <div class="hc-agent-manager-actions"><button type="button" class="button" data-demote-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; convert to agent</button><button type="button" class="button" data-delete-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; delete manager</button></div>
+                        <div class="hc-agent-manager-actions"><button type="button" class="button" data-demote-manager="<?php echo $mid; ?>" <?php disabled(count($replacement_options)<2); ?>>Transfer team &amp; convert to agent</button><button type="button" class="button" data-delete-manager="<?php echo $mid; ?>" <?php disabled(count($members)>0); ?>>Delete empty manager</button></div>
+                        <?php if ($members): ?><small>Transfer all direct reports to another manager before deleting this account.</small><?php endif; ?>
                     </div>
                     <?php endif; ?>
                 </article>
