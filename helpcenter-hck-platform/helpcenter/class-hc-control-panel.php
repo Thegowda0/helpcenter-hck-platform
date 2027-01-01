@@ -2220,25 +2220,40 @@ final class HC_Control_Panel {
         $announcements_table = $wpdb->prefix . 'hc_agent_announcements';
         $reads_table = $wpdb->prefix . 'hc_agent_announcement_reads';
         $recent_announcements = array();
-        $unread_announcements = 0;
+        $unread_announcements = null;
+        $announcement_data_available = false;
         if (self::table_is_available($announcements_table) && self::table_is_available($reads_table)) {
-            $announcement_rows = $wpdb->get_results($wpdb->prepare(
-                "SELECT a.*,r.read_at FROM {$announcements_table} a LEFT JOIN {$reads_table} r ON r.announcement_id=a.id AND r.user_id=%d WHERE a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s) ORDER BY a.published_at DESC LIMIT 60",
-                get_current_user_id(), current_time('mysql')
-            ));
-            $team_ids = self::current_manager_team_ids();
-            foreach ((array) $announcement_rows as $row) {
-                if ($row->audience !== 'all') {
-                    $recipient_ids = array_values(array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string) $row->recipient_ids))));
-                    if ($is_admin) {
-                        if ((int) $row->created_by !== get_current_user_id()
-                            && !in_array(get_current_user_id(), $recipient_ids, true)) continue;
-                    } elseif ((int) $row->created_by !== get_current_user_id()
-                        && !in_array(get_current_user_id(), $recipient_ids, true)
-                        && !array_intersect($team_ids, $recipient_ids)) continue;
-                }
-                if (empty($row->read_at)) $unread_announcements++;
-                if (count($recent_announcements) < 5) $recent_announcements[] = $row;
+            $announcement_recipient_scope = array_values(array_unique(array_filter(array_merge(
+                self::current_manager_team_ids(),
+                array(get_current_user_id())
+            ))));
+            $announcement_visibility = array("a.audience='all'", 'a.created_by=%d');
+            $announcement_args = array(current_time('mysql'), get_current_user_id());
+            foreach ($announcement_recipient_scope as $recipient_id) {
+                $announcement_visibility[] = "FIND_IN_SET(%d, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(a.recipient_ids, ';', ','), ' ', ','), CHAR(9), ','), CHAR(10), ','), CHAR(13), ',')) > 0";
+                $announcement_args[] = $recipient_id;
+            }
+            $announcement_where = "a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s) AND (" . implode(' OR ', $announcement_visibility) . ")";
+
+            // Count every unread announcement visible to this user; the small
+            // recent list below is a separate query and cannot cap this total.
+            $unread_sql = "SELECT COUNT(*) FROM {$announcements_table} a WHERE {$announcement_where} AND NOT EXISTS (SELECT 1 FROM {$reads_table} r WHERE r.announcement_id=a.id AND r.user_id=%d)";
+            $unread_args = array_merge($announcement_args, array(get_current_user_id()));
+            $wpdb->last_error = '';
+            $unread_result = $wpdb->get_var($wpdb->prepare($unread_sql, $unread_args));
+
+            // Fetch only the five newest announcements in the same audience.
+            $recent_sql = "SELECT a.*,(SELECT r.read_at FROM {$reads_table} r WHERE r.announcement_id=a.id AND r.user_id=%d LIMIT 1) AS read_at FROM {$announcements_table} a WHERE {$announcement_where} ORDER BY a.published_at DESC,a.id DESC LIMIT 5";
+            $recent_args = array_merge(array(get_current_user_id()), $announcement_args);
+            $wpdb->last_error = '';
+            $recent_rows = $wpdb->get_results($wpdb->prepare($recent_sql, $recent_args));
+
+            if (empty($wpdb->last_error) && $unread_result !== null && is_array($recent_rows)) {
+                $unread_announcements = (int) $unread_result;
+                $recent_announcements = $recent_rows;
+                $announcement_data_available = true;
+            } else {
+                error_log('[HelpCenter Control Panel] Could not load Overview announcement metrics: ' . (string) $wpdb->last_error);
             }
         }
         $hc_value = $hc_unknown ? ($hc_active ? $hc_active . ' known' : 'Unavailable') : (string) $hc_active;
@@ -2268,8 +2283,8 @@ final class HC_Control_Panel {
                 <?php endif; ?>
             </section>
             <section class="hcp-surface">
-                <div class="hcp-section-heading"><div><h3>Latest announcements</h3><p><?php echo (int) $unread_announcements; ?> unread for your account.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/announcements/')); ?>">Open announcements</a></div>
-                <?php if (!$recent_announcements): ?><p class="hcp-empty-state">No current announcements.</p><?php else: ?>
+                <div class="hcp-section-heading"><div><h3>Latest announcements</h3><p><?php echo $announcement_data_available ? (int) $unread_announcements : 'Unavailable'; ?> unread for your account.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/announcements/')); ?>">Open announcements</a></div>
+                <?php if (!$announcement_data_available): ?><p class="hcp-empty-state">Announcement information is currently unavailable.</p><?php elseif (!$recent_announcements): ?><p class="hcp-empty-state">No current announcements.</p><?php else: ?>
                     <div class="hcp-cp-overview-list"><?php foreach ($recent_announcements as $announcement): ?><div><span><strong><?php echo esc_html($announcement->title); ?></strong><small><?php echo esc_html($announcement->published_at); ?> · <?php echo esc_html(ucfirst((string) $announcement->severity)); ?></small></span><em><?php echo esc_html($announcement->read_at ? 'Read' : 'Unread'); ?></em></div><?php endforeach; ?></div>
                 <?php endif; ?>
             </section>

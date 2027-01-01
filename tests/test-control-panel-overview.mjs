@@ -51,4 +51,21 @@ assert.doesNotMatch(shell, /Functionality scheduled for Phase 9/,
 assert.match(shell, /\.hcp-cp-overview-workload[\s\S]*?@media\(max-width:640px\)/,
   'the operational dashboard has responsive mobile layout rules');
 
+assert.match(controlPanel, /FIND_IN_SET\(%d, REPLACE\(REPLACE\(REPLACE\(REPLACE\(REPLACE\(a\.recipient_ids/,
+  'overview announcement audience matching uses complete IDs from the existing recipient list');
+assert.match(controlPanel, /\$announcement_visibility = array\("a\.audience='all'", 'a\.created_by=%d'\)/,
+  'Overview announcement visibility begins with all-staff notices and notices authored by this user');
+assert.match(controlPanel, /\$announcement_recipient_scope = array_values\(array_unique\(array_filter\(array_merge\(/,
+  'Overview announcement visibility uses the current manager team and current user');
+assert.match(controlPanel, /NOT EXISTS \(SELECT 1 FROM \{\$reads_table\} r WHERE r\.announcement_id=a\.id AND r\.user_id=%d\)/,
+  'Overview unread announcement count includes all visible unread records, not only the recent sample');
+assert.match(controlPanel, /ORDER BY a\.published_at DESC,a\.id DESC LIMIT 5/,
+  'Overview fetches only the five most recent visible announcements');
+assert.doesNotMatch(controlPanel, /ORDER BY a\.published_at DESC LIMIT 60/,
+  'Overview no longer fetches a global 60-row announcement sample before manager filtering');
+assert.match(controlPanel, /Announcement information is currently unavailable/,
+  'Overview distinguishes unavailable announcement data from an empty feed');
+assert.match(controlPanel, /\$wpdb->prepare\(\$unread_sql, \$unread_args\)/,
+  'Overview unread metrics use prepared audience-scope arguments');
+
 console.log('PASS: Control Panel Overview live metrics, manager scope, separate products and responsive dashboard');
