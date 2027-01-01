@@ -384,6 +384,21 @@ final class HC_Agent_Team_Management {
         return true;
     }
 
+    /**
+     * Shared queue participation write service for classic admin-post forms
+     * and the legacy supervisor endpoint.
+     */
+    public static function update_queue_participation($user_id, $product, $excluded, $reason = '', $expires_at = '', $actor_id = 0) {
+        return self::set_queue_state(
+            absint($user_id),
+            sanitize_key($product),
+            (bool) $excluded,
+            sanitize_text_field($reason),
+            sanitize_text_field($expires_at),
+            absint($actor_id)
+        );
+    }
+
     public static function expire_queue_exclusion($user_id, $product) {
         global $wpdb;
         $user_id = absint($user_id);
