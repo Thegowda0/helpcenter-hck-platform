@@ -293,6 +293,7 @@ button,input{font:inherit}
 .hcp-small-button:hover{border-color:#bdb5f5;background:#eeecff}
 .hcp-text-link{color:var(--hcp-primary);font-size:9px;font-weight:750}
 .hcp-workload-excluded{color:#ad5a38!important}
+.hcp-capacity-unavailable{display:inline-block;color:#8b95a5;font-size:9px;font-weight:650;white-space:nowrap}
 .hcp-presence-pill{display:inline-flex;padding:5px 7px;border-radius:20px;font-size:8px;font-weight:750}
 .hcp-presence-pill.is-online{background:#edf9f3;color:#13845a}
 .hcp-presence-pill.is-offline{background:#f2f4f7;color:#78849a}
