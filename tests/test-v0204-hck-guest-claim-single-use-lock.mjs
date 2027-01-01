@@ -76,4 +76,15 @@ assert.match(route,/SELECT \* FROM \{\$table\} WHERE id=%d AND used_at IS NULL A
 assert.doesNotMatch(route,/START TRANSACTION[\s\S]*UPDATE \$wpdb->prefix\.'hck_tickets'/,
   'ticket, linked conversation, session, used-token marker and log writes are delegated to the one audited transaction helper');
 
+
+assert.ok(helper.includes('SELECT id,user_id,visitor_email FROM {$hc_tickets} WHERE id=%d FOR UPDATE'),
+  'linked HelpCenter customer identity and visitor email are read under the conversation row lock');
+assert.ok(helper.includes("($hc_user_id===0 && ($hc_email==='' || !hash_equals($claim_email,$hc_email)))"),
+  'an unlinked HelpCenter conversation must match the verified guest-claim email before account linking');
+assert.ok(helper.includes('$hc_user_id>0 && $hc_user_id!==$actor_id'),
+  'a HelpCenter conversation already linked to an account cannot be claimed by a different account');
+assert.ok(helper.indexOf('SELECT id,user_id,visitor_email FROM {$hc_tickets} WHERE id=%d FOR UPDATE')
+  < helper.indexOf('hash_equals($claim_email,$hc_email)'),
+  'linked conversation ownership is checked after acquiring its row lock');
+
 console.log('PASS: HCK guest ticket claims are token-locked, single-use, and OTP resend reservations are race-safe.');

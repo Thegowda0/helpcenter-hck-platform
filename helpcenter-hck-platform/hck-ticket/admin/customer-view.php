@@ -64,8 +64,9 @@ foreach ((array)$tickets as $ticket_row) $ticket_number_map[(int)$ticket_row->id
 $ticket_number_map[$ref_ticket_id] = hck_get_ticket_number($ref_ticket);
 
 $counts = array('total'=>0,'open'=>0,'in_progress'=>0,'awaiting'=>0,'resolved'=>0,'closed'=>0);
-$total_ticket_count = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$tickets_table} WHERE {$identity_sql}", $identity_args));
-$status_rows = $wpdb->get_results($wpdb->prepare("SELECT status,COUNT(*) AS cnt FROM {$tickets_table} WHERE {$identity_sql} GROUP BY status", $identity_args));
+// $identity_sql is already prepared by hck_get_ticket_customer_history_where_sql().
+$total_ticket_count = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$tickets_table} WHERE {$identity_sql}");
+$status_rows = $wpdb->get_results("SELECT status,COUNT(*) AS cnt FROM {$tickets_table} WHERE {$identity_sql} GROUP BY status");
 foreach ((array)$status_rows as $status_row) {
     $status = (string)$status_row->status; $cnt = (int)$status_row->cnt;
     if (in_array($status,array('open','in_progress','awaiting_reply','waiting_agent','waiting_customer','queued','active'),true)) $counts['open'] += $cnt;

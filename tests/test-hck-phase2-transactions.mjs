@@ -97,4 +97,12 @@ assert.ok(
   'agent audit log is written transactionally and mirrored after commit'
 );
 
+
+assert.ok(request.includes('hck_get_ticket_user_id($ticket)!==$requester_id'),
+  'reopen request ownership uses the canonical account owner helper, including legacy customer_id rows');
+assert.ok(request.includes('hck_guest_session_ticket_id($ticket_id)===$ticket_id'),
+  'guest reopen requests require the live ticket-scoped guest session');
+assert.ok(request.indexOf('FOR UPDATE') < request.lastIndexOf('hck_get_ticket_user_id($ticket)'),
+  'reopen requests revalidate customer ownership after locking the ticket row');
+
 console.log('PASS: HCK merge and reopen workflows fail closed on transaction/query errors and verify ambiguous commits');

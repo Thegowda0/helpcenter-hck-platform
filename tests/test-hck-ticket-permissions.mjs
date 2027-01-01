@@ -157,4 +157,26 @@ assert.doesNotMatch(adminCustomerView, /user_id=%d OR customer_id=%d OR \(\(\s*C
 assert.match(adminCustomerView, /\$tickets = \$wpdb->get_results\(\$ticket_query\)/,
   'Customer 360 executes the shared already-prepared identity predicate without re-preparing it');
 
+
+const notesStart = adminCustomerView.indexOf("$notes_table =");
+const notesEnd = adminCustomerView.indexOf("$proxy_audit =", notesStart);
+const customerNotesSection = adminCustomerView.slice(notesStart, notesEnd);
+assert.ok(!adminCustomerView.includes('$identity_args'),
+  'Customer 360 summary queries do not reference the removed identity_args variable');
+assert.ok(adminCustomerView.includes('$wpdb->get_var("SELECT COUNT(*) FROM {$tickets_table} WHERE {$identity_sql}")'),
+  'Customer 360 count uses the already-prepared identity predicate directly');
+assert.ok(adminCustomerView.includes('$wpdb->get_results("SELECT status,COUNT(*) AS cnt FROM {$tickets_table} WHERE {$identity_sql} GROUP BY status")'),
+  'Customer 360 status counts use the same already-prepared identity predicate');
+assert.ok(adminCustomerView.includes('hck_get_ticket_customer_history_where_sql($uid,$email)'),
+  'Customer 360 uses the central account-first ownership predicate');
+assert.ok(customerNotesSection.includes('WHERE customer_user_id=%d OR (customer_user_id=0 AND LOWER(customer_email)=LOWER(%s))'),
+  'registered-customer notes include their own notes plus only unlinked guest notes with the same email');
+assert.ok(!customerNotesSection.includes('LOWER(customer_email)=LOWER(%s) OR'),
+  'email fallback cannot override a different linked customer-note owner');
+const customerNoteWriter = body(ajax, 'hck_ajax_add_customer_note');
+assert.ok(customerNoteWriter.includes('$customer_uid = hck_get_ticket_user_id($ticket);'),
+  'customer notes bind to canonical ticket ownership, including legacy customer_id ownership');
+assert.ok(customerNoteWriter.includes("'customer_user_id'=>$customer_uid,'customer_email'=>$email"),
+  'new customer notes persist the canonical customer ID with the ticket email');
+
 console.log('PASS: HCK ticket authorization, merged-ticket immutability, read-only access and independent reopen capacity');

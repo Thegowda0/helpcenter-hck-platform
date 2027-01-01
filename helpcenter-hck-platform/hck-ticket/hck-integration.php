@@ -1395,13 +1395,17 @@ class HCK_HelpCenter_Integration {
                 if (!$linked_id) continue;
                 $wpdb->last_error='';
                 $hc_row=$wpdb->get_row($wpdb->prepare(
-                    "SELECT id,user_id FROM {$hc_tickets} WHERE id=%d FOR UPDATE",
+                    "SELECT id,user_id,visitor_email FROM {$hc_tickets} WHERE id=%d FOR UPDATE",
                     $linked_id
                 ));
+                $hc_user_id = $hc_row ? (int)$hc_row->user_id : 0;
+                $hc_email = $hc_row ? strtolower(sanitize_email((string)($hc_row->visitor_email??''))) : '';
+                $claim_email = strtolower(sanitize_email((string)$locked_claim->email));
                 if (!empty($wpdb->last_error)||!$hc_row
-                    || ((int)$hc_row->user_id>0&&(int)$hc_row->user_id!==$actor_id)) {
+                    || ($hc_user_id>0 && $hc_user_id!==$actor_id)
+                    || ($hc_user_id===0 && ($hc_email==='' || !hash_equals($claim_email,$hc_email)))) {
                     $wpdb->query('ROLLBACK');
-                    return new WP_Error('guest_claim_linked_conversation_changed','A linked HelpCenter conversation could not be safely linked to this account. No account changes were committed.');
+                    return new WP_Error('guest_claim_linked_conversation_changed','A linked HelpCenter conversation does not belong to the verified customer account. No account changes were committed.');
                 }
                 if ((int)$hc_row->user_id===0) {
                     $hc_updated=$wpdb->query($wpdb->prepare(

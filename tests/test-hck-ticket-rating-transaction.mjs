@@ -56,4 +56,12 @@ assert.ok(handler.includes("wp_send_json_success(array('message' => 'Thank you f
 assert.ok(!handler.includes("'status' => 'open'") && !handler.includes("'status' => 'in_progress'"),
   'customer feedback never reopens a ticket without approval');
 
+
+assert.ok(handler.includes('hck_get_ticket_user_id($ticket) !== $user_id'),
+  'rating preflight honors canonical user_id/customer_id ticket ownership');
+assert.ok(handler.includes('hck_get_ticket_user_id($locked_ticket) !== $user_id'),
+  'rating rechecks canonical user_id/customer_id ticket ownership under the row lock');
+assert.ok(handler.indexOf('FOR UPDATE') < handler.indexOf('hck_get_ticket_user_id($locked_ticket)'),
+  'rating owner identity is checked again only after the ticket row has been locked');
+
 console.log('PASS: HCK customer rating/reopen transaction, duplicate prevention and post-commit effects');
