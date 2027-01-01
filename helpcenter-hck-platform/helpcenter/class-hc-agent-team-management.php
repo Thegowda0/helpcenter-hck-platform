@@ -1335,7 +1335,10 @@ final class HC_Agent_Team_Management {
             @media(max-width:560px){.hc-agent-team-member-workloads,.hc-agent-team-metrics{grid-template-columns:1fr}.hc-agent-private-note-form{grid-template-columns:1fr}}
             </style>
             <?php
-            if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_manager_panel($user_id);
+            if (class_exists('HC_Agent_Announcements')) {
+                HC_Agent_Announcements::render_agent_announcement_panel($user_id);
+                HC_Agent_Announcements::render_manager_panel($user_id);
+            }
             if (class_exists('HC_Agent_Bug_Reports') && self::actor_has_permission($user_id,'team_bug_reports')) HC_Agent_Bug_Reports::render_manager_panel($user_id);
             return;
         }
@@ -1357,6 +1360,7 @@ final class HC_Agent_Team_Management {
             </div>
         </section>
         <style>.hc-agent-my-manager-identity{display:flex;align-items:center;gap:10px;margin-top:12px}.hc-agent-my-manager-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#efefff;color:#5146bd;font-weight:800}.hc-agent-my-manager-identity div{display:grid;gap:3px}.hc-agent-my-manager-identity strong{font-size:12px}.hc-agent-my-manager-identity small,.hc-agent-my-manager-identity em{font-size:10px;color:#8390a3;font-style:normal}.hc-agent-my-manager-queues{margin:10px 0 0;color:#8390a3;font-size:10px;line-height:1.6}.hc-agent-my-manager-messages{display:grid;gap:7px;margin-top:13px;padding-top:11px;border-top:1px solid #edf0f5}.hc-agent-my-manager-messages>strong{color:#5146bd;font-size:10px}.hc-agent-my-manager-messages>p{margin:0;color:#8793a5;font-size:9px}.hc-agent-my-manager-messages article{padding:8px 9px;border:1px solid #e9edf3;border-radius:8px;background:#fafbfe}.hc-agent-my-manager-messages article p{margin:0;color:#53617a;font-size:10px;line-height:1.5}.hc-agent-my-manager-messages article small{display:block;margin-top:5px;color:#98a2b1;font-size:8px}</style>
+        <?php if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_agent_announcement_panel($user_id); ?>
         <?php
     }
 }
