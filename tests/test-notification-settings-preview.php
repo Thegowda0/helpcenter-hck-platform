@@ -6,6 +6,7 @@
 $root = __DIR__ . '/../helpcenter-hck-platform/';
 $paths = array(
     'agents' => $root . 'helpcenter/admin/agents.php',
+    'control_panel' => $root . 'helpcenter/class-hc-control-panel.php',
     'portal' => $root . 'helpcenter/class-hc-agent-portal.php',
     'push' => $root . 'helpcenter/class-hc-web-push.php',
     'push_admin' => $root . 'helpcenter/admin/web-push.php',
@@ -56,12 +57,33 @@ function hc_notice_method($source, $start, $end) {
     return $b === false ? substr($source, $a) : substr($source, $a, $b - $a);
 }
 
-hc_notice_check(strpos($src['agents'], 'name="live_capacity" min="1" max="500" step="1" value="<?php echo esc_attr($default_live_capacity); ?>" required') !== false && strpos($src['agents'], 'HelpCenter conversation capacity') !== false && strpos($src['agents'], 'hc_ai_support_default_workload_capacity') !== false, 'agent creation exposes the configurable HelpCenter-only capacity default');
-hc_notice_check(strpos($src['agents'], 'class="hc-agent-primary-grid"') !== false && strpos($src['agents'], 'autocomplete="name"') !== false && strpos($src['agents'], 'autocomplete="email"') !== false, 'agent creation prioritises only name and work email as the primary account fields');
-hc_notice_check(strpos($src['agents'], 'class="hc-agent-capacity-row"') !== false && strpos($src['agents'], 'hc-agent-capacity-default') !== false && strpos($src['agents'], 'Maximum active HelpCenter conversations for this agent. HCK tickets use their own independent limit in the HCK Team workspace.') !== false, 'HelpCenter-only default capacity is a compact, clearly explained control');
-hc_notice_check(strpos($src['agents'], '<details class="hc-agent-advanced" id="hc-agent-account-options">') !== false && strpos($src['agents'], 'id="hc-agent-login-id"') !== false && strpos($src['agents'], 'id="hc-agent-password-mode"') !== false, 'login ID and password controls are retained inside a collapsed optional account-options section');
-hc_notice_check(strpos($src['agents'], 'Generate a secure password automatically') !== false && strpos($src['agents'], 'name="manual_password" minlength="12"') !== false && strpos($src['agents'], 'id="hc-agent-generate-password"') !== false, 'automatic, pre-generated and manual password workflows remain available');
-hc_notice_check(strpos($src['agents'], 'accountOptions.open=false') !== false && strpos($src['agents'], 'hc-agent-form-clean') !== false, 'the account-options section closes after successful creation and the simplified form layout is applied');
+hc_notice_check(
+    strpos($src['control_panel'], 'name="manager_id" required') !== false
+    && strpos($src['control_panel'], 'name="name"') !== false
+    && strpos($src['control_panel'], 'name="email"') !== false
+    && strpos($src['control_panel'], 'admin-post.php') !== false
+    && strpos($src['control_panel'], 'wp_nonce_field(\'hc_cp_create_agent\')') !== false,
+    'Control Panel agent creation uses a normal nonce-protected POST form with name, work email and mandatory manager'
+);
+hc_notice_check(
+    strpos($src['control_panel'], 'name="account_type"') === false
+    && strpos($src['control_panel'], 'name="live_capacity"') === false
+    && strpos($src['control_panel'], 'name="department"') === false
+    && strpos($src['control_panel'], 'name="team_id"') === false,
+    'agent creation does not ask for account type, workload override, department or extra team hierarchy'
+);
+hc_notice_check(
+    strpos($src['control_panel'], 'wp_generate_password(24, true, true)') !== false
+    && strpos($src['control_panel'], 'Login ID and a secure temporary password are generated automatically') !== false
+    && strpos($src['control_panel'], 'wp_mail($email, $subject, $body)') !== false,
+    'agent login and secure temporary password are generated and delivered through the existing invitation email'
+);
+hc_notice_check(
+    strpos($src['control_panel'], 'public static function render_create_agent()') !== false
+    && strpos($src['control_panel'], 'HC_Agent_Team_Management::get_manager_options()') !== false
+    && strpos($src['control_panel'], 'Administrator fallback') !== false,
+    'agent creation lists existing managers and the administrator fallback without a duplicate manager system'
+);
 
 hc_notice_check(strpos($src['agents'], '<th>Product workload</th><th>Ticket overview</th><th>Actions</th>') !== false && strpos($src['agents'], 'colspan="6"') !== false, 'agent directory presents a six-column responsive card workspace with ticket overview');
 hc_notice_check(strpos($src['agents'], 'class="hc-agent-menu"') !== false && strpos($src['agents'], 'class="hc-agent-menu-panel"') !== false && strpos($src['agents'], 'data-agent-action="edit"') !== false && strpos($src['agents'], 'data-agent-action="force_logout"') !== false, 'agent account operations are grouped under one accessible row action menu');
@@ -75,7 +97,15 @@ hc_notice_check(strpos($src['agents'], 'data-open-agent-overview') !== false && 
 
 hc_notice_check(strpos($src['agents'], 'class="hc-agents-guide"') === false, 'redundant Agent Desk information card is removed from the create layout');
 hc_notice_check(strpos($src['agents'], 'hc-agent-storage') === false && strpos($src['agents'], '<details class="hc-agents-disclosure"') !== false, 'agent workspace removes unrelated storage card and keeps email templates collapsible');
-hc_notice_check(strpos($src['portal'], "\$_POST['live_capacity']??\$default_live_capacity") !== false && strpos($src['portal'], "HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')") !== false && strpos($src['portal'], 'hck_sync_agent_helpcenter_capacity') !== false, 'new agent creation persists the configured HelpCenter-only capacity default');
+$agent_create_service = hc_notice_method($src['portal'], 'public static function create_support_agent_account(', 'public static function create_agent()');
+hc_notice_check(
+    $agent_create_service !== ''
+    && strpos($agent_create_service, '$input[\'live_capacity\'] ?? $default_live_capacity') !== false
+    && strpos($agent_create_service, "HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')") !== false
+    && strpos($agent_create_service, 'hck_sync_agent_helpcenter_capacity') !== false
+    && strpos($agent_create_service, 'hck_get_agent_ticket_capacity') === false,
+    'shared new-agent creation persists the configured HelpCenter-only capacity default without coupling HCK ticket limits'
+);
 
 hc_notice_check(strpos($src['push'], 'private static function is_agent_user') !== false && strpos($src['push'], "'hck_reply_tickets'") !== false && strpos($src['push'], 'self::is_agent_user(get_current_user_id())') !== false, 'HCK-only support agents can register, maintain and receive push subscriptions');
 hc_notice_check(strpos($src['push'], '$agent=is_user_logged_in() && self::is_agent_user(get_current_user_id());') !== false, 'push client bootstrap also recognises HCK-only agent accounts');
