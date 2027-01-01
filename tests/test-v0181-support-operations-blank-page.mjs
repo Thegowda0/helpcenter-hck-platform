@@ -47,7 +47,7 @@ assert.match(plugin, /hc_platform_control_panel_is_request\(\) \? 'Control Panel
   'bootstrap diagnostics retain the correct label for both standalone workspaces');
 assert.match(plugin, /current_user_can\('manage_options'\)/,
   'technical details are reserved for site administrators');
-assert.match(plugin, /\$escaped_workspace \. ' could not load'/,
+assert.match(plugin, /\$escaped_workspace \. ' could not load<\/title>/,
   'a fatal bootstrap or renderer error produces a human-readable error page');
 assert.match(helpcenter, /array\('response' => 403\)/,
   'insufficient permissions produce an explicit HTTP 403 response');
