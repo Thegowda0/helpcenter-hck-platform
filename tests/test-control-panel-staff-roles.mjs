@@ -22,6 +22,29 @@ assert.match(controlPanel, /add_action\('admin_post_hc_cp_create_agent'/,
   'agent creation must use a normal WordPress admin-post request');
 assert.match(controlPanel, /add_action\('admin_post_hc_cp_create_manager'/,
   'manager creation must use a normal WordPress admin-post request');
+
+assert.match(controlPanel, /add_action\('admin_post_hc_cp_update_manager_profile'/,
+  'manager profile edits must use a standard WordPress admin-post request');
+const managerProfileUpdateStart = controlPanel.indexOf('public static function handle_update_manager_profile()');
+const managerProfileUpdateEnd = controlPanel.indexOf('public static function handle_transfer_team_agents()', managerProfileUpdateStart);
+const managerProfileUpdate = managerProfileUpdateStart >= 0 && managerProfileUpdateEnd > managerProfileUpdateStart
+  ? controlPanel.slice(managerProfileUpdateStart, managerProfileUpdateEnd) : '';
+assert.ok(managerProfileUpdate, 'manager profile edit handler exists');
+assert.match(managerProfileUpdate, /require_admin\('hc_cp_update_manager_profile'\)/,
+  'manager profile edits require administrator access and a valid nonce');
+assert.match(managerProfileUpdate, /hc_support_manager/,
+  'only Support Manager accounts can be edited from their manager profile');
+assert.match(managerProfileUpdate, /email_exists\(\$email\)/,
+  'manager email edits reject addresses already owned by another WordPress user');
+assert.match(managerProfileUpdate, /wp_update_user\(/,
+  'manager name and work email edits update the existing WordPress account');
+assert.match(managerProfileUpdate, /get_userdata\(\$manager_id\)/,
+  'manager profile edits are read back and verified after saving');
+assert.match(managerProfileUpdate, /manager_profile_updated/,
+  'manager profile updates are recorded in the existing team audit history');
+assert.doesNotMatch(managerProfileUpdate, /'user_login'\\s*=>|'role'\\s*=>/,
+  'manager profile edits cannot silently change the login ID or support role');
+
 assert.match(controlPanel, /add_action\('admin_post_hc_cp_change_staff_role'/,
   'role changes must use a normal WordPress admin-post request');
 assert.match(controlPanel, /check_admin_referer\(\$nonce_action\)/,
