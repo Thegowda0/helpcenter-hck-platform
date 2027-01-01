@@ -502,39 +502,160 @@ class HC_Agent_Bug_Reports {
 
     public static function render_admin_panel() {
         if (!current_user_can('manage_options')) return;
+        self::render_triage_panel(0);
+    }
+
+    public static function render_manager_panel($manager_id) {
+        $manager_id=absint($manager_id);
+        if (!$manager_id || get_current_user_id()!==$manager_id || !self::manager_can_triage($manager_id)) return;
+        self::render_triage_panel($manager_id);
+    }
+
+    private static function render_triage_panel($manager_id = 0) {
+        $manager_id=absint($manager_id);
+        if ($manager_id) {
+            $staff=class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::agents_for_manager($manager_id):array();
+            $heading='My team bug reports';
+            $description='Triage issues reported by your direct reports. Other managers’ teams are not visible here.';
+            $id_suffix='manager';
+        } else {
+            $staff=get_users(array('role__in'=>array('hc_support_agent','hc_support_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>500));
+            $heading='Agent bug reports';
+            $description='Review, assign and resolve technical issues submitted by support staff.';
+            $id_suffix='admin';
+        }
+        $assignees=array();
+        foreach((array)$staff as $member)$assignees[]=array('id'=>(int)$member->ID,'name'=>(string)($member->display_name?:$member->user_login));
         ?>
-        <section class="hc-agents-card hc-agent-bug-admin" id="hc-agent-bug-reports">
-            <div class="hc-agents-card-head"><div><span class="hc-agents-kicker">PRODUCT QUALITY</span><h2>Agent bug reports</h2><p>Review technical issues and UI problems reported by support agents, then track triage status.</p></div><span class="hc-agents-head-icon"><i class="fa-solid fa-bug"></i></span></div>
-            <div class="hc-agent-bug-admin-toolbar"><span>Newest reports first · up to 60 recent reports</span><button type="button" class="button" id="hc-agent-bug-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
-            <div id="hc-agent-bug-list" aria-live="polite"><p class="description">Loading agent reports…</p></div>
+        <section class="hc-agents-card hc-agent-bug-admin" id="hc-agent-bug-reports-<?php echo esc_attr($id_suffix); ?>" data-triage-scope="<?php echo $manager_id?'team':'all'; ?>">
+            <div class="hc-agents-card-head">
+                <div><span class="hc-agents-kicker">PRODUCT QUALITY</span><h2><?php echo esc_html($heading); ?></h2><p><?php echo esc_html($description); ?></p></div>
+                <span class="hc-agents-head-icon"><i class="fa-solid fa-bug"></i></span>
+            </div>
+            <div class="hc-agent-bug-admin-toolbar">
+                <div class="hc-agent-bug-filters">
+                    <label>Product<select data-bug-filter="product"><option value="all">All products</option><option value="helpcenter">HelpCenter</option><option value="hck_ticket">HCK Ticket</option><option value="support_operations">Support Operations</option></select></label>
+                    <label>Status<select data-bug-filter="status"><option value="all">All statuses</option><option value="new">New</option><option value="reopened">Reopened</option><option value="in_review">In review</option><option value="waiting_agent">Waiting for agent</option><option value="resolved">Resolved</option></select></label>
+                    <label>Priority<select data-bug-filter="priority"><option value="all">All priorities</option><option value="critical">Critical</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option></select></label>
+                </div>
+                <button type="button" class="button" data-bug-refresh><i class="fa-solid fa-rotate"></i> Refresh</button>
+            </div>
+            <div class="hc-agent-bug-triage-status" role="status" aria-live="polite"></div>
+            <div class="hc-agent-bug-list" aria-live="polite"><p class="description">Loading agent reports…</p></div>
         </section>
         <style>
-        #hc-agents-admin .hc-agent-bug-admin{margin:0 0 18px}
-        #hc-agents-admin .hc-agent-bug-admin-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;color:#8490a2;font-size:10px}
-        #hc-agents-admin .hc-agent-bug-row{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:12px;padding:13px 0;border-bottom:1px solid #edf0f5}
-        #hc-agents-admin .hc-agent-bug-main{min-width:0}
-        #hc-agents-admin .hc-agent-bug-main strong{display:block;color:#2e3b52;font-size:12px;overflow-wrap:anywhere}
-        #hc-agents-admin .hc-agent-bug-main small{display:block;margin-top:3px;color:#8792a4;font-size:9px;overflow-wrap:anywhere}
-        #hc-agents-admin .hc-agent-bug-main p{margin:8px 0;color:#637188;font-size:11px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
-        #hc-agents-admin .hc-agent-bug-context{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;color:#818da0;font-size:9px}
-        #hc-agents-admin .hc-agent-bug-context a{color:#5146bd}
-        #hc-agents-admin .hc-agent-bug-actions{display:grid;align-content:start;gap:6px}
-        #hc-agents-admin .hc-agent-bug-actions select{width:100%;min-height:34px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;font-size:10px}
-        #hc-agents-admin .hc-agent-bug-actions button{min-height:31px}
-        @media(max-width:640px){#hc-agents-admin .hc-agent-bug-row{grid-template-columns:1fr}#hc-agents-admin .hc-agent-bug-actions{grid-template-columns:1fr auto;align-items:center}}
+        #hc-agents-admin .hc-agent-bug-admin{margin:0}
+        .hc-agent-bug-admin-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:12px}
+        .hc-agent-bug-filters{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+        .hc-agent-bug-filters label{display:grid;gap:4px;color:#7b879a;font-size:9px;font-weight:800}
+        .hc-agent-bug-filters select{min-width:120px;min-height:34px;padding:6px 8px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#53627a;font-size:10px}
+        .hc-agent-bug-triage-status{margin:6px 0;color:#8290a4;font-size:10px}
+        .hc-agent-bug-list{display:grid;gap:10px}
+        .hc-agent-bug-row{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;border:1px solid #e5eaf1;border-radius:12px;background:#fff}
+        .hc-agent-bug-main{min-width:0}
+        .hc-agent-bug-main>header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+        .hc-agent-bug-main>header>div{min-width:0}
+        .hc-agent-bug-main strong{display:block;color:#2e3b52;font-size:12px;overflow-wrap:anywhere}
+        .hc-agent-bug-main small{display:block;margin-top:3px;color:#8792a4;font-size:9px;overflow-wrap:anywhere}
+        .hc-agent-bug-main p{margin:8px 0;color:#637188;font-size:10px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+        .hc-agent-bug-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}
+        .hc-agent-bug-detail{min-width:0;padding:9px;border:1px solid #edf0f5;border-radius:8px;background:#fafbfe}
+        .hc-agent-bug-detail strong{color:#7b879b;font-size:8px;text-transform:uppercase;letter-spacing:.06em}
+        .hc-agent-bug-detail p{margin:4px 0 0;color:#59677f;font-size:9px}
+        .hc-agent-bug-files,.hc-agent-bug-context{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+        .hc-agent-bug-files a,.hc-agent-bug-context a{color:#5146bd;font-size:9px;text-decoration:none}
+        .hc-agent-bug-priority{padding:4px 7px;border-radius:20px;background:#f1f3f8;color:#5f6d83;font-size:8px;font-weight:800;text-transform:uppercase}
+        .hc-agent-bug-priority.is-critical,.hc-agent-bug-priority.is-urgent{background:#fff0ed;color:#b64e3f}
+        .hc-agent-bug-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-top:11px;border-top:1px solid #edf0f5}
+        .hc-agent-bug-actions label{display:grid;gap:4px;color:#8390a4;font-size:8px;font-weight:800}
+        .hc-agent-bug-actions select{width:100%;min-width:0;min-height:34px;padding:6px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#4f5d75;font-size:9px}
+        .hc-agent-bug-actions button{min-height:34px;align-self:end;font-size:9px}
+        .hc-agent-bug-discussion{display:grid;gap:8px;padding-top:11px;border-top:1px solid #edf0f5}
+        .hc-agent-bug-comments{display:grid;gap:6px}
+        .hc-agent-bug-comment{padding:8px 9px;border:1px solid #ebeff5;border-radius:8px;background:#fafbfe}
+        .hc-agent-bug-comment.is-internal{border-color:#e9e4f9;background:#fbfaff}
+        .hc-agent-bug-comment strong{font-size:9px;color:#66748b}
+        .hc-agent-bug-comment p{margin:4px 0;color:#5d6b82;font-size:9px;line-height:1.5;white-space:pre-wrap}
+        .hc-agent-bug-comment small{color:#9aa4b2;font-size:8px}
+        .hc-agent-bug-reply{display:grid;grid-template-columns:minmax(0,1fr) 140px auto auto;gap:7px;align-items:end}
+        .hc-agent-bug-reply textarea{min-width:0;width:100%;min-height:36px;padding:8px;border:1px solid #dfe5ef;border-radius:8px;font-size:9px}
+        .hc-agent-bug-reply select{min-height:36px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#53627a;font-size:9px}
+        .hc-agent-bug-reply button{min-height:36px;font-size:9px}
+        .hc-agent-bug-reply .is-request-info{border-color:#d9d5f3;background:#f6f4ff;color:#5146bd}
+        @media(max-width:820px){.hc-agent-bug-detail-grid{grid-template-columns:1fr 1fr}.hc-agent-bug-actions{grid-template-columns:1fr 1fr}.hc-agent-bug-reply{grid-template-columns:1fr 1fr}}
+        @media(max-width:560px){.hc-agent-bug-admin-toolbar{align-items:stretch;flex-direction:column}.hc-agent-bug-filters{display:grid;grid-template-columns:1fr 1fr}.hc-agent-bug-filters select{min-width:0;width:100%}.hc-agent-bug-detail-grid{grid-template-columns:1fr}.hc-agent-bug-actions{grid-template-columns:1fr 1fr}.hc-agent-bug-reply{grid-template-columns:1fr 1fr}}
         </style>
-        <script>
+        <script id="hc-agent-bug-triage-v275">
         (function(){
-            var root=document.getElementById('hc-agents-admin');if(!root)return;
-            var list=root.querySelector('#hc-agent-bug-list'),status=root.querySelector('#hc-agent-bug-status'),refresh=root.querySelector('#hc-agent-bug-refresh');
+            var root=document.currentScript&&document.currentScript.previousElementSibling;if(!root||!root.classList.contains('hc-agent-bug-admin'))root=document.querySelector('.hc-agent-bug-admin');if(!root||root.dataset.bound==='1')return;root.dataset.bound='1';
+            var list=root.querySelector('.hc-agent-bug-list'),status=root.querySelector('.hc-agent-bug-triage-status'),refresh=root.querySelector('[data-bug-refresh]'),scope=root.dataset.triageScope;
             var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
+            var assignees=<?php echo wp_json_encode($assignees); ?>;
             function request(task,data){var fd=new FormData();fd.append('action','hc_agent_bug_report_admin');fd.append('nonce',nonce);fd.append('task',task);Object.keys(data||{}).forEach(function(k){fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
-            function el(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
-            function safeLink(url){try{var x=new URL(url,window.location.origin);return x.origin===window.location.origin?x.href:''}catch(e){return ''}}
-            function load(){request('list',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Could not load reports');list.innerHTML='';var rows=r.data.reports||[];if(!rows.length){list.appendChild(el('p','description','No agent bug reports have been submitted.'));return;}rows.forEach(function(a){var row=el('article','hc-agent-bug-row'),main=el('div','hc-agent-bug-main'),title=el('strong','',a.title),meta=el('small','', '#'+a.id+' · '+a.agent+' · '+a.email+' · '+a.type+' · '+a.created_at),desc=el('p','',a.description),ctx=el('div','hc-agent-bug-context');main.append(title,meta,desc);if(a.ticket_reference)ctx.appendChild(el('span','','Ticket: '+a.ticket_reference));if(a.browser_info)ctx.appendChild(el('span','',a.browser_info));var url=safeLink(a.page_url);if(url){var link=el('a','','Open reported page');link.href=url;link.target='_blank';link.rel='noopener noreferrer';ctx.appendChild(link)}if(ctx.childNodes.length)main.appendChild(ctx);var actions=el('div','hc-agent-bug-actions'),select=el('select'),opts=[['new','New'],['in_review','In review'],['resolved','Resolved']];opts.forEach(function(o){var op=el('option','',o[1]);op.value=o[0];select.appendChild(op)});select.value=a.status;var button=el('button','button','Update status');button.type='button';button.addEventListener('click',function(){button.disabled=true;request('status',{report_id:a.id,status:select.value}).then(function(v){if(!v.success)throw new Error(v.data&&v.data.message||'Status update failed');load()}).catch(function(e){button.disabled=false;button.title=e.message})});actions.append(select,button);row.append(main,actions);list.appendChild(row)});}).catch(function(e){list.textContent=e.message||'Reports could not be loaded.'})}
+            function node(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
+            function select(options,value){var s=node('select');options.forEach(function(pair){var o=node('option','',pair[1]);o.value=pair[0];s.appendChild(o)});s.value=String(value);return s}
+            function safeUrl(value){try{var u=new URL(value,window.location.origin);return u.origin===window.location.origin?u.href:''}catch(e){return ''}}
+            function notify(message,error){if(status)status.textContent=message;if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,error?'error':'success')}
+            function renderComments(container,comments){
+                var box=node('div','hc-agent-bug-comments');
+                (comments||[]).forEach(function(comment){var item=node('article','hc-agent-bug-comment'+(comment.visibility==='internal'?' is-internal':'')),head=node('strong','',(comment.visibility==='internal'?'INTERNAL NOTE · ':'')+comment.author),body=node('p','',comment.body),date=node('small','',comment.created_at);item.append(head,body,date);box.appendChild(item)});
+                if(box.childNodes.length)container.appendChild(box);
+            }
+            function render(rows){
+                list.innerHTML='';
+                var productFilter=root.querySelector('[data-bug-filter=product]').value,statusFilter=root.querySelector('[data-bug-filter=status]').value,priorityFilter=root.querySelector('[data-bug-filter=priority]').value;
+                rows=rows.filter(function(a){return (productFilter==='all'||a.product===productFilter)&&(statusFilter==='all'||a.status===statusFilter)&&(priorityFilter==='all'||a.priority===priorityFilter)});
+                if(!rows.length){list.appendChild(node('p','description','No reports match these filters.'));return}
+                rows.forEach(function(a){
+                    var row=node('article','hc-agent-bug-row'),main=node('div','hc-agent-bug-main'),header=node('header'),identity=node('div'),title=node('strong','','#'+a.id+' · '+a.title),meta=node('small','',a.agent+' · '+a.email+' · '+a.product.replace('_',' ')+' · '+a.type+' · '+a.created_at),priority=node('span','hc-agent-bug-priority is-'+a.priority,a.priority);
+                    identity.append(title,meta);header.append(identity,priority);main.appendChild(header);main.appendChild(node('p','',a.description));
+                    var details=node('div','hc-agent-bug-detail-grid');
+                    [['Expected behaviour',a.expected_behavior],['Actual behaviour',a.actual_behavior],['Reproduction steps',a.reproduction_steps]].forEach(function(pair){if(pair[1]){var d=node('div','hc-agent-bug-detail');d.append(node('strong','',pair[0]),node('p','',pair[1]));details.appendChild(d)}});
+                    if(details.childNodes.length)main.appendChild(details);
+                    var context=node('div','hc-agent-bug-context');
+                    if(a.ticket_reference)context.appendChild(node('span','','Ticket: '+a.ticket_reference));
+                    if(a.browser_info)context.appendChild(node('span','',a.browser_info));
+                    var page=safeUrl(a.page_url);if(page){var pageLink=node('a','','Open reported page');pageLink.href=page;pageLink.target='_blank';pageLink.rel='noopener noreferrer';context.appendChild(pageLink)}
+                    if(context.childNodes.length)main.appendChild(context);
+                    var files=node('div','hc-agent-bug-files');
+                    (a.attachments||[]).forEach(function(file){var url=safeUrl(file.url);if(url){var link=node('a','','Download '+file.name);link.href=url;link.rel='nofollow';link.setAttribute('download',file.name);files.appendChild(link)}});
+                    if(files.childNodes.length)main.appendChild(files);
+                    var actions=node('div','hc-agent-bug-actions');
+                    var statusSelect=select([['new','New'],['reopened','Reopened'],['in_review','In review'],['waiting_agent','Waiting for agent'],['resolved','Resolved']],a.status);
+                    var prioritySelect=select([['normal','Normal'],['high','High'],['urgent','Urgent'],['critical','Critical']],a.priority);
+                    var assignOptions=[['0','Unassigned']].concat(assignees.map(function(person){return [String(person.id),person.name]}));
+                    var assignSelect=select(assignOptions,a.assigned_to||0);
+                    function wrap(label,control){var l=node('label','',label);l.appendChild(control);return l}
+                    actions.append(wrap('Status',statusSelect),wrap('Priority',prioritySelect),wrap('Assigned to',assignSelect));
+                    var save=node('button','button','Save triage');save.type='button';
+                    save.addEventListener('click',async function(){
+                        save.disabled=true;
+                        try{
+                            var tasks=[['status',{report_id:a.id,status:statusSelect.value}],['priority',{report_id:a.id,priority:prioritySelect.value}],['assign',{report_id:a.id,assigned_to:assignSelect.value}]];
+                            for(var i=0;i<tasks.length;i++){var result=await request(tasks[i][0],tasks[i][1]);if(!result.success)throw new Error(result.data&&result.data.message||'Triage update failed')}
+                            notify('Bug report #'+a.id+' updated.',false);load();
+                        }catch(error){notify(error.message||'Triage update failed.',true)}
+                        finally{save.disabled=false}
+                    });
+                    actions.appendChild(save);row.append(main,actions);
+                    var discussion=node('div','hc-agent-bug-discussion');renderComments(discussion,a.comments);
+                    var reply=node('form','hc-agent-bug-reply'),textarea=node('textarea');textarea.required=true;textarea.placeholder='Write a reply or internal note…';
+                    var visibility=select([['public','Public reply to reporter'],['internal','Internal note']], 'public');
+                    var send=node('button','button','Send reply');send.type='submit';
+                    var requestInfo=node('button','button is-request-info','Request information');requestInfo.type='button';
+                    reply.append(textarea,visibility,send,requestInfo);
+                    reply.addEventListener('submit',function(event){event.preventDefault();send.disabled=true;request('comment',{report_id:a.id,body:textarea.value,visibility:visibility.value}).then(function(result){if(!result.success)throw new Error(result.data&&result.data.message||'Reply failed');notify('Reply saved.',false);load()}).catch(function(error){notify(error.message,true);send.disabled=false})});
+                    requestInfo.addEventListener('click',function(){if(!textarea.value.trim())textarea.value='Please provide more information so we can investigate this report.';request('request_info',{report_id:a.id,body:textarea.value}).then(function(result){if(!result.success)throw new Error(result.data&&result.data.message||'Request failed');notify('More information requested.',false);load()}).catch(function(error){notify(error.message,true)})});
+                    discussion.appendChild(reply);row.appendChild(discussion);list.appendChild(row);
+                });
+            }
+            var rows=[];
+            function load(){list.textContent='Loading reports…';request('list',{}).then(function(result){if(!result.success)throw new Error(result.data&&result.data.message||'Could not load reports');rows=result.data.reports||[];render(rows)}).catch(function(error){list.textContent=error.message||'Reports could not be loaded.';notify(list.textContent,true)})}
+            root.querySelectorAll('[data-bug-filter]').forEach(function(control){control.addEventListener('change',function(){render(rows)})});
             if(refresh)refresh.addEventListener('click',load);load();
         })();
         </script>
         <?php
     }
+}
 }
