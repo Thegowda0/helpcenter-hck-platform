@@ -131,5 +131,7 @@ assert.match(customerDashboard, /hck_get_ticket_customer_owner_where_sql\(\$user
   'customer dashboard recent tickets use the same owner predicate');
 assert.doesNotMatch(customerDashboard, /\$col\s*=\s*hck_column_exists/,
   'customer dashboard does not silently omit legacy customer_id-owned tickets');
+assert.doesNotMatch(customerDashboard, /\$wpdb->prepare\s*\(/,
+  'customer dashboard does not call prepare without placeholders after using the prepared owner predicate');
 
 console.log('PASS: HCK ticket authorization, merged-ticket immutability, read-only access and independent reopen capacity');

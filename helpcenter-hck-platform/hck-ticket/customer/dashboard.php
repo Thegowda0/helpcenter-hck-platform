@@ -8,9 +8,9 @@ $stats = hck_get_user_stats($user_id);
 // Recent tickets
 $t = $wpdb->prefix . 'hck_tickets';
 $owner_where = hck_get_ticket_customer_owner_where_sql($user_id);
-$recent = $wpdb->get_results($wpdb->prepare(
+$recent = $wpdb->get_results(
     "SELECT * FROM $t WHERE $owner_where ORDER BY updated_at DESC LIMIT 5"
-));
+);
 ?>
 
 <div class="hck-page-header">
