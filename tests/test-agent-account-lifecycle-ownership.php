@@ -138,10 +138,10 @@ hc_account_lifecycle_check(
 
 $retry=hc_account_lifecycle_method($portal,'private static function queue_deleted_agent_cleanup(','public static function manage_agent(');
 hc_account_lifecycle_check(
-    strpos($retry,'update_option')!==false
+    strpos($retry,'mutate_pending_account_queue(')!==false
     && strpos($retry,'wp_schedule_single_event')!==false
     && strpos($retry,'retry_deleted_agent_cleanup')!==false,
-    'post-delete cleanup failures are durably queued and scheduled for retry'
+    'post-delete cleanup failures are durably queued through the locked queue service and scheduled for retry'
 );
 
 $pushCleanup=hc_account_lifecycle_method($push,'public static function cleanup_deleted_agent_account(','private static function record_delivery(');
