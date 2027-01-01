@@ -6517,6 +6517,13 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $is_supervisor=self::workspace_note_supervisor();
         if((int)$ticket->assigned_agent_id!==$uid && !$is_supervisor) wp_send_json_error(array('message'=>'Only the assigned agent or a supervisor can reassign this ticket.'),403);
 
+        $current_owner_id=absint($ticket->assigned_agent_id??0);
+        $actor_user=wp_get_current_user();
+        if ($actor_user && in_array('hc_support_manager',(array)$actor_user->roles,true) && !current_user_can('manage_options') && $current_owner_id) {
+            if (!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_can_manage_agent($uid,$current_owner_id,'team_assign')) {
+                wp_send_json_error(array('message'=>'Managers may transfer or unassign HelpCenter conversations only when the current owner belongs to their own team.'),403);
+            }
+        }
         $ids=self::eligible_support_agent_ids();
         $target=$target_id?get_userdata($target_id):false;
         if($target_id && (!$target || !in_array($target_id,$ids,true))) wp_send_json_error(array('message'=>'Choose an enabled support agent.'),400);
