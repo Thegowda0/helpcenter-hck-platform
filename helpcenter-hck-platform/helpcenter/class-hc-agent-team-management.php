@@ -475,7 +475,16 @@ final class HC_Agent_Team_Management {
     }
 
     public static function default_manager_permissions() {
-        return array('team_view','team_queue','team_assign','team_availability','team_capacity','team_announcements','team_bug_reports','team_notes','team_messages','team_metrics');
+        return array('team_view','team_queue','team_assign','team_access','team_availability','team_capacity','team_announcements','team_bug_reports','team_notes','team_messages','team_metrics');
+    }
+
+    public static function product_access_enabled($user_id, $product) {
+        $user_id=absint($user_id);
+        $product=sanitize_key($product);
+        if (!$user_id || !in_array($product,array('helpcenter','hck'),true)) return false;
+        $access=get_user_meta($user_id,'hc_support_product_access',true);
+        if (!is_array($access) || !array_key_exists($product,$access)) return true;
+        return (bool)$access[$product];
     }
 
     public static function manager_permissions($manager_id) {
@@ -509,7 +518,7 @@ final class HC_Agent_Team_Management {
         global $wpdb;
         $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
         $actor_id = get_current_user_id();
-        if (in_array($task,array('queue','assign_manager','team_message'),true)) {
+        if (in_array($task,array('queue','assign_manager','team_message','product_access'),true)) {
             self::request_guard();
             $agent_id = absint($_POST['agent_id'] ?? 0);
             if ($task==='team_message') {
@@ -518,6 +527,8 @@ final class HC_Agent_Team_Management {
                 } elseif (!self::actor_can_manage_agent($actor_id,$agent_id,'team_messages')) {
                     wp_send_json_error(array('message'=>'You can post instructions only to your own team members.'),403);
                 }
+            } elseif ($task==='product_access') {
+                if (!self::actor_can_manage_agent($actor_id,$agent_id,'team_access')) wp_send_json_error(array('message'=>'You do not have permission to change product access for this team member.'),403);
             } else {
                 $permission = $task === 'queue' ? 'team_queue' : 'team_assign';
                 if (!self::actor_can_manage_agent($actor_id,$agent_id,$permission)) {
@@ -560,6 +571,39 @@ final class HC_Agent_Team_Management {
             if (!$saved) wp_send_json_error(array('message'=>'The private coaching note could not be saved.'),500);
             self::audit($actor_id,$agent_id,'manager_private_note_added',null,array('note_id'=>(int)$wpdb->insert_id));
             wp_send_json_success(array('message'=>'Private coaching note saved.','note_id'=>(int)$wpdb->insert_id));
+        }
+        if ($task === 'product_access') {
+            $agent_id=absint($_POST['agent_id']??0);
+            $product=sanitize_key(wp_unslash($_POST['product']??''));
+            $enabled=!empty($_POST['enabled']);
+            if (!in_array($product,array('helpcenter','hck'),true)) wp_send_json_error(array('message'=>'Choose HelpCenter or HCK Ticket.'),400);
+            $user=get_userdata($agent_id);
+            if (!$user || !in_array('hc_support_agent',(array)$user->roles,true)) wp_send_json_error(array('message'=>'Choose an active support agent.'),404);
+            $current=self::product_access_enabled($agent_id,$product);
+            if ($current===$enabled) wp_send_json_success(array('message'=>'Product access is already in that state.'));
+            if (!$enabled) {
+                if (!class_exists('HC_Agent_Portal') || !method_exists('HC_Agent_Portal','release_agent_product_access_work')) {
+                    wp_send_json_error(array('message'=>'The product-specific assignment release service is unavailable. Access was not changed.'),503);
+                }
+                $released=HC_Agent_Portal::release_agent_product_access_work($agent_id,$actor_id,$product);
+                if (is_wp_error($released)) wp_send_json_error(array('message'=>'Product access was not changed because existing assignments could not be safely returned: '.$released->get_error_message()),503);
+            } else {
+                $released=array();
+            }
+            $access=get_user_meta($agent_id,'hc_support_product_access',true);
+            if (!is_array($access)) $access=array();
+            $access[$product]=$enabled?1:0;
+            update_user_meta($agent_id,'hc_support_product_access',$access);
+            $verify=get_user_meta($agent_id,'hc_support_product_access',true);
+            if (!is_array($verify) || !array_key_exists($product,$verify) || (bool)$verify[$product]!==$enabled) {
+                wp_send_json_error(array('message'=>'Product access could not be verified after saving.'),500);
+            }
+            self::audit($actor_id,$agent_id,'product_access_'.$product,array('enabled'=>$current),array('enabled'=>$enabled));
+            if ($enabled) {
+                if ($product==='helpcenter' && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+                if ($product==='hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20,'product_access_restored');
+            }
+            wp_send_json_success(array('message'=>strtoupper($product).' access '.($enabled?'enabled.':'disabled and existing product assignments safely returned to queue.'),'released'=>$released));
         }
         if ($task === 'team_message') {
             $agent_id=absint($_POST['agent_id']??0);
