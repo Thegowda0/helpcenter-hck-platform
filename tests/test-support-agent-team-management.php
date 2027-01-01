@@ -35,7 +35,7 @@ $create=hc_team_method($portal,'public static function create_support_agent_acco
 hc_team_check(strpos($create,'$manager_id = absint($input[\'manager_id\'] ?? 0)')!==false && strpos($create,'Select an active manager before creating this agent.')!==false && strpos($create,'HC_Agent_Team_Management::assign_agent')!==false,'shared server-side agent creation service requires and stores a manager assignment');
 hc_team_check(strpos($portal,'self::create_support_agent_account($_POST, get_current_user_id())')!==false,'legacy agent creation endpoint delegates to the same validated account service');
 $directory_data=hc_team_method($portal,'public static function get_agent_directory_data(', 'public static function agent_directory()');
-$directory=hc_team_method($portal,'public static function agent_directory(){','public static function bulk_delete_agents()');
+$directory=hc_team_method($portal,'public static function agent_directory() {','public static function bulk_delete_agents()');
 hc_team_check(
     strpos($directory_data, "'manager_id'=>\$manager_id")!==false
     && strpos($directory_data, "'queue'=>array(")!==false
