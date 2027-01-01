@@ -809,8 +809,12 @@ final class HC_Agent_Team_Management {
         if (!$manager || !in_array('hc_support_manager', (array) $manager->roles, true)) {
             return new WP_Error('manager_not_found', 'Support Manager account not found.');
         }
-        if (!self::team_table_is_transactional()) {
-            return new WP_Error('manager_delete_storage_not_transactional', 'Team membership storage is not transaction-ready. The manager was not deleted.');
+        $required_delete_tables = array($wpdb->users, $wpdb->usermeta, $tables['teams'], $tables['queues'], $tables['audit']);
+        foreach ($required_delete_tables as $required_table) {
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $required_table), ARRAY_A);
+            if (!is_array($status) || empty($status['Engine']) || strcasecmp((string)$status['Engine'], 'InnoDB') !== 0) {
+                return new WP_Error('manager_delete_storage_not_transactional', 'User, team, queue or audit storage is not transaction-ready. The manager was not deleted.');
+            }
         }
         if (!class_exists('HC_Agent_Portal')) {
             return new WP_Error('manager_delete_service_unavailable', 'Agent account security services are unavailable. The manager was not deleted.');
@@ -888,9 +892,35 @@ final class HC_Agent_Team_Management {
         }
 
         require_once ABSPATH . 'wp-admin/includes/user.php';
-        if (!wp_delete_user($manager_id)) {
+
+        // The secure logout/release already ran above. Suppress only this plugin's
+        // duplicate pre/post hooks while wp_delete_user is inside our transaction;
+        // their own writes/transactions run again after the delete commits.
+        $portal_pre_callback = array('HC_Agent_Portal', 'handle_pre_delete_user');
+        $portal_post_callback = array('HC_Agent_Portal', 'handle_deleted_user');
+        $team_post_callback = array(__CLASS__, 'cleanup_deleted_user');
+        $portal_pre_priority = has_action('delete_user', $portal_pre_callback);
+        $portal_post_priority = has_action('deleted_user', $portal_post_callback);
+        $team_post_priority = has_action('deleted_user', $team_post_callback);
+        if ($portal_pre_priority !== false) remove_action('delete_user', $portal_pre_callback, $portal_pre_priority);
+        if ($portal_post_priority !== false) remove_action('deleted_user', $portal_post_callback, $portal_post_priority);
+        if ($team_post_priority !== false) remove_action('deleted_user', $team_post_callback, $team_post_priority);
+        try {
+            $deleted = wp_delete_user($manager_id);
+        } finally {
+            if ($portal_pre_priority !== false) add_action('delete_user', $portal_pre_callback, (int)$portal_pre_priority, 3);
+            if ($portal_post_priority !== false) add_action('deleted_user', $portal_post_callback, (int)$portal_post_priority, 3);
+            if ($team_post_priority !== false) add_action('deleted_user', $team_post_callback, (int)$team_post_priority, 3);
+        }
+        if (!$deleted) {
             $wpdb->query('ROLLBACK');
             return new WP_Error('manager_delete_failed', 'WordPress could not delete the manager account. The database changes were rolled back.');
+        }
+        $team_deleted = $wpdb->delete($tables['teams'], array('agent_id'=>$manager_id), array('%d'));
+        $queue_deleted = $wpdb->delete($tables['queues'], array('user_id'=>$manager_id), array('%d'));
+        if ($team_deleted === false || $queue_deleted === false) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('manager_delete_relationship_cleanup_failed', 'The manager account was removed from WordPress but its team routing data could not be cleaned transactionally. Refresh and verify before retrying.');
         }
         $audit_saved = $wpdb->insert($tables['audit'], array(
             'actor_id'=>$actor_id,
@@ -908,17 +938,13 @@ final class HC_Agent_Team_Management {
             $wpdb->query('ROLLBACK');
             return new WP_Error('manager_delete_commit_failed', 'Manager deletion could not be committed. Refresh and verify the account before retrying.');
         }
-        $presence_deleted = $wpdb->delete($wpdb->prefix . 'hc_ai_support_presence', array('user_id'=>$manager_id), array('%d'));
-        if ($presence_deleted === false) {
-            error_log('[HelpCenter teams] Deleted empty manager ' . $manager_id . ' but could not remove its presence row: ' . $wpdb->last_error);
+        // Run the normal operational/announcement/push cleanup only after the
+        // manager delete transaction has committed; these handlers may start their
+        // own transactions and must never be nested inside this one.
+        if (class_exists('HC_Agent_Portal')) {
+            HC_Agent_Portal::handle_deleted_user($manager_id, 0, $manager);
         }
-        if (class_exists('HC_Core')) {
-            $configured = array_values(array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', '')))));
-            $updated = array_values(array_diff($configured, array($manager_id)));
-            if ($configured !== $updated && !HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $updated))) {
-                error_log('[HelpCenter teams] Deleted empty manager ' . $manager_id . ' but could not update the legacy HelpCenter allow-list.');
-            }
-        }
+        self::cleanup_deleted_user($manager_id, 0, $manager);
         return true;
     }
 

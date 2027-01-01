@@ -88,4 +88,23 @@ hc_team_check(
 $bulk_delete=hc_team_method($portal,'public static function bulk_delete_agents() {','public static function search_agents()');
 hc_team_check(strpos($bulk_delete,'HC_Agent_Team_Management::delete_manager_account')!==false && strpos($bulk_delete,'HC_Agent_Team_Management::delete_manager_account') < strpos($bulk_delete,'$released=self::force_logout_agent_account('),'legacy bulk manager deletion checks direct reports before running the logout/delete path');
 hc_team_check(strpos($team,'Delete empty manager')!==false && strpos($team,'disabled(count($members)>0)')!==false,'legacy manager controls disable deletion until the team is empty');
+$manager_delete=hc_team_method($team,'public static function delete_manager_account(','public static function admin_action(');
+hc_team_check(
+    strpos($manager_delete,'$wpdb->usermeta')!==false
+    && strpos($manager_delete,'$tables[\'queues\']')!==false
+    && strpos($manager_delete,'$tables[\'audit\']')!==false,
+    'guarded manager deletion requires transactional WordPress user, team, queue and audit tables'
+);
+hc_team_check(
+    strpos($manager_delete,'remove_action(\'delete_user\', $portal_pre_callback')!==false
+    && strpos($manager_delete,'remove_action(\'deleted_user\', $portal_post_callback')!==false
+    && strpos($manager_delete,'remove_action(\'deleted_user\', $team_post_callback')!==false,
+    'manager deletion suppresses this plugin’s duplicate hooks while the guarded transaction is open'
+);
+hc_team_check(
+    strpos($manager_delete,'add_action(\'deleted_user\', $portal_post_callback')!==false
+    && strpos($manager_delete,'query(\'COMMIT\')') < strpos($manager_delete,'HC_Agent_Portal::handle_deleted_user(')
+    && strpos($manager_delete,'self::cleanup_deleted_user(')!==false,
+    'manager operational and team cleanup runs after commit without nesting transactions'
+);
 echo "Support Agent team management regression checks passed.\n";
