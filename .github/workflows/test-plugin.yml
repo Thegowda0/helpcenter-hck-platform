@@ -42,6 +42,7 @@ jobs:
           php -l tests/test-agent-force-logout-and-deletion.php
           php -l tests/test-agent-account-lifecycle-ownership.php
           php -l tests/test-support-agent-team-management.php
+          php -l tests/test-support-agent-workspace-v275.php
           php -l tests/test-agent-access-revocation.php
           php -l tests/test-cloudflare-settings-section.php
           php -l tests/test-cloudflare-ajax-diagnostics.php
@@ -93,6 +94,7 @@ jobs:
           php tests/test-agent-force-logout-and-deletion.php
           php tests/test-agent-account-lifecycle-ownership.php
           php tests/test-support-agent-team-management.php
+          php tests/test-support-agent-workspace-v275.php
           php tests/test-agent-access-revocation.php
           php tests/test-cloudflare-settings-section.php
           php tests/test-cloudflare-ajax-diagnostics.php
@@ -164,6 +166,7 @@ jobs:
           node tests/test-v0228-hck-r2-normal-upload-orphan-tracking.mjs
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-support-agent-team-management.mjs
+          node tests/test-support-agent-workspace-v275.mjs
           node tests/test-operations-console-inline-js.mjs
           node tests/test-v0177-customer-bot-ui.mjs
           node tests/test-v0188-bot-frontend-rag-sync.mjs
