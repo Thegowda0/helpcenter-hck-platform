@@ -297,10 +297,46 @@ button,input{font:inherit}
 .hcp-presence-pill{display:inline-flex;padding:5px 7px;border-radius:20px;font-size:8px;font-weight:750}
 .hcp-presence-pill.is-online{background:#edf9f3;color:#13845a}
 .hcp-presence-pill.is-offline{background:#f2f4f7;color:#78849a}
+.hcp-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.hcp-settings-card{min-width:0;padding:18px;border:1px solid var(--hcp-line);border-radius:13px;background:#fff;box-shadow:var(--hcp-shadow);margin:0 0 14px}
+.hcp-settings-grid>.hcp-settings-card{margin:0}
+.hcp-settings-card-head{display:flex;align-items:flex-start;gap:11px;margin-bottom:15px}
+.hcp-settings-icon{flex:0 0 auto;width:37px;height:37px;display:grid;place-items:center;border-radius:10px;background:var(--hcp-primary-soft);color:var(--hcp-primary);font-size:14px}
+.hcp-settings-card-head h3{margin:1px 0 5px;font-size:12px;font-weight:800}
+.hcp-settings-card-head p{margin:0;color:var(--hcp-muted);font-size:9px;line-height:1.6}
+.hcp-settings-form{display:grid;gap:13px}
+.hcp-settings-card form{display:grid;gap:11px}
+.hcp-settings-card label{display:grid;gap:6px;color:#59667c;font-size:9px;font-weight:750;min-width:0}
+.hcp-settings-card label>span{display:block}
+.hcp-settings-card input:not([type="checkbox"]):not([type="range"]):not([type="color"]),.hcp-settings-card select{width:100%;min-width:0;min-height:37px;padding:0 10px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font-size:10px}
+.hcp-settings-card input[type="color"]{width:52px;height:37px;padding:3px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff}
+.hcp-settings-card input[type="range"]{width:100%;accent-color:var(--hcp-primary)}
+.hcp-settings-card label small{color:#8a95a8;font-size:8px;font-weight:500;line-height:1.5}
+.hcp-settings-switch{display:flex!important;align-items:flex-start;gap:9px;padding:11px;border:1px solid #edf0f5;border-radius:9px;background:#fafbfe}
+.hcp-settings-switch>input[type="checkbox"]{flex:0 0 auto;width:15px;height:15px;min-height:0;margin:1px 0 0;accent-color:var(--hcp-primary)}
+.hcp-settings-switch>span{display:grid;gap:4px}
+.hcp-settings-switch strong{font-size:9px;color:#45536c}
+.hcp-settings-switch small{color:#8a95a8;font-size:8px;font-weight:500;line-height:1.5}
+.hcp-settings-two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.hcp-settings-card-foot,.hcp-settings-save-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:1px solid var(--hcp-line)}
+.hcp-settings-card-foot>span,.hcp-settings-save-row>span{color:#8994a7;font-size:8px;line-height:1.5}
+.hcp-settings-card-foot a{white-space:nowrap}
+.hcp-settings-save-row{margin:0 0 12px;padding:13px 15px;border:1px solid var(--hcp-line);border-radius:11px;background:#fff}
+.hcp-settings-stat-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 13px}
+.hcp-settings-stat-row>div{display:grid;gap:4px;padding:12px;border:1px solid #edf0f5;border-radius:9px;background:#fafbfe}
+.hcp-settings-stat-row strong{font-size:21px;font-weight:800;letter-spacing:-.03em}
+.hcp-settings-stat-row span{color:var(--hcp-muted);font-size:8px}
+.hcp-settings-note{margin:0 0 13px!important;color:#748098!important;font-size:9px!important;line-height:1.7!important}
+.hcp-settings-card .hcp-text-link{display:inline-flex;align-items:center;min-height:32px}
+.hcp-settings-card .hcp-small-button{min-height:32px}
+.hcp-settings-form .hcp-settings-card{margin-bottom:0}
+.hcp-settings-grid .hcp-settings-card{height:100%}
+.hcp-settings-card input:focus,.hcp-settings-card select:focus{outline:none;border-color:#aaa2f1;box-shadow:0 0 0 3px rgba(101,88,216,.1)}
+
 
 @media(max-width:1160px){.hcp-main{padding-right:23px;padding-left:23px}.hcp-search{width:230px}.hcp-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:900px){.hcp-team-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-manager-card-grid{grid-template-columns:1fr}.hcp-app{grid-template-columns:1fr}.hcp-sidebar{display:none}.hcp-mobile-nav{display:block}.hcp-main{padding:0 18px 24px}.hcp-topbar{min-height:70px;margin-bottom:22px}.hcp-search{width:min(260px,35vw)}}
-@media(max-width:620px){.hcp-team-summary-grid{gap:8px}.hcp-team-summary-grid>article{padding:12px}.hcp-team-summary-grid strong{font-size:20px}.hcp-manager-card{padding:13px}.hcp-manager-metrics{grid-template-columns:1fr;gap:9px}.hcp-manager-metrics>div{grid-template-columns:1fr auto;align-items:center}.hcp-section-heading{flex-direction:column}.hcp-team-filter{align-items:stretch}.hcp-team-filter label{min-width:0;width:100%}.hcp-main{padding-right:13px;padding-left:13px}.hcp-topbar{align-items:flex-start;padding:14px 0;gap:10px}.hcp-topbar-left{align-items:flex-start}.hcp-page-heading h1{font-size:17px}.hcp-page-heading p{max-width:235px}.hcp-topbar-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}.hcp-search{order:3;width:100%;max-width:none}.hcp-user-menu{padding-left:8px}.hcp-user-meta{display:none}.hcp-stat-grid{gap:8px}.hcp-stat-card{padding:13px}.hcp-stat-value{font-size:21px}.hcp-surface-grid{grid-template-columns:1fr}.hcp-content-intro{align-items:flex-start;flex-direction:column}.hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-subnav a{justify-content:center}.hcp-footer{flex-direction:column}}
+@media(max-width:900px){.hcp-settings-grid{grid-template-columns:1fr}.hcp-team-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-manager-card-grid{grid-template-columns:1fr}.hcp-app{grid-template-columns:1fr}.hcp-sidebar{display:none}.hcp-mobile-nav{display:block}.hcp-main{padding:0 18px 24px}.hcp-topbar{min-height:70px;margin-bottom:22px}.hcp-search{width:min(260px,35vw)}}
+@media(max-width:620px){.hcp-settings-two-col{grid-template-columns:1fr}.hcp-settings-card{padding:14px}.hcp-settings-stat-row{gap:6px}.hcp-settings-stat-row>div{padding:9px}.hcp-settings-stat-row strong{font-size:18px}.hcp-team-summary-grid{gap:8px}.hcp-team-summary-grid>article{padding:12px}.hcp-team-summary-grid strong{font-size:20px}.hcp-manager-card{padding:13px}.hcp-manager-metrics{grid-template-columns:1fr;gap:9px}.hcp-manager-metrics>div{grid-template-columns:1fr auto;align-items:center}.hcp-section-heading{flex-direction:column}.hcp-team-filter{align-items:stretch}.hcp-team-filter label{min-width:0;width:100%}.hcp-main{padding-right:13px;padding-left:13px}.hcp-topbar{align-items:flex-start;padding:14px 0;gap:10px}.hcp-topbar-left{align-items:flex-start}.hcp-page-heading h1{font-size:17px}.hcp-page-heading p{max-width:235px}.hcp-topbar-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}.hcp-search{order:3;width:100%;max-width:none}.hcp-user-menu{padding-left:8px}.hcp-user-meta{display:none}.hcp-stat-grid{gap:8px}.hcp-stat-card{padding:13px}.hcp-stat-value{font-size:21px}.hcp-surface-grid{grid-template-columns:1fr}.hcp-content-intro{align-items:flex-start;flex-direction:column}.hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-subnav a{justify-content:center}.hcp-footer{flex-direction:column}}
 </style>
 <style id="hcp-control-panel-staff-styles">
 .hcp-notice{margin:0 0 16px;padding:12px 14px;border:1px solid var(--hcp-line);border-radius:10px;background:#fff;color:#43516a;font-size:11px;line-height:1.6}
@@ -541,16 +577,13 @@ button,input{font:inherit}
                 }
             ?>
         <?php elseif ($cp_section === 'settings'): ?>
-            <div class="hcp-content-intro"><div><span class="hcp-kicker">ADMINISTRATION</span><h2>Control Panel Settings</h2><p>Settings are separated into dedicated, directly addressable pages.</p></div></div>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker">ADMINISTRATION</span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_description); ?> Each save updates only the selected settings group.</p></div></div>
             <nav class="hcp-subnav" aria-label="Control Panel settings pages">
                 <?php foreach ($cp_settings_views as $key => $item): ?>
                     <a href="<?php echo esc_url($cp_url('settings/' . $key)); ?>" class="<?php echo $cp_subsection === $key ? 'is-active' : ''; ?>" <?php echo $cp_subsection === $key ? 'aria-current="page"' : ''; ?>><?php echo esc_html($item['label']); ?></a>
                 <?php endforeach; ?>
             </nav>
-            <section class="hcp-placeholder">
-                <span class="hcp-placeholder-icon"><i class="fa-solid fa-sliders" aria-hidden="true"></i></span>
-                <div><h3><?php echo esc_html($cp_title); ?></h3><p><?php echo esc_html($cp_description); ?> Global defaults, manager overrides and individual overrides will be implemented separately and remain independent for HelpCenter and HCK Ticket.</p><span class="hcp-phase-note">Functionality scheduled for Phase <?php echo (int) $cp_phase; ?></span></div>
-            </section>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_settings($cp_subsection); } ?>
         <?php else: ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_context); ?></span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_description); ?></p></div></div>
             <section class="hcp-placeholder">
