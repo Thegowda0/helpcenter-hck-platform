@@ -2241,19 +2241,21 @@ final class HC_Control_Panel {
             $unread_args = array_merge($announcement_args, array(get_current_user_id()));
             $wpdb->last_error = '';
             $unread_result = $wpdb->get_var($wpdb->prepare($unread_sql, $unread_args));
+            $unread_error = (string) $wpdb->last_error;
 
             // Fetch only the five newest announcements in the same audience.
             $recent_sql = "SELECT a.*,(SELECT r.read_at FROM {$reads_table} r WHERE r.announcement_id=a.id AND r.user_id=%d LIMIT 1) AS read_at FROM {$announcements_table} a WHERE {$announcement_where} ORDER BY a.published_at DESC,a.id DESC LIMIT 5";
             $recent_args = array_merge(array(get_current_user_id()), $announcement_args);
             $wpdb->last_error = '';
             $recent_rows = $wpdb->get_results($wpdb->prepare($recent_sql, $recent_args));
+            $recent_error = (string) $wpdb->last_error;
 
-            if (empty($wpdb->last_error) && $unread_result !== null && is_array($recent_rows)) {
+            if ($unread_error === '' && $recent_error === '' && $unread_result !== null && is_array($recent_rows)) {
                 $unread_announcements = (int) $unread_result;
                 $recent_announcements = $recent_rows;
                 $announcement_data_available = true;
             } else {
-                error_log('[HelpCenter Control Panel] Could not load Overview announcement metrics: ' . (string) $wpdb->last_error);
+                error_log('[HelpCenter Control Panel] Could not load Overview announcement metrics: ' . ($unread_error ?: $recent_error ?: 'The query returned an incomplete result.'));
             }
         }
         $hc_value = $hc_unknown ? ($hc_active ? $hc_active . ' known' : 'Unavailable') : (string) $hc_active;

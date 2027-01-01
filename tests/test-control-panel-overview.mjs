@@ -68,4 +68,11 @@ assert.match(controlPanel, /Announcement information is currently unavailable/,
 assert.match(controlPanel, /\$wpdb->prepare\(\$unread_sql, \$unread_args\)/,
   'Overview unread metrics use prepared audience-scope arguments');
 
+assert.match(controlPanel, /\$unread_error = \(string\) \$wpdb->last_error/,
+  'Overview retains unread-count query errors before running the recent-announcements query');
+assert.match(controlPanel, /\$recent_error = \(string\) \$wpdb->last_error/,
+  'Overview retains recent-announcement query errors independently');
+assert.match(controlPanel, /\$unread_error === '' && \$recent_error === ''/,
+  'Overview marks announcement data available only when both queries succeeded');
+
 console.log('PASS: Control Panel Overview live metrics, manager scope, separate products and responsive dashboard');
