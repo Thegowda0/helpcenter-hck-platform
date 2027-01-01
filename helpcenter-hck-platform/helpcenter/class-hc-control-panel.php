@@ -1572,7 +1572,7 @@ final class HC_Control_Panel {
             if ($status_filter === 'open' && $row->status === 'resolved') continue;
             if ($status_filter !== 'open' && $status_filter !== 'all' && $row->status !== $status_filter) continue;
             if ($query !== '') {
-                $haystack = (string) $row->title . ' ' . (string) $row->description . ' ' . (string) ($row->display_name ?: $row->user_login) . ' ' . (string) $row->user_email . ' ' . (string) $row->ticket_reference;
+                $haystack = (string) $row->id . ' ' . (string) $row->title . ' ' . (string) $row->description . ' ' . (string) ($row->display_name ?: $row->user_login) . ' ' . (string) $row->user_email . ' ' . (string) $row->ticket_reference;
                 if (stripos($haystack, $query) === false) continue;
             }
             $reports[] = $row;
@@ -1677,9 +1677,12 @@ final class HC_Control_Panel {
             ));
             $team_ids = self::current_manager_team_ids();
             foreach ((array) $announcement_rows as $row) {
-                if (!$is_admin && $row->audience !== 'all') {
-                    $recipient_ids = array_values(array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $row->recipient_ids))));
-                    if ((int) $row->created_by !== get_current_user_id()
+                if ($row->audience !== 'all') {
+                    $recipient_ids = array_values(array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string) $row->recipient_ids))));
+                    if ($is_admin) {
+                        if ((int) $row->created_by !== get_current_user_id()
+                            && !in_array(get_current_user_id(), $recipient_ids, true)) continue;
+                    } elseif ((int) $row->created_by !== get_current_user_id()
                         && !in_array(get_current_user_id(), $recipient_ids, true)
                         && !array_intersect($team_ids, $recipient_ids)) continue;
                 }
