@@ -56,6 +56,10 @@ assert.match(controlPanel, /hc_ai_support_auto_assign_enabled/,
   'HelpCenter automatic assignment has its own setting');
 assert.match(controlPanel, /hck_auto_assign_enabled/,
   'HCK automatic assignment remains separate');
+assert.match(controlPanel, /hck_default_agent_capacity/,
+  'HCK has its own global ticket-capacity default, separate from HelpCenter');
+assert.match(controlPanel, /hck_default_ticket_capacity/,
+  'Assignment Settings lets an administrator edit the HCK global ticket-capacity default');
 assert.match(controlPanel, /hc_ai_support_handoff_policy/,
   'the existing HelpCenter handoff policy is configurable');
 assert.match(controlPanel, /queue_aging_interval_minutes/,
