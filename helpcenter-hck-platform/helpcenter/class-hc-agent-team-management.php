@@ -1158,6 +1158,7 @@ final class HC_Agent_Team_Management {
             $member_ids = array_map('absint', wp_list_pluck($members, 'ID'));
             $queue_states = self::queue_states_for_users($member_ids);
             $manager_can_queue = self::actor_has_permission($user_id,'team_queue');
+            $manager_can_access = self::actor_has_permission($user_id,'team_access');
             $manager_can_availability = self::actor_has_permission($user_id,'team_availability');
             $manager_can_capacity = self::actor_has_permission($user_id,'team_capacity');
             $manager_can_notes = self::actor_has_permission($user_id,'team_notes');
@@ -1207,10 +1208,16 @@ final class HC_Agent_Team_Management {
                                 <div><span>HCK Tickets</span><strong><?php echo $hck_ok?number_format_i18n((int)$hck_active).' / '.number_format_i18n((int)$hck_capacity):'Unavailable'; ?></strong></div>
                             </div>
                             <div class="hc-agent-team-member-queues">
-                                <span class="<?php echo !empty($hc_queue['excluded'])?'is-excluded':'is-included'; ?>">HelpCenter: <?php echo !empty($hc_queue['excluded'])?'Excluded':'Included'; ?></span>
-                                <span class="<?php echo !empty($hck_queue['excluded'])?'is-excluded':'is-included'; ?>">HCK: <?php echo !empty($hck_queue['excluded'])?'Excluded':'Included'; ?></span>
+                                <span class="<?php echo !empty($hc_queue['excluded'])?'is-excluded':'is-included'; ?>">HelpCenter queue: <?php echo !empty($hc_queue['excluded'])?'Excluded':'Included'; ?></span>
+                                <span class="<?php echo !empty($hck_queue['excluded'])?'is-excluded':'is-included'; ?>">HCK queue: <?php echo !empty($hck_queue['excluded'])?'Excluded':'Included'; ?></span>
                             </div>
-                            <?php if ($manager_can_availability || $manager_can_capacity || $manager_can_queue): ?>
+                            <?php if ($manager_can_access): ?>
+                                <div class="hc-agent-team-member-access">
+                                    <label>HelpCenter access<select data-team-access="helpcenter" data-current-enabled="<?php echo self::product_access_enabled($mid,'helpcenter')?'1':'0'; ?>"><option value="1" <?php selected(self::product_access_enabled($mid,'helpcenter')); ?>>Enabled</option><option value="0" <?php selected(!self::product_access_enabled($mid,'helpcenter')); ?>>Disabled</option></select></label>
+                                    <label>HCK access<select data-team-access="hck" data-current-enabled="<?php echo self::product_access_enabled($mid,'hck')?'1':'0'; ?>"><option value="1" <?php selected(self::product_access_enabled($mid,'hck')); ?>>Enabled</option><option value="0" <?php selected(!self::product_access_enabled($mid,'hck')); ?>>Disabled</option></select></label>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ($manager_can_access || $manager_can_availability || $manager_can_capacity || $manager_can_queue): ?>
                                 <div class="hc-agent-team-manager-controls">
                                     <?php if ($manager_can_availability): ?>
                                         <label>Availability
@@ -1259,7 +1266,8 @@ final class HC_Agent_Team_Management {
                             if(hcCapacity){var hcValue=parseInt(hcCapacity.value,10);if(!Number.isInteger(hcValue)||hcValue<1||hcValue>500)throw new Error('HelpCenter capacity must be between 1 and 500');if(String(hcValue)!==hcCapacity.dataset.currentValue){var r1=await fetch(ajax,{method:'POST',body:(function(){var fd=new FormData();fd.append('action','hc_agent_manage');fd.append('nonce',nonce);fd.append('task','capacity');fd.append('agent_id',id);fd.append('capacity',hcValue);return fd})(),credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()});if(!r1.success)throw new Error(r1.data&&r1.data.message||'HelpCenter capacity update failed');hcCapacity.dataset.currentValue=String(hcValue);}}
                             var hckCapacity=card.querySelector('[data-team-capacity="hck"]');
                             if(hckCapacity){var hckValue=parseInt(hckCapacity.value,10);if(!Number.isInteger(hckValue)||hckValue<1||hckValue>500)throw new Error('HCK capacity must be between 1 and 500');if(String(hckValue)!==hckCapacity.dataset.currentValue){var r2=await fetch(ajax,{method:'POST',body:(function(){var fd=new FormData();fd.append('action','hc_agent_manage');fd.append('nonce',nonce);fd.append('task','hck_capacity');fd.append('agent_id',id);fd.append('capacity',hckValue);return fd})(),credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()});if(!r2.success)throw new Error(r2.data&&r2.data.message||'HCK capacity update failed');hckCapacity.dataset.currentValue=String(hckValue);}}
-                            for(var i=0;i<2;i++){var product=i===0?'helpcenter':'hck',control=card.querySelector('[data-team-manager-queue="'+product+'"]');if(!control)continue;var enabled=control.checked?'1':'0';if(enabled!==control.dataset.currentEnabled){var result=await send({task:'queue',agent_id:id,product:product,excluded:control.checked?'0':'1'});if(!result.success)throw new Error(result.data&&result.data.message||'Queue participation update failed');control.dataset.currentEnabled=enabled;}}
+                            for(var i=0;i<2;i++){var product=i===0?'helpcenter':'hck',control=card.querySelector('[data-team-manager-queue="'+product+'"]');if(control){var enabled=control.checked?'1':'0';if(enabled!==control.dataset.currentEnabled){var result=await send({task:'queue',agent_id:id,product:product,excluded:control.checked?'0':'1'});if(!result.success)throw new Error(result.data&&result.data.message||'Queue participation update failed');control.dataset.currentEnabled=enabled;}}}
+                            for(var j=0;j<2;j++){var accessProduct=j===0?'helpcenter':'hck',accessControl=card.querySelector('[data-team-access="'+accessProduct+'"]');if(accessControl&&accessControl.value!==accessControl.dataset.currentEnabled){var accessResult=await send({task:'product_access',agent_id:id,product:accessProduct,enabled:accessControl.value});if(!accessResult.success)throw new Error(accessResult.data&&accessResult.data.message||'Product access update failed');accessControl.dataset.currentEnabled=accessControl.value;}}
                             report('Team member settings updated.',false);window.setTimeout(function(){window.location.reload()},550);
                         }catch(error){report(error.message||'Team member settings update failed.',true)}
                         finally{button.disabled=false}
@@ -1293,6 +1301,9 @@ final class HC_Agent_Team_Management {
             .hc-agent-team-member-queues{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
             .hc-agent-team-member-queues span{padding:5px 7px;border-radius:20px;font-size:9px;background:#edf8f2;color:#24835d}
             .hc-agent-team-member-queues span.is-excluded{background:#fff2eb;color:#b55a35}
+            .hc-agent-team-member-access{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;padding:9px;border:1px solid #e8edf4;border-radius:9px;background:#fafbfe}
+            .hc-agent-team-member-access label{display:grid;gap:4px;color:#8490a3;font-size:8px;font-weight:800}
+            .hc-agent-team-member-access select{width:100%;min-height:32px;border:1px solid #dfe5ef;border-radius:7px;background:#fff;color:#4f5d75;font-size:9px}
             .hc-agent-team-manager-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:11px;padding:10px;border:1px solid #edf0f5;border-radius:9px}
             .hc-agent-team-manager-controls label{display:flex;align-items:center;gap:6px;color:#617087;font-size:9px}
             .hc-agent-team-manager-controls input{width:auto;min-height:0}
