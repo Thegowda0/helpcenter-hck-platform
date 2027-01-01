@@ -71,6 +71,22 @@ assert.match(accountBranch,/guest_claim_session_revoke[\s\S]*ROLLBACK/,
   'a failed guest-session revocation rolls back the entire account claim');
 assert.match(helper,/SELECT COUNT\(\*\) FROM \{\$sessions\} WHERE ticket_id=%d[\s\S]*\$session_revoke_error/,
   'ambiguous account-claim commits verify that the ticket has no remaining guest sessions');
+assert.match(helper,/UPDATE \{\$tokens\} SET used_at=%s[\s\S]*WHERE ticket_id=%d AND id<>%d AND used_at IS NULL/,
+  'an account claim revokes every other unused OTP link for that ticket in the ownership transaction');
+assert.match(helper,/SELECT COUNT\(\*\) FROM \{\$tokens\} WHERE ticket_id=%d AND id<>%d AND used_at IS NULL[\s\S]*\$remaining_sibling_tokens!==0/,
+  'the claim verifies that no sibling guest OTP links remain unused before continuing');
+assert.match(helper,/SELECT COUNT\(\*\) FROM \{\$tokens\} WHERE ticket_id=%d AND used_at IS NULL[\s\S]*\$token_revoke_error/,
+  'ambiguous account-claim commits verify that the selected token and every sibling token are consumed');
+assert.ok(accountBranch.indexOf('UPDATE {$tokens} SET used_at=%s')>accountBranch.indexOf('DELETE FROM {$sessions} WHERE ticket_id=%d'),
+  'account claims revoke stale sessions and sibling OTP links before commit');
+
+const issuerStart=source.indexOf('public static function create_guest_access_link(');
+const issuerEnd=source.indexOf('\n    private static function create_guest_claim(',issuerStart);
+const issuer=source.slice(issuerStart,issuerEnd);
+assert.match(issuer,/INSERT INTO \{\$tokens\} \(ticket_id,email,token_hash,expires_at,created_at\)[\s\S]*SELECT id,%s,%s,%s,%s[\s\S]*AND \(user_id IS NULL OR user_id=0\)[\s\S]*AND \(customer_id IS NULL OR customer_id=0\)[\s\S]*LOWER\(customer_email\)=LOWER\(%s\)/,
+  'guest link insertion is atomic with the unowned, unmerged, matching-email ticket predicate');
+assert.match(issuer,/\$ok===1 && empty\(\$wpdb->last_error\)/,
+  'the issuer returns a URL only when the conditional INSERT SELECT created exactly one token row');
 assert.match(helper,/\$session_revoke_error!==''/,
   'a failed session-revocation read prevents an ambiguous claim from being reported as successful');
 

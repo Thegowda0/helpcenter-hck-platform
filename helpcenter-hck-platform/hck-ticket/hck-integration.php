@@ -1246,8 +1246,24 @@ class HCK_HelpCenter_Integration {
         }
         $token=bin2hex(random_bytes(32)); $now=current_time('mysql');
         $expires=wp_date('Y-m-d H:i:s',time()+7*DAY_IN_SECONDS);
-        $ok=$wpdb->insert($wpdb->prefix.'hck_guest_access_tokens',array('ticket_id'=>$ticket_id,'email'=>$email,'token_hash'=>hash('sha256',$token),'expires_at'=>$expires,'created_at'=>$now));
-        return $ok ? home_url('/ticket/claim/'.$token.'/') : false;
+        $tickets=$wpdb->prefix.'hck_tickets';
+        $tokens=$wpdb->prefix.'hck_guest_access_tokens';
+        $wpdb->last_error='';
+        // INSERT ... SELECT checks the owner/email predicate in the same
+        // InnoDB statement that creates the token. If an account claim wins
+        // the ticket-row lock first, no guest token can be issued afterward.
+        $ok=$wpdb->query($wpdb->prepare(
+            "INSERT INTO {$tokens} (ticket_id,email,token_hash,expires_at,created_at)
+             SELECT id,%s,%s,%s,%s
+             FROM {$tickets}
+             WHERE id=%d
+               AND (user_id IS NULL OR user_id=0)
+               AND (customer_id IS NULL OR customer_id=0)
+               AND (merged_into IS NULL OR merged_into=0)
+               AND LOWER(customer_email)=LOWER(%s)",
+            $email,hash('sha256',$token),$expires,$now,$ticket_id,$email
+        ));
+        return $ok===1 && empty($wpdb->last_error) ? home_url('/ticket/claim/'.$token.'/') : false;
     }
 
     private static function create_guest_claim($ticket_id,$email,$name) {
@@ -1397,6 +1413,30 @@ class HCK_HelpCenter_Integration {
                 return new WP_Error('guest_claim_session_revoke_unconfirmed','Previously issued guest sessions could not be confirmed as revoked. No account changes were committed.');
             }
 
+            // A guest ticket may have several notification-issued links. Once
+            // an account claims it, invalidate every sibling OTP token as part
+            // of the same ownership transaction; the current token is consumed
+            // by the compare-and-set below.
+            $wpdb->last_error='';
+            $revoked_sibling_tokens=$wpdb->query($wpdb->prepare(
+                "UPDATE {$tokens} SET used_at=%s
+                 WHERE ticket_id=%d AND id<>%d AND used_at IS NULL",
+                $now,$ticket_id,$claim_id
+            ));
+            if ($revoked_sibling_tokens===false) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_token_revoke','Other guest access links could not be revoked. No account changes were committed.');
+            }
+            $wpdb->last_error='';
+            $remaining_sibling_tokens=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$tokens} WHERE ticket_id=%d AND id<>%d AND used_at IS NULL",
+                $ticket_id,$claim_id
+            ));
+            if (!empty($wpdb->last_error)||$remaining_sibling_tokens!==0) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_token_revoke_unconfirmed','Other guest access links could not be confirmed as revoked. No account changes were committed.');
+            }
+
             $wpdb->last_error='';
             $linked_ids=$wpdb->get_col($wpdb->prepare(
                 "SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d FOR UPDATE",
@@ -1506,6 +1546,7 @@ class HCK_HelpCenter_Integration {
             $log_error=(string)$wpdb->last_error;
             $wpdb->last_error='';
             $session_revoke_error='';
+            $token_revoke_error='';
             if ($user) {
                 $persisted_owner=$wpdb->get_row($wpdb->prepare(
                     "SELECT user_id,customer_id FROM {$tickets} WHERE id=%d",
@@ -1518,9 +1559,16 @@ class HCK_HelpCenter_Integration {
                     $ticket_id
                 ));
                 $session_revoke_error=(string)$wpdb->last_error;
+                $wpdb->last_error='';
+                $persisted_unused_tokens=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$tokens} WHERE ticket_id=%d AND used_at IS NULL",
+                    $ticket_id
+                ));
+                $token_revoke_error=(string)$wpdb->last_error;
                 $confirmed_owner=$persisted_owner&&(int)$persisted_owner->user_id===$actor_id
                     &&(int)$persisted_owner->customer_id===$actor_id
-                    &&$persisted_guest_sessions===0;
+                    &&$persisted_guest_sessions===0
+                    &&$persisted_unused_tokens===0;
             } else {
                 $persisted_session=$wpdb->get_var($wpdb->prepare(
                     "SELECT id FROM {$sessions} WHERE ticket_id=%d AND token_hash=%s AND expires_at>%s",
@@ -1529,7 +1577,7 @@ class HCK_HelpCenter_Integration {
                 $owner_error=(string)$wpdb->last_error;
                 $confirmed_owner=(bool)$persisted_session;
             }
-            if ($claim_error!==''||$log_error!==''||$owner_error!==''||$session_revoke_error!==''||!$persisted_claim
+            if ($claim_error!==''||$log_error!==''||$owner_error!==''||$session_revoke_error!==''||$token_revoke_error!==''||!$persisted_claim
                 ||(int)$persisted_log!==$log_id||!$confirmed_owner) {
                 return new WP_Error('guest_claim_commit_unconfirmed','The database could not confirm whether ticket access completed. Refresh before retrying.');
             }
