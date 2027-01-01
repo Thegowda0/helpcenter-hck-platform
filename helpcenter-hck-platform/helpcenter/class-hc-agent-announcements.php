@@ -243,16 +243,41 @@ class HC_Agent_Announcements {
         $tables = self::tables();
         $uid = get_current_user_id();
         $now = current_time('mysql');
+        $wpdb->last_error = '';
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT a.*, r.read_at FROM {$tables['announcements']} a
              LEFT JOIN {$tables['reads']} r ON r.announcement_id=a.id AND r.user_id=%d
-             WHERE a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s)
-             ORDER BY a.published_at DESC LIMIT 40",
-            $uid, $now
+             WHERE a.status='published'
+               AND (a.expires_at IS NULL OR a.expires_at>%s)
+               AND (
+                   a.audience = 'all'
+                   OR FIND_IN_SET(
+                       %d,
+                       REPLACE(
+                           REPLACE(
+                               REPLACE(
+                                   REPLACE(
+                                       REPLACE(COALESCE(a.recipient_ids, ''), ';', ','),
+                                       ' ', ','
+                                   ),
+                                   CHAR(9), ','
+                               ),
+                               CHAR(10), ','
+                           ),
+                           CHAR(13), ','
+                       )
+                   )
+               )
+             ORDER BY a.published_at DESC, a.id DESC LIMIT 40",
+            $uid, $now, $uid
         ));
+        if ($rows === null || !empty($wpdb->last_error)) {
+            error_log('[HC Agent Announcements] Agent feed query failed: ' . $wpdb->last_error);
+            wp_send_json_error(array('message' => 'Announcements could not be loaded. Please refresh and try again.'), 500);
+        }
+
         $out = array();
         foreach ((array) $rows as $row) {
-            if (!self::visible_to($row, $uid)) continue;
             $out[] = array(
                 'id' => (int) $row->id,
                 'title' => (string) $row->title,

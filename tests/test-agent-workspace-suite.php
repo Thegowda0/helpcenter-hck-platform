@@ -66,6 +66,27 @@ hc_suite_check(
     'announcement publishing supports priority, audience targeting, expiry, archive and read/unread tracking'
 );
 
+$feed_start = strpos($source['announcements'], 'public static function agent_feed()');
+$feed_end = $feed_start === false ? false : strpos($source['announcements'], 'public static function mark_read()', $feed_start);
+$feed_source = ($feed_start !== false && $feed_end !== false)
+    ? substr($source['announcements'], $feed_start, $feed_end - $feed_start)
+    : '';
+hc_suite_check(
+    $feed_source !== ''
+    && strpos($feed_source, "a.audience = 'all'") !== false
+    && strpos($feed_source, 'FIND_IN_SET(') !== false
+    && strpos($feed_source, "COALESCE(a.recipient_ids, '')") !== false
+    && strpos($feed_source, '$uid, $now, $uid') !== false
+    && strpos($feed_source, 'ORDER BY a.published_at DESC, a.id DESC LIMIT 40') !== false
+    && strpos($feed_source, 'self::visible_to($row, $uid)') === false,
+    'agent feed applies complete recipient visibility in SQL before the newest-40 limit'
+);
+hc_suite_check(
+    strpos($feed_source, '$rows === null || !empty($wpdb->last_error)') !== false
+    && strpos($feed_source, 'wp_send_json_error(array(\'message\' => \'Announcements could not be loaded.') !== false,
+    'agent announcement feed reports database query failures instead of returning a false empty feed'
+);
+
 hc_suite_check(
     strpos($source['announcements'], 'publish_staff_event') !== false
     && strpos($source['realtime'], "self::publish_channel('hc-support-staff', \$event, \$payload, true)") !== false
