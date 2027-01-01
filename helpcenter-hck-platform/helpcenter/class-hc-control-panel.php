@@ -11,6 +11,8 @@ final class HC_Control_Panel {
     public static function register() {
         add_action('admin_post_hc_cp_create_agent', array(__CLASS__, 'handle_create_agent'));
         add_action('admin_post_hc_cp_create_manager', array(__CLASS__, 'handle_create_manager'));
+        add_action('admin_post_hc_cp_transfer_team_agents', array(__CLASS__, 'handle_transfer_team_agents'));
+        add_action('admin_post_hc_cp_delete_manager', array(__CLASS__, 'handle_delete_manager'));
         add_action('admin_post_hc_cp_change_staff_role', array(__CLASS__, 'handle_change_staff_role'));
         add_action('admin_post_hc_cp_assign_agent_manager', array(__CLASS__, 'handle_assign_agent_manager'));
         add_action('admin_post_hc_cp_agent_action', array(__CLASS__, 'handle_agent_action'));
@@ -81,8 +83,8 @@ final class HC_Control_Panel {
         $email = sanitize_email(wp_unslash($_POST['email'] ?? ''));
         $login = sanitize_user(wp_unslash($_POST['login'] ?? ''));
         if (!$name || !is_email($email) || email_exists($email)) {
-            self::set_flash('users-and-roles', 'error', 'Enter a manager name and a unique, valid work email.');
-            self::redirect('users-and-roles');
+            self::set_flash('managers', 'error', 'Enter a manager name and a unique, valid work email.');
+            self::redirect('teams-and-management/managers');
         }
 
         if (!$login) {
@@ -97,13 +99,13 @@ final class HC_Control_Panel {
             }
         }
         if (!validate_username($login) || username_exists($login)) {
-            self::set_flash('users-and-roles', 'error', 'The login ID is invalid or already in use. Choose another login ID.');
-            self::redirect('users-and-roles');
+            self::set_flash('managers', 'error', 'The login ID is invalid or already in use. Choose another login ID.');
+            self::redirect('teams-and-management/managers');
         }
 
         if (!get_role('hc_support_manager')) {
-            self::set_flash('users-and-roles', 'error', 'The HelpCenter Support Manager role is not available. No account was created.');
-            self::redirect('users-and-roles');
+            self::set_flash('managers', 'error', 'The HelpCenter Support Manager role is not available. No account was created.');
+            self::redirect('teams-and-management/managers');
         }
 
         $user_id = wp_insert_user(array(
@@ -114,8 +116,8 @@ final class HC_Control_Panel {
             'role' => 'hc_support_manager',
         ));
         if (is_wp_error($user_id)) {
-            self::set_flash('users-and-roles', 'error', $user_id->get_error_message());
-            self::redirect('users-and-roles');
+            self::set_flash('managers', 'error', $user_id->get_error_message());
+            self::redirect('teams-and-management/managers');
         }
 
         // Let WordPress send its normal one-time account setup link; no password
@@ -123,8 +125,8 @@ final class HC_Control_Panel {
         if (function_exists('wp_new_user_notification')) {
             wp_new_user_notification($user_id, null, 'user');
         }
-        self::set_flash('users-and-roles', 'success', 'Support manager account created. WordPress account setup email has been triggered.');
-        self::redirect('users-and-roles');
+        self::set_flash('managers', 'success', 'Support manager account created. WordPress account setup email has been triggered.');
+        self::redirect('teams-and-management/managers');
     }
 
     public static function handle_change_staff_role() {
@@ -192,6 +194,47 @@ final class HC_Control_Panel {
             self::set_flash('agent-directory', 'success', 'Agent manager assignment updated. Existing ticket and conversation ownership was not changed.');
         }
         self::redirect('agent-directory/' . $agent_id);
+    }
+
+
+    public static function handle_transfer_team_agents() {
+        self::require_admin('hc_cp_transfer_team_agents');
+        if (!class_exists('HC_Agent_Team_Management')) {
+            self::set_flash('managers', 'error', 'Team management services are unavailable. No agents were moved.');
+            self::redirect('teams-and-management/managers');
+        }
+        $agent_ids = isset($_POST['agent_ids']) ? (array) wp_unslash($_POST['agent_ids']) : array();
+        $manager_id = absint($_POST['manager_id'] ?? 0);
+        $source_manager_id = absint($_POST['source_manager_id'] ?? 0);
+        $result = HC_Agent_Team_Management::transfer_agents_to_manager($agent_ids, $manager_id, get_current_user_id());
+        if (is_wp_error($result)) {
+            self::set_flash('managers', 'error', $result->get_error_message());
+        } else {
+            $moved = absint($result['moved'] ?? 0);
+            self::set_flash('managers', 'success', sprintf(
+                '%d Support Agent account(s) moved. Existing HelpCenter conversations and HCK Tickets were not reassigned.',
+                $moved
+            ));
+        }
+        self::redirect($source_manager_id
+            ? 'teams-and-management/managers/' . $source_manager_id
+            : 'teams-and-management/managers');
+    }
+
+    public static function handle_delete_manager() {
+        self::require_admin('hc_cp_delete_manager');
+        $manager_id = absint($_POST['manager_id'] ?? 0);
+        $result = class_exists('HC_Agent_Team_Management')
+            ? HC_Agent_Team_Management::delete_manager_account($manager_id, get_current_user_id())
+            : new WP_Error('team_management_unavailable', 'Team management services are unavailable.');
+        if (is_wp_error($result)) {
+            self::set_flash('managers', 'error', $result->get_error_message());
+            self::redirect($manager_id
+                ? 'teams-and-management/managers/' . $manager_id
+                : 'teams-and-management/managers');
+        }
+        self::set_flash('managers', 'success', 'Support Manager account deleted. Their team was already empty.');
+        self::redirect('teams-and-management/managers');
     }
 
     public static function handle_agent_action() {
@@ -580,6 +623,30 @@ final class HC_Control_Panel {
             return;
         }
         $rows = self::team_manager_rows();
+
+        echo self::user_flash('managers');
+        if (current_user_can('manage_options')):
+        ?>
+        <section class="hcp-form-card hcp-manager-create-card">
+            <div class="hcp-form-heading">
+                <span class="hcp-form-icon"><i class="fa-solid fa-user-tie" aria-hidden="true"></i></span>
+                <div><h3>Create a Support Manager</h3><p>Create a restricted Support Manager WordPress account. This does not grant administrator access.</p></div>
+            </div>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
+                <input type="hidden" name="action" value="hc_cp_create_manager">
+                <?php wp_nonce_field('hc_cp_create_manager'); ?>
+                <div class="hcp-form-grid">
+                    <label><span>Manager full name</span><input type="text" name="name" maxlength="120" autocomplete="name" required></label>
+                    <label><span>Work email address</span><input type="email" name="email" maxlength="190" autocomplete="email" required></label>
+                    <label class="hcp-form-wide"><span>Login ID <small>Optional; generated from the email address when left blank.</small></span><input type="text" name="login" maxlength="60" autocomplete="off"></label>
+                </div>
+                <div class="hcp-form-foot">
+                    <span><i class="fa-solid fa-envelope" aria-hidden="true"></i> WordPress sends a one-time account setup email.</span>
+                    <button type="submit" class="hcp-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Manager</button>
+                </div>
+            </form>
+        </section>
+        <?php endif; ?>
         $visible_agents = array();
         foreach ($rows as $row) {
             $visible_agents = array_merge($visible_agents, (array) ($row['agents'] ?? array()));
@@ -624,12 +691,128 @@ final class HC_Control_Panel {
                             <?php endforeach; endif; ?>
                         </div>
                         <footer>
-                            <a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/workload/?manager_id=' . $manager_id)); ?>">Manage Workload</a>
+                            <a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/' . $manager_id . '/')); ?>">Manager Profile</a>
+                            <a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/workload/?manager_id=' . $manager_id)); ?>">Manage Workload</a>
                             <a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/performance/?manager_id=' . $manager_id)); ?>">View Team Performance</a>
                         </footer>
                     </article>
                 <?php endforeach; ?>
             </div>
+        <?php endif; ?>
+        <?php
+    }
+
+
+    public static function render_team_manager_profile($manager_id) {
+        $manager_id = absint($manager_id);
+        $is_admin = current_user_can('manage_options');
+        $viewer = wp_get_current_user();
+        $manager = $manager_id ? get_userdata($manager_id) : false;
+        $is_support_manager = $manager && in_array('hc_support_manager', (array) $manager->roles, true);
+        $is_admin_fallback = $manager && user_can($manager, 'manage_options');
+        if (!$manager || (!$is_support_manager && !$is_admin_fallback)
+            || (!$is_admin && (!$is_support_manager || (int) $viewer->ID !== $manager_id))) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">This manager profile does not exist or is outside your team permissions.</div>';
+            echo '<a class="hcp-home-link" href="' . esc_url(home_url('/control-panel/teams-and-management/managers/')) . '"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Managers List</a>';
+            return;
+        }
+
+        $agents = self::team_directory_agents($manager_id);
+        $summary = self::summarize_team_agents($agents);
+        $manager_options = $is_admin && class_exists('HC_Agent_Team_Management')
+            ? HC_Agent_Team_Management::get_manager_options($manager_id, true)
+            : array();
+        $manager_name = (string) ($manager->display_name ?: $manager->user_login);
+        $is_fallback = !$is_support_manager && $is_admin_fallback;
+
+        echo self::user_flash('managers');
+        ?>
+        <div class="hcp-manager-profile-toolbar">
+            <a class="hcp-home-link" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/')); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Managers List</a>
+            <div class="hcp-manager-profile-actions">
+                <a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/performance/?manager_id=' . $manager_id)); ?>">Team Performance</a>
+                <a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/workload/?manager_id=' . $manager_id)); ?>">Team Workload</a>
+            </div>
+        </div>
+        <section class="hcp-surface hcp-manager-profile-card">
+            <div class="hcp-section-heading">
+                <div><span class="hcp-kicker">MANAGER PROFILE</span><h3><?php echo esc_html($manager_name); ?></h3>
+                    <p><?php echo esc_html($manager->user_email); ?> · <?php echo $is_fallback ? 'Administrator fallback' : 'Support Manager'; ?></p></div>
+                <span class="hcp-role-badge <?php echo $is_fallback ? '' : 'is-manager'; ?>"><?php echo $is_fallback ? 'Administrator fallback' : 'Support Manager'; ?></span>
+            </div>
+            <div class="hcp-team-summary-grid">
+                <article><span>Direct reports</span><strong><?php echo (int) $summary['agents']; ?></strong><small>Current assigned Support Agents</small></article>
+                <article><span>Online now</span><strong><?php echo (int) $summary['online']; ?></strong><small>Fresh HelpCenter presence</small></article>
+                <article><span>HelpCenter active</span><strong><?php echo (int) $summary['helpcenter']['active']; ?></strong><small><?php echo $summary['helpcenter']['unknown'] ? 'Some data unavailable' : 'Conversation workload'; ?></small></article>
+                <article><span>HCK active</span><strong><?php echo (int) $summary['hck']['active']; ?></strong><small><?php echo $summary['hck']['unknown'] ? 'Some data unavailable' : 'Ticket workload'; ?></small></article>
+            </div>
+        </section>
+        <section class="hcp-surface">
+            <div class="hcp-section-heading"><div><h3>Assigned Support Agents</h3><p>Moving an agent changes only the manager relationship. Existing HelpCenter conversations and HCK Tickets stay with their current owners.</p></div><strong><?php echo count($agents); ?> agent<?php echo count($agents) === 1 ? '' : 's'; ?></strong></div>
+            <?php if (!$agents): ?>
+                <p class="hcp-empty-state">This manager has no direct reports. The team can be assigned here when agents are created or transferred.</p>
+            <?php elseif ($is_admin): ?>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-team-transfer-form">
+                    <input type="hidden" name="action" value="hc_cp_transfer_team_agents">
+                    <input type="hidden" name="source_manager_id" value="<?php echo $manager_id; ?>">
+                    <?php wp_nonce_field('hc_cp_transfer_team_agents'); ?>
+                    <div class="hcp-table-wrap"><table class="hcp-team-table">
+                        <thead><tr><th>Select</th><th>Agent</th><th>Availability</th><th>HelpCenter active / capacity</th><th>HCK active / capacity</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($agents as $agent):
+                            $agent_id = (int) $agent['id'];
+                            $hc_active = is_numeric($agent['helpcenter_active'] ?? null) ? (int) $agent['helpcenter_active'] : null;
+                            $hc_capacity = is_numeric($agent['helpcenter_capacity'] ?? null) ? (int) $agent['helpcenter_capacity'] : null;
+                            $hck_active = is_numeric($agent['hck_active'] ?? null) ? (int) $agent['hck_active'] : null;
+                            $hck_capacity = is_numeric($agent['hck_capacity'] ?? null) ? (int) $agent['hck_capacity'] : null;
+                        ?>
+                            <tr>
+                                <td><input type="checkbox" name="agent_ids[]" value="<?php echo $agent_id; ?>" aria-label="Select <?php echo esc_attr($agent['name']); ?>"></td>
+                                <td><a href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $agent_id . '/')); ?>"><strong><?php echo esc_html($agent['name']); ?></strong></a><small><?php echo esc_html($agent['email']); ?></small></td>
+                                <td><span class="hcp-presence-pill <?php echo !empty($agent['online']) ? 'is-online' : 'is-offline'; ?>"><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></span></td>
+                                <td><?php echo $hc_active === null ? 'Unavailable' : $hc_active; ?> / <?php echo $hc_capacity === null ? 'Unavailable' : $hc_capacity; ?></td>
+                                <td><?php echo $hck_active === null ? 'Unavailable' : $hck_active; ?> / <?php echo $hck_capacity === null ? 'Unavailable' : $hck_capacity; ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table></div>
+                    <div class="hcp-form-grid hcp-team-transfer-controls">
+                        <label><span>Move selected agent(s) to</span><select name="manager_id" required <?php disabled(!$manager_options); ?>>
+                            <option value="">Choose a destination manager</option>
+                            <?php foreach ($manager_options as $option): ?><option value="<?php echo (int) $option['id']; ?>"><?php echo esc_html($option['name']); ?><?php echo ($option['role'] ?? '') === 'administrator' ? ' · Administrator fallback' : ''; ?></option><?php endforeach; ?>
+                        </select></label>
+                        <div><button type="submit" class="hcp-primary-button" <?php disabled(!$manager_options); ?>><i class="fa-solid fa-people-arrows-left-right" aria-hidden="true"></i> Move Selected Agents</button></div>
+                    </div>
+                    <?php if (!$manager_options): ?><p class="hcp-form-note">There is no other active manager or administrator available as a destination.</p><?php endif; ?>
+                </form>
+            <?php else: ?>
+                <div class="hcp-table-wrap"><table class="hcp-team-table">
+                    <thead><tr><th>Agent</th><th>Availability</th><th>HelpCenter active / capacity</th><th>HCK active / capacity</th></tr></thead><tbody>
+                    <?php foreach ($agents as $agent): ?>
+                        <tr>
+                            <td><a href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . (int) $agent['id'] . '/')); ?>"><strong><?php echo esc_html($agent['name']); ?></strong></a><small><?php echo esc_html($agent['email']); ?></small></td>
+                            <td><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></td>
+                            <td><?php echo is_numeric($agent['helpcenter_active'] ?? null) ? (int) $agent['helpcenter_active'] : 'Unavailable'; ?> / <?php echo is_numeric($agent['helpcenter_capacity'] ?? null) ? (int) $agent['helpcenter_capacity'] : 'Unavailable'; ?></td>
+                            <td><?php echo is_numeric($agent['hck_active'] ?? null) ? (int) $agent['hck_active'] : 'Unavailable'; ?> / <?php echo is_numeric($agent['hck_capacity'] ?? null) ? (int) $agent['hck_capacity'] : 'Unavailable'; ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody></table></div>
+            <?php endif; ?>
+        </section>
+        <?php if ($is_admin && $is_support_manager): ?>
+            <section class="hcp-surface hcp-manager-delete-panel">
+                <h3>Manager account</h3>
+                <?php if ($agents): ?>
+                    <p>This manager cannot be deleted while any direct reports remain. Move every agent to another manager first.</p>
+                <?php else: ?>
+                    <p>No direct reports remain. You can now remove this Support Manager account.</p>
+                    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                        <input type="hidden" name="action" value="hc_cp_delete_manager"><input type="hidden" name="manager_id" value="<?php echo $manager_id; ?>">
+                        <?php wp_nonce_field('hc_cp_delete_manager'); ?>
+                        <button type="submit" class="hcp-small-button" onclick="return confirm('Delete this Support Manager account? This is allowed only because the team is empty.');"><i class="fa-solid fa-user-xmark" aria-hidden="true"></i> Delete Empty Manager</button>
+                    </form>
+                <?php endif; ?>
+            </section>
         <?php endif; ?>
         <?php
     }
@@ -1749,7 +1932,7 @@ final class HC_Control_Panel {
         <section class="hcp-form-card">
             <div class="hcp-form-heading">
                 <span class="hcp-form-icon"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span>
-                <div><h3>Create a Support Agent</h3><p>Create one restricted support account and assign it to exactly one manager. Manager creation and role changes live in Users &amp; Roles.</p></div>
+                <div><h3>Create a Support Agent</h3><p>Create one restricted support account and assign it to exactly one manager. Create manager accounts in Managers List; manage role changes in Users &amp; Roles.</p></div>
             </div>
             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
                 <input type="hidden" name="action" value="hc_cp_create_agent">
@@ -1812,25 +1995,6 @@ final class HC_Control_Panel {
             <article><span>Manager assignment</span><strong><?php echo count($agents); ?>/<?php echo count($agents); ?></strong><small>Every existing agent is assigned or has an administrator fallback</small></article>
         </div>
 
-        <section class="hcp-form-card hcp-manager-create-card">
-            <div class="hcp-form-heading">
-                <span class="hcp-form-icon"><i class="fa-solid fa-user-tie" aria-hidden="true"></i></span>
-                <div><h3>Create a Support Manager</h3><p>Managers are normal WordPress users with the restricted Support Manager role. This does not grant WordPress administrator access.</p></div>
-            </div>
-            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
-                <input type="hidden" name="action" value="hc_cp_create_manager">
-                <?php wp_nonce_field('hc_cp_create_manager'); ?>
-                <div class="hcp-form-grid">
-                    <label><span>Manager full name</span><input type="text" name="name" maxlength="120" autocomplete="name" required></label>
-                    <label><span>Work email address</span><input type="email" name="email" maxlength="190" autocomplete="email" required></label>
-                    <label class="hcp-form-wide"><span>Login ID <small>Optional; generated from the email address when left blank.</small></span><input type="text" name="login" maxlength="60" autocomplete="off"></label>
-                </div>
-                <div class="hcp-form-foot">
-                    <span><i class="fa-solid fa-envelope" aria-hidden="true"></i> WordPress sends the new manager a one-time account setup email.</span>
-                    <button type="submit" class="hcp-primary-button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Manager</button>
-                </div>
-            </form>
-        </section>
 
         <section class="hcp-surface hcp-role-directory">
             <div class="hcp-role-directory-head">
