@@ -187,6 +187,101 @@ final class HC_Agent_Team_Management {
     }
 
 
+
+    /** Read the optional per-product defaults owned by one existing manager/team. */
+    public static function get_manager_capacity_overrides($manager_id) {
+        $manager_id = absint($manager_id);
+        if (!$manager_id || !self::is_manager($manager_id)) {
+            return array('helpcenter'=>'', 'hck'=>'');
+        }
+        $helpcenter = get_user_meta($manager_id, 'hc_cp_team_helpcenter_capacity', true);
+        $hck = get_user_meta($manager_id, 'hc_cp_team_hck_capacity', true);
+        return array(
+            'helpcenter' => ($helpcenter !== '' && $helpcenter !== null) ? (string) absint($helpcenter) : '',
+            'hck' => ($hck !== '' && $hck !== null) ? (string) absint($hck) : '',
+        );
+    }
+
+    /**
+     * Save both product defaults for one team. Empty values inherit their product's
+     * global default; individual agent overrides continue to take precedence.
+     */
+    public static function save_manager_capacity_overrides($manager_id, $values, $actor_id = 0) {
+        $manager_id = absint($manager_id);
+        $actor_id = absint($actor_id);
+        $manager = $manager_id ? get_userdata($manager_id) : false;
+        if (!$manager || !self::is_manager($manager_id)) {
+            return new WP_Error('invalid_capacity_manager', 'Choose an active Support Manager or administrator fallback.');
+        }
+        $values = is_array($values) ? $values : array();
+        $normal = array();
+        foreach (array('helpcenter'=>'hc_cp_team_helpcenter_capacity', 'hck'=>'hc_cp_team_hck_capacity') as $product=>$meta_key) {
+            $raw = isset($values[$product]) ? trim((string) $values[$product]) : '';
+            if ($raw === '') {
+                $normal[$product] = '';
+                continue;
+            }
+            if (!preg_match('/^[0-9]+$/D', $raw)) {
+                return new WP_Error('invalid_team_capacity', 'Team capacity values must be whole numbers from 1 to 500, or blank to inherit the global default.');
+            }
+            $capacity = (int) $raw;
+            if ($capacity < 1 || $capacity > 500) {
+                return new WP_Error('invalid_team_capacity', 'Team capacity values must be from 1 to 500, or blank to inherit the global default.');
+            }
+            $normal[$product] = (string) $capacity;
+        }
+
+        $meta_keys = array(
+            'helpcenter'=>'hc_cp_team_helpcenter_capacity',
+            'hck'=>'hc_cp_team_hck_capacity',
+        );
+        $old = array();
+        foreach ($meta_keys as $product=>$meta_key) {
+            $old[$product] = get_user_meta($manager_id, $meta_key, true);
+        }
+
+        foreach ($meta_keys as $product=>$meta_key) {
+            if ($normal[$product] === '') {
+                delete_user_meta($manager_id, $meta_key);
+                $verified = get_user_meta($manager_id, $meta_key, true);
+                $ok = ($verified === '' || $verified === null);
+            } else {
+                update_user_meta($manager_id, $meta_key, (int) $normal[$product]);
+                $verified = get_user_meta($manager_id, $meta_key, true);
+                $ok = (int) $verified === (int) $normal[$product];
+            }
+            if (!$ok) {
+                foreach ($meta_keys as $rollback_product=>$rollback_key) {
+                    if ($old[$rollback_product] === '' || $old[$rollback_product] === null) {
+                        delete_user_meta($manager_id, $rollback_key);
+                    } else {
+                        update_user_meta($manager_id, $rollback_key, $old[$rollback_product]);
+                    }
+                }
+                return new WP_Error('team_capacity_save_failed', 'The team capacity defaults could not both be verified. Previous values were restored.');
+            }
+        }
+
+        $before = array(
+            'helpcenter' => ($old['helpcenter'] === '' || $old['helpcenter'] === null) ? '' : (string) absint($old['helpcenter']),
+            'hck' => ($old['hck'] === '' || $old['hck'] === null) ? '' : (string) absint($old['hck']),
+        );
+        if ($before !== $normal) {
+            self::audit($actor_id, $manager_id, 'team_capacity_changed', $before, $normal);
+        }
+        if (class_exists('HC_Live_Support')) {
+            HC_Live_Support::dispatch_queue();
+        }
+        if (function_exists('hck_request_support_assignment_recovery')) {
+            hck_request_support_assignment_recovery(2);
+        }
+        return array(
+            'helpcenter'=>$normal['helpcenter'],
+            'hck'=>$normal['hck'],
+            'message'=>'Team defaults saved. Individual agent overrides remain unchanged and take precedence.',
+        );
+    }
+
     private static function team_table_is_transactional() {
         global $wpdb;
         $tables = self::tables();
