@@ -557,6 +557,42 @@ final class HC_Agent_Team_Management {
             if (is_wp_error($saved)) wp_send_json_error(array('message'=>$saved->get_error_message()),400);
             wp_send_json_success(array('message'=>$excluded ? 'Agent excluded from the ' . strtoupper($product) . ' assignment queue.' : 'Agent restored to the ' . strtoupper($product) . ' assignment queue.'));
         }
+        if ($task === 'bulk_queue') {
+            $raw = wp_unslash($_POST['agent_ids'] ?? array());
+            $ids = is_array($raw) ? array_values(array_unique(array_filter(array_map('absint',$raw)))) : array();
+            if (!$ids || count($ids)>100) wp_send_json_error(array('message'=>'Select between 1 and 100 agents for a bulk queue change.'),400);
+            $product = sanitize_key(wp_unslash($_POST['product'] ?? ''));
+            $excluded = !empty($_POST['excluded']);
+            $reason = sanitize_text_field(wp_unslash($_POST['reason'] ?? ''));
+            $expires = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
+            $changed = 0; $failed = array();
+            foreach ($ids as $id) {
+                $saved = self::set_queue_state($id,$product,$excluded,$reason,$expires,$actor_id);
+                if (is_wp_error($saved)) $failed[] = '#'.$id.': '.$saved->get_error_message();
+                else $changed++;
+            }
+            if ($failed) wp_send_json_error(array('message'=>$changed.' agent(s) updated; '.count($failed).' failed. '.implode(' | ',array_slice($failed,0,3)),'updated'=>$changed,'failed'=>$failed),207);
+            wp_send_json_success(array('message'=>$changed.' agent(s) updated in the '.strtoupper($product).' queue.','updated'=>$changed));
+        }
+        if ($task === 'bulk_assign_manager') {
+            $raw = wp_unslash($_POST['agent_ids'] ?? array());
+            $ids = is_array($raw) ? array_values(array_unique(array_filter(array_map('absint',$raw)))) : array();
+            $manager_id = absint($_POST['manager_id'] ?? 0);
+            if (!$ids || count($ids)>100) wp_send_json_error(array('message'=>'Select between 1 and 100 agents for a bulk manager transfer.'),400);
+            if (!self::valid_manager_id($manager_id)) wp_send_json_error(array('message'=>'Choose an active replacement manager.'),400);
+            if ($wpdb->query('START TRANSACTION')===false) wp_send_json_error(array('message'=>'A safe team transfer could not start.'),503);
+            $failed = array();
+            foreach ($ids as $id) {
+                $saved = self::assign_agent($id,$manager_id,$actor_id);
+                if (is_wp_error($saved)) { $failed[]='#'.$id.': '.$saved->get_error_message(); break; }
+            }
+            if ($failed) {
+                $wpdb->query('ROLLBACK');
+                wp_send_json_error(array('message'=>'No manager transfers were committed. '.$failed[0]),400);
+            }
+            $wpdb->query('COMMIT');
+            wp_send_json_success(array('message'=>count($ids).' agent(s) transferred to the selected manager.','updated'=>count($ids)));
+        }
         if ($task === 'role') {
             $agent_id = absint($_POST['agent_id'] ?? 0);
             $target_role = sanitize_key(wp_unslash($_POST['role'] ?? 'agent'));
