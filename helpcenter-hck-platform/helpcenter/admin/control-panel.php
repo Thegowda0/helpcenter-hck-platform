@@ -28,6 +28,7 @@ $cp_route = trim((string) get_query_var('hc_control_panel_route'), '/');
 $cp_segments = $cp_route === '' ? array() : array_values(array_filter(array_map('sanitize_title', explode('/', $cp_route))));
 $cp_section = $cp_segments[0] ?? 'overview';
 $cp_subsection = $cp_segments[1] ?? '';
+$cp_agent_id = 0;
 
 $cp_url = static function ($path = '') {
     $path = trim((string) $path, '/');
@@ -79,7 +80,15 @@ if ($cp_valid && $cp_section === 'settings') {
         $cp_valid = false;
     }
 }
-if ($cp_valid && !in_array($cp_section, array('teams-and-management', 'settings'), true) && count($cp_segments) !== 1) {
+if ($cp_valid && $cp_section === 'agent-directory') {
+    if (count($cp_segments) === 2 && ctype_digit($cp_subsection)) {
+        $cp_agent_id = absint($cp_subsection);
+        if (!$cp_agent_id) $cp_valid = false;
+    } elseif (count($cp_segments) !== 1) {
+        $cp_valid = false;
+    }
+}
+if ($cp_valid && !in_array($cp_section, array('teams-and-management', 'settings', 'agent-directory'), true) && count($cp_segments) !== 1) {
     $cp_valid = false;
 }
 
@@ -102,7 +111,14 @@ if ($cp_valid && $cp_section === 'settings') {
     $cp_context = 'CONTROL PANEL SETTINGS';
 }
 if ($cp_valid && $cp_section === 'create-account') $cp_phase = 6;
-if ($cp_valid && $cp_section === 'agent-directory') $cp_phase = 6;
+if ($cp_valid && $cp_section === 'agent-directory') {
+    $cp_phase = 3;
+    $cp_context = 'AGENT DIRECTORY';
+    if ($cp_agent_id) {
+        $cp_title = 'Agent Profile';
+        $cp_description = 'Operational profile, product workload, manager, availability and queue participation.';
+    }
+}
 if ($cp_valid && $cp_section === 'announcements') $cp_phase = 7;
 if ($cp_valid && $cp_section === 'bug-reports') $cp_phase = 8;
 if ($cp_valid && $cp_section === 'users-and-roles') $cp_phase = 2;
@@ -393,6 +409,9 @@ button,input{font:inherit}
         <?php elseif ($cp_section === 'users-and-roles'): ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker">WORDPRESS USER MANAGEMENT</span><h2>Users & Roles</h2><p>Manage dedicated Support Agent and Support Manager WordPress roles without changing administrator accounts or creating duplicate staff records.</p></div></div>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_users_and_roles(); } ?>
+        <?php elseif ($cp_section === 'agent-directory'): ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_agent_id ? 'AGENT PROFILE' : 'STAFF OPERATIONS'); ?></span><h2><?php echo $cp_agent_id ? 'Agent Profile' : 'Agent Directory'; ?></h2><p><?php echo $cp_agent_id ? 'Manage this agent using separate HelpCenter and HCK controls.' : 'Search staff, review separate product workloads, manage queue participation and open an individual agent profile.'; ?></p></div></div>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_agent_directory($cp_agent_id); } ?>
         <?php elseif ($cp_section === 'teams-and-management'): ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker">TEAM OPERATIONS</span><h2>Teams & Management</h2><p>Manager profiles, team membership, performance and workload have separate page routes.</p></div></div>
             <nav class="hcp-subnav" aria-label="Teams and management pages">
