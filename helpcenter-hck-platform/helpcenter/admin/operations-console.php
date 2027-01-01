@@ -692,11 +692,11 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
     <article class="hcops-card"><div class="hcops-card-head"><div><h3>HCK tickets <span class="hcops-source-count" data-kpi="hck_queue_total">—</span></h3><p>Current open and awaiting-reply tickets</p></div><a class="hcops-link" href="<?php echo esc_url(home_url('/support-operations/tickets/')); ?>">Open queue <i class="fa-solid fa-arrow-right"></i></a></div><div class="hcops-card-body"><div class="hcops-mini-list" id="hcops-overview-hck"><div class="hcops-empty">Loading HCK queue…</div></div></div></article>
    </div>
    <article class="hcops-card" id="hcops-active-agent-overview" style="margin-top:14px">
-    <div class="hcops-card-head"><div><h3>Active agent overview</h3><p>Available-session duration, active workload, completed tickets and reply waits where the transcript records them.</p></div><a class="hcops-link" href="<?php echo esc_url(home_url('/support-operations/agents/')); ?>">Manage agents <i class="fa-solid fa-arrow-right"></i></a></div>
+    <div class="hcops-card-head"><div><h3>Active agent overview</h3><p>Available-session duration, active workload, completed tickets and reply waits where the transcript records them.</p></div><a class="hcops-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Manage agents <i class="fa-solid fa-arrow-right"></i></a></div>
     <div class="hcops-agent-performance" id="hcops-active-agent-grid"><div class="hcops-empty">Loading active agent details…</div></div>
    </article>
    <article class="hcops-card" id="hcops-workload-intelligence" style="margin-top:14px">
-    <div class="hcops-card-head"><div><h3>Workload intelligence</h3><p>Live product-specific capacity headroom, routing readiness and actual queue age across both queues.</p></div><a class="hcops-link" href="<?php echo esc_url(home_url('/support-operations/agents/')); ?>">Review agents <i class="fa-solid fa-arrow-right"></i></a></div>
+    <div class="hcops-card-head"><div><h3>Workload intelligence</h3><p>Live product-specific capacity headroom, routing readiness and actual queue age across both queues.</p></div><a class="hcops-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Review agents <i class="fa-solid fa-arrow-right"></i></a></div>
     <div class="hcops-intelligence-grid">
      <div class="hcops-intel-stat"><small>HelpCenter active / capacity</small><strong id="hcops-intel-hc-load">—</strong><span id="hcops-intel-hc-utilisation">Conversation workload</span></div>
      <div class="hcops-intel-stat"><small>HCK active / capacity</small><strong id="hcops-intel-hck-load">—</strong><span id="hcops-intel-hck-utilisation">Ticket workload</span></div>
