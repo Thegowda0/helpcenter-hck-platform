@@ -2505,8 +2505,9 @@ function hck_ajax_bulk_assign_tickets() {
     $failed = 0;
     $actor_id = get_current_user_id();
     $override_queue_exclusion = !empty($_POST['override_queue_exclusion']);
-    if ($override_queue_exclusion && !current_user_can('manage_options')) {
-        wp_send_json_error(array('message'=>'Only a site administrator can bulk-override HCK queue exclusions.'),403);
+    if ($override_queue_exclusion && !current_user_can('manage_options')
+        && (!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_has_permission($actor_id,'team_queue'))) {
+        wp_send_json_error(array('message'=>'Bulk queue override requires administrator or authorized team-queue permission.'),403);
     }
 
     // Bulk operations intentionally retain per-ticket commit semantics: one
