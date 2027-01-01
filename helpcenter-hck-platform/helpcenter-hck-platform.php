@@ -241,8 +241,10 @@ if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
         $file = (string) ($error['file'] ?? 'unknown file');
         $line = (int) ($error['line'] ?? 0);
         $stage = (string) ($GLOBALS['hc_platform_support_ops_boot_stage'] ?? 'plugin bootstrap');
+        $workspace_label = hc_platform_control_panel_is_request() ? 'Control Panel' : 'Support Operations';
         error_log(sprintf(
-            '[HelpCenter Support Operations] Fatal PHP error during %s: %s in %s:%d',
+            '[HelpCenter %s] Fatal PHP error during %s: %s in %s:%d',
+            $workspace_label,
             $stage,
             $message,
             $file,
@@ -268,7 +270,8 @@ if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
                 . '</pre>';
         }
 
-        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Operations could not load</title><style>body{margin:0;padding:32px;background:#f4f6fa;color:#1e293b;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.panel{max-width:760px;margin:7vh auto;padding:26px;border:1px solid #e5e7eb;border-radius:16px;background:#fff;box-shadow:0 12px 34px #0f172a12}h1{margin:0 0 10px;font-size:22px;color:#991b1b}p{color:#475569}small{color:#64748b}</style></head><body><main class="panel"><h1>Support Operations could not load</h1><p>A PHP fatal error stopped the workspace during plugin initialization or page rendering. The error has been written to the server PHP error log.</p>'
+        $escaped_workspace = htmlspecialchars($workspace_label, ENT_QUOTES, 'UTF-8');
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $escaped_workspace . ' could not load</title><style>body{margin:0;padding:32px;background:#f4f6fa;color:#1e293b;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.panel{max-width:760px;margin:7vh auto;padding:26px;border:1px solid #e5e7eb;border-radius:16px;background:#fff;box-shadow:0 12px 34px #0f172a12}h1{margin:0 0 10px;font-size:22px;color:#991b1b}p{color:#475569}small{color:#64748b}</style></head><body><main class="panel"><h1>' . $escaped_workspace . ' could not load</h1><p>A PHP fatal error stopped the workspace during plugin initialization or page rendering. The error has been written to the server PHP error log.</p>'
             . $details
             . '<p><small>Reload this page after applying the correction. Technical details are visible only to site administrators.</small></p></main></body></html>';
     }
@@ -287,7 +290,7 @@ if (defined('HC_VERSION')) {
     add_action('template_redirect', function () {
         if (!hc_platform_support_operations_is_request() && !hc_platform_control_panel_is_request()) return;
         wp_die(
-            '<h1>Support Operations is blocked by a duplicate HelpCenter loader</h1><p>The HelpCenter core is already loaded before this plugin. Disable the legacy theme HelpCenter loader or duplicate HelpCenter plugin, then reload this page. HCK may remain loaded independently.</p>',
+            '<h1>Administrative workspace is blocked by a duplicate HelpCenter loader</h1><p>The HelpCenter core is already loaded before this plugin. Disable the legacy theme HelpCenter loader or duplicate HelpCenter plugin, then reload this page. HCK may remain loaded independently.</p>',
             'Duplicate HelpCenter installation',
             array('response' => 503)
         );
