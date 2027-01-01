@@ -67,7 +67,7 @@ assert.doesNotMatch(shell, /Functionality scheduled for Phase 7|Functionality sc
 assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
   'Control Panel communication actions do not use AJAX');
 
-assert.match(controlPanel, /$report_scope = array_values\(array_unique\(array_filter\(array_merge\(\$team_ids, array\(get_current_user_id\(\)\)\)\)\)\)/,
+assert.ok(controlPanel.includes('$report_scope = array_values(array_unique(array_filter(array_merge($team_ids, array(get_current_user_id())))));'),
   'manager bug-report scope is constructed before the database query');
 assert.match(controlPanel, /r\.user_id IN \(\{\$marks\}\)/,
   'manager ownership scope is applied inside SQL before pagination');
@@ -83,5 +83,12 @@ assert.match(controlPanel, /Bug reports could not be loaded because the database
   'database errors are shown explicitly instead of being presented as an empty report list');
 assert.match(controlPanel, /CAST\(r\.id AS CHAR\) LIKE %s/,
   'report search includes report IDs using prepared SQL placeholders');
+
+assert.match(controlPanel, /isset\(\$_POST\['report_id'\]\) && is_scalar\(\$_POST\['report_id'\]\)/,
+  'array/object report IDs are rejected before integer conversion');
+assert.match(controlPanel, /isset\(\$_POST\['status'\]\) && is_scalar\(\$_POST\['status'\]\)/,
+  'array/object report statuses are rejected before sanitization');
+assert.match(controlPanel, /isset\(\$_POST\['admin_note'\]\) && is_scalar\(\$_POST\['admin_note'\]\)/,
+  'array/object internal notes are rejected before text sanitization');
 
 console.log('PASS: Control Panel announcements, read receipts, manager scope, bug report triage and standard POST actions');

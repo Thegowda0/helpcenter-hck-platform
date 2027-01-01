@@ -1989,8 +1989,10 @@ final class HC_Control_Panel {
             self::set_flash('bug-reports', 'error', 'Bug report storage is unavailable. No changes were made.');
             self::redirect('bug-reports');
         }
-        $id = absint($_POST['report_id'] ?? 0);
-        $status = sanitize_key(wp_unslash($_POST['status'] ?? 'new'));
+        $id_raw = isset($_POST['report_id']) && is_scalar($_POST['report_id']) ? wp_unslash($_POST['report_id']) : 0;
+        $id = absint($id_raw);
+        $status_raw = isset($_POST['status']) && is_scalar($_POST['status']) ? wp_unslash($_POST['status']) : 'new';
+        $status = sanitize_key($status_raw);
         if (!$id || !in_array($status, array('new','in_review','resolved'), true)) {
             self::set_flash('bug-reports', 'error', 'Choose a valid report and status.');
             self::redirect('bug-reports');
@@ -2004,7 +2006,8 @@ final class HC_Control_Panel {
             self::set_flash('bug-reports', 'error', 'Managers can update reports submitted by their own direct-report agents only.');
             self::redirect('bug-reports');
         }
-        $note = isset($_POST['admin_note']) ? sanitize_textarea_field(wp_unslash($_POST['admin_note'])) : '';
+        $note_raw = isset($_POST['admin_note']) && is_scalar($_POST['admin_note']) ? wp_unslash($_POST['admin_note']) : '';
+        $note = sanitize_textarea_field($note_raw);
         $note_length = function_exists('mb_strlen') ? mb_strlen($note) : strlen($note);
         if ($note_length > 2000) {
             self::set_flash('bug-reports', 'error', 'The internal note must be 2,000 characters or fewer.');
