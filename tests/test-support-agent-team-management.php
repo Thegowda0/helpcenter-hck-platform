@@ -157,13 +157,13 @@ hc_team_check(strpos($loader,"'class-hc-agent-team-management.php'")!==false && 
 hc_team_check(strpos($team,"add_filter('map_meta_cap', array(__CLASS__, 'guard_manager_delete_capability')")!==false && strpos($team,'public static function guard_manager_delete_capability(')!==false,'WordPress capability-checked deletion is blocked for managers with direct reports');
 $delete_cap=hc_team_method($team,'public static function guard_manager_delete_capability(','public static function delete_manager_account(');
 hc_team_check(strpos($delete_cap,'SELECT COUNT(*)')!==false && strpos($delete_cap,"return array('do_not_allow')")!==false,'native user deletion fails closed when direct reports cannot be counted or remain');
+$cleanup=hc_team_method($team,'public static function cleanup_deleted_user(','public static function render_admin_panel()');
 hc_team_check(
     strpos($cleanup,'$wpdb->users')!==false
     && strpos($cleanup,'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE') < strpos($cleanup,'WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE')
     && strpos($cleanup,'$replacement_available')!==false,
     'deleted-user cleanup locks and revalidates the fallback manager before locking and reassigning direct reports'
 );
-$cleanup=hc_team_method($team,'public static function cleanup_deleted_user(','public static function render_admin_panel()');
 hc_team_check(
     strpos($cleanup,'FOR UPDATE')!==false
     && strpos($cleanup,'valid_manager_id($replacement_id)')!==false

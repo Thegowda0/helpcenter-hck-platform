@@ -150,6 +150,9 @@ assert.ok(externalRole.includes("'action_key'=>'manager_changed'"),
 assert.ok(externalRole.indexOf('if ($team_agent_ids && !$agent_promoted_to_manager)')
   < externalRole.indexOf('$report_audit ='),
   'promoted managers retain their existing reports without generating false reassignment audit rows');
+assert.ok(externalRole.indexOf('if ($team_agent_ids && !$agent_promoted_to_manager)')
+  < externalRole.indexOf('$report_audit ='),
+  'promoted managers retain their existing reports without generating false reassignment audit rows');
 const deletedCleanupStart = teams.indexOf('public static function cleanup_deleted_user(');
 const deletedCleanupEnd = teams.indexOf('public static function render_admin_panel(', deletedCleanupStart);
 const deletedCleanup = deletedCleanupStart >= 0 && deletedCleanupEnd > deletedCleanupStart
