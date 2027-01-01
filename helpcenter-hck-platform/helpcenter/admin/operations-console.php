@@ -632,8 +632,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
    <a href="<?php echo esc_url(home_url('/support-operations/workload/')); ?>" data-ops-tab="workload" class="<?php echo $hcops_initial_section === 'workload' ? 'is-active' : ''; ?>"><i class="fa-solid fa-scale-balanced" title="Workload &amp; assignment" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Workload & assignment</span></span></a>
    <a href="<?php echo esc_url(home_url('/support-operations/sla/')); ?>" data-ops-tab="sla" class="<?php echo $hcops_initial_section === 'sla' ? 'is-active' : ''; ?>"><i class="fa-solid fa-stopwatch" title="SLA monitoring" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">SLA monitoring</span></span></a>
    <div class="hcops-nav-label">TEAM MANAGEMENT</div>
-   <a href="<?php echo esc_url(home_url('/support-operations/agents/')); ?>" data-ops-tab="agents" class="<?php echo $hcops_initial_section === 'agents' ? 'is-active' : ''; ?>"><i class="fa-solid fa-users-gear" title="Support agents" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Support agents</span></span></a>
-   <a href="<?php echo esc_url(home_url('/support-operations/agent-details/')); ?>" data-ops-tab="agent-details" class="<?php echo $hcops_initial_section === 'agent-details' ? 'is-active' : ''; ?>"><i class="fa-solid fa-id-card-clip" title="Agent details" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Agent details</span></span></a>
+   <a href="<?php echo esc_url(home_url('/control-panel/')); ?>" data-control-panel-link><i class="fa-solid fa-layer-group" title="Control Panel" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Control Panel</span></span></a>
    <a href="<?php echo esc_url(home_url('/support-operations/performance/')); ?>" data-ops-tab="performance" class="<?php echo $hcops_initial_section === 'performance' ? 'is-active' : ''; ?>"><i class="fa-solid fa-chart-line" title="Team analytics &amp; feedback" aria-hidden="true"></i><span class="hcops-nav-label-wrap"><span class="hcops-nav-label-text">Team analytics & feedback</span></span></a>
    <?php if (current_user_can('manage_options')): ?>
    <div class="hcops-nav-label">AI & KNOWLEDGE</div>
@@ -1156,7 +1155,7 @@ body.hcops-body{margin:0!important;background:#f4f6fa!important;color:#1e293b!im
  if(mobileMenuToggle)mobileMenuToggle.addEventListener('click',function(){setMobileMenu(!mobileMenuOpen,false)});
  if(mobileBackdrop)mobileBackdrop.addEventListener('click',function(){setMobileMenu(false,true)});
  if(mobileClose)mobileClose.addEventListener('click',function(){setMobileMenu(false,true)});
- if(mobileSidebar)mobileSidebar.addEventListener('click',function(event){if(event.target.closest('[data-ops-tab],.hcops-sidebar-foot a'))setMobileMenu(false,true)});
+ if(mobileSidebar)mobileSidebar.addEventListener('click',function(event){if(event.target.closest('[data-ops-tab],[data-control-panel-link],.hcops-sidebar-foot a'))setMobileMenu(false,true)});
  window.addEventListener('resize',function(){if(!window.matchMedia('(max-width:780px)').matches)setMobileMenu(false,false);else if(!mobileMenuOpen&&mobileSidebar)mobileSidebar.setAttribute('aria-hidden','true')},{passive:true});
  document.addEventListener('keydown',function(event){
   if(!mobileMenuOpen)return;
