@@ -907,12 +907,134 @@ final class HC_Agent_Team_Management {
             $members = self::agents_for_manager($user_id);
             $member_ids = array_map('absint', wp_list_pluck($members, 'ID'));
             $queue_states = self::queue_states_for_users($member_ids);
+            $manager_can_queue = self::actor_has_permission($user_id,'team_queue');
+            $manager_can_notes = self::actor_has_permission($user_id,'team_notes');
+            $manager_can_metrics = self::actor_has_permission($user_id,'team_metrics');
+            $presence_table = $GLOBALS['wpdb']->prefix . 'hc_ai_support_presence';
+            $presence_rows = $member_ids ? $GLOBALS['wpdb']->get_results($GLOBALS['wpdb']->prepare(
+                "SELECT user_id,is_available,last_seen FROM {$presence_table} WHERE user_id IN (" . implode(',',array_fill(0,count($member_ids),'%d')) . ")",
+                $member_ids
+            ), ARRAY_A) : array();
+            $presence_map = array();
+            foreach ((array)$presence_rows as $presence_row) $presence_map[(int)$presence_row['user_id']]=$presence_row;
+            $manager_hc_total = 0;
+            $manager_hck_total = 0;
             ?>
-            <section class="hc-agent-profile-card hc-agent-my-team"><header><div><span class="eyebrow">TEAM MANAGEMENT</span><h4>My team</h4></div><i class="fa-solid fa-people-group"></i></header>
-                <p class="hc-agent-team-profile-count"><?php echo count($members); ?> agent(s) assigned to you.</p>
-                <?php if (!$members): ?><p>No agents are assigned to your team yet.</p><?php else: ?><ul><?php foreach($members as $member): $member_queue=$queue_states[(int)$member->ID]??array(); $hc_excluded=!empty($member_queue['helpcenter']['excluded']); $hck_excluded=!empty($member_queue['hck']['excluded']); ?><li><span><?php echo esc_html($member->display_name?:$member->user_login); ?><small><?php echo esc_html($member->user_email); ?></small></span><small><?php echo $hc_excluded?'HelpCenter queue excluded':'HelpCenter queue enabled'; ?> · <?php echo $hck_excluded?'HCK queue excluded':'HCK queue enabled'; ?></small></li><?php endforeach; ?></ul><?php endif; ?>
+            <section class="hc-agent-profile-card hc-agent-my-team">
+                <header><div><span class="eyebrow">TEAM MANAGEMENT</span><h4>My team</h4><p class="hc-agent-team-profile-count"><?php echo count($members); ?> agent(s) assigned to you.</p></div><i class="fa-solid fa-people-group"></i></header>
+                <?php if (!$members): ?>
+                    <p>No agents are assigned to your team yet. Ask an administrator to assign staff to you.</p>
+                <?php else: ?>
+                    <div class="hc-agent-my-team-roster">
+                    <?php foreach ($members as $member):
+                        $mid=(int)$member->ID;
+                        $member_queue=$queue_states[$mid]??array();
+                        $hc_queue=$member_queue['helpcenter']??array('excluded'=>false);
+                        $hck_queue=$member_queue['hck']??array('excluded'=>false);
+                        $hc_active=function_exists('hck_get_agent_helpcenter_workload_count')?hck_get_agent_helpcenter_workload_count($mid):null;
+                        $hc_capacity=function_exists('hck_get_agent_helpcenter_capacity')?hck_get_agent_helpcenter_capacity($mid):null;
+                        $hck_active=function_exists('hck_get_agent_ticket_workload_count')?hck_get_agent_ticket_workload_count($mid):null;
+                        $hck_capacity=function_exists('hck_get_agent_ticket_capacity')?hck_get_agent_ticket_capacity($mid):null;
+                        $hc_ok=is_numeric($hc_active)&&is_numeric($hc_capacity);
+                        $hck_ok=is_numeric($hck_active)&&is_numeric($hck_capacity);
+                        if ($hc_ok) $manager_hc_total+=(int)$hc_active;
+                        if ($hck_ok) $manager_hck_total+=(int)$hck_active;
+                        $member_presence=$presence_map[$mid]??array();
+                        $member_online=!empty($member_presence['is_available']) && class_exists('HC_Agent_Portal') && HC_Agent_Portal::is_presence_fresh($member_presence['last_seen']??'');
+                        ?>
+                        <article class="hc-agent-team-member" data-team-member="<?php echo $mid; ?>">
+                            <header>
+                                <span class="hc-agent-team-avatar"><?php echo esc_html(mb_strtoupper(mb_substr($member->display_name?:$member->user_login,0,1))); ?></span>
+                                <span class="hc-agent-team-member-identity"><strong><?php echo esc_html($member->display_name?:$member->user_login); ?></strong><small><?php echo esc_html($member->user_email); ?></small></span>
+                                <span class="hc-agent-team-presence <?php echo $member_online?'is-online':''; ?>"><i></i><?php echo $member_online?'Available':'Offline'; ?></span>
+                            </header>
+                            <div class="hc-agent-team-member-workloads">
+                                <div><span>HelpCenter</span><strong><?php echo $hc_ok?number_format_i18n((int)$hc_active).' / '.number_format_i18n((int)$hc_capacity):'Unavailable'; ?></strong></div>
+                                <div><span>HCK Tickets</span><strong><?php echo $hck_ok?number_format_i18n((int)$hck_active).' / '.number_format_i18n((int)$hck_capacity):'Unavailable'; ?></strong></div>
+                            </div>
+                            <div class="hc-agent-team-member-queues">
+                                <span class="<?php echo !empty($hc_queue['excluded'])?'is-excluded':'is-included'; ?>">HelpCenter: <?php echo !empty($hc_queue['excluded'])?'Excluded':'Included'; ?></span>
+                                <span class="<?php echo !empty($hck_queue['excluded'])?'is-excluded':'is-included'; ?>">HCK: <?php echo !empty($hck_queue['excluded'])?'Excluded':'Included'; ?></span>
+                            </div>
+                            <?php if ($manager_can_queue): ?>
+                                <div class="hc-agent-team-manager-controls">
+                                    <label><input type="checkbox" data-team-manager-queue="helpcenter" data-current-enabled="<?php echo !empty($hc_queue['excluded'])?'0':'1'; ?>" <?php checked(empty($hc_queue['excluded'])); ?>> Receive new HelpCenter chats</label>
+                                    <label><input type="checkbox" data-team-manager-queue="hck" data-current-enabled="<?php echo !empty($hck_queue['excluded'])?'0':'1'; ?>" <?php checked(empty($hck_queue['excluded'])); ?>> Receive new HCK tickets</label>
+                                    <button type="button" class="button button-small" data-save-team-queues="<?php echo $mid; ?>">Save queue settings</button>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ($manager_can_notes) self::render_manager_note_thread($user_id,$mid); ?>
+                        </article>
+                    <?php endforeach; ?>
+                    </div>
+                    <?php if ($manager_can_metrics): ?>
+                        <div class="hc-agent-team-metrics"><div><small>Team HelpCenter workload</small><strong><?php echo number_format_i18n($manager_hc_total); ?></strong></div><div><small>Team HCK workload</small><strong><?php echo number_format_i18n($manager_hck_total); ?></strong></div></div>
+                    <?php endif; ?>
+                <?php endif; ?>
+                <?php if ($manager_can_queue || $manager_can_notes): ?>
+                <div id="hc-agent-manager-team-status" role="status" aria-live="polite"></div>
+                <script id="hc-agent-manager-team-controls">
+                (function(){
+                    var root=document.currentScript&&document.currentScript.closest('.hc-agent-my-team');if(!root)root=document.querySelector('.hc-agent-my-team');if(!root||root.dataset.controlsBound==='1')return;root.dataset.controlsBound='1';
+                    var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,status=root.querySelector('#hc-agent-manager-team-status');
+                    function send(data){var fd=new FormData();fd.append('action','hc_agent_team_admin');fd.append('nonce',nonce);Object.keys(data).forEach(function(k){fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
+                    function report(text,error){if(status)status.textContent=text;if(typeof window.hcOpsToast==='function')window.hcOpsToast(text,error?'error':'success')}
+                    root.querySelectorAll('[data-save-team-queues]').forEach(function(button){button.addEventListener('click',async function(){
+                        var card=button.closest('[data-team-member]'),id=button.dataset.saveTeamQueues;button.disabled=true;
+                        try{
+                            for(var i=0;i<2;i++){var product=i===0?'helpcenter':'hck',control=card.querySelector('[data-team-manager-queue="'+product+'"]');if(!control)continue;var enabled=control.checked?'1':'0';if(enabled!==control.dataset.currentEnabled){var result=await send({task:'queue',agent_id:id,product:product,excluded:control.checked?'0':'1'});if(!result.success)throw new Error(result.data&&result.data.message||'Queue participation update failed');control.dataset.currentEnabled=enabled;}}
+                            report('Queue participation updated.',false);window.setTimeout(function(){window.location.reload()},550);
+                        }catch(error){report(error.message||'Queue participation update failed.',true)}
+                        finally{button.disabled=false}
+                    })});
+                    root.querySelectorAll('.hc-agent-private-note-form').forEach(function(form){form.addEventListener('submit',async function(event){
+                        event.preventDefault();var card=form.closest('[data-private-note-agent]'),note=form.querySelector('[name=note]'),button=form.querySelector('button'),message=form.querySelector('[role=status]');if(!note||!note.value.trim())return;
+                        button.disabled=true;
+                        try{var result=await send({task:'note',agent_id:card.dataset.privateNoteAgent,note:note.value});if(!result.success)throw new Error(result.data&&result.data.message||'Private note could not be saved');report(result.data.message,false);window.setTimeout(function(){window.location.reload()},550);}
+                        catch(error){if(message)message.textContent=error.message||'Private note could not be saved';report(error.message,true)}
+                        finally{button.disabled=false}
+                    })});
+                })();
+                </script>
+                <?php endif; ?>
             </section>
-            <style>.hc-agent-my-team ul{display:grid;gap:7px;margin:12px 0 0;padding:0;list-style:none}.hc-agent-my-team li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #e8edf4;border-radius:8px;font-size:11px}.hc-agent-my-team li small,.hc-agent-team-profile-count{color:#8390a3;font-size:10px}</style>
+            <style>
+            .hc-agent-my-team-roster{display:grid;gap:10px;margin-top:13px}
+            .hc-agent-team-member{padding:12px;border:1px solid #e6eaf1;border-radius:12px;background:#fff}
+            .hc-agent-team-member>header{display:flex;align-items:center;gap:9px}
+            .hc-agent-team-member-identity{display:grid;gap:3px;min-width:0;flex:1}
+            .hc-agent-team-member-identity strong{font-size:11px;color:#314057}
+            .hc-agent-team-member-identity small{font-size:9px;color:#8793a5;overflow-wrap:anywhere}
+            .hc-agent-team-presence{display:inline-flex;align-items:center;gap:5px;font-size:9px;color:#8b95a5}
+            .hc-agent-team-presence i{width:6px;height:6px;border-radius:50%;background:#a6afbd}
+            .hc-agent-team-presence.is-online{color:#25845e}
+            .hc-agent-team-presence.is-online i{background:#2aa775}
+            .hc-agent-team-member-workloads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:11px}
+            .hc-agent-team-member-workloads>div{display:grid;gap:4px;padding:9px;border-radius:9px;background:#f8f9fc}
+            .hc-agent-team-member-workloads span,.hc-agent-team-metrics small{color:#8994a6;font-size:9px}
+            .hc-agent-team-member-workloads strong,.hc-agent-team-metrics strong{color:#34435a;font-size:12px}
+            .hc-agent-team-member-queues{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+            .hc-agent-team-member-queues span{padding:5px 7px;border-radius:20px;font-size:9px;background:#edf8f2;color:#24835d}
+            .hc-agent-team-member-queues span.is-excluded{background:#fff2eb;color:#b55a35}
+            .hc-agent-team-manager-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:11px;padding:10px;border:1px solid #edf0f5;border-radius:9px}
+            .hc-agent-team-manager-controls label{display:flex;align-items:center;gap:6px;color:#617087;font-size:9px}
+            .hc-agent-team-manager-controls input{width:auto;min-height:0}
+            .hc-agent-team-manager-controls button{margin-left:auto}
+            .hc-agent-team-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+            .hc-agent-team-metrics>div{display:grid;gap:4px;padding:11px;border:1px solid #e7ebf2;border-radius:10px;background:#fff}
+            .hc-agent-private-notes{margin-top:12px;padding:11px;border:1px solid #e6e2f8;border-radius:10px;background:#fbfaff}
+            .hc-agent-private-notes-head{display:grid;gap:4px}
+            .hc-agent-private-notes-head strong{color:#5146bd;font-size:10px}
+            .hc-agent-private-notes-head small,.hc-agent-private-note-empty{color:#8b95a6;font-size:9px}
+            .hc-agent-private-note-list{display:grid;gap:7px;margin-top:10px}
+            .hc-agent-private-note-list article{padding:8px;border:1px solid #eceaf6;border-radius:8px;background:#fff}
+            .hc-agent-private-note-list p{margin:0;color:#53617a;font-size:10px;line-height:1.55;white-space:normal}
+            .hc-agent-private-note-list small{display:block;margin-top:5px;color:#98a1b0;font-size:8px}
+            .hc-agent-private-note-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin-top:9px}
+            .hc-agent-private-note-form textarea{min-width:0;width:100%;font-size:10px}
+            .hc-agent-private-note-form [role=status]{grid-column:1/-1;color:#8793a5;font-size:9px}
+            @media(max-width:560px){.hc-agent-team-member-workloads,.hc-agent-team-metrics{grid-template-columns:1fr}.hc-agent-private-note-form{grid-template-columns:1fr}}
+            </style>
             <?php
             return;
         }
