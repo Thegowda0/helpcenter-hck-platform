@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const read = (file) => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
+const shell = read('helpcenter-hck-platform/helpcenter/admin/control-panel.php');
+const controlPanel = read('helpcenter-hck-platform/helpcenter/class-hc-control-panel.php');
+const portal = read('helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
+const teams = read('helpcenter-hck-platform/helpcenter/class-hc-agent-team-management.php');
+
+assert.match(shell, /teams-and-management\/managers/,
+  'manager list remains a nested Teams & Management route');
+assert.match(shell, /teams-and-management\/performance/,
+  'team performance remains a nested Teams & Management route');
+assert.match(shell, /teams-and-management\/workload/,
+  'team workload remains a nested Teams & Management route');
+assert.match(shell, /HC_Control_Panel::render_team_managers\(\)/,
+  'manager route renders the real manager/team directory');
+assert.match(shell, /HC_Control_Panel::render_team_performance\(\)/,
+  'performance route renders its server-side team report');
+assert.match(shell, /HC_Control_Panel::render_team_workload\(\)/,
+  'workload route renders the independent product limit editor');
+assert.doesNotMatch(shell, /Functionality scheduled for Phase/,
+  'Teams & Management no longer displays a phase placeholder');
+
+assert.match(controlPanel, /public static function render_team_managers\(\)/,
+  'manager directory is implemented in the shared Control Panel');
+assert.match(controlPanel, /public static function render_team_performance\(\)/,
+  'team performance is implemented in the shared Control Panel');
+assert.match(controlPanel, /public static function render_team_workload\(\)/,
+  'team workload is implemented in the shared Control Panel');
+assert.match(controlPanel, /HC_Agent_Team_Management::get_manager_options\(0, true\)/,
+  'administrators can see existing support-manager and assigned administrator fallback teams');
+assert.match(controlPanel, /self::agent_directory_scope\(\)/,
+  'manager team data uses the same direct-report scope as the Agent Directory');
+assert.match(controlPanel, /\$manager_filter = \(int\) \$viewer->ID/,
+  'a manager cannot request another manager team by changing a GET parameter');
+assert.match(controlPanel, /manager_id.*All teams/s,
+  'administrators have a normal GET manager filter for team performance/workload');
+assert.match(controlPanel, /method="get"/,
+  'team filters use standard GET requests');
+assert.match(controlPanel, /name="manager_id"/,
+  'team filters use an explicit manager ID query parameter');
+assert.match(controlPanel, /name="q"/,
+  'team workload supports server-side name/email search');
+
+assert.match(controlPanel, /helpcenter_active/,
+  'team workload reports HelpCenter conversation activity independently');
+assert.match(controlPanel, /hck_active/,
+  'team workload reports HCK Ticket activity independently');
+assert.match(controlPanel, /helpcenter_capacity/,
+  'team workload reads HelpCenter conversation capacity separately');
+assert.match(controlPanel, /hck_capacity/,
+  'team workload reads HCK Ticket capacity separately');
+assert.match(controlPanel, /task" value="capacity"/,
+  'HelpCenter limits use the HelpCenter-only update task');
+assert.match(controlPanel, /task" value="hck_capacity"/,
+  'HCK Ticket limits use the HCK-only update task');
+assert.match(controlPanel, /hcp-capacity-unavailable/,
+  'unverified product capacity is displayed as unavailable instead of a guessed editable default');
+assert.match(controlPanel, /wp_nonce_field\('hc_cp_agent_action'\)/,
+  'workload capacity writes are nonce-protected standard POST forms');
+assert.match(controlPanel, /HC_Agent_Team_Management::manager_assignments_for_users/,
+  'team ownership reads the existing manager relationship records');
+assert.match(teams, /public static function agents_for_manager\(\$manager_id\)/,
+  'direct-report relationships use the existing manager service');
+
+assert.match(controlPanel, /public static function handle_agent_action\(\)/,
+  'team workload edits use the shared Agent Directory post handler');
+assert.match(controlPanel, /can_manage_directory_agent\(\$agent_id, \$task\)/,
+  'the shared write handler checks whether the current manager owns the target agent');
+assert.match(controlPanel, /array\('availability', 'capacity', 'hck_capacity', 'queue'\)/,
+  'managers are limited to availability, separate capacities and queue participation for their own agents');
+assert.match(teams, /public static function update_queue_participation\(/,
+  'queue participation continues to use the durable existing queue service');
+
+assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
+  'Teams & Management navigation and actions do not use AJAX');
+assert.doesNotMatch(controlPanel, /ticket_subject|message_body|transcript_text/i,
+  'team cards and reports do not expose customer conversation content');
+
+console.log('PASS: Control Panel Teams & Management routes, manager scope, separate product workload and standard POST writes');
