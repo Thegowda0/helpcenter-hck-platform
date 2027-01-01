@@ -78,7 +78,7 @@ hc_access_check(
     'HelpCenter revocation preserves shared presence when HCK access remains and takes it offline only when both products are revoked'
 );
 hc_access_check(
-    strpos($reconcile,'if (!\$has_helpcenter && !\$has_hck && function_exists(\'wp_destroy_all_sessions\'))')!==false,
+    strpos($reconcile,'if (!$has_helpcenter && !$has_hck && function_exists(\'wp_destroy_all_sessions\'))')!==false,
     'WordPress sessions are invalidated only after both product permissions are revoked'
 );
 $hckOnline=hc_access_method($hckIntegration,'function hck_get_online_support_agents()','function hck_get_support_agent_response_performance(');
