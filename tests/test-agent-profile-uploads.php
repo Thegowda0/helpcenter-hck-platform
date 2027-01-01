@@ -207,7 +207,7 @@ hc_agent_profile_upload_check(
     && strpos($manage_service, "self::set_availability_session(\$id, \$on ? 'available' : 'offline', 'admin')") !== false
     && strpos($manage_service, "if (\$task === 'force_logout')") !== false
     && strpos($manage_service, 'self::force_logout_agent_account(') !== false
-    && strpos($manage_method, 'self::manage_agent_account(\$id, \$task, $_POST, get_current_user_id())') !== false
+    && strpos($manage_method, 'self::manage_agent_account($id, $task, $_POST, get_current_user_id())') !== false
     && strpos($portal, "set_availability_session(\$agent_id,'offline','admin_force_logout',true)") !== false,
     'admin availability and force-logout actions use the shared account service and persist offline status before session invalidation'
 );
