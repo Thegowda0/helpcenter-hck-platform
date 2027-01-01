@@ -133,10 +133,76 @@ class HC_Agent_Portal {
         if (!class_exists('HC_Core')) {
             wp_send_json_error(array('message' => 'HelpCenter settings are unavailable.'), 500);
         }
-        HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $ids));
+        global $wpdb;
+        $settings_table=$wpdb->prefix.'hc_settings';
+        $setting_key='hc_ai_support_agent_ids';
+        $new_value=implode(',',$ids);
+
+        // Read the previous allow-list before changing it. Removing a custom
+        // HelpCenter staff grant must trigger the same durable work-release
+        // reconciliation as removing the account's WordPress capability.
+        $wpdb->last_error='';
+        $previous_raw=$wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s",
+            $setting_key
+        ));
+        if (!empty($wpdb->last_error)) {
+            wp_send_json_error(array('message'=>'The current HelpCenter staff eligibility could not be read. No changes were saved.'),500);
+        }
+        $previous_ids=array_values(array_unique(array_filter(array_map(
+            'absint',preg_split('/[,;\\s]+/',(string)$previous_raw)
+        ))));
+
+        $wpdb->last_error='';
+        if ($previous_raw===null) {
+            $saved=$wpdb->insert($settings_table,array(
+                'setting_key'=>$setting_key,
+                'setting_value'=>$new_value
+            ),array('%s','%s'));
+        } else {
+            $saved=$wpdb->update(
+                $settings_table,
+                array('setting_value'=>$new_value),
+                array('setting_key'=>$setting_key),
+                array('%s'),
+                array('%s')
+            );
+        }
+        if ($saved===false || !empty($wpdb->last_error)) {
+            wp_send_json_error(array('message'=>'HelpCenter staff eligibility could not be saved.'),500);
+        }
+
+        $wpdb->last_error='';
+        $verified_value=$wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$settings_table} WHERE setting_key=%s",
+            $setting_key
+        ));
+        if (!empty($wpdb->last_error) || (string)$verified_value!==$new_value) {
+            wp_send_json_error(array('message'=>'The saved HelpCenter staff eligibility could not be verified. Retry the save before relying on the new list.'),500);
+        }
+
+        // The settings change is already durable before reconciliation is
+        // queued, so the worker can only observe the new permission decision.
+        $removed_ids=array_values(array_diff($previous_ids,$ids));
+        $queue_failed=array();
+        foreach ($removed_ids as $removed_user_id) {
+            if (!self::queue_agent_access_reconcile($removed_user_id)) {
+                $queue_failed[]=(int)$removed_user_id;
+            }
+        }
+        if ($queue_failed) {
+            error_log('[HelpCenter Agent Access] Eligibility was saved, but access reconciliation could not be queued for accounts: '.implode(',',$queue_failed));
+            wp_send_json_error(array(
+                'message'=>'Eligibility was saved, but existing HelpCenter work could not be queued for cleanup for every removed account. Retry after restoring transactional WordPress options storage.',
+                'reconciliation_pending'=>false,
+                'accounts_requiring_reconciliation'=>$queue_failed,
+            ),503);
+        }
+
         wp_send_json_success(array(
             'message' => 'HelpCenter agent eligibility saved.',
             'selected_additional_users' => count($ids),
+            'removed_staff_reconciliation_queued' => count($removed_ids),
         ));
     }
 

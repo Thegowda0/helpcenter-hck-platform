@@ -58,6 +58,19 @@ hc_access_check(
     strpos($createAgent,'hc_ai_support_agent_ids')===false,
     'new dedicated agent accounts rely on their role grant instead of a persistent allow-list duplicate'
 );
+$saveAccess=hc_access_method($portal,'public static function save_helpcenter_access()','public static function support_role_admin_notice()');
+hc_access_check(
+    strpos($saveAccess,'$previous_raw=$wpdb->get_var')!==false
+    && strpos($saveAccess,'$verified_value=$wpdb->get_var')!==false
+    && strpos($saveAccess,'$removed_ids=array_values(array_diff($previous_ids,$ids))')!==false,
+    'HelpCenter allow-list saves read the prior value, verify the new value and identify removed staff accounts'
+);
+hc_access_check(
+    strpos($saveAccess,'self::queue_agent_access_reconcile($removed_user_id)')!==false
+    && strpos($saveAccess,'$new_value')!==false
+    && strpos($saveAccess,'$queue_failed')!==false,
+    'removed HelpCenter allow-list members are queued only after the new eligibility setting is durably verified'
+);
 $forceLogout=hc_access_method($portal,'public static function force_logout_agent_account(','/** Fail-closed verification');
 hc_access_check(
     strpos($forceLogout,'user_has_helpcenter_access($agent_id,false)')!==false,
