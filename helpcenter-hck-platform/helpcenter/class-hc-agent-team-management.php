@@ -1059,8 +1059,8 @@ final class HC_Agent_Team_Management {
                                         </label>
                                     <?php endif; ?>
                                     <?php if ($manager_can_capacity): ?>
-                                        <label>HelpCenter capacity <input type="number" min="1" max="500" value="<?php echo $hc_ok?(int)$hc_capacity:1; ?>" data-team-capacity="helpcenter"></label>
-                                        <label>HCK capacity <input type="number" min="1" max="500" value="<?php echo $hck_ok?(int)$hck_capacity:15; ?>" data-team-capacity="hck"></label>
+                                        <label>HelpCenter capacity <input type="number" min="1" max="500" value="<?php echo $hc_ok?(int)$hc_capacity:1; ?>" data-team-capacity="helpcenter" data-current-value="<?php echo $hc_ok?(int)$hc_capacity:1; ?>"></label>
+                                        <label>HCK capacity <input type="number" min="1" max="500" value="<?php echo $hck_ok?(int)$hck_capacity:15; ?>" data-team-capacity="hck" data-current-value="<?php echo $hck_ok?(int)$hck_capacity:15; ?>"></label>
                                     <?php endif; ?>
                                     <label><input type="checkbox" data-team-manager-queue="helpcenter" data-current-enabled="<?php echo !empty($hc_queue['excluded'])?'0':'1'; ?>" <?php checked(empty($hc_queue['excluded'])); ?>> Receive new HelpCenter chats</label>
                                     <label><input type="checkbox" data-team-manager-queue="hck" data-current-enabled="<?php echo !empty($hck_queue['excluded'])?'0':'1'; ?>" <?php checked(empty($hck_queue['excluded'])); ?>> Receive new HCK tickets</label>
@@ -1075,7 +1075,7 @@ final class HC_Agent_Team_Management {
                         <div class="hc-agent-team-metrics"><div><small>Team HelpCenter workload</small><strong><?php echo number_format_i18n($manager_hc_total); ?></strong></div><div><small>Team HCK workload</small><strong><?php echo number_format_i18n($manager_hck_total); ?></strong></div></div>
                     <?php endif; ?>
                 <?php endif; ?>
-                <?php if ($manager_can_queue || $manager_can_notes): ?>
+                <?php if ($manager_can_queue || $manager_can_notes || $manager_can_availability || $manager_can_capacity): ?>
                 <div id="hc-agent-manager-team-status" role="status" aria-live="polite"></div>
                 <script id="hc-agent-manager-team-controls">
                 (function(){
