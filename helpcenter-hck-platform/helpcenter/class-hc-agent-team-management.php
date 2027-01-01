@@ -779,8 +779,10 @@ final class HC_Agent_Team_Management {
         if ($cap !== 'delete_user') return $caps;
         $manager_id = absint($args[0] ?? 0);
         $manager = $manager_id ? get_userdata($manager_id) : false;
-        if (!$manager || !in_array('hc_support_manager', (array) $manager->roles, true)) return $caps;
+        if (!$manager) return $caps;
 
+        // Administrator fallback accounts can own teams too. The relationship
+        // table, not the role name, decides whether this user is a team owner.
         global $wpdb;
         $tables = self::tables();
         $wpdb->last_error = '';
