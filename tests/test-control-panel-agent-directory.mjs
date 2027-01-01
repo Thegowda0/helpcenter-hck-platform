@@ -114,5 +114,7 @@ assert.match(roleChanged, /START TRANSACTION[\s\S]*?FOR UPDATE[\s\S]*?external_r
   'external WordPress role changes must lock and audit the team relationship transfer');
 assert.match(roleChanged, /restore_original_roles\([\s\S]*?no active replacement manager exists/,
   'external manager demotion must restore the original role when no valid replacement exists');
+assert.match(roleChanged, /if \(\$leaving_support\)[\s\S]*?queues_deleted/,
+  'agents and managers leaving support must have their product queue controls removed');
 
 console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads, standard POST actions and legacy manager deletion safeguards');

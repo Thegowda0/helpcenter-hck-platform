@@ -49,6 +49,8 @@ hc_team_check(
     strpos($role_changed,'restore_original_roles(')!==false
     && strpos($role_changed,'no active replacement manager exists')!==false
     && strpos($role_changed,'$queues_deleted === false')!==false,
+    && strpos($role_changed,'$leaving_support')!==false
+    && strpos($role_changed,'!in_array($new_role, array(\'hc_support_agent\',\'hc_support_manager\'), true)')!==false,
     'failed external role changes restore the prior role and preserve product access consistency'
 );
 

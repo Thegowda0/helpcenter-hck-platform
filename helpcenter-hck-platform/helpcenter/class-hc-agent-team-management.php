@@ -1009,10 +1009,11 @@ final class HC_Agent_Team_Management {
         $was_manager = in_array('hc_support_manager', $old_roles, true);
         $leaving_manager = $was_manager && $new_role !== 'hc_support_manager';
         $leaving_agent = $was_agent && $new_role !== 'hc_support_agent' && $new_role !== 'hc_support_manager';
+        $leaving_support = ($was_agent || $was_manager) && !in_array($new_role, array('hc_support_agent','hc_support_manager'), true);
         $manager_demoted_to_agent = $was_manager && $new_role === 'hc_support_agent';
         $agent_promoted_to_manager = $was_agent && $new_role === 'hc_support_manager';
 
-        if (!$user_id || (!$leaving_manager && !$leaving_agent && !$agent_promoted_to_manager)) return;
+        if (!$user_id || (!$leaving_manager && !$leaving_agent && !$leaving_support && !$agent_promoted_to_manager)) return;
 
         $tables = self::tables();
         $required_tables = array($wpdb->users, $tables['teams'], $tables['queues'], $tables['audit']);
@@ -1151,7 +1152,7 @@ final class HC_Agent_Team_Management {
             }
         }
 
-        if ($leaving_agent) {
+        if ($leaving_support) {
             $queues_deleted = $wpdb->delete($tables['queues'], array('user_id'=>$user_id), array('%d'));
             if ($queues_deleted === false) {
                 $wpdb->query('ROLLBACK');
