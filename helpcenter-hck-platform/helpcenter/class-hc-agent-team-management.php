@@ -997,6 +997,8 @@ final class HC_Agent_Team_Management {
             $member_ids = array_map('absint', wp_list_pluck($members, 'ID'));
             $queue_states = self::queue_states_for_users($member_ids);
             $manager_can_queue = self::actor_has_permission($user_id,'team_queue');
+            $manager_can_availability = self::actor_has_permission($user_id,'team_availability');
+            $manager_can_capacity = self::actor_has_permission($user_id,'team_capacity');
             $manager_can_notes = self::actor_has_permission($user_id,'team_notes');
             $manager_can_metrics = self::actor_has_permission($user_id,'team_metrics');
             $presence_table = $GLOBALS['wpdb']->prefix . 'hc_ai_support_presence';
@@ -1046,11 +1048,23 @@ final class HC_Agent_Team_Management {
                                 <span class="<?php echo !empty($hc_queue['excluded'])?'is-excluded':'is-included'; ?>">HelpCenter: <?php echo !empty($hc_queue['excluded'])?'Excluded':'Included'; ?></span>
                                 <span class="<?php echo !empty($hck_queue['excluded'])?'is-excluded':'is-included'; ?>">HCK: <?php echo !empty($hck_queue['excluded'])?'Excluded':'Included'; ?></span>
                             </div>
-                            <?php if ($manager_can_queue): ?>
+                            <?php if ($manager_can_availability || $manager_can_capacity || $manager_can_queue): ?>
                                 <div class="hc-agent-team-manager-controls">
+                                    <?php if ($manager_can_availability): ?>
+                                        <label>Availability
+                                            <select data-team-availability="<?php echo $mid; ?>" data-current-available="<?php echo !empty($member_presence['is_available'])?'1':'0'; ?>">
+                                                <option value="1" <?php selected(!empty($member_presence['is_available'])); ?>>Available</option>
+                                                <option value="0" <?php selected(empty($member_presence['is_available'])); ?>>Offline</option>
+                                            </select>
+                                        </label>
+                                    <?php endif; ?>
+                                    <?php if ($manager_can_capacity): ?>
+                                        <label>HelpCenter capacity <input type="number" min="1" max="500" value="<?php echo $hc_ok?(int)$hc_capacity:1; ?>" data-team-capacity="helpcenter"></label>
+                                        <label>HCK capacity <input type="number" min="1" max="500" value="<?php echo $hck_ok?(int)$hck_capacity:15; ?>" data-team-capacity="hck"></label>
+                                    <?php endif; ?>
                                     <label><input type="checkbox" data-team-manager-queue="helpcenter" data-current-enabled="<?php echo !empty($hc_queue['excluded'])?'0':'1'; ?>" <?php checked(empty($hc_queue['excluded'])); ?>> Receive new HelpCenter chats</label>
                                     <label><input type="checkbox" data-team-manager-queue="hck" data-current-enabled="<?php echo !empty($hck_queue['excluded'])?'0':'1'; ?>" <?php checked(empty($hck_queue['excluded'])); ?>> Receive new HCK tickets</label>
-                                    <button type="button" class="button button-small" data-save-team-queues="<?php echo $mid; ?>">Save queue settings</button>
+                                    <button type="button" class="button button-small" data-save-team-settings="<?php echo $mid; ?>">Save team settings</button>
                                 </div>
                             <?php endif; ?>
                             <?php if ($manager_can_notes) self::render_manager_note_thread($user_id,$mid); ?>
@@ -1069,12 +1083,22 @@ final class HC_Agent_Team_Management {
                     var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,status=root.querySelector('#hc-agent-manager-team-status');
                     function send(data){var fd=new FormData();fd.append('action','hc_agent_team_admin');fd.append('nonce',nonce);Object.keys(data).forEach(function(k){fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
                     function report(text,error){if(status)status.textContent=text;if(typeof window.hcOpsToast==='function')window.hcOpsToast(text,error?'error':'success')}
-                    root.querySelectorAll('[data-save-team-queues]').forEach(function(button){button.addEventListener('click',async function(){
-                        var card=button.closest('[data-team-member]'),id=button.dataset.saveTeamQueues;button.disabled=true;
+                    root.querySelectorAll('[data-save-team-settings]').forEach(function(button){button.addEventListener('click',async function(){
+                        var card=button.closest('[data-team-member]'),id=button.dataset.saveTeamSettings;button.disabled=true;
                         try{
+                            var availability=card.querySelector('[data-team-availability]');
+                            if(availability&&availability.value!==availability.dataset.currentAvailable){
+                                var presence=await fetch(ajax,{method:'POST',body:(function(){var fd=new FormData();fd.append('action','hc_agent_manage');fd.append('nonce',nonce);fd.append('task','availability');fd.append('agent_id',id);fd.append('available',availability.value);return fd})(),credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()});
+                                if(!presence.success)throw new Error(presence.data&&presence.data.message||'Availability update failed');
+                                availability.dataset.currentAvailable=availability.value;
+                            }
+                            var hcCapacity=card.querySelector('[data-team-capacity="helpcenter"]');
+                            if(hcCapacity){var hcValue=parseInt(hcCapacity.value,10);if(!Number.isInteger(hcValue)||hcValue<1||hcValue>500)throw new Error('HelpCenter capacity must be between 1 and 500');if(String(hcValue)!==hcCapacity.dataset.currentValue){var r1=await fetch(ajax,{method:'POST',body:(function(){var fd=new FormData();fd.append('action','hc_agent_manage');fd.append('nonce',nonce);fd.append('task','capacity');fd.append('agent_id',id);fd.append('capacity',hcValue);return fd})(),credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()});if(!r1.success)throw new Error(r1.data&&r1.data.message||'HelpCenter capacity update failed');hcCapacity.dataset.currentValue=String(hcValue);}}
+                            var hckCapacity=card.querySelector('[data-team-capacity="hck"]');
+                            if(hckCapacity){var hckValue=parseInt(hckCapacity.value,10);if(!Number.isInteger(hckValue)||hckValue<1||hckValue>500)throw new Error('HCK capacity must be between 1 and 500');if(String(hckValue)!==hckCapacity.dataset.currentValue){var r2=await fetch(ajax,{method:'POST',body:(function(){var fd=new FormData();fd.append('action','hc_agent_manage');fd.append('nonce',nonce);fd.append('task','hck_capacity');fd.append('agent_id',id);fd.append('capacity',hckValue);return fd})(),credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()});if(!r2.success)throw new Error(r2.data&&r2.data.message||'HCK capacity update failed');hckCapacity.dataset.currentValue=String(hckValue);}}
                             for(var i=0;i<2;i++){var product=i===0?'helpcenter':'hck',control=card.querySelector('[data-team-manager-queue="'+product+'"]');if(!control)continue;var enabled=control.checked?'1':'0';if(enabled!==control.dataset.currentEnabled){var result=await send({task:'queue',agent_id:id,product:product,excluded:control.checked?'0':'1'});if(!result.success)throw new Error(result.data&&result.data.message||'Queue participation update failed');control.dataset.currentEnabled=enabled;}}
-                            report('Queue participation updated.',false);window.setTimeout(function(){window.location.reload()},550);
-                        }catch(error){report(error.message||'Queue participation update failed.',true)}
+                            report('Team member settings updated.',false);window.setTimeout(function(){window.location.reload()},550);
+                        }catch(error){report(error.message||'Team member settings update failed.',true)}
                         finally{button.disabled=false}
                     })});
                     root.querySelectorAll('.hc-agent-private-note-form').forEach(function(form){form.addEventListener('submit',async function(event){
