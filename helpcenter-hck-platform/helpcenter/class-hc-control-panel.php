@@ -14,6 +14,7 @@ final class HC_Control_Panel {
         add_action('admin_post_hc_cp_change_staff_role', array(__CLASS__, 'handle_change_staff_role'));
         add_action('admin_post_hc_cp_assign_agent_manager', array(__CLASS__, 'handle_assign_agent_manager'));
         add_action('admin_post_hc_cp_agent_action', array(__CLASS__, 'handle_agent_action'));
+        add_action('admin_post_hc_cp_settings_save', array(__CLASS__, 'handle_settings_save'));
     }
 
     private static function require_admin($nonce_action) {
@@ -753,6 +754,522 @@ final class HC_Control_Panel {
             <?php endif; ?>
         </section>
         <?php
+    }
+
+    private static function control_panel_write_setting_values($helpcenter_values = array(), $hck_values = array()) {
+        global $wpdb;
+        $helpcenter_values = is_array($helpcenter_values) ? $helpcenter_values : array();
+        $hck_values = is_array($hck_values) ? $hck_values : array();
+        $tables = array();
+        if ($helpcenter_values) $tables['helpcenter'] = $wpdb->prefix . 'hc_settings';
+        if ($hck_values) $tables['hck'] = $wpdb->prefix . 'hck_ticket_settings';
+        if (!$tables) return true;
+
+        foreach ($tables as $label => $table) {
+            $wpdb->last_error = '';
+            $found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+            if (!empty($wpdb->last_error) || $found !== $table) {
+                return new WP_Error('settings_store_unavailable', ucfirst($label) . ' settings storage is unavailable. No settings were changed.');
+            }
+            $wpdb->last_error = '';
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $table));
+            $engine = is_object($status) ? strtolower((string) ($status->Engine ?? '')) : '';
+            if (!empty($wpdb->last_error) || $engine !== 'innodb') {
+                error_log('[Control Panel] Settings save requires InnoDB for ' . $table . '; engine=' . ($engine ?: 'unknown'));
+                return new WP_Error('settings_store_not_transactional', ucfirst($label) . ' settings storage must use InnoDB before these settings can be saved safely.');
+            }
+        }
+
+        if ($wpdb->query('START TRANSACTION') === false) {
+            return new WP_Error('settings_transaction_failed', 'The settings save could not start a database transaction. No settings were changed.');
+        }
+
+        $write_group = function ($table, $values) use ($wpdb) {
+            foreach ($values as $raw_key => $raw_value) {
+                $key = sanitize_key($raw_key);
+                if ($key === '') return new WP_Error('invalid_setting_key', 'A settings field had an invalid key.');
+                $value = (string) $raw_value;
+                $wpdb->last_error = '';
+                $exists = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$table} WHERE setting_key=%s LIMIT 1", $key));
+                if (!empty($wpdb->last_error)) return new WP_Error('settings_read_failed', 'An existing setting could not be read. No settings were changed.');
+                if ($exists) {
+                    $saved = $wpdb->update($table, array('setting_value' => $value), array('setting_key' => $key), array('%s'), array('%s'));
+                } else {
+                    $saved = $wpdb->insert($table, array('setting_key' => $key, 'setting_value' => $value), array('%s', '%s'));
+                }
+                if ($saved === false) return new WP_Error('settings_write_failed', 'A setting could not be saved. No settings were accepted.');
+                $wpdb->last_error = '';
+                $verified = $wpdb->get_var($wpdb->prepare("SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1", $key));
+                if (!empty($wpdb->last_error) || $verified === null || (string) $verified !== $value) {
+                    return new WP_Error('settings_verify_failed', 'A saved setting could not be verified. No settings were accepted.');
+                }
+            }
+            return true;
+        };
+
+        if ($helpcenter_values) {
+            $result = $write_group($tables['helpcenter'], $helpcenter_values);
+            if (is_wp_error($result)) {
+                $wpdb->query('ROLLBACK');
+                return $result;
+            }
+        }
+        if ($hck_values) {
+            $result = $write_group($tables['hck'], $hck_values);
+            if (is_wp_error($result)) {
+                $wpdb->query('ROLLBACK');
+                return $result;
+            }
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            error_log('[Control Panel] Settings transaction commit could not be confirmed: ' . $wpdb->last_error);
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('settings_commit_failed', 'The database could not confirm the settings save. Reload and verify the values before retrying.');
+        }
+
+        foreach (array_keys($hck_values) as $key) {
+            wp_cache_delete('hck_setting_' . sanitize_key($key), 'hck');
+        }
+        return true;
+    }
+
+    private static function settings_post_value($key, $default = '') {
+        return isset($_POST[$key]) ? wp_unslash($_POST[$key]) : $default;
+    }
+
+    private static function settings_post_checkbox($key) {
+        return isset($_POST[$key]) && (string) wp_unslash($_POST[$key]) === '1' ? '1' : '0';
+    }
+
+    public static function handle_settings_save() {
+        if (!is_user_logged_in() || !current_user_can('manage_options')) {
+            wp_die('<h1>Administrator access required</h1><p>Only a site administrator can change Control Panel settings.</p>', 'Administrator access required', array('response' => 403));
+        }
+
+        $section = sanitize_key(wp_unslash($_POST['settings_section'] ?? ''));
+        $editable_sections = array('general', 'assignment', 'notifications', 'security', 'advanced');
+        if (!in_array($section, $editable_sections, true)) {
+            wp_die('<h1>Invalid settings section</h1><p>This Control Panel section does not accept settings changes.</p>', 'Invalid settings section', array('response' => 400));
+        }
+        check_admin_referer('hc_cp_settings_save_' . $section);
+
+        $helpcenter = array();
+        $hck = array();
+        $options = array();
+        $success_message = 'Settings saved and verified.';
+
+        if ($section === 'general') {
+            $site_title = sanitize_text_field(self::settings_post_value('hck_site_title'));
+            $primary_color = sanitize_hex_color(self::settings_post_value('hck_primary_color'));
+            $poll_seconds = absint(self::settings_post_value('hc_ai_support_poll_seconds', 2));
+            if ($site_title === '' || strlen($site_title) > 120 || !$primary_color || $poll_seconds < 1 || $poll_seconds > 3) {
+                self::set_flash('settings-general', 'error', 'Enter a site title, a valid HEX colour and a fallback polling interval from 1 to 3 seconds.');
+                self::redirect('settings/general');
+            }
+            $hck['hck_site_title'] = $site_title;
+            $hck['hck_primary_color'] = $primary_color;
+            $helpcenter['hc_ai_support_show_ai_history'] = self::settings_post_checkbox('hc_ai_support_show_ai_history');
+            $helpcenter['hc_ai_support_poll_seconds'] = (string) $poll_seconds;
+            $success_message = 'General support settings saved. HelpCenter and HCK display settings remain in their own stores.';
+        } elseif ($section === 'assignment') {
+            $strategy = sanitize_key(self::settings_post_value('strategy'));
+            $queue_aging = (string) self::settings_post_value('queue_aging_enabled', '');
+            $queue_interval = absint(self::settings_post_value('queue_aging_interval_minutes', 30));
+            $cooldown = absint(self::settings_post_value('cooldown_minutes', 7));
+            $handoff_timeout = absint(self::settings_post_value('handoff_timeout_minutes', 5));
+            $default_capacity = absint(self::settings_post_value('default_workload_capacity', 1));
+            $hc_auto = self::settings_post_checkbox('helpcenter_auto_assign');
+            $hck_auto = self::settings_post_checkbox('hck_auto_assign');
+            $handoff_policy = sanitize_key(self::settings_post_value('handoff_policy', 'timeout'));
+            if (!in_array($strategy, array('lowest_count', 'capacity_balanced', 'capacity_performance'), true)
+                || !in_array($queue_aging, array('0', '1'), true)
+                || $queue_interval < 1 || $queue_interval > 1440
+                || $cooldown > 240
+                || $handoff_timeout < 1 || $handoff_timeout > 60
+                || $default_capacity < 1 || $default_capacity > 500
+                || !in_array($handoff_policy, array('timeout', 'wait_assignment'), true)) {
+                self::set_flash('settings-assignment', 'error', 'Check the routing strategy, queue-aging interval, cooldown, handoff policy and default capacity values. No settings were changed.');
+                self::redirect('settings/assignment');
+            }
+            $helpcenter = array(
+                'hc_ai_support_assignment_strategy' => $strategy,
+                'hc_ai_support_queue_aging_enabled' => $queue_aging,
+                'hc_ai_support_queue_aging_interval_minutes' => (string) $queue_interval,
+                'hc_ai_support_assignment_interval_minutes' => (string) $cooldown,
+                'hc_ai_support_handoff_timeout_minutes' => (string) $handoff_timeout,
+                'hc_ai_support_handoff_policy' => $handoff_policy,
+                'hc_ai_support_default_workload_capacity' => (string) $default_capacity,
+                'hc_ai_support_auto_assign_enabled' => $hc_auto,
+            );
+            $hck = array('hck_auto_assign_enabled' => $hck_auto);
+            $success_message = 'HelpCenter and HCK assignment policies saved independently.';
+        } elseif ($section === 'notifications') {
+            $sound = sanitize_key(self::settings_post_value('hc_ai_support_alert_sound', 'urgent'));
+            $volume = (float) self::settings_post_value('hc_ai_support_alert_volume', '0.9');
+            $recipients_raw = sanitize_text_field(self::settings_post_value('hc_ai_escalation_recipients', ''));
+            $recipients = array_values(array_filter(array_map('trim', preg_split('/[,;]+/', $recipients_raw)), 'strlen'));
+            $invalid_recipients = array_values(array_filter($recipients, function ($email) { return !is_email($email); }));
+            $support_email = sanitize_email(self::settings_post_value('hck_support_email'));
+            if (!in_array($sound, array('urgent', 'bell', 'classic', 'digital', 'chime', 'soft'), true)
+                || !is_finite($volume) || $volume < 0.2 || $volume > 1
+                || $invalid_recipients
+                || !is_email($support_email)) {
+                self::set_flash('settings-notifications', 'error', 'Choose a supported notification sound, a volume from 0.2 to 1.0, valid notification recipients and a valid HCK support email. No settings were changed.');
+                self::redirect('settings/notifications');
+            }
+            $helpcenter = array(
+                'hc_ai_support_notifications_enabled' => self::settings_post_checkbox('hc_ai_support_notifications_enabled'),
+                'hc_ai_support_browser_notifications' => self::settings_post_checkbox('hc_ai_support_browser_notifications'),
+                'hc_ai_support_alert_sound' => $sound,
+                'hc_ai_support_alert_volume' => number_format($volume, 2, '.', ''),
+                'hc_ai_escalation_offline_email' => self::settings_post_checkbox('hc_ai_escalation_offline_email'),
+                'hc_ai_escalation_recipients' => implode(', ', $recipients),
+            );
+            $hck = array(
+                'hck_email_notifications' => self::settings_post_checkbox('hck_email_notifications'),
+                'hck_support_email' => $support_email,
+            );
+            $success_message = 'Notification preferences saved. HelpCenter alerts and HCK email settings remain independent.';
+        } elseif ($section === 'security') {
+            $media_enabled = self::settings_post_checkbox('hc_ai_support_media_enabled');
+            $max_files = absint(self::settings_post_value('hc_ai_support_max_files_per_message', 3));
+            $retention_days = absint(self::settings_post_value('hc_ai_support_attachment_retention_days', 30));
+            $cleanup_enabled = self::settings_post_checkbox('hc_ai_support_attachment_auto_cleanup');
+            $cleanup_frequency = sanitize_key(self::settings_post_value('hc_ai_support_attachment_cleanup_frequency', 'daily'));
+            $hck_max_size = absint(self::settings_post_value('hck_max_attachment_size', 10));
+            $hck_types_raw = (string) self::settings_post_value('hck_allowed_file_types', 'jpg,jpeg,png,webp,pdf,zip,doc,docx');
+            $image_mb = absint(self::settings_post_value('hc_ai_support_image_max_mb', 5));
+            $video_mb = absint(self::settings_post_value('hc_ai_support_video_max_mb', 20));
+            $text_mb = absint(self::settings_post_value('hc_ai_support_text_max_mb', 2));
+            $file_mb = absint(self::settings_post_value('hc_ai_support_file_max_mb', 10));
+            $zip_mb = absint(self::settings_post_value('hc_ai_support_zip_max_mb', 20));
+            $types = array_values(array_unique(array_filter(array_map(function ($type) {
+                return preg_replace('/[^a-z0-9]/', '', strtolower(trim($type)));
+            }, explode(',', $hck_types_raw)))));
+            $blocked = function_exists('hck_blocked_extensions') ? array_map('strtolower', (array) hck_blocked_extensions()) : array('php', 'phtml', 'phar', 'cgi', 'pl', 'exe', 'sh', 'js', 'html', 'htm');
+            $types = array_values(array_diff($types, $blocked));
+            if ($max_files < 1 || $max_files > 3
+                || $retention_days < 1 || $retention_days > 3650
+                || !in_array($cleanup_frequency, array('daily', 'hc_weekly', 'hc_monthly'), true)
+                || $hck_max_size < 1 || $hck_max_size > 100
+                || !$types
+                || min($image_mb, $video_mb, $text_mb, $file_mb, $zip_mb) < 1
+                || max($image_mb, $video_mb, $text_mb, $file_mb, $zip_mb) > 100) {
+                self::set_flash('settings-security', 'error', 'Check the file-count, file-size, retention, cleanup-frequency and allowed file-type values. Executable and blocked types are never accepted.');
+                self::redirect('settings/security');
+            }
+            $helpcenter = array(
+                'hc_ai_support_media_enabled' => $media_enabled,
+                'hc_ai_support_max_files_per_message' => (string) $max_files,
+                'hc_ai_support_image_max_mb' => (string) $image_mb,
+                'hc_ai_support_video_max_mb' => (string) $video_mb,
+                'hc_ai_support_text_max_mb' => (string) $text_mb,
+                'hc_ai_support_file_max_mb' => (string) $file_mb,
+                'hc_ai_support_zip_max_mb' => (string) $zip_mb,
+                'hc_ai_support_attachment_retention_days' => (string) $retention_days,
+                'hc_ai_support_attachment_auto_cleanup' => $cleanup_enabled,
+                'hc_ai_support_attachment_cleanup_frequency' => $cleanup_frequency,
+            );
+            $hck = array(
+                'hck_max_attachment_size' => (string) $hck_max_size,
+                'hck_allowed_file_types' => implode(',', $types),
+            );
+            $success_message = 'Upload permissions, file limits and private attachment retention settings saved.';
+        } elseif ($section === 'advanced') {
+            $auto_close_enabled = self::settings_post_checkbox('hck_auto_close_enabled');
+            $auto_close_days = absint(self::settings_post_value('hck_auto_close_days', 7));
+            $reminder_days = absint(self::settings_post_value('hck_reminder_days', 3));
+            $reopen_days = absint(self::settings_post_value('hck_reopen_window_days', 14));
+            if ($auto_close_days < 1 || $auto_close_days > 90
+                || $reminder_days < 1 || $reminder_days > 30
+                || $reopen_days < 1 || $reopen_days > 90
+                || ($auto_close_enabled === '1' && $reminder_days >= $auto_close_days)) {
+                self::set_flash('settings-advanced', 'error', 'Use an auto-close period of 1–90 days, a reminder of 1–30 days before auto-close, and a reopen window of 1–90 days. No settings were changed.');
+                self::redirect('settings/advanced');
+            }
+            $hck = array(
+                'hck_auto_close_enabled' => $auto_close_enabled,
+                'hck_auto_close_days' => (string) $auto_close_days,
+                'hck_reminder_days' => (string) $reminder_days,
+            );
+            $options['hck_reopen_window_days'] = $reopen_days;
+            $success_message = 'Advanced HCK lifecycle settings saved.';
+        }
+
+        $saved = self::control_panel_write_setting_values($helpcenter, $hck);
+        if (is_wp_error($saved)) {
+            self::set_flash('settings-' . $section, 'error', $saved->get_error_message());
+            self::redirect('settings/' . $section);
+        }
+        foreach ($options as $option_key => $option_value) {
+            update_option($option_key, $option_value);
+            if ((string) get_option($option_key, '') !== (string) $option_value) {
+                self::set_flash('settings-' . $section, 'error', 'The settings table saved, but the WordPress option ' . $option_key . ' could not be verified.');
+                self::redirect('settings/' . $section);
+            }
+        }
+        if ($section === 'security') {
+            wp_clear_scheduled_hook('hc_ai_attachment_cleanup_daily');
+            if ($cleanup_enabled === '1') {
+                wp_schedule_event(time() + HOUR_IN_SECONDS, $cleanup_frequency, 'hc_ai_attachment_cleanup_daily');
+            }
+        }
+        self::set_flash('settings-' . $section, 'success', $success_message);
+        self::redirect('settings/' . $section);
+    }
+
+    private static function render_settings_form_open($section) {
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="hcp-settings-form">';
+        echo '<input type="hidden" name="action" value="hc_cp_settings_save">';
+        echo '<input type="hidden" name="settings_section" value="' . esc_attr($section) . '">';
+        wp_nonce_field('hc_cp_settings_save_' . $section);
+    }
+
+    private static function render_settings_save_button($label = 'Save Settings') {
+        echo '<div class="hcp-settings-save-row"><span>Changes are saved to the existing HelpCenter and HCK settings stores.</span><button type="submit" class="hcp-primary-button"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> ' . esc_html($label) . '</button></div>';
+    }
+
+    private static function render_settings_general() {
+        $hc_history = HC_Core::get_setting('hc_ai_support_show_ai_history', '1');
+        $hc_poll = max(1, min(3, absint(HC_Core::get_setting('hc_ai_support_poll_seconds', '2')) ?: 2));
+        $hck_title = hck_get_setting('hck_site_title', 'Support Center');
+        $hck_color = hck_get_setting('hck_primary_color', '#6366F1');
+        ?>
+        <section class="hcp-settings-grid">
+            <article class="hcp-settings-card"><div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-building" aria-hidden="true"></i></span><div><h3>HCK Support Center identity</h3><p>Public ticket-center title and accent colour.</p></div></div>
+                <?php self::render_settings_form_open('general'); ?>
+                <label><span>Support Center title</span><input type="text" name="hck_site_title" maxlength="120" value="<?php echo esc_attr($hck_title); ?>" required></label>
+                <label><span>Primary colour</span><input type="color" name="hck_primary_color" value="<?php echo esc_attr($hck_color); ?>" required></label>
+                <div class="hcp-settings-card-foot"><span>Changes affect HCK customer-facing branding only.</span><button type="submit" class="hcp-small-button">Save branding</button></div>
+                <?php echo '</form>'; ?>
+            </article>
+            <article class="hcp-settings-card"><div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><div><h3>HelpCenter agent context</h3><p>Controls how much AI conversation context appears in assigned support tickets.</p></div></div>
+                <?php self::render_settings_form_open('general'); ?>
+                <label class="hcp-settings-switch"><input type="checkbox" name="hc_ai_support_show_ai_history" value="1" <?php checked($hc_history, '1'); ?>><span><strong>Show AI conversation history</strong><small>Allow assigned agents to review the complete AI conversation when handling a human handoff.</small></span></label>
+                <label><span>Realtime fallback polling</span><select name="hc_ai_support_poll_seconds"><?php for ($n=1; $n<=3; $n++): ?><option value="<?php echo $n; ?>" <?php selected($hc_poll, $n); ?>>Every <?php echo $n; ?> second<?php echo $n===1?'':'s'; ?></option><?php endfor; ?></select><small>Used only when Ably realtime delivery is disconnected.</small></label>
+                <div class="hcp-settings-card-foot"><span>Does not change Ably configuration or ticket ownership.</span><button type="submit" class="hcp-small-button">Save HelpCenter settings</button></div>
+                <?php echo '</form>'; ?>
+            </article>
+        </section>
+        <?php
+    }
+
+    private static function render_settings_assignment() {
+        $strategy = HC_Core::get_setting('hc_ai_support_assignment_strategy', 'lowest_count');
+        if (!in_array($strategy, array('lowest_count', 'capacity_balanced', 'capacity_performance'), true)) $strategy = 'lowest_count';
+        $queue_aging = HC_Core::get_setting('hc_ai_support_queue_aging_enabled', '0');
+        $queue_interval = max(1, min(1440, absint(HC_Core::get_setting('hc_ai_support_queue_aging_interval_minutes', '30')) ?: 30));
+        $cooldown = max(0, min(240, absint(HC_Core::get_setting('hc_ai_support_assignment_interval_minutes', '7'))));
+        $handoff_timeout = max(1, min(60, absint(HC_Core::get_setting('hc_ai_support_handoff_timeout_minutes', '5')) ?: 5));
+        $handoff_policy = HC_Core::get_setting('hc_ai_support_handoff_policy', 'timeout');
+        $default_capacity = max(1, min(500, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')) ?: 1));
+        $hc_auto = HC_Core::get_setting('hc_ai_support_auto_assign_enabled', '0');
+        $hck_auto = hck_get_setting('hck_auto_assign_enabled', '0');
+        ?>
+        <?php self::render_settings_form_open('assignment'); ?>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-route" aria-hidden="true"></i></span><div><h3>Automatic assignment</h3><p>Turn the HelpCenter and HCK queues on or off independently. Disabled queues keep work for manual routing.</p></div></div>
+            <div class="hcp-settings-two-col">
+                <label class="hcp-settings-switch"><input type="checkbox" name="helpcenter_auto_assign" value="1" <?php checked($hc_auto, '1'); ?>><span><strong>Automatic HelpCenter assignment</strong><small>Human conversations and AI escalations only.</small></span></label>
+                <label class="hcp-settings-switch"><input type="checkbox" name="hck_auto_assign" value="1" <?php checked($hck_auto, '1'); ?>><span><strong>Automatic HCK Ticket assignment</strong><small>Customer support tickets only. This switch does not affect HelpCenter routing.</small></span></label>
+            </div>
+        </section>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i></span><div><h3>Distribution and priority</h3><p>Choose how eligible agents with available capacity are balanced. Queue aging is applied independently to each product queue.</p></div></div>
+            <div class="hcp-settings-two-col">
+                <label><span>Agent distribution strategy</span><select name="strategy"><option value="lowest_count" <?php selected($strategy, 'lowest_count'); ?>>Lowest active count</option><option value="capacity_balanced" <?php selected($strategy, 'capacity_balanced'); ?>>Balanced by capacity utilisation</option><option value="capacity_performance" <?php selected($strategy, 'capacity_performance'); ?>>Capacity weighted with performance tie-break</option></select></label>
+                <label class="hcp-settings-switch"><input type="checkbox" name="queue_aging_enabled" value="1" <?php checked($queue_aging, '1'); ?>><span><strong>Enable queue aging</strong><small>Age eligible items inside their own product queue. Does not combine HelpCenter and HCK queues.</small></span></label>
+                <label><span>Queue aging interval (minutes)</span><input type="number" name="queue_aging_interval_minutes" min="1" max="1440" value="<?php echo $queue_interval; ?>" required></label>
+                <label><span>Shared post-conversation cooldown (minutes)</span><input type="number" name="cooldown_minutes" min="0" max="240" value="<?php echo $cooldown; ?>" required><small>Availability protection is shared; active-work limits remain product-specific.</small></label>
+            </div>
+        </section>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-clock" aria-hidden="true"></i></span><div><h3>Handoff and capacity defaults</h3><p>Set when a HelpCenter handoff becomes a follow-up and the default HelpCenter agent limit.</p></div></div>
+            <div class="hcp-settings-two-col">
+                <label><span>Handoff policy</span><select name="handoff_policy"><option value="timeout" <?php selected($handoff_policy, 'timeout'); ?>>Create follow-up after timeout</option><option value="wait_assignment" <?php selected($handoff_policy, 'wait_assignment'); ?>>Wait until an agent is assigned</option></select></label>
+                <label><span>Handoff timeout (minutes)</span><input type="number" name="handoff_timeout_minutes" min="1" max="60" value="<?php echo $handoff_timeout; ?>" required><small>Only used by the timeout policy.</small></label>
+                <label><span>Default HelpCenter conversation capacity</span><input type="number" name="default_workload_capacity" min="1" max="500" value="<?php echo $default_capacity; ?>" required><small>HCK Ticket capacity remains independently configured.</small></label>
+            </div>
+        </section>
+        <?php self::render_settings_save_button('Save assignment policy'); ?>
+        <?php echo '</form>'; ?>
+        <?php
+    }
+
+    private static function render_settings_team() {
+        $rows = self::team_manager_rows();
+        $agent_count = 0;
+        $fallbacks = 0;
+        foreach ($rows as $row) {
+            $agent_count += count((array) ($row['agents'] ?? array()));
+            if (($row['manager']['role'] ?? '') === 'administrator') $fallbacks++;
+        }
+        ?>
+        <div class="hcp-settings-grid">
+            <article class="hcp-settings-card">
+                <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-people-group" aria-hidden="true"></i></span><div><h3>Team ownership policy</h3><p>Every Support Agent has one assigned manager. Managers are existing Support Manager WordPress accounts; no additional team or department identity is created.</p></div></div>
+                <div class="hcp-settings-stat-row"><div><strong><?php echo count($rows); ?></strong><span>Teams visible</span></div><div><strong><?php echo $agent_count; ?></strong><span>Assigned agents</span></div><div><strong><?php echo $fallbacks; ?></strong><span>Admin fallback teams</span></div></div>
+                <p class="hcp-settings-note">Manager role changes and manager demotion are protected by the replacement-manager transfer workflow. Administrators retain global visibility; managers are restricted to their own direct reports.</p>
+                <div class="hcp-settings-card-foot"><a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/')); ?>">Manage teams</a><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/users-and-roles/')); ?>">Users &amp; Roles</a></div>
+            </article>
+            <article class="hcp-settings-card">
+                <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-list-check" aria-hidden="true"></i></span><div><h3>Independent queue participation</h3><p>HelpCenter and HCK queue inclusion is managed separately for each agent.</p></div></div>
+                <p class="hcp-settings-note">Excluding an agent from a product queue prevents new automatic assignments in that queue. It does not change login availability, remove existing assignments or affect the other product.</p>
+                <div class="hcp-settings-card-foot"><a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Open Agent Directory</a><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/workload/')); ?>">Team workload</a></div>
+            </article>
+        </div>
+        <?php
+    }
+
+    private static function render_settings_availability() {
+        $directory = class_exists('HC_Agent_Portal') ? HC_Agent_Portal::get_agent_directory_data(null) : array('agents' => array());
+        $agents = (array) ($directory['agents'] ?? array());
+        $online = count(array_filter($agents, function ($agent) { return !empty($agent['online']); }));
+        $offline = max(0, count($agents) - $online);
+        ?>
+        <div class="hcp-settings-grid">
+            <article class="hcp-settings-card">
+                <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-signal" aria-hidden="true"></i></span><div><h3>Live agent availability</h3><p>Current staff presence from the existing HelpCenter heartbeat and availability ledger.</p></div></div>
+                <div class="hcp-settings-stat-row"><div><strong><?php echo $online; ?></strong><span>Online</span></div><div><strong><?php echo $offline; ?></strong><span>Offline</span></div><div><strong><?php echo count($agents); ?></strong><span>Staff records</span></div></div>
+                <p class="hcp-settings-note">An agent is shown online only while the availability flag is enabled and its heartbeat is fresh (35 seconds). Force logout writes a durable offline marker and invalidates the agent's WordPress sessions.</p>
+                <div class="hcp-settings-card-foot"><a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Manage agent availability</a></div>
+            </article>
+            <article class="hcp-settings-card">
+                <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><div><h3>Shared presence, separate workload</h3><p>Availability is shared across the support platform; capacity and queue participation are product-specific.</p></div></div>
+                <p class="hcp-settings-note">The system does not allow a queue exclusion to silently mark an agent offline. Cooldown is configured on Assignment Settings. Heartbeat freshness is a safety threshold, not an administrator-tunable timeout.</p>
+                <div class="hcp-settings-card-foot"><a class="hcp-small-button" href="<?php echo esc_url(home_url('/control-panel/settings/assignment/')); ?>">Assignment settings</a><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Agent directory</a></div>
+            </article>
+        </div>
+        <?php
+    }
+
+    private static function render_settings_notifications() {
+        $enabled = HC_Core::get_setting('hc_ai_support_notifications_enabled', '1');
+        $browser = HC_Core::get_setting('hc_ai_support_browser_notifications', '1');
+        $sound = HC_Core::get_setting('hc_ai_support_alert_sound', 'urgent');
+        $volume = max(0.2, min(1, (float) HC_Core::get_setting('hc_ai_support_alert_volume', '0.9')));
+        $offline_email = HC_Core::get_setting('hc_ai_escalation_offline_email', '1');
+        $recipients = HC_Core::get_setting('hc_ai_escalation_recipients', get_option('admin_email'));
+        $hck_email = hck_get_setting('hck_email_notifications', '1');
+        $hck_support_email = hck_get_setting('hck_support_email', get_option('admin_email'));
+        ?>
+        <?php self::render_settings_form_open('notifications'); ?>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><div><h3>Shared agent alerts</h3><p>The sound policy is shared by HelpCenter and HCK agent workspaces. Each agent can still mute alerts and adjust their own volume.</p></div></div>
+            <div class="hcp-settings-two-col">
+                <label class="hcp-settings-switch"><input type="checkbox" name="hc_ai_support_notifications_enabled" value="1" <?php checked($enabled, '1'); ?>><span><strong>Enable message sound alerts</strong><small>Administrator-selected sound for new messages and assigned work.</small></span></label>
+                <label class="hcp-settings-switch"><input type="checkbox" name="hc_ai_support_browser_notifications" value="1" <?php checked($browser, '1'); ?>><span><strong>Enable browser notifications</strong><small>Browsers still require permission from the device user.</small></span></label>
+                <label><span>Global sound</span><select name="hc_ai_support_alert_sound"><?php foreach (array('urgent'=>'Urgent · multi-tone','bell'=>'Bright bell','classic'=>'Classic ring','digital'=>'Digital ping','chime'=>'Chime','soft'=>'Soft tone') as $key=>$label): ?><option value="<?php echo esc_attr($key); ?>" <?php selected($sound, $key); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label>
+                <label><span>Global sound volume</span><input type="range" name="hc_ai_support_alert_volume" min="0.2" max="1" step="0.05" value="<?php echo esc_attr(number_format($volume, 2, '.', '')); ?>"><small>Individual agent volume preferences remain independent.</small></label>
+            </div>
+        </section>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span><div><h3>HelpCenter follow-up alerts</h3><p>These emails are used when a handoff needs follow-up notification.</p></div></div>
+            <label class="hcp-settings-switch"><input type="checkbox" name="hc_ai_escalation_offline_email" value="1" <?php checked($offline_email, '1'); ?>><span><strong>Notify when no agent joins within the handoff window</strong><small>HelpCenter-specific notification; HCK email preferences are separate.</small></span></label>
+            <label><span>Follow-up notification recipients</span><input type="text" name="hc_ai_escalation_recipients" value="<?php echo esc_attr($recipients); ?>" placeholder="support@example.com, manager@example.com"><small>Enter one or more valid email addresses, separated by commas.</small></label>
+        </section>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span><div><h3>HCK email notifications</h3><p>Controls HCK ticket email delivery independently from browser and sound alerts.</p></div></div>
+            <div class="hcp-settings-two-col">
+                <label class="hcp-settings-switch"><input type="checkbox" name="hck_email_notifications" value="1" <?php checked($hck_email, '1'); ?>><span><strong>Enable HCK email notifications</strong><small>Does not change HelpCenter chat alerts or agent browser preferences.</small></span></label>
+                <label><span>HCK support email</span><input type="email" name="hck_support_email" value="<?php echo esc_attr($hck_support_email); ?>" required></label>
+            </div>
+        </section>
+        <?php self::render_settings_save_button('Save notification settings'); ?>
+        <?php echo '</form>'; ?>
+        <?php
+    }
+
+    private static function render_settings_security() {
+        $media = HC_Core::get_setting('hc_ai_support_media_enabled', '1');
+        $max_files = max(1, min(3, absint(HC_Core::get_setting('hc_ai_support_max_files_per_message', '3')) ?: 3));
+        $retention = max(1, min(3650, absint(HC_Core::get_setting('hc_ai_support_attachment_retention_days', '30')) ?: 30));
+        $cleanup = HC_Core::get_setting('hc_ai_support_attachment_auto_cleanup', '1');
+        $frequency = HC_Core::get_setting('hc_ai_support_attachment_cleanup_frequency', 'daily');
+        $image_mb = max(1, min(100, absint(HC_Core::get_setting('hc_ai_support_image_max_mb', '5')) ?: 5));
+        $video_mb = max(1, min(100, absint(HC_Core::get_setting('hc_ai_support_video_max_mb', '20')) ?: 20));
+        $text_mb = max(1, min(100, absint(HC_Core::get_setting('hc_ai_support_text_max_mb', '2')) ?: 2));
+        $file_mb = max(1, min(100, absint(HC_Core::get_setting('hc_ai_support_file_max_mb', '10')) ?: 10));
+        $zip_mb = max(1, min(100, absint(HC_Core::get_setting('hc_ai_support_zip_max_mb', '20')) ?: 20));
+        $hck_size = max(1, min(100, absint(hck_get_setting('hck_max_attachment_size', '10')) ?: 10));
+        $hck_types = hck_get_setting('hck_allowed_file_types', 'jpg,jpeg,png,webp,pdf,zip,doc,docx');
+        ?>
+        <?php self::render_settings_form_open('security'); ?>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-paperclip" aria-hidden="true"></i></span><div><h3>HelpCenter conversation attachments</h3><p>File sharing and per-file-class limits for HelpCenter customer/agent conversations.</p></div></div>
+            <label class="hcp-settings-switch"><input type="checkbox" name="hc_ai_support_media_enabled" value="1" <?php checked($media, '1'); ?>><span><strong>Allow conversation file sharing</strong><small>Master switch for HelpCenter conversation attachments.</small></span></label>
+            <div class="hcp-settings-two-col">
+                <label><span>Maximum files per message</span><input type="number" name="hc_ai_support_max_files_per_message" min="1" max="3" value="<?php echo $max_files; ?>" required></label>
+                <label><span>Private attachment retention (days)</span><input type="number" name="hc_ai_support_attachment_retention_days" min="1" max="3650" value="<?php echo $retention; ?>" required><small>Expired, eligible private attachments are removed by the scheduled cleanup.</small></label>
+            </div>
+            <div class="hcp-settings-two-col">
+                <label><span>Images · MB</span><input type="number" name="hc_ai_support_image_max_mb" min="1" max="100" value="<?php echo $image_mb; ?>" required></label>
+                <label><span>Videos · MB</span><input type="number" name="hc_ai_support_video_max_mb" min="1" max="100" value="<?php echo $video_mb; ?>" required></label>
+                <label><span>Text / CSV · MB</span><input type="number" name="hc_ai_support_text_max_mb" min="1" max="100" value="<?php echo $text_mb; ?>" required></label>
+                <label><span>PDF / documents · MB</span><input type="number" name="hc_ai_support_file_max_mb" min="1" max="100" value="<?php echo $file_mb; ?>" required></label>
+                <label><span>ZIP · MB</span><input type="number" name="hc_ai_support_zip_max_mb" min="1" max="100" value="<?php echo $zip_mb; ?>" required></label>
+            </div>
+            <div class="hcp-settings-two-col">
+                <label class="hcp-settings-switch"><input type="checkbox" name="hc_ai_support_attachment_auto_cleanup" value="1" <?php checked($cleanup, '1'); ?>><span><strong>Enable scheduled private-file cleanup</strong><small>Only eligible expired, unreferenced private attachment objects are cleaned.</small></span></label>
+                <label><span>Cleanup frequency</span><select name="hc_ai_support_attachment_cleanup_frequency"><option value="daily" <?php selected($frequency, 'daily'); ?>>Daily</option><option value="hc_weekly" <?php selected($frequency, 'hc_weekly'); ?>>Weekly</option><option value="hc_monthly" <?php selected($frequency, 'hc_monthly'); ?>>Every 30 days</option></select></label>
+            </div>
+        </section>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><div><h3>HCK Ticket attachments</h3><p>HCK has a separate maximum file size and extension allow-list. Executable and blocked extensions remain denied server-side.</p></div></div>
+            <div class="hcp-settings-two-col">
+                <label><span>Maximum file size · MB</span><input type="number" name="hck_max_attachment_size" min="1" max="100" value="<?php echo $hck_size; ?>" required></label>
+                <label><span>Allowed file extensions</span><input type="text" name="hck_allowed_file_types" value="<?php echo esc_attr($hck_types); ?>" placeholder="jpg,jpeg,png,webp,pdf,zip,doc,docx" required><small>Comma-separated. Executable and blocked extensions are removed automatically.</small></label>
+            </div>
+        </section>
+        <?php self::render_settings_save_button('Save security settings'); ?>
+        <?php echo '</form>'; ?>
+        <?php
+    }
+
+    private static function render_settings_advanced() {
+        $auto_close = hck_get_setting('hck_auto_close_enabled', '1');
+        $auto_close_days = max(1, min(90, absint(hck_get_setting('hck_auto_close_days', '7')) ?: 7));
+        $reminder_days = max(1, min(30, absint(hck_get_setting('hck_reminder_days', '3')) ?: 3));
+        $reopen_days = max(1, min(90, absint(get_option('hck_reopen_window_days', 14)) ?: 14));
+        ?>
+        <?php self::render_settings_form_open('advanced'); ?>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-gears" aria-hidden="true"></i></span><div><h3>HCK ticket lifecycle</h3><p>Control reminder timing and automatic closure of inactive HCK tickets. These rules do not close HelpCenter conversations.</p></div></div>
+            <label class="hcp-settings-switch"><input type="checkbox" name="hck_auto_close_enabled" value="1" <?php checked($auto_close, '1'); ?>><span><strong>Enable automatic ticket closure</strong><small>When enabled, inactive HCK tickets close after the configured period.</small></span></label>
+            <div class="hcp-settings-two-col">
+                <label><span>Auto-close after (days)</span><input type="number" name="hck_auto_close_days" min="1" max="90" value="<?php echo $auto_close_days; ?>" required></label>
+                <label><span>Send reminder after (days)</span><input type="number" name="hck_reminder_days" min="1" max="30" value="<?php echo $reminder_days; ?>" required><small>Must be earlier than auto-close when automatic closure is enabled.</small></label>
+                <label><span>Customer reopen request window (days)</span><input type="number" name="hck_reopen_window_days" min="1" max="90" value="<?php echo $reopen_days; ?>" required><small>Reopen requests still require agent or supervisor approval.</small></label>
+            </div>
+        </section>
+        <section class="hcp-settings-card">
+            <div class="hcp-settings-card-head"><span class="hcp-settings-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></span><div><h3>Advanced runtime controls</h3><p>Ably credentials, Cloudflare/R2 and AI provider settings remain in Platform Configuration. This page changes only the HCK lifecycle values above.</p></div></div>
+            <div class="hcp-settings-card-foot"><a class="hcp-small-button" href="<?php echo esc_url(home_url('/support-operations/platform/')); ?>">Open Platform Configuration</a><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/settings/assignment/')); ?>">Assignment &amp; queue policy</a></div>
+        </section>
+        <?php self::render_settings_save_button('Save advanced settings'); ?>
+        <?php echo '</form>'; ?>
+        <?php
+    }
+
+    public static function render_settings($section) {
+        if (!current_user_can('manage_options')) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">Administrator access is required to view Control Panel Settings.</div>';
+            return;
+        }
+        $section = sanitize_key($section);
+        $allowed = array('general', 'assignment', 'team', 'availability', 'notifications', 'security', 'advanced');
+        if (!in_array($section, $allowed, true)) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">Unknown settings section.</div>';
+            return;
+        }
+        echo self::user_flash('settings-' . $section);
+        if ($section === 'general') self::render_settings_general();
+        elseif ($section === 'assignment') self::render_settings_assignment();
+        elseif ($section === 'team') self::render_settings_team();
+        elseif ($section === 'availability') self::render_settings_availability();
+        elseif ($section === 'notifications') self::render_settings_notifications();
+        elseif ($section === 'security') self::render_settings_security();
+        elseif ($section === 'advanced') self::render_settings_advanced();
     }
 
     public static function render_create_agent() {
