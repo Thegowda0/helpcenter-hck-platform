@@ -53,8 +53,8 @@ assert.match(controlPanel, /array\('new','in_review','resolved'\)/,
   'the Control Panel uses the existing report status vocabulary');
 assert.match(controlPanel, /admin_note/,
   'internal triage notes use the existing private admin_note field');
-assert.match(controlPanel, /array_merge\(self::current_manager_team_ids\(\), array\(get_current_user_id\(\)\)\)/,
-  'managers can review their own reports and reports from direct-report agents only');
+assert.ok(controlPanel.includes('$report_scope = array_values(array_unique(array_filter(array_merge($team_ids, array(get_current_user_id())))));'),
+  'manager report-list visibility includes their own reports and current direct-report submissions');
 assert.ok(controlPanel.includes('UPDATE ${table} AS r\n                LEFT JOIN ${teams_table} AS tm ON tm.agent_id = r.user_id'),
   'manager bug-report updates join the live team relation in the write statement');
 assert.ok(controlPanel.includes('WHERE r.id = %d AND (r.user_id = %d OR tm.manager_id = %d)'),
