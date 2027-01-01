@@ -4344,19 +4344,24 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             );
         }
 
-        // New agents receive an independent HelpCenter conversation limit. HCK
-        // tickets retain their own separate per-user capacity and default.
-        $default_live_capacity = max(1, min(500, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')) ?: 1));
-        $live_capacity = max(1, min(500, absint($input['live_capacity'] ?? $default_live_capacity) ?: $default_live_capacity));
-        $capacity_saved = false;
-        if (function_exists('hck_sync_agent_helpcenter_capacity')) {
-            $capacity_saved = hck_sync_agent_helpcenter_capacity($id, $live_capacity);
-        }
-        if (!$capacity_saved) {
-            $capacity_map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
-            if (!is_array($capacity_map)) $capacity_map = array();
-            $capacity_map[(string) $id] = $live_capacity;
-            HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($capacity_map));
+        // New agents inherit their manager's team defaults, then the global
+        // product default. Save an individual HelpCenter override only when the
+        // account-creation form explicitly supplied one.
+        $live_capacity_raw = (isset($input['live_capacity']) && !is_array($input['live_capacity']))
+            ? trim((string) wp_unslash($input['live_capacity']))
+            : '';
+        if ($live_capacity_raw !== '') {
+            $live_capacity = max(1, min(500, absint($live_capacity_raw)));
+            $capacity_saved = false;
+            if (function_exists('hck_sync_agent_helpcenter_capacity')) {
+                $capacity_saved = hck_sync_agent_helpcenter_capacity($id, $live_capacity);
+            }
+            if (!$capacity_saved) {
+                $capacity_map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+                if (!is_array($capacity_map)) $capacity_map = array();
+                $capacity_map[(string) $id] = $live_capacity;
+                HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($capacity_map));
+            }
         }
 
         // The dedicated role grants HelpCenter access; do not add this account
@@ -5174,7 +5179,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $map[(string) $id] = $cap;
                 HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($map));
             }
-            return array('message' => 'HelpCenter conversation capacity updated.');
+            return array('message' => 'HelpCenter individual capacity override saved.');
+        }
+
+        if ($task === 'reset_capacity') {
+            if (!function_exists('hck_clear_agent_helpcenter_capacity_override')
+                || !hck_clear_agent_helpcenter_capacity_override($id)) {
+                return new WP_Error('helpcenter_capacity_reset_failed', 'The HelpCenter individual override could not be cleared.');
+            }
+            return array('message' => 'HelpCenter capacity now inherits the manager/team default or global default.');
         }
 
         if ($task === 'hck_capacity') {
@@ -5185,7 +5198,15 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             if (!hck_sync_agent_ticket_capacity($id, $cap)) {
                 return new WP_Error('hck_capacity_failed', 'HCK Ticket capacity could not be saved.');
             }
-            return array('message' => 'HCK Ticket capacity updated independently of HelpCenter.');
+            return array('message' => 'HCK Ticket individual capacity override saved.');
+        }
+
+        if ($task === 'reset_hck_capacity') {
+            if (!function_exists('hck_clear_agent_ticket_capacity_override')
+                || !hck_clear_agent_ticket_capacity_override($id)) {
+                return new WP_Error('hck_capacity_reset_failed', 'The HCK Ticket individual override could not be cleared.');
+            }
+            return array('message' => 'HCK Ticket capacity now inherits the manager/team default or global default.');
         }
 
         if ($task === 'force_logout') {
