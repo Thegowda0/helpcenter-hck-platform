@@ -4337,10 +4337,35 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $team_assignment = HC_Agent_Team_Management::assign_agent($id, $manager_id, $actor_id);
         if (is_wp_error($team_assignment)) {
             require_once ABSPATH . 'wp-admin/includes/user.php';
-            wp_delete_user($id);
+
+            // This account has not been invited or exposed to the support queues.
+            // Its team assignment transaction failed, so there is no support work
+            // to release. Suppress only our normal pre-delete force-logout hook;
+            // leave all other WordPress deletion hooks intact.
+            $pre_delete_callback = array(__CLASS__, 'handle_pre_delete_user');
+            $pre_delete_priority = has_action('delete_user', $pre_delete_callback);
+            if ($pre_delete_priority !== false) {
+                remove_action('delete_user', $pre_delete_callback, $pre_delete_priority);
+            }
+            try {
+                $deleted = wp_delete_user($id);
+            } finally {
+                if ($pre_delete_priority !== false) {
+                    add_action('delete_user', $pre_delete_callback, (int) $pre_delete_priority, 3);
+                }
+            }
+
+            if (get_userdata($id)) {
+                error_log('[HelpCenter Agent Lifecycle] Unpublished agent account #' . absint($id) . ' could not be removed after manager assignment failed: ' . $team_assignment->get_error_message());
+                return new WP_Error(
+                    'agent_manager_assignment_cleanup_incomplete',
+                    'Manager assignment failed and WordPress could not remove the unpublished agent account #' . absint($id) . '. The account was not invited; delete it manually after resolving the WordPress deletion error. ' . $team_assignment->get_error_message()
+                );
+            }
+
             return new WP_Error(
                 'agent_manager_assignment_failed',
-                'The agent account was rolled back because the manager could not be assigned. ' . $team_assignment->get_error_message()
+                'The unpublished agent account was removed because the manager could not be assigned. ' . $team_assignment->get_error_message()
             );
         }
 
@@ -4761,16 +4786,94 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         return empty($wpdb->last_error) && (string)$verified===$clean;
     }
 
+    private static function mutate_pending_account_queue($option_name, $user_id, $enqueue, $expected_token = null) {
+        global $wpdb;
+        $option_name = sanitize_key($option_name);
+        $user_id = absint($user_id);
+        if ($option_name === '' || !$user_id || !self::support_tables_are_transactional(array($wpdb->options))) {
+            error_log('[HelpCenter Agent Lifecycle] Could not update pending account queue; WordPress options storage must support transactions.');
+            return false;
+        }
+
+        // Create the row once outside the transaction. add_option() is safe when
+        // simultaneous requests attempt the same first-time queue creation.
+        add_option($option_name, array(), '', 'no');
+        if ($wpdb->query('START TRANSACTION') === false) {
+            error_log('[HelpCenter Agent Lifecycle] Could not start the pending account queue transaction for ' . $option_name . '.');
+            return false;
+        }
+
+        $wpdb->last_error = '';
+        $raw = $wpdb->get_var($wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s FOR UPDATE",
+            $option_name
+        ));
+        if ($raw === null || !empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Could not lock the pending account queue row for ' . $option_name . '.');
+            return false;
+        }
+        $pending = maybe_unserialize($raw);
+        if (!is_array($pending)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Pending account queue ' . $option_name . ' contains malformed data and was preserved for repair.');
+            return false;
+        }
+
+        $key = (string) $user_id;
+        if ($enqueue) {
+            // A new token distinguishes a later event for the same account from
+            // the retry snapshot currently being processed.
+            $pending[$key] = function_exists('wp_generate_uuid4') ? wp_generate_uuid4() : (string) microtime(true);
+        } elseif ($expected_token === null || (string) ($pending[$key] ?? '') === (string) $expected_token) {
+            unset($pending[$key], $pending[$user_id]);
+        }
+
+        $serialized = maybe_serialize($pending);
+        $wpdb->last_error = '';
+        $saved = $wpdb->update(
+            $wpdb->options,
+            array('option_value'=>$serialized),
+            array('option_name'=>$option_name),
+            array('%s'),
+            array('%s')
+        );
+        if ($saved === false || !empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Could not save pending account queue ' . $option_name . ': ' . $wpdb->last_error);
+            return false;
+        }
+
+        $wpdb->last_error = '';
+        $verified = $wpdb->get_var($wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",
+            $option_name
+        ));
+        if (!empty($wpdb->last_error) || (string) $verified !== (string) $serialized) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Pending account queue verification failed for ' . $option_name . '.');
+            return false;
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter Agent Lifecycle] Pending account queue commit failed for ' . $option_name . '.');
+            return false;
+        }
+
+        wp_cache_delete($option_name, 'options');
+        wp_cache_delete('alloptions', 'options');
+        wp_cache_delete('notoptions', 'options');
+        return true;
+    }
+
     private static function queue_agent_access_reconcile($user_id) {
         $user_id=absint($user_id);
-        if (!$user_id) return;
-        $pending=get_option('hc_agent_access_reconcile_pending',array());
-        if (!is_array($pending)) $pending=array();
-        $pending[(string)$user_id]=time();
-        update_option('hc_agent_access_reconcile_pending',$pending,false);
+        if (!$user_id) return false;
+        if (!self::mutate_pending_account_queue('hc_agent_access_reconcile_pending',$user_id,true)) return false;
         if (!wp_next_scheduled('hc_agent_access_reconcile')) {
             wp_schedule_single_event(time()+60,'hc_agent_access_reconcile');
         }
+        return true;
     }
 
     public static function schedule_agent_access_reconcile_retry() {
@@ -4781,16 +4884,17 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function retry_agent_access_reconcile() {
-        $pending=get_option('hc_agent_access_reconcile_pending',array());
+        $option_name='hc_agent_access_reconcile_pending';
+        $pending=get_option($option_name,array());
         if (!is_array($pending) || !$pending) return;
         foreach ($pending as $raw_id=>$queued_at) {
             $user_id=absint($raw_id);
             if (!$user_id || self::reconcile_user_support_access($user_id,'permission_revocation_retry')) {
-                unset($pending[$raw_id]);
+                if ($user_id) self::mutate_pending_account_queue($option_name,$user_id,false,$queued_at);
             }
         }
-        update_option('hc_agent_access_reconcile_pending',$pending,false);
-        if ($pending && !wp_next_scheduled('hc_agent_access_reconcile')) {
+        $remaining=get_option($option_name,array());
+        if (is_array($remaining) && $remaining && !wp_next_scheduled('hc_agent_access_reconcile')) {
             wp_schedule_single_event(time()+300,'hc_agent_access_reconcile');
         }
     }
@@ -5075,14 +5179,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
 
     private static function queue_deleted_agent_cleanup($user_id) {
         $user_id=absint($user_id);
-        if (!$user_id) return;
-        $pending=get_option('hc_agent_deleted_account_cleanup_pending',array());
-        if (!is_array($pending)) $pending=array();
-        $pending[(string)$user_id]=time();
-        update_option('hc_agent_deleted_account_cleanup_pending',$pending,false);
+        if (!$user_id) return false;
+        if (!self::mutate_pending_account_queue('hc_agent_deleted_account_cleanup_pending',$user_id,true)) return false;
         if (!wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
             wp_schedule_single_event(time()+60,'hc_agent_cleanup_deleted_accounts');
         }
+        return true;
     }
 
     public static function schedule_deleted_agent_cleanup_retry() {
@@ -5093,16 +5195,17 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     public static function retry_deleted_agent_cleanup() {
-        $pending=get_option('hc_agent_deleted_account_cleanup_pending',array());
+        $option_name='hc_agent_deleted_account_cleanup_pending';
+        $pending=get_option($option_name,array());
         if (!is_array($pending) || !$pending) return;
         foreach ($pending as $raw_id=>$queued_at) {
             $user_id=absint($raw_id);
             if (!$user_id || self::cleanup_deleted_agent_account($user_id)) {
-                unset($pending[$raw_id]);
+                if ($user_id) self::mutate_pending_account_queue($option_name,$user_id,false,$queued_at);
             }
         }
-        update_option('hc_agent_deleted_account_cleanup_pending',$pending,false);
-        if ($pending && !wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
+        $remaining=get_option($option_name,array());
+        if (is_array($remaining) && $remaining && !wp_next_scheduled('hc_agent_cleanup_deleted_accounts')) {
             wp_schedule_single_event(time()+300,'hc_agent_cleanup_deleted_accounts');
         }
     }
@@ -5500,7 +5603,18 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $errors[]=$user->user_login.': '.$released->get_error_message();
                 continue;
             }
-            $result=wp_delete_user($id);
+            $pre_delete_callback=array(__CLASS__,'handle_pre_delete_user');
+            $pre_delete_priority=has_action('delete_user',$pre_delete_callback);
+            if ($pre_delete_priority!==false) {
+                remove_action('delete_user',$pre_delete_callback,$pre_delete_priority);
+            }
+            try {
+                $result=wp_delete_user($id);
+            } finally {
+                if ($pre_delete_priority!==false) {
+                    add_action('delete_user',$pre_delete_callback,(int)$pre_delete_priority,3);
+                }
+            }
             if ($result) {
                 $deleted++;
                 $deleted_ids[]=$id;

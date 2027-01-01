@@ -137,6 +137,21 @@ hc_force_logout_check(
     && $logout_call < $user_delete && $user_delete < $success_branch && $success_branch < $presence_delete,
     'agent deletion returns tickets first and removes the forced presence marker only after WordPress confirms deletion'
 );
+$pre_delete_callback = strpos($delete, "array(__CLASS__,'handle_pre_delete_user')");
+$pre_delete_remove = strpos($delete, "remove_action('delete_user',$pre_delete_callback");
+$pre_delete_restore = strpos($delete, "add_action('delete_user',$pre_delete_callback");
+$delete_try = strpos($delete, 'try {');
+$delete_finally = strpos($delete, 'finally {');
+hc_force_logout_check(
+    $logout_call !== false && $user_delete !== false
+    && $pre_delete_callback !== false && $pre_delete_remove !== false
+    && $delete_try !== false && $delete_finally !== false && $pre_delete_restore !== false
+    && $logout_call < $pre_delete_remove
+    && $pre_delete_remove < $user_delete
+    && $user_delete < $pre_delete_restore,
+    'agent deletion runs the shared release once, suppresses only the duplicate pre-delete hook and restores it in finally'
+);
+
 hc_force_logout_check(
     strpos($delete, 'Retain force_logged_out=1 and the closed availability interval.') !== false
     && strpos($delete, 'if (is_wp_error($released))') !== false,
