@@ -34,11 +34,11 @@ assert.match(controlPanel, /HC_Agent_Team_Management::agents_for_manager\(get_cu
   'manager announcement recipients are loaded from the existing direct-report relationships');
 assert.match(controlPanel, /self::current_manager_team_ids\(\)/,
   'manager announcement visibility is limited to their own direct-report team');
-assert.match(controlPanel, /\\$row->created_by !== get_current_user_id\(\)/,
-  'a manager cannot archive another manager\\'s announcement');
+assert.match(controlPanel, /\(int\) \$row->created_by !== get_current_user_id\(\)/,
+  "a manager cannot archive another manager's announcement");
 assert.match(controlPanel, /name="audience"/,
   'administrators can choose all-staff or selected-recipient announcements');
-assert.match(controlPanel, /name="recipient_ids\\[\\]"/,
+assert.match(controlPanel, /name="recipient_ids\[\]"/,
   'selected announcement recipients use ordinary form fields');
 assert.match(controlPanel, /method="post" action=/,
   'announcement actions are standard HTML POST forms');
@@ -53,18 +53,18 @@ assert.match(controlPanel, /array\('new','in_review','resolved'\)/,
   'the Control Panel uses the existing report status vocabulary');
 assert.match(controlPanel, /admin_note/,
   'internal triage notes use the existing private admin_note field');
-assert.match(controlPanel, /array_merge\\(self::current_manager_team_ids\(\), array\\(get_current_user_id\(\)\\)\\)/,
+assert.match(controlPanel, /array_merge\(self::current_manager_team_ids\(\), array\(get_current_user_id\(\)\)\)/,
   'managers can review their own reports and reports from direct-report agents only');
-assert.match(teams, /public static function agents_for_manager\\(\\$manager_id\\)/,
+assert.match(teams, /public static function agents_for_manager\(\$manager_id\)/,
   'team scope is sourced from the existing manager ownership service');
 
-assert.match(shell, /HC_Control_Panel::render_announcements\\(\\)/,
+assert.match(shell, /HC_Control_Panel::render_announcements\(\)/,
   'Announcements has a dedicated Control Panel route');
-assert.match(shell, /HC_Control_Panel::render_bug_reports\\(\\)/,
+assert.match(shell, /HC_Control_Panel::render_bug_reports\(\)/,
   'Bug Reports has a dedicated Control Panel route');
 assert.doesNotMatch(shell, /Functionality scheduled for Phase 7|Functionality scheduled for Phase 8/,
   'the communication routes no longer display phase placeholders');
-assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\\.php|XMLHttpRequest|\\bfetch\\s*\\(/i,
+assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
   'Control Panel communication actions do not use AJAX');
 
 console.log('PASS: Control Panel announcements, read receipts, manager scope, bug report triage and standard POST actions');
