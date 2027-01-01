@@ -201,9 +201,44 @@ function hc_router() {
     $wp_query->is_404 = false;
     status_header(200);
 
+    // The Control Panel is a separate server-rendered workspace with path-based sections.
+    if ($page === 'control-panel') {
+        $cp_user = wp_get_current_user();
+        $cp_is_manager = $cp_user instanceof WP_User
+            && in_array('hc_support_manager', (array) $cp_user->roles, true);
+        if (!current_user_can('manage_options') && !$cp_is_manager) {
+            wp_die(
+                '<h1>Control Panel access required</h1><p>Sign in with an administrator or authorised support manager account to open this workspace.</p>',
+                'Control Panel access required',
+                array('response' => 403)
+            );
+        }
+        $control_panel_file = HC_PATH . 'admin/control-panel.php';
+        if (!is_file($control_panel_file)) {
+            error_log('[HelpCenter Control Panel] Canonical control-panel.php is missing from the plugin package.');
+            wp_die(
+                '<h1>Control Panel template missing</h1><p>The installed plugin package does not contain the Control Panel workspace template.</p>',
+                'Control Panel template missing',
+                array('response' => 500)
+            );
+        }
+        include $control_panel_file;
+        exit;
+    }
+
     // The Support Command Center is a standalone operations workspace, not
     // another HelpCenter or HCK admin subsection.
     if ($page === 'support-operations-console') {
+        $legacy_ops_section = trim((string) get_query_var('hc_ops_section'), '/');
+        $legacy_cp_user = wp_get_current_user();
+        $legacy_cp_manager = $legacy_cp_user instanceof WP_User
+            && in_array('hc_support_manager', (array) $legacy_cp_user->roles, true);
+        $legacy_cp_supervisor = function_exists('hck_is_supervisor_user') && hck_is_supervisor_user();
+        if (in_array($legacy_ops_section, array('agents', 'agent-details'), true)
+            && (current_user_can('manage_options') || $legacy_cp_manager || $legacy_cp_supervisor)) {
+            wp_safe_redirect(home_url('/control-panel/agent-directory/'), 301);
+            exit;
+        }
         $allowed = current_user_can('manage_options')
             || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user());
         if (!$allowed) {
@@ -226,6 +261,12 @@ function hc_router() {
         }
 
         include $operations_file;
+        exit;
+    }
+
+    // Keep the former HelpCenter Agent page as a compatibility route.
+    if ($page === 'admin-agents' && current_user_can('manage_options')) {
+        wp_safe_redirect(home_url('/control-panel/agent-directory/'), 301);
         exit;
     }
 
