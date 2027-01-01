@@ -391,7 +391,7 @@ function hck_user_can_view_staff_ticket($ticket, $user_id = 0) {
     $user_id=$user_id?absint($user_id):absint(get_current_user_id());
     if (!$user_id || !get_userdata($user_id) || !hck_user_can_view_staff_tickets($user_id)) return false;
     if (hck_is_supervisor_user($user_id)) return true;
-    if user_can($user_id,'hck_view_tickets') return true;
+    if (user_can($user_id,'hck_view_tickets')) return true;
     return hck_user_is_agent($user_id) && hck_get_ticket_agent_id($ticket)===$user_id;
 }
 
@@ -407,7 +407,7 @@ function hck_user_can_access_ticket($ticket, $user_id = 0) {
     if (hck_is_supervisor_user($user_id)) return true;
 
     // Read-only custom staff retain their explicit browse-all permission.
-    if user_can($user_id,'hck_view_tickets') return true;
+    if (user_can($user_id,'hck_view_tickets')) return true;
 
     // A stale agent_id/assigned_to value is historical attribution, not a
     // permanent access grant. The user must still hold a current HCK/Support capability.
