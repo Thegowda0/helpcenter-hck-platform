@@ -6501,6 +6501,16 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $ids=self::eligible_support_agent_ids();
         $target=$target_id?get_userdata($target_id):false;
         if($target_id && (!$target || !in_array($target_id,$ids,true))) wp_send_json_error(array('message'=>'Choose an enabled support agent.'),400);
+        $queue_override=!empty($_POST['override_queue_exclusion']);
+        $queue_excluded=$target_id && class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::is_queue_excluded($target_id,'helpcenter');
+        if($target_id && $is_supervisor && !current_user_can('manage_options') && class_exists('HC_Agent_Team_Management')) {
+            if(!HC_Agent_Team_Management::actor_can_manage_agent($uid,$target_id,'team_assign')) wp_send_json_error(array('message'=>'Managers may reassign HelpCenter conversations only to their own team members.'),403);
+        }
+        if($queue_excluded && !$queue_override) wp_send_json_error(array('message'=>'This agent is excluded from the HelpCenter live-chat queue. Restore queue participation or request an authorized override.'),409);
+        if($queue_excluded && $queue_override) {
+            $override_allowed=current_user_can('manage_options') || (class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_can_manage_agent($uid,$target_id,'team_queue'));
+            if(!$override_allowed) wp_send_json_error(array('message'=>'You are not authorized to override this agent’s HelpCenter queue exclusion.'),403);
+        }
         if($target_id) {
             $presence=$wpdb->prefix.'hc_ai_support_presence';
             $presence_state=$wpdb->get_row($wpdb->prepare("SELECT is_available,last_seen FROM {$presence} WHERE user_id=%d",$target_id),ARRAY_A);
@@ -6601,7 +6611,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $transfer_message_duplicate=false;
         $transfer_message_id=HC_Live_Support::insert_message(
             $id,(int)$locked_ticket->conversation_id,'system',0,'System',
-            'Ticket reassigned from '.$old_name.' to '.$new_name.'.','',
+            'Ticket reassigned from '.$old_name.' to '.$new_name.($queue_excluded && $queue_override?' (authorized HelpCenter queue-exclusion override).':'.'),
+            '',
             $transfer_message_duplicate,'not_required',false,false
         );
         if(!$transfer_message_id) {
