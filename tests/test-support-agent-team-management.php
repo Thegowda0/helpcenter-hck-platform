@@ -88,10 +88,26 @@ hc_team_check(
 );
 hc_team_check(
     strpos($role_service,"if (\$target_role === 'manager')")!==false
-    && strpos($role_service,"\$user->set_role('hc_support_manager')")!==false
-    && strpos($role_service,"\$user->set_role('hc_support_agent')")!==false
+    && strpos($role_service,"\$user->remove_role('hc_support_agent')")!==false
+    && strpos($role_service,"\$user->add_role('hc_support_manager')")!==false
+    && strpos($role_service,"\$user->remove_role('hc_support_manager')")!==false
+    && strpos($role_service,"\$user->add_role('hc_support_agent')")!==false
     && strpos($role_service,'write_agent_assignment_in_transaction(')!==false,
-    'manager promotion remains intact and demotion uses the locked assignment writer'
+    'manager promotion and demotion switch only the support role while retaining unrelated roles and direct grants'
+);
+$capture=hc_team_method($team,'public static function capture_role_transition_access(','private static function restore_original_roles(');
+$restore=hc_team_method($team,'private static function restore_original_roles(','public static function role_changed(');
+hc_team_check(
+    strpos($team,"add_action('remove_user_role', array(__CLASS__, 'capture_role_transition_access'), 1, 3)")!==false
+    && strpos($capture,"\$user->caps")!==false
+    && strpos($capture,"\$caps[\$removed_role] = true")!==false,
+    'external set_role transitions snapshot the complete capability map before WordPress clears it'
+);
+hc_team_check(
+    strpos($restore,'$user->add_cap((string)$cap, (bool)$grant)')!==false
+    && strpos($restore,'$verified_caps')!==false
+    && strpos($restore,'role/capability restoration was incomplete')!==false,
+    'failed external role transitions restore and verify both previous roles and direct user capabilities'
 );
 hc_team_check(
     strpos($role_service,'clean_user_cache($agent_id)')!==false

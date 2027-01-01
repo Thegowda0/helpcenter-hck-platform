@@ -7,10 +7,13 @@ if (!defined('ABSPATH')) exit;
 final class HC_Agent_Team_Management {
     const DB_VERSION = '1.0.0';
     private static $managed_role_change = false;
+    private static $role_transition_snapshots = array();
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 34);
         add_action('wp_ajax_hc_agent_team_admin', array(__CLASS__, 'admin_action'));
+        // Capture the full user-capability map before WP_User::set_role() clears it.
+        add_action('remove_user_role', array(__CLASS__, 'capture_role_transition_access'), 1, 3);
         add_action('set_user_role', array(__CLASS__, 'role_changed'), 100, 3);
         add_action('deleted_user', array(__CLASS__, 'cleanup_deleted_user'), 100, 3);
         add_filter('map_meta_cap', array(__CLASS__, 'guard_manager_delete_capability'), 10, 4);
@@ -752,11 +755,17 @@ final class HC_Agent_Team_Management {
             }
 
             self::$managed_role_change = true;
-            try { $user->set_role('hc_support_manager'); }
-            finally { self::$managed_role_change = false; }
+            try {
+                // Switch only the HelpCenter role. WP_User::set_role() would also
+                // erase unrelated WordPress roles and explicit per-user grants.
+                $user->remove_role('hc_support_agent');
+                $user->add_role('hc_support_manager');
+            } finally { self::$managed_role_change = false; }
             if (function_exists('clean_user_cache')) clean_user_cache($agent_id);
             $updated_user = get_userdata($agent_id);
-            if (!$updated_user || !in_array('hc_support_manager', (array)$updated_user->roles, true)) {
+            if (!$updated_user
+                || !in_array('hc_support_manager', (array)$updated_user->roles, true)
+                || in_array('hc_support_agent', (array)$updated_user->roles, true)) {
                 $wpdb->query('ROLLBACK');
                 if (function_exists('clean_user_cache')) clean_user_cache($agent_id);
                 return new WP_Error('manager_promotion_failed', 'WordPress could not apply the support-manager role. The old manager relationship was restored.');
@@ -829,11 +838,16 @@ final class HC_Agent_Team_Management {
         }
 
         self::$managed_role_change = true;
-        try { $user->set_role('hc_support_agent'); }
-        finally { self::$managed_role_change = false; }
+        try {
+            // Keep all non-HelpCenter roles and direct capabilities on demotion.
+            $user->remove_role('hc_support_manager');
+            $user->add_role('hc_support_agent');
+        } finally { self::$managed_role_change = false; }
         if (function_exists('clean_user_cache')) clean_user_cache($agent_id);
         $updated_user = get_userdata($agent_id);
-        if (!$updated_user || !in_array('hc_support_agent', (array)$updated_user->roles, true)) {
+        if (!$updated_user
+            || !in_array('hc_support_agent', (array)$updated_user->roles, true)
+            || in_array('hc_support_manager', (array)$updated_user->roles, true)) {
             $wpdb->query('ROLLBACK');
             if (function_exists('clean_user_cache')) clean_user_cache($agent_id);
             return new WP_Error('agent_demotion_failed', 'WordPress could not apply the support-agent role. The team transfer was rolled back.');
@@ -1183,8 +1197,34 @@ final class HC_Agent_Team_Management {
     }
 
     /**
-     * Restore the previous WordPress roles when an external role change cannot
-     * preserve the manager/team invariants. This is deliberately fail-closed.
+     * Snapshot the user's complete role/capability metadata before WP_User::set_role()
+     * removes roles one by one and clears the remaining capability map.
+     */
+    public static function capture_role_transition_access($user_id, $removed_role, $user = null) {
+        $user_id = absint($user_id);
+        $removed_role = sanitize_key($removed_role);
+        if (!$user_id || self::$managed_role_change || isset(self::$role_transition_snapshots[$user_id])) return;
+        if (!is_object($user) || !isset($user->caps) || !isset($user->roles)) {
+            $user = get_userdata($user_id);
+        }
+        if (!$user) return;
+
+        $roles = array_values(array_unique(array_filter(array_map('sanitize_key', (array)$user->roles))));
+        if ($removed_role !== '' && !in_array($removed_role, $roles, true)) {
+            $roles[] = $removed_role;
+        }
+        $caps = (array)$user->caps;
+        if ($removed_role !== '') $caps[$removed_role] = true;
+
+        self::$role_transition_snapshots[$user_id] = array(
+            'roles' => $roles,
+            'caps' => $caps,
+        );
+    }
+
+    /**
+     * Restore the previous WordPress roles and per-user capability grants when
+     * an external role change cannot preserve the manager/team invariants.
      */
     private static function restore_original_roles($user_id, $old_roles, $reason) {
         $user_id = absint($user_id);
@@ -1194,17 +1234,51 @@ final class HC_Agent_Team_Management {
             return false;
         }
         $user = get_userdata($user_id);
-        if (!$user) return false;
+        if (!$user) {
+            unset(self::$role_transition_snapshots[$user_id]);
+            return false;
+        }
+
+        $snapshot = self::$role_transition_snapshots[$user_id] ?? null;
+        $snapshot_roles = is_array($snapshot) ? array_values(array_unique(array_filter(array_map('sanitize_key', (array)($snapshot['roles'] ?? array()))))) : array();
+        if ($snapshot_roles) {
+            $expected = $roles;
+            $captured = $snapshot_roles;
+            sort($expected);
+            sort($captured);
+            if ($expected !== $captured) $snapshot = null;
+        }
+
         $primary = array_shift($roles);
         $user->set_role($primary);
         foreach ($roles as $role) $user->add_role($role);
+
+        $restored_direct_caps = array();
+        if (is_array($snapshot) && is_array($snapshot['caps'] ?? null)) {
+            $role_keys = array_fill_keys($snapshot_roles, true);
+            $restored_direct_caps = array_diff_key($snapshot['caps'], $role_keys);
+            foreach ($restored_direct_caps as $cap => $grant) {
+                $user->add_cap((string)$cap, (bool)$grant);
+            }
+        }
+
+        if (function_exists('clean_user_cache')) clean_user_cache($user_id);
         $verified = get_userdata($user_id);
         $verified_roles = $verified ? (array) $verified->roles : array();
+        $verified_caps = $verified ? (array) $verified->caps : array();
+        $restore_ok = true;
         foreach (array_merge(array($primary), $roles) as $role) {
-            if (!in_array($role, $verified_roles, true)) {
-                error_log('[HelpCenter teams] Previous role restoration was incomplete for account ' . $user_id . ': ' . $reason);
-                return false;
+            if (!in_array($role, $verified_roles, true)) $restore_ok = false;
+        }
+        foreach ($restored_direct_caps as $cap => $grant) {
+            if (!array_key_exists($cap, $verified_caps) || (bool)$verified_caps[$cap] !== (bool)$grant) {
+                $restore_ok = false;
             }
+        }
+        unset(self::$role_transition_snapshots[$user_id]);
+        if (!$restore_ok) {
+            error_log('[HelpCenter teams] Previous role/capability restoration was incomplete for account ' . $user_id . ': ' . $reason);
+            return false;
         }
         error_log('[HelpCenter teams] Reverted an external role change for account ' . $user_id . ' to preserve support team ownership: ' . $reason);
         return true;
@@ -1220,6 +1294,17 @@ final class HC_Agent_Team_Management {
         $user_id = absint($user_id);
         $new_role = sanitize_key($new_role);
         $old_roles = array_values(array_unique(array_filter(array_map('sanitize_key', (array) $old_roles))));
+        $snapshot = self::$role_transition_snapshots[$user_id] ?? null;
+        if (is_array($snapshot)) {
+            $captured_roles = array_values(array_unique(array_filter(array_map('sanitize_key', (array)($snapshot['roles'] ?? array())))));
+            $expected_roles = $old_roles;
+            sort($captured_roles);
+            sort($expected_roles);
+            if ($captured_roles !== $expected_roles) {
+                unset(self::$role_transition_snapshots[$user_id]);
+                $snapshot = null;
+            }
+        }
         $was_agent = in_array('hc_support_agent', $old_roles, true);
         $was_manager = in_array('hc_support_manager', $old_roles, true);
         $leaving_manager = $was_manager && $new_role !== 'hc_support_manager';
@@ -1228,7 +1313,10 @@ final class HC_Agent_Team_Management {
         $manager_demoted_to_agent = $was_manager && $new_role === 'hc_support_agent';
         $agent_promoted_to_manager = $was_agent && $new_role === 'hc_support_manager';
 
-        if (!$user_id || (!$leaving_manager && !$leaving_agent && !$leaving_support && !$agent_promoted_to_manager)) return;
+        if (!$user_id || (!$leaving_manager && !$leaving_agent && !$leaving_support && !$agent_promoted_to_manager)) {
+            if ($user_id) unset(self::$role_transition_snapshots[$user_id]);
+            return;
+        }
 
         // Resolve the destination before opening the transaction. The replacement
         // manager must be locked before the departing account, matching assignments.
@@ -1477,6 +1565,7 @@ final class HC_Agent_Team_Management {
                 error_log('[HelpCenter teams] Removed support account retains a stale manager metadata mirror for account ' . $user_id . '.');
             }
         }
+        unset(self::$role_transition_snapshots[$user_id]);
     }
 
     public static function cleanup_deleted_user($user_id, $reassign = 0, $user = null) {
