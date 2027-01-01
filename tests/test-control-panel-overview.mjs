@@ -35,7 +35,7 @@ assert.match(controlPanel, /hc_agent_announcement_reads/,
   'overview computes unread state from existing read receipts');
 assert.match(controlPanel, /self::agent_directory_scope\(\)/,
   'manager dashboards are scoped using the same direct-report access rule');
-assert.match(controlPanel, /array_merge\(\$team_ids, array\(get_current_user_id\(\)\)\)/,
+assert.match(controlPanel, /\$team_ids\[\] = get_current_user_id\(\)/,
   'manager dashboard report counts include their own reports and their direct-report agents');
 
 assert.match(controlPanel, /\/control-panel\/agent-directory\//,
