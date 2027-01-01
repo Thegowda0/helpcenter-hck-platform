@@ -213,7 +213,7 @@ final class HC_Control_Panel {
             ? sanitize_text_field(wp_unslash($_POST['display_name'])) : '';
         $email = isset($_POST['user_email']) && !is_array($_POST['user_email'])
             ? sanitize_email(wp_unslash($_POST['user_email'])) : '';
-        if ($name === '' || strlen($name) > 120 || !is_email($email)) {
+        if ($name === '' || strlen($name) > 120 || strlen($email) > 100 || !is_email($email)) {
             self::set_flash('managers', 'error', 'Enter a manager name up to 120 characters and a valid work email address. No profile details were changed.');
             self::redirect('teams-and-management/managers/' . $manager_id);
         }
@@ -913,7 +913,7 @@ final class HC_Control_Panel {
                 <?php wp_nonce_field('hc_cp_update_manager_profile'); ?>
                 <div class="hcp-form-grid">
                     <label><span>Manager full name</span><input type="text" name="display_name" maxlength="120" value="<?php echo esc_attr($manager->display_name); ?>" autocomplete="name" required></label>
-                    <label><span>Work email address</span><input type="email" name="user_email" maxlength="190" value="<?php echo esc_attr($manager->user_email); ?>" autocomplete="email" required></label>
+                    <label><span>Work email address</span><input type="email" name="user_email" maxlength="100" value="<?php echo esc_attr($manager->user_email); ?>" autocomplete="email" required></label>
                 </div>
                 <p class="hcp-form-note">Email changes are handled by WordPress. Use Users &amp; Roles to change the manager’s support role or transfer their team.</p>
                 <button type="submit" class="hcp-primary-button"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save Manager Details</button>
