@@ -157,7 +157,7 @@ final class HC_Control_Panel {
             return array();
         }
         $team = HC_Agent_Team_Management::agents_for_manager((int) $viewer->ID);
-        return array_values(array_unique(array_filter(array_map('absint', wp_list_pluck((array) $team, 'ID'))));
+        return array_values(array_unique(array_filter(array_map('absint', wp_list_pluck((array) $team, 'ID')))));
     }
 
     private static function can_manage_directory_agent($agent_id, $task) {
