@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const read = (file) => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
+const shell = read('helpcenter-hck-platform/helpcenter/admin/control-panel.php');
+const controlPanel = read('helpcenter-hck-platform/helpcenter/class-hc-control-panel.php');
+const portal = read('helpcenter-hck-platform/helpcenter/class-hc-agent-portal.php');
+const teams = read('helpcenter-hck-platform/helpcenter/class-hc-agent-team-management.php');
+
+assert.match(shell, /ctype_digit\(\$cp_subsection\)/,
+  'individual agents must have a direct numeric profile URL');
+assert.match(shell, /HC_Control_Panel::render_agent_directory\(\$cp_agent_id\)/,
+  'the Agent Directory route must render the server-side directory or profile');
+
+assert.match(portal, /public static function get_agent_directory_data\(\$allowed_agent_ids = null\)/,
+  'the existing directory aggregation must be reusable without an AJAX response');
+assert.match(portal, /array_intersect\(\$agent_ids, \$allowed_agent_ids\)/,
+  'directory data service must support an explicit manager-team scope');
+assert.match(portal, /\$capacity_map=json_decode\(\(string\)HC_Core::get_setting\('hc_ai_support_agent_capacity_json'/,
+  'directory HelpCenter capacity fallback must load its own saved capacity map before reading per-agent limits');
+assert.match(portal, /wp_send_json_success\(self::get_agent_directory_data\(\$allowed_ids\)\)/,
+  'the legacy endpoint must also apply manager-team scope');
+assert.match(portal, /public static function manage_agent_account\(/,
+  'availability, workload and account actions must use a shared management service');
+assert.match(portal, /hck_sync_agent_helpcenter_capacity/,
+  'HelpCenter conversation capacity must use its own capacity writer');
+assert.match(portal, /hck_sync_agent_ticket_capacity/,
+  'HCK Ticket capacity must use its separate capacity writer');
+
+assert.match(controlPanel, /public static function render_agent_directory\(\$agent_id = 0\)/,
+  'Control Panel must render a server-side agent list and individual profile');
+assert.match(controlPanel, /method="get" action="[^"]*control-panel\/agent-directory\//,
+  'directory filters must use a normal GET request');
+assert.match(controlPanel, /name="availability"/,
+  'directory must filter online and offline agents');
+assert.match(controlPanel, /name="manager_id"/,
+  'administrators must be able to filter by manager');
+assert.match(controlPanel, /get_manager_options\(0, true\)/,
+  'agent manager editing must retain administrators who already own agents as fallback managers');
+assert.match(controlPanel, /name="queue"/,
+  'directory must filter per-product queue participation');
+assert.match(controlPanel, /name="workload"/,
+  'directory must filter workload state');
+assert.match(controlPanel, /\/control-panel\/agent-directory\/' \. \$id \. '\//,
+  'agent profile cards must use direct profile URLs');
+
+assert.match(controlPanel, /admin_post_hc_cp_agent_action/,
+  'agent actions must use a normal WordPress admin-post request');
+assert.match(controlPanel, /admin_post_hc_cp_assign_agent_manager/,
+  'manager reassignment must use a standard POST request');
+assert.match(controlPanel, /check_admin_referer\('hc_cp_agent_action'\)/,
+  'agent action forms must be nonce protected');
+assert.match(controlPanel, /HC_Agent_Portal::manage_agent_account/,
+  'agent actions must call the shared management service');
+assert.match(controlPanel, /HC_Agent_Team_Management::update_queue_participation/,
+  'queue exclusion must use the existing team/queue persistence service');
+assert.match(controlPanel, /HC_Agent_Team_Management::assign_agent/,
+  'manager changes must use the existing manager relationship service');
+assert.match(controlPanel, /agents_for_manager\(\(int\) \$viewer->ID\)/,
+  'managers must be restricted to their own direct reports');
+assert.match(controlPanel, /\<\?php if \(\$is_admin\): \?\>[\s\S]*?render_directory_action_form\(\$id, 'delete'/,
+  'agent deletion controls must be rendered for administrators only');
+assert.match(controlPanel, /HC_Agent_Portal::delete_support_agent_account/,
+  'agent deletion must reuse the safe logout and assignment-release service');
+
+assert.match(portal, /HelpCenter individual capacity override saved/,
+  'HelpCenter individual capacity override remains a separate action and has an explicit reset-to-inherit path');
+assert.match(portal, /HCK Ticket individual capacity override saved/,
+  'HCK individual capacity override remains separate from HelpCenter and has its own reset-to-inherit path');
+assert.match(controlPanel, /Existing assignments were not removed/,
+  'queue exclusion must preserve existing ticket and conversation ownership');
+assert.match(controlPanel, /task, array\('availability', 'capacity', 'hck_capacity', 'reset_capacity', 'reset_hck_capacity', 'queue'\)/,
+  'team managers can manage only availability, individual capacity overrides/resets and queue inclusion for their own agents');
+
+assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
+  'the new Agent Directory and profile actions must not use AJAX');
+assert.doesNotMatch(controlPanel, /ticket_subject|message_body|transcript_text/i,
+  'agent list/profile summaries must not expose customer transcript content');
+
+assert.match(teams, /public static function update_queue_participation\(/,
+  'the existing queue state writer must be exposed as a reusable service');
+assert.match(teams, /self::set_queue_state\(/,
+  'queue participation updates must go through the existing durable queue state writer');
+
+const legacyBulkDeleteStart = portal.indexOf('public static function bulk_delete_agents()');
+const legacyBulkDeleteEnd = portal.indexOf('public static function search_agents()', legacyBulkDeleteStart);
+const legacyBulkDelete = legacyBulkDeleteStart >= 0 && legacyBulkDeleteEnd > legacyBulkDeleteStart
+  ? portal.slice(legacyBulkDeleteStart, legacyBulkDeleteEnd) : '';
+assert.match(legacyBulkDelete, /HC_Agent_Team_Management::delete_manager_account/,
+  'legacy bulk deletion routes manager accounts through the empty-team-only deletion service');
+assert.match(teams, /guard_manager_delete_capability/,
+  'WordPress capability-checked user deletion is guarded for Support Managers with direct reports');
+const deletedManagerCleanupStart = teams.indexOf('public static function cleanup_deleted_user(');
+const deletedManagerCleanupEnd = teams.indexOf('public static function render_admin_panel()', deletedManagerCleanupStart);
+const deletedManagerCleanup = deletedManagerCleanupStart >= 0 && deletedManagerCleanupEnd > deletedManagerCleanupStart
+  ? teams.slice(deletedManagerCleanupStart, deletedManagerCleanupEnd) : '';
+assert.match(deletedManagerCleanup, /FOR UPDATE/,
+  'ordinary WordPress manager deletion locks direct-report rows before recovery');
+assert.match(deletedManagerCleanup, /valid_manager_id\(\$replacement_id\)/,
+  'deleted-manager recovery requires a verified active replacement');
+assert.match(deletedManagerCleanup, /deleted_manager_team_reassigned/,
+  'deleted-manager recovery records the reassignment in the team audit log');
+assert.match(deletedManagerCleanup, /Team records were preserved for administrator repair/,
+  'deleted-manager recovery preserves team membership when no valid replacement exists');
+
+const roleChangedStart = teams.indexOf('public static function role_changed(');
+const roleChangedEnd = teams.indexOf('public static function cleanup_deleted_user(', roleChangedStart);
+const roleChanged = roleChangedStart >= 0 && roleChangedEnd > roleChangedStart
+  ? teams.slice(roleChangedStart, roleChangedEnd) : '';
+assert.match(roleChanged, /if \(self::\$managed_role_change\) return;/,
+  'Control Panel role changes must not run the external role-change reconciler twice');
+assert.match(roleChanged, /START TRANSACTION[\s\S]*?FOR UPDATE[\s\S]*?external_role_changed/,
+  'external WordPress role changes must lock and audit the team relationship transfer');
+assert.match(roleChanged, /restore_original_roles\([\s\S]*?no active replacement manager exists/,
+  'external manager demotion must restore the original role when no valid replacement exists');
+assert.match(roleChanged, /if \(\$leaving_support\)[\s\S]*?queues_deleted/,
+  'agents and managers leaving support must have their product queue controls removed');
+
+console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads, standard POST actions and legacy manager deletion safeguards');

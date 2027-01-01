@@ -1,0 +1,36 @@
+HelpCenter v201 - Human Conversation Restoration Reliability Repair
+
+Baseline: v200 Human Conversation Restore package.
+Scope: customer-side HelpCenter AI <-> human-support conversation lifecycle and the server status/history endpoint.
+
+Critical fixes:
+- Introduced a stable per-ticket human-session registry shared between tabs when browser localStorage is available. Each ticket now retains its own human session instead of reusing the currently selected ticket's session.
+- New escalations use a fresh dedicated human session unless the server is restoring an already-active ticket; the existing-ticket response is explicitly identified so the browser does not overwrite that ticket's original AI-session association.
+- AI-to-ticket associations now support the structured mapping format and are no longer pruned by a numeric ticket-ID rule. The browser no longer guesses an older ticket's AI source from whichever AI session happens to be selected.
+- Human-ticket switching preserves the correct AI return destination for the selected ticket and restores the previous ticket's AI context if a ticket switch fails.
+- Added generation guards across AI history loading, AI realtime callbacks, AI sync, human ticket opening, and human polling so stale responses cannot replace the currently selected conversation.
+- Failed human-ticket opening restores the prior AI session instead of leaving the bot operating under the human session ID. Failed ticket switching attempts to restore the previously open human ticket.
+- Human-ticket opening requested while a message, upload, or pending send is active is queued briefly and retried when the operation completes; it no longer silently exits.
+- Added cross-tab synchronization for a changed per-ticket human session. Tabs already viewing that ticket re-open it using the updated shared session mapping.
+- Added a persistent visitor-token cookie fallback when localStorage is unavailable and a visible warning when browser storage restrictions may limit navigation/cross-tab recovery.
+
+History and delivery fixes:
+- Removed the 30-ticket cap from customer human-support history.
+- Added older-message pagination in 500-message pages for both human-support messages and the AI transcript attached to the handoff. The initial view loads the newest page and exposes a Load earlier messages control when older content exists.
+- Incremental polling uses bounded batches and continues from the last delivered ticket message ID; it does not jump to a global maximum ID.
+- Removed unconditional read marking from the status endpoint. The browser now acknowledges explicit agent/system message IDs only after rendering them and confirming that the customer is viewing the end of the transcript. Failed acknowledgements remain queued for retry.
+- Visibility recovery resumes the selected AI sync or human-support polling/realtime path when the page becomes visible again.
+- Existing terminal-ticket read-only behavior, ownership checks, visitor/session-token validation, Ably transport, VAPID keys, subscriptions, and push engine were preserved.
+
+Files changed:
+- helpcenter/class-hc-ai.php
+- helpcenter/class-hc-live-support.php
+
+Validation performed:
+- PHP syntax checks across all PHP files in the package.
+- Node.js syntax checks across standalone HelpCenter JavaScript assets.
+- Node.js syntax check of the inline customer chatbot JavaScript extracted from class-hc-ai.php.
+- ZIP integrity test.
+
+Not claimed as tested:
+- Live WordPress database behavior, actual multi-tab browser execution, BFCache/mobile lifecycle behavior, Ably connectivity, service-worker push delivery, or end-to-end customer/agent interaction. Those require deployment and browser testing.

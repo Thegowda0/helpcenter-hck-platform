@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+const hc = read('helpcenter-hck-platform/helpcenter/admin/wrapper.php');
+const hck = read('helpcenter-hck-platform/hck-ticket/admin/wrapper.php');
+const url = 'https://helpcenter-author-docs.pages.dev/';
+assert.ok(hc.includes("'id'=>'technical-docs'"));
+assert.ok(hc.includes("'label'=>'Technical Docs'"));
+assert.ok(hc.includes(url));
+assert.ok(hc.includes("!empty($item['external'])"));
+assert.ok(hc.includes("$allowed_support_menu_ids[] = 'technical-docs';"));
+assert.ok(hck.includes(url));
+assert.ok(hck.includes('<span>Technical Docs</span>'));
+assert.ok(hck.includes('target="_blank" rel="noopener noreferrer"'));
+console.log('PASS: HelpCenter and HCK admin sidebars link to the standalone Technical Docs portal.');

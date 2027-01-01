@@ -1,0 +1,13 @@
+HelpCenter v77 — Agent Desk Material Design Upgrade
+
+Agent workspace visual and responsive upgrade:
+- Rebuilt the Agent Desk visual system with a cohesive Material-inspired surface, typography, spacing, elevation, rounded controls and smooth state transitions.
+- Added an inbox overview with assigned/closed counts and message count for the currently loaded ticket list.
+- Added one-click ticket refresh with loading state.
+- Improved ticket cards, status chips, conversation bubbles, customer details, summary panel and reply composer.
+- Added a responsive ticket-details drawer and backdrop for tablet/mobile instead of hiding customer/ticket details.
+- Improved small-screen header, ticket list, conversation layout, reply composer, safe-area spacing and compact controls.
+- Added auto-growing reply composer and reduced-motion support.
+- Preserved existing AJAX endpoints, nonce checks, ticket ownership/claim rules, assignment transfer, summaries, AI transcript retrieval, attachments, realtime notifications, polling fallback, availability heartbeat and auto-next-on-close behaviour.
+
+Version: 3.7.3

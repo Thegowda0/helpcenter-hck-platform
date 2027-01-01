@@ -1,0 +1,26 @@
+HelpCenter v75 — Conversation Continuity & Agent Desk Repair
+
+Primary repair: human-support conversations remain continuous when a visitor resumes AI after a ticket closes and later reconnects to an agent.
+
+Changes
+- Added a stable visitor_hash to support tickets, derived from the widget's persistent visitor ID.
+- Added a database migration (live-support DB version 13) and backfilled visitor_hash for existing tickets from their original AI conversation.
+- Escalation requests and support-status polling now send the stable visitor ID.
+- Active/closed ticket lookup can reconnect a visitor after their AI session ID changes.
+- AI transcript retrieval now merges all retained AI conversations linked by the original session, stable visitor identity, and (for signed-in users) ticket-lifetime account conversations.
+- Both the standalone Agent Desk and WordPress Human Support console use the same complete AI-history retrieval path.
+- Summary generation now uses the merged chronological AI + human transcript, returns Markdown, catches provider exceptions, and logs provider failures without exposing secrets.
+- Agent Desk renders summaries as safe Markdown.
+- Agent Desk close action opens the next remaining assigned ticket, or returns to the dashboard home when none remain.
+- Ticket preview text wraps and clamps to three lines.
+- Availability control has a visible animated switch track.
+- Agent Desk responses are marked no-cache to reduce stale nonce / admin-ajax 403 errors; AJAX failures now show the returned WordPress error text.
+- AI Conversation History page keeps the section heading, Back link, and conversation title sticky while the transcript scrolls.
+- Preserved v74 agent assignment, grammar assist, summary panel, and navigation improvements.
+- Preserved deferred Ably ticket-event publishing and removed duplicate visitor/agent message event publishes to keep message-send responses fast.
+
+Important deployment note
+The browser-reported Ably Content-Security-Policy is being sent by the web server or a security/CDN layer. PHP cannot loosen an already-sent server CSP header. See deployment/NGINX-CSP-UPDATE.txt and update the existing CSP policy (do not add a second restrictive policy).
+
+Validation
+All PHP files are linted as part of the release build. JavaScript embedded in the Agent Desk page is syntax-checked separately. This ZIP is the complete HelpCenter directory, not a partial file patch.

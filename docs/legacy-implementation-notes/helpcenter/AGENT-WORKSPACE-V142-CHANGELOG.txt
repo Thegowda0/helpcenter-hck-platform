@@ -1,0 +1,27 @@
+HelpCenter + HCK Combined v142
+
+Realtime delivery
+- Corrected the Ably batch-publish payload: each batch entry now sends `messages` as an array of message objects, as required by Ably's batch endpoint. This addresses the customer-to-agent event path falling back to the delayed retry outbox when the batch request is rejected.
+- Kept the WordPress/MySQL transcript authoritative and retained the outbox recovery path.
+- Kept active-ticket incremental reconciliation running while an assigned agent is viewing a ticket, even if the agent's availability toggle is Offline. This is a fallback only; it does not replace realtime delivery or increase the polling rate.
+
+Conversation context and titles
+- Added a persisted `ai_title` field to HelpCenter live-support tickets (database schema version 17).
+- A short fallback title is saved immediately from the original customer concern; an asynchronous AI job refines it once and stores the result.
+- Reuses that stored title in the agent homepage, queue/sidebar cards, notifications, previous HelpCenter conversation cards, ticket header, and HCK follow-up subject.
+- If an AI title is generated after conversion, the linked HCK ticket subject is synchronized to the same title.
+- Added retry throttling when the AI title provider is unavailable.
+
+Summary and workspace presentation
+- Schedules a debounced AI handover-summary refresh after customer or agent messages, using the full chronological AI + support transcript.
+- Removes the duplicate live-conversation information panel from the customer-information section; the single compact information card is shown only for linked live conversations.
+- Adds a subtle background/border treatment to the original customer concern.
+- Clamps long titles and notification details to two lines.
+- Shows automatically refreshed relative activity times in the homepage and sidebar ticket cards.
+- Displays the assigned agent, ticket status, and update context on cards.
+
+Validation
+- PHP syntax checks passed for the four modified PHP files.
+- Node.js syntax check passed for the agent workspace inline JavaScript.
+- ZIP integrity check performed on the generated package.
+- Production Ably delivery, WordPress cron execution, database migration, and browser rendering still require a post-install live test.

@@ -1,0 +1,15 @@
+HCK private attachment protection (required on Nginx)
+
+HCK stores ticket files under: /wp-content/uploads/hck-tickets/
+The .htaccess file created by HCK is ignored by Nginx. Add this location block inside the HTTPS server block for the site, before the generic PHP/WordPress locations:
+
+location ^~ /wp-content/uploads/hck-tickets/ {
+    deny all;
+    return 404;
+}
+
+Then test and reload Nginx:
+
+sudo nginx -t && sudo systemctl reload nginx
+
+All legitimate attachment downloads must go through /ticket/file/{attachment-id}/, which checks signed-in customer ownership, the exact ticket-scoped guest OTP session, or an authorized support-agent capability before streaming the file. Do not expose file_path as a public link.

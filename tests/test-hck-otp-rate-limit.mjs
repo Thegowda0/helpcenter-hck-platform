@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const source=fs.readFileSync(path.join(root,'helpcenter-hck-platform/hck-ticket/customer/login.php'),'utf8');
+const sendStart=source.indexOf("$mode === 'send_otp' || $mode === 'resend_otp'");
+const verifyStart=source.indexOf("$mode === 'verify_otp'",sendStart);
+assert.ok(sendStart>=0&&verifyStart>sendStart,'HCK send/resend OTP request path exists');
+const send=source.slice(sendStart,verifyStart);
+assert.match(send,/hck_customer_otp_rate_/,'existing per-IP/email cooldown remains');
+assert.match(send,/hck_customer_otp_email_rate_/,'cross-IP per-email send ceiling is enforced');
+assert.match(send,/hash_hmac\('sha256',[\s\S]{0,180}wp_salt\('auth'\)/,'rate identities use keyed HMAC digests');
+assert.match(send,/\$email_rate_count\s*>=\s*6/,'per-email code send ceiling is six per ten minutes');
+assert.match(send,/10\s*\*\s*MINUTE_IN_SECONDS/,'per-email ceiling expires after ten minutes');
+assert.ok(send.indexOf('hck_customer_otp_email_rate_')<send.indexOf("get_user_by('email', $email)"),'email send ceiling is applied before account lookup to preserve neutral account responses');
+const verify=source.slice(verifyStart);
+assert.match(verify,/\$record\['attempts'\].*>= 5/,'per-code verification attempt ceiling remains five');
+assert.match(verify,/wp_check_password/,'OTP verification still compares the stored password hash');
+assert.doesNotMatch(send,/hash\('sha256',\s*\$normalized_email\s*\.\s*'\|'/,'rate key does not use an unkeyed email/IP hash');
+console.log('PASS: HCK customer OTP sending has per-address abuse protection while retaining five-guess verification limit');

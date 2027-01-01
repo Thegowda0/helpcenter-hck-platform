@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const source=fs.readFileSync(path.join(root,'helpcenter-hck-platform/hck-ticket/hck-ajax.php'),'utf8');
+const start=source.indexOf('function hck_ajax_poll_new_messages()');
+const end=source.indexOf('function hck_ajax_publish_realtime_message()',start);
+assert.ok(start>=0&&end>start,'public HCK transcript poll handler exists');
+const handler=source.slice(start,end);
+assert.match(handler,/check_ajax_referer\('hck_nonce',\s*'nonce'\)/,'HCK polling still validates its AJAX nonce');
+assert.match(handler,/hck_guest_session_ticket_id\(\$ticket_id\)/,'guest polling remains bound to the verified ticket session');
+assert.match(handler,/hck_user_can_access_ticket\(\$ticket,\$uid\)/,'staff polling remains capability-scoped');
+assert.match(handler,/hck_poll_rate_/,'polling has a viewer-and-ticket rate key');
+assert.match(handler,/hash_hmac\('sha256',[\s\S]{0,120}wp_salt\('auth'\)/,'poll rate key uses a keyed digest');
+assert.match(handler,/\$poll_rate_count\s*>=\s*120/,'poll ceiling permits normal 1.8-second fallback polling across several tabs');
+assert.match(handler,/MINUTE_IN_SECONDS/,'poll counter expires after one minute');
+assert.match(handler,/wp_send_json_error\([\s\S]{0,160},\s*429\)/,'excess polling returns HTTP 429');
+assert.ok(handler.indexOf('hck_guest_session_ticket_id($ticket_id)')<handler.indexOf('hck_poll_rate_'),'guest access is verified before rate accounting');
+assert.ok(handler.indexOf('hck_poll_rate_')<handler.indexOf("$table = $wpdb->prefix . 'hck_ticket_messages';"),'excess polling is stopped before transcript database reads');
+console.log('PASS: HCK ticket transcript polling is access-checked and rate-limited per viewer/ticket');

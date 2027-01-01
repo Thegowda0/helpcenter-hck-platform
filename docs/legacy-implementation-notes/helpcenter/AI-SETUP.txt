@@ -1,0 +1,53 @@
+HELP CENTER AI SEARCH + CHATBOT (v3.0.0)
+
+ARCHITECTURE
+- WordPress custom-table Help Center remains the source of truth.
+- Pinecone stores chunk vectors and article metadata.
+- Gemini or OpenAI can generate embeddings. DeepSeek, Gemini, or OpenAI can generate grounded chat responses.
+- The floating chatbot is disabled until both AI knowledge search and chatbot are enabled in Help Center Admin > AI Platform.
+
+REQUIRED PINECONE SETUP
+1. Create a Pinecone dense-vector index before indexing.
+2. Choose cosine similarity and set its dimension to match the selected embedding model.
+3. For the default Gemini embedding model gemini-embedding-001, this package defaults to 768 dimensions. If using OpenAI text-embedding-3-small, set 1536 dimensions (and recreate/use a compatible index).
+4. Copy the index HOST URL from Pinecone into the Admin setting. Do not enter the Pinecone console URL.
+5. Set the namespace (default: helpcenter).
+6. Enter API keys in the password fields. Blank key fields preserve existing saved keys.
+7. Open Help Center Admin > AI Platform, save settings, enable AI knowledge search, test the Pinecone connection, then start indexing.
+
+INDEXING
+- Indexing is queued through WordPress cron in batches of 20 published articles.
+- The first build can take considerable time for 100,000 articles and is dependent on hosting cron reliability, provider rate limits, and API quotas.
+- Run WP-Cron reliably (prefer a real server cron on busy/low-traffic sites).
+- Rebuild the index after changing embedding provider/model or vector dimensions. Do not mix embeddings from different models in the same index.
+- This initial release provides a manual full-index job. Article-level automatic incremental re-indexing and deletion synchronization should be added/tested in the next hardening pass before relying on a continuously changing knowledge base.
+
+CHAT SAFETY
+- Retrieval is performed before generation. The answer prompt contains only matching article passages and source URLs.
+- The bot refuses when no retrieved passage passes the configured similarity threshold.
+- This is a best-effort grounded RAG implementation, not a mathematical guarantee that a model can never hallucinate. Review answers and logs before production rollout.
+- Public chat requests are rate-limited by IP. AI keys remain server-side.
+
+USAGE
+- The Admin page displays provider-reported token usage when the provider returns usage metadata. Some embedding APIs may omit usage metadata, so totals can undercount those calls.
+- Daily/monthly token caps stop new AI operations when the recorded total reaches the configured limit. Set 0 for unlimited.
+- Cost estimates and automatic provider fallback are not included in this first implementation; do not treat token counts as billing totals.
+
+TROUBLESHOOTING
+- If Pinecone test fails, verify the index host, API key, index region and network access from your WordPress host.
+- If vector dimension errors occur, the Pinecone index dimension does not match the selected embedding model output.
+- If the chatbot is hidden, verify both AI switches are enabled and the required API keys and Pinecone host are present.
+
+
+
+V46 CONVERSATION STORAGE
+- AI conversations and messages are stored in dedicated WordPress tables.
+- Follow-up context includes the latest 16 messages from the selected conversation.
+- The widget stores a random session token in browser localStorage, so the active conversation can be restored after refresh and across tabs in the same browser.
+- The widget exposes a selector for up to 20 browser-local conversation sessions and a New Conversation control. Conversation history remains stored server-side.
+- Conversation labels are derived from the first user message. The approved-memory table remains reserved for a future explicit opt-in workflow; the current release does not automatically save personal preferences across separate conversations.
+- Do not regard the feedback endpoint as an automatic training mechanism; feedback requires human review before any knowledge-base change.
+
+
+V46 ADMIN NAVIGATION
+- AI settings now live at Help Center Admin > AI Platform. General Help Center settings remain under Settings. Existing option names and stored provider credentials are preserved.

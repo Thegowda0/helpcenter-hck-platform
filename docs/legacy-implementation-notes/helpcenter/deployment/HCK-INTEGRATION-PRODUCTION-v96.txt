@@ -1,0 +1,12 @@
+HCK INTEGRATION v96 — PRODUCTION DEPLOYMENT
+
+- Back up the complete HelpCenter folder, HCK Ticket System folder and MariaDB database.
+- Extract both complete folders from the v96 ZIP into the Elessi child-theme root.
+- HelpCenter version updates to 3.9.2. HCK remains 2.3.0. The HCK integration version updates to 1.3.0; live-support schema remains v14.
+- The isolated /support-agent/ Agent Desk now has a Live Chats tab for assigned HelpCenter live conversations and a permission-checked “Create follow-up ticket” action.
+- The customer's initial detailed concern is rendered as the first persisted visitor message in the live-support transcript.
+- A visible five-minute countdown begins at the original human-support request time. Server-side timeout remains authoritative. Assignment does not stop the timer; a real agent connection does.
+- Chatbot human-support restoration is scoped to the exact AI session. The separate follow-up gate continues checking customer identity to prevent duplicate escalations.
+- Keep the Nginx deny rule for /wp-content/uploads/hck-tickets/ and the one-minute WordPress cron job.
+- HCK is the customer reply channel after conversion. The original chatbot conversation remains read-only.
+- No live production test has been performed. Complete INSTALL-v96.txt staging acceptance tests before production use.

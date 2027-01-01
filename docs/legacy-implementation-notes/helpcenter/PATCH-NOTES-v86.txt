@@ -1,0 +1,14 @@
+HelpCenter v86 — Attachment Storage, Preview Security, Composer & Handoff History
+
+1. Attachment binaries are now stored under helpcenter/storage/attachments, outside the WordPress Media Library. Staged files use helpcenter/storage/attachments/staged. Legacy v85 attachment paths remain readable for compatibility.
+2. New attachment previews use short-lived (10-minute) HMAC-signed URLs, verify ticket/session or logged-in assigned-agent access, set no-cache/security headers, and serve supported media inline only. Chat UI no longer exposes download links; images/video/PDF/text render as in-chat previews, unsupported types show a preview-unavailable label.
+3. Added attachment cleanup controls in HelpCenter → Support Agents: retention period, automatic cleanup enable/disable, daily/weekly/30-day schedule, manual Run cleanup now, and last-run status. Cleanup preserves message records and removes expired binaries plus stale staged uploads.
+4. Customer bot can stage and send files while a ticket is still queued, subject to the existing queued-message limit; previously the UI and server rejected uploads until an agent was assigned.
+5. Agent composer now clears the text immediately on send, and restores it on failure only if the agent has not typed a newer draft.
+6. Customer composer remains cleared after submit and restores failed text without overwriting a newer draft.
+7. AI Platform → Conversations now merges the AI transcript with linked human-support ticket messages by conversation ID, session hash and visitor hash. It uses separate AI/ticket cursors so overlapping numeric IDs cannot hide messages, includes support messages in the conversation count, and displays human-agent/system messages and inline attachment previews. Customer bot and Agent Desk continue to use the combined AI + ticket transcript.
+8. Version bumped to 3.8.2.
+
+Deployment note: Nginx ignores .htaccess. Install the exact storage-deny location block from deployment/NGINX-PRIVATE-ATTACHMENTS-v86.txt and reload Nginx before treating direct storage access as blocked. Signed preview endpoint is independent of this static-path block. Automatic cleanup uses WordPress Cron; on low-traffic sites, configure a server cron to invoke wp-cron.php every five minutes so the selected schedule runs reliably.
+
+Validation performed: PHP syntax and JavaScript syntax checks; ZIP integrity. Live VPS, browser, database, upload, Nginx and cron execution were not tested from this build environment.

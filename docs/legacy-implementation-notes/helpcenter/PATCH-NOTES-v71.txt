@@ -1,0 +1,19 @@
+HelpCenter v71 — Support Console Reliability & Layout Fixes
+
+Changes
+- Agent ticket closure is now an atomic, idempotent state transition. Concurrent or repeated close requests cannot append duplicate closure system events.
+- Agent Desk AJAX requests now have a 12-second timeout and explicit HTTP error handling.
+- Failed initial conversation loads show a retry action instead of leaving the workspace on a permanent loading message.
+- Agent close action is disabled while its request is in progress and reports failures clearly.
+- Agent Desk customer details, email addresses, issue text, and messages wrap safely instead of forcing horizontal overflow.
+- Admin Human Support workspace uses constrained, responsive columns; visitor details and transcript content cannot force the whole workspace wider than its container.
+- Admin console no longer labels a delayed-but-successful request as a connection warning; failed requests still show the interrupted/retrying state.
+
+Compatibility
+- Plugin version: 3.6.9
+- No database schema changes or destructive migrations.
+- Existing ticket records and conversation history are retained.
+
+Validation scope
+- Static PHP/JavaScript syntax and ZIP integrity checks are performed for this package.
+- Live WordPress AJAX, database concurrency, browser rendering, and production network behavior require installation-level testing and are not claimed as completed here.

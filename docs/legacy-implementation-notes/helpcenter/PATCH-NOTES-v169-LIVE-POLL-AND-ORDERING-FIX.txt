@@ -1,0 +1,13 @@
+HelpCenter v3.10.48 — Live polling and committed message ordering repair
+
+Confirmed defects addressed:
+
+1. The standalone agent live-conversation fallback called openTicket(active, true). In a standalone live conversation, active is zero and activeLive holds the conversation ID, so openTicket returned immediately. When Ably dropped or missed an event, there was no functioning HTTP fallback for the live conversation. The fallback now calls refreshLiveConversation(activeLive), coalesces a refresh tick that arrives while a request is in flight, and is disabled for linked ticket views already covered by the regular ticket poll.
+
+2. The normal agent reply endpoint returned message_data without ticket_sequence. The database had committed the sequence, but the immediate POST response replaced the pending bubble with a sequence-less message. The browser then temporarily ordered it by timestamp and could move it above older replies. Normal and duplicate reply responses now include the persisted ticket_sequence and source_type; the new message row is verified before commit and the authoritative sequence is returned.
+
+3. The existing v3.10.47 ordering, AI cursor, event delivery, recipient-first outbox, pending bubble reconciliation, and AI deferred publish fixes are retained.
+
+No database schema change is introduced in this update.
+
+Validation scope: PHP and JavaScript source syntax, inline script syntax, static sequence-order tests, and ZIP integrity. This package has not been deployed or tested against the live VPS, database, Ably account, or concurrent customer/agent browsers.

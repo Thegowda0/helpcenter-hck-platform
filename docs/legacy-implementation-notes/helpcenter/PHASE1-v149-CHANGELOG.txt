@@ -1,0 +1,90 @@
+HelpCenter + HCK Combined — v149 Phase 1
+========================================
+Base package: user-uploaded child-theme archive containing the v148 Ably hybrid migration.
+Scope: Phase 1 — performance and core interaction stabilization.
+
+CHANGES
+-------
+1. Instant message-state feedback
+   - Customer and agent interfaces now show an immediate "Sending" notification.
+   - A separate final notification appears after the WordPress/PHP persistence endpoint confirms success.
+   - Once Ably accepts a direct text publish, the optimistic message shows "Sent via realtime · Saving…" while MySQL persistence continues.
+   - Failed persistence remains visibly unconfirmed; the existing client_message_id is retained for safe idempotent retry.
+   - HCK ticket reply flow also receives immediate and final status notifications.
+   - No changes were made to the v148 Ably channel model, token capabilities, or PHP/MySQL authority.
+
+2. AI summary Markdown rendering
+   - Replaced the limited inline renderer with a safe, escaped Markdown renderer.
+   - Supports headings, bold/italic, inline code, fenced code blocks, unordered and ordered lists, blockquotes, and horizontal rules.
+   - Applied improved summary typography and spacing.
+
+3. Sidebar preview clamp
+   - Added a final high-specificity two-line clamp to the actual #tickets sidebar preview element.
+   - Constrains width, height, line-height, wrapping, and overflow to prevent long previews expanding the ticket row.
+
+4. Ticket switching stale-details repair
+   - On ticket selection, old customer/ticket metadata, summary, attachments, activity, history, notes, assignment controls, and SLA values are cleared immediately.
+   - A ticket-specific loading state is shown before the new response arrives.
+   - Existing request sequence checks remain in place so an older response cannot replace a newer ticket selection.
+
+5. Human-support concern mode
+   - When the concern form appears, the normal chatbot composer, staged-file area, and previous human escalation CTA are hidden.
+   - The concern form has a close icon and a clear "Cancel · Continue with AI" action.
+   - Cancel restores the chatbot composer and lets the visitor continue with AI.
+   - Successful submission restores the composer before switching into the active human-support mode.
+   - Existing escalation checks, validation, ticket creation, and message limits are preserved.
+
+VALIDATION
+----------
+- PHP syntax: class-hc-agent-portal.php and class-hc-ai.php passed php -l.
+- JavaScript syntax: large inline scripts in both files passed node --check after PHP template tags were stripped for static validation.
+- hc-realtime-client.js passed node --check and was not modified.
+- Markdown renderer sample passed a Node execution test for headings, bold text, unordered/ordered lists, and paragraphs.
+- Full production browser testing, Ably publish/renewal tests, and database persistence tests still require deployment and live verification.
+
+NOT INCLUDED — NEXT PHASES
+--------------------------
+Phase 2:
+- Searchable reassignment dropdown with agent availability/workload.
+- Cross-ticket search and authorized read-only ticket discovery.
+- Persistent daily availability records, session logout invalidation, heartbeat/offline detection.
+- Timeline event animations and role-specific timeline icon treatments.
+
+Phase 3:
+- Full premium Font Awesome icon refresh (Pro icons only where a valid license is available).
+- Coordinated colorful cards, status treatments, dashboard visual hierarchy, and broader motion/design polish.
+
+INSTALLATION NOTE
+-----------------
+This is a complete helpcenter/ + hck-ticket/ replacement package. Back up both existing directories before extracting. The archive retains the v148 Ably hybrid migration and does not alter the HCK database schema.
+
+CORRECTIVE UPDATE — v149.1 (2026-11-12)
+--------------------------------------
+1. Sender-facing message feedback
+   - Removed the intermediate "Sending message" toast and the "Message sent and saved" toast.
+   - Customer and agent now receive one success notification: "Message sent".
+   - For direct Ably text delivery, the composer is released as soon as Ably accepts the message; PHP/MySQL persistence continues asynchronously in the background.
+   - The visible message state no longer says "Saving…".
+   - When Ably is unavailable (queued/pre-agent messages, attachments, private notes), the existing PHP path remains authoritative and the single success notice appears after the endpoint confirms the send.
+   - A persistence failure after direct delivery is recorded as an inline uncertain state and logged to the browser console; it does not generate a second success/save toast. A genuine failure before delivery is still reported.
+   - Added per-send sequence guards so a slow background response cannot unlock or overwrite a newer send operation.
+
+2. Agent reassignment eligibility
+   - Agent choices now include live availability and active-ticket workload/capacity.
+   - Offline or capacity-full agents are visibly disabled in the selector rather than appearing selectable and failing silently later.
+   - Server-side reassignment now verifies a recent presence heartbeat (35 seconds) as well as the availability flag, matching the UI's eligibility check.
+   - Existing authorization remains: the assigned agent or a supervisor can reassign; a normal agent cannot take ownership of an unrelated ticket by changing the request.
+
+3. Sidebar text constraints
+   - Added high-specificity layout constraints to the actual `.hc-ticket-list-heading`, title, customer metadata and preview elements.
+   - Ticket titles clamp to two lines; customer/assignee metadata stays on one ellipsized line; message preview clamps to two lines.
+   - Added min-width, flex-shrink and overflow constraints to stop long text from expanding the sidebar.
+
+VALIDATION — v149.1
+-------------------
+- PHP lint passed for active PHP files in helpcenter/ and hck-ticket/.
+- Node syntax checks passed for shipped JavaScript assets.
+- Extracted inline agent portal and customer frontend scripts passed node --check.
+- Static assertions passed for single success-toast paths, background persistence release, assignment eligibility and sidebar clamps.
+- ZIP integrity check performed after packaging.
+- Live browser, Ably and database behaviour still require production verification.

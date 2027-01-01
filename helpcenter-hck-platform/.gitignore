@@ -1,0 +1,10 @@
+# Live support uploads are runtime data and must never be committed.
+# Keep only the web-server protection/placeholder files in the source package.
+/helpcenter/storage/attachments/*
+!/helpcenter/storage/attachments/.htaccess
+!/helpcenter/storage/attachments/index.php
+!/helpcenter/storage/attachments/web.config
+!/helpcenter/storage/attachments/staged/
+/helpcenter/storage/attachments/staged/*
+!/helpcenter/storage/attachments/staged/.htaccess
+!/helpcenter/storage/attachments/staged/index.php

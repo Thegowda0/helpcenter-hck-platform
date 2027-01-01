@@ -1,0 +1,35 @@
+HelpCenter v3.10.44 — cron schedule lookup repair
+
+Source audited: supplied helpcenter c.zip archive.
+
+Confirmed defect:
+- HC_AI_Platform::init() passed the timestamp returned by wp_next_scheduled()
+  as the first argument to wp_get_schedule(). WordPress expects the hook name.
+- The schedule lookup therefore failed to identify the existing hourly cleanup
+  event. On normal requests the code could repeatedly clear and recreate that
+  event, preventing stable hourly cleanup scheduling.
+
+Fix:
+- Query wp_get_schedule('hc_ai_cleanup_conversations') using the correct API.
+- Reconcile the event only when its schedule is not hourly, and restore it if
+  missing.
+- Bump HC_VERSION to 3.10.44 for cache/version invalidation.
+
+Realtime audit observations:
+- The supplied archive has the correct HC_Realtime::schedule_outbox_flush()
+  spelling at all five call sites in class-hc-live-support.php. The VPS grep
+  output previously showed a truncated/misspelled call at line 2410 in the
+  deployed file, so the uploaded archive and deployed source are not identical.
+- The uploaded archive's outbox flush path uses a durable MySQL outbox and
+  post-response flush under PHP-FPM. The VPS outbox query showed zero pending
+  events at the time it was checked.
+- No changes were made to polling intervals, message ordering, schema, or Ably
+  behavior without a confirmed defect in this source archive.
+
+Validation:
+- Full PHP syntax scan and standalone JavaScript syntax scan are performed
+  against this package after patching.
+- ZIP integrity is checked after packaging.
+
+Not claimed:
+- No live WordPress/MySQL/Ably/browser integration test was possible here.

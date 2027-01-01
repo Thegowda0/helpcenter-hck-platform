@@ -1,0 +1,21 @@
+HCK INTEGRATION v94 — PRODUCTION DEPLOYMENT
+
+1. Back up both folders before installation:
+   child-theme/helpcenter/
+   child-theme/hck-ticket/
+
+2. Extract this package into the child-theme root. It contains both helpcenter/ and hck-ticket/.
+
+3. Apply the Nginx attachment protection rule in hck-ticket/NGINX-PRIVATE-ATTACHMENTS.txt. Do not rely on .htaccess on Nginx.
+
+4. Visit /ticket/ and /helpcenter/admin/human-support/ while signed in as an administrator. The database migrations run on init. Confirm the HCK ticket portal and Agent Desk load before enabling agent conversions.
+
+5. Confirm every support agent has the hc_manage_ai_escalations capability through HelpCenter AI/agent configuration. Agents must be assigned the live HelpCenter conversation before converting it. HCK ticket admin is available at /ticket/admin/.
+
+6. Test with a dedicated guest email address: start AI chat while logged out, request human support, have an agent claim the conversation, convert it, open the email access link, create/sign in to an account using that same email, and reply in /ticket/view/{id}/. Verify the original HelpCenter conversation is read-only.
+
+7. Verify attachment download through /ticket/file/{id}/ and confirm a direct request to /wp-content/uploads/hck-tickets/{file} returns 403/404.
+
+8. Configure authenticated SMTP/transactional email and verify delivery events. WordPress wp_mail() success is not inbox-delivery confirmation.
+
+9. Keep database backups and the old HelpCenter tables. This release does not delete or bulk-migrate historical HelpCenter tickets. New conversions create HCK tickets and mapping rows.

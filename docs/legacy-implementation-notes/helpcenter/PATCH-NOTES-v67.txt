@@ -1,0 +1,22 @@
+HelpCenter v67 – Agent Assignment & Agent Desk Refresh
+
+- Fixed queue dispatch: newly-created support tickets now immediately attempt assignment to an already-available agent.
+- Reopened tickets also trigger queue dispatch.
+- Agent-role accounts are included in the eligible-agent pool even if the saved legacy agent ID setting is stale or incomplete.
+- Agent heartbeat retries queue dispatch while the agent remains available.
+- Removed queue-timeout mutation from the dispatcher so dispatching cannot unexpectedly convert a live queued ticket into an email follow-up state.
+- Support Agent creation now auto-fills Login ID from the name/email, allows editing, and auto-suffixes duplicate auto-generated IDs.
+- Added manual or auto-generated secure passwords; generated credentials are shown to the administrator and included in the welcome email.
+- Added searchable Agent Directory with capacity controls, availability controls, profile editing, password-reset email, and force logout.
+- Added modern responsive visual refresh to the standalone agent workspace.
+- Included role-based agents in Human Support agent selection.
+
+Validation: PHP lint and JavaScript syntax checks are run for the package. Live WordPress assignment, SMTP delivery, browser sessions and concurrent-agent behavior still require installation testing.
+
+
+HelpCenter v68 – Agent Desk reference redesign
+- Three-panel workspace: ticket list, conversation, and ticket/customer details.
+- Sticky reply composer; only conversation history scrolls, including mobile safe-area spacing.
+- Fixed repeated-message polling: incremental requests now send the last persisted message ID and the API returns MAX(message.id), not the final merged AI-history row (which can have ID 0).
+- Prevents overlapping incremental conversation polls and duplicate transcript appends.
+- Added sender avatars and ticket details/attachment summary panel.

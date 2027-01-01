@@ -1,0 +1,23 @@
+HelpCenter v158 — Agent chat refresh performance and duplicate-request reduction
+
+Changes based on the supplied v157 source:
+
+1. Incremental ticket refreshes now explicitly identify themselves to the PHP endpoint.
+2. Incremental refreshes still fetch new ticket messages and new AI-history rows and return the current ticket state/cursors, but skip rebuilding the agent directory, per-agent presence and active-ticket counts, HCK SLA lookup, customer phone lookup, closed-by user lookup, and full customer-history reconstruction.
+3. The agent browser reuses the static agent directory, SLA, and customer-history context from the initial ticket load while applying the latest ticket state and messages from incremental responses.
+4. Removed the five extra reconnect reconciliation requests (250ms, 700ms, 1.5s, 3s, 5s). One reconciliation runs after the ticket-specific Ably channel connects; Ably remains the primary live delivery path and the existing fallback poll remains in place.
+5. Removed a duplicate active-ticket refresh from the general staff-channel connection callback. The ticket-specific channel owns active ticket reconciliation.
+6. Inbox background refresh no longer runs while a ticket/live conversation is open. When idle, it runs every 20 seconds with Ably connected and every 5 seconds when disconnected, matching the source comment's intended behavior.
+
+Preserved:
+- Customer-to-agent direct Ably message append path.
+- Agent-to-customer direct publish and server persistence fallback.
+- Initial ticket load, customer history, agent assignment options, SLA display, message cursors, and existing offline fallback behavior.
+- Ticket fallback polling cadence (10 seconds connected / 1.2 seconds disconnected).
+
+Validation performed:
+- PHP syntax check on modified class.
+- Full PHP syntax checks across the package.
+- Archive integrity check.
+
+This package has not been deployed to or tested against the user's live WordPress site. Live verification is still required after installation.

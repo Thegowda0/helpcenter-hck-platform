@@ -1,0 +1,243 @@
+/* HelpCenter v84 — cohesive spacing, responsive layout and component refinement. */
+:root{--hc-polish-radius:16px;--hc-polish-radius-sm:11px;--hc-polish-border:#e5e9f2;--hc-polish-muted:#68758a;--hc-polish-shadow:0 10px 28px rgba(24,38,70,.055);--hc-polish-shadow-hover:0 16px 38px rgba(24,38,70,.10)}
+
+/* ========================= HELP CENTER ADMIN ========================= */
+.hc-admin-body{background:#f4f6fb!important;color:#1d2939!important;letter-spacing:0!important}
+.hc-admin-layout{min-height:100vh;background:#f4f6fb}
+.hc-admin-sidebar{width:260px!important;box-shadow:8px 0 28px rgba(15,23,42,.08);border-right:1px solid rgba(255,255,255,.06)}
+.hc-admin-sidebar-head{min-height:76px;padding:20px 22px!important;letter-spacing:-.02em}
+.hc-admin-nav{padding:16px 12px!important}
+.hc-admin-nav-link{min-height:44px;padding:11px 14px!important;border-radius:11px!important;margin:3px 0!important;transition:background .18s ease,color .18s ease,transform .18s ease}
+.hc-admin-nav-link:hover{transform:translateX(2px)}
+.hc-admin-nav-link.active{box-shadow:0 7px 18px rgba(99,102,241,.22)}
+.hc-admin-main{min-width:0;background:#f4f6fb}
+.hc-admin-topbar{min-height:66px;padding:13px clamp(16px,2.2vw,32px)!important;box-shadow:0 3px 14px rgba(25,35,55,.035);border-bottom:1px solid #e9edf4!important}
+.hc-admin-topbar-title{font-size:18px!important;letter-spacing:-.025em}
+.hc-admin-content{width:100%;max-width:1500px!important;padding:clamp(16px,2.3vw,34px)!important}
+.hc-admin-page-head{gap:14px;margin-bottom:22px!important}
+.hc-admin-page-head h1{font-size:clamp(21px,2vw,28px)!important;letter-spacing:-.035em}
+.hc-admin-page-intro{margin:0 0 22px!important;padding:clamp(18px,2vw,26px)!important;border:1px solid var(--hc-polish-border)!important;border-radius:18px!important;box-shadow:var(--hc-polish-shadow)!important}
+.hc-admin-page-intro h2{font-size:clamp(21px,2vw,27px)!important;letter-spacing:-.04em;margin:0 0 8px!important}
+.hc-admin-page-intro p{max-width:850px;line-height:1.65!important}
+.hc-admin-card{min-width:0;margin:0 0 20px!important;border:1px solid var(--hc-polish-border)!important;border-radius:17px!important;background:#fff!important;box-shadow:0 5px 18px rgba(26,39,66,.035)!important;overflow:hidden}
+.hc-admin-card-head{min-height:58px;padding:16px 21px!important;gap:12px;border-bottom:1px solid #edf0f5!important;background:linear-gradient(180deg,#fff,#fcfdff)!important}
+.hc-admin-card-head h3{font-size:15px!important;line-height:1.4!important;letter-spacing:-.015em;margin:0!important}
+.hc-admin-card-body{padding:clamp(16px,2vw,24px)!important;min-width:0}
+.hc-admin-card-body>p:first-child{margin-top:0}
+.hc-admin-card-body>p:last-child{margin-bottom:0}
+.hc-admin-field-row{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px 22px!important;align-items:start;margin:0 0 18px!important}
+.hc-admin-field{display:grid!important;align-content:start;gap:7px!important;min-width:0;margin:0 0 17px!important}
+.hc-admin-field label{font-weight:700!important;font-size:12px!important;color:#344054!important;line-height:1.4}
+.hc-admin-field small,.hc-admin-field .description{font-size:11px!important;line-height:1.55!important;color:#7a8699!important}
+.hc-admin-body input:not([type=checkbox]):not([type=radio]):not([type=color]),.hc-admin-body select,.hc-admin-body textarea{max-width:100%;min-width:0;min-height:42px;padding:10px 12px!important;border:1px solid #dbe2ec!important;border-radius:10px!important;background:#fff!important;color:#253247!important;box-shadow:0 1px 2px rgba(16,24,40,.025)!important;font:inherit;transition:border-color .16s ease,box-shadow .16s ease}
+.hc-admin-body textarea{min-height:100px;line-height:1.6!important;resize:vertical}
+.hc-admin-body input:focus,.hc-admin-body select:focus,.hc-admin-body textarea:focus{outline:0!important;border-color:#8582e8!important;box-shadow:0 0 0 4px rgba(99,102,241,.12)!important}
+.hc-admin-body input[type=checkbox],.hc-admin-body input[type=radio]{accent-color:#6258d3}
+.hc-admin-btn{min-height:38px;padding:9px 14px!important;border-radius:10px!important;font-weight:700!important;letter-spacing:-.01em;transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
+.hc-admin-btn:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(38,48,80,.10)}
+.hc-admin-btn:focus-visible{outline:3px solid rgba(99,102,241,.24)!important;outline-offset:2px}
+.hc-admin-btn-small{min-height:32px;padding:6px 10px!important;border-radius:9px!important}
+.hc-admin-settings-foot{gap:10px!important;padding:10px 12px!important;border-radius:15px!important;box-shadow:0 12px 36px rgba(23,32,55,.16)!important}
+.hc-admin-table{border-collapse:separate!important;border-spacing:0!important;border:1px solid #e7ebf2!important;border-radius:12px!important;overflow:hidden;background:#fff}
+.hc-admin-table th{background:#f7f8fc!important;color:#596579!important;font-size:11px!important;font-weight:800!important;text-transform:uppercase;letter-spacing:.045em}
+.hc-admin-table th,.hc-admin-table td{padding:13px 15px!important;border-bottom:1px solid #edf0f5!important;vertical-align:middle}
+.hc-admin-table tr:last-child td{border-bottom:0!important}
+.hc-admin-table tbody tr:hover td{background:#fafbff}
+.hc-admin-stats,.hc-admin-stat-grid{gap:14px!important}
+.hc-admin-stat,.hc-admin-stat-card{border:1px solid #e7ebf3!important;border-radius:15px!important;box-shadow:0 5px 15px rgba(27,39,67,.035)!important;padding:17px!important}
+.hc-admin-empty,.hc-empty-state{border:1px dashed #d7deea!important;border-radius:15px!important;padding:30px 18px!important;background:#fbfcff!important;color:#718096}
+.hc-admin-notice,.hc-admin-alert{border-radius:11px!important;padding:12px 15px!important;line-height:1.55}
+
+/* AI sections, provider controls and conversation history */
+.hc-ai-tabs{gap:6px!important;padding:6px!important;margin:0 0 20px!important;border:1px solid #e5e8f1!important;border-radius:15px!important;background:rgba(248,249,253,.96)!important;box-shadow:0 4px 14px rgba(31,42,70,.035)}
+.hc-ai-tabs button{min-height:40px;padding:10px 14px!important;border-radius:10px!important;font-size:12px!important;font-weight:750!important;transition:all .16s ease}
+.hc-ai-tabs button.is-active{color:#423b9a!important;box-shadow:0 3px 10px rgba(45,42,100,.09)!important}
+.hc-ai-tab-panel>.hc-admin-card{margin-bottom:20px!important}
+.hc-ai-metric-grid{gap:14px!important;margin:18px 0 20px!important}
+.hc-ai-metric{padding:17px!important;border:1px solid #e7eaf2!important;border-radius:14px!important;background:linear-gradient(145deg,#fff,#fafbff)!important;box-shadow:0 4px 14px rgba(33,45,77,.03)}
+.hc-ai-metric strong{font-size:clamp(22px,2vw,29px)!important;letter-spacing:-.04em}
+.hc-ai-analytics-panel,.hc-ai-retrieval-test,.hc-ai-source-registry-card{border-radius:15px!important;padding:18px!important;border-color:#e6eaf2!important;background:#fbfcff!important}
+.hc-ai-conversations-card{overflow:visible!important}
+.hc-ai-history-controls{display:grid;grid-template-columns:minmax(220px,1fr) minmax(170px,220px) minmax(110px,150px);gap:10px;align-items:center;margin:16px 0 18px;padding:14px;border:1px solid #e7ebf3;border-radius:14px;background:#fafbfe}
+.hc-ai-history-controls input,.hc-ai-history-controls select{width:100%;min-width:0;min-height:42px;padding:9px 11px;border:1px solid #dce3ed;border-radius:10px;background:#fff;color:#344054;font:inherit}
+#hcAiHistoryResultCount{grid-column:1/-1;font-size:11px}
+.hc-ai-history-pagination{grid-column:1/-1;display:flex;gap:9px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.hc-ai-conversation-grid{gap:14px!important}
+.hc-ai-conversation-card{padding:17px!important;gap:10px!important;border-radius:15px!important;border-color:#e5e9f2!important;box-shadow:0 4px 14px rgba(28,39,67,.035);min-height:150px}
+.hc-ai-conversation-card:hover{transform:translateY(-2px)!important;box-shadow:var(--hc-polish-shadow-hover)!important}
+.hc-ai-conversation-card-top{gap:10px!important}
+.hc-ai-conversation-avatar{width:36px!important;height:36px!important;border-radius:12px!important;font-size:14px}
+.hc-ai-conversation-person{font-size:12px!important;color:#344054}
+.hc-ai-conversation-card time{font-size:10px!important}
+.hc-ai-conversation-card>strong{font-size:14px!important;line-height:1.45}
+.hc-ai-conversation-card>small{font-size:11px!important;line-height:1.5}
+.hc-ai-open-label{display:flex;align-items:center;gap:7px;margin-top:2px}
+.hc-ai-conversation-detail-layout{gap:22px!important}
+.hc-ai-conversation-detail{min-width:0;padding:0 2px 20px 0}
+.hc-ai-conversation-title{padding:18px!important;margin:12px 0 18px!important;border-radius:15px!important;background:linear-gradient(135deg,#f7f7ff,#fbfcff)!important}
+.hc-ai-conversation-title h4{font-size:19px!important;letter-spacing:-.025em}
+.hc-ai-admin-message{padding:16px 17px!important;margin:12px 0!important;border-radius:14px!important;box-shadow:0 3px 10px rgba(26,40,68,.025)}
+.hc-ai-admin-message.is-user{margin-left:clamp(0px,7%,72px)!important;background:#f5f5ff!important}
+.hc-ai-admin-message-label{font-size:11px!important;margin-bottom:9px!important}
+.hc-ai-admin-message-text{font-size:13px!important;line-height:1.75!important}
+.hc-ai-related-conversations{padding:16px!important;border-radius:15px!important;box-shadow:0 4px 14px rgba(28,39,67,.035)}
+.hc-ai-related-item{padding:11px!important;border-radius:11px!important}
+.hc-ai-registry-tools,.hc-ai-manual-tools{gap:10px!important;padding:10px 0}
+.hc-ai-registry-row{padding:12px!important;border-radius:12px!important}
+.hc-ai-manual-list{gap:11px!important}
+.hc-ai-manual-list>div{padding:13px!important;border-radius:12px!important;background:#fff}
+.hc-ai-model-grid{gap:14px!important}
+.hc-ai-model-card{padding:16px!important;border-radius:14px!important}
+
+/* ========================= CUSTOMER HELP CENTER ========================= */
+.hc-body{background:var(--hc-bg,#f4f6fb)!important;line-height:1.65!important}
+.hc-header{z-index:1100!important;box-shadow:0 3px 18px rgba(24,35,58,.055)!important;border-bottom-color:rgba(215,223,235,.8)!important}
+.hc-header-inner{gap:clamp(14px,2vw,30px)!important;padding-inline:clamp(16px,3vw,42px)!important}
+.hc-logo{gap:11px!important;letter-spacing:-.025em}
+.hc-header-nav{gap:6px!important}
+.hc-nav-link{padding:9px 13px!important;border-radius:10px!important}
+.hc-main{padding:clamp(22px,3vw,40px) 0 clamp(40px,5vw,68px)!important;flex:1}
+.hc-container{width:min(100% - 36px,1180px)!important;max-width:1180px!important;margin-inline:auto!important}
+.hc-hero{border-radius:0 0 28px 28px;overflow:visible}
+.hc-hero-inner{padding-block:clamp(36px,6vw,76px)!important}
+.hc-hero-title{font-size:clamp(30px,4vw,48px)!important;line-height:1.12!important;letter-spacing:-.045em!important}
+.hc-hero-subtitle{max-width:700px;line-height:1.7!important}
+.hc-section{margin:clamp(28px,4vw,48px) 0!important}
+.hc-section-head{margin-bottom:17px!important;gap:14px!important}
+.hc-section-head h2{font-size:clamp(19px,2vw,24px)!important;letter-spacing:-.03em}
+.hc-cat-grid,.hc-subcat-grid,.hc-related-grid{gap:clamp(12px,1.7vw,18px)!important}
+.hc-cat-card,.hc-subcat-card,.hc-result-card,.hc-sidebar-card,.hc-related-card,.hc-method-card{border-radius:16px!important;box-shadow:0 5px 18px rgba(31,45,73,.035);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.hc-cat-card:hover,.hc-subcat-card:hover,.hc-result-card:hover,.hc-sidebar-card:hover,.hc-related-card:hover,.hc-method-card:hover{transform:translateY(-2px);box-shadow:0 13px 28px rgba(31,45,73,.09)}
+.hc-cat-card-body,.hc-sidebar-card-body,.hc-method-card-body{padding:17px!important;gap:7px!important}
+.hc-cat-card-icon,.hc-sidebar-card-icon,.hc-method-card-icon{border-radius:13px!important}
+.hc-category-section{margin:28px 0!important}
+.hc-category-nav{margin-bottom:20px!important}
+.hc-article-layout{gap:clamp(22px,3vw,38px)!important;align-items:start}
+.hc-article-main,.hc-article-sidebar{min-width:0}
+.hc-article{padding:clamp(18px,2.6vw,32px)!important;border-radius:18px!important;border:1px solid var(--hc-border,#e2e8f0);background:#fff;box-shadow:0 5px 20px rgba(31,45,73,.035)}
+.hc-article-header{margin-bottom:22px!important}
+.hc-article-title{font-size:clamp(27px,3.5vw,42px)!important;line-height:1.18!important;letter-spacing:-.045em!important}
+.hc-article-content{font-size:15px!important;line-height:1.82!important;overflow-wrap:anywhere}
+.hc-article-content h2{margin:32px 0 12px!important;font-size:clamp(21px,2.5vw,28px)!important;letter-spacing:-.03em}
+.hc-article-content h3{margin:25px 0 10px!important;font-size:19px!important}
+.hc-article-content p,.hc-article-content ul,.hc-article-content ol{margin-block:0 16px!important}
+.hc-article-content blockquote{margin:20px 0!important;padding:15px 18px!important;border-left:4px solid var(--hc-primary)!important;border-radius:0 12px 12px 0;background:#f8f9ff}
+.hc-article-content pre{max-width:100%;overflow:auto;padding:16px;border-radius:12px;background:#111827;color:#f8fafc}
+.hc-article-tools,.hc-article-share-tools{gap:9px!important;flex-wrap:wrap}
+.hc-faq-list{display:grid;gap:10px!important}
+.hc-faq-item{border-radius:13px!important;overflow:hidden}
+.hc-faq-q{padding:15px 17px!important;line-height:1.5}
+.hc-faq-a-inner{padding:0 17px 16px!important;line-height:1.7}
+.hc-contact-page{max-width:960px;margin-inline:auto}
+.hc-contact-options,.hc-contact-methods{gap:14px!important}
+.hc-contact-form,.hc-contact-faq,.hc-contact-opt{border-radius:16px!important;box-shadow:0 6px 20px rgba(31,45,73,.045)}
+.hc-contact-form{padding:clamp(18px,2.5vw,28px)!important}
+.hc-form-row{gap:14px!important}
+.hc-form-group{margin-bottom:16px!important}
+.hc-form-group input,.hc-form-group select,.hc-form-group textarea{width:100%;min-height:44px;padding:11px 13px;border:1px solid #dce3ed;border-radius:10px;background:#fff}
+.hc-btn{min-height:40px;padding:10px 16px!important;border-radius:10px!important;font-weight:700!important;transition:transform .16s ease,box-shadow .16s ease}
+.hc-btn:hover{transform:translateY(-1px);box-shadow:0 7px 16px rgba(26,39,66,.12)}
+.hc-footer{margin-top:auto}
+.hc-footer-inner{gap:14px!important;padding:22px clamp(16px,3vw,40px)!important}
+
+/* ========================= CUSTOMER AI CHATBOT ========================= */
+#hc-ai-root #hc-ai-panel{width:min(450px,calc(100vw - 32px))!important;height:min(720px,calc(100dvh - 112px))!important;border-radius:23px!important;border:1px solid #e5e8f1!important;box-shadow:0 24px 80px rgba(18,28,54,.22)!important;overflow:hidden!important}
+#hc-ai-root #hc-ai-panel header{min-height:66px!important;padding:13px 16px!important;gap:12px!important}
+#hc-ai-root .hc-ai-avatar{width:40px!important;height:40px!important;flex-basis:40px!important;border-radius:13px!important}
+#hc-ai-root #hc-ai-messages{padding:18px!important;gap:14px!important;background:#f7f8fc!important}
+#hc-ai-root .hc-ai-msg{max-width:91%!important;font-size:13.5px!important;line-height:1.68!important;overflow-wrap:anywhere!important}
+#hc-ai-root .hc-ai-message-content{line-height:1.72!important;overflow-wrap:anywhere!important}
+#hc-ai-root .hc-ai-msg.user{border-radius:17px 17px 5px 17px!important;padding:12px 15px!important}
+#hc-ai-root .hc-ai-msg.bot{border-radius:17px 17px 17px 5px!important;padding:13px 15px!important}
+#hc-ai-root .hc-ai-welcome{padding:16px 5px 20px!important}
+#hc-ai-root .hc-ai-welcome-mark{width:60px!important;height:60px!important;border-radius:19px!important}
+#hc-ai-root .hc-ai-welcome h2{font-size:24px!important;letter-spacing:-.035em!important}
+#hc-ai-root .hc-ai-prompts{gap:10px!important}
+#hc-ai-root .hc-ai-prompts button{min-height:48px!important;padding:12px 14px!important;border-radius:13px!important;line-height:1.45!important}
+#hc-ai-root #hc-ai-form{padding:12px 14px max(13px,env(safe-area-inset-bottom))!important;background:#fff!important;border-top:1px solid #edf0f5!important;box-shadow:0 -6px 18px rgba(21,31,55,.035)!important}
+#hc-ai-root #hc-ai-input{min-height:46px!important;max-height:25dvh!important;padding:12px 13px!important;border-radius:13px!important;border:1px solid #dfe4ed!important;line-height:1.5!important}
+#hc-ai-root #hc-ai-send{min-width:44px!important;min-height:44px!important;border-radius:12px!important}
+#hc-ai-root .hc-ai-message-actions{gap:7px!important;margin-top:12px!important;padding-top:10px!important}
+#hc-ai-root .hc-ai-message-actions button{width:33px!important;height:32px!important;border-radius:9px!important}
+#hc-ai-root .hc-ai-history-wrap{padding:10px 15px!important}
+@media(max-width:760px){
+ .hc-container{width:min(100% - 28px,1180px)!important}
+ .hc-header-inner{height:auto!important;min-height:62px!important;padding:10px 14px!important;gap:10px!important;grid-template-columns:minmax(0,1fr) auto!important}
+ .hc-header-nav{gap:2px!important}
+ .hc-nav-link{padding:8px 9px!important;font-size:12px!important}
+ .hc-main{padding-top:20px!important}
+ .hc-article-layout{grid-template-columns:minmax(0,1fr)!important}
+ .hc-article{padding:18px!important}
+ .hc-article-content{font-size:14px!important}
+ .hc-ai-history-controls{grid-template-columns:1fr!important}
+ #hcAiHistoryResultCount,#hcAiHistoryPagination{grid-column:1!important}
+}
+@media(max-width:480px){.hc-header-inner{grid-template-columns:1fr auto!important}.hc-logo{font-size:15px!important}.hc-nav-link{font-size:11px!important;padding:7px 8px!important}.hc-hero-inner{padding-block:32px!important}.hc-hero-title{font-size:30px!important}}
+@media(max-width:600px){#hc-ai-root #hc-ai-panel{inset:max(5px,env(safe-area-inset-top)) 5px max(5px,env(safe-area-inset-bottom))!important;width:auto!important;height:auto!important;max-height:none!important;border-radius:18px!important}#hc-ai-root #hc-ai-messages{padding:14px!important}#hc-ai-root .hc-ai-msg{max-width:95%!important}#hc-ai-root #hc-ai-form{padding:10px 11px max(12px,env(safe-area-inset-bottom))!important}}
+
+/* ========================= AGENT DESK (stylesheet is loaded only on agent routes) ========================= */
+body.hc-agent-app{background:#f3f5fa!important;color:#202a3d!important;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important}
+body.hc-agent-app .top{height:70px!important;padding:0 clamp(12px,2.2vw,30px)!important;background:rgba(255,255,255,.96)!important;border-bottom:1px solid #e6eaf2!important;box-shadow:0 4px 18px rgba(26,38,66,.055)!important;backdrop-filter:blur(16px)}
+body.hc-agent-app .brand{font-size:18px!important;letter-spacing:-.035em!important}
+body.hc-agent-app .agent{gap:9px!important;font-size:12px!important}
+body.hc-agent-app .layout{height:calc(100dvh - 70px)!important;grid-template-columns:300px minmax(0,1fr) 310px!important;background:#f3f5fa!important}
+body.hc-agent-app .side,body.hc-agent-app .details{background:#fff!important;border-color:#e6eaf2!important}
+body.hc-agent-app .side{min-width:0}
+body.hc-agent-app .side-heading{padding:20px 18px 14px!important;gap:12px!important}
+body.hc-agent-app .side-heading h2{font-size:19px!important;letter-spacing:-.035em!important;margin:4px 0!important}
+body.hc-agent-app .side-heading p{font-size:11px!important;line-height:1.5!important;color:#788398!important;margin:0!important}
+body.hc-agent-app .inbox-stats{gap:8px!important;padding:12px 16px!important}
+body.hc-agent-app .inbox-stat{padding:10px!important;border:1px solid #edf0f5!important;border-radius:12px!important;background:#fafbfe!important}
+body.hc-agent-app .tabs{padding:14px 15px 0!important;gap:7px!important}
+body.hc-agent-app .tab{min-height:40px!important;border-radius:10px!important;font-size:11px!important}
+body.hc-agent-app .tools{padding:12px 15px!important}
+body.hc-agent-app .tools input{min-height:42px!important;border-radius:11px!important;padding:10px 12px!important}
+body.hc-agent-app .ticket{padding:14px 15px!important;border-bottom:1px solid #eff1f6!important;transition:background .15s ease,border-color .15s ease}
+body.hc-agent-app .ticket strong{font-size:12px!important;line-height:1.5!important}
+body.hc-agent-app .ticket small{font-size:10px!important;line-height:1.55!important}
+body.hc-agent-app .ticket.sel{background:#f2f3ff!important;border-left:3px solid #655bd0!important}
+body.hc-agent-app .main{background:#f5f7fb!important}
+body.hc-agent-app .chathead{min-height:66px!important;padding:12px 20px!important;background:#fff!important;border-bottom:1px solid #e7ebf2!important}
+body.hc-agent-app .chathead strong{font-size:14px!important;letter-spacing:-.015em}
+body.hc-agent-app .chatbody{padding:clamp(15px,2vw,25px)!important;gap:14px!important;background:linear-gradient(180deg,#f6f8fc,#f1f4f9)!important}
+body.hc-agent-app .msg{max-width:min(760px,85%)!important;padding:0!important;background:transparent!important;border:0!important;line-height:1.65!important}
+body.hc-agent-app .msg-content{padding:12px 15px!important;border:1px solid #e5e9f1!important;border-radius:15px!important;background:#fff!important;box-shadow:0 3px 10px rgba(25,39,67,.035)}
+body.hc-agent-app .msg.agent .msg-content{background:#eef1ff!important;border-color:#dde2ff!important}
+body.hc-agent-app .msg.note .msg-content{background:#fff7e6!important;border-color:#f2e2b9!important}
+body.hc-agent-app .who{font-size:10px!important;letter-spacing:.01em;margin-bottom:6px!important;color:#7a8699!important}
+body.hc-agent-app .msg-text{font-size:13px!important;line-height:1.7!important;overflow-wrap:anywhere}
+body.hc-agent-app .compose{padding:13px 17px max(13px,env(safe-area-inset-bottom))!important;background:#fff!important;border-top:1px solid #e7ebf2!important;box-shadow:0 -8px 24px rgba(21,34,58,.055)!important}
+body.hc-agent-app .compose textarea{min-height:74px!important;max-height:23dvh!important;padding:12px 14px!important;border-radius:12px!important;border-color:#dce3ed!important;line-height:1.55!important}
+body.hc-agent-app .actions{gap:8px!important;margin-top:10px!important}
+body.hc-agent-app .actions button,body.hc-agent-app .btn{min-height:38px!important;padding:8px 12px!important;border-radius:10px!important;font-size:11px!important;font-weight:700!important}
+body.hc-agent-app .actions .primary{box-shadow:0 5px 13px rgba(78,73,190,.18)}
+body.hc-agent-app .details{padding:15px!important;overflow:auto}
+body.hc-agent-app .detail-card{margin-bottom:12px!important;padding:14px!important;border:1px solid #e8ecf3!important;border-radius:13px!important;background:#fff!important;box-shadow:0 3px 12px rgba(30,43,70,.03)}
+body.hc-agent-app .detail-card h3,body.hc-agent-app .detail-card h4{font-size:12px!important;margin:0 0 10px!important}
+body.hc-agent-app .summary{padding:13px!important;border-radius:12px!important;line-height:1.65!important;font-size:12px!important}
+body.hc-agent-app .staged-attachments{gap:8px!important;margin:10px 0!important}
+body.hc-agent-app .staged-agent-file{border-radius:11px!important;padding:7px 9px!important}
+body.hc-agent-app .availability-control{min-height:36px!important;border-radius:999px!important;padding:6px 11px!important}
+body.hc-agent-app .availability-switch-track{width:36px!important;height:20px!important}
+body.hc-agent-app .availability-switch-thumb{width:16px!important;height:16px!important}
+body.hc-agent-app .icon-btn{width:38px!important;height:38px!important;border-radius:11px!important;background:#f1f2fb!important;color:#5148ad!important}
+body.hc-agent-app.hc-agent-dark,body.hc-agent-dark.hc-agent-app{background:#0b1220!important;color:#e7edf8!important}
+body.hc-agent-app.hc-agent-dark .top,body.hc-agent-app.hc-agent-dark .side,body.hc-agent-app.hc-agent-dark .details,body.hc-agent-app.hc-agent-dark .chathead,body.hc-agent-app.hc-agent-dark .compose{background:#141e2e!important;color:#e7edf8!important;border-color:#2a3850!important}
+body.hc-agent-app.hc-agent-dark .layout,body.hc-agent-app.hc-agent-dark .main{background:#0d1727!important}
+body.hc-agent-app.hc-agent-dark .chatbody{background:linear-gradient(180deg,#0e1828,#111d2e)!important}
+body.hc-agent-app.hc-agent-dark .side-heading p,body.hc-agent-app.hc-agent-dark .ticket small,body.hc-agent-app.hc-agent-dark .who{color:#9eacc2!important}
+body.hc-agent-app.hc-agent-dark .tools,body.hc-agent-app.hc-agent-dark .tabs,body.hc-agent-app.hc-agent-dark .ticket,body.hc-agent-app.hc-agent-dark .detail-card,body.hc-agent-app.hc-agent-dark .inbox-stat{background:#172438!important;border-color:#2b3b54!important;color:#e7edf8!important}
+body.hc-agent-app.hc-agent-dark .ticket:hover,body.hc-agent-app.hc-agent-dark .ticket.sel{background:#202e49!important;border-color:#655fce!important}
+body.hc-agent-app.hc-agent-dark .msg-content{background:#1a2a40!important;border-color:#334761!important;color:#eaf0fa!important}
+body.hc-agent-app.hc-agent-dark .msg.agent .msg-content{background:#28294f!important;border-color:#43447a!important;color:#f0efff!important}
+body.hc-agent-app.hc-agent-dark .msg.note .msg-content{background:#42351e!important;border-color:#6a5530!important;color:#fff0c8!important}
+body.hc-agent-app.hc-agent-dark .compose textarea,body.hc-agent-app.hc-agent-dark .tools input,body.hc-agent-app.hc-agent-dark select,body.hc-agent-app.hc-agent-dark input{background:#0e1929!important;border-color:#34465f!important;color:#e7edf8!important}
+body.hc-agent-app.hc-agent-dark .btn,body.hc-agent-app.hc-agent-dark .actions button,body.hc-agent-app.hc-agent-dark .tab{background:#202d43!important;border-color:#3a4b64!important;color:#e7edf8!important}
+body.hc-agent-app.hc-agent-dark .actions .primary{background:linear-gradient(135deg,#5d55cf,#7a72e9)!important;color:#fff!important}
+body.hc-agent-app.hc-agent-dark .summary{background:#202744!important;border-color:#3d4774!important;color:#e1e6ff!important}
+body.hc-agent-app.hc-agent-dark .staged-agent-file{background:#272b48!important;border-color:#4b4c7a!important;color:#eeedff!important}
+body.hc-agent-auth{background:#f1f4fa!important;color:#202a3d!important}
+body.hc-agent-auth .auth{width:min(460px,calc(100% - 28px))!important;padding:clamp(24px,5vw,38px)!important;border-radius:22px!important;box-shadow:0 25px 75px rgba(30,42,68,.13)!important}
+@media(max-width:1100px){body.hc-agent-app .layout{grid-template-columns:270px minmax(0,1fr)!important}body.hc-agent-app .details{display:none!important}}
+@media(max-width:760px){body.hc-agent-app .top{height:auto!important;min-height:62px!important;padding:9px 12px!important;gap:8px!important}body.hc-agent-app .brand{font-size:15px!important}body.hc-agent-app .agent{gap:6px!important}body.hc-agent-app .agent>span:not(.avatar){display:none!important}body.hc-agent-app .layout{height:calc(100dvh - 62px)!important;grid-template-columns:1fr!important}body.hc-agent-app .layout:not(.open) .main{display:none!important}body.hc-agent-app .layout.open .main{display:flex!important}body.hc-agent-app .side{min-height:0}body.hc-agent-app .chathead{padding:10px 12px!important}body.hc-agent-app .chatbody{padding:12px!important}body.hc-agent-app .msg{max-width:94%!important}body.hc-agent-app .compose{padding:10px 11px max(10px,env(safe-area-inset-bottom))!important}body.hc-agent-app .compose textarea{min-height:64px!important;max-height:21dvh!important;font-size:16px!important}body.hc-agent-app .actions button,body.hc-agent-app .btn{min-height:37px!important}body.hc-agent-app .details{display:none!important}}
+@media(prefers-reduced-motion:reduce){.hc-admin-body *, .hc-body *,body.hc-agent-app *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

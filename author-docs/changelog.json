@@ -1,0 +1,37 @@
+[
+  {
+    "date": "2026-12-30",
+    "type": "Fixed",
+    "title": "AI Index Manager schema recovery and plugin documentation access",
+    "summary": "The plugin now repairs and verifies the AI Index Manager registry schema before its AJAX actions, and exposes the standalone technical handbook from both product administration sidebars.",
+    "items": [
+      "Added a synchronous, additive schema preflight for the Index Manager source/job registry, including vector-health columns.",
+      "Added a fail-closed AJAX schema check so list/index/unindex actions stop safely if the required schema cannot be verified.",
+      "Added a Technical Docs link in HelpCenter and HCK admin navigation."
+    ]
+  },
+  {
+    "date": "2026-12-30",
+    "type": "Added",
+    "title": "Owner-managed documentation workspace",
+    "summary": "The author portal gained a dedicated content workflow for maintaining the HelpCenter and HCK technical handbook.",
+    "items": [
+      "Separate Dashboard, Articles, Pages, Categories, and Publishing screens for the repository owner.",
+      "Dedicated article and page editors with Markdown preview and URL-slug suggestions.",
+      "Controlled categories shared by articles and pages; content cannot be saved into an unregistered category.",
+      "Publishing creates commits on the main branch for the Pages build."
+    ]
+  },
+  {
+    "date": "2026-12-30",
+    "type": "Improved",
+    "title": "Search, guided reading, and mobile documentation",
+    "summary": "The reader experience is easier to search and follow from the installation guide through the rest of the handbook.",
+    "items": [
+      "Search suggestions now float above the page instead of being clipped by the hero card.",
+      "A continuous reading path starts with Installation and adds progress, Previous, and Next navigation to every guide.",
+      "Added this public changelog page to record documentation portal updates.",
+      "Improved mobile navigation controls and documentation table contrast."
+    ]
+  }
+]

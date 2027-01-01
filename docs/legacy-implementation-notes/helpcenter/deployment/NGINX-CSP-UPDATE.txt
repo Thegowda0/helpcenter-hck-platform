@@ -1,0 +1,28 @@
+Ably browser SDK CSP correction
+================================
+
+The browser console reported this existing server policy:
+
+script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://code.jquery.com https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com
+
+Append this origin to that SAME script-src directive:
+
+https://cdn.ably.com
+
+Also ensure the existing policy has a connect-src directive containing these Ably endpoints:
+
+connect-src 'self' https://main.realtime.ably.net https://rest.ably.io https://*.ably-realtime.com wss://*.ably-realtime.com wss://realtime.ably.io wss://ws-up.ably-realtime.com;
+
+Do not add a second Content-Security-Policy header to try to override the first one. Browsers enforce multiple CSP policies together, so a second policy cannot relax the original policy. Preserve all other existing directives (img-src, style-src, font-src, frame-src, etc.) when editing.
+
+Find likely server-level definitions:
+  sudo grep -RniE 'Content-Security-Policy|content_security_policy' /etc/nginx /etc/apache2 2>/dev/null
+
+If the policy is set in a hosting panel, Cloudflare Transform Rule, security plugin, or reverse proxy, edit it there instead of adding a duplicate Nginx header.
+
+After editing an Nginx configuration file:
+  sudo nginx -t && sudo systemctl reload nginx
+
+Then clear any CDN/cache layer and reload the Agent Desk. Verify the response's single effective Content-Security-Policy header in browser DevTools > Network > document request > Response Headers.
+
+The package already updates the PHP-generated CSP policy where WordPress controls it. This server/CDN update is still required because the reported policy is external to PHP.

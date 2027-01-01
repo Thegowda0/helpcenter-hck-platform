@@ -1,0 +1,33 @@
+HelpCenter Web Push v7.4 — realtime delivery and ticket-aware suppression
+
+Changes
+- Added per-tab push-presence tracking for customer and agent browser tabs.
+- Presence heartbeat reports the exact active HelpCenter conversation only while the page is visible and focused.
+- Web Push suppresses a notification only when the recipient has that same ticket actively open. Other pages, other tickets, background tabs, and closed pages remain eligible for push.
+- Added server-side presence validation against the saved browser subscription and customer/agent identity.
+- Added cleanup of stale per-tab presence records.
+- Added ticket ID to the push payload and agent notification click-through URL.
+- Changed push TTL to five minutes to reduce stale delayed alerts.
+- Uses unique notification tags per saved message/attachment so successive replies do not overwrite the previous notification.
+- Added last delivery result and active-tab counts to HelpCenter Admin > Notifications & Web Push.
+- Keeps Ably message delivery and transcript storage paths unchanged.
+
+Important scope
+- This update covers HelpCenter live-support conversations handled by the HelpCenter customer widget and agent portal. HCK's separate ticket storage and reply handlers remain untouched.
+- A successful push-service response means the browser push service accepted the push; it cannot prove the operating system displayed the notification. Device/browser settings, connectivity, battery restrictions and push-service delivery still apply.
+- Actual background push requires an installed Web Push dependency, valid VAPID keys, a saved subscription, and browser permission set to Allow.
+
+Validation
+- PHP syntax checks passed for all modified PHP files.
+- JavaScript syntax check passed for hc-web-push.js.
+- ZIP integrity check passed.
+- Not deployed and not live-tested against the production website.
+
+Install
+1. Back up the current child-theme files/database.
+2. Extract this archive over the existing child-theme project, preserving its directory structure.
+3. Purge WordPress, Cloudflare and browser caches.
+4. Open HelpCenter Admin > Notifications & Web Push once. The Web Push version migration creates the new presence table automatically.
+5. On both customer and agent browsers, refresh the page and confirm their existing push subscription remains enabled. If not, enable it again.
+6. Test by sending multiple replies in both directions: same ticket visible/focused should not show a browser popup; another ticket/page or a background/closed page should receive one.
+7. Check the Last push attempt diagnostic in HelpCenter Admin after each test.

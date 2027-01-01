@@ -1,0 +1,8 @@
+HelpCenter v73 — Ably CSP and Connection Diagnostics
+Version: 3.7.1.
+Version: 3.7.1.
+- Extends PHP-generated Content-Security-Policy headers to allow the Ably browser SDK and required Ably realtime endpoints. Server-level CSP rules configured outside PHP still need to be updated by the hosting provider/security configuration.
+- Ably token and publish HTTP requests use shorter bounded timeouts and response-size limits to reduce the chance of shared-hosting gateway timeouts.
+- Ably test catches PHP exceptions and returns stage-specific diagnostics without exposing credentials.
+- Admin test and browser token client safely parse response text and report HTML/502 responses instead of throwing an unhelpful JSON parse error.
+- WordPress remains the source of truth; polling fallback remains enabled if the browser SDK or realtime transport cannot connect.

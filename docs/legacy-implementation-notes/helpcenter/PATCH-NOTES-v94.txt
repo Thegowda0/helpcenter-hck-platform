@@ -1,0 +1,40 @@
+HELP CENTER v94 / 3.9.0 — HCK TICKET INTEGRATION + GUEST ACCESS
+
+ARCHITECTURE
+- HCK Ticket System is the authoritative store after a live human-support conversation is converted.
+- Only the assigned HelpCenter agent (or a WordPress administrator/supervisor) can convert.
+- The AI + live-human transcript is copied into HCK in timestamp order. Agent internal notes remain private. AI summary is imported as a private internal note.
+- Original HelpCenter conversation is retained as read-only history. Customer and agent write endpoints reject converted conversations.
+- After conversion, customer replies are accepted only in the authenticated HCK ticket portal. No customer reply is accepted in the old chatbot thread.
+- The HCK ticket receives a public reference in the HCK-YYYY-000001 format. Existing ticket references are retained.
+
+GUEST / NON-LOGGED-IN CUSTOMERS
+- Anonymous HelpCenter visitors can still request human support and chat without a WordPress account.
+- At conversion, the guest's verified-in-chat email is stored as the ticket contact. A random single-use access token (SHA-256 hash stored server-side, 30-day expiry) is emailed.
+- The customer opens the link and signs in or creates a WordPress/WooCommerce account using that same email address. The ticket is then claimed and linked to that account.
+- A ticket number or email address alone never grants ticket access. Anonymous tickets are never auto-linked to an existing account by email string alone; the customer must open the one-time email token and authenticate as the matching account. A logged-in account with a different email cannot claim the ticket.
+- If the guest email cannot be delivered, the Agent Desk reports that the transport did not confirm the access email; the agent must arrange a verified contact before ending the interaction.
+
+LIVE QUEUE / FOLLOW-UP
+- The old automatic no-agent timeout no longer changes a live conversation into email follow-up. It keeps the request queued, requeues an agent who never joined, and notifies support recipients.
+- This preserves the rule that conversion is agent-controlled. The agent claims/joins the conversation, then converts when investigation or later follow-up is needed.
+- Legacy pending_email conversations can still be converted manually by an authorized agent.
+
+HCK FIXES INCLUDED
+- HCK admin ticket pages and reply actions now recognize HelpCenter support-agent capability; ticket settings remain administrator-only.
+- HCK ticket assignment recognizes HelpCenter support agents.
+- Customer login redirect no longer double-encodes redirect_to.
+- Reminder timestamps are written only when wp_mail transport reports success; failed reminders remain eligible for the next scheduled retry.
+- Ticket number generation uses an atomic per-year sequence and new references use HCK-YYYY-000001.
+- Upload validation checks actual file type as well as extension.
+- Guest ticket contact name/email and sender attribution are preserved in the ticket views.
+
+PRODUCTION NOTE
+- Nginx does not enforce .htaccess. Apply the included NGINX-PRIVATE-ATTACHMENTS.txt rule to deny direct access to /wp-content/uploads/hck-tickets/. Attachments must be downloaded through /ticket/file/{id}/.
+- wp_mail() returning true only means the configured mail transport accepted the message; it does not prove inbox delivery. Verify SMTP/provider delivery logs.
+
+VALIDATION
+- PHP syntax, external JavaScript syntax, ZIP integrity and source-level checks are run for this package.
+- No live WordPress, database, browser, email-provider or Nginx production test has been performed from this build environment.
+- Agent Desk includes an agent-only Convert to ticket action and a direct link to the resulting HCK admin ticket.
+- HCK admin includes a resend-secure-access action for unclaimed guest tickets; resending invalidates the previous single-use token.

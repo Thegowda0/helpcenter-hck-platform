@@ -1,0 +1,38 @@
+HelpCenter v161 — Customer bot header, notification enablement, and active human-ticket recovery
+
+Files changed:
+- helpcenter/class-hc-ai.php
+- helpcenter/class-hc-live-support.php
+- helpcenter/assets/js/hc-web-push.js
+
+Frontend changes:
+1. Rebuilt the chatbot header into two clear rows.
+   - Top row: bot/agent identity and the close (X) control.
+   - Second row: conversation history, new chat, current active ticket shortcut, sound mute, and notification controls.
+   - Removed the gear icon.
+2. Human-support mode now uses a distinct navy/blue header and clearer visitor/agent message colors.
+3. The connected-agent subtitle uses the authoritative agent_connected state and displays:
+   "Connected with <agent> · Ticket #<id>".
+4. The browser-notification prompt is positioned inside the chatbot directly below the header instead of floating at the page corner.
+5. Improved notification enablement when the browser already has a PushSubscription but the local HelpCenter subscription marker is missing. Existing subscriptions are now saved/re-associated with the active ticket instead of being returned without a server-side save.
+
+Active ticket recovery:
+1. Browser refresh recovery no longer requires a non-empty saved ticket ID.
+2. If the saved ID is missing or stale, the widget asks the server to locate the current active ticket for the saved support session.
+3. The server can also recover an active ticket using the browser's visitor token when the support-session key changed.
+4. Recovery only accepts active human-support states: queued, active, waiting_agent, waiting_customer.
+5. The recovered ticket ID/session are persisted back to localStorage before the human transcript is rendered.
+6. Bot history is not used to guess a human ticket ID.
+
+Validation performed:
+- PHP syntax check passed for class-hc-ai.php.
+- PHP syntax check passed for class-hc-live-support.php.
+- JavaScript syntax check passed for hc-web-push.js.
+- Extracted inline chatbot JavaScript syntax check passed.
+- No live WordPress/browser/push-service test was possible in this environment.
+
+Deployment verification still required:
+- Open an active human-support conversation, refresh the page, and confirm the same ticket and human transcript are restored.
+- Clear or stale the saved active-ticket ID while retaining the visitor/session keys and confirm server-side recovery finds the active ticket.
+- Test Enable notifications both when permission is default and when permission is already granted but the push subscription marker is absent.
+- Confirm push delivery after the subscription is saved.

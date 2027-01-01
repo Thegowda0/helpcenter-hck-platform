@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read=(path)=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const manager=read('helpcenter-hck-platform/helpcenter/class-hc-ai-index-manager.php');
+const plugin=read('helpcenter-hck-platform/helpcenter-hck-platform.php');
+
+const syncStart=manager.indexOf('public static function sync_active_job()');
+const syncEnd=manager.indexOf('private static function admin_check()',syncStart);
+assert.ok(syncStart>=0&&syncEnd>syncStart,'Job history synchronization exists.');
+const sync=manager.slice(syncStart,syncEnd);
+assert.ok(sync.includes('last_error,updated_at FROM'),'Sync reads the last real job update timestamp.');
+assert.ok(sync.includes("if($is_full)$update['updated_at']=$now;"),'Only full-index progress refreshes updated_at from the legacy progress options.');
+assert.doesNotMatch(sync,/'updated_at'=>\$now/,'Read-only synchronization must not refresh targeted retry timestamps.');
+assert.ok(sync.includes("'completed_at'=>$terminal?$now:null"),'Terminal job completion time remains synchronized.');
+const listStart=manager.indexOf('public static function ajax_jobs()');
+const listEnd=manager.indexOf('public static function ajax_control()',listStart);
+const list=manager.slice(listStart,listEnd);
+assert.ok(list.includes('if(get_option(self::ACTIVE_JOB))self::sync_active_job();'),'Job History can continue syncing the active job without touching targeted retry activity timestamps.');
+assert.ok(list.includes("strtotime((string)$job['updated_at'])<$now-3600"),'Safe legacy retry stop still uses the last genuine processing time.');
+assert.ok(list.includes("'can_stop_legacy_retry'"),'Job History still exposes safe-stop eligibility for old unscoped retries.');
+const cancelStart=manager.indexOf('public static function ajax_cancel_legacy_retry()');
+const cancelEnd=manager.indexOf('public static function ajax_integrity()',cancelStart);
+const cancel=manager.slice(cancelStart,cancelEnd);
+assert.ok(cancel.includes("$last_updated>=time()-3600"),'Legacy retry cancellation still waits for one hour of genuine inactivity.');
+assert.ok(cancel.includes('No Pinecone vectors were deleted'),'Legacy retry stop remains metadata-only and never deletes vectors.');
+const header=(plugin.match(/^\s*\* Version:\s*([^\s]+)/m)||[])[1]||'';
+const runtime=(plugin.match(/define\('HC_PLATFORM_VERSION',\s*'([^']+)'\)/)||[])[1]||'';
+assert.match(header, /^\d+\.\d+\.\d+$/);
+assert.equal(runtime,header);
+console.log('PASS: v0.2.49 Job History reads no longer refresh targeted retry activity timestamps or strand legacy retry recovery.');

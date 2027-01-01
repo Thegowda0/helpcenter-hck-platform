@@ -1,0 +1,16 @@
+HelpCenter Agent Workspace v135
+
+- Reworked homepage to a left-side queue navigation and a centre-only, one-ticket-per-row card list.
+- Improved ticket transcript readability and in-flow compact reply composer.
+- Reply composer is reply-only; Enter sends and Shift+Enter inserts a newline.
+- Assistant actions are icon-only with hover/focus tooltip labels.
+- Moved Create follow-up ticket into the ticket header.
+- Combined customer information, ticket overview and original concern into one default information view.
+- Added horizontal icon navigation for previous tickets, AI summary, attachments, history and internal notes.
+- Removed Next ticket navigation.
+- Removed visible Save updates control; ticket metadata saves when its fields change.
+- Session duration counts only time while Available is enabled. Footer clock shows full GMT date/time in AM/PM format.
+- Kept existing AJAX handlers and ticket APIs; the home link is intercepted for in-page navigation.
+- Added validation for incomplete ticket-detail AJAX responses so a blank workspace is replaced by an actionable error.
+
+Production database, authentication, mail and realtime delivery must be smoke-tested after installation.

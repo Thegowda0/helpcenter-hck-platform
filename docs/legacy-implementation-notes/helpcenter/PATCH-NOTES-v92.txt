@@ -1,0 +1,14 @@
+HelpCenter v92 – Cross-device restoration, attachment layout and duplicate initialization
+
+Changes:
+- Customer ticket restoration now falls back to the authenticated WordPress customer account ID when browser session/visitor hashes do not match. The same customer must sign into the same WordPress account on the second device. Ticket ID or email address alone is never treated as authorization.
+- Rebinds the ticket's active browser session hash after authenticated account ownership is confirmed, allowing the existing visitor status/send/attachment endpoints to continue using their established session checks.
+- Removed visible attachment filename captions from customer chat image previews and admin AI conversation image cards. Filenames remain available as image alt/title and in the lightbox/download metadata.
+- Admin AI conversation attachment image controls use a vertical, image-only layout and no longer allocate a side-by-side caption column.
+- Chat history restoration is single-flight and only runs once per session per page load. Repeatedly opening the chatbot does not re-trigger the initial full history-loading sequence; switching conversation resets the guard.
+- Version 3.8.8.
+
+Important limitations:
+- Cross-device retrieval in this release works for customers signed into the same WordPress account. Anonymous customers still need an email OTP/magic-link customer identity feature before they can securely retrieve tickets from another device. Do not expose tickets using ticket ID or email alone.
+- Existing email follow-up supports timeout acknowledgement/admin notification and agent-to-customer outgoing replies with an outbox status and up to five retry attempts. Inbound email replies are not currently parsed back into the ticket; customers replying to follow-up emails will not automatically update the HelpCenter ticket unless inbound mail processing is configured/implemented.
+- Static validation is not a live VPS, database, SMTP, mobile browser or multi-device test.

@@ -1,0 +1,59 @@
+HelpCenter + HCK Platform v0.1.78 — Customer connectivity audit
+
+Audit scope
+-----------
+Customer-facing AI chatbot and its transition to human support. No visual styling,
+Bot Customization values, message DOM, Ably credential format, Cloudflare data path
+or agent dashboard logic is intentionally changed.
+
+Architecture findings
+---------------------
+- Browser Ably credentials are obtained through hc_realtime_token. WordPress signs
+  short-lived scoped tokens; the shared API secret is not sent to browser JavaScript.
+- The AI visitor channel is subscribe-only. Message writes continue through the
+  authenticated WordPress endpoint. The customer does not publish arbitrary messages
+  directly to the provider.
+- HCRealtimeClient only reports ready after the socket is connected and every
+  authorized channel is attached. Its publish method rejects while the channel is
+  not attached.
+- The Ably auth callback fetches a fresh WordPress token for subsequent authentication.
+- WordPress/MySQL remains the durable transcript. AI sync and human-support status
+  polling continue while realtime is disconnected. Failed server-side publish attempts
+  are retained in the MySQL realtime outbox for retry.
+
+Confirmed defect
+----------------
+Human support already starts a fresh client after an Ably terminal failed/closed state
+and retries initial connection failures with backoff. The AI conversation did not:
+its state callback only toggled the polling cadence, retaining the stale connection
+object. Its initial connect catch also did not schedule a retry. Since startAiRealtime
+short-circuits when the same session still has a connection object, terminal failures
+could leave the AI bot without Ably until a page/chat lifecycle event triggered a
+new start. HTTP polling continued, so the failure presented as slower updates rather
+than a total message loss.
+
+Fix
+---
+- Added the same bounded reconnect policy to the AI customer connection.
+- Initial SDK/client-not-ready and initial token/socket/channel failures now retry.
+- A terminal failed/closed state clears the dead connection/session guard, closes
+  stale listeners and schedules a fresh WordPress token-backed client.
+- Retry delays back off from about 1 second to a 30-second ceiling and reset on a
+  successful attached-channel connection.
+- Switching away from AI cancels its pending reconnect timer.
+- Transient connecting/disconnected/suspended states are left to the Ably SDK's own
+  reconnection strategy rather than creating duplicate clients.
+- AI HTTP sync remains at its normal fallback cadence while Ably is unavailable.
+- Human-support transport and its separate retry/poll loop remain unchanged.
+
+Validation
+----------
+Added tests/test-v0178-customer-realtime-recovery.mjs. It parses the actual inline
+customer widget script and statically verifies the AI reconnect branches, backoff,
+fallback polling, preserved human-support retry, token refresh, attachment readiness,
+least-privilege AI token and MySQL outbox.
+
+A live socket test with the installed site's Ably credentials and two actual browsers
+has not been performed by this repository CI. The admin Ably test checks server-side
+token authentication and publish only; it does not prove a browser subscription. That
+live customer/agent test remains a deployment verification step.
