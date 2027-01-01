@@ -371,7 +371,7 @@ class HC_Agent_Bug_Reports {
                     'ticket_reference'=>(string)$row->ticket_reference,'browser_info'=>(string)$row->browser_info,
                     'status'=>(string)$row->status,'assigned_to'=>(int)$row->assigned_to,'assignee_name'=>(string)$row->assignee_name,
                     'created_at'=>(string)$row->created_at,
-                    'attachments'=>array_map(function($attachment){return array('id'=>(int)$attachment->id,'name'=>(string)$attachment->file_name,'mime'=>(string)$attachment->mime_type,'size'=>(int)$attachment->file_size);},(array)$attachments),
+                    'attachments'=>array_map(function($attachment){return array('id'=>(int)$attachment->id,'name'=>(string)$attachment->file_name,'mime'=>(string)$attachment->mime_type,'size'=>(int)$attachment->file_size,'url'=>add_query_arg(array('action'=>'hc_agent_bug_attachment_download','attachment_id'=>(int)$attachment->id,'nonce'=>wp_create_nonce('hc_nonce')),admin_url('admin-ajax.php')));},(array)$attachments),
                     'comments'=>array_map(function($comment){return array('id'=>(int)$comment->id,'author'=>(string)($comment->display_name?:'Staff'),'visibility'=>(string)$comment->visibility,'body'=>(string)$comment->body,'created_at'=>(string)$comment->created_at);},(array)$comments)
                 );
             }
