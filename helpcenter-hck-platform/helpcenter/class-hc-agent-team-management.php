@@ -5,7 +5,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class HC_Agent_Team_Management {
-    const DB_VERSION = '1.1.0';
+    const DB_VERSION = '1.2.0';
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 34);
@@ -22,6 +22,7 @@ final class HC_Agent_Team_Management {
             'queues' => $wpdb->prefix . 'hc_agent_queue_controls',
             'audit' => $wpdb->prefix . 'hc_agent_team_audit',
             'notes' => $wpdb->prefix . 'hc_agent_manager_notes',
+            'messages' => $wpdb->prefix . 'hc_agent_team_messages',
         );
     }
 
@@ -75,6 +76,17 @@ final class HC_Agent_Team_Management {
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY manager_agent_created (manager_id,agent_id,created_at),
+            KEY agent_created (agent_id,created_at)
+        ) {$charset};");
+        dbDelta("CREATE TABLE {$tables['messages']} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            manager_id bigint(20) unsigned NOT NULL,
+            agent_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            message_text longtext NOT NULL,
+            created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            KEY manager_created (manager_id,created_at),
             KEY agent_created (agent_id,created_at)
         ) {$charset};");
         foreach ($tables as $table_name) {
@@ -463,7 +475,7 @@ final class HC_Agent_Team_Management {
     }
 
     public static function default_manager_permissions() {
-        return array('team_view','team_queue','team_assign','team_availability','team_capacity','team_announcements','team_bug_reports','team_notes','team_metrics');
+        return array('team_view','team_queue','team_assign','team_availability','team_capacity','team_announcements','team_bug_reports','team_notes','team_messages','team_metrics');
     }
 
     public static function manager_permissions($manager_id) {
@@ -758,6 +770,7 @@ final class HC_Agent_Team_Management {
                                 'team_announcements'=>'Publish to own team',
                                 'team_bug_reports'=>'Triage own team bug reports',
                                 'team_notes'=>'Private coaching notes',
+                                'team_messages'=>'Post team instructions and messages',
                                 'team_metrics'=>'View team workload metrics'
                             );
                             foreach($permission_labels as $permission_key=>$permission_label):
