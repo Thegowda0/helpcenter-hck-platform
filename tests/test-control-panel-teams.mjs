@@ -117,6 +117,10 @@ const deleteService = deleteServiceStart >= 0 && deleteServiceEnd > deleteServic
   ? teams.slice(deleteServiceStart, deleteServiceEnd) : '';
 assert.match(deleteService, /SELECT agent_id FROM .* WHERE manager_id=%d FOR UPDATE/s,
   'manager deletion locks and checks the direct-report relationships');
+
+assert.ok(deleteService.indexOf('force_logout_agent_account') > 0
+  && deleteService.indexOf("START TRANSACTION", deleteService.indexOf('force_logout_agent_account')) > deleteService.indexOf('force_logout_agent_account'),
+  'the existing logout/release workflow runs outside the team deletion transaction, followed by a fresh direct-report check');
 assert.match(deleteService, /manager_has_direct_reports/,
   'manager deletion is refused when at least one direct report remains');
 assert.match(deleteService, /Transfer every agent before deleting the manager/,
