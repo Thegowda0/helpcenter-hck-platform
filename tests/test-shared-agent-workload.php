@@ -307,7 +307,7 @@ check_result(
     'HCK ticket claims from the agent portal use the shared HCK-only capacity and assignment writer'
 );
 check_result(
-    strpos($hc_portal_source, 'hck_sync_agent_helpcenter_capacity($id,$live_capacity)') !== false
+    strpos($hc_portal_source, 'hck_sync_agent_helpcenter_capacity($id, $live_capacity)') !== false
     && strpos($hc_portal_source, 'hck_get_agent_helpcenter_workload_count((int)$u->ID)') !== false,
     'new HelpCenter agents and the admin directory use HelpCenter-only capacity'
 );
