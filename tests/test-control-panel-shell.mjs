@@ -24,7 +24,7 @@ for (const label of [
   assert.ok(shell.includes(label), 'Control Panel must include the ' + label + ' workspace');
 }
 
-assert.ok(rewrite.includes("add_rewrite_rule('^control-panel/?
+assert.ok(rewrite.includes("^control-panel/?$"), 'Control Panel overview must have a canonical path route');
 assert.match(rewrite, /hc_control_panel_route=\$matches\[1\]/,
   'Nested Control Panel workspaces must be represented by a path query variable');
 assert.match(rewrite, /\$vars\[\]\s*=\s*'hc_control_panel_route'/,
