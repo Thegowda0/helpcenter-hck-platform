@@ -63,11 +63,16 @@ hc_team_check(strpos($team,"public static function render_admin_panel")!==false 
 hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,'public static function delete_manager_account(')!==false && strpos($team,'manager_has_direct_reports')!==false && strpos($team,'Transfer every agent before deleting the manager.')!==false,'manager deletion is blocked until every direct report has already been transferred');
 $role_service=hc_team_method($team,'public static function change_support_role(','public static function transfer_agents_to_manager(');
 hc_team_check(
-    strpos($role_service,"if ($target_role === 'manager')")!==false
-    && strpos($role_service,"$user->set_role('hc_support_manager')")!==false
-    && strpos($role_service,"$user->set_role('hc_support_agent')")!==false
+    strpos($role_service,"if (\$target_role === 'manager')")!==false
+    && strpos($role_service,"\$user->set_role('hc_support_manager')")!==false
+    && strpos($role_service,"\$user->set_role('hc_support_agent')")!==false
     && strpos($role_service,'write_agent_assignment_in_transaction(')!==false,
     'manager promotion remains intact and demotion uses the locked assignment writer'
+);
+hc_team_check(
+    strpos($role_service,'clean_user_cache($agent_id)')!==false
+    && strpos($role_service,'clean_user_cache($replacement)')!==false,
+    'role transitions refresh cached roles after row locks and after rollback'
 );
 $role_changed=hc_team_method($team,'public static function role_changed(','public static function cleanup_deleted_user(');
 hc_team_check(
