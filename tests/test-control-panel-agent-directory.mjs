@@ -104,4 +104,15 @@ assert.match(deletedManagerCleanup, /deleted_manager_team_reassigned/,
 assert.match(deletedManagerCleanup, /Team records were preserved for administrator repair/,
   'deleted-manager recovery preserves team membership when no valid replacement exists');
 
+const roleChangedStart = teams.indexOf('public static function role_changed(');
+const roleChangedEnd = teams.indexOf('public static function cleanup_deleted_user(', roleChangedStart);
+const roleChanged = roleChangedStart >= 0 && roleChangedEnd > roleChangedStart
+  ? teams.slice(roleChangedStart, roleChangedEnd) : '';
+assert.match(roleChanged, /if \(self::\$managed_role_change\) return;/,
+  'Control Panel role changes must not run the external role-change reconciler twice');
+assert.match(roleChanged, /START TRANSACTION[\s\S]*?FOR UPDATE[\s\S]*?external_role_changed/,
+  'external WordPress role changes must lock and audit the team relationship transfer');
+assert.match(roleChanged, /restore_original_roles\([\s\S]*?no active replacement manager exists/,
+  'external manager demotion must restore the original role when no valid replacement exists');
+
 console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads, standard POST actions and legacy manager deletion safeguards');

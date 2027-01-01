@@ -6,6 +6,7 @@ if (!defined('ABSPATH')) exit;
 
 final class HC_Agent_Team_Management {
     const DB_VERSION = '1.0.0';
+    private static $managed_role_change = false;
 
     public static function register() {
         add_action('init', array(__CLASS__, 'install'), 34);
@@ -595,7 +596,9 @@ final class HC_Agent_Team_Management {
                 $wpdb->query('ROLLBACK');
                 return new WP_Error('manager_promotion_failed', 'The existing manager relationship could not be cleared. The account role was not changed.');
             }
-            $user->set_role('hc_support_manager');
+            self::$managed_role_change = true;
+            try { $user->set_role('hc_support_manager'); }
+            finally { self::$managed_role_change = false; }
             $updated_user = get_userdata($agent_id);
             if (!$updated_user || !in_array('hc_support_manager', (array) $updated_user->roles, true)) {
                 $wpdb->query('ROLLBACK');
@@ -645,7 +648,9 @@ final class HC_Agent_Team_Management {
             return $assigned;
         }
 
-        $user->set_role('hc_support_agent');
+        self::$managed_role_change = true;
+        try { $user->set_role('hc_support_agent'); }
+        finally { self::$managed_role_change = false; }
         $updated_user = get_userdata($agent_id);
         if (!$updated_user || !in_array('hc_support_agent', (array) $updated_user->roles, true)) {
             $wpdb->query('ROLLBACK');
@@ -962,34 +967,216 @@ final class HC_Agent_Team_Management {
         wp_send_json_error(array('message'=>'Unknown team-management action.'),400);
     }
 
-    public static function role_changed($user_id, $new_role, $old_roles = array()) {
+    /**
+     * Restore the previous WordPress roles when an external role change cannot
+     * preserve the manager/team invariants. This is deliberately fail-closed.
+     */
+    private static function restore_original_roles($user_id, $old_roles, $reason) {
         $user_id = absint($user_id);
-        $old_roles = (array)$old_roles;
-        $was_agent = in_array('hc_support_agent',$old_roles,true);
-        $was_manager = in_array('hc_support_manager',$old_roles,true);
-        if (($was_agent && $new_role !== 'hc_support_agent') || ($was_manager && $new_role !== 'hc_support_manager')) {
-            global $wpdb;
-            $tables = self::tables();
-            $team_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d", $user_id));
-            $replacement_id = self::default_manager_id($user_id);
-            if ($was_manager && $new_role === 'hc_support_agent') {
-                $existing_assignment = self::get_agent_manager_id($user_id);
-                if ($existing_assignment && self::valid_manager_id($existing_assignment,$user_id)) $replacement_id = $existing_assignment;
-            }
-            if ($replacement_id) {
-                $wpdb->update($tables['teams'],array('manager_id'=>$replacement_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),array('manager_id'=>$user_id),array('%d','%d','%s'),array('%d'));
-                foreach ((array)$team_ids as $team_agent_id) update_user_meta(absint($team_agent_id),'hc_support_manager_id',$replacement_id);
-            }
-            if ($was_manager && $new_role === 'hc_support_agent' && $replacement_id) {
-                self::assign_agent($user_id,$replacement_id,0);
-            } else {
-                $wpdb->delete($tables['teams'],array('agent_id'=>$user_id),array('%d'));
-                delete_user_meta($user_id, 'hc_support_manager_id');
+        $roles = array_values(array_unique(array_filter(array_map('sanitize_key', (array) $old_roles))));
+        if (!$user_id || !$roles || (!in_array('hc_support_agent', $roles, true) && !in_array('hc_support_manager', $roles, true))) {
+            error_log('[HelpCenter teams] Could not restore the previous support role for account ' . $user_id . ': ' . $reason);
+            return false;
+        }
+        $user = get_userdata($user_id);
+        if (!$user) return false;
+        $primary = array_shift($roles);
+        $user->set_role($primary);
+        foreach ($roles as $role) $user->add_role($role);
+        $verified = get_userdata($user_id);
+        $verified_roles = $verified ? (array) $verified->roles : array();
+        foreach (array_merge(array($primary), $roles) as $role) {
+            if (!in_array($role, $verified_roles, true)) {
+                error_log('[HelpCenter teams] Previous role restoration was incomplete for account ' . $user_id . ': ' . $reason);
+                return false;
             }
         }
-        if ($new_role === 'hc_support_agent' && !self::get_agent_manager_id($user_id)) {
-            $fallback = self::default_manager_id($user_id);
-            if ($fallback) self::assign_agent($user_id,$fallback,0);
+        error_log('[HelpCenter teams] Reverted an external role change for account ' . $user_id . ' to preserve support team ownership: ' . $reason);
+        return true;
+    }
+
+    /**
+     * External WordPress role changes are reconciled transactionally. Control
+     * Panel role changes use the shared transaction above and bypass this hook.
+     */
+    public static function role_changed($user_id, $new_role, $old_roles = array()) {
+        if (self::$managed_role_change) return;
+        global $wpdb;
+        $user_id = absint($user_id);
+        $new_role = sanitize_key($new_role);
+        $old_roles = array_values(array_unique(array_filter(array_map('sanitize_key', (array) $old_roles))));
+        $was_agent = in_array('hc_support_agent', $old_roles, true);
+        $was_manager = in_array('hc_support_manager', $old_roles, true);
+        $leaving_manager = $was_manager && $new_role !== 'hc_support_manager';
+        $leaving_agent = $was_agent && $new_role !== 'hc_support_agent' && $new_role !== 'hc_support_manager';
+        $manager_demoted_to_agent = $was_manager && $new_role === 'hc_support_agent';
+        $agent_promoted_to_manager = $was_agent && $new_role === 'hc_support_manager';
+
+        if (!$user_id || (!$leaving_manager && !$leaving_agent && !$agent_promoted_to_manager)) return;
+
+        $tables = self::tables();
+        $required_tables = array($wpdb->users, $tables['teams'], $tables['queues'], $tables['audit']);
+        foreach ($required_tables as $required_table) {
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $required_table), ARRAY_A);
+            if (!is_array($status) || empty($status['Engine']) || strcasecmp((string) $status['Engine'], 'InnoDB') !== 0) {
+                self::restore_original_roles($user_id, $old_roles, 'required user/team/queue/audit storage is not transactional');
+                return;
+            }
+        }
+        if ($wpdb->query('START TRANSACTION') === false) {
+            self::restore_original_roles($user_id, $old_roles, 'the role transition transaction could not start');
+            return;
+        }
+
+        $wpdb->last_error = '';
+        $locked_user = $wpdb->get_var($wpdb->prepare(
+            "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
+            $user_id
+        ));
+        if (!$locked_user || !empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            self::restore_original_roles($user_id, $old_roles, 'the support user row could not be locked');
+            return;
+        }
+
+        $wpdb->last_error = '';
+        $team_agent_ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE",
+            $user_id
+        ));
+        if (!empty($wpdb->last_error) || !is_array($team_agent_ids)) {
+            $wpdb->query('ROLLBACK');
+            self::restore_original_roles($user_id, $old_roles, 'direct reports could not be read safely');
+            return;
+        }
+        $team_agent_ids = array_values(array_unique(array_filter(array_map('absint', $team_agent_ids))));
+
+        $replacement_id = 0;
+        if ($leaving_manager) {
+            if ($manager_demoted_to_agent) {
+                $wpdb->last_error = '';
+                $previous_manager = $wpdb->get_var($wpdb->prepare(
+                    "SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d FOR UPDATE",
+                    $user_id
+                ));
+                if (!empty($wpdb->last_error)) {
+                    $wpdb->query('ROLLBACK');
+                    self::restore_original_roles($user_id, $old_roles, 'the previous manager relationship could not be read');
+                    return;
+                }
+                $previous_manager = absint($previous_manager ?: get_user_meta($user_id, 'hc_support_manager_id', true));
+                if (self::valid_manager_id($previous_manager, $user_id)) $replacement_id = $previous_manager;
+            }
+            if (!$replacement_id) $replacement_id = self::default_manager_id($user_id);
+            if (($team_agent_ids || $manager_demoted_to_agent) && !self::valid_manager_id($replacement_id, $user_id)) {
+                $wpdb->query('ROLLBACK');
+                self::restore_original_roles($user_id, $old_roles, 'no active replacement manager exists for the direct reports or demoted agent');
+                return;
+            }
+        }
+
+        if ($replacement_id) {
+            $locked_replacement = $wpdb->get_var($wpdb->prepare(
+                "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
+                $replacement_id
+            ));
+            if (!$locked_replacement || !self::valid_manager_id($replacement_id, $user_id)) {
+                $wpdb->query('ROLLBACK');
+                self::restore_original_roles($user_id, $old_roles, 'the replacement manager changed or became unavailable');
+                return;
+            }
+        }
+
+        if ($team_agent_ids) {
+            $wpdb->last_error = '';
+            $moved = $wpdb->update(
+                $tables['teams'],
+                array('manager_id'=>$replacement_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),
+                array('manager_id'=>$user_id),
+                array('%d','%d','%s'),
+                array('%d')
+            );
+            if ($moved === false || (int) $moved !== count($team_agent_ids) || !empty($wpdb->last_error)) {
+                $wpdb->query('ROLLBACK');
+                self::restore_original_roles($user_id, $old_roles, 'direct reports could not be reassigned safely');
+                return;
+            }
+        }
+
+        if ($manager_demoted_to_agent) {
+            $wpdb->last_error = '';
+            $own_row = $wpdb->get_var($wpdb->prepare(
+                "SELECT agent_id FROM {$tables['teams']} WHERE agent_id=%d FOR UPDATE",
+                $user_id
+            ));
+            if (!empty($wpdb->last_error)) {
+                $wpdb->query('ROLLBACK');
+                self::restore_original_roles($user_id, $old_roles, 'the demoted manager relationship could not be checked');
+                return;
+            }
+            if ($own_row) {
+                $own_saved = $wpdb->update(
+                    $tables['teams'],
+                    array('manager_id'=>$replacement_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),
+                    array('agent_id'=>$user_id),
+                    array('%d','%d','%s'),
+                    array('%d')
+                );
+            } else {
+                $now = current_time('mysql');
+                $own_saved = $wpdb->insert(
+                    $tables['teams'],
+                    array('agent_id'=>$user_id,'manager_id'=>$replacement_id,'updated_by'=>0,'created_at'=>$now,'updated_at'=>$now),
+                    array('%d','%d','%d','%s','%s')
+                );
+            }
+            if ($own_saved === false) {
+                $wpdb->query('ROLLBACK');
+                self::restore_original_roles($user_id, $old_roles, 'the new agent manager assignment could not be saved');
+                return;
+            }
+        } elseif ($leaving_manager || $leaving_agent || $agent_promoted_to_manager) {
+            $own_deleted = $wpdb->delete($tables['teams'], array('agent_id'=>$user_id), array('%d'));
+            if ($own_deleted === false) {
+                $wpdb->query('ROLLBACK');
+                self::restore_original_roles($user_id, $old_roles, 'the previous manager relationship could not be removed');
+                return;
+            }
+        }
+
+        if ($leaving_agent) {
+            $queues_deleted = $wpdb->delete($tables['queues'], array('user_id'=>$user_id), array('%d'));
+            if ($queues_deleted === false) {
+                $wpdb->query('ROLLBACK');
+                self::restore_original_roles($user_id, $old_roles, 'product queue controls could not be cleaned up');
+                return;
+            }
+        }
+
+        $audit_saved = $wpdb->insert($tables['audit'], array(
+            'actor_id'=>0,
+            'subject_id'=>$user_id,
+            'action_key'=>'external_role_changed',
+            'old_value'=>wp_json_encode(array('roles'=>$old_roles,'team_agent_ids'=>$team_agent_ids)),
+            'new_value'=>wp_json_encode(array('role'=>$new_role,'replacement_manager_id'=>$replacement_id)),
+            'created_at'=>current_time('mysql'),
+        ), array('%d','%d','%s','%s','%s','%s'));
+        if ($audit_saved !== 1 || $wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            self::restore_original_roles($user_id, $old_roles, 'the external role transition audit/commit failed');
+            return;
+        }
+
+        foreach ($team_agent_ids as $team_agent_id) {
+            if (update_user_meta($team_agent_id, 'hc_support_manager_id', $replacement_id) === false
+                && absint(get_user_meta($team_agent_id, 'hc_support_manager_id', true)) !== $replacement_id) {
+                error_log('[HelpCenter teams] Manager metadata mirror could not be updated for agent ' . $team_agent_id . ' after external role transition.');
+            }
+        }
+        if ($manager_demoted_to_agent) {
+            update_user_meta($user_id, 'hc_support_manager_id', $replacement_id);
+        } else {
+            delete_user_meta($user_id, 'hc_support_manager_id');
         }
     }
 

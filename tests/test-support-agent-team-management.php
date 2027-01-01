@@ -31,6 +31,27 @@ hc_team_check(strpos($team,"public static function agents_for_manager")!==false 
 hc_team_check(strpos($team,"public static function render_admin_panel")!==false && strpos($team,"data-team-manager")!==false && strpos($team,"data-team-queue")!==false,'Support Agent workspace renders manager assignment and queue controls');
 hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,'public static function delete_manager_account(')!==false && strpos($team,'manager_has_direct_reports')!==false && strpos($team,'Transfer every agent before deleting the manager.')!==false,'manager deletion is blocked until every direct report has already been transferred');
 hc_team_check(strpos($team,'$was_manager && $new_role === \'hc_support_agent\'')!==false && strpos($team,'$was_agent && $new_role !== \'hc_support_agent\'')!==false,'manager promotion and demotion preserve mandatory manager ownership');
+$role_changed=hc_team_method($team,'public static function role_changed(','public static function cleanup_deleted_user(');
+hc_team_check(
+    strpos($team,'private static $managed_role_change')!==false
+    && substr_count($team,'self::$managed_role_change = true;')===2
+    && strpos($role_changed,'if (self::$managed_role_change) return;')!==false,
+    'Control Panel role changes suppress duplicate external-role reconciliation'
+);
+hc_team_check(
+    strpos($role_changed,'START TRANSACTION')!==false
+    && strpos($role_changed,'FOR UPDATE')!==false
+    && strpos($role_changed,'$wpdb->update(')!==false
+    && strpos($role_changed,"'external_role_changed'")!==false,
+    'external WordPress role changes lock, reassign and audit team relationships transactionally'
+);
+hc_team_check(
+    strpos($role_changed,'restore_original_roles(')!==false
+    && strpos($role_changed,'no active replacement manager exists')!==false
+    && strpos($role_changed,'$queues_deleted === false')!==false,
+    'failed external role changes restore the prior role and preserve product access consistency'
+);
+
 $create=hc_team_method($portal,'public static function create_support_agent_account(','public static function create_agent()');
 hc_team_check(strpos($create,'$manager_id = absint($input[\'manager_id\'] ?? 0)')!==false && strpos($create,'Select an active manager before creating this agent.')!==false && strpos($create,'HC_Agent_Team_Management::assign_agent')!==false,'shared server-side agent creation service requires and stores a manager assignment');
 hc_team_check(strpos($portal,'self::create_support_agent_account($_POST, get_current_user_id())')!==false,'legacy agent creation endpoint delegates to the same validated account service');
