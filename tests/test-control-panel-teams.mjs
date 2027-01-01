@@ -83,4 +83,55 @@ assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfet
 assert.doesNotMatch(controlPanel, /ticket_subject|message_body|transcript_text/i,
   'team cards and reports do not expose customer conversation content');
 
-console.log('PASS: Control Panel Teams & Management routes, manager scope, separate product workload and standard POST writes');
+
+assert.match(shell, /count\(\$cp_segments\) === 3 && ctype_digit\(\$cp_segments\[2\]\)/,
+  'manager profiles have a canonical nested server-rendered URL');
+assert.match(shell, /HC_Control_Panel::render_team_manager_profile\(\$cp_manager_id\)/,
+  'the manager profile route renders a dedicated manager detail page');
+assert.match(controlPanel, /public static function render_team_manager_profile\(\$manager_id\)/,
+  'manager profiles show their direct-report team and operational summary');
+assert.match(controlPanel, /name="agent_ids\[\]"/,
+  'manager profiles support selecting one or many agents for transfer');
+assert.match(controlPanel, /hc_cp_transfer_team_agents/,
+  'single and bulk team transfers use a nonce-protected standard POST');
+assert.match(controlPanel, /hc_cp_delete_manager/,
+  'empty-manager deletion uses a dedicated nonce-protected standard POST');
+assert.match(controlPanel, /hcp-manager-create-card/,
+  'Support Manager creation is presented on the Managers List');
+const roleRendererStart = controlPanel.indexOf('public static function render_users_and_roles()');
+const roleRendererEnd = controlPanel.indexOf('\n    }\n}', roleRendererStart);
+const roleRenderer = roleRendererStart >= 0 && roleRendererEnd > roleRendererStart
+  ? controlPanel.slice(roleRendererStart, roleRendererEnd) : '';
+assert.ok(roleRenderer, 'Users & Roles renderer remains present');
+assert.doesNotMatch(roleRenderer, /hcp-manager-create-card|Create a Support Manager/,
+  'manager creation is not duplicated in Users & Roles');
+assert.match(teams, /public static function transfer_agents_to_manager\(/,
+  'the team service provides one atomic transfer path for one or many agents');
+assert.match(teams, /team_table_is_transactional\(\)/,
+  'team changes require transaction-ready relationship storage');
+assert.match(teams, /public static function delete_manager_account\(/,
+  'manager deletion is guarded in the shared service layer');
+const deleteServiceStart = teams.indexOf('public static function delete_manager_account(');
+const deleteServiceEnd = teams.indexOf('\n    public static function admin_action()', deleteServiceStart);
+const deleteService = deleteServiceStart >= 0 && deleteServiceEnd > deleteServiceStart
+  ? teams.slice(deleteServiceStart, deleteServiceEnd) : '';
+assert.match(deleteService, /SELECT agent_id FROM .* WHERE manager_id=%d FOR UPDATE/s,
+  'manager deletion locks and checks the direct-report relationships');
+assert.match(deleteService, /manager_has_direct_reports/,
+  'manager deletion is refused when at least one direct report remains');
+assert.match(deleteService, /Transfer every agent before deleting the manager/,
+  'the deletion refusal explicitly requires the team to be transferred first');
+const legacyDeleteStart = teams.indexOf("if ($task === 'delete_manager')");
+const legacyDeleteEnd = teams.indexOf("wp_send_json_error(array('message'=>'Unknown team-management action.'),400);", legacyDeleteStart);
+const legacyDelete = legacyDeleteStart >= 0 && legacyDeleteEnd > legacyDeleteStart
+  ? teams.slice(legacyDeleteStart, legacyDeleteEnd) : '';
+assert.match(legacyDelete, /delete_manager_account/,
+  'the legacy AJAX action delegates to the same guarded delete service');
+assert.doesNotMatch(legacyDelete, /replacement_id/,
+  'the legacy delete action cannot transfer a team during deletion');
+assert.match(controlPanel, /admin_post_hc_cp_transfer_team_agents/,
+  'the Control Panel registers the standard team-transfer endpoint');
+assert.match(controlPanel, /admin_post_hc_cp_delete_manager/,
+  'the Control Panel registers the standard safe manager-delete endpoint');
+
+console.log('PASS: Control Panel Teams & Management routes, manager profiles, safe team transfers/deletion, separate product workload and standard POST writes');
