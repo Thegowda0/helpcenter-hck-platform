@@ -1116,6 +1116,7 @@ final class HC_Agent_Team_Management {
             $manager_can_availability = self::actor_has_permission($user_id,'team_availability');
             $manager_can_capacity = self::actor_has_permission($user_id,'team_capacity');
             $manager_can_notes = self::actor_has_permission($user_id,'team_notes');
+            $manager_can_messages = self::actor_has_permission($user_id,'team_messages');
             $manager_can_metrics = self::actor_has_permission($user_id,'team_metrics');
             $presence_table = $GLOBALS['wpdb']->prefix . 'hc_ai_support_presence';
             $presence_rows = $member_ids ? $GLOBALS['wpdb']->get_results($GLOBALS['wpdb']->prepare(
@@ -1191,6 +1192,7 @@ final class HC_Agent_Team_Management {
                         <div class="hc-agent-team-metrics"><div><small>Team HelpCenter workload</small><strong><?php echo number_format_i18n($manager_hc_total); ?></strong></div><div><small>Team HCK workload</small><strong><?php echo number_format_i18n($manager_hck_total); ?></strong></div></div>
                     <?php endif; ?>
                 <?php endif; ?>
+                <?php if ($manager_can_messages) self::render_manager_team_messages($user_id,$members); ?>
                 <?php if ($manager_can_queue || $manager_can_notes || $manager_can_availability || $manager_can_capacity): ?>
                 <div id="hc-agent-manager-team-status" role="status" aria-live="polite"></div>
                 <script id="hc-agent-manager-team-controls">
@@ -1279,8 +1281,15 @@ final class HC_Agent_Team_Management {
         <section class="hc-agent-profile-card hc-agent-my-manager"><header><div><span class="eyebrow">YOUR TEAM</span><h4>My manager</h4></div><i class="fa-solid fa-user-tie"></i></header>
             <div class="hc-agent-my-manager-identity"><span class="hc-agent-my-manager-avatar"><?php echo esc_html(mb_strtoupper(mb_substr($manager->display_name?:$manager->user_login,0,1))); ?></span><div><strong><?php echo esc_html($manager->display_name?:$manager->user_login); ?></strong><small><?php echo esc_html($manager->user_email); ?></small><em><?php echo in_array('hc_support_manager',(array)$manager->roles,true)?'Support manager':'Administrator · default manager'; ?></em></div></div>
             <p class="hc-agent-my-manager-queues"><?php echo !empty($my_queues['helpcenter']['excluded'])?'HelpCenter: not receiving new chats':'HelpCenter: eligible for new chats'; ?> · <?php echo !empty($my_queues['hck']['excluded'])?'HCK: not receiving new tickets':'HCK: eligible for new tickets'; ?></p>
+            <?php $team_messages=self::messages_for_agent($user_id,20); ?>
+            <div class="hc-agent-my-manager-messages">
+                <strong><i class="fa-solid fa-message"></i> Messages from your manager</strong>
+                <?php if(!$team_messages): ?><p>No team instructions or messages yet.</p><?php else: foreach($team_messages as $team_message): ?>
+                    <article><p><?php echo nl2br(esc_html((string)$team_message->message_text)); ?></p><small><?php echo esc_html($team_message->display_name?:'Your manager'); ?> · <?php echo esc_html((string)$team_message->created_at); ?></small></article>
+                <?php endforeach; endif; ?>
+            </div>
         </section>
-        <style>.hc-agent-my-manager-identity{display:flex;align-items:center;gap:10px;margin-top:12px}.hc-agent-my-manager-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#efefff;color:#5146bd;font-weight:800}.hc-agent-my-manager-identity div{display:grid;gap:3px}.hc-agent-my-manager-identity strong{font-size:12px}.hc-agent-my-manager-identity small,.hc-agent-my-manager-identity em{font-size:10px;color:#8390a3;font-style:normal}.hc-agent-my-manager-queues{margin:10px 0 0;color:#8390a3;font-size:10px;line-height:1.6}</style>
+        <style>.hc-agent-my-manager-identity{display:flex;align-items:center;gap:10px;margin-top:12px}.hc-agent-my-manager-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#efefff;color:#5146bd;font-weight:800}.hc-agent-my-manager-identity div{display:grid;gap:3px}.hc-agent-my-manager-identity strong{font-size:12px}.hc-agent-my-manager-identity small,.hc-agent-my-manager-identity em{font-size:10px;color:#8390a3;font-style:normal}.hc-agent-my-manager-queues{margin:10px 0 0;color:#8390a3;font-size:10px;line-height:1.6}.hc-agent-my-manager-messages{display:grid;gap:7px;margin-top:13px;padding-top:11px;border-top:1px solid #edf0f5}.hc-agent-my-manager-messages>strong{color:#5146bd;font-size:10px}.hc-agent-my-manager-messages>p{margin:0;color:#8793a5;font-size:9px}.hc-agent-my-manager-messages article{padding:8px 9px;border:1px solid #e9edf3;border-radius:8px;background:#fafbfe}.hc-agent-my-manager-messages article p{margin:0;color:#53617a;font-size:10px;line-height:1.5}.hc-agent-my-manager-messages article small{display:block;margin-top:5px;color:#98a2b1;font-size:8px}</style>
         <?php
     }
 }
