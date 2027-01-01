@@ -95,16 +95,21 @@ hc_notice_check(strpos($src['agents'], 'data-label="Agent"') !== false && strpos
 hc_notice_check(strpos($src['agents'], 'data-open-agent-overview') !== false && strpos($src['agents'], 'hc-agent-overview-modal') !== false && strpos($src['agents'], 'HelpCenter') !== false && strpos($src['agents'], 'HCK Tickets') !== false && strpos($src['portal'], 'ticket_overviews') !== false && strpos($src['portal'], 'COUNT(*) AS total') !== false, 'agent overview displays privacy-safe cross-product ticket counts without opening individual tickets');
 
 
+hc_notice_check(
+    strpos($src['agents'], 'name="live_capacity"') === false
+    && strpos($src['agents'], "inherit the assigned manager's product capacity defaults") !== false,
+    'legacy agent creation leaves individual capacity unset so team and global defaults are inherited'
+);
 hc_notice_check(strpos($src['agents'], 'class="hc-agents-guide"') === false, 'redundant Agent Desk information card is removed from the create layout');
 hc_notice_check(strpos($src['agents'], 'hc-agent-storage') === false && strpos($src['agents'], '<details class="hc-agents-disclosure"') !== false, 'agent workspace removes unrelated storage card and keeps email templates collapsible');
 $agent_create_service = hc_notice_method($src['portal'], 'public static function create_support_agent_account(', 'public static function create_agent()');
 hc_notice_check(
     $agent_create_service !== ''
-    && strpos($agent_create_service, '$input[\'live_capacity\'] ?? $default_live_capacity') !== false
-    && strpos($agent_create_service, "HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')") !== false
+    && strpos($agent_create_service, "isset($input['live_capacity'])") !== false
     && strpos($agent_create_service, 'hck_sync_agent_helpcenter_capacity') !== false
-    && strpos($agent_create_service, 'hck_get_agent_ticket_capacity') === false,
-    'shared new-agent creation persists the configured HelpCenter-only capacity default without coupling HCK ticket limits'
+    && strpos($agent_create_service, 'hck_get_agent_ticket_capacity') === false
+    && strpos($agent_create_service, '$default_live_capacity') === false,
+    'shared new-agent creation saves an individual HelpCenter limit only when explicitly supplied; ordinary accounts inherit team then global defaults'
 );
 
 hc_notice_check(strpos($src['push'], 'private static function is_agent_user') !== false && strpos($src['push'], "'hck_reply_tickets'") !== false && strpos($src['push'], 'self::is_agent_user(get_current_user_id())') !== false, 'HCK-only support agents can register, maintain and receive push subscriptions');
