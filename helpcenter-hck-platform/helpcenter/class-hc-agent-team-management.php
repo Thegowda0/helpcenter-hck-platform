@@ -308,8 +308,12 @@ final class HC_Agent_Team_Management {
             "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
             $manager_id
         ));
-        if (!$locked_manager || !empty($wpdb->last_error) || !self::valid_manager_id($manager_id, $agent_id)) {
-            return new WP_Error('team_assignment_manager_changed', 'The selected manager no longer exists or is not eligible. Refresh the team directory and try again.');
+        if (!$locked_manager || !empty($wpdb->last_error)) {
+            return new WP_Error('team_assignment_manager_changed', 'The selected manager no longer exists. Refresh the team directory and try again.');
+        }
+        if (function_exists('clean_user_cache')) clean_user_cache($manager_id);
+        if (!self::valid_manager_id($manager_id, $agent_id)) {
+            return new WP_Error('team_assignment_manager_changed', 'The selected manager is no longer eligible. Refresh the team directory and try again.');
         }
 
         $wpdb->last_error = '';
@@ -317,6 +321,7 @@ final class HC_Agent_Team_Management {
             "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
             $agent_id
         ));
+        if (function_exists('clean_user_cache')) clean_user_cache($agent_id);
         $agent_user = $locked_agent ? get_userdata($agent_id) : false;
         if (!$locked_agent || !empty($wpdb->last_error) || !$agent_user
             || (!in_array('hc_support_agent', (array)$agent_user->roles, true)

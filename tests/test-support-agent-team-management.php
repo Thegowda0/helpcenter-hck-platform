@@ -36,6 +36,8 @@ hc_team_check(
 );
 hc_team_check(
     strpos($assignment_writer,'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE')!==false
+    && strpos($assignment_writer,'clean_user_cache($manager_id)')!==false
+    && strpos($assignment_writer,'clean_user_cache($agent_id)')!==false
     && strpos($assignment_writer,'SELECT manager_id FROM {$tables[\'teams\']} WHERE agent_id=%d FOR UPDATE')!==false
     && strpos($assignment_writer,"'manager_changed'")!==false
     && strpos($assignment_writer,'$audit_saved !== 1')!==false,
