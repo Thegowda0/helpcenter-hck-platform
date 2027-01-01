@@ -61,6 +61,28 @@ $cp_settings_views = array(
 );
 
 $cp_valid = isset($cp_sections[$cp_section]);
+if ($cp_valid && $cp_section === 'teams-and-management') {
+    if (count($cp_segments) === 1) {
+        wp_safe_redirect($cp_url('teams-and-management/managers'), 301);
+        exit;
+    }
+    if (count($cp_segments) !== 2 || !isset($cp_team_views[$cp_subsection])) {
+        $cp_valid = false;
+    }
+}
+if ($cp_valid && $cp_section === 'settings') {
+    if (count($cp_segments) === 1) {
+        wp_safe_redirect($cp_url('settings/general'), 301);
+        exit;
+    }
+    if (count($cp_segments) !== 2 || !isset($cp_settings_views[$cp_subsection])) {
+        $cp_valid = false;
+    }
+}
+if ($cp_valid && !in_array($cp_section, array('teams-and-management', 'settings'), true) && count($cp_segments) !== 1) {
+    $cp_valid = false;
+}
+
 $cp_title = $cp_valid ? $cp_sections[$cp_section]['label'] : 'Page not found';
 $cp_description = $cp_valid ? $cp_sections[$cp_section]['description'] : 'The requested Control Panel page does not exist.';
 $cp_phase = 1;
@@ -68,14 +90,12 @@ $cp_context = 'CONTROL PANEL';
 $cp_route_is_placeholder = true;
 
 if ($cp_valid && $cp_section === 'teams-and-management') {
-    if (!isset($cp_team_views[$cp_subsection])) $cp_subsection = 'managers';
     $cp_title = $cp_team_views[$cp_subsection]['label'];
     $cp_description = $cp_team_views[$cp_subsection]['description'];
     $cp_phase = 4;
     $cp_context = 'TEAMS & MANAGEMENT';
 }
 if ($cp_valid && $cp_section === 'settings') {
-    if (!isset($cp_settings_views[$cp_subsection])) $cp_subsection = 'general';
     $cp_title = $cp_settings_views[$cp_subsection]['label'];
     $cp_description = $cp_settings_views[$cp_subsection]['description'];
     $cp_phase = 5;
@@ -103,7 +123,10 @@ $cp_render_nav = static function ($keys) use ($cp_sections, $cp_url, $cp_section
         if (!isset($cp_sections[$key])) continue;
         $item = $cp_sections[$key];
         $active = $cp_section === $key;
-        echo '<a class="hcp-nav-link' . ($active ? ' is-active' : '') . '" href="' . esc_url($cp_url($key === 'overview' ? '' : $key)) . '"' . ($active ? ' aria-current="page"' : '') . '>';
+        $target_path = $key === 'teams-and-management'
+            ? 'teams-and-management/managers'
+            : ($key === 'settings' ? 'settings/general' : ($key === 'overview' ? '' : $key));
+        echo '<a class="hcp-nav-link' . ($active ? ' is-active' : '') . '" href="' . esc_url($cp_url($target_path)) . '"' . ($active ? ' aria-current="page"' : '') . '>';
         echo '<i class="fa-solid ' . esc_attr($item['icon']) . '" aria-hidden="true"></i><span>' . esc_html($item['label']) . '</span>';
         if ($key === 'teams-and-management') echo '<i class="fa-solid fa-chevron-right hcp-nav-chevron" aria-hidden="true"></i>';
         echo '</a>';
