@@ -468,14 +468,23 @@ final class HC_Agent_Team_Management {
 
         if ($target_role === 'manager') {
             if ($is_manager) return true;
+            if ($wpdb->query('START TRANSACTION') === false) {
+                return new WP_Error('manager_promotion_transaction_failed', 'Role change could not start safely. No changes were made.');
+            }
             $removed = $wpdb->delete($tables['teams'], array('agent_id' => $agent_id), array('%d'));
             if ($removed === false) {
+                $wpdb->query('ROLLBACK');
                 return new WP_Error('manager_promotion_failed', 'The existing manager relationship could not be cleared. The account role was not changed.');
             }
             $user->set_role('hc_support_manager');
             $updated_user = get_userdata($agent_id);
             if (!$updated_user || !in_array('hc_support_manager', (array) $updated_user->roles, true)) {
-                return new WP_Error('manager_promotion_failed', 'WordPress could not apply the support-manager role.');
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('manager_promotion_failed', 'WordPress could not apply the support-manager role. The old manager relationship was restored.');
+            }
+            if ($wpdb->query('COMMIT') === false) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('manager_promotion_commit_failed', 'The promotion could not be committed. Please review the account before retrying.');
             }
             delete_user_meta($agent_id, 'hc_support_manager_id');
             self::audit($actor_id, $agent_id, 'role_changed', array('role' => 'agent'), array('role' => 'manager'));
