@@ -165,6 +165,7 @@ jobs:
           node tests/test-support-agent-directory-inline-js.mjs
           node tests/test-support-agent-team-management.mjs
           node tests/test-operations-console-inline-js.mjs
+          node tests/test-control-panel-shell.mjs
           node tests/test-v0177-customer-bot-ui.mjs
           node tests/test-v0188-bot-frontend-rag-sync.mjs
           node tests/test-v0189-bot-attachment-send-recovery.mjs
