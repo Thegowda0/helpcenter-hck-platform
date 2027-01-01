@@ -647,6 +647,7 @@ final class HC_Control_Panel {
             </form>
         </section>
         <?php endif; ?>
+        <?php
         $visible_agents = array();
         foreach ($rows as $row) {
             $visible_agents = array_merge($visible_agents, (array) ($row['agents'] ?? array()));
@@ -661,7 +662,7 @@ final class HC_Control_Panel {
         </div>
 
         <?php if (!$rows): ?>
-            <section class="hcp-surface"><h3>No manager teams found</h3><p>Create a Support Manager account in Users &amp; Roles, or assign a Support Agent to the administrator fallback.</p><?php if (current_user_can('manage_options')): ?><a class="hcp-primary-button" href="<?php echo esc_url(home_url('/control-panel/users-and-roles/')); ?>">Open Users &amp; Roles</a><?php endif; ?></section>
+            <section class="hcp-surface"><h3>No manager teams found</h3><p>Create a Support Manager account above, or assign a Support Agent to the administrator fallback.</p><?php if (current_user_can('manage_options')): ?><a class="hcp-primary-button" href="<?php echo esc_url(home_url('/control-panel/users-and-roles/')); ?>">Open Users &amp; Roles</a><?php endif; ?></section>
         <?php else: ?>
             <div class="hcp-manager-card-grid">
                 <?php foreach ($rows as $row):
