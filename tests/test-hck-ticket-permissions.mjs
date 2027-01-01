@@ -171,8 +171,8 @@ assert.ok(adminCustomerView.includes('hck_get_ticket_customer_history_where_sql(
   'Customer 360 uses the central account-first ownership predicate');
 assert.ok(customerNotesSection.includes('WHERE customer_user_id=%d OR (customer_user_id=0 AND LOWER(customer_email)=LOWER(%s))'),
   'registered-customer notes include their own notes plus only unlinked guest notes with the same email');
-assert.ok(!customerNotesSection.includes('LOWER(customer_email)=LOWER(%s) OR'),
-  'email fallback cannot override a different linked customer-note owner');
+assert.ok(customerNotesSection.includes('WHERE customer_user_id=0 AND LOWER(customer_email)=LOWER(%s)'),
+  'email fallback for guest notes remains limited to notes without a linked customer account');
 const customerNoteWriter = body(ajax, 'hck_ajax_add_customer_note');
 assert.ok(customerNoteWriter.includes('$customer_uid = hck_get_ticket_user_id($ticket);'),
   'customer notes bind to canonical ticket ownership, including legacy customer_id ownership');
