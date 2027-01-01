@@ -196,15 +196,20 @@ hc_agent_profile_upload_check(
     && strpos($session_method, '$presence_saved = $wpdb->query') < strpos($session_method, 'if (count($active_rows)===1'),
     'availability session transitions persist the presence flag in the same locked transaction before any early commit'
 );
+$manage_service_start = strpos($portal, 'public static function manage_agent_account(');
+$manage_service_end = $manage_service_start === false ? false : strpos($portal, 'public static function manage_agent()', $manage_service_start);
+$manage_service = ($manage_service_start !== false && $manage_service_end !== false) ? substr($portal, $manage_service_start, $manage_service_end - $manage_service_start) : '';
 $manage_start = strpos($portal, 'public static function manage_agent() {');
-$manage_end = $manage_start === false ? false : strpos($portal, 'public static function agent_directory()', $manage_start);
+$manage_end = $manage_start === false ? false : strpos($portal, 'public static function get_agent_directory_data(', $manage_start);
 $manage_method = ($manage_start !== false && $manage_end !== false) ? substr($portal, $manage_start, $manage_end - $manage_start) : '';
 hc_agent_profile_upload_check(
-    $manage_method !== ''
-    && strpos($manage_method, "set_availability_session(\$id,\$on?'available':'offline','admin')") !== false
-    && strpos($manage_method, 'self::force_logout_agent_account(') !== false
+    $manage_service !== ''
+    && strpos($manage_service, "self::set_availability_session(\$id, \$on ? 'available' : 'offline', 'admin')") !== false
+    && strpos($manage_service, "if (\$task === 'force_logout')") !== false
+    && strpos($manage_service, 'self::force_logout_agent_account(') !== false
+    && strpos($manage_method, 'self::manage_agent_account(\$id, \$task, $_POST, get_current_user_id())') !== false
     && strpos($portal, "set_availability_session(\$agent_id,'offline','admin_force_logout',true)") !== false,
-    'admin availability toggles and shared force logout update the availability ledger before session invalidation'
+    'admin availability and force-logout actions use the shared account service and persist offline status before session invalidation'
 );
 hc_agent_profile_upload_check(
     strpos($portal, 'self::force_logout_agent_account(') !== false
