@@ -87,8 +87,8 @@ hc_suite_check(
 );
 hc_suite_check(
     strpos($cleanup_source, 'if (!in_array($user_id,$ids,true)) continue;') !== false
-    && strpos($cleanup_source, "implode(',',$remaining)") !== false
-    && strpos($cleanup_source, "if (!empty($wpdb->last_error) || (string)$verified!==$clean)") !== false,
+    && strpos($cleanup_source, '$clean=implode(\',\',$remaining)') !== false
+    && strpos($cleanup_source, 'if (!empty($wpdb->last_error) || (string)$verified!==$clean)') !== false,
     'deleted-agent cleanup retains exact PHP verification, removes only the deleted ID and verifies persisted recipients'
 );
 
