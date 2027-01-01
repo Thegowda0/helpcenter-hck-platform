@@ -92,6 +92,6 @@ assert.match(legacyBulkDelete, /HC_Agent_Team_Management::delete_manager_account
 assert.match(teams, /guard_manager_delete_capability/,
   'WordPress capability-checked user deletion is guarded for Support Managers with direct reports');
 assert.match(teams, /No team reassignment was performed/,
-  'deleted-user cleanup does not silently transfer a deleted manager\\'s direct reports');
+  'deleted-user cleanup does not silently transfer direct reports automatically');
 
 console.log('PASS: Control Panel Agent Directory direct routes, manager scoping, separate workloads, standard POST actions and legacy manager deletion safeguards');
