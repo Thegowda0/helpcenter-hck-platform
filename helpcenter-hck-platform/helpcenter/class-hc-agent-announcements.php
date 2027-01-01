@@ -444,6 +444,7 @@ class HC_Agent_Announcements {
             'order' => 'ASC',
             'number' => 500,
         ));
+        $managers = get_users(array('role'=>'hc_support_manager','orderby'=>'display_name','order'=>'ASC','number'=>500));
         ?>
         <section class="hc-agents-card hc-announcement-studio" id="hc-agent-announcements">
             <div class="hc-agents-card-head">
@@ -451,13 +452,26 @@ class HC_Agent_Announcements {
                 <span class="hc-agents-head-icon"><i class="fa-solid fa-bullhorn"></i></span>
             </div>
             <form id="hc-announcement-form" class="hc-announcement-form">
+                <input type="hidden" name="announcement_id" value="">
                 <div class="hc-announcement-fields">
                     <label>Announcement title<input name="title" maxlength="190" required placeholder="e.g. New support workflow is live"></label>
                     <label>Priority<select name="severity"><option value="info">Information</option><option value="important">Important</option><option value="urgent">Urgent</option></select></label>
-                    <label>Audience<select name="audience" id="hc-announcement-audience"><option value="all">All support agents and managers</option><option value="selected">Selected team members</option></select></label>
+                    <label>Audience<select name="audience" id="hc-announcement-audience"><option value="all">All support staff</option><option value="selected">Selected individuals</option><option value="team">One manager's team</option><option value="roles">Selected roles</option></select></label>
                     <label>Optional link<input type="url" name="link_url" placeholder="https://…"></label>
+                    <label>Publish at (optional)<input type="datetime-local" name="publish_at"><small>Leave empty to publish immediately.</small></label>
                     <label>Auto-expire (optional)<input type="datetime-local" name="expires_at"></label>
                     <label class="hc-announcement-message">Message<textarea name="message" rows="4" maxlength="5000" required placeholder="Write the announcement for your team…"></textarea></label>
+                </div>
+                <div class="hc-announcement-recipient-box" id="hc-announcement-team" hidden>
+                    <strong>Choose a manager/team</strong>
+                    <select name="manager_id"><?php foreach($managers as $manager): ?><option value="<?php echo (int)$manager->ID; ?>"><?php echo esc_html($manager->display_name?:$manager->user_login); ?></option><?php endforeach; ?></select>
+                </div>
+                <div class="hc-announcement-recipient-box" id="hc-announcement-roles" hidden>
+                    <strong>Choose support roles</strong>
+                    <div class="hc-announcement-recipient-grid">
+                        <label><input type="checkbox" name="target_roles[]" value="hc_support_agent"><span>Support agents</span><small>Agents</small></label>
+                        <label><input type="checkbox" name="target_roles[]" value="hc_support_manager"><span>Support managers</span><small>Managers</small></label>
+                    </div>
                 </div>
                 <div class="hc-announcement-recipient-box" id="hc-announcement-recipients" hidden>
                     <strong>Choose recipients</strong>
@@ -467,7 +481,7 @@ class HC_Agent_Announcements {
                     <?php endforeach; ?>
                     </div>
                 </div>
-                <div class="hc-announcement-form-foot"><span id="hc-announcement-status" role="status" aria-live="polite">Publishing creates a durable announcement and unread state for each recipient.</span><button type="submit" class="button button-primary"><i class="fa-solid fa-paper-plane"></i> Publish announcement</button></div>
+                <div class="hc-announcement-form-foot"><span id="hc-announcement-status" role="status" aria-live="polite">Announcements are delivered only to their selected audience and retain individual read receipts.</span><span class="hc-announcement-edit-actions"><button type="button" class="button" id="hc-announcement-cancel-edit" hidden>Cancel edit</button><button type="submit" class="button button-primary" id="hc-announcement-submit"><i class="fa-solid fa-paper-plane"></i> Publish announcement</button></span></div>
             </form>
             <div class="hc-announcement-admin-list"><div class="hc-announcement-list-head"><strong>Recent announcements</strong><button type="button" class="button" id="hc-announcement-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div><div id="hc-announcement-list" aria-live="polite"><p class="description">Loading announcements…</p></div></div>
         </section>
@@ -497,18 +511,71 @@ class HC_Agent_Announcements {
         @media(max-width:850px){#hc-agents-admin .hc-announcement-fields{grid-template-columns:1fr 1fr}#hc-agents-admin .hc-announcement-recipient-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:520px){#hc-agents-admin .hc-announcement-fields,#hc-agents-admin .hc-announcement-recipient-grid{grid-template-columns:1fr}#hc-agents-admin .hc-announcement-fields .hc-announcement-message{grid-column:auto}}
         </style>
-        <script>
+        <script id="hc-agent-announcement-admin-v275">
         (function(){
             var root=document.getElementById('hc-agents-admin');if(!root)return;
             var form=root.querySelector('#hc-announcement-form'),list=root.querySelector('#hc-announcement-list'),status=root.querySelector('#hc-announcement-status');
             var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>;
-            var audience=root.querySelector('#hc-announcement-audience'),recipients=root.querySelector('#hc-announcement-recipients');
+            var audience=root.querySelector('#hc-announcement-audience'),recipients=root.querySelector('#hc-announcement-recipients'),team=root.querySelector('#hc-announcement-team'),roles=root.querySelector('#hc-announcement-roles');
+            var submit=root.querySelector('#hc-announcement-submit'),cancel=root.querySelector('#hc-announcement-cancel-edit');
             function request(task,data){var fd=new FormData();fd.append('action','hc_agent_announcement_admin');fd.append('nonce',nonce);fd.append('task',task);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}
             function el(tag,cls,value){var n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n}
-            function load(){request('list',{}).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Could not load announcements');list.innerHTML='';var rows=r.data.announcements||[];if(!rows.length){list.appendChild(el('p','description','No announcements have been published.'));return;}rows.forEach(function(a){var row=el('article','hc-announcement-admin-item'),body=el('div'),title=el('strong','',a.title),message=el('p','',a.message),meta=el('small','',a.severity.toUpperCase()+' · '+a.audience+' · '+a.read_count+' read · '+a.published_at+' · '+a.status);body.append(title,message,meta);row.appendChild(body);if(a.status==='published'){var b=el('button','button','Archive');b.type='button';b.addEventListener('click',function(){if(!window.confirm('Archive this announcement? It will no longer appear in agent workspaces.'))return;b.disabled=true;request('archive',{announcement_id:a.id}).then(function(x){if(!x.success)throw new Error(x.data&&x.data.message||'Archive failed');load()}).catch(function(e){status.textContent=e.message;b.disabled=false})});row.appendChild(b);}list.appendChild(row);});}).catch(function(e){list.textContent=e.message||'Announcement list failed.'})}
-            if(audience&&recipients)audience.addEventListener('change',function(){recipients.hidden=audience.value!=='selected'});
-            if(form)form.addEventListener('submit',function(e){e.preventDefault();var submit=form.querySelector('[type=submit]');submit.disabled=true;status.textContent='Publishing…';var data=new FormData(form);var payload={title:data.get('title'),message:data.get('message'),severity:data.get('severity'),audience:data.get('audience'),link_url:data.get('link_url'),expires_at:data.get('expires_at'),recipient_ids:data.getAll('recipient_ids[]')};request('create',payload).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Publish failed');status.textContent=r.data.message;form.reset();if(recipients)recipients.hidden=true;load()}).catch(function(e){status.textContent=e.message||'Publish failed.'}).finally(function(){submit.disabled=false})});
-            var refresh=root.querySelector('#hc-announcement-refresh');if(refresh)refresh.addEventListener('click',load);load();
+            function syncAudience(){
+                if(recipients)recipients.hidden=!audience||audience.value!=='selected';
+                if(team)team.hidden=!audience||audience.value!=='team';
+                if(roles)roles.hidden=!audience||audience.value!=='roles';
+            }
+            function resetEditor(){
+                if(!form)return;form.reset();form.querySelector('[name=announcement_id]').value='';
+                if(submit){submit.innerHTML='<i class="fa-solid fa-paper-plane"></i> Publish announcement'}
+                if(cancel)cancel.hidden=true;syncAudience();
+            }
+            function editAnnouncement(a){
+                form.querySelector('[name=announcement_id]').value=a.id;
+                ['title','message','severity','audience','link_url','expires_at'].forEach(function(k){var field=form.querySelector('[name="'+k+'"]');if(field)field.value=a[k]||''});
+                var publish=form.querySelector('[name=publish_at]');if(publish)publish.value=a.status==='scheduled'?(a.published_at||'').replace(' ','T').slice(0,16):'';
+                var manager=form.querySelector('[name=manager_id]');if(manager)manager.value=String(a.manager_id||'');
+                form.querySelectorAll('[name="recipient_ids[]"]').forEach(function(input){input.checked=(a.recipient_ids||[]).map(String).includes(input.value)});
+                form.querySelectorAll('[name="target_roles[]"]').forEach(function(input){input.checked=(a.target_roles||[]).includes(input.value)});
+                syncAudience();if(submit)submit.innerHTML='<i class="fa-solid fa-floppy-disk"></i> Save changes';if(cancel)cancel.hidden=false;
+                form.scrollIntoView({behavior:'smooth',block:'start'});
+                form.querySelector('[name=title]').focus();
+            }
+            function load(){
+                request('list',{}).then(function(r){
+                    if(!r.success)throw new Error(r.data&&r.data.message||'Could not load announcements');
+                    list.innerHTML='';var rows=r.data.announcements||[];
+                    if(!rows.length){list.appendChild(el('p','description','No announcements found.'));return;}
+                    rows.forEach(function(a){
+                        var row=el('article','hc-announcement-admin-item'),body=el('div'),title=el('strong','',a.title),message=el('p','',a.message);
+                        var meta=el('small','',a.severity.toUpperCase()+' · '+a.audience+' · '+a.read_count+'/'+a.recipient_count+' read · '+a.published_at+' · '+a.status);
+                        body.append(title,message,meta);row.appendChild(body);
+                        if(a.can_edit){
+                            var actions=el('div','hc-announcement-admin-actions');
+                            var edit=el('button','button','Edit');edit.type='button';edit.addEventListener('click',function(){editAnnouncement(a)});
+                            actions.appendChild(edit);
+                            if(a.status!=='archived'){
+                                var archive=el('button','button','Archive');archive.type='button';
+                                archive.addEventListener('click',function(){
+                                    if(!window.confirm('Archive this announcement? It will no longer appear in team workspaces.'))return;
+                                    archive.disabled=true;request('archive',{announcement_id:a.id}).then(function(x){if(!x.success)throw new Error(x.data&&x.data.message||'Archive failed');load()}).catch(function(e){status.textContent=e.message;archive.disabled=false});
+                                });actions.appendChild(archive);
+                            }
+                            row.appendChild(actions);
+                        }
+                        list.appendChild(row);
+                    });
+                }).catch(function(e){list.textContent=e.message||'Announcement list failed.'});
+            }
+            if(audience)audience.addEventListener('change',syncAudience);
+            if(cancel)cancel.addEventListener('click',resetEditor);
+            if(form)form.addEventListener('submit',function(e){
+                e.preventDefault();var data=new FormData(form),button=submit;button.disabled=true;status.textContent='Saving announcement…';
+                var payload={announcement_id:data.get('announcement_id'),title:data.get('title'),message:data.get('message'),severity:data.get('severity'),audience:data.get('audience'),link_url:data.get('link_url'),publish_at:data.get('publish_at'),expires_at:data.get('expires_at'),manager_id:data.get('manager_id'),recipient_ids:data.getAll('recipient_ids[]'),target_roles:data.getAll('target_roles[]')};
+                request('save',payload).then(function(r){if(!r.success)throw new Error(r.data&&r.data.message||'Save failed');status.textContent=r.data.message;resetEditor();load()}).catch(function(e){status.textContent=e.message||'Save failed.'}).finally(function(){button.disabled=false});
+            });
+            var refresh=root.querySelector('#hc-announcement-refresh');if(refresh)refresh.addEventListener('click',load);
+            syncAudience();load();
         })();
         </script>
         <?php
