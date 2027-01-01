@@ -701,12 +701,33 @@ final class HC_Agent_Team_Management {
                 <div><strong><?php echo count($agents); ?></strong><span>Support agents</span></div>
                 <div><strong><?php echo count($excluded_agent_ids); ?></strong><span>Agents excluded from at least one queue</span></div>
             </div>
+            <div class="hc-agent-team-manager-toolbar"><div><strong>Manager directory</strong><small>Create a manager account or promote an existing agent without creating a duplicate staff account.</small></div><a class="button button-primary" href="<?php echo esc_url(add_query_arg(array('agent_view'=>'create','account_type'=>'manager'))); ?>"><i class="fa-solid fa-user-tie"></i> Create manager</a></div>
             <div class="hc-agent-team-manager-list">
-            <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=self::agents_for_manager($mid); $manager_hc=$manager_option['role']==='manager'?self::queue_state($mid,'helpcenter'):array('excluded'=>false,'reason'=>'','expires_at'=>''); $manager_hck=$manager_option['role']==='manager'?self::queue_state($mid,'hck'):array('excluded'=>false,'reason'=>'','expires_at'=>''); ?>
+            <?php foreach ($managers as $manager_option): $mid=(int)$manager_option['id']; $members=self::agents_for_manager($mid); $manager_hc=$manager_option['role']==='manager'?self::queue_state($mid,'helpcenter'):array('excluded'=>false,'reason'=>'','expires_at'=>''); $manager_hck=$manager_option['role']==='manager'?self::queue_state($mid,'hck'):array('excluded'=>false,'reason'=>'','expires_at'=>''); $manager_permissions=$manager_option['role']==='manager'?self::manager_permissions($mid):array(); ?>
                 <article class="hc-agent-team-manager-card">
                     <header><span class="hc-agent-team-avatar"><i class="fa-solid fa-user-tie"></i></span><span class="hc-agent-team-manager-identity"><strong><?php echo esc_html($manager_option['name']); ?></strong><small><?php echo esc_html($manager_option['email']); ?> · <?php echo $manager_option['role']==='administrator'?'Administrator fallback':'Support manager'; ?></small></span><span class="hc-agent-team-count"><?php echo count($members); ?> agents</span></header>
                     <div class="hc-agent-team-members"><?php if (!$members): ?><span>No agents assigned yet.</span><?php else: foreach ($members as $member): ?><span><?php echo esc_html($member->display_name?:$member->user_login); ?></span><?php endforeach; endif; ?></div>
                     <?php if ($manager_option['role']==='manager'): ?>
+                    <details class="hc-agent-manager-permissions">
+                        <summary><i class="fa-solid fa-shield-halved"></i><span>Manager permissions</span><i class="fa-solid fa-chevron-down"></i></summary>
+                        <div class="hc-agent-manager-permissions-grid">
+                            <?php
+                            $permission_labels=array(
+                                'team_view'=>'View own team',
+                                'team_queue'=>'Control own team queue participation',
+                                'team_assign'=>'Manage own team membership',
+                                'team_announcements'=>'Publish to own team',
+                                'team_bug_reports'=>'Triage own team bug reports',
+                                'team_notes'=>'Private coaching notes',
+                                'team_metrics'=>'View team workload metrics'
+                            );
+                            foreach($permission_labels as $permission_key=>$permission_label):
+                            ?>
+                                <label><input type="checkbox" data-manager-permission="<?php echo esc_attr($permission_key); ?>" <?php checked(in_array($permission_key,$manager_permissions,true)); ?>><?php echo esc_html($permission_label); ?></label>
+                            <?php endforeach; ?>
+                            <button type="button" class="button button-small" data-save-manager-permissions="<?php echo $mid; ?>">Save permissions</button>
+                        </div>
+                    </details>
                     <div class="hc-agent-manager-queue-controls">
                         <strong>Manager queue participation</strong>
                         <label class="hc-agent-queue-check"><input type="checkbox" data-manager-queue="helpcenter" data-current-enabled="<?php echo $manager_hc['excluded']?'0':'1'; ?>" <?php checked(!$manager_hc['excluded']); ?>> Receive new HelpCenter chats</label>
@@ -778,6 +799,21 @@ final class HC_Agent_Team_Management {
         #hc-agents-admin .hc-agent-queue-check{display:block;margin:4px 0;font-size:10px;color:#58667c}
         #hc-agents-admin .hc-agent-queue-check input{width:auto;min-height:0}
         #hc-agents-admin .hc-agent-queue-note{display:block;margin:0 0 5px 18px;color:#ad5a38;font-size:9px;max-width:220px}
+        #hc-agents-admin .hc-agent-team-manager-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 14px;border:1px solid #e7ebf2;border-radius:11px;background:#fff}
+        #hc-agents-admin .hc-agent-team-manager-toolbar>div{display:grid;gap:4px;min-width:0}
+        #hc-agents-admin .hc-agent-team-manager-toolbar strong{color:#33435c;font-size:11px}
+        #hc-agents-admin .hc-agent-team-manager-toolbar small{color:#8995a8;font-size:9px;line-height:1.45}
+        #hc-agents-admin .hc-agent-team-manager-toolbar a{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
+        #hc-agents-admin .hc-agent-manager-permissions{margin:10px 0;padding:9px;border:1px solid #e8eaf2;border-radius:9px;background:#fbfcff}
+        #hc-agents-admin .hc-agent-manager-permissions summary{display:flex;align-items:center;gap:7px;color:#53627a;font-size:10px;font-weight:800;cursor:pointer;list-style:none}
+        #hc-agents-admin .hc-agent-manager-permissions summary::-webkit-details-marker{display:none}
+        #hc-agents-admin .hc-agent-manager-permissions summary i:first-child{color:#7168c7}
+        #hc-agents-admin .hc-agent-manager-permissions summary i:last-child{margin-left:auto;color:#9aa4b3}
+        #hc-agents-admin .hc-agent-manager-permissions-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:11px}
+        #hc-agents-admin .hc-agent-manager-permissions-grid label{display:flex;align-items:flex-start;gap:6px;color:#65738a;font-size:9px;font-weight:650;line-height:1.4}
+        #hc-agents-admin .hc-agent-manager-permissions-grid input{width:auto;min-height:0;margin:0}
+        #hc-agents-admin .hc-agent-manager-permissions-grid button{grid-column:1/-1;justify-self:start}
+        @media(max-width:560px){#hc-agents-admin .hc-agent-team-manager-toolbar{align-items:stretch;flex-direction:column}#hc-agents-admin .hc-agent-manager-permissions-grid{grid-template-columns:1fr}}
         #hc-agents-admin .hc-agent-manager-queue-controls{margin:12px 0;padding:10px;border:1px solid #edf0f5;border-radius:9px;background:#fafbfe}
         #hc-agents-admin .hc-agent-manager-queue-controls>strong{display:block;margin-bottom:7px;font-size:10px;color:#43516a}
         #hc-agents-admin .hc-agent-manager-queue-controls button{margin-top:5px;font-size:10px}
@@ -814,6 +850,20 @@ final class HC_Agent_Team_Management {
                         report('Team settings saved for agent #'+id+'.',false);
                         window.setTimeout(function(){window.location.reload()},650);
                     }catch(error){report(error.message||'Team settings could not be saved.',true)}
+                    finally{button.disabled=false}
+                });
+            });
+            root.querySelectorAll('[data-save-manager-permissions]').forEach(function(button){
+                button.addEventListener('click',async function(){
+                    var id=button.dataset.saveManagerPermissions,card=button.closest('.hc-agent-team-manager-card'),values=[];
+                    card.querySelectorAll('[data-manager-permission]:checked').forEach(function(input){values.push(input.dataset.managerPermission)});
+                    button.disabled=true;
+                    try{
+                        var fd=new FormData();fd.append('action','hc_agent_team_admin');fd.append('nonce',nonce);fd.append('task','permissions');fd.append('manager_id',id);values.forEach(function(value){fd.append('permissions[]',value)});
+                        var response=await fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()});
+                        if(!response.success)throw new Error(response.data&&response.data.message||'Could not save manager permissions');
+                        report(response.data.message,false);
+                    }catch(error){report(error.message||'Manager permissions could not be saved.',true)}
                     finally{button.disabled=false}
                 });
             });
