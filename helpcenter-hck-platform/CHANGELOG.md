@@ -1,3 +1,19 @@
+## Unreleased — Control Panel Teams & Management
+
+- Connect the Managers List, Team Performance and Team Workload routes to server-rendered views backed by the existing WordPress support roles, manager relationship records and assignment summaries.
+- Scope every manager-facing team view to the signed-in manager's direct reports; administrators can filter across support managers and administrator fallback teams.
+- Display separate HelpCenter and HCK Ticket workload, capacity, resolved counts and queue exclusions without combining the two products' limits.
+- Add standard GET team/search filters and nonce-protected POST capacity edits through the shared Agent Directory action handler. Unverified capacity values are shown as unavailable and are not submitted as guessed defaults.
+- Link team members to their individual Agent Directory profiles; existing ticket and conversation ownership remains untouched.
+
+## Unreleased — Control Panel Agent Directory
+
+- Add server-rendered Agent Directory and individual agent profile routes, with GET filters for identity, availability, manager, product queue participation and capacity state.
+- Add manager-team scoping, profile links, independent HelpCenter/HCK workload summaries, manager reassignment and standard nonce-protected POST controls for availability, capacity, queue participation and administrator-only account-security actions.
+- Reuse the existing queue exclusion persistence and audit service; excluding an agent from a product queue does not alter availability or existing assignments.
+- Load the saved HelpCenter capacity map when rendering the directory fallback and retain assigned administrator fallback managers in the profile manager selector.
+- Add regression coverage for direct routes, scoped access, separate product data and standard request handling.
+
 ## Unreleased — Control Panel staff accounts and roles
 
 - Add server-rendered Create Account and Users & Roles pages to the Control Panel. New agent creation asks only for the agent's name, work email and one mandatory manager assignment; login ID and a secure temporary password are generated automatically.
