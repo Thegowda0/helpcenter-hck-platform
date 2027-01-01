@@ -132,9 +132,11 @@ hc_team_check(
 );
 hc_team_check(
     strpos($team,'private static $managed_role_change')!==false
-    && substr_count($team,'self::$managed_role_change = true;')===2
-    && strpos($role_changed,'if (self::$managed_role_change) return;')!==false,
-    'Control Panel role changes suppress duplicate external-role reconciliation'
+    && substr_count($team,'self::$managed_role_change = true;')===3
+    && strpos($role_changed,'if (self::$managed_role_change) return;')!==false
+    && strpos($restore,'self::$managed_role_change = true;')!==false
+    && strpos($restore,'finally {')!==false,
+    'managed Control Panel and rollback role writes suppress duplicate external-role reconciliation'
 );
 hc_team_check(
     strpos($role_changed,'START TRANSACTION')!==false
