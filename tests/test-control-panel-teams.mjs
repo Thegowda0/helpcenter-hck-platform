@@ -126,7 +126,7 @@ const deleteServiceStart = teams.indexOf('public static function delete_manager_
 const deleteServiceEnd = teams.indexOf('\n    public static function admin_action()', deleteServiceStart);
 const deleteService = deleteServiceStart >= 0 && deleteServiceEnd > deleteServiceStart
   ? teams.slice(deleteServiceStart, deleteServiceEnd) : '';
-assert.match(deleteService, /SELECT agent_id FROM .* WHERE manager_id=%d FOR UPDATE/s,
+assert.match(deleteService, /SELECT agent_id FROM .* WHERE manager_id=%d(?: ORDER BY agent_id ASC)? FOR UPDATE/s,
   'manager deletion locks and checks the direct-report relationships');
 
 assert.ok(deleteService.indexOf('force_logout_agent_account') > 0
