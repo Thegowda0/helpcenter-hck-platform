@@ -437,17 +437,74 @@ final class HC_Agent_Team_Management {
         ), array('%d','%d','%s','%s','%s','%s'));
     }
 
+    private static function request_guard() {
+        if (!is_user_logged_in() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message'=>'Your session expired. Refresh the workspace and try again.'),403);
+        }
+    }
+
     private static function admin_guard() {
-        if (!is_user_logged_in() || !current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+        self::request_guard();
+        if (!current_user_can('manage_options')) {
             wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         }
     }
 
+    public static function default_manager_permissions() {
+        return array('team_view','team_queue','team_announcements','team_bug_reports','team_notes','team_metrics');
+    }
+
+    public static function manager_permissions($manager_id) {
+        $stored = get_user_meta(absint($manager_id),'hc_support_manager_permissions',true);
+        if (!is_array($stored)) return self::default_manager_permissions();
+        $allowed = self::default_manager_permissions();
+        return array_values(array_intersect($allowed,array_map('sanitize_key',$stored)));
+    }
+
+    public static function actor_has_permission($actor_id, $permission) {
+        $actor_id = absint($actor_id);
+        $permission = sanitize_key($permission);
+        if (!$actor_id || !$permission) return false;
+        if (user_can($actor_id,'manage_options')) return true;
+        $user = get_userdata($actor_id);
+        if (!$user || !in_array('hc_support_manager',(array)$user->roles,true) || !user_can($actor_id,'hc_manage_support_team')) return false;
+        return in_array($permission,self::manager_permissions($actor_id),true);
+    }
+
+    public static function actor_can_manage_agent($actor_id, $agent_id, $permission = 'team_view') {
+        $actor_id = absint($actor_id);
+        $agent_id = absint($agent_id);
+        if (!$actor_id || !$agent_id || !self::actor_has_permission($actor_id,$permission)) return false;
+        if (user_can($actor_id,'manage_options')) return true;
+        $agent = get_userdata($agent_id);
+        if (!$agent || !in_array('hc_support_agent',(array)$agent->roles,true)) return false;
+        return self::get_agent_manager_id($agent_id) === $actor_id;
+    }
+
     public static function admin_action() {
         global $wpdb;
-        self::admin_guard();
         $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
         $actor_id = get_current_user_id();
+        if ($task === 'queue') {
+            self::request_guard();
+            $agent_id = absint($_POST['agent_id'] ?? 0);
+            if (!self::actor_can_manage_agent($actor_id,$agent_id,'team_queue')) {
+                wp_send_json_error(array('message'=>'You do not have permission to change queue participation for this team member.'),403);
+            }
+        } else {
+            self::admin_guard();
+        }
+        if ($task === 'permissions') {
+            $manager_id = absint($_POST['manager_id'] ?? 0);
+            $manager = get_userdata($manager_id);
+            if (!$manager || !in_array('hc_support_manager',(array)$manager->roles,true)) wp_send_json_error(array('message'=>'Choose an active support manager.'),404);
+            $raw = wp_unslash($_POST['permissions'] ?? array());
+            $raw = is_array($raw) ? array_map('sanitize_key',$raw) : array();
+            $permissions = array_values(array_intersect(self::default_manager_permissions(),array_unique($raw)));
+            update_user_meta($manager_id,'hc_support_manager_permissions',$permissions);
+            self::audit($actor_id,$manager_id,'manager_permissions_changed',null,array('permissions'=>$permissions));
+            wp_send_json_success(array('message'=>'Manager permissions saved.'));
+        }
         if ($task === 'assign_manager') {
             $agent_id = absint($_POST['agent_id'] ?? 0);
             $manager_id = absint($_POST['manager_id'] ?? 0);
