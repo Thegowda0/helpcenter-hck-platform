@@ -25,6 +25,8 @@ $agent_views = array(
 );
 $agent_view = sanitize_key(wp_unslash($_GET['agent_view'] ?? 'overview'));
 if (!isset($agent_views[$agent_view])) $agent_view = 'overview';
+$agent_default_type = sanitize_key(wp_unslash($_GET['account_type'] ?? 'agent'));
+if (!in_array($agent_default_type,array('agent','manager'),true)) $agent_default_type = 'agent';
 $agent_request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : admin_url();
 $agent_base_url = remove_query_arg('agent_view', $agent_request_uri);
 $agent_view_urls = array();
@@ -169,7 +171,7 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
     <div class="hc-agent-primary-grid">
      <label><span>Agent full name</span><input name="name" required maxlength="120" autocomplete="name" placeholder="e.g. Alex Morgan"></label>
      <label><span>Work email address</span><input type="email" name="email" required autocomplete="email" placeholder="agent@example.com"></label>
-     <label><span>Support account type</span><select name="account_type" id="hc-agent-account-type"><option value="agent">Support agent</option><option value="manager">Support manager · team lead</option></select><small>Managers use the same restricted support portal; this does not grant WordPress administrator access.</small></label>
+     <label><span>Support account type</span><select name="account_type" id="hc-agent-account-type"><option value="agent" <?php selected($agent_default_type,'agent'); ?>>Support agent</option><option value="manager" <?php selected($agent_default_type,'manager'); ?>>Support manager · team lead</option></select><small>Managers use the same restricted support portal; this does not grant WordPress administrator access.</small></label>
      <label id="hc-agent-manager-field"><span>Assign manager <strong aria-hidden="true">*</strong></span><select name="manager_id" required><option value="">Select a manager</option><?php foreach ($hc_manager_options as $manager_option): ?><option value="<?php echo (int)$manager_option['id']; ?>"><?php echo esc_html($manager_option['name']); ?><?php echo $manager_option['role']==='administrator'?' · Administrator fallback':''; ?></option><?php endforeach; ?></select><small>Every new support agent must belong to one manager. Manager accounts do not need a manager assignment.</small></label>
     </div>
     <div class="hc-agent-capacity-row">
