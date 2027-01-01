@@ -7,6 +7,7 @@ $root=__DIR__.'/../helpcenter-hck-platform/';
 $portal=(string)file_get_contents($root.'helpcenter/class-hc-agent-portal.php');
 $live=(string)file_get_contents($root.'helpcenter/class-hc-live-support.php');
 $hck=(string)file_get_contents($root.'hck-ticket/hck-core.php');
+$hckIntegration=(string)file_get_contents($root.'hck-ticket/hck-integration.php');
 $announcements=(string)file_get_contents($root.'helpcenter/class-hc-agent-announcements.php');
 $bugs=(string)file_get_contents($root.'helpcenter/class-hc-agent-bug-reports.php');
 $push=(string)file_get_contents($root.'helpcenter/class-hc-web-push.php');
@@ -71,9 +72,20 @@ hc_access_check(
     'reconciliation evaluates HelpCenter and HCK permissions independently'
 );
 hc_access_check(
-    strpos($reconcile,"set_availability_session(\$user_id,'offline','permission_revoked',true)")!==false
-    && strpos($reconcile,'wp_destroy_all_sessions($user_id)')!==false,
-    'HelpCenter presence is forced offline and all sessions are destroyed only when both products are revoked'
+    strpos($reconcile,"if (\$has_presence || \$has_hc_work)")!==false
+    && strpos($reconcile,"if (!\$has_hck)")!==false
+    && strpos($reconcile,"set_availability_session(\$user_id,'offline','permission_revoked',true)")!==false,
+    'HelpCenter revocation preserves shared presence when HCK access remains and takes it offline only when both products are revoked'
+);
+hc_access_check(
+    strpos($reconcile,'if (!\$has_helpcenter && !\$has_hck && function_exists(\'wp_destroy_all_sessions\'))')!==false,
+    'WordPress sessions are invalidated only after both product permissions are revoked'
+);
+$hckOnline=hc_access_method($hckIntegration,'function hck_get_online_support_agents()','function hck_get_support_agent_response_performance(');
+hc_access_check(
+    strpos($hckOnline,'is_available=1 AND force_logged_out=0')!==false
+    && strpos($hckOnline,'hck_user_is_agent($id)')!==false,
+    'HCK automatic assignment still uses shared presence but independently requires current HCK permission'
 );
 hc_access_check(
     strpos($reconcile,'release_agent_work_to_queue(')!==false

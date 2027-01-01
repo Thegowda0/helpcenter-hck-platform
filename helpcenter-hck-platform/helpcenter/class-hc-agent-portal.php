@@ -4969,15 +4969,21 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                     return false;
                 }
             }
+            // Presence is the shared availability signal used by both product dispatchers.
+            // HelpCenter eligibility already rejects this account after its access is revoked.
+            // Preserve shared presence and the HCK session when HCK access remains, otherwise
+            // the HCK dispatcher would also stop offering new tickets to this HCK-capable agent.
             if ($has_presence || $has_hc_work) {
-                if (self::set_availability_session($user_id,'offline','permission_revoked',true)===false) {
-                    self::queue_agent_access_reconcile($user_id);
-                    return false;
-                }
-                if (class_exists('HC_Realtime')) {
-                    HC_Realtime::publish_agent_event($user_id,'agent.presence',array('available'=>false,'permission_revoked'=>true));
-                }
                 $products[]='helpcenter';
+                if (!$has_hck) {
+                    if (self::set_availability_session($user_id,'offline','permission_revoked',true)===false) {
+                        self::queue_agent_access_reconcile($user_id);
+                        return false;
+                    }
+                    if (class_exists('HC_Realtime')) {
+                        HC_Realtime::publish_agent_event($user_id,'agent.presence',array('available'=>false,'permission_revoked'=>true));
+                    }
+                }
             }
         }
 
