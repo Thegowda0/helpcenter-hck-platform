@@ -443,6 +443,82 @@ class HC_Agent_Announcements {
         wp_send_json_success(array('message' => 'Marked as read.'));
     }
 
+    public static function render_agent_announcement_panel($user_id) {
+        global $wpdb;
+        $user_id=absint($user_id);
+        if (!$user_id || get_current_user_id()!==$user_id) return;
+        $tables=self::tables();
+        $rows=$wpdb->get_results($wpdb->prepare(
+            "SELECT a.*,
+                EXISTS(SELECT 1 FROM {$tables['reads']} r WHERE r.announcement_id=a.id AND r.user_id=%d) AS is_read
+             FROM {$tables['announcements']} a
+             WHERE a.status='published'
+               AND (a.published_at IS NULL OR a.published_at<=%s)
+               AND (a.expires_at IS NULL OR a.expires_at='' OR a.expires_at>%s)
+             ORDER BY a.published_at DESC,a.id DESC LIMIT 100",
+            $user_id,current_time('mysql'),current_time('mysql')
+        ));
+        $visible=array();
+        foreach((array)$rows as $row) if(self::visible_to($row,$user_id)) $visible[]=$row;
+        $unread=0;
+        foreach($visible as $row) if(empty($row->is_read)) $unread++;
+        ?>
+        <section class="hc-agent-profile-card hc-agent-announcement-feed" id="hc-agent-announcement-feed">
+            <header><div><span class="eyebrow">STAFF UPDATES</span><h4>Announcements <span class="hc-agent-announcement-unread-count" data-unread-count><?php echo (int)$unread; ?> unread</span></h4><p>Updates addressed to you or your assigned team.</p></div><i class="fa-solid fa-bullhorn"></i></header>
+            <div class="hc-agent-announcement-feed-list">
+                <?php if(!$visible): ?><p>No announcements for you yet.</p><?php else: foreach($visible as $announcement): $is_read=!empty($announcement->is_read); ?>
+                    <article class="<?php echo $is_read?'is-read':'is-unread'; ?>" data-announcement="<?php echo (int)$announcement->id; ?>">
+                        <div class="hc-agent-announcement-feed-title"><strong><?php echo esc_html((string)$announcement->title); ?></strong><span class="hc-agent-announcement-priority is-<?php echo esc_attr($announcement->severity); ?>"><?php echo esc_html(strtoupper((string)$announcement->severity)); ?></span></div>
+                        <p><?php echo nl2br(esc_html((string)$announcement->message)); ?></p>
+                        <?php if(!empty($announcement->link_url)): ?><a href="<?php echo esc_url($announcement->link_url); ?>" target="_blank" rel="noopener noreferrer">Open related link <i class="fa-solid fa-arrow-up-right-from-square"></i></a><?php endif; ?>
+                        <footer><small><?php echo esc_html((string)$announcement->published_at); ?></small><?php if(!$is_read): ?><button type="button" class="button button-small" data-mark-read="<?php echo (int)$announcement->id; ?>">Mark as read</button><?php else: ?><span class="hc-agent-announcement-read-state"><i class="fa-solid fa-check"></i> Read</span><?php endif; ?></footer>
+                    </article>
+                <?php endforeach; endif; ?>
+            </div>
+            <style>
+            #hc-agent-announcement-feed{margin-top:14px}
+            #hc-agent-announcement-feed>header{display:flex;justify-content:space-between;gap:10px}
+            #hc-agent-announcement-feed>header>div{min-width:0}
+            #hc-agent-announcement-feed>header p{margin:4px 0;color:#8b97a8;font-size:9px}
+            #hc-agent-announcement-feed>header>i{color:#6e66c1}
+            #hc-agent-announcement-feed .hc-agent-announcement-unread-count{display:inline-flex;vertical-align:middle;margin-left:5px;padding:3px 6px;border-radius:20px;background:#f0efff;color:#5146bd;font-size:8px;font-weight:800}
+            #hc-agent-announcement-feed .hc-agent-announcement-feed-list{display:grid;gap:8px;margin-top:11px}
+            #hc-agent-announcement-feed article{padding:10px;border:1px solid #e9edf3;border-radius:9px;background:#fff}
+            #hc-agent-announcement-feed article.is-unread{border-color:#dcd9f5;background:#fbfaff}
+            #hc-agent-announcement-feed .hc-agent-announcement-feed-title{display:flex;justify-content:space-between;gap:8px}
+            #hc-agent-announcement-feed .hc-agent-announcement-feed-title strong{color:#35445d;font-size:10px}
+            #hc-agent-announcement-feed .hc-agent-announcement-priority{padding:3px 6px;border-radius:20px;background:#eef1f6;color:#758198;font-size:7px;font-weight:800}
+            #hc-agent-announcement-feed .hc-agent-announcement-priority.is-urgent{background:#fff0ed;color:#ba5142}
+            #hc-agent-announcement-feed .hc-agent-announcement-priority.is-important{background:#fff7e8;color:#9d7135}
+            #hc-agent-announcement-feed article p{margin:6px 0;color:#65738a;font-size:9px;line-height:1.55;white-space:pre-wrap}
+            #hc-agent-announcement-feed article>a{color:#5146bd;font-size:8px;text-decoration:none}
+            #hc-agent-announcement-feed article footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+            #hc-agent-announcement-feed article footer small{color:#9aa4b2;font-size:8px}
+            #hc-agent-announcement-feed .hc-agent-announcement-read-state{color:#27916d;font-size:8px;font-weight:800}
+            #hc-agent-announcement-feed [data-mark-read]{min-height:26px;padding:3px 7px;font-size:8px}
+            </style>
+            <script id="hc-agent-announcement-feed-client">
+            (function(){
+                var root=document.getElementById('hc-agent-announcement-feed');if(!root||root.dataset.bound==='1')return;root.dataset.bound='1';
+                var nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>;
+                function updateCount(){var count=root.querySelectorAll('article.is-unread').length,badge=root.querySelector('[data-unread-count]');if(badge)badge.textContent=count+' unread';}
+                root.querySelectorAll('[data-mark-read]').forEach(function(button){
+                    button.addEventListener('click',function(){
+                        button.disabled=true;
+                        var fd=new FormData();fd.append('action','hc_agent_announcement_read');fd.append('nonce',nonce);fd.append('announcement_id',button.dataset.markRead);
+                        fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(result){
+                            if(!result.success)throw new Error(result.data&&result.data.message||'Read receipt could not be saved');
+                            var row=button.closest('article');row.classList.remove('is-unread');row.classList.add('is-read');
+                            var state=document.createElement('span');state.className='hc-agent-announcement-read-state';state.textContent='Read';button.replaceWith(state);updateCount();
+                        }).catch(function(error){button.disabled=false;if(typeof window.hcOpsToast==='function')window.hcOpsToast(error.message||'Read receipt could not be saved','error')});
+                    });
+                });
+            })();
+            </script>
+        </section>
+        <?php
+    }
+
     public static function render_manager_panel($manager_id) {
         $manager_id = absint($manager_id);
         if (!$manager_id || get_current_user_id() !== $manager_id || !self::manager_can_publish($manager_id)) return;
