@@ -105,7 +105,7 @@ hc_notice_check(strpos($src['agents'], 'hc-agent-storage') === false && strpos($
 $agent_create_service = hc_notice_method($src['portal'], 'public static function create_support_agent_account(', 'public static function create_agent()');
 hc_notice_check(
     $agent_create_service !== ''
-    && strpos($agent_create_service, 'isset($input[\'live_capacity\'])') !== false
+    && strpos($agent_create_service, "isset(\$input['live_capacity'])") !== false
     && strpos($agent_create_service, 'hck_sync_agent_helpcenter_capacity') !== false
     && strpos($agent_create_service, 'hck_get_agent_ticket_capacity') === false
     && strpos($agent_create_service, '$default_live_capacity') === false,
