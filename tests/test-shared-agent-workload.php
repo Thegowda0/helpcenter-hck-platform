@@ -368,20 +368,19 @@ check_result(
     'shared agent creation and the admin directory use HelpCenter-only capacity'
 );
 check_result(
-    strpos($hc_agents_admin_source, 'HelpCenter conversation capacity') !== false
-    && strpos($hc_agents_admin_source, 'name="live_capacity"') !== false
-    && strpos($hc_agents_admin_source, 'hc_ai_support_default_workload_capacity') !== false
-    && strpos($hc_agents_admin_source, 'value="<?php echo esc_attr($default_live_capacity); ?>"') !== false
+    strpos($hc_agents_admin_source, 'name="live_capacity"') === false
+    && strpos($hc_agents_admin_source, "inherit the assigned manager's product capacity defaults") !== false
     && strpos($hc_agents_admin_source, 'hc-agent-storage') === false
     && strpos($hc_agents_admin_source, '<details class="hc-agents-disclosure"') !== false,
-    'agent console seeds new HelpCenter accounts from the configurable HelpCenter-only capacity default'
+    'agent console leaves new-agent individual limits unset so manager/team then global capacity defaults apply'
 );
 
 check_result(
-    strpos($hc_portal_source, "HC_Core::get_setting('hc_ai_support_default_workload_capacity','1')") !== false
+    strpos($hc_portal_source, "isset($input['live_capacity'])") !== false
+    && strpos($hc_portal_source, '$default_live_capacity') === false
     && strpos($hck_integration_source, 'hck_get_helpcenter_capacity_settings()') !== false
     && strpos($hck_integration_source, "'hc_ai_support_default_workload_capacity'") !== false,
-    'HelpCenter agent creation and cached HelpCenter capacity lookup use the HelpCenter-only default'
+    'new HelpCenter agents inherit the configured global default unless an individual override is explicitly requested'
 );
 
 $dispatcher_start = strpos($hck_integration_source, 'function hck_dispatch_unassigned_tickets(');
