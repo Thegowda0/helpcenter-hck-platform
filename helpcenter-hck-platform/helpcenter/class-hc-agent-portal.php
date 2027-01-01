@@ -5299,6 +5299,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
             }
         }
 
+        $capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
+        if(!is_array($capacity_map))$capacity_map=array();
         $out=array();
         foreach($users as $u){
             $manager_id=class_exists('HC_Agent_Team_Management') && in_array('hc_support_agent',(array)$u->roles,true) ? (int)($manager_assignments[(int)$u->ID]??0) : 0;
