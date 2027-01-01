@@ -12,6 +12,7 @@ class HC_Agent_Bug_Reports {
         add_action('wp_ajax_hc_agent_bug_report_submit', array(__CLASS__, 'submit'));
         add_action('wp_ajax_hc_agent_bug_report_admin', array(__CLASS__, 'admin_action'));
         add_action('wp_ajax_hc_agent_bug_report_my_reports', array(__CLASS__, 'my_reports'));
+        add_action('wp_ajax_hc_agent_bug_report_reply', array(__CLASS__, 'reply_my_report'));
         add_action('wp_ajax_hc_agent_bug_attachment_download', array(__CLASS__, 'download_attachment'));
     }
 
@@ -251,6 +252,26 @@ class HC_Agent_Bug_Reports {
             );
         }
         wp_send_json_success(array('reports'=>$out));
+    }
+
+    public static function reply_my_report() {
+        self::agent_guard();
+        global $wpdb;
+        $report_id=absint($_POST['report_id']??0);
+        $body=sanitize_textarea_field(wp_unslash($_POST['body']??''));
+        $length=function_exists('mb_strlen')?mb_strlen($body):strlen($body);
+        if(!$report_id||$length<2||$length>5000)wp_send_json_error(array('message'=>'Enter a reply between 2 and 5,000 characters.'),400);
+        $uid=get_current_user_id();
+        $report=$wpdb->get_row($wpdb->prepare("SELECT id,user_id,status FROM ".self::table()." WHERE id=%d AND user_id=%d",$report_id,$uid));
+        if(!$report)wp_send_json_error(array('message'=>'This report is not yours.'),403);
+        if(!in_array((string)$report->status,array('waiting_agent','in_review','reopened'),true))wp_send_json_error(array('message'=>'This report is not currently accepting an agent reply.'),409);
+        $saved=$wpdb->insert(self::table('comments'),array(
+            'report_id'=>$report_id,'author_id'=>$uid,'visibility'=>'public','body'=>$body,'created_at'=>current_time('mysql')
+        ),array('%d','%d','%s','%s','%s'));
+        if(!$saved)wp_send_json_error(array('message'=>'Your reply could not be saved.'),500);
+        $wpdb->update(self::table(),array('status'=>'in_review','updated_at'=>current_time('mysql')),array('id'=>$report_id),array('%s','%s'),array('%d'));
+        self::history($report_id,$uid,'agent_replied',array('status'=>$report->status),array('status'=>'in_review'));
+        wp_send_json_success(array('message'=>'Your reply was sent to the support team.'));
     }
 
     public static function download_attachment() {
