@@ -94,10 +94,16 @@ assert.match(roleService, /manager_id'\s*=>\s*\$replacement/,
   'direct reports must move to the selected replacement manager');
 assert.match(roleService, /COMMIT/,
   'manager demotion must commit the team transfer');
-assert.match(roleService, /user->set_role\('hc_support_manager'\)/,
-  'promotion must apply the existing Support Manager WordPress role');
-assert.match(roleService, /user->set_role\('hc_support_agent'\)/,
-  'demotion must apply the existing Support Agent WordPress role');
+assert.match(roleService, /user->remove_role\('hc_support_agent'\)/,
+  'promotion must remove only the previous Support Agent role');
+assert.match(roleService, /user->add_role\('hc_support_manager'\)/,
+  'promotion must add the existing Support Manager role');
+assert.match(roleService, /user->remove_role\('hc_support_manager'\)/,
+  'demotion must remove only the previous Support Manager role');
+assert.match(roleService, /user->add_role\('hc_support_agent'\)/,
+  'demotion must add the existing Support Agent role');
+assert.doesNotMatch(roleService, /user->set_role\('hc_support_(?:agent|manager)'\)/,
+  'support role changes must not erase unrelated WordPress roles or direct user grants');
 
 assert.match(loader, /'class-hc-control-panel\.php'/,
   'Control Panel actions must be loaded by the HelpCenter bootstrap');
