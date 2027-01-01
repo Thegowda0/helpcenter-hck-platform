@@ -73,9 +73,9 @@ hc_notice_check(
     'agent creation does not ask for account type, workload override, department or extra team hierarchy'
 );
 hc_notice_check(
-    strpos($src['control_panel'], 'wp_generate_password(24, true, true)') !== false
+    strpos($src['portal'], 'wp_generate_password(24, true, true)') !== false
     && strpos($src['control_panel'], 'Login ID and a secure temporary password are generated automatically') !== false
-    && strpos($src['control_panel'], 'wp_mail($email, $subject, $body)') !== false,
+    && strpos($src['portal'], 'wp_mail($email, $subject, $body)') !== false,
     'agent login and secure temporary password are generated and delivered through the existing invitation email'
 );
 hc_notice_check(
