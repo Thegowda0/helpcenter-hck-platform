@@ -991,7 +991,8 @@ final class HC_Agent_Team_Management {
                         if ($hc_ok) $manager_hc_total+=(int)$hc_active;
                         if ($hck_ok) $manager_hck_total+=(int)$hck_active;
                         $member_presence=$presence_map[$mid]??array();
-                        $member_online=!empty($member_presence['is_available']) && class_exists('HC_Agent_Portal') && HC_Agent_Portal::is_presence_fresh($member_presence['last_seen']??'');
+                        $member_last_seen=!empty($member_presence['last_seen'])?strtotime((string)$member_presence['last_seen']):false;
+                        $member_online=!empty($member_presence['is_available']) && $member_last_seen!==false && $member_last_seen >= (int)current_time('timestamp')-35;
                         ?>
                         <article class="hc-agent-team-member" data-team-member="<?php echo $mid; ?>">
                             <header>
