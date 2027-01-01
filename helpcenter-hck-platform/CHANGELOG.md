@@ -1,3 +1,12 @@
+## Unreleased — Control Panel staff accounts and roles
+
+- Add server-rendered Create Account and Users & Roles pages to the Control Panel. New agent creation asks only for the agent's name, work email and one mandatory manager assignment; login ID and a secure temporary password are generated automatically.
+- Add standard WordPress POST handlers with nonce and administrator-capability checks for creating agents, creating Support Manager accounts and changing support roles.
+- Create managers as existing WordPress users with the established `hc_support_manager` role; do not create a parallel account or team store. WordPress sends the manager's one-time account setup email.
+- Extract a shared agent-creation service so the legacy agent endpoint and new server-rendered form use the same account validation, manager assignment, HelpCenter capacity default and invitation-email logic.
+- Extract the safe support-role transition service. Promoting an agent reuses the existing Support Manager role; converting a manager to an agent requires a replacement manager and transfers all direct reports before the role change commits.
+- Keep Administrator accounts separate and protected from the Support Agent/Support Manager role controls.
+
 ## Unreleased — Control Panel foundation
 
 - Add the new server-rendered Control Panel at `/control-panel/` with separate Overview, Create Account, Agent Directory, Teams & Management, Announcements, Bug Reports, Users & Roles, and Settings routes.
