@@ -1376,6 +1376,27 @@ class HCK_HelpCenter_Integration {
                 return new WP_Error('guest_claim_ticket_update','The ticket could not be linked to this account. Refresh and try again.');
             }
 
+            // Account ownership supersedes every anonymous session previously
+            // issued for this ticket. Revoke them before the claim can commit.
+            $wpdb->last_error='';
+            $revoked_sessions=$wpdb->query($wpdb->prepare(
+                "DELETE FROM {$sessions} WHERE ticket_id=%d",
+                $ticket_id
+            ));
+            if ($revoked_sessions===false) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_session_revoke','Previously issued guest sessions could not be revoked. No account changes were committed.');
+            }
+            $wpdb->last_error='';
+            $remaining_sessions=(int)$wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$sessions} WHERE ticket_id=%d",
+                $ticket_id
+            ));
+            if (!empty($wpdb->last_error)||$remaining_sessions!==0) {
+                $wpdb->query('ROLLBACK');
+                return new WP_Error('guest_claim_session_revoke_unconfirmed','Previously issued guest sessions could not be confirmed as revoked. No account changes were committed.');
+            }
+
             $wpdb->last_error='';
             $linked_ids=$wpdb->get_col($wpdb->prepare(
                 "SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d FOR UPDATE",
@@ -1484,14 +1505,22 @@ class HCK_HelpCenter_Integration {
             ));
             $log_error=(string)$wpdb->last_error;
             $wpdb->last_error='';
+            $session_revoke_error='';
             if ($user) {
                 $persisted_owner=$wpdb->get_row($wpdb->prepare(
                     "SELECT user_id,customer_id FROM {$tickets} WHERE id=%d",
                     $ticket_id
                 ));
                 $owner_error=(string)$wpdb->last_error;
+                $wpdb->last_error='';
+                $persisted_guest_sessions=(int)$wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$sessions} WHERE ticket_id=%d",
+                    $ticket_id
+                ));
+                $session_revoke_error=(string)$wpdb->last_error;
                 $confirmed_owner=$persisted_owner&&(int)$persisted_owner->user_id===$actor_id
-                    &&(int)$persisted_owner->customer_id===$actor_id;
+                    &&(int)$persisted_owner->customer_id===$actor_id
+                    &&$persisted_guest_sessions===0;
             } else {
                 $persisted_session=$wpdb->get_var($wpdb->prepare(
                     "SELECT id FROM {$sessions} WHERE ticket_id=%d AND token_hash=%s AND expires_at>%s",
@@ -1500,7 +1529,7 @@ class HCK_HelpCenter_Integration {
                 $owner_error=(string)$wpdb->last_error;
                 $confirmed_owner=(bool)$persisted_session;
             }
-            if ($claim_error!==''||$log_error!==''||$owner_error!==''||!$persisted_claim
+            if ($claim_error!==''||$log_error!==''||$owner_error!==''||$session_revoke_error!==''||!$persisted_claim
                 ||(int)$persisted_log!==$log_id||!$confirmed_owner) {
                 return new WP_Error('guest_claim_commit_unconfirmed','The database could not confirm whether ticket access completed. Refresh before retrying.');
             }

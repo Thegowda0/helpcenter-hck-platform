@@ -58,6 +58,22 @@ assert.match(helper,/SELECT id FROM \{\$sessions\} WHERE ticket_id=%d AND token_
 assert.match(helper,/SELECT user_id,customer_id FROM \{\$tickets\} WHERE id=%d/,
   'ambiguous account claims verify the ticket was linked to the intended account');
 
+const accountBranchStart=helper.indexOf('if ($user) {');
+const anonymousBranchStart=helper.indexOf('} else {',accountBranchStart);
+const accountBranch=helper.slice(accountBranchStart,anonymousBranchStart);
+const ticketLinked=accountBranch.indexOf('$ticket_updated!==1');
+const revokeSessions=accountBranch.indexOf('DELETE FROM {$sessions} WHERE ticket_id=%d');
+const confirmNoSessions=accountBranch.indexOf('SELECT COUNT(*) FROM {$sessions} WHERE ticket_id=%d');
+const linkedHc=accountBranch.indexOf('SELECT hc_ticket_id FROM {$links} WHERE hck_ticket_id=%d FOR UPDATE');
+assert.ok(ticketLinked>=0 && revokeSessions>ticketLinked && confirmNoSessions>revokeSessions && linkedHc>confirmNoSessions,
+  'account claims revoke and confirm the absence of all previous guest sessions after ownership is updated and before linked HelpCenter rows are changed');
+assert.match(accountBranch,/guest_claim_session_revoke[\s\S]*ROLLBACK/,
+  'a failed guest-session revocation rolls back the entire account claim');
+assert.match(helper,/SELECT COUNT\(\*\) FROM \{\$sessions\} WHERE ticket_id=%d[\s\S]*\$session_revoke_error/,
+  'ambiguous account-claim commits verify that the ticket has no remaining guest sessions');
+assert.match(helper,/\$session_revoke_error!==''/,
+  'a failed session-revocation read prevents an ambiguous claim from being reported as successful');
+
 assert.ok(route.includes('self::claim_guest_access_token((int)$fresh->id,$otp,$user)'),
   'the public claim route delegates the final OTP decision to the locked single-use helper');
 assert.ok(route.indexOf("SELECT * FROM {$table} WHERE id=%d AND used_at IS NULL AND expires_at>%s")>=0,

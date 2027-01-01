@@ -182,7 +182,18 @@ function hck_guest_session_ticket_id($requested_ticket_id = 0) {
     global $wpdb;
     $row = $wpdb->get_row($wpdb->prepare('SELECT ticket_id FROM ' . $wpdb->prefix . 'hck_guest_sessions WHERE token_hash=%s AND expires_at>%s', hash('sha256', $token), current_time('mysql')));
     if (!$row || ($requested_ticket_id && (int)$row->ticket_id !== $requested_ticket_id)) return 0;
-    return (int)$row->ticket_id;
+
+    // A guest session is valid only while the ticket remains unclaimed. This
+    // prevents old guest cookies from authorizing file or AJAX access after
+    // an OTP claim links the ticket to a WordPress account. Merged guest
+    // tickets remain readable as historical records, so merged_into is not
+    // a revocation condition here.
+    $ticket_id = (int)$row->ticket_id;
+    $wpdb->last_error = '';
+    $ticket = hck_get_ticket($ticket_id);
+    if (!empty($wpdb->last_error) || !$ticket || hck_get_ticket_user_id($ticket) > 0) return 0;
+
+    return $ticket_id;
 }
 
 // =============================================

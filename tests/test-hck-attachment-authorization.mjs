@@ -13,6 +13,14 @@ const end = source.indexOf('\n}', start);
 assert.ok(start >= 0 && end > start, 'protected attachment download handler exists');
 const handler = source.slice(start, end + 2);
 
+const guestSessionStart = core.indexOf('function hck_guest_session_ticket_id(');
+const guestSessionEnd = core.indexOf('\n}', guestSessionStart);
+assert.ok(guestSessionStart >= 0 && guestSessionEnd > guestSessionStart, 'shared guest-session validator exists');
+const guestSession = core.slice(guestSessionStart, guestSessionEnd + 2);
+assert.match(guestSession, /hck_get_ticket\(\$ticket_id\)/, 'guest-session authorization reloads the current parent ticket');
+assert.match(guestSession, /hck_get_ticket_user_id\(\$ticket\)\s*>\s*0/, 'an old guest cookie stops authorizing access after the ticket becomes account-owned');
+assert.doesNotMatch(guestSession, /merged_into/, 'guest read access to a merged source ticket remains available as historical context');
+
 assert.match(handler, /hck_user_can_view_staff_ticket\(\$ticket,\$user_id\)/, 'staff access is ticket-specific rather than granted by account role alone');
 assert.match(handler, /hck_user_can_access_ticket\(\$ticket,\s*\$user_id\)/, 'staff access is scoped through the ticket access policy');
 assert.doesNotMatch(handler, /if\s*\(\$user_id\s*>\s*0\s*&&\s*hck_is_agent\(\)\)\s*\{\s*\$allowed\s*=\s*true/, 'agent role alone never grants access to every attachment');
