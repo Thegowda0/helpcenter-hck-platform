@@ -108,6 +108,10 @@ if ($cp_valid && $cp_section === 'bug-reports') $cp_phase = 8;
 if ($cp_valid && $cp_section === 'users-and-roles') $cp_phase = 2;
 if ($cp_valid && $cp_section === 'overview') $cp_phase = 9;
 
+if ($cp_valid && in_array($cp_section, array('create-account', 'users-and-roles', 'settings'), true) && !current_user_can('manage_options')) {
+    wp_die('<h1>Administrator access required</h1><p>This Control Panel page is available to site administrators only.</p>', 'Administrator access required', array('response' => 403));
+}
+
 if (!$cp_valid) status_header(404);
 
 $cp_current_user_name = $cp_user->display_name ?: $cp_user->user_login;
@@ -116,8 +120,10 @@ $cp_initial = function_exists('mb_strtoupper') && function_exists('mb_substr')
     ? mb_strtoupper(mb_substr($cp_current_user_name, 0, 1))
     : strtoupper(substr($cp_current_user_name, 0, 1));
 $cp_search = isset($_GET['q']) ? sanitize_text_field(wp_unslash($_GET['q'])) : '';
-$cp_primary_nav = array('overview', 'create-account', 'agent-directory', 'teams-and-management', 'announcements', 'bug-reports');
-$cp_admin_nav = array('users-and-roles', 'settings');
+$cp_primary_nav = current_user_can('manage_options')
+    ? array('overview', 'create-account', 'agent-directory', 'teams-and-management', 'announcements', 'bug-reports')
+    : array('overview', 'agent-directory', 'teams-and-management', 'announcements', 'bug-reports');
+$cp_admin_nav = current_user_can('manage_options') ? array('users-and-roles', 'settings') : array();
 $cp_render_nav = static function ($keys) use ($cp_sections, $cp_url, $cp_section) {
     foreach ($keys as $key) {
         if (!isset($cp_sections[$key])) continue;
@@ -232,6 +238,59 @@ button,input{font:inherit}
 @media(max-width:900px){.hcp-app{grid-template-columns:1fr}.hcp-sidebar{display:none}.hcp-mobile-nav{display:block}.hcp-main{padding:0 18px 24px}.hcp-topbar{min-height:70px;margin-bottom:22px}.hcp-search{width:min(260px,35vw)}}
 @media(max-width:620px){.hcp-main{padding-right:13px;padding-left:13px}.hcp-topbar{align-items:flex-start;padding:14px 0;gap:10px}.hcp-topbar-left{align-items:flex-start}.hcp-page-heading h1{font-size:17px}.hcp-page-heading p{max-width:235px}.hcp-topbar-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}.hcp-search{order:3;width:100%;max-width:none}.hcp-user-menu{padding-left:8px}.hcp-user-meta{display:none}.hcp-stat-grid{gap:8px}.hcp-stat-card{padding:13px}.hcp-stat-value{font-size:21px}.hcp-surface-grid{grid-template-columns:1fr}.hcp-content-intro{align-items:flex-start;flex-direction:column}.hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hcp-subnav a{justify-content:center}.hcp-footer{flex-direction:column}}
 </style>
+<style id="hcp-control-panel-staff-styles">
+.hcp-notice{margin:0 0 16px;padding:12px 14px;border:1px solid var(--hcp-line);border-radius:10px;background:#fff;color:#43516a;font-size:11px;line-height:1.6}
+.hcp-notice-success{border-color:#cfe9dc;background:#f3fbf7;color:#176a4b}
+.hcp-notice-error{border-color:#f1d4d6;background:#fff7f7;color:#9a3840}
+.hcp-form-card{padding:20px;border:1px solid var(--hcp-line);border-radius:14px;background:#fff;box-shadow:var(--hcp-shadow);max-width:1000px}
+.hcp-form-heading{display:flex;align-items:center;gap:13px;margin-bottom:18px}
+.hcp-form-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:11px;background:var(--hcp-primary-soft);color:var(--hcp-primary);font-size:15px}
+.hcp-form-heading h3{margin:0;font-size:13px}
+.hcp-form-heading p{margin:5px 0 0;color:var(--hcp-muted);font-size:10px;line-height:1.6}
+.hcp-standard-form{display:grid;gap:16px}
+.hcp-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.hcp-form-grid label{display:grid;gap:7px;min-width:0;color:#536078;font-size:10px;font-weight:700}
+.hcp-form-grid label>span{display:flex;align-items:baseline;gap:6px}
+.hcp-form-grid label small{color:#8a95a8;font-size:9px;font-weight:500}
+.hcp-form-grid input,.hcp-form-grid select,.hcp-role-table select{width:100%;min-height:39px;padding:8px 10px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:10px}
+.hcp-form-grid input:focus,.hcp-form-grid select:focus,.hcp-role-table select:focus{outline:0;border-color:#aaa2ef;box-shadow:0 0 0 3px rgba(101,88,216,.1)}
+.hcp-form-wide{grid-column:1/-1}
+.hcp-form-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:13px;border-top:1px solid var(--hcp-line)}
+.hcp-form-foot>span{display:flex;align-items:center;gap:7px;color:var(--hcp-muted);font-size:9px;line-height:1.6}
+.hcp-form-foot>span i{color:var(--hcp-green)}
+.hcp-primary-button,.hcp-small-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 12px;border:1px solid var(--hcp-primary);border-radius:8px;background:var(--hcp-primary);color:#fff;font-size:10px;font-weight:750;cursor:pointer}
+.hcp-primary-button:hover,.hcp-small-button:hover{background:#5145c6;color:#fff}
+.hcp-form-note{margin:12px 0 0;color:#8590a3;font-size:9px;line-height:1.6}
+.hcp-role-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px;max-width:1200px}
+.hcp-role-summary article{padding:15px;border:1px solid var(--hcp-line);border-radius:12px;background:#fff;box-shadow:var(--hcp-shadow)}
+.hcp-role-summary span{display:block;color:var(--hcp-muted);font-size:9px;font-weight:700}
+.hcp-role-summary strong{display:block;margin:9px 0 4px;font-size:24px;letter-spacing:-.04em}
+.hcp-role-summary small{color:#929caf;font-size:9px;line-height:1.5}
+.hcp-manager-create-card{margin-bottom:16px}
+.hcp-role-directory{max-width:1200px;margin-bottom:16px}
+.hcp-role-directory-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.hcp-role-directory-head h3{margin:0;font-size:13px}
+.hcp-role-directory-head p{margin:5px 0 0;color:var(--hcp-muted);font-size:9px;line-height:1.6}
+.hcp-role-table-wrap{overflow-x:auto;border:1px solid var(--hcp-line);border-radius:10px}
+.hcp-role-table{width:100%;min-width:750px;border-collapse:collapse}
+.hcp-role-table th{padding:10px;text-align:left;background:#f8f9fc;color:#78849a;font-size:8px;letter-spacing:.08em;text-transform:uppercase}
+.hcp-role-table td{padding:11px 10px;border-top:1px solid #edf0f5;color:#48556b;font-size:10px;vertical-align:middle}
+.hcp-role-table td strong{display:block;font-size:10px}
+.hcp-role-table td small{display:block;margin-top:4px;color:#8c97a9;font-size:8px;overflow-wrap:anywhere}
+.hcp-role-badge{display:inline-flex;padding:5px 8px;border:1px solid #dfe4ed;border-radius:99px;background:#f8f9fb;color:#66748a;font-size:8px;font-weight:800;white-space:nowrap}
+.hcp-role-badge.is-manager{border-color:#dbd6fa;background:#f4f2ff;color:#584cb9}
+.hcp-role-badge.is-agent{border-color:#d4e9df;background:#f3fbf6;color:#247452}
+.hcp-role-action-form{display:flex;align-items:center;gap:7px;min-width:0}
+.hcp-role-action-form select{min-width:150px;max-width:220px}
+.hcp-small-button{min-height:31px;padding:6px 9px;font-size:8px;white-space:nowrap}
+.hcp-role-explainer-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:1200px}
+.hcp-role-explainer-grid .hcp-surface{padding:15px}
+.hcp-role-explainer-grid h3{margin:0 0 7px;font-size:11px}
+.hcp-role-explainer-grid p{font-size:9px}
+.hcp-empty-state{padding:18px;border:1px dashed #d7deea;border-radius:10px;color:var(--hcp-muted);font-size:10px}
+@media(max-width:900px){.hcp-role-explainer-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.hcp-form-grid{grid-template-columns:1fr}.hcp-form-wide{grid-column:auto}.hcp-role-summary{grid-template-columns:1fr}.hcp-role-explainer-grid{grid-template-columns:1fr}.hcp-form-foot{align-items:stretch;flex-direction:column}.hcp-form-foot .hcp-primary-button{width:100%}.hcp-role-directory-head{align-items:flex-start;flex-direction:column}}
+</style>
 </head>
 <body>
 <div class="hcp-app">
@@ -328,6 +387,12 @@ button,input{font:inherit}
                 <section class="hcp-surface"><h3>Build sequence</h3><p>The shell and direct routes are in place first. User roles, manager relationships, workload inheritance and the operational workspaces will be connected in their own tested phases.</p></section>
                 <section class="hcp-surface"><h3>Existing support systems</h3><p>HelpCenter conversations, HCK Ticket records, Ably realtime and the current assignment data remain in their existing systems while the Control Panel is built.</p></section>
             </div>
+        <?php elseif ($cp_section === 'create-account'): ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker">STAFF ACCOUNTS</span><h2>Create Account</h2><p>Create a restricted Support Agent account. The only team relationship required during creation is its manager.</p></div></div>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_create_agent(); } ?>
+        <?php elseif ($cp_section === 'users-and-roles'): ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker">WORDPRESS USER MANAGEMENT</span><h2>Users & Roles</h2><p>Manage dedicated Support Agent and Support Manager WordPress roles without changing administrator accounts or creating duplicate staff records.</p></div></div>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_users_and_roles(); } ?>
         <?php elseif ($cp_section === 'teams-and-management'): ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker">TEAM OPERATIONS</span><h2>Teams & Management</h2><p>Manager profiles, team membership, performance and workload have separate page routes.</p></div></div>
             <nav class="hcp-subnav" aria-label="Teams and management pages">
