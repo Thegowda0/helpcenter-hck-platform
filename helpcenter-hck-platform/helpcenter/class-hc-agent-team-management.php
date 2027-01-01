@@ -291,38 +291,118 @@ final class HC_Agent_Team_Management {
         return is_array($status) && !empty($status['Engine']) && strcasecmp((string) $status['Engine'], 'InnoDB') === 0;
     }
 
+    /**
+     * Persist one manager relationship while holding the destination manager row.
+     * The row lock serializes this write with guarded manager deletion and bulk team
+     * transfers, both of which lock the manager row before inspecting team members.
+     */
+    private static function write_agent_assignment_in_transaction($agent_id, $manager_id, $actor_id = 0) {
+        global $wpdb;
+        $agent_id = absint($agent_id);
+        $manager_id = absint($manager_id);
+        $actor_id = absint($actor_id);
+        $tables = self::tables();
+
+        $wpdb->last_error = '';
+        $locked_manager = $wpdb->get_var($wpdb->prepare(
+            "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
+            $manager_id
+        ));
+        if (!$locked_manager || !empty($wpdb->last_error) || !self::valid_manager_id($manager_id, $agent_id)) {
+            return new WP_Error('team_assignment_manager_changed', 'The selected manager no longer exists or is not eligible. Refresh the team directory and try again.');
+        }
+
+        $wpdb->last_error = '';
+        $locked_agent = $wpdb->get_var($wpdb->prepare(
+            "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
+            $agent_id
+        ));
+        $agent_user = $locked_agent ? get_userdata($agent_id) : false;
+        if (!$locked_agent || !empty($wpdb->last_error) || !$agent_user
+            || (!in_array('hc_support_agent', (array)$agent_user->roles, true)
+                && !in_array('hc_support_manager', (array)$agent_user->roles, true))) {
+            return new WP_Error('invalid_team_agent', 'The selected account is no longer an active Support Agent or Support Manager.');
+        }
+
+        $wpdb->last_error = '';
+        $old_raw = $wpdb->get_var($wpdb->prepare(
+            "SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d FOR UPDATE",
+            $agent_id
+        ));
+        if (!empty($wpdb->last_error)) {
+            return new WP_Error('team_assignment_read_failed', 'The existing manager relationship could not be read safely.');
+        }
+        $old = absint($old_raw);
+        $now = current_time('mysql');
+        if ($old) {
+            $saved = $wpdb->update(
+                $tables['teams'],
+                array('manager_id'=>$manager_id,'updated_by'=>$actor_id,'updated_at'=>$now),
+                array('agent_id'=>$agent_id),
+                array('%d','%d','%s'),
+                array('%d')
+            );
+        } else {
+            $saved = $wpdb->insert(
+                $tables['teams'],
+                array('agent_id'=>$agent_id,'manager_id'=>$manager_id,'updated_by'=>$actor_id,'created_at'=>$now,'updated_at'=>$now),
+                array('%d','%d','%d','%s','%s')
+            );
+        }
+        if ($saved === false) {
+            return new WP_Error('team_assignment_failed', 'The manager assignment could not be saved. ' . $wpdb->last_error);
+        }
+
+        if ($old !== $manager_id) {
+            $audit_saved = $wpdb->insert($tables['audit'], array(
+                'actor_id'=>$actor_id,
+                'subject_id'=>$agent_id,
+                'action_key'=>'manager_changed',
+                'old_value'=>wp_json_encode(array('manager_id'=>$old)),
+                'new_value'=>wp_json_encode(array('manager_id'=>$manager_id)),
+                'created_at'=>$now,
+            ), array('%d','%d','%s','%s','%s','%s'));
+            if ($audit_saved !== 1) {
+                return new WP_Error('team_assignment_audit_failed', 'The manager assignment audit could not be saved. The change was not committed.');
+            }
+        }
+        return array('old_manager_id'=>$old);
+    }
+
     public static function assign_agent($agent_id, $manager_id, $actor_id = 0) {
         global $wpdb;
         $agent_id = absint($agent_id);
         $manager_id = absint($manager_id);
-        $agent_user = $agent_id ? get_userdata($agent_id) : false;
-        if (!$agent_id || !$agent_user || (!in_array('hc_support_agent', (array) $agent_user->roles, true) && !in_array('hc_support_manager', (array) $agent_user->roles, true))) {
-            return new WP_Error('invalid_team_agent', 'Choose an existing support agent.');
+        $actor_id = absint($actor_id);
+        if (!$agent_id || !$manager_id || $agent_id === $manager_id) {
+            return new WP_Error('invalid_team_assignment', 'Choose an existing support account and a different active manager.');
         }
-        if (!self::valid_manager_id($manager_id, $agent_id)) {
-            return new WP_Error('invalid_team_manager', 'Choose an active manager or the administrator fallback.');
-        }
+
         $tables = self::tables();
-        $old = (int) $wpdb->get_var($wpdb->prepare("SELECT manager_id FROM {$tables['teams']} WHERE agent_id=%d", $agent_id));
-        $now = current_time('mysql');
-        if ($old) {
-            $saved = $wpdb->update($tables['teams'], array(
-                'manager_id' => $manager_id,
-                'updated_by' => absint($actor_id),
-                'updated_at' => $now,
-            ), array('agent_id' => $agent_id), array('%d','%d','%s'), array('%d'));
-        } else {
-            $saved = $wpdb->insert($tables['teams'], array(
-                'agent_id' => $agent_id,
-                'manager_id' => $manager_id,
-                'updated_by' => absint($actor_id),
-                'created_at' => $now,
-                'updated_at' => $now,
-            ), array('%d','%d','%d','%s','%s'));
+        foreach (array($wpdb->users, $tables['teams'], $tables['audit']) as $required_table) {
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $required_table), ARRAY_A);
+            if (!is_array($status) || empty($status['Engine']) || strcasecmp((string)$status['Engine'], 'InnoDB') !== 0) {
+                return new WP_Error('team_assignment_storage_not_transactional', 'User, team and audit storage must support transactions before an assignment can be changed.');
+            }
         }
-        if ($saved === false) return new WP_Error('team_assignment_failed', 'The manager assignment could not be saved. ' . $wpdb->last_error);
+        if ($wpdb->query('START TRANSACTION') === false) {
+            return new WP_Error('team_assignment_start_failed', 'The manager assignment could not start safely. No changes were made.');
+        }
+
+        $saved = self::write_agent_assignment_in_transaction($agent_id, $manager_id, $actor_id);
+        if (is_wp_error($saved)) {
+            $wpdb->query('ROLLBACK');
+            return $saved;
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('team_assignment_commit_failed', 'The manager assignment could not be committed. Refresh the directory before retrying.');
+        }
+
         update_user_meta($agent_id, 'hc_support_manager_id', $manager_id);
-        if ($old !== $manager_id) self::audit($actor_id, $agent_id, 'manager_changed', array('manager_id' => $old), array('manager_id' => $manager_id));
+        if (absint(get_user_meta($agent_id, 'hc_support_manager_id', true)) !== $manager_id) {
+            error_log('[HelpCenter teams] Manager relationship committed but its profile metadata mirror could not be synchronized for agent ' . $agent_id . '.');
+        }
         return true;
     }
 
@@ -589,43 +669,38 @@ final class HC_Agent_Team_Management {
         if ($target_role === 'manager') {
             if ($is_manager) return true;
             if ($wpdb->query('START TRANSACTION') === false) {
-                return new WP_Error('manager_promotion_transaction_failed', 'Role change could not start safely. No changes were made.');
-            }
-            $removed = $wpdb->delete($tables['teams'], array('agent_id' => $agent_id), array('%d'));
-            if ($removed === false) {
-                $wpdb->query('ROLLBACK');
-                return new WP_Error('manager_promotion_failed', 'The existing manager relationship could not be cleared. The account role was not changed.');
-            }
-            self::$managed_role_change = true;
-            try { $user->set_role('hc_support_manager'); }
-            finally { self::$managed_role_change = false; }
-            $updated_user = get_userdata($agent_id);
-            if (!$updated_user || !in_array('hc_support_manager', (array) $updated_user->roles, true)) {
-                $wpdb->query('ROLLBACK');
-                return new WP_Error('manager_promotion_failed', 'WordPress could not apply the support-manager role. The old manager relationship was restored.');
-            }
-            if ($wpdb->query('COMMIT') === false) {
-                $wpdb->query('ROLLBACK');
-                return new WP_Error('manager_promotion_commit_failed', 'The promotion could not be committed. Please review the account before retrying.');
-            }
-            delete_user_meta($agent_id, 'hc_support_manager_id');
-            self::audit($actor_id, $agent_id, 'role_changed', array('role' => 'agent'), array('role' => 'manager'));
-            return true;
-        }
-
-        if (!$is_manager) return true;
-        $replacement = $manager_id ?: self::default_manager_id($agent_id);
-        if (!self::valid_manager_id($replacement, $agent_id)) {
-            return new WP_Error('replacement_manager_required', 'Select another active manager or administrator before changing this manager into an agent.');
-        }
-        if ($wpdb->query('START TRANSACTION') === false) {
             return new WP_Error('role_transaction_failed', 'Role change could not start safely. No changes were made.');
         }
 
-        $team_agent_ids = $wpdb->get_col($wpdb->prepare(
-            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d",
+        $wpdb->last_error = '';
+        $locked_replacement = $wpdb->get_var($wpdb->prepare(
+            "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
+            $replacement
+        ));
+        if (!$locked_replacement || !empty($wpdb->last_error) || !self::valid_manager_id($replacement, $agent_id)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('replacement_manager_changed', 'The selected replacement manager is no longer eligible. The manager role was not changed.');
+        }
+        $wpdb->last_error = '';
+        $locked_agent = $wpdb->get_var($wpdb->prepare(
+            "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
             $agent_id
         ));
+        $locked_user = $locked_agent ? get_userdata($agent_id) : false;
+        if (!$locked_agent || !empty($wpdb->last_error) || !$locked_user
+            || !in_array('hc_support_manager', (array)$locked_user->roles, true)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('support_account_changed', 'The manager account changed during the role transition. Refresh and try again.');
+        }
+        $wpdb->last_error = '';
+        $team_agent_ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE",
+            $agent_id
+        ));
+        if (!empty($wpdb->last_error) || !is_array($team_agent_ids)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('team_read_failed', 'Direct reports could not be read safely. The role was not changed.');
+        }
         $old_team_count = count((array) $team_agent_ids);
         $moved = true;
         if ($old_team_count) {
@@ -642,7 +717,7 @@ final class HC_Agent_Team_Management {
             return new WP_Error('team_transfer_failed', 'The manager team could not be transferred. The role was not changed.');
         }
 
-        $assigned = self::assign_agent($agent_id, $replacement, $actor_id);
+        $assigned = self::write_agent_assignment_in_transaction($agent_id, $replacement, $actor_id);
         if (is_wp_error($assigned)) {
             $wpdb->query('ROLLBACK');
             return $assigned;
@@ -665,6 +740,7 @@ final class HC_Agent_Team_Management {
         foreach ((array) $team_agent_ids as $team_agent_id) {
             update_user_meta(absint($team_agent_id), 'hc_support_manager_id', $replacement);
         }
+        update_user_meta($agent_id, 'hc_support_manager_id', $replacement);
         self::audit($actor_id, $agent_id, 'role_changed',
             array('role' => 'manager'),
             array('role' => 'agent', 'manager_id' => $replacement, 'transferred_agents' => $old_team_count)
@@ -805,6 +881,7 @@ final class HC_Agent_Team_Management {
         global $wpdb;
         $manager_id = absint($manager_id);
         $actor_id = absint($actor_id);
+        $tables = self::tables();
         $manager = $manager_id ? get_userdata($manager_id) : false;
         if (!$manager || !in_array('hc_support_manager', (array) $manager->roles, true)) {
             return new WP_Error('manager_not_found', 'Support Manager account not found.');
@@ -820,7 +897,6 @@ final class HC_Agent_Team_Management {
             return new WP_Error('manager_delete_service_unavailable', 'Agent account security services are unavailable. The manager was not deleted.');
         }
 
-        $tables = self::tables();
         if ($wpdb->query('START TRANSACTION') === false) {
             return new WP_Error('manager_delete_start_failed', 'Manager deletion could not start safely. The account remains in place.');
         }
@@ -833,11 +909,12 @@ final class HC_Agent_Team_Management {
             $wpdb->query('ROLLBACK');
             return new WP_Error('manager_not_found', 'Support Manager account not found. The account was not deleted.');
         }
+        $wpdb->last_error = '';
         $direct_reports = $wpdb->get_col($wpdb->prepare(
-            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d FOR UPDATE",
+            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE",
             $manager_id
         ));
-        if (!empty($wpdb->last_error)) {
+        if (!empty($wpdb->last_error) || !is_array($direct_reports)) {
             $wpdb->query('ROLLBACK');
             return new WP_Error('manager_reports_check_failed', 'Direct reports could not be checked safely. The manager was not deleted.');
         }
@@ -878,11 +955,12 @@ final class HC_Agent_Team_Management {
             $wpdb->query('ROLLBACK');
             return new WP_Error('manager_not_found', 'The Support Manager account changed during deletion. Refresh the page.');
         }
+        $wpdb->last_error = '';
         $direct_reports = $wpdb->get_col($wpdb->prepare(
-            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d FOR UPDATE",
+            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE",
             $manager_id
         ));
-        if (!empty($wpdb->last_error)) {
+        if (!empty($wpdb->last_error) || !is_array($direct_reports)) {
             $wpdb->query('ROLLBACK');
             return new WP_Error('manager_reports_recheck_failed', 'Direct reports could not be rechecked safely. The manager remains in place.');
         }

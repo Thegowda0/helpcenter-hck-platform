@@ -24,6 +24,36 @@ hc_team_check(strpos($team,"'hc_agent_team_members'")!==false && strpos($team,"'
 hc_team_check(strpos($team,"public static function get_manager_options")!==false && strpos($team,"get_users(array('role' => 'administrator'")!==false,'administrator fallback is available when no support manager exists');
 hc_team_check(strpos($team,'public static function migrate_existing_agents()')===false && strpos($team,'private static function migrate_existing_agents()')!==false,'existing support agents are backfilled by the migration');
 hc_team_check(strpos($team,"public static function assign_agent")!==false && strpos($team,'update_user_meta($agent_id, \'hc_support_manager_id\', $manager_id)')!==false,'manager relationship is persisted and mirrored for profile compatibility');
+$assignment=hc_team_method($team,'public static function assign_agent(','private static function migrate_existing_agents(');
+$assignment_writer=hc_team_method($team,'private static function write_agent_assignment_in_transaction(','public static function assign_agent(');
+hc_team_check(
+    strpos($assignment,'START TRANSACTION')!==false
+    && strpos($assignment,'$wpdb->users')!==false
+    && strpos($assignment,'write_agent_assignment_in_transaction(')!==false
+    && strpos($assignment,"query('COMMIT')")!==false,
+    'single-agent assignment is committed transactionally through the shared locked writer'
+);
+hc_team_check(
+    strpos($assignment_writer,'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE')!==false
+    && strpos($assignment_writer,'SELECT manager_id FROM {$tables[\'teams\']} WHERE agent_id=%d FOR UPDATE')!==false
+    && strpos($assignment_writer,"'manager_changed'")!==false
+    && strpos($assignment_writer,'$audit_saved !== 1')!==false,
+    'assignment locks and revalidates the destination manager and agent before writing its relationship and audit'
+);
+$manager_demote=hc_team_method($team,'public static function change_support_role(','public static function transfer_agents_to_manager(');
+hc_team_check(
+    strpos($manager_demote,'write_agent_assignment_in_transaction(')!==false
+    && strpos($manager_demote,'self::assign_agent(')===false
+    && strpos($manager_demote,'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE')!==false,
+    'manager demotion uses the locked writer inside its existing transaction without nesting a second transaction'
+);
+$manager_delete=hc_team_method($team,'public static function delete_manager_account(','public static function admin_action(');
+hc_team_check(
+    strpos($manager_delete,'$tables = self::tables();')!==false
+    && strpos($manager_delete,'$tables = self::tables();') < strpos($manager_delete,'$required_delete_tables')
+    && strpos($manager_delete,'!is_array($direct_reports)')!==false,
+    'manager deletion initializes its table map before validation and fails closed when report reads fail'
+);
 hc_team_check(strpos($team,"public static function is_queue_excluded")!==false && strpos($team,'$product = sanitize_key($product)')!==false,'queue exclusion is independently addressable by product');
 hc_team_check(strpos($team,"wp_schedule_single_event")!==false && strpos($team,"public static function expire_queue_exclusion")!==false && strpos($team,"queue_exclusion_expired")!==false,'timed queue exclusions automatically restore participation and redispatch waiting work');
 hc_team_check(strpos($team,"expires_at")!==false && strpos($team,"Queue exclusion expiry must be a future date and time")!==false,'temporary queue exclusions validate a future expiry');
