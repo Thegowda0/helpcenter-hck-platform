@@ -413,9 +413,9 @@ $hck_identity_start = strpos($hck_core_source, 'function hck_user_is_agent(');
 $hck_identity_end = $hck_identity_start === false ? false : strpos($hck_core_source, 'function hck_is_agent(', $hck_identity_start + 1);
 $hck_identity_source = $hck_identity_start === false ? '' : substr($hck_core_source, $hck_identity_start, $hck_identity_end === false ? null : $hck_identity_end - $hck_identity_start);
 check_result(
-    strpos($hck_identity_source, "user_can(\\$user_id,'manage_options')") !== false
-    && strpos($hck_identity_source, "user_can(\\$user_id,'manage_woocommerce')") !== false
-    && strpos($hck_identity_source, "user_can(\\$user_id,'hck_reply_tickets')") !== false
+    strpos($hck_identity_source, "user_can(\$user_id,'manage_options')") !== false
+    && strpos($hck_identity_source, "user_can(\$user_id,'manage_woocommerce')") !== false
+    && strpos($hck_identity_source, "user_can(\$user_id,'hck_reply_tickets')") !== false
     && strpos($hck_identity_source, 'hc_manage_ai_escalations') === false
     && strpos($hck_identity_source, 'hc_agent_portal_access') === false,
     'the canonical HCK handling gate requires HCK-specific staff permissions and rejects HelpCenter-only escalation/portal capabilities'
