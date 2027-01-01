@@ -1068,14 +1068,21 @@ final class HC_Agent_Team_Management {
                 if (self::valid_manager_id($previous_manager, $user_id)) $replacement_id = $previous_manager;
             }
             if (!$replacement_id) $replacement_id = self::default_manager_id($user_id);
-            if (($team_agent_ids || $manager_demoted_to_agent) && !self::valid_manager_id($replacement_id, $user_id)) {
-                $wpdb->query('ROLLBACK');
-                self::restore_original_roles($user_id, $old_roles, 'no active replacement manager exists for the direct reports or demoted agent');
-                return;
-            }
+        } elseif ($team_agent_ids && $agent_promoted_to_manager) {
+            // A promoted agent who already owns legacy rows can keep those reports.
+            $replacement_id = $user_id;
+        } elseif ($team_agent_ids) {
+            // Repair unexpected report rows when an agent is moved out of support.
+            $replacement_id = self::default_manager_id($user_id);
         }
 
-        if ($replacement_id) {
+        if (($team_agent_ids || $manager_demoted_to_agent) && !self::valid_manager_id($replacement_id, $manager_demoted_to_agent ? $user_id : 0)) {
+            $wpdb->query('ROLLBACK');
+            self::restore_original_roles($user_id, $old_roles, 'no active replacement manager exists for the direct reports or demoted agent');
+            return;
+        }
+
+        if ($replacement_id && $replacement_id !== $user_id) {
             $locked_replacement = $wpdb->get_var($wpdb->prepare(
                 "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
                 $replacement_id
@@ -1087,7 +1094,7 @@ final class HC_Agent_Team_Management {
             }
         }
 
-        if ($team_agent_ids) {
+        if ($team_agent_ids && !$agent_promoted_to_manager) {
             $wpdb->last_error = '';
             $moved = $wpdb->update(
                 $tables['teams'],
