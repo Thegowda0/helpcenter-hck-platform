@@ -207,7 +207,8 @@ $ticket_table = $wpdb->prefix . 'hc_ai_escalations';
    <label>HCK access<select id="hc-agent-filter-hck-access"><option value="all">All</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></label>
    <label>HelpCenter queue<select id="hc-agent-filter-hc-queue"><option value="all">Any state</option><option value="included">Included</option><option value="excluded">Excluded</option></select></label>
    <label>HCK queue<select id="hc-agent-filter-hck-queue"><option value="all">Any state</option><option value="included">Included</option><option value="excluded">Excluded</option></select></label>
-   <label>Workload<select id="hc-agent-filter-workload"><option value="all">Any workload</option><option value="available">Capacity available</option><option value="full">At capacity</option><option value="unavailable">Workload unavailable</option></select></label>
+   <label>HelpCenter workload<select id="hc-agent-filter-hc-workload"><option value="all">Any state</option><option value="available">Capacity available</option><option value="full">At capacity</option><option value="unavailable">Unavailable</option></select></label>
+   <label>HCK workload<select id="hc-agent-filter-hck-workload"><option value="all">Any state</option><option value="available">Capacity available</option><option value="full">At capacity</option><option value="unavailable">Unavailable</option></select></label>
    <label>Sort by<select id="hc-agent-directory-sort"><option value="name">Name</option><option value="availability">Availability</option><option value="helpcenter">HelpCenter workload</option><option value="hck">HCK workload</option></select></label>
   </div>
   <span id="hc-agent-directory-status" aria-live="polite">Loading agent directory…</span></div>
@@ -610,6 +611,18 @@ function closeAgentOverview(){
  if(modal){modal.hidden=true;document.body.classList.remove('hc-agent-overview-open')}
 }
 var agentFilter='all';
+var filterControls={
+ role:root.querySelector('#hc-agent-filter-role'),
+ manager:root.querySelector('#hc-agent-filter-manager'),
+ hcAccess:root.querySelector('#hc-agent-filter-hc-access'),
+ hckAccess:root.querySelector('#hc-agent-filter-hck-access'),
+ hcQueue:root.querySelector('#hc-agent-filter-hc-queue'),
+ hckQueue:root.querySelector('#hc-agent-filter-hck-queue'),
+ hcWorkload:root.querySelector('#hc-agent-filter-hc-workload'),
+ hckWorkload:root.querySelector('#hc-agent-filter-hck-workload'),
+ sort:root.querySelector('#hc-agent-directory-sort')
+};
+Object.keys(filterControls).forEach(function(key){if(filterControls[key])filterControls[key].addEventListener('change',render)});
 root.querySelectorAll('[data-agent-filter]').forEach(function(button){
  button.addEventListener('click',function(){
   agentFilter=button.dataset.agentFilter||'all';
@@ -627,9 +640,40 @@ document.addEventListener('keydown',function(event){if(event.key==='Escape')clos
 function render(){
  var q=(search&&search.value||'').toLowerCase().trim();
  var visible=rows.filter(function(a){
-  var match=(String(a.name||'')+' '+String(a.email||'')+' '+String(a.login||'')+' '+String(a.id||'')).toLowerCase().indexOf(q)!==-1;
+  var match=(String(a.name||'')+' '+String(a.email||'')+' '+String(a.login||'')+' '+String(a.id||'')+' '+String(a.manager_name||'')).toLowerCase().indexOf(q)!==-1;
   var availability=agentFilter==='all'||(agentFilter==='available'?!!a.online:agentFilter==='offline'?!a.online:a.role==='manager');
-  return match&&availability;
+  var role=filterControls.role?filterControls.role.value:'all';
+  var manager=filterControls.manager?filterControls.manager.value:'all';
+  var hcAccess=filterControls.hcAccess?filterControls.hcAccess.value:'all';
+  var hckAccess=filterControls.hckAccess?filterControls.hckAccess.value:'all';
+  var hcQueue=filterControls.hcQueue?filterControls.hcQueue.value:'all';
+  var hckQueue=filterControls.hckQueue?filterControls.hckQueue.value:'all';
+  var hcWorkload=filterControls.hcWorkload?filterControls.hcWorkload.value:'all';
+  var hckWorkload=filterControls.hckWorkload?filterControls.hckWorkload.value:'all';
+  var queue=a.queue||{},hcExcluded=!!(queue.helpcenter&&queue.helpcenter.excluded),hckExcluded=!!(queue.hck&&queue.hck.excluded);
+  var hcActive=a.helpcenter_workload_available===false?null:Number(a.helpcenter_active??a.active),hcCapacity=Number(a.helpcenter_capacity??a.capacity)||1;
+  var hckActive=a.hck_workload_available===false?null:Number(a.hck_active),hckCapacity=Number(a.hck_capacity)||15;
+  function workloadMatch(state,active,capacity){
+   if(state==='all')return true;
+   if(state==='unavailable')return active===null||!Number.isFinite(active);
+   if(state==='full')return active!==null&&Number.isFinite(active)&&active>=capacity;
+   if(state==='available')return active!==null&&Number.isFinite(active)&&active<capacity;
+   return true;
+  }
+  var roleMatch=role==='all'||a.role===role;
+  var managerMatch=manager==='all'||String(a.manager_id||'')===manager;
+  var hcAccessMatch=hcAccess==='all'||(hcAccess==='enabled'?!!a.helpcenter_access:!a.helpcenter_access);
+  var hckAccessMatch=hckAccess==='all'||(hckAccess==='enabled'?!!a.hck_access:!a.hck_access);
+  var hcQueueMatch=hcQueue==='all'||(hcQueue==='excluded'?hcExcluded:!hcExcluded);
+  var hckQueueMatch=hckQueue==='all'||(hckQueue==='excluded'?hckExcluded:!hckExcluded);
+  return match&&availability&&roleMatch&&managerMatch&&hcAccessMatch&&hckAccessMatch&&hcQueueMatch&&hckQueueMatch&&workloadMatch(hcWorkload,hcActive,hcCapacity)&&workloadMatch(hckWorkload,hckActive,hckCapacity);
+ });
+ var sortKey=filterControls.sort?filterControls.sort.value:'name';
+ visible.sort(function(a,b){
+  if(sortKey==='availability')return Number(!!b.online)-Number(!!a.online)||(String(a.name||'').localeCompare(String(b.name||'')));
+  if(sortKey==='helpcenter')return (Number(b.helpcenter_active??b.active)||0)-(Number(a.helpcenter_active??a.active)||0)||(String(a.name||'').localeCompare(String(b.name||'')));
+  if(sortKey==='hck')return (Number(b.hck_active)||0)-(Number(a.hck_active)||0)||(String(a.name||'').localeCompare(String(b.name||'')));
+  return String(a.name||'').localeCompare(String(b.name||''));
  });
  body.innerHTML=visible.length?visible.map(function(a){
   var id=Math.max(0,parseInt(a.id,10)||0),name=esc(a.name||a.login||'Support agent'),email=esc(a.email),login=esc(a.login);
