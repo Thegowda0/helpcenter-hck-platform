@@ -179,6 +179,7 @@ class HC_Agent_Portal {
         $user_id=absint($user_id);
         $user=$user_id?get_userdata($user_id):false;
         if (!$user) return false;
+        if (class_exists('HC_Agent_Team_Management') && !HC_Agent_Team_Management::product_access_enabled($user_id,'helpcenter')) return false;
 
         if (in_array('hc_support_agent',(array)$user->roles,true)
             || in_array('hc_support_manager',(array)$user->roles,true)
@@ -4402,6 +4403,12 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
     }
 
     /** Atomically return an agent's actionable work to both independent product queues. */
+    public static function release_agent_product_access_work($agent_id,$actor_id,$product) {
+        $product=sanitize_key($product);
+        if (!in_array($product,array('helpcenter','hck'),true)) return new WP_Error('invalid_product','Choose HelpCenter or HCK Ticket.');
+        return self::release_agent_work_to_queue($agent_id,$actor_id,'Product access was revoked. '.$product.' assignments were returned to the product queue.',array($product));
+    }
+
     private static function release_agent_work_to_queue($agent_id,$actor_id,$reason,$products=array('helpcenter','hck')) {
         global $wpdb;
         $agent_id=absint($agent_id);
