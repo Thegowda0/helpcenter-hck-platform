@@ -63,7 +63,8 @@ hc_account_lifecycle_check(
 $team_management=(string)file_get_contents($root.'helpcenter/class-hc-agent-team-management.php');
 $deleted_team=hc_account_lifecycle_method($team_management,'public static function cleanup_deleted_user(','public static function render_admin_panel(');
 hc_account_lifecycle_check(
-    strpos($deleted_team,'team_table_is_transactional()')!==false
+    strpos($deleted_team,"array($tables['teams'], $tables['queues'], $tables['audit'])")!==false
+    && strpos($deleted_team,'SHOW TABLE STATUS WHERE Name = %s')!==false
     && strpos($deleted_team,'START TRANSACTION')!==false
     && strpos($deleted_team,'FOR UPDATE')!==false
     && strpos($deleted_team,'valid_manager_id($replacement_id)')!==false,

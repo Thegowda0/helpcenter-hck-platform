@@ -998,9 +998,12 @@ final class HC_Agent_Team_Management {
         $tables = self::tables();
         $id = absint($user_id);
         if (!$id) return;
-        if (!self::team_table_is_transactional()) {
-            error_log('[HelpCenter teams] Deleted-user cleanup for account ' . $id . ' was deferred because team storage is not transactional.');
-            return;
+        foreach (array($tables['teams'], $tables['queues'], $tables['audit']) as $required_table) {
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $required_table), ARRAY_A);
+            if (!is_array($status) || empty($status['Engine']) || strcasecmp((string)$status['Engine'], 'InnoDB') !== 0) {
+                error_log('[HelpCenter teams] Deleted-user cleanup for account ' . $id . ' was deferred because a required team table is missing or non-transactional.');
+                return;
+            }
         }
         $replacement_id = self::default_manager_id($id);
         if ($wpdb->query('START TRANSACTION') === false) {
