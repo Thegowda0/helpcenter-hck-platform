@@ -334,7 +334,12 @@ function hck_regenerate_all_ticket_numbers() {
 // =============================================
 function hck_user_is_agent($user_id = 0) {
     $user_id=$user_id?absint($user_id):get_current_user_id();
-    if (!$user_id || !get_userdata($user_id)) return false;
+    $user=$user_id?get_userdata($user_id):false;
+    if (!$user) return false;
+    $is_site_admin=user_can($user_id,'manage_options') || user_can($user_id,'manage_woocommerce');
+    $is_support_role=(bool)array_intersect(array('hc_support_agent','hc_support_manager'),(array)$user->roles);
+    if (!$is_site_admin && $is_support_role && class_exists('HC_Agent_Team_Management')
+        && !HC_Agent_Team_Management::product_access_enabled($user_id,'hck')) return false;
     return user_can($user_id,'manage_options')
         || user_can($user_id,'manage_woocommerce')
         || user_can($user_id,'hc_manage_ai_escalations')
@@ -372,7 +377,12 @@ function hck_is_supervisor_user($user_id = 0) {
  */
 function hck_user_can_view_staff_tickets($user_id = 0) {
     $user_id=$user_id?absint($user_id):absint(get_current_user_id());
-    if (!$user_id || !get_userdata($user_id)) return false;
+    $user=$user_id?get_userdata($user_id):false;
+    if (!$user) return false;
+    $is_site_admin=user_can($user_id,'manage_options') || user_can($user_id,'manage_woocommerce');
+    $is_support_role=(bool)array_intersect(array('hc_support_agent','hc_support_manager'),(array)$user->roles);
+    if (!$is_site_admin && $is_support_role && class_exists('HC_Agent_Team_Management')
+        && !HC_Agent_Team_Management::product_access_enabled($user_id,'hck')) return false;
     return hck_user_is_agent($user_id)
         || hck_is_supervisor_user($user_id)
         || (user_can($user_id,'hck_view_tickets') && !user_can($user_id,'hc_agent_portal_access'));
