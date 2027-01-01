@@ -99,6 +99,16 @@ assert.match(controlPanel, /hc_cp_delete_manager/,
   'empty-manager deletion uses a dedicated nonce-protected standard POST');
 assert.match(controlPanel, /hcp-manager-create-card/,
   'Support Manager creation is presented on the Managers List');
+
+assert.match(controlPanel, /hcp-manager-edit-card/,
+  'Support Manager profile includes an editable manager-details section');
+assert.match(controlPanel, /hc_cp_update_manager_profile/,
+  'manager name and email are changed by a standard nonce-protected POST');
+assert.match(controlPanel, /if \(\$is_admin && \$is_support_manager\)/,
+  'manager profile editing is not shown for administrator fallback accounts or non-admin viewers');
+assert.match(controlPanel, /The WordPress login ID and Support Manager role are kept unchanged/,
+  'manager profile editing leaves the login identity and role unchanged');
+
 const roleRendererStart = controlPanel.indexOf('public static function render_users_and_roles()');
 const roleRendererEnd = controlPanel.indexOf('\n    }\n}', roleRendererStart);
 const roleRenderer = roleRendererStart >= 0 && roleRendererEnd > roleRendererStart
