@@ -5362,6 +5362,50 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         }
         wp_send_json_success(self::get_agent_directory_data());
     }
+    /**
+     * Delete one Support Agent from a classic POST workflow. Assigned work is
+     * returned through the same release path as force logout before deletion.
+     */
+    public static function delete_support_agent_account($agent_id, $actor_id = 0) {
+        global $wpdb;
+        $agent_id = absint($agent_id);
+        $actor_id = absint($actor_id ?: get_current_user_id());
+        $user = $agent_id ? get_userdata($agent_id) : false;
+        if (!$user || !in_array('hc_support_agent', (array) $user->roles, true)) {
+            return new WP_Error('agent_not_found', 'Support Agent account not found. Managers must be removed through Teams & Management.');
+        }
+        if ($agent_id === $actor_id) {
+            return new WP_Error('self_delete_forbidden', 'You cannot delete the account you are currently using.');
+        }
+
+        $released = self::force_logout_agent_account(
+            $agent_id,
+            $actor_id,
+            'The assigned support agent account was removed. This ticket has returned to the support queue.'
+        );
+        if (is_wp_error($released)) return $released;
+
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+        if (!wp_delete_user($agent_id)) {
+            return new WP_Error(
+                'agent_delete_failed',
+                'The agent was logged out and work was returned to its queues, but WordPress could not delete the account. Retry after resolving the account deletion error.'
+            );
+        }
+
+        $presence_deleted = $wpdb->delete($wpdb->prefix . 'hc_ai_support_presence', array('user_id' => $agent_id), array('%d'));
+        if ($presence_deleted === false) {
+            error_log('[HelpCenter Agent Admin] Deleted agent ' . $agent_id . ' but could not remove its orphaned presence row: ' . $wpdb->last_error);
+        }
+
+        $configured = array_values(array_diff(
+            array_filter(array_map('absint', preg_split('/[,;\\s]+/', (string) HC_Core::get_setting('hc_ai_support_agent_ids', '')))),
+            array($agent_id)
+        ));
+        HC_Core::update_setting('hc_ai_support_agent_ids', implode(',', $configured));
+        return true;
+    }
+
     public static function bulk_delete_agents() {
         if(!self::supervisor()||!check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
         $raw=wp_unslash($_POST['agent_ids']??array());
