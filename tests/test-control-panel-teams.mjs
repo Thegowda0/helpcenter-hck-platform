@@ -134,6 +134,26 @@ assert.ok(!bulkTransfer.includes('self::audit('),
 assert.ok(bulkTransfer.indexOf('write_agent_assignment_in_transaction(') < bulkTransfer.indexOf("query('COMMIT')"),
   'all bulk relationship and audit writes happen before the transaction commits');
 
+
+const externalRoleStart = teams.indexOf('public static function role_changed(');
+const externalRoleEnd = teams.indexOf('public static function cleanup_deleted_user(', externalRoleStart);
+const externalRole = externalRoleStart >= 0 && externalRoleEnd > externalRoleStart
+  ? teams.slice(externalRoleStart, externalRoleEnd) : '';
+assert.ok(externalRole, 'external WordPress role-change reconciler exists');
+assert.ok(externalRole.indexOf('SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE')
+  < externalRole.indexOf('$locked_user ='),
+  'external role transition locks its replacement manager before the departing account');
+assert.ok(externalRole.includes('clean_user_cache($replacement_hint)'),
+  'external role transition refreshes the replacement manager cache before validating its role');
+assert.ok(externalRole.includes("'action_key'=>'manager_changed'"),
+  'external manager transitions write per-report manager-change audit rows');
+const deletedCleanupStart = teams.indexOf('public static function cleanup_deleted_user(');
+const deletedCleanupEnd = teams.indexOf('public static function render_admin_panel(', deletedCleanupStart);
+const deletedCleanup = deletedCleanupStart >= 0 && deletedCleanupEnd > deletedCleanupStart
+  ? teams.slice(deletedCleanupStart, deletedCleanupEnd) : '';
+assert.ok(deletedCleanup.indexOf('SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE')
+  < deletedCleanup.indexOf('WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE'),
+  'deleted-user cleanup locks the replacement manager before its direct-report rows');
 assert.match(teams, /team_table_is_transactional\(\)/,
   'team changes require transaction-ready relationship storage');
 assert.match(teams, /public static function delete_manager_account\(/,

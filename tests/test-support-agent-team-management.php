@@ -79,6 +79,12 @@ hc_team_check(strpos($team,"expires_at")!==false && strpos($team,"Queue exclusio
 hc_team_check(strpos($team,"public static function agents_for_manager")!==false && strpos($team,"public static function render_agent_profile_panel")!==false,'manager and agent profiles can retrieve their team relationship');
 hc_team_check(strpos($team,"public static function render_admin_panel")!==false && strpos($team,"data-team-manager")!==false && strpos($team,"data-team-queue")!==false,'Support Agent workspace renders manager assignment and queue controls');
 hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,'public static function delete_manager_account(')!==false && strpos($team,'manager_has_direct_reports')!==false && strpos($team,'Transfer every agent before deleting the manager.')!==false,'manager deletion is blocked until every direct report has already been transferred');
+hc_team_check(
+    strpos($role_service,"'action_key'=>'manager_changed'")!==false
+    && strpos($role_service,'$report_audit !== 1')!==false
+    && strpos($role_service,'Manager metadata mirror could not be verified')!==false,
+    'Control Panel manager demotion audits every reassigned report transactionally and verifies profile metadata mirrors'
+);
 $role_service=hc_team_method($team,'public static function change_support_role(','public static function transfer_agents_to_manager(');
 hc_team_check(
     strpos($role_service,"if (\$target_role === 'manager')")!==false
@@ -93,6 +99,18 @@ hc_team_check(
     'role transitions refresh cached roles after row locks and after rollback'
 );
 $role_changed=hc_team_method($team,'public static function role_changed(','public static function cleanup_deleted_user(');
+hc_team_check(
+    strpos($role_changed,'$replacement_hint')!==false
+    && strpos($role_changed,'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE') < strpos($role_changed,'$locked_user =')
+    && strpos($role_changed,'$locked_user =') < strpos($role_changed,'WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE'),
+    'external role transitions lock the replacement manager before the departing account and direct-report rows'
+);
+hc_team_check(
+    strpos($role_changed,"'action_key'=>'manager_changed'")!==false
+    && strpos($role_changed,'$report_audit !== 1')!==false
+    && strpos($role_changed,'clean_user_cache($replacement_hint)')!==false,
+    'external manager transitions audit each moved report and revalidate the locked replacement role'
+);
 hc_team_check(
     strpos($team,'private static $managed_role_change')!==false
     && substr_count($team,'self::$managed_role_change = true;')===2
@@ -138,6 +156,12 @@ hc_team_check(strpos($loader,"'class-hc-agent-team-management.php'")!==false && 
 hc_team_check(strpos($team,"add_filter('map_meta_cap', array(__CLASS__, 'guard_manager_delete_capability')")!==false && strpos($team,'public static function guard_manager_delete_capability(')!==false,'WordPress capability-checked deletion is blocked for managers with direct reports');
 $delete_cap=hc_team_method($team,'public static function guard_manager_delete_capability(','public static function delete_manager_account(');
 hc_team_check(strpos($delete_cap,'SELECT COUNT(*)')!==false && strpos($delete_cap,"return array('do_not_allow')")!==false,'native user deletion fails closed when direct reports cannot be counted or remain');
+hc_team_check(
+    strpos($cleanup,'$wpdb->users')!==false
+    && strpos($cleanup,'SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE') < strpos($cleanup,'WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE')
+    && strpos($cleanup,'$replacement_available')!==false,
+    'deleted-user cleanup locks and revalidates the fallback manager before locking and reassigning direct reports'
+);
 $cleanup=hc_team_method($team,'public static function cleanup_deleted_user(','public static function render_admin_panel()');
 hc_team_check(
     strpos($cleanup,'FOR UPDATE')!==false
