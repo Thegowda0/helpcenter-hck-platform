@@ -1168,6 +1168,7 @@ final class HC_Agent_Team_Management {
             $members = self::agents_for_manager($user_id);
             $member_ids = array_map('absint', wp_list_pluck($members, 'ID'));
             $queue_states = self::queue_states_for_users($member_ids);
+            $performance = self::performance_summary($member_ids);
             $manager_can_queue = self::actor_has_permission($user_id,'team_queue');
             $manager_can_access = self::actor_has_permission($user_id,'team_access');
             $manager_can_availability = self::actor_has_permission($user_id,'team_availability');
@@ -1253,6 +1254,15 @@ final class HC_Agent_Team_Management {
                     </div>
                     <?php if ($manager_can_metrics): ?>
                         <div class="hc-agent-team-metrics"><div><small>Team HelpCenter workload</small><strong><?php echo number_format_i18n($manager_hc_total); ?></strong></div><div><small>Team HCK workload</small><strong><?php echo number_format_i18n($manager_hck_total); ?></strong></div></div>
+                        <?php foreach(array('helpcenter'=>'HelpCenter','hck'=>'HCK Ticket') as $product_key=>$product_label): $metric=$performance[$product_key]??array(); ?>
+                            <div class="hc-agent-team-performance">
+                                <strong><?php echo esc_html($product_label); ?> performance</strong>
+                                <span>Average first response: <?php echo isset($metric['avg_first_response_minutes'])&&$metric['avg_first_response_minutes']!==null?number_format_i18n($metric['avg_first_response_minutes'],1).' min':'Not recorded in ticket history'; ?></span>
+                                <span>Average resolution: <?php echo isset($metric['avg_resolution_minutes'])&&$metric['avg_resolution_minutes']!==null?number_format_i18n($metric['avg_resolution_minutes'],1).' min':'Not recorded in ticket history'; ?></span>
+                                <span>Reopens: <?php echo isset($metric['reopens'])&&$metric['reopens']!==null?number_format_i18n($metric['reopens']):'Not recorded'; ?></span>
+                                <span>Customer feedback: <?php echo isset($metric['feedback_average'])&&$metric['feedback_average']!==null?number_format_i18n($metric['feedback_average'],2).' / '.$metric['feedback_count'].' ratings':'Not recorded'; ?></span>
+                            </div>
+                        <?php endforeach; ?>
                     <?php endif; ?>
                 <?php endif; ?>
                 <?php if ($manager_can_messages) self::render_manager_team_messages($user_id,$members); ?>
@@ -1312,6 +1322,9 @@ final class HC_Agent_Team_Management {
             .hc-agent-team-member-queues{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
             .hc-agent-team-member-queues span{padding:5px 7px;border-radius:20px;font-size:9px;background:#edf8f2;color:#24835d}
             .hc-agent-team-member-queues span.is-excluded{background:#fff2eb;color:#b55a35}
+            .hc-agent-team-performance{display:grid;gap:5px;margin:10px 0 0;padding:10px;border:1px solid #e8edf4;border-radius:9px;background:#fafbfe}
+            .hc-agent-team-performance strong{color:#4b5870;font-size:9px}
+            .hc-agent-team-performance span{color:#8793a5;font-size:8px;line-height:1.4}
             .hc-agent-team-member-access{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;padding:9px;border:1px solid #e8edf4;border-radius:9px;background:#fafbfe}
             .hc-agent-team-member-access label{display:grid;gap:4px;color:#8490a3;font-size:8px;font-weight:800}
             .hc-agent-team-member-access select{width:100%;min-height:32px;border:1px solid #dfe5ef;border-radius:7px;background:#fff;color:#4f5d75;font-size:9px}
