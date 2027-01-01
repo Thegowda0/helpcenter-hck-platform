@@ -1920,7 +1920,7 @@ final class HC_Control_Panel {
             $recipient_scope = array_values(array_unique(array_filter(array_merge($team_ids, array(get_current_user_id())))));
             $recipient_checks = array();
             foreach ($recipient_scope as $recipient_id) {
-                $recipient_checks[] = "FIND_IN_SET(%d, REPLACE(REPLACE(REPLACE(REPLACE(a.recipient_ids, ';', ','), ' ', ','), CHAR(9), ','), CHAR(10), ','), CHAR(13), ',')) > 0";
+                $recipient_checks[] = "FIND_IN_SET(%d, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(a.recipient_ids, ';', ','), ' ', ','), CHAR(9), ','), CHAR(10), ','), CHAR(13), ',')) > 0";
                 $announcement_args[] = $recipient_id;
             }
             $scope_sql = $recipient_checks ? implode(' OR ', $recipient_checks) : '1=0';
