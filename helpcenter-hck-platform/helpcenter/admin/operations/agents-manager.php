@@ -259,6 +259,11 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
    <label>Sort by<select id="hc-agent-directory-sort"><option value="name">Name</option><option value="availability">Availability</option><option value="helpcenter">HelpCenter workload</option><option value="hck">HCK workload</option></select></label>
   </div>
   <span id="hc-agent-directory-status" aria-live="polite">Loading agent directory…</span></div>
+  <div class="hc-agent-directory-bulk-tools">
+   <div class="hc-agent-bulk-transfer"><label>Move selected agents to<select id="hc-agent-bulk-manager"><option value="">Select manager</option><?php foreach ($hc_manager_options as $option): ?><option value="<?php echo (int)$option['id']; ?>"><?php echo esc_html($option['name']); ?></option><?php endforeach; ?></select></label><button type="button" class="button" id="hc-agent-bulk-transfer" disabled>Transfer selected</button></div>
+   <div class="hc-agent-bulk-queues"><strong>Bulk queue participation</strong><button type="button" class="button" data-bulk-queue="helpcenter" data-excluded="1" disabled>Exclude from HelpCenter</button><button type="button" class="button" data-bulk-queue="helpcenter" data-excluded="0" disabled>Restore HelpCenter</button><button type="button" class="button" data-bulk-queue="hck" data-excluded="1" disabled>Exclude from HCK</button><button type="button" class="button" data-bulk-queue="hck" data-excluded="0" disabled>Restore HCK</button></div>
+   <div class="hc-agent-bulk-queue-meta"><label>Optional expiry<input type="datetime-local" id="hc-agent-bulk-queue-expiry"></label><label>Reason<input type="text" id="hc-agent-bulk-queue-reason" maxlength="500" placeholder="e.g. Training or leave"></label></div>
+  </div>
   <div class="hc-agent-table-wrap"><table class="widefat striped"><thead><tr><th><input type="checkbox" id="hc-agent-select-all" aria-label="Select all agents"></th><th>Agent</th><th>Availability</th><th>Product workload</th><th>Ticket overview</th><th>Actions</th></tr></thead><tbody id="hc-agent-directory-body"><tr><td colspan="6"><div class="hc-agent-empty">Loading agent directory…</div></td></tr></tbody></table></div><div id="hc-agent-manage-result" class="hc-agent-result" aria-live="polite"></div>
  </section>
         <?php elseif ($agent_view === 'teams'): ?>
@@ -1296,4 +1301,17 @@ body.hc-agent-overview-open{overflow:hidden!important}
 @media(max-width:1100px){#hc-agents-admin .hc-agent-directory-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){#hc-agents-admin .hc-agent-directory-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px}}
 @media(max-width:390px){#hc-agents-admin .hc-agent-directory-filter-grid{grid-template-columns:1fr}}
+</style>
+<style id="hc-agent-directory-bulk-v275">
+#hc-agents-admin .hc-agent-directory-bulk-tools{display:grid;gap:10px;margin:10px 0 13px;padding:12px;border:1px solid #e5eaf2;border-radius:11px;background:#fff}
+#hc-agents-admin .hc-agent-bulk-transfer{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+#hc-agents-admin .hc-agent-bulk-transfer label,#hc-agents-admin .hc-agent-bulk-queue-meta label{display:grid;gap:5px;min-width:180px;color:#78869b;font-size:9px;font-weight:800}
+#hc-agents-admin .hc-agent-bulk-transfer select,#hc-agents-admin .hc-agent-bulk-queue-meta input{min-height:34px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#43516a;font-size:10px;padding:6px 9px}
+#hc-agents-admin .hc-agent-bulk-transfer button{min-height:34px}
+#hc-agents-admin .hc-agent-bulk-queues{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding-top:9px;border-top:1px solid #edf0f5}
+#hc-agents-admin .hc-agent-bulk-queues strong{margin-right:4px;color:#5c6a81;font-size:9px}
+#hc-agents-admin .hc-agent-bulk-queues button{min-height:30px;padding:5px 8px;font-size:9px}
+#hc-agents-admin .hc-agent-bulk-queue-meta{display:flex;gap:9px;flex-wrap:wrap}
+#hc-agents-admin .hc-agent-bulk-queue-meta label{flex:1}
+@media(max-width:600px){#hc-agents-admin .hc-agent-bulk-transfer{align-items:stretch;flex-direction:column}#hc-agents-admin .hc-agent-bulk-transfer label{min-width:0}#hc-agents-admin .hc-agent-bulk-transfer button{width:100%}#hc-agents-admin .hc-agent-bulk-queues{display:grid;grid-template-columns:1fr 1fr}#hc-agents-admin .hc-agent-bulk-queues strong{grid-column:1/-1}}
 </style>
