@@ -376,7 +376,7 @@ check_result(
 );
 
 check_result(
-    strpos($hc_portal_source, "isset($input['live_capacity'])") !== false
+    strpos($hc_portal_source, 'isset($input[\'live_capacity\'])') !== false
     && strpos($hc_portal_source, '$default_live_capacity') === false
     && strpos($hck_integration_source, 'hck_get_helpcenter_capacity_settings()') !== false
     && strpos($hck_integration_source, "'hc_ai_support_default_workload_capacity'") !== false,
