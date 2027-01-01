@@ -470,6 +470,10 @@ class HC_Agent_Bug_Reports {
         .hc-agent-my-report-comments{display:grid;gap:6px;margin-top:8px;padding-left:9px;border-left:2px solid #e5e2fa}
         .hc-agent-my-report-comments p{margin:0;padding:6px 8px;border-radius:7px;background:#fff}
         .hc-agent-my-report a{display:inline-flex;margin:3px 8px 0 0;color:#4e55b4;font-size:9px;text-decoration:none}
+        .hc-agent-my-report-reply{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin-top:9px}
+        .hc-agent-my-report-reply textarea{min-width:0;width:100%;min-height:38px;padding:8px;border:1px solid #dfe5ef;border-radius:8px;font-size:9px}
+        .hc-agent-my-report-reply button{align-self:end;min-height:34px;font-size:9px}
+        @media(max-width:480px){.hc-agent-my-report-reply{grid-template-columns:1fr}}
         @media(max-width:600px){#hcAgentBugReportOpen span{display:none}#hcAgentBugReportOpen{width:36px;justify-content:center;padding:0}#hcAgentBugReportDialog{padding:10px}.hc-agent-bug-report-grid{grid-template-columns:1fr!important}.hc-agent-bug-full{grid-column:auto!important}.hc-agent-bug-report-card>header,#hcAgentBugReportForm{padding-right:14px;padding-left:14px}}
         </style>
         <?php
@@ -496,6 +500,12 @@ class HC_Agent_Bug_Reports {
                         row.append(title,meta,desc);
                         (a.attachments||[]).forEach(function(file){var link=node('a','','Download '+file.name);link.href=file.url;link.rel='nofollow';link.setAttribute('download',file.name);row.appendChild(link)});
                         if(a.comments&&a.comments.length){var comments=node('div','hc-agent-my-report-comments');a.comments.forEach(function(comment){var p=node('p','','');p.textContent=comment.author+' · '+comment.created_at+'\n'+comment.body;comments.appendChild(p)});row.appendChild(comments);}
+                        if(a.status==='waiting_agent'){
+                            var reply=node('form','hc-agent-my-report-reply'),replyInput=node('textarea');replyInput.required=true;replyInput.maxLength=5000;replyInput.placeholder='Reply to the support team…';
+                            var send=node('button','button','Send reply');send.type='submit';reply.append(replyInput,send);
+                            reply.addEventListener('submit',function(event){event.preventDefault();send.disabled=true;var fd=new FormData();fd.append('action','hc_agent_bug_report_reply');fd.append('nonce',nonce);fd.append('report_id',a.id);fd.append('body',replyInput.value);fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(result){if(!result.success)throw new Error(result.data&&result.data.message||'Reply failed');loadMyReports()}).catch(function(error){status.textContent=error.message||'Reply failed';send.disabled=false})});
+                            row.appendChild(reply);
+                        }
                         myList.appendChild(row);
                     });
                 }).catch(function(e){myList.textContent=e.message||'Your reports could not be loaded.'});
