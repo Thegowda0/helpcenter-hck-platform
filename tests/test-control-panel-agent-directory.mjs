@@ -17,6 +17,8 @@ assert.match(portal, /public static function get_agent_directory_data\(\$allowed
   'the existing directory aggregation must be reusable without an AJAX response');
 assert.match(portal, /array_intersect\(\$agent_ids, \$allowed_agent_ids\)/,
   'directory data service must support an explicit manager-team scope');
+assert.match(portal, /\$capacity_map=json_decode\(\(string\)HC_Core::get_setting\('hc_ai_support_agent_capacity_json'/,
+  'directory HelpCenter capacity fallback must load its own saved capacity map before reading per-agent limits');
 assert.match(portal, /wp_send_json_success\(self::get_agent_directory_data\(\$allowed_ids\)\)/,
   'the legacy endpoint must also apply manager-team scope');
 assert.match(portal, /public static function manage_agent_account\(/,
@@ -34,6 +36,8 @@ assert.match(controlPanel, /name="availability"/,
   'directory must filter online and offline agents');
 assert.match(controlPanel, /name="manager_id"/,
   'administrators must be able to filter by manager');
+assert.match(controlPanel, /get_manager_options\(0, true\)/,
+  'agent manager editing must retain administrators who already own agents as fallback managers');
 assert.match(controlPanel, /name="queue"/,
   'directory must filter per-product queue participation');
 assert.match(controlPanel, /name="workload"/,
