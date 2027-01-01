@@ -4270,61 +4270,136 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         wp_send_json_success(array('password'=>wp_generate_password(24,true,true)));
     }
 
-    public static function create_agent() {
-        if (!self::supervisor() || !check_ajax_referer('hc_nonce','nonce',false)) wp_send_json_error(array('message'=>'Administrator permission required.'),403);
-        $name=sanitize_text_field(wp_unslash($_POST['name']??''));
-        $email=sanitize_email(wp_unslash($_POST['email']??''));
-        $login=sanitize_user(wp_unslash($_POST['login']??''));
-        $login_auto=!empty($_POST['login_auto']);
+    /**
+     * Create a dedicated support-agent account and persist its mandatory manager.
+     * Shared by the legacy endpoint and the server-rendered Control Panel.
+     */
+    public static function create_support_agent_account($input, $actor_id = 0) {
+        $input = is_array($input) ? $input : array();
+        $actor_id = absint($actor_id);
+
+        $name = sanitize_text_field(wp_unslash($input['name'] ?? ''));
+        $email = sanitize_email(wp_unslash($input['email'] ?? ''));
+        $login = sanitize_user(wp_unslash($input['login'] ?? ''));
+        $login_auto = !empty($input['login_auto']);
         if (!$login) {
-            $base=sanitize_user(strtolower(remove_accents($name ?: (strstr($email,'@',true) ?: 'agent'))),true);
-            $base=trim(preg_replace('/[^a-z0-9._-]+/','.', $base),'.-_');
-            if (!$base) $base='agent';
-            $login=$base; $n=1; while(username_exists($login)) { $login=$base.'.'.$n; $n++; }
-        } elseif ($login_auto && username_exists($login)) { $base=$login; $n=1; while(username_exists($login)) { $login=$base.'.'.$n; $n++; } }
-        $mode=sanitize_key($_POST['password_mode']??'auto');
-        if (!in_array($mode,array('auto','manual'),true)) $mode='auto';
-        $pass=$mode==='manual'?(string)wp_unslash($_POST['manual_password']??''):(string)wp_unslash($_POST['password']??'');
-        if ($mode==='auto' && strlen($pass)<12) { $pass=wp_generate_password(24,true,true); }
-        if (!$login||!validate_username($login)||!is_email($email)||strlen($pass)<12||username_exists($login)||email_exists($email)) wp_send_json_error(array('message'=>'Please provide a unique Login ID, valid email and a password of at least 12 characters.'),400);
-        $account_type=sanitize_key($_POST['account_type']??'agent');if(!in_array($account_type,array('agent','manager'),true))$account_type='agent';if($account_type==='manager'&&!current_user_can('manage_options'))wp_send_json_error(array('message'=>'Only a site administrator can create a support-manager account.'),403);$account_role=$account_type==='manager'?'hc_support_manager':'hc_support_agent';
-        $manager_id=absint($_POST['manager_id']??0);
-        if($account_type==='agent'){
-            if(!class_exists('HC_Agent_Team_Management'))wp_send_json_error(array('message'=>'Team management is unavailable. The agent account was not created.'),503);
-            $manager_options=HC_Agent_Team_Management::get_manager_options();$valid_manager_ids=array_map('absint',array_column($manager_options,'id'));
-            if(!$manager_id||!in_array($manager_id,$valid_manager_ids,true))wp_send_json_error(array('message'=>'Select an active manager before creating this agent.'),400);
-        }
-        $id=wp_insert_user(array('user_login'=>$login,'user_email'=>$email,'display_name'=>$name?:$login,'user_pass'=>$pass,'role'=>$account_role));
-        if (is_wp_error($id)) wp_send_json_error(array('message'=>$id->get_error_message()),400);
-        if($account_type==='agent'){
-            $team_assignment=HC_Agent_Team_Management::assign_agent($id,$manager_id,get_current_user_id());
-            if(is_wp_error($team_assignment)){
-                require_once ABSPATH.'wp-admin/includes/user.php';
-                wp_delete_user($id);
-                wp_send_json_error(array('message'=>'The agent account was rolled back because the manager could not be assigned. '.$team_assignment->get_error_message()),400);
+            $base = sanitize_user(strtolower(remove_accents($name ?: (strstr($email, '@', true) ?: 'agent'))), true);
+            $base = trim(preg_replace('/[^a-z0-9._-]+/', '.', $base), '.-_');
+            if (!$base) $base = 'agent';
+            $login = $base;
+            $n = 1;
+            while (username_exists($login)) {
+                $login = $base . '.' . $n;
+                $n++;
+            }
+        } elseif ($login_auto && username_exists($login)) {
+            $base = $login;
+            $n = 1;
+            while (username_exists($login)) {
+                $login = $base . '.' . $n;
+                $n++;
             }
         }
-        // New agents receive an independent HelpCenter conversation limit. HCK
-        // tickets retain their own per-user capacity and default.
-        $default_live_capacity=max(1,min(500,absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity','1'))?:1));
-        $live_capacity=max(1,min(500,absint($_POST['live_capacity']??$default_live_capacity)?:$default_live_capacity));
-        $capacity_saved=false;
-        if(function_exists('hck_sync_agent_helpcenter_capacity')) $capacity_saved=hck_sync_agent_helpcenter_capacity($id,$live_capacity);
-        if(!$capacity_saved){
-            $capacity_map=json_decode((string)HC_Core::get_setting('hc_ai_support_agent_capacity_json','{}'),true);
-            if(!is_array($capacity_map))$capacity_map=array();
-            $capacity_map[(string)$id]=$live_capacity;
-            HC_Core::update_setting('hc_ai_support_agent_capacity_json',wp_json_encode($capacity_map));
+
+        $mode = sanitize_key(wp_unslash($input['password_mode'] ?? 'auto'));
+        if (!in_array($mode, array('auto', 'manual'), true)) $mode = 'auto';
+        $pass = $mode === 'manual'
+            ? (string) wp_unslash($input['manual_password'] ?? '')
+            : (string) wp_unslash($input['password'] ?? '');
+        if ($mode === 'auto' && strlen($pass) < 12) {
+            $pass = wp_generate_password(24, true, true);
         }
-        // The dedicated role already grants HelpCenter access. Do not also store
-        // the account in the additional-staff allow-list, or a later role revocation
-        // would leave it authorised by this redundant entry.
-        $subject=get_option('hc_escalation_agent_welcome_subject','Your HelpCenter agent account');
-        $body=get_option('hc_escalation_agent_welcome_body',"Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nTemporary password: {password}\nAgent portal: {portal}\n\nPlease sign in and change your password if required.");
-        $body=str_replace(array('{name}','{login}','{email}','{password}','{portal}'),array($name?:$login,$login,$email,$pass,home_url('/support-agent/login/')),$body); if(strpos(get_option('hc_escalation_agent_welcome_body',''),'{password}')===false)$body.="\n\nLogin ID: {$login}\nTemporary password: {$pass}";
-        $mail_sent=wp_mail($email,$subject,$body);
-        wp_send_json_success(array('id'=>$id,'login'=>$login,'account_type'=>$account_type,'password_mode'=>$mode,'email_sent'=>(bool)$mail_sent,'message'=>$mail_sent?'Agent account created and login details emailed.':'Agent account created, but the invitation email could not be sent. Please use the password shown below and check SMTP settings.','temporary_password'=>$mode==='auto'?$pass:''));
+
+        if (!$login || !validate_username($login) || !is_email($email)
+            || strlen($pass) < 12 || username_exists($login) || email_exists($email)) {
+            return new WP_Error('invalid_agent_account', 'Please provide a unique Login ID, valid email and a password of at least 12 characters.');
+        }
+
+        if (!class_exists('HC_Agent_Team_Management')) {
+            return new WP_Error('team_management_unavailable', 'Team management is unavailable. The agent account was not created.');
+        }
+        $manager_id = absint($input['manager_id'] ?? 0);
+        $manager_options = HC_Agent_Team_Management::get_manager_options();
+        $valid_manager_ids = array_map('absint', array_column($manager_options, 'id'));
+        if (!$manager_id || !in_array($manager_id, $valid_manager_ids, true)) {
+            return new WP_Error('manager_required', 'Select an active manager before creating this agent.');
+        }
+
+        $id = wp_insert_user(array(
+            'user_login' => $login,
+            'user_email' => $email,
+            'display_name' => $name ?: $login,
+            'user_pass' => $pass,
+            'role' => 'hc_support_agent',
+        ));
+        if (is_wp_error($id)) return $id;
+
+        $team_assignment = HC_Agent_Team_Management::assign_agent($id, $manager_id, $actor_id);
+        if (is_wp_error($team_assignment)) {
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+            wp_delete_user($id);
+            return new WP_Error(
+                'agent_manager_assignment_failed',
+                'The agent account was rolled back because the manager could not be assigned. ' . $team_assignment->get_error_message()
+            );
+        }
+
+        // New agents receive an independent HelpCenter conversation limit. HCK
+        // tickets retain their own separate per-user capacity and default.
+        $default_live_capacity = max(1, min(500, absint(HC_Core::get_setting('hc_ai_support_default_workload_capacity', '1')) ?: 1));
+        $live_capacity = max(1, min(500, absint($input['live_capacity'] ?? $default_live_capacity) ?: $default_live_capacity));
+        $capacity_saved = false;
+        if (function_exists('hck_sync_agent_helpcenter_capacity')) {
+            $capacity_saved = hck_sync_agent_helpcenter_capacity($id, $live_capacity);
+        }
+        if (!$capacity_saved) {
+            $capacity_map = json_decode((string) HC_Core::get_setting('hc_ai_support_agent_capacity_json', '{}'), true);
+            if (!is_array($capacity_map)) $capacity_map = array();
+            $capacity_map[(string) $id] = $live_capacity;
+            HC_Core::update_setting('hc_ai_support_agent_capacity_json', wp_json_encode($capacity_map));
+        }
+
+        // The dedicated role grants HelpCenter access; do not add this account
+        // to the separate staff allow-list as well.
+        $subject = get_option('hc_escalation_agent_welcome_subject', 'Your HelpCenter agent account');
+        $body = get_option(
+            'hc_escalation_agent_welcome_body',
+            "Hello {name},\n\nYour HelpCenter agent account has been created.\nLogin ID: {login}\nTemporary password: {password}\nAgent portal: {portal}\n\nPlease sign in and change your password if required."
+        );
+        $body = str_replace(
+            array('{name}', '{login}', '{email}', '{password}', '{portal}'),
+            array($name ?: $login, $login, $email, $pass, home_url('/support-agent/login/')),
+            $body
+        );
+        if (strpos(get_option('hc_escalation_agent_welcome_body', ''), '{password}') === false) {
+            $body .= "\n\nLogin ID: {$login}\nTemporary password: {$pass}";
+        }
+        $mail_sent = wp_mail($email, $subject, $body);
+
+        return array(
+            'id' => absint($id),
+            'login' => $login,
+            'account_type' => 'agent',
+            'password_mode' => $mode,
+            'email_sent' => (bool) $mail_sent,
+            'message' => $mail_sent
+                ? 'Agent account created and login details emailed.'
+                : 'Agent account created, but the invitation email could not be sent. Please check SMTP settings.',
+            'temporary_password' => $mode === 'auto' ? $pass : '',
+        );
     }
+
+    public static function create_agent() {
+        if (!self::supervisor() || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
+        }
+        $created = self::create_support_agent_account($_POST, get_current_user_id());
+        if (is_wp_error($created)) {
+            wp_send_json_error(array('message' => $created->get_error_message()), 400);
+        }
+        wp_send_json_success($created);
+    }
+
     /**
      * Force an agent offline, invalidate every WordPress session and return both
      * products' actionable work. Session destruction happens before ticket
