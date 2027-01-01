@@ -171,8 +171,37 @@ if (!function_exists('hc_platform_support_operations_is_request')) {
     }
 }
 
+if (!function_exists('hc_platform_control_panel_is_request')) {
+    function hc_platform_control_panel_is_request() {
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+        $request_path = rtrim((string) parse_url($request_uri, PHP_URL_PATH), '/');
+        $target_url = function_exists('home_url') ? home_url('/control-panel/') : '/control-panel/';
+        $target_path = rtrim((string) parse_url($target_url, PHP_URL_PATH), '/');
+        if ($request_path === $target_path) return true;
+        if (strpos($request_path, $target_path . '/') !== 0) return false;
+        $remainder = trim(substr($request_path, strlen($target_path)), '/');
+        return (bool) preg_match('/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/', $remainder);
+    }
+}
+
 if (!function_exists('hc_platform_support_operations_request_fallback')) {
     function hc_platform_support_operations_request_fallback() {
+        if (hc_platform_control_panel_is_request()) {
+            $request_path = rtrim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/');
+            $target_path = rtrim((string) parse_url(home_url('/control-panel/'), PHP_URL_PATH), '/');
+            $section_path = trim(substr($request_path, strlen($target_path)), '/');
+            if (function_exists('set_query_var')) {
+                set_query_var('hc_page', 'control-panel');
+                set_query_var('hc_control_panel_route', $section_path);
+            }
+            $query = $GLOBALS['wp_query'] ?? null;
+            if (is_object($query) && method_exists($query, 'set')) {
+                $query->set('hc_page', 'control-panel');
+                $query->set('hc_control_panel_route', $section_path);
+                $query->is_404 = false;
+            }
+            return;
+        }
         if (!hc_platform_support_operations_is_request()) return;
         $request_path = rtrim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH), '/');
         $target_path = rtrim((string) parse_url(home_url('/support-operations/'), PHP_URL_PATH), '/');
@@ -192,7 +221,7 @@ if (!function_exists('hc_platform_support_operations_request_fallback')) {
 
 if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
     function hc_platform_support_operations_fatal_diagnostic() {
-        if (!hc_platform_support_operations_is_request()) return;
+        if (!hc_platform_support_operations_is_request() && !hc_platform_control_panel_is_request()) return;
 
         $error = error_get_last();
         $fatal_types = array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR);
@@ -245,7 +274,7 @@ if (!function_exists('hc_platform_support_operations_fatal_diagnostic')) {
     }
 }
 
-if (function_exists('add_action') && hc_platform_support_operations_is_request()) {
+if (function_exists('add_action') && (hc_platform_support_operations_is_request() || hc_platform_control_panel_is_request())) {
     $GLOBALS['hc_platform_support_ops_boot_stage'] = 'combined plugin entry';
     $GLOBALS['hc_platform_support_ops_buffer_level'] = ob_get_level();
     ob_start();
@@ -256,7 +285,7 @@ if (function_exists('add_action') && hc_platform_support_operations_is_request()
 
 if (defined('HC_VERSION')) {
     add_action('template_redirect', function () {
-        if (!hc_platform_support_operations_is_request()) return;
+        if (!hc_platform_support_operations_is_request() && !hc_platform_control_panel_is_request()) return;
         wp_die(
             '<h1>Support Operations is blocked by a duplicate HelpCenter loader</h1><p>The HelpCenter core is already loaded before this plugin. Disable the legacy theme HelpCenter loader or duplicate HelpCenter plugin, then reload this page. HCK may remain loaded independently.</p>',
             'Duplicate HelpCenter installation',
