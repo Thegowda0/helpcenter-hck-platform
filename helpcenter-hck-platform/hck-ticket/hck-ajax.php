@@ -2446,7 +2446,7 @@ function hck_ajax_admin_change_agent() {
         !$is_supervisor,
         false,
         false,
-        false,
+        true,
         !empty($_POST['override_queue_exclusion'])
     );
 
