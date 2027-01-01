@@ -44,43 +44,68 @@ $agent_manager_users = array_values(array_filter((array)$agent_users, function($
 $agent_total_count = count($agent_users);
 $agent_manager_count = count($agent_manager_users);
 $agent_available_count = 0;
+$agent_busy_count = 0;
+$agent_offline_count = 0;
 $agent_excluded_count = 0;
 $agent_directory_user_ids = array_map('absint', wp_list_pluck($agent_users, 'ID'));
 $agent_queue_states = class_exists('HC_Agent_Team_Management')
     ? HC_Agent_Team_Management::queue_states_for_users($agent_directory_user_ids)
     : array();
+$agent_ids_only = array_map('absint', wp_list_pluck(array_values(array_filter($agent_users,function($user){return in_array('hc_support_agent',(array)$user->roles,true);})), 'ID'));
+$agent_manager_assignments = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::manager_assignments_for_users($agent_ids_only) : array();
+$agent_team_counts = array();
+foreach ($agent_manager_assignments as $assigned_agent_id=>$assigned_manager_id) {
+    $assigned_manager_id=absint($assigned_manager_id);
+    if ($assigned_manager_id) $agent_team_counts[$assigned_manager_id]=($agent_team_counts[$assigned_manager_id]??0)+1;
+}
 $agent_hc_workload_total = 0;
 $agent_hck_workload_total = 0;
+$agent_now = (int)current_time('timestamp');
 foreach ($agent_users as $agent_user) {
     $agent_user_id = (int)$agent_user->ID;
     $presence = $agent_presence[$agent_user_id] ?? array();
-    if (!empty($presence['is_available'])) $agent_available_count++;
+    $last_seen = !empty($presence['last_seen']) ? strtotime((string)$presence['last_seen']) : false;
+    $online = !empty($presence['is_available']) && $last_seen !== false && $last_seen >= ($agent_now - 35);
+    $hc_count = function_exists('hck_get_agent_helpcenter_workload_count') ? hck_get_agent_helpcenter_workload_count($agent_user_id) : null;
+    $hck_count = function_exists('hck_get_agent_ticket_workload_count') ? hck_get_agent_ticket_workload_count($agent_user_id) : null;
+    $hc_capacity = function_exists('hck_get_agent_helpcenter_capacity') ? hck_get_agent_helpcenter_capacity($agent_user_id) : max(1,min(500,absint($capacity_map[(string)$agent_user_id]??$default_live_capacity)));
+    $hck_capacity = function_exists('hck_get_agent_ticket_capacity') ? hck_get_agent_ticket_capacity($agent_user_id) : max(1,min(500,absint(get_user_meta($agent_user_id,'hck_agent_capacity',true)?:15)));
+    if (is_numeric($hc_count) && (int)$hc_count >= 0 && (int)$hc_count < PHP_INT_MAX) $agent_hc_workload_total += (int)$hc_count;
+    if (is_numeric($hck_count) && (int)$hck_count >= 0 && (int)$hck_count < PHP_INT_MAX) $agent_hck_workload_total += (int)$hck_count;
     $queues = $agent_queue_states[$agent_user_id] ?? array();
     if (!empty($queues['helpcenter']['excluded']) || !empty($queues['hck']['excluded'])) $agent_excluded_count++;
-    if (function_exists('hck_get_agent_helpcenter_workload_count')) {
-        $count = hck_get_agent_helpcenter_workload_count($agent_user_id);
-        if (is_numeric($count) && (int)$count >= 0 && (int)$count < PHP_INT_MAX) $agent_hc_workload_total += (int)$count;
-    }
-    if (function_exists('hck_get_agent_ticket_workload_count')) {
-        $count = hck_get_agent_ticket_workload_count($agent_user_id);
-        if (is_numeric($count) && (int)$count >= 0 && (int)$count < PHP_INT_MAX) $agent_hck_workload_total += (int)$count;
-    }
+    $cooldown_until = !empty($presence['cooldown_until']) ? strtotime((string)$presence['cooldown_until']) : false;
+    $is_cooling = $cooldown_until !== false && $cooldown_until > $agent_now;
+    $at_capacity = (is_numeric($hc_count) && is_numeric($hc_capacity) && (int)$hc_capacity>0 && (int)$hc_count >= (int)$hc_capacity)
+        || (is_numeric($hck_count) && is_numeric($hck_capacity) && (int)$hck_capacity>0 && (int)$hck_count >= (int)$hck_capacity);
+    if (!$online) $agent_offline_count++;
+    elseif ($is_cooling || $at_capacity) $agent_busy_count++;
+    else $agent_available_count++;
 }
 $agent_unassigned_hc = null;
 $agent_unassigned_hck = null;
 $agent_open_bug_reports = null;
+$agent_hc_followups = null;
+$agent_hck_followups = null;
+$agent_activity = array();
 $agent_hc_table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($ticket_table))) === $ticket_table;
 if ($agent_hc_table_exists) {
     $agent_unassigned_hc = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$ticket_table} WHERE assigned_agent_id=0 AND status IN ('queued','active','waiting_agent','waiting_customer','pending_email')");
+    $agent_hc_followups = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$ticket_table} WHERE status IN ('waiting_customer','pending_email')");
 }
 $agent_hck_table = $wpdb->prefix . 'hck_tickets';
 $agent_hck_table_exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($agent_hck_table))) === $agent_hck_table;
 if ($agent_hck_table_exists) {
     $agent_unassigned_hck = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$agent_hck_table} WHERE (agent_id IS NULL OR agent_id=0) AND (assigned_to IS NULL OR assigned_to=0) AND (merged_into IS NULL OR merged_into=0) AND status NOT IN ('resolved','closed')");
+    $agent_hck_followups = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$agent_hck_table} WHERE (merged_into IS NULL OR merged_into=0) AND status='awaiting_reply'");
 }
 $agent_bug_table = $wpdb->prefix . 'hc_agent_bug_reports';
 if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($agent_bug_table))) === $agent_bug_table) {
-    $agent_open_bug_reports = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$agent_bug_table} WHERE status IN ('new','in_review','waiting_agent')");
+    $agent_open_bug_reports = (int)$wpdb->get_var("SELECT COUNT(*) FROM {$agent_bug_table} WHERE status IN ('new','reopened','in_review','waiting_agent')");
+}
+$agent_activity_table=$wpdb->prefix.'hc_agent_team_audit';
+if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_activity_table)))===$agent_activity_table){
+    $agent_activity=$wpdb->get_results("SELECT ev.*,actor.display_name AS actor_name,subject.display_name AS subject_name FROM {$agent_activity_table} ev LEFT JOIN {$wpdb->users} actor ON actor.ID=ev.actor_id LEFT JOIN {$wpdb->users} subject ON subject.ID=ev.subject_id ORDER BY ev.id DESC LIMIT 8");
 }
 
 
