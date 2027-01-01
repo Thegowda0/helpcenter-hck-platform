@@ -60,6 +60,27 @@ hc_account_lifecycle_check(
     && strpos($cleanup,'hck_ticket_logs')===false,
     'cleanup closes active side conversations but retains historical ticket and audit ownership'
 );
+$team_management=(string)file_get_contents($root.'helpcenter/class-hc-agent-team-management.php');
+$deleted_team=hc_account_lifecycle_method($team_management,'public static function cleanup_deleted_user(','public static function render_admin_panel(');
+hc_account_lifecycle_check(
+    strpos($deleted_team,'team_table_is_transactional()')!==false
+    && strpos($deleted_team,'START TRANSACTION')!==false
+    && strpos($deleted_team,'FOR UPDATE')!==false
+    && strpos($deleted_team,'valid_manager_id($replacement_id)')!==false,
+    'ordinary WordPress manager deletion locks team rows and requires a verified active replacement'
+);
+hc_account_lifecycle_check(
+    strpos($deleted_team,"'deleted_manager_team_reassigned'")!==false
+    && strpos($deleted_team,'$updated === false')!==false
+    && strpos($deleted_team,'$audit_saved !== 1')!==false
+    && strpos($deleted_team,"query('COMMIT')")!==false,
+    'external manager deletion reassignments are audited and committed only after checked writes'
+);
+hc_account_lifecycle_check(
+    strpos($deleted_team,'update_user_meta($agent_id, \'hc_support_manager_id\', $replacement_id)')!==false
+    && strpos($deleted_team,'Team records were preserved for administrator repair')!==false,
+    'agent manager metadata is synchronized after commit and no-fallback cases preserve relationships'
+);
 
 $retry=hc_account_lifecycle_method($portal,'private static function queue_deleted_agent_cleanup(','public static function manage_agent(');
 hc_account_lifecycle_check(

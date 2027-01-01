@@ -998,19 +998,69 @@ final class HC_Agent_Team_Management {
         $tables = self::tables();
         $id = absint($user_id);
         if (!$id) return;
+        if (!self::team_table_is_transactional()) {
+            error_log('[HelpCenter teams] Deleted-user cleanup for account ' . $id . ' was deferred because team storage is not transactional.');
+            return;
+        }
+        $replacement_id = self::default_manager_id($id);
+        if ($wpdb->query('START TRANSACTION') === false) {
+            error_log('[HelpCenter teams] Deleted-user cleanup could not start for account ' . $id . '. Team records were left unchanged.');
+            return;
+        }
         $wpdb->last_error = '';
-        $direct_report_ids = $wpdb->get_col($wpdb->prepare("SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d", $id));
+        $direct_report_ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d ORDER BY agent_id ASC FOR UPDATE",
+            $id
+        ));
         if (!empty($wpdb->last_error) || !is_array($direct_report_ids)) {
+            $wpdb->query('ROLLBACK');
             error_log('[HelpCenter teams] Could not verify direct reports during deleted-user cleanup for account ' . $id . '. Team records were left unchanged.');
             return;
         }
-        if ($direct_report_ids) {
-            error_log('[HelpCenter teams] Account ' . $id . ' was deleted outside the guarded manager flow while direct reports remained. No team reassignment was performed.');
+        $direct_report_ids = array_values(array_unique(array_filter(array_map('absint', $direct_report_ids))));
+        if ($direct_report_ids && !self::valid_manager_id($replacement_id)) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter teams] Deleted manager ' . $id . ' still has direct reports but no active replacement manager exists. Team records were preserved for administrator repair.');
             return;
         }
-        $wpdb->delete($tables['teams'],array('agent_id'=>$id),array('%d'));
+        if ($direct_report_ids) {
+            $updated = $wpdb->update(
+                $tables['teams'],
+                array('manager_id'=>$replacement_id,'updated_by'=>0,'updated_at'=>current_time('mysql')),
+                array('manager_id'=>$id),
+                array('%d','%d','%s'),
+                array('%d')
+            );
+            if ($updated === false || (int)$updated !== count($direct_report_ids)) {
+                $wpdb->query('ROLLBACK');
+                error_log('[HelpCenter teams] Deleted-manager reassignment failed for account ' . $id . '. Existing team relationships were preserved.');
+                return;
+            }
+            $audit_saved = $wpdb->insert($tables['audit'], array(
+                'actor_id'=>0,
+                'subject_id'=>$id,
+                'action_key'=>'deleted_manager_team_reassigned',
+                'old_value'=>wp_json_encode(array('manager_id'=>$id,'agent_ids'=>$direct_report_ids)),
+                'new_value'=>wp_json_encode(array('manager_id'=>$replacement_id,'agent_ids'=>$direct_report_ids)),
+                'created_at'=>current_time('mysql'),
+            ), array('%d','%d','%s','%s','%s','%s'));
+            if ($audit_saved !== 1) {
+                $wpdb->query('ROLLBACK');
+                error_log('[HelpCenter teams] Deleted-manager reassignment audit failed for account ' . $id . '. Existing team relationships were preserved.');
+                return;
+            }
+        }
+        $team_deleted = $wpdb->delete($tables['teams'],array('agent_id'=>$id),array('%d'));
+        $queue_deleted = $wpdb->delete($tables['queues'],array('user_id'=>$id),array('%d'));
+        if ($team_deleted === false || $queue_deleted === false || $wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            error_log('[HelpCenter teams] Deleted-user relationship cleanup did not commit for account ' . $id . '.');
+            return;
+        }
+        foreach ($direct_report_ids as $agent_id) {
+            update_user_meta($agent_id, 'hc_support_manager_id', $replacement_id);
+        }
         delete_user_meta($id, 'hc_support_manager_id');
-        $wpdb->delete($tables['queues'],array('user_id'=>$id),array('%d'));
     }
 
     public static function render_admin_panel() {
