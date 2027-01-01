@@ -1723,7 +1723,9 @@ final class HC_Control_Panel {
         <section class="hcp-cp-quick-links">
             <a href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>"><i class="fa-solid fa-users" aria-hidden="true"></i><span><strong>Agent Directory</strong><small>Presence and separate product capacity</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
             <a href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/')); ?>"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><span><strong>Teams & Management</strong><small>Manager ownership and team workload</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            <?php if (current_user_can('manage_options')): ?>
             <a href="<?php echo esc_url(home_url('/control-panel/settings/general/')); ?>"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span><strong>Control Panel Settings</strong><small>Assignment, notifications and security</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            <?php endif; ?>
         </section>
         <?php
     }
