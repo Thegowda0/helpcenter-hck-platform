@@ -34,8 +34,14 @@ hc_team_check(strpos($team,'$was_manager && $new_role === \'hc_support_agent\'')
 $create=hc_team_method($portal,'public static function create_support_agent_account(','public static function create_agent()');
 hc_team_check(strpos($create,'$manager_id = absint($input[\'manager_id\'] ?? 0)')!==false && strpos($create,'Select an active manager before creating this agent.')!==false && strpos($create,'HC_Agent_Team_Management::assign_agent')!==false,'shared server-side agent creation service requires and stores a manager assignment');
 hc_team_check(strpos($portal,'self::create_support_agent_account($_POST, get_current_user_id())')!==false,'legacy agent creation endpoint delegates to the same validated account service');
+$directory_data=hc_team_method($portal,'public static function get_agent_directory_data(', 'public static function agent_directory()');
 $directory=hc_team_method($portal,'public static function agent_directory(){','public static function bulk_delete_agents()');
-hc_team_check(strpos($directory,'\'manager_id\'=>$manager_id')!==false && strpos($directory,'\'queue\'=>array(')!==false,'agent directory data includes manager and queue status');
+hc_team_check(
+    strpos($directory_data, "'manager_id'=>$manager_id")!==false
+    && strpos($directory_data, "'queue'=>array(")!==false
+    && strpos($directory, 'self::get_agent_directory_data(')!==false,
+    'shared agent directory data service includes manager and queue status and the legacy endpoint delegates to it'
+);
 $claim=hc_team_method($portal,'public static function claim() {','public static function presence()');
 hc_team_check(strpos($claim,'is_queue_excluded($uid,\'helpcenter\')')!==false,'excluded HelpCenter agents cannot self-claim unassigned conversations');
 $hcEligible=hc_team_method($hcLive,'private static function eligible_agent_ids() {','private static function agent_capacity(');
