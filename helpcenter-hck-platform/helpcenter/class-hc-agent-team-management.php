@@ -517,6 +517,29 @@ final class HC_Agent_Team_Management {
             self::audit($actor_id,$manager_id,'manager_permissions_changed',null,array('permissions'=>$permissions));
             wp_send_json_success(array('message'=>'Manager permissions saved.'));
         }
+        if ($task === 'note') {
+            self::request_guard();
+            $agent_id = absint($_POST['agent_id'] ?? 0);
+            if (!self::actor_can_manage_agent($actor_id,$agent_id,'team_notes')) {
+                wp_send_json_error(array('message'=>'You are not allowed to view or write private notes for this agent.'),403);
+            }
+            $note = sanitize_textarea_field(wp_unslash($_POST['note'] ?? ''));
+            $length = function_exists('mb_strlen') ? mb_strlen($note) : strlen($note);
+            if ($length < 2 || $length > 5000) wp_send_json_error(array('message'=>'Enter a private note between 2 and 5,000 characters.'),400);
+            $manager_id = user_can($actor_id,'manage_options') ? self::get_agent_manager_id($agent_id) : $actor_id;
+            if (!$manager_id || !self::valid_manager_id($manager_id,$agent_id)) wp_send_json_error(array('message'=>'A valid manager is required to store this note.'),409);
+            $tables = self::tables();
+            $saved = $wpdb->insert($tables['notes'],array(
+                'manager_id'=>$manager_id,
+                'agent_id'=>$agent_id,
+                'note_text'=>$note,
+                'created_by'=>$actor_id,
+                'created_at'=>current_time('mysql'),
+            ),array('%d','%d','%s','%d','%s'));
+            if (!$saved) wp_send_json_error(array('message'=>'The private coaching note could not be saved.'),500);
+            self::audit($actor_id,$agent_id,'manager_private_note_added',null,array('note_id'=>(int)$wpdb->insert_id));
+            wp_send_json_success(array('message'=>'Private coaching note saved.','note_id'=>(int)$wpdb->insert_id));
+        }
         if ($task === 'assign_manager') {
             $agent_id = absint($_POST['agent_id'] ?? 0);
             $manager_id = absint($_POST['manager_id'] ?? 0);
@@ -833,6 +856,46 @@ final class HC_Agent_Team_Management {
             });
         })();
         </script>
+        <?php
+    }
+
+    private static function private_notes_for_manager($manager_id, $agent_id, $limit = 20) {
+        global $wpdb;
+        $tables = self::tables();
+        $limit = max(1,min(50,absint($limit) ?: 20));
+        $sql = $wpdb->prepare(
+            "SELECT n.id,n.note_text,n.created_at,n.created_by,u.display_name
+             FROM {$tables['notes']} n
+             LEFT JOIN {$wpdb->users} u ON u.ID=n.created_by
+             WHERE n.manager_id=%d AND n.agent_id=%d
+             ORDER BY n.id DESC LIMIT %d",
+            absint($manager_id),absint($agent_id),$limit
+        );
+        $rows = $wpdb->get_results($sql);
+        return is_array($rows) ? $rows : array();
+    }
+
+    private static function render_manager_note_thread($manager_id, $agent_id) {
+        if (!self::actor_can_manage_agent(get_current_user_id(),$agent_id,'team_notes')) return;
+        $notes = self::private_notes_for_manager($manager_id,$agent_id,12);
+        ?>
+        <div class="hc-agent-private-notes" data-private-note-agent="<?php echo (int)$agent_id; ?>">
+            <div class="hc-agent-private-notes-head"><strong><i class="fa-solid fa-lock"></i> Private coaching notes</strong><small>Only this manager and authorized administrators can view these notes.</small></div>
+            <?php if ($notes): ?>
+                <div class="hc-agent-private-note-list">
+                    <?php foreach (array_reverse($notes) as $note): ?>
+                        <article><p><?php echo nl2br(esc_html((string)$note->note_text)); ?></p><small><?php echo esc_html($note->display_name ?: 'Authorized administrator'); ?> · <?php echo esc_html((string)$note->created_at); ?></small></article>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <p class="hc-agent-private-note-empty">No private coaching notes yet.</p>
+            <?php endif; ?>
+            <form class="hc-agent-private-note-form">
+                <textarea name="note" rows="2" maxlength="5000" required placeholder="Add a private coaching or training note…"></textarea>
+                <button type="submit" class="button button-small"><i class="fa-solid fa-lock"></i> Save private note</button>
+                <span role="status" aria-live="polite"></span>
+            </form>
+        </div>
         <?php
     }
 
