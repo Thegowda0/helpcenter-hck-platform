@@ -92,6 +92,9 @@ if (!$cp_valid) status_header(404);
 
 $cp_current_user_name = $cp_user->display_name ?: $cp_user->user_login;
 $cp_current_role = current_user_can('manage_options') ? 'Administrator' : 'Support Manager';
+$cp_initial = function_exists('mb_strtoupper') && function_exists('mb_substr')
+    ? mb_strtoupper(mb_substr($cp_current_user_name, 0, 1))
+    : strtoupper(substr($cp_current_user_name, 0, 1));
 $cp_search = isset($_GET['q']) ? sanitize_text_field(wp_unslash($_GET['q'])) : '';
 $cp_primary_nav = array('overview', 'create-account', 'agent-directory', 'teams-and-management', 'announcements', 'bug-reports');
 $cp_admin_nav = array('users-and-roles', 'settings');
@@ -227,7 +230,9 @@ button,input{font:inherit}
         </nav>
     </div>
     <div class="hcp-sidebar-bottom">
+        <?php if (current_user_can('manage_options')): ?>
         <a href="<?php echo esc_url(home_url('/helpcenter/admin/')); ?>"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><span>HelpCenter Admin</span></a>
+        <?php endif; ?>
         <?php if (current_user_can('manage_options') || (function_exists('hck_is_supervisor_user') && hck_is_supervisor_user())): ?>
         <a href="<?php echo esc_url(home_url('/support-operations/')); ?>"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>Support Operations</span></a>
         <?php endif; ?>
@@ -263,7 +268,7 @@ button,input{font:inherit}
                 <input id="hcp-global-search" type="search" name="q" value="<?php echo esc_attr($cp_search); ?>" placeholder="Search staff…">
             </form>
             <div class="hcp-user-menu">
-                <span class="hcp-user-avatar" aria-hidden="true"><?php echo esc_html(mb_strtoupper(mb_substr($cp_current_user_name, 0, 1))); ?></span>
+                <span class="hcp-user-avatar" aria-hidden="true"><?php echo esc_html($cp_initial); ?></span>
                 <span class="hcp-user-meta"><strong><?php echo esc_html($cp_current_user_name); ?></strong><small><?php echo esc_html($cp_current_role); ?></small></span>
                 <a class="hcp-logout" href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>" aria-label="Sign out" title="Sign out"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></a>
             </div>
