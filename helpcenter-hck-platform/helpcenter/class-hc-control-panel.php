@@ -1785,14 +1785,16 @@ final class HC_Control_Panel {
         self::require_manager_or_admin('hc_cp_announcement_action');
         global $wpdb;
         $announcements = $wpdb->prefix . 'hc_agent_announcements';
-        $task = sanitize_key(wp_unslash($_POST['task'] ?? 'create'));
+        $task_raw = isset($_POST['task']) && is_scalar($_POST['task']) ? wp_unslash($_POST['task']) : 'create';
+        $task = sanitize_key($task_raw);
         if (!self::table_is_available($announcements)) {
             self::set_flash('announcements', 'error', 'Announcement storage is unavailable. No changes were made.');
             self::redirect('announcements');
         }
 
         if ($task === 'archive') {
-            $id = absint($_POST['announcement_id'] ?? 0);
+            $id_raw = isset($_POST['announcement_id']) && is_scalar($_POST['announcement_id']) ? wp_unslash($_POST['announcement_id']) : 0;
+            $id = absint($id_raw);
             $row = $id ? $wpdb->get_row($wpdb->prepare("SELECT id,created_by,status FROM {$announcements} WHERE id=%d", $id)) : null;
             if (!$row || (!current_user_can('manage_options') && (int) $row->created_by !== get_current_user_id())) {
                 self::set_flash('announcements', 'error', 'This announcement is not available for you to archive.');
@@ -1808,10 +1810,14 @@ final class HC_Control_Panel {
             self::redirect('announcements');
         }
 
-        $title = sanitize_text_field(wp_unslash($_POST['title'] ?? ''));
-        $message = sanitize_textarea_field(wp_unslash($_POST['message'] ?? ''));
-        $severity = sanitize_key(wp_unslash($_POST['severity'] ?? 'info'));
-        $link = esc_url_raw(wp_unslash($_POST['link_url'] ?? ''));
+        $title_raw = isset($_POST['title']) && is_scalar($_POST['title']) ? wp_unslash($_POST['title']) : '';
+        $message_raw = isset($_POST['message']) && is_scalar($_POST['message']) ? wp_unslash($_POST['message']) : '';
+        $severity_raw = isset($_POST['severity']) && is_scalar($_POST['severity']) ? wp_unslash($_POST['severity']) : 'info';
+        $link_raw = isset($_POST['link_url']) && is_scalar($_POST['link_url']) ? wp_unslash($_POST['link_url']) : '';
+        $title = sanitize_text_field($title_raw);
+        $message = sanitize_textarea_field($message_raw);
+        $severity = sanitize_key($severity_raw);
+        $link = esc_url_raw($link_raw);
         $title_length = function_exists('mb_strlen') ? mb_strlen($title) : strlen($title);
         $message_length = function_exists('mb_strlen') ? mb_strlen($message) : strlen($message);
         if ($title === '' || $title_length > 190 || $message === '' || $message_length > 5000
@@ -1823,10 +1829,14 @@ final class HC_Control_Panel {
         $recipients = array();
         $audience = 'all';
         if (current_user_can('manage_options')) {
-            $audience = sanitize_key(wp_unslash($_POST['audience'] ?? 'all'));
+            $audience_raw = isset($_POST['audience']) && is_scalar($_POST['audience']) ? wp_unslash($_POST['audience']) : 'all';
+            $audience = sanitize_key($audience_raw);
             if (!in_array($audience, array('all','selected'), true)) $audience = 'all';
             if ($audience === 'selected') {
-                $recipients = self::announcement_recipient_ids(wp_unslash($_POST['recipient_ids'] ?? array()));
+                $recipient_raw = isset($_POST['recipient_ids']) ? wp_unslash($_POST['recipient_ids']) : array();
+                if (!is_array($recipient_raw)) $recipient_raw = array();
+                $recipient_raw = array_values(array_filter($recipient_raw, 'is_scalar'));
+                $recipients = self::announcement_recipient_ids($recipient_raw);
                 if (!$recipients) {
                     self::set_flash('announcements', 'error', 'Choose at least one Support Agent or Support Manager.');
                     self::redirect('announcements');
@@ -1844,7 +1854,8 @@ final class HC_Control_Panel {
         }
 
         $expires = null;
-        $expires_raw = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
+        $expires_input = isset($_POST['expires_at']) && is_scalar($_POST['expires_at']) ? wp_unslash($_POST['expires_at']) : '';
+        $expires_raw = sanitize_text_field($expires_input);
         if ($expires_raw !== '') {
             $timestamp = strtotime($expires_raw);
             if (!$timestamp || $timestamp <= current_time('timestamp')) {
@@ -1903,16 +1914,26 @@ final class HC_Control_Panel {
 
         $is_admin = current_user_can('manage_options');
         $team_ids = self::current_manager_team_ids();
-        $rows = $wpdb->get_results("SELECT a.*,(SELECT COUNT(*) FROM {$reads} r WHERE r.announcement_id=a.id) AS read_count FROM {$announcements} a ORDER BY a.published_at DESC,a.id DESC LIMIT 80");
-        $visible = array();
-        foreach ((array) $rows as $row) {
-            if (!$is_admin && $row->audience !== 'all') {
-                $ids = array_values(array_filter(array_map('absint', preg_split('/[,;\s]+/', (string) $row->recipient_ids))));
-                if ((int) $row->created_by !== get_current_user_id()
-                    && !in_array(get_current_user_id(), $ids, true)
-                    && !array_intersect($team_ids, $ids)) continue;
+        $announcement_sql = "SELECT a.*,(SELECT COUNT(*) FROM {$reads} r WHERE r.announcement_id=a.id) AS read_count FROM {$announcements} a";
+        $announcement_args = array();
+        if (!$is_admin) {
+            $recipient_scope = array_values(array_unique(array_filter(array_merge($team_ids, array(get_current_user_id())))));
+            $recipient_checks = array();
+            foreach ($recipient_scope as $recipient_id) {
+                $recipient_checks[] = "FIND_IN_SET(%d, REPLACE(REPLACE(REPLACE(REPLACE(a.recipient_ids, ';', ','), ' ', ','), CHAR(9), ','), CHAR(10), ','), CHAR(13), ',')) > 0";
+                $announcement_args[] = $recipient_id;
             }
-            $visible[] = $row;
+            $scope_sql = $recipient_checks ? implode(' OR ', $recipient_checks) : '1=0';
+            array_unshift($announcement_args, get_current_user_id());
+            $announcement_sql .= " WHERE (a.audience='all' OR a.created_by=%d OR ({$scope_sql}))";
+        }
+        $announcement_sql .= " ORDER BY a.published_at DESC,a.id DESC LIMIT 80";
+        $wpdb->last_error = '';
+        $announcement_query = $announcement_args ? $wpdb->prepare($announcement_sql, $announcement_args) : $announcement_sql;
+        $visible = $wpdb->get_results($announcement_query);
+        if (!empty($wpdb->last_error) || !is_array($visible)) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">Announcements could not be loaded because the database query failed. No announcement history was changed.</div>';
+            $visible = array();
         }
         $recipients = $is_admin ? get_users(array(
             'role__in' => array('hc_support_agent','hc_support_manager'),

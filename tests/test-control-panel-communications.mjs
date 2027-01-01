@@ -91,4 +91,23 @@ assert.match(controlPanel, /isset\(\$_POST\['status'\]\) && is_scalar\(\$_POST\[
 assert.match(controlPanel, /isset\(\$_POST\['admin_note'\]\) && is_scalar\(\$_POST\['admin_note'\]\)/,
   'array/object internal notes are rejected before text sanitization');
 
+assert.match(controlPanel, /isset\(\$_POST\['title'\]\) && is_scalar\(\$_POST\['title'\]\)/,
+  'announcement title fields reject array/object input before sanitization');
+assert.match(controlPanel, /isset\(\$_POST\['message'\]\) && is_scalar\(\$_POST\['message'\]\)/,
+  'announcement message fields reject array/object input before sanitization');
+assert.match(controlPanel, /isset\(\$_POST\['recipient_ids'\]\).*is_array\(\$recipient_raw\)/s,
+  'announcement recipients are constrained to a flat array of scalar IDs');
+assert.match(controlPanel, /FIND_IN_SET\(%d, REPLACE\(REPLACE\(REPLACE\(REPLACE\(a\.recipient_ids/,
+  'manager announcement visibility matches complete IDs in the existing recipient list');
+assert.match(controlPanel, /a\.audience='all' OR a\.created_by=%d/,
+  'manager announcement history includes all-staff notices and their own announcements in SQL');
+assert.match(controlPanel, /ORDER BY a\.published_at DESC,a\.id DESC LIMIT 80/,
+  'announcement history applies its result limit after the visibility scope');
+assert.match(controlPanel, /\$wpdb->prepare\(\$announcement_sql, \$announcement_args\)/,
+  'manager announcement SQL uses prepared recipient IDs');
+assert.match(controlPanel, /Announcements could not be loaded because the database query failed/,
+  'announcement history database errors are not presented as empty history');
+assert.doesNotMatch(controlPanel, /if \(!\$is_admin && \$row->audience !== 'all'\)/,
+  'manager announcement filtering no longer happens after the database limit');
+
 console.log('PASS: Control Panel announcements, read receipts, manager scope, bug report triage and standard POST actions');
