@@ -99,91 +99,285 @@ class HC_Agent_Bug_Reports {
         }
     }
 
+    private static function request_guard() {
+        if (!is_user_logged_in() || !check_ajax_referer('hc_nonce','nonce',false)) {
+            wp_send_json_error(array('message'=>'Your session expired. Refresh and try again.'),403);
+        }
+    }
+
     private static function admin_guard() {
-        if (!current_user_can('manage_options') || !check_ajax_referer('hc_nonce', 'nonce', false)) {
+        self::request_guard();
+        if (!current_user_can('manage_options')) {
             wp_send_json_error(array('message' => 'Administrator permission required.'), 403);
         }
     }
 
+    private static function manager_can_triage($manager_id) {
+        return class_exists('HC_Agent_Team_Management')
+            && HC_Agent_Team_Management::actor_has_permission($manager_id,'team_bug_reports');
+    }
+
+    private static function report_access($actor_id, $report) {
+        $actor_id=absint($actor_id);
+        if (!$actor_id || !$report) return false;
+        if (user_can($actor_id,'manage_options')) return true;
+        if (!self::manager_can_triage($actor_id)) return false;
+        $reporter=absint($report->user_id);
+        return class_exists('HC_Agent_Team_Management')
+            && HC_Agent_Team_Management::actor_can_manage_agent($actor_id,$reporter,'team_bug_reports');
+    }
+
+    private static function history($report_id,$actor_id,$action,$old_value=null,$new_value=null) {
+        global $wpdb;
+        $wpdb->insert(self::table('history'),array(
+            'report_id'=>absint($report_id),'actor_id'=>absint($actor_id),
+            'action_key'=>sanitize_key($action),'old_value'=>wp_json_encode($old_value),
+            'new_value'=>wp_json_encode($new_value),'created_at'=>current_time('mysql')
+        ),array('%d','%d','%s','%s','%s','%s'));
+    }
+
+    private static function store_private_attachment($report_id,$actor_id) {
+        if (empty($_FILES['attachment']) || !is_array($_FILES['attachment'])) return true;
+        $file=$_FILES['attachment'];
+        $error=(int)($file['error']??UPLOAD_ERR_NO_FILE);
+        if ($error===UPLOAD_ERR_NO_FILE) return true;
+        if ($error!==UPLOAD_ERR_OK) return new WP_Error('upload_error','The attachment upload did not complete.');
+        $size=(int)($file['size']??0);
+        if ($size<1 || $size>5*1024*1024) return new WP_Error('upload_size','Attachments must be smaller than 5 MB.');
+        $tmp=(string)($file['tmp_name']??'');
+        if (!$tmp || !is_uploaded_file($tmp)) return new WP_Error('upload_invalid','The attachment upload could not be verified.');
+        $name=sanitize_file_name((string)($file['name']??'attachment'));
+        $type=wp_check_filetype_and_ext($tmp,$name);
+        $mime=(string)($type['type']??'');
+        $allowed=array('image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain');
+        if (!in_array($mime,$allowed,true)) return new WP_Error('upload_type','Attach a PNG, JPEG, WebP, GIF, PDF or plain-text file.');
+        $data=file_get_contents($tmp);
+        if (!is_string($data) || strlen($data)!==$size) return new WP_Error('upload_read','The attachment could not be read safely.');
+        global $wpdb;
+        $saved=$wpdb->insert(self::table('attachments'),array(
+            'report_id'=>absint($report_id),'file_name'=>$name,'mime_type'=>$mime,
+            'file_size'=>$size,'file_data'=>$data,'uploaded_by'=>absint($actor_id),
+            'created_at'=>current_time('mysql')
+        ),array('%d','%s','%s','%d','%s','%d','%s'));
+        if (!$saved) return new WP_Error('attachment_save','The private attachment could not be stored.');
+        return (int)$wpdb->insert_id;
+    }
+
     public static function submit() {
         self::agent_guard();
-        $uid = get_current_user_id();
-        $rate_key = 'hc_agent_bug_report_rate_' . $uid;
-        $rate = (int) get_transient($rate_key);
-        if ($rate >= 5) wp_send_json_error(array('message' => 'You have submitted several reports recently. Please wait before sending another.'), 429);
+        $uid=get_current_user_id();
+        $rate_key='hc_agent_bug_report_rate_'.$uid;
+        $rate=(int)get_transient($rate_key);
+        if($rate>=5)wp_send_json_error(array('message'=>'You have submitted several reports recently. Please wait before sending another.'),429);
 
-        $types = array('bug','technical','display','realtime','attachment','other');
-        $type = sanitize_key(wp_unslash($_POST['report_type'] ?? 'other'));
-        if (!in_array($type, $types, true)) $type = 'other';
-        $title = sanitize_text_field(wp_unslash($_POST['title'] ?? ''));
-        $description = sanitize_textarea_field(wp_unslash($_POST['description'] ?? ''));
-        $title_length = function_exists('mb_strlen') ? mb_strlen($title) : strlen($title);
-        $description_length = function_exists('mb_strlen') ? mb_strlen($description) : strlen($description);
-        if ($title === '' || $title_length > 190 || $description === '' || $description_length < 12 || $description_length > 8000) {
-            wp_send_json_error(array('message' => 'Add a short title and describe the problem in at least 12 characters (maximum 8,000).'), 400);
+        $types=array('bug','technical','display','realtime','attachment','other');
+        $type=sanitize_key(wp_unslash($_POST['report_type']??'other'));
+        if(!in_array($type,$types,true))$type='other';
+        $products=array('helpcenter','hck_ticket','support_operations');
+        $product=sanitize_key(wp_unslash($_POST['product']??'support_operations'));
+        if(!in_array($product,$products,true))$product='support_operations';
+        $priorities=array('normal','high','urgent','critical');
+        $priority=sanitize_key(wp_unslash($_POST['priority']??'normal'));
+        if(!in_array($priority,$priorities,true))$priority='normal';
+        $title=sanitize_text_field(wp_unslash($_POST['title']??''));
+        $description=sanitize_textarea_field(wp_unslash($_POST['description']??''));
+        $expected=sanitize_textarea_field(wp_unslash($_POST['expected_behavior']??''));
+        $actual=sanitize_textarea_field(wp_unslash($_POST['actual_behavior']??''));
+        $steps=sanitize_textarea_field(wp_unslash($_POST['reproduction_steps']??''));
+        $title_length=function_exists('mb_strlen')?mb_strlen($title):strlen($title);
+        $description_length=function_exists('mb_strlen')?mb_strlen($description):strlen($description);
+        if($title===''||$title_length>190||$description===''||$description_length<12||$description_length>8000){
+            wp_send_json_error(array('message'=>'Add a short title and describe the problem in at least 12 characters (maximum 8,000).'),400);
         }
-
-        $page_url = esc_url_raw(wp_unslash($_POST['page_url'] ?? ''));
-        $site_host = wp_parse_url(home_url('/'), PHP_URL_HOST);
-        $page_host = wp_parse_url($page_url, PHP_URL_HOST);
-        if ($page_url && $page_host && strtolower($page_host) !== strtolower($site_host)) $page_url = '';
-        $ticket = sanitize_text_field(wp_unslash($_POST['ticket_reference'] ?? ''));
-        $ticket = function_exists('mb_substr') ? mb_substr($ticket, 0, 100) : substr($ticket, 0, 100);
-        $browser = sanitize_text_field(wp_unslash($_POST['browser_info'] ?? ''));
-        $browser = function_exists('mb_substr') ? mb_substr($browser, 0, 500) : substr($browser, 0, 500);
+        if(strlen($expected)>8000||strlen($actual)>8000||strlen($steps)>12000){
+            wp_send_json_error(array('message'=>'Expected behaviour, actual behaviour or reproduction steps are too long.'),400);
+        }
+        $page_url=esc_url_raw(wp_unslash($_POST['page_url']??''));
+        $site_host=wp_parse_url(home_url('/'),PHP_URL_HOST);
+        $page_host=wp_parse_url($page_url,PHP_URL_HOST);
+        if($page_url&&$page_host&&strtolower($page_host)!==strtolower($site_host))$page_url='';
+        $ticket=sanitize_text_field(wp_unslash($_POST['ticket_reference']??''));
+        $ticket=function_exists('mb_substr')?mb_substr($ticket,0,100):substr($ticket,0,100);
+        $browser=sanitize_text_field(wp_unslash($_POST['browser_info']??''));
+        $browser=function_exists('mb_substr')?mb_substr($browser,0,500):substr($browser,0,500);
 
         global $wpdb;
-        $now = current_time('mysql');
-        $saved = $wpdb->insert(self::table(), array(
-            'user_id' => $uid,
-            'report_type' => $type,
-            'title' => $title,
-            'description' => $description,
-            'page_url' => $page_url,
-            'ticket_reference' => $ticket,
-            'browser_info' => $browser,
-            'status' => 'new',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ), array('%d','%s','%s','%s','%s','%s','%s','%s','%s','%s'));
-        if (!$saved) wp_send_json_error(array('message' => 'The report could not be saved. Please try again.'), 500);
-        set_transient($rate_key, $rate + 1, HOUR_IN_SECONDS);
-        wp_send_json_success(array('message' => 'Your report has been sent to the support administrators.', 'report_id' => (int) $wpdb->insert_id));
+        $now=current_time('mysql');
+        $saved=$wpdb->insert(self::table(),array(
+            'user_id'=>$uid,'report_type'=>$type,'product'=>$product,'priority'=>$priority,
+            'title'=>$title,'description'=>$description,'expected_behavior'=>$expected,
+            'actual_behavior'=>$actual,'reproduction_steps'=>$steps,'page_url'=>$page_url,
+            'ticket_reference'=>$ticket,'browser_info'=>$browser,'assigned_to'=>0,
+            'status'=>'new','created_at'=>$now,'updated_at'=>$now,
+        ),array('%d','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%s'));
+        if(!$saved)wp_send_json_error(array('message'=>'The report could not be saved. Please try again.'),500);
+        $report_id=(int)$wpdb->insert_id;
+        $attachment=self::store_private_attachment($report_id,$uid);
+        if(is_wp_error($attachment)){
+            $wpdb->delete(self::table(),array('id'=>$report_id),array('%d'));
+            wp_send_json_error(array('message'=>$attachment->get_error_message()),400);
+        }
+        self::history($report_id,$uid,'submitted',null,array('product'=>$product,'priority'=>$priority));
+        set_transient($rate_key,$rate+1,HOUR_IN_SECONDS);
+        wp_send_json_success(array('message'=>'Your report has been sent to the support triage queue.','report_id'=>$report_id));
+    }
+
+    public static function my_reports() {
+        self::agent_guard();
+        global $wpdb;
+        $uid=get_current_user_id();
+        $table=self::table();
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE user_id=%d ORDER BY created_at DESC LIMIT 50",$uid));
+        $out=array();
+        foreach((array)$rows as $row){
+            $comments=$wpdb->get_results($wpdb->prepare(
+                "SELECT c.id,c.body,c.created_at,u.display_name FROM ".self::table('comments')." c
+                 LEFT JOIN {$wpdb->users} u ON u.ID=c.author_id
+                 WHERE c.report_id=%d AND c.visibility='public' ORDER BY c.id ASC",
+                (int)$row->id
+            ));
+            $attachments=$wpdb->get_results($wpdb->prepare("SELECT id,file_name,mime_type,file_size FROM ".self::table('attachments')." WHERE report_id=%d",(int)$row->id));
+            $download=array();
+            foreach((array)$attachments as $attachment){
+                $download[]=array('id'=>(int)$attachment->id,'name'=>(string)$attachment->file_name,'mime'=>(string)$attachment->mime_type,'url'=>add_query_arg(array('action'=>'hc_agent_bug_attachment_download','attachment_id'=>(int)$attachment->id,'nonce'=>wp_create_nonce('hc_agent_portal')),admin_url('admin-ajax.php')));
+            }
+            $out[]=array(
+                'id'=>(int)$row->id,'title'=>(string)$row->title,'product'=>(string)$row->product,
+                'priority'=>(string)$row->priority,'status'=>(string)$row->status,'created_at'=>(string)$row->created_at,
+                'description'=>(string)$row->description,'expected_behavior'=>(string)$row->expected_behavior,
+                'actual_behavior'=>(string)$row->actual_behavior,'reproduction_steps'=>(string)$row->reproduction_steps,
+                'comments'=>array_map(function($comment){return array('body'=>(string)$comment->body,'created_at'=>(string)$comment->created_at,'author'=>(string)($comment->display_name?:'Support team'));},(array)$comments),
+                'attachments'=>$download
+            );
+        }
+        wp_send_json_success(array('reports'=>$out));
+    }
+
+    public static function download_attachment() {
+        global $wpdb;
+        $attachment_id=absint($_GET['attachment_id']??$_POST['attachment_id']??0);
+        if(!$attachment_id)wp_die('Attachment not found.',404);
+        $row=$wpdb->get_row($wpdb->prepare(
+            "SELECT a.file_name,a.mime_type,a.file_size,a.file_data,r.user_id,r.id AS report_id
+             FROM ".self::table('attachments')." a
+             INNER JOIN ".self::table()." r ON r.id=a.report_id
+             WHERE a.id=%d",
+            $attachment_id
+        ));
+        if(!$row)wp_die('Attachment not found.',404);
+        $actor_id=get_current_user_id();
+        $authorized=false;
+        if($actor_id===(int)$row->user_id && wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['nonce']??$_POST['nonce']??'')),'hc_agent_portal'))$authorized=true;
+        if(!$authorized && $actor_id && check_ajax_referer('hc_nonce','nonce',false)){
+            $report=(object)array('user_id'=>(int)$row->user_id);
+            $authorized=self::report_access($actor_id,$report);
+        }
+        if(!$authorized)wp_die('You are not allowed to access this attachment.',403);
+        nocache_headers();
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Type: '.(string)$row->mime_type);
+        header('Content-Length: '.(int)$row->file_size);
+        header('Content-Disposition: attachment; filename="'.str_replace(array('"',"\r","\n"),'',(string)$row->file_name).'"');
+        echo $row->file_data;
+        exit;
     }
 
     public static function admin_action() {
-        self::admin_guard();
+        self::request_guard();
         global $wpdb;
-        $table = self::table();
-        $task = sanitize_key(wp_unslash($_POST['task'] ?? 'list'));
-        if ($task === 'status') {
-            $id = absint($_POST['report_id'] ?? 0);
-            $status = sanitize_key(wp_unslash($_POST['status'] ?? 'new'));
-            if (!$id || !in_array($status, array('new','in_review','resolved'), true)) {
-                wp_send_json_error(array('message' => 'Choose a valid report and status.'), 400);
+        $table=self::table();
+        $actor_id=get_current_user_id();
+        $is_admin=current_user_can('manage_options');
+        $is_manager=class_exists('HC_Agent_Team_Management') && HC_Agent_Team_Management::actor_has_permission($actor_id,'team_bug_reports');
+        if(!$is_admin&&!$is_manager)wp_send_json_error(array('message'=>'Bug-report triage permission required.'),403);
+        $task=sanitize_key(wp_unslash($_POST['task']??'list'));
+        $report_id=absint($_POST['report_id']??0);
+        $report=$report_id?$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d",$report_id)):null;
+        if($task!=='list'&&(!$report||!self::report_access($actor_id,$report)))wp_send_json_error(array('message'=>'This report is outside your permitted team scope.'),403);
+
+        if($task==='status'){
+            $status=sanitize_key(wp_unslash($_POST['status']??'new'));
+            $allowed=array('new','in_review','waiting_agent','resolved','reopened');
+            if(!in_array($status,$allowed,true))wp_send_json_error(array('message'=>'Choose a valid report status.'),400);
+            $old=$report->status;
+            $updated=$wpdb->update($table,array('status'=>$status,'updated_at'=>current_time('mysql')),array('id'=>$report_id),array('%s','%s'),array('%d'));
+            if($updated===false)wp_send_json_error(array('message'=>'The report status could not be updated.'),500);
+            self::history($report_id,$actor_id,'status_changed',array('status'=>$old),array('status'=>$status));
+            wp_send_json_success(array('message'=>'Report status updated.'));
+        }
+        if($task==='assign'){
+            $assignee=absint($_POST['assigned_to']??0);
+            $target=$assignee?get_userdata($assignee):false;
+            if($assignee&&!$target)wp_send_json_error(array('message'=>'Choose an existing support account.'),400);
+            if($assignee){
+                $valid=in_array('hc_support_agent',(array)$target->roles,true)||in_array('hc_support_manager',(array)$target->roles,true);
+                if(!$valid)wp_send_json_error(array('message'=>'Only support agents or managers can be assigned this report.'),400);
+                if(!$is_admin && (!class_exists('HC_Agent_Team_Management') || !HC_Agent_Team_Management::actor_can_manage_agent($actor_id,$assignee,'team_bug_reports'))) {
+                    wp_send_json_error(array('message'=>'You may assign reports only to agents in your own team.'),403);
+                }
             }
-            $updated = $wpdb->update($table, array('status' => $status, 'updated_at' => current_time('mysql')), array('id' => $id), array('%s','%s'), array('%d'));
-            if ($updated === false) wp_send_json_error(array('message' => 'The report status could not be updated.'), 500);
-            wp_send_json_success(array('message' => 'Report status updated.'));
+            $old=(int)$report->assigned_to;
+            $updated=$wpdb->update($table,array('assigned_to'=>$assignee,'updated_at'=>current_time('mysql')),array('id'=>$report_id),array('%d','%s'),array('%d'));
+            if($updated===false)wp_send_json_error(array('message'=>'The report could not be assigned.'),500);
+            self::history($report_id,$actor_id,'assigned',array('assigned_to'=>$old),array('assigned_to'=>$assignee));
+            wp_send_json_success(array('message'=>'Report assignment saved.'));
         }
-        $rows = $wpdb->get_results("SELECT r.*, u.display_name, u.user_email, u.user_login FROM {$table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id ORDER BY FIELD(r.status,'new','in_review','resolved'), r.created_at DESC LIMIT 60");
-        $out = array();
-        foreach ((array) $rows as $row) {
-            $out[] = array(
-                'id' => (int) $row->id,
-                'agent' => (string) ($row->display_name ?: $row->user_login ?: 'Former user'),
-                'email' => (string) $row->user_email,
-                'type' => (string) $row->report_type,
-                'title' => (string) $row->title,
-                'description' => (string) $row->description,
-                'page_url' => (string) $row->page_url,
-                'ticket_reference' => (string) $row->ticket_reference,
-                'browser_info' => (string) $row->browser_info,
-                'status' => (string) $row->status,
-                'created_at' => (string) $row->created_at,
-            );
+        if($task==='priority'){
+            $priority=sanitize_key(wp_unslash($_POST['priority']??'normal'));
+            if(!in_array($priority,array('normal','high','urgent','critical'),true))wp_send_json_error(array('message'=>'Choose a valid priority.'),400);
+            $old=$report->priority;
+            $updated=$wpdb->update($table,array('priority'=>$priority,'updated_at'=>current_time('mysql')),array('id'=>$report_id),array('%s','%s'),array('%d'));
+            if($updated===false)wp_send_json_error(array('message'=>'Priority could not be updated.'),500);
+            self::history($report_id,$actor_id,'priority_changed',array('priority'=>$old),array('priority'=>$priority));
+            wp_send_json_success(array('message'=>'Priority updated.'));
         }
-        wp_send_json_success(array('reports' => $out));
+        if($task==='comment'||$task==='request_info'){
+            $body=sanitize_textarea_field(wp_unslash($_POST['body']??''));
+            $visibility=sanitize_key(wp_unslash($_POST['visibility']??'public'));
+            if($task==='request_info'){$visibility='public';$body=$body!==''?$body:'Please provide more information so we can investigate this report.';}
+            if(!in_array($visibility,array('public','internal'),true)||$body==='')wp_send_json_error(array('message'=>'Enter a reply or internal note.'),400);
+            if(!$is_admin && $visibility==='internal' && !self::report_access($actor_id,$report))wp_send_json_error(array('message'=>'Internal notes are not permitted for this report.'),403);
+            $saved=$wpdb->insert(self::table('comments'),array('report_id'=>$report_id,'author_id'=>$actor_id,'visibility'=>$visibility,'body'=>$body,'created_at'=>current_time('mysql')),array('%d','%d','%s','%s','%s'));
+            if(!$saved)wp_send_json_error(array('message'=>'The reply could not be saved.'),500);
+            if($task==='request_info')$wpdb->update($table,array('status'=>'waiting_agent','updated_at'=>current_time('mysql')),array('id'=>$report_id),array('%s','%s'),array('%d'));
+            self::history($report_id,$actor_id,$visibility==='internal'?'internal_note_added':'public_reply_added',null,null);
+            wp_send_json_success(array('message'=>$task==='request_info'?'More information requested.':'Report comment saved.'));
+        }
+        if($task==='list'){
+            if($is_admin){
+                $rows=$wpdb->get_results("SELECT r.*,u.display_name,u.user_email,u.user_login,a.display_name AS assignee_name
+                    FROM {$table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id LEFT JOIN {$wpdb->users} a ON a.ID=r.assigned_to
+                    ORDER BY FIELD(r.status,'new','reopened','in_review','waiting_agent','resolved'),FIELD(r.priority,'critical','urgent','high','normal'),r.created_at DESC LIMIT 100");
+            } else {
+                $agent_ids=class_exists('HC_Agent_Team_Management')?array_map('absint',wp_list_pluck(HC_Agent_Team_Management::agents_for_manager($actor_id),'ID')):array();
+                if(!$agent_ids){wp_send_json_success(array('reports'=>array()));}
+                $marks=implode(',',array_fill(0,count($agent_ids),'%d'));
+                $sql=$wpdb->prepare("SELECT r.*,u.display_name,u.user_email,u.user_login,a.display_name AS assignee_name
+                    FROM {$table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id LEFT JOIN {$wpdb->users} a ON a.ID=r.assigned_to
+                    WHERE r.user_id IN ({$marks})
+                    ORDER BY FIELD(r.status,'new','reopened','in_review','waiting_agent','resolved'),FIELD(r.priority,'critical','urgent','high','normal'),r.created_at DESC LIMIT 100",$agent_ids);
+                $rows=$wpdb->get_results($sql);
+            }
+            $out=array();
+            foreach((array)$rows as $row){
+                $attachments=$wpdb->get_results($wpdb->prepare("SELECT id,file_name,mime_type,file_size FROM ".self::table('attachments')." WHERE report_id=%d",(int)$row->id));
+                $comments=$wpdb->get_results($wpdb->prepare("SELECT c.*,u.display_name FROM ".self::table('comments')." c LEFT JOIN {$wpdb->users} u ON u.ID=c.author_id WHERE c.report_id=%d ORDER BY c.id ASC",(int)$row->id));
+                $out[]=array(
+                    'id'=>(int)$row->id,'agent'=>(string)($row->display_name?:$row->user_login?:'Former user'),'email'=>(string)$row->user_email,
+                    'product'=>(string)$row->product,'type'=>(string)$row->report_type,'priority'=>(string)$row->priority,
+                    'title'=>(string)$row->title,'description'=>(string)$row->description,
+                    'expected_behavior'=>(string)$row->expected_behavior,'actual_behavior'=>(string)$row->actual_behavior,
+                    'reproduction_steps'=>(string)$row->reproduction_steps,'page_url'=>(string)$row->page_url,
+                    'ticket_reference'=>(string)$row->ticket_reference,'browser_info'=>(string)$row->browser_info,
+                    'status'=>(string)$row->status,'assigned_to'=>(int)$row->assigned_to,'assignee_name'=>(string)$row->assignee_name,
+                    'created_at'=>(string)$row->created_at,
+                    'attachments'=>array_map(function($attachment){return array('id'=>(int)$attachment->id,'name'=>(string)$attachment->file_name,'mime'=>(string)$attachment->mime_type,'size'=>(int)$attachment->file_size);},(array)$attachments),
+                    'comments'=>array_map(function($comment){return array('id'=>(int)$comment->id,'author'=>(string)($comment->display_name?:'Staff'),'visibility'=>(string)$comment->visibility,'body'=>(string)$comment->body,'created_at'=>(string)$comment->created_at);},(array)$comments)
+                );
+            }
+            wp_send_json_success(array('reports'=>$out));
+        }
+        wp_send_json_error(array('message'=>'Unknown bug-report action.'),400);
     }
 
     public static function render_agent_button($nonce, $ajax_url) {
