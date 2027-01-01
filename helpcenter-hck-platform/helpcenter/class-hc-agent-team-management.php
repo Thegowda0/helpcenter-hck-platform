@@ -581,28 +581,31 @@ final class HC_Agent_Team_Management {
             if (!$user || !array_intersect(array('hc_support_agent','hc_support_manager'),(array)$user->roles)) wp_send_json_error(array('message'=>'Choose an active support account.'),404);
             $current=self::product_access_enabled($agent_id,$product);
             if ($current===$enabled) wp_send_json_success(array('message'=>'Product access is already in that state.'));
-            if (!$enabled) {
-                if (!class_exists('HC_Agent_Portal') || !method_exists('HC_Agent_Portal','release_agent_product_access_work')) {
-                    wp_send_json_error(array('message'=>'The product-specific assignment release service is unavailable. Access was not changed.'),503);
-                }
-                $released=HC_Agent_Portal::release_agent_product_access_work($agent_id,$actor_id,$product);
-                if (is_wp_error($released)) wp_send_json_error(array('message'=>'Product access was not changed because existing assignments could not be safely returned: '.$released->get_error_message()),503);
-            } else {
-                $released=array();
-            }
-            $access=get_user_meta($agent_id,'hc_support_product_access',true);
-            if (!is_array($access)) $access=array();
+            $old_access=get_user_meta($agent_id,'hc_support_product_access',true);
+            $access=is_array($old_access)?$old_access:array();
+            $had_value=array_key_exists($product,$access);
+            $previous_value=$had_value?$access[$product]:null;
             $access[$product]=$enabled?1:0;
             update_user_meta($agent_id,'hc_support_product_access',$access);
             $verify=get_user_meta($agent_id,'hc_support_product_access',true);
             if (!is_array($verify) || !array_key_exists($product,$verify) || (bool)$verify[$product]!==$enabled) {
                 wp_send_json_error(array('message'=>'Product access could not be verified after saving.'),500);
             }
-            self::audit($actor_id,$agent_id,'product_access_'.$product,array('enabled'=>$current),array('enabled'=>$enabled));
-            if ($enabled) {
-                if ($product==='helpcenter' && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
-                if ($product==='hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20,'product_access_restored');
+            $released=array();
+            if (!$enabled) {
+                if (!class_exists('HC_Agent_Portal') || !method_exists('HC_Agent_Portal','release_agent_product_access_work')) {
+                    if ($had_value) { $access[$product]=$previous_value; update_user_meta($agent_id,'hc_support_product_access',$access); }
+                    else { unset($access[$product]); if ($access) update_user_meta($agent_id,'hc_support_product_access',$access); else delete_user_meta($agent_id,'hc_support_product_access'); }
+                    wp_send_json_error(array('message'=>'The product-specific assignment release service is unavailable. Access was restored; no access change was made.'),503);
+                }
+                $released=HC_Agent_Portal::release_agent_product_access_work($agent_id,$actor_id,$product);
+                if (is_wp_error($released)) {
+                    if ($had_value) { $access[$product]=$previous_value; update_user_meta($agent_id,'hc_support_product_access',$access); }
+                    else { unset($access[$product]); if ($access) update_user_meta($agent_id,'hc_support_product_access',$access); else delete_user_meta($agent_id,'hc_support_product_access'); }
+                    wp_send_json_error(array('message'=>'Product access was restored because existing assignments could not be safely returned: '.$released->get_error_message()),503);
+                }
             }
+            self::audit($actor_id,$agent_id,'product_access_'.$product,array('enabled'=>$current),array('enabled'=>$enabled));
             wp_send_json_success(array('message'=>strtoupper($product).' access '.($enabled?'enabled.':'disabled and existing product assignments safely returned to queue.'),'released'=>$released));
         }
         if ($task === 'team_message') {
