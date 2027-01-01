@@ -584,15 +584,25 @@ final class HC_Control_Panel {
     }
 
     private static function summarize_team_agents($agents) {
+        $agent_count = count((array) $agents);
         $summary = array(
-            'agents' => count((array) $agents),
+            'agents' => $agent_count,
             'online' => 0,
             'offline' => 0,
             'excluded_helpcenter' => 0,
             'excluded_hck' => 0,
-            'helpcenter' => array('active' => 0, 'capacity' => 0, 'measured' => 0, 'unknown' => 0, 'resolved' => 0),
-            'hck' => array('active' => 0, 'capacity' => 0, 'measured' => 0, 'unknown' => 0, 'resolved' => 0),
+            'helpcenter' => array(
+                'active' => 0, 'capacity' => 0, 'measured' => 0, 'unknown' => 0,
+                'resolved' => 0,
+                'records' => array('available_agents'=>0,'unavailable_agents'=>0,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0,'other'=>0,'capacity_utilization'=>null),
+            ),
+            'hck' => array(
+                'active' => 0, 'capacity' => 0, 'measured' => 0, 'unknown' => 0,
+                'resolved' => 0,
+                'records' => array('available_agents'=>0,'unavailable_agents'=>0,'total'=>0,'active'=>0,'waiting'=>0,'resolved'=>0,'other'=>0,'capacity_utilization'=>null),
+            ),
         );
+
         foreach ((array) $agents as $agent) {
             if (!empty($agent['online'])) $summary['online']++;
             else $summary['offline']++;
@@ -616,8 +626,39 @@ final class HC_Control_Panel {
                     $summary[$product]['unknown']++;
                 }
                 $summary[$product]['resolved'] += max(0, (int) ($agent['tickets'][$product]['resolved'] ?? 0));
+
+                $records = $agent['tickets'][$product] ?? null;
+                if (!is_array($records) || empty($records['available'])) {
+                    $summary[$product]['records']['unavailable_agents']++;
+                    continue;
+                }
+                $record_total = max(0, (int) ($records['total'] ?? 0));
+                $record_active = max(0, (int) ($records['active'] ?? 0));
+                $record_waiting = max(0, (int) ($records['waiting'] ?? 0));
+                $record_resolved = max(0, (int) ($records['resolved'] ?? 0));
+                $summary[$product]['records']['available_agents']++;
+                $summary[$product]['records']['total'] += $record_total;
+                $summary[$product]['records']['active'] += $record_active;
+                $summary[$product]['records']['waiting'] += $record_waiting;
+                $summary[$product]['records']['resolved'] += $record_resolved;
+                $summary[$product]['records']['other'] += max(0, $record_total - $record_active - $record_waiting - $record_resolved);
             }
         }
+
+        foreach (array('helpcenter', 'hck') as $product) {
+            $record_stats = &$summary[$product]['records'];
+            if ($agent_count > 0
+                && $record_stats['available_agents'] === $agent_count
+                && $summary[$product]['measured'] === $agent_count
+                && $summary[$product]['capacity'] > 0) {
+                $record_stats['capacity_utilization'] = round(
+                    ($record_stats['active'] / $summary[$product]['capacity']) * 100,
+                    1
+                );
+            }
+            unset($record_stats);
+        }
+
         return $summary;
     }
 
@@ -896,22 +937,63 @@ final class HC_Control_Panel {
             </form>
         <?php endif; ?>
         <section class="hcp-surface">
-            <div class="hcp-section-heading"><div><h3>Team workload and outcomes</h3><p>Counts are read from existing HelpCenter and HCK records. Resolved totals are operational counts, not a quality or SLA score.</p></div></div>
+            <div class="hcp-section-heading">
+                <div>
+                    <h3>Team workload and outcomes</h3>
+                    <p>Assigned-record counts reflect the records currently assigned to each team, across all statuses. Active, waiting and resolved are status groups, not time-period performance or quality scores. Capacity utilisation is shown only when record and capacity data are verified for every agent in that team.</p>
+                </div>
+            </div>
             <?php if (!$rows): ?><p class="hcp-empty-state">No teams match this filter.</p><?php else: ?>
                 <div class="hcp-table-wrap">
-                    <table class="hcp-team-table">
-                        <thead><tr><th>Team</th><th>Agents</th><th>Online</th><th>HelpCenter active</th><th>HelpCenter resolved</th><th>HCK active</th><th>HCK resolved</th><th>Queue exclusions</th></tr></thead>
+                    <table class="hcp-team-table hcp-performance-table">
+                        <thead>
+                            <tr><th>Team</th><th>Staffing</th><th>HelpCenter records</th><th>HelpCenter capacity use</th><th>HCK Ticket records</th><th>HCK capacity use</th><th>Queue exclusions</th></tr>
+                        </thead>
                         <tbody>
                         <?php foreach ($rows as $row):
                             $m = $row['manager']; $s = $row['summary'];
+                            $hc = $s['helpcenter']['records']; $hck = $s['hck']['records'];
+                            $hc_complete = $s['agents'] > 0 && $hc['available_agents'] === $s['agents'];
+                            $hck_complete = $s['agents'] > 0 && $hck['available_agents'] === $s['agents'];
                         ?>
                             <tr>
-                                <td><strong><?php echo esc_html($m['name']); ?></strong><small><?php echo ($m['role'] ?? '') === 'administrator' ? 'Administrator fallback' : 'Support Manager'; ?></small></td>
-                                <td><?php echo (int) $s['agents']; ?></td><td><?php echo (int) $s['online']; ?> / <?php echo (int) $s['agents']; ?></td>
-                                <td><?php echo (int) $s['helpcenter']['active']; ?><?php if ($s['helpcenter']['unknown']): ?><small>Some capacity/workload data unavailable</small><?php endif; ?></td>
-                                <td><?php echo (int) $s['helpcenter']['resolved']; ?></td>
-                                <td><?php echo (int) $s['hck']['active']; ?><?php if ($s['hck']['unknown']): ?><small>Some capacity/workload data unavailable</small><?php endif; ?></td>
-                                <td><?php echo (int) $s['hck']['resolved']; ?></td>
+                                <td>
+                                    <a href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/' . (int) $m['id'] . '/')); ?>"><strong><?php echo esc_html($m['name']); ?></strong></a>
+                                    <small><?php echo ($m['role'] ?? '') === 'administrator' ? 'Administrator fallback' : 'Support Manager'; ?></small>
+                                </td>
+                                <td><strong><?php echo (int) $s['online']; ?> / <?php echo (int) $s['agents']; ?> online</strong><small><?php echo (int) $s['offline']; ?> offline</small></td>
+                                <td>
+                                    <?php if ($hc_complete): ?>
+                                        <strong>Active <?php echo (int) $hc['active']; ?> · Waiting <?php echo (int) $hc['waiting']; ?></strong>
+                                        <small>Resolved <?php echo (int) $hc['resolved']; ?> · Total <?php echo (int) $hc['total']; ?></small>
+                                        <?php if ($hc['other']): ?><small>Other statuses <?php echo (int) $hc['other']; ?></small><?php endif; ?>
+                                    <?php else: ?>
+                                        <strong>Partially unavailable</strong><small>Records verified for <?php echo (int) $hc['available_agents']; ?> / <?php echo (int) $s['agents']; ?> agents</small>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if ($hc['capacity_utilization'] !== null): ?>
+                                        <strong><?php echo esc_html(number_format_i18n($hc['capacity_utilization'], 1)); ?>%</strong><small><?php echo (int) $hc['active']; ?> active / <?php echo (int) $s['helpcenter']['capacity']; ?> capacity</small>
+                                    <?php else: ?>
+                                        <strong>Unavailable</strong><small>Verified capacity for <?php echo (int) $s['helpcenter']['measured']; ?> / <?php echo (int) $s['agents']; ?> agents</small>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if ($hck_complete): ?>
+                                        <strong>Active <?php echo (int) $hck['active']; ?> · Waiting <?php echo (int) $hck['waiting']; ?></strong>
+                                        <small>Resolved <?php echo (int) $hck['resolved']; ?> · Total <?php echo (int) $hck['total']; ?></small>
+                                        <?php if ($hck['other']): ?><small>Other statuses <?php echo (int) $hck['other']; ?></small><?php endif; ?>
+                                    <?php else: ?>
+                                        <strong>Partially unavailable</strong><small>Records verified for <?php echo (int) $hck['available_agents']; ?> / <?php echo (int) $s['agents']; ?> agents</small>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if ($hck['capacity_utilization'] !== null): ?>
+                                        <strong><?php echo esc_html(number_format_i18n($hck['capacity_utilization'], 1)); ?>%</strong><small><?php echo (int) $hck['active']; ?> active / <?php echo (int) $s['hck']['capacity']; ?> capacity</small>
+                                    <?php else: ?>
+                                        <strong>Unavailable</strong><small>Verified capacity for <?php echo (int) $s['hck']['measured']; ?> / <?php echo (int) $s['agents']; ?> agents</small>
+                                    <?php endif; ?>
+                                </td>
                                 <td>HelpCenter: <?php echo (int) $s['excluded_helpcenter']; ?><br>HCK: <?php echo (int) $s['excluded_hck']; ?></td>
                             </tr>
                         <?php endforeach; ?>
