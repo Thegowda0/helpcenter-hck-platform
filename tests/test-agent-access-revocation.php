@@ -129,11 +129,11 @@ $hckHandle=hc_access_method($hck,'function hck_user_can_handle_ticket(','functio
 $hckView=hc_access_method($hck,'function hck_user_can_view_staff_tickets(','function hck_user_can_view_staff_ticket(');
 $hckViewTicket=hc_access_method($hck,'function hck_user_can_view_staff_ticket(','function hck_user_can_access_ticket(');
 hc_access_check(
-    strpos($hckView,"user_can($user_id,'hck_view_tickets')")!==false
+    strpos($hckView,"user_can(\$user_id,'hck_view_tickets')")!==false
     && strpos($hckView,'hc_agent_portal_access')===false
-    && strpos($hckViewTicket,"user_can($user_id,'hck_view_tickets')")!==false
+    && strpos($hckViewTicket,"user_can(\$user_id,'hck_view_tickets')")!==false
     && strpos($hckViewTicket,'hc_agent_portal_access')===false
-    && strpos($hckAccess,"user_can($user_id,'hck_view_tickets')")!==false
+    && strpos($hckAccess,"user_can(\$user_id,'hck_view_tickets')")!==false
     && strpos($hckAccess,'hc_agent_portal_access')===false,
     'explicit HCK read-only permission remains effective regardless of HelpCenter portal membership'
 );
