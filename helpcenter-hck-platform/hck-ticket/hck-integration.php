@@ -114,6 +114,49 @@ function hck_get_helpcenter_capacity_settings() {
     );
 }
 
+/**
+ * Resolve a manager/team override without creating a second team store.
+ * A blank manager value means that the agent inherits the global product default.
+ */
+function hck_get_agent_manager_capacity_override($agent_id, $product) {
+    $agent_id = absint($agent_id);
+    $product = sanitize_key($product);
+    if (!$agent_id || !in_array($product, array('helpcenter', 'hck'), true)) return null;
+    if (!class_exists('HC_Agent_Team_Management')
+        || !is_callable(array('HC_Agent_Team_Management', 'get_agent_manager_id'))) {
+        return null;
+    }
+    $manager_id = absint(HC_Agent_Team_Management::get_agent_manager_id($agent_id));
+    if (!$manager_id) return null;
+    $meta_key = $product === 'helpcenter'
+        ? 'hc_cp_team_helpcenter_capacity'
+        : 'hc_cp_team_hck_capacity';
+    $raw = get_user_meta($manager_id, $meta_key, true);
+    if ($raw === '' || $raw === null) return null;
+    $value = absint($raw);
+    return ($value >= 1 && $value <= 500) ? $value : null;
+}
+
+/** Describe the effective source used by the capacity getters for the Control Panel. */
+function hck_get_agent_capacity_source($agent_id, $product) {
+    $agent_id = absint($agent_id);
+    $product = sanitize_key($product);
+    if (!$agent_id || !in_array($product, array('helpcenter', 'hck'), true)) return 'unavailable';
+    if ($product === 'helpcenter') {
+        $settings = hck_get_helpcenter_capacity_settings();
+        if (empty($settings['verified'])) return 'unavailable';
+        if (array_key_exists((string) $agent_id, (array) ($settings['map'] ?? array()))) return 'individual';
+        return hck_get_agent_manager_capacity_override($agent_id, 'helpcenter') !== null ? 'team' : 'global';
+    }
+    $saved = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    if ($saved !== '' && $saved !== null) return 'individual';
+    return hck_get_agent_manager_capacity_override($agent_id, 'hck') !== null ? 'team' : 'global';
+}
+
+/**
+ * Effective precedence is individual agent override > manager/team override > global default.
+ * HelpCenter and HCK resolve their values independently.
+ */
 function hck_get_agent_helpcenter_capacity($agent_id) {
     $agent_id = absint($agent_id);
     if (!$agent_id) return 1;
@@ -123,6 +166,8 @@ function hck_get_agent_helpcenter_capacity($agent_id) {
     if (array_key_exists((string) $agent_id, $map)) {
         return max(1, min(500, absint($map[(string) $agent_id])));
     }
+    $team = hck_get_agent_manager_capacity_override($agent_id, 'helpcenter');
+    if ($team !== null) return $team;
     $default = (string)($settings['default'] ?? '');
     return $default !== '' ? max(1, min(500, absint($default))) : 1;
 }
@@ -131,7 +176,14 @@ function hck_get_agent_ticket_capacity($agent_id) {
     $agent_id = absint($agent_id);
     if (!$agent_id) return 15;
     $saved = get_user_meta($agent_id, 'hck_agent_capacity', true);
-    return ($saved !== '' && $saved !== null) ? max(1, min(500, absint($saved))) : 15;
+    if ($saved !== '' && $saved !== null) return max(1, min(500, absint($saved)));
+    $team = hck_get_agent_manager_capacity_override($agent_id, 'hck');
+    if ($team !== null) return $team;
+    $default = function_exists('hck_get_setting')
+        ? hck_get_setting('hck_default_agent_capacity', '15')
+        : '15';
+    $default = absint($default);
+    return max(1, min(500, $default ?: 15));
 }
 
 function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
@@ -153,6 +205,41 @@ function hck_sync_agent_helpcenter_capacity($agent_id, $capacity) {
     }
     if ($saved && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
     return $saved;
+}
+
+
+function hck_clear_agent_helpcenter_capacity_override($agent_id) {
+    global $wpdb;
+    $agent_id = absint($agent_id);
+    if (!$agent_id || !get_userdata($agent_id) || !class_exists('HC_Core')) return false;
+    $settings = hck_get_helpcenter_capacity_settings();
+    if (empty($settings['verified'])) return false;
+    $map = (array) ($settings['map'] ?? array());
+    unset($map[(string) $agent_id]);
+    $value = wp_json_encode($map);
+    if (!HC_Core::update_setting('hc_ai_support_agent_capacity_json', $value)) return false;
+    $table = $wpdb->prefix . 'hc_settings';
+    $wpdb->last_error = '';
+    $verified = $wpdb->get_var($wpdb->prepare(
+        "SELECT setting_value FROM {$table} WHERE setting_key=%s LIMIT 1",
+        'hc_ai_support_agent_capacity_json'
+    ));
+    $decoded = json_decode((string) $verified, true);
+    if (!empty($wpdb->last_error) || !is_array($decoded) || array_key_exists((string) $agent_id, $decoded)) return false;
+    $GLOBALS['hck_helpcenter_capacity_settings_cache']['map'] = $decoded;
+    if (function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    if (class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
+    return true;
+}
+
+function hck_clear_agent_ticket_capacity_override($agent_id) {
+    $agent_id = absint($agent_id);
+    if (!$agent_id || !get_userdata($agent_id)) return false;
+    delete_user_meta($agent_id, 'hck_agent_capacity');
+    $saved = get_user_meta($agent_id, 'hck_agent_capacity', true);
+    $cleared = ($saved === '' || $saved === null);
+    if ($cleared && function_exists('hck_request_support_assignment_recovery')) hck_request_support_assignment_recovery(2);
+    return $cleared;
 }
 
 function hck_sync_agent_ticket_capacity($agent_id, $capacity) {
