@@ -688,6 +688,7 @@ final class HC_Agent_Team_Management {
         if (!class_exists('HC_Agent_Portal')) {
             return new WP_Error('manager_delete_service_unavailable', 'Agent account security services are unavailable. The manager was not deleted.');
         }
+
         $tables = self::tables();
         if ($wpdb->query('START TRANSACTION') === false) {
             return new WP_Error('manager_delete_start_failed', 'Manager deletion could not start safely. The account remains in place.');
@@ -717,15 +718,48 @@ final class HC_Agent_Team_Management {
                 sprintf('This manager still has %d direct report(s). Transfer every agent before deleting the manager.', $report_count)
             );
         }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('manager_delete_check_commit_failed', 'The manager team check could not be completed safely. The account was not deleted.');
+        }
+
+        // Run the existing logout/release workflow outside the database transaction.
+        // It has its own persistence and realtime operations and must not be nested.
         $released = HC_Agent_Portal::force_logout_agent_account(
             $manager_id,
             $actor_id,
             'The empty Support Manager account is being removed by an administrator.'
         );
         if (is_wp_error($released)) {
-            $wpdb->query('ROLLBACK');
             return new WP_Error('manager_logout_failed', 'The manager was not deleted because secure logout failed: ' . $released->get_error_message());
         }
+
+        // Recheck after logout to close the gap before deletion. Never transfer reports here.
+        if ($wpdb->query('START TRANSACTION') === false) {
+            return new WP_Error('manager_delete_finalize_start_failed', 'The manager is signed out, but deletion could not start safely. The account remains in place.');
+        }
+        $locked_manager = $wpdb->get_var($wpdb->prepare(
+            "SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE",
+            $manager_id
+        ));
+        $manager = $locked_manager ? get_userdata($manager_id) : false;
+        if (!$manager || !in_array('hc_support_manager', (array) $manager->roles, true)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('manager_not_found', 'The Support Manager account changed during deletion. Refresh the page.');
+        }
+        $direct_reports = $wpdb->get_col($wpdb->prepare(
+            "SELECT agent_id FROM {$tables['teams']} WHERE manager_id=%d FOR UPDATE",
+            $manager_id
+        ));
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('manager_reports_recheck_failed', 'Direct reports could not be rechecked safely. The manager remains in place.');
+        }
+        if (!empty($direct_reports)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('manager_has_direct_reports', 'A direct report was assigned during deletion. Transfer every agent before deleting the manager.');
+        }
+
         require_once ABSPATH . 'wp-admin/includes/user.php';
         if (!wp_delete_user($manager_id)) {
             $wpdb->query('ROLLBACK');
@@ -749,6 +783,7 @@ final class HC_Agent_Team_Management {
         }
         return true;
     }
+
 
     public static function admin_action() {
         global $wpdb;
