@@ -66,6 +66,56 @@ hc_suite_check(
     'announcement publishing supports priority, audience targeting, expiry, archive and read/unread tracking'
 );
 
+hc_suite_check(
+    strpos($source['announcements'], "const VERSION = '1.0.1'") !== false
+    && strpos($source['announcements'], 'request_key varchar(64) NULL DEFAULT NULL') !== false
+    && strpos($source['announcements'], 'UNIQUE KEY request_key (request_key)') !== false
+    && strpos($source['announcements'], "SHOW COLUMNS FROM {\$tables['announcements']} LIKE %s") !== false
+    && strpos($source['announcements'], "SHOW INDEX FROM {\$tables['announcements']} WHERE Key_name = %s") !== false,
+    'announcement idempotency schema is upgraded and its unique request-key column/index are verified before version advancement'
+);
+
+$admin_action_start = strpos($source['announcements'], 'public static function admin_action()');
+$admin_action_end = $admin_action_start === false ? false : strpos($source['announcements'], 'public static function agent_feed()', $admin_action_start);
+$admin_action_source = ($admin_action_start !== false && $admin_action_end !== false)
+    ? substr($source['announcements'], $admin_action_start, $admin_action_end - $admin_action_start)
+    : '';
+hc_suite_check(
+    $admin_action_source !== ''
+    && strpos($admin_action_source, "preg_match('/^[a-f0-9]{32}$/D', \$request_key)") !== false
+    && strpos($admin_action_source, "'request_key' => \$request_key") !== false
+    && strpos($admin_action_source, 'WHERE request_key=%s LIMIT 1') !== false
+    && strpos($admin_action_source, '(int) $existing->created_by === $creator_id') !== false
+    && strpos($admin_action_source, "'duplicate' => true") !== false,
+    'announcement create retries return the original matching announcement and reject a reused key with different content'
+);
+hc_suite_check(
+    strpos($admin_action_source, "array('id' => \$id, 'status' => 'published')") !== false
+    && strpos($admin_action_source, 'already_archived') !== false
+    && strpos($admin_action_source, 'Announcement not found.') !== false
+    && strpos($admin_action_source, "'audience' => 'archived'") !== false,
+    'announcement archives are conditional, idempotent under concurrent retries and distinguish missing IDs'
+);
+hc_suite_check(
+    strpos($admin_action_source, 'Admin announcement list query failed') !== false
+    && strpos($admin_action_source, 'Announcements could not be loaded. Please refresh and try again.') !== false,
+    'admin announcement history reports database failures instead of a successful empty result'
+);
+hc_suite_check(
+    strpos($source['announcements'], 'ON DUPLICATE KEY UPDATE read_at=read_at') !== false
+    && strpos($source['announcements'], '$wpdb->replace($tables[\'reads\']') === false
+    && strpos($source['announcements'], 'Read receipt could not be saved') !== false,
+    'read receipts are inserted once, preserve the first read timestamp and surface persistence failures'
+);
+hc_suite_check(
+    strpos($source['announcements'], 'function newRequestKey()') !== false
+    && strpos($source['announcements'], 'form.dataset.requestKey||(form.dataset.requestKey=newRequestKey())') !== false
+    && strpos($source['announcements'], 'request_key:requestKey') !== false
+    && strpos($source['announcements'], 'delete form.dataset.requestKey;form.reset()') !== false
+    && strpos($source['announcements'], 'if(submit.disabled)return') !== false,
+    'admin announcement form reuses one request key across retries and creates a fresh key only after success'
+);
+
 $cleanup_start = strpos($source['announcements'], 'public static function cleanup_deleted_agent_account(');
 $cleanup_end = $cleanup_start === false ? false : strpos($source['announcements'], 'public static function install()', $cleanup_start);
 $cleanup_source = ($cleanup_start !== false && $cleanup_end !== false)
