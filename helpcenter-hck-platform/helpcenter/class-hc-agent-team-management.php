@@ -578,7 +578,7 @@ final class HC_Agent_Team_Management {
             $enabled=!empty($_POST['enabled']);
             if (!in_array($product,array('helpcenter','hck'),true)) wp_send_json_error(array('message'=>'Choose HelpCenter or HCK Ticket.'),400);
             $user=get_userdata($agent_id);
-            if (!$user || !in_array('hc_support_agent',(array)$user->roles,true)) wp_send_json_error(array('message'=>'Choose an active support agent.'),404);
+            if (!$user || !array_intersect(array('hc_support_agent','hc_support_manager'),(array)$user->roles)) wp_send_json_error(array('message'=>'Choose an active support account.'),404);
             $current=self::product_access_enabled($agent_id,$product);
             if ($current===$enabled) wp_send_json_success(array('message'=>'Product access is already in that state.'));
             if (!$enabled) {
