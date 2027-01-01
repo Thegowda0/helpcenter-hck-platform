@@ -126,6 +126,17 @@ hc_access_check(strpos($push,'HC_Agent_Portal::user_has_helpcenter_access')!==fa
 $hckAgent=hc_access_method($hck,'function hck_user_is_agent(','function hck_user_can_access_ticket(');
 $hckAccess=hc_access_method($hck,'function hck_user_can_access_ticket(','function hck_valid_priorities(');
 $hckHandle=hc_access_method($hck,'function hck_user_can_handle_ticket(','function hck_filter_user_orders(');
+$hckView=hc_access_method($hck,'function hck_user_can_view_staff_tickets(','function hck_user_can_view_staff_ticket(');
+$hckViewTicket=hc_access_method($hck,'function hck_user_can_view_staff_ticket(','function hck_user_can_access_ticket(');
+hc_access_check(
+    strpos($hckView,"user_can($user_id,'hck_view_tickets')")!==false
+    && strpos($hckView,'hc_agent_portal_access')===false
+    && strpos($hckViewTicket,"user_can($user_id,'hck_view_tickets')")!==false
+    && strpos($hckViewTicket,'hc_agent_portal_access')===false
+    && strpos($hckAccess,"user_can($user_id,'hck_view_tickets')")!==false
+    && strpos($hckAccess,'hc_agent_portal_access')===false,
+    'explicit HCK read-only permission remains effective regardless of HelpCenter portal membership'
+);
 hc_access_check(
     strpos($hckAgent,'user_can($user_id')!==false
     && strpos($hckAgent,"user_can(\$user_id,'hc_manage_ai_escalations')")===false
