@@ -463,7 +463,7 @@ final class HC_Agent_Team_Management {
     }
 
     public static function default_manager_permissions() {
-        return array('team_view','team_queue','team_announcements','team_bug_reports','team_notes','team_metrics');
+        return array('team_view','team_queue','team_assign','team_announcements','team_bug_reports','team_notes','team_metrics');
     }
 
     public static function manager_permissions($manager_id) {
@@ -497,11 +497,12 @@ final class HC_Agent_Team_Management {
         global $wpdb;
         $task = sanitize_key(wp_unslash($_POST['task'] ?? ''));
         $actor_id = get_current_user_id();
-        if ($task === 'queue') {
+        if ($task === 'queue' || $task === 'assign_manager') {
             self::request_guard();
             $agent_id = absint($_POST['agent_id'] ?? 0);
-            if (!self::actor_can_manage_agent($actor_id,$agent_id,'team_queue')) {
-                wp_send_json_error(array('message'=>'You do not have permission to change queue participation for this team member.'),403);
+            $permission = $task === 'queue' ? 'team_queue' : 'team_assign';
+            if (!self::actor_can_manage_agent($actor_id,$agent_id,$permission)) {
+                wp_send_json_error(array('message'=>'You do not have permission to manage this team member.'),403);
             }
         } else {
             self::admin_guard();
