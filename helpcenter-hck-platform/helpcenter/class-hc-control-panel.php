@@ -279,7 +279,7 @@ final class HC_Control_Panel {
         }));
 
         $is_admin = current_user_can('manage_options');
-        $manager_options = $is_admin ? HC_Agent_Team_Management::get_manager_options() : array();
+        $manager_options = $is_admin ? HC_Agent_Team_Management::get_manager_options(0, true) : array();
         $manager_filter = $is_admin ? absint($_GET['manager_id'] ?? 0) : 0;
         $query = isset($_GET['q']) ? sanitize_text_field(wp_unslash($_GET['q'])) : '';
         $availability = isset($_GET['availability']) ? sanitize_key(wp_unslash($_GET['availability'])) : '';
