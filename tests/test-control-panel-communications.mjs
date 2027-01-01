@@ -97,7 +97,7 @@ assert.match(controlPanel, /isset\(\$_POST\['message'\]\) && is_scalar\(\$_POST\
   'announcement message fields reject array/object input before sanitization');
 assert.match(controlPanel, /isset\(\$_POST\['recipient_ids'\]\).*is_array\(\$recipient_raw\)/s,
   'announcement recipients are constrained to a flat array of scalar IDs');
-assert.match(controlPanel, /FIND_IN_SET\(%d, REPLACE\(REPLACE\(REPLACE\(REPLACE\(a\.recipient_ids/,
+assert.match(controlPanel, /FIND_IN_SET\(%d, REPLACE\(REPLACE\(REPLACE\(REPLACE\(REPLACE\(a\.recipient_ids/,
   'manager announcement visibility matches complete IDs in the existing recipient list');
 assert.match(controlPanel, /a\.audience='all' OR a\.created_by=%d/,
   'manager announcement history includes all-staff notices and their own announcements in SQL');
