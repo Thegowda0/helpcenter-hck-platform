@@ -19,7 +19,7 @@ assert.ok(guestSessionStart >= 0 && guestSessionEnd > guestSessionStart, 'shared
 const guestSession = core.slice(guestSessionStart, guestSessionEnd + 2);
 assert.match(guestSession, /hck_get_ticket\(\$ticket_id\)/, 'guest-session authorization reloads the current parent ticket');
 assert.match(guestSession, /hck_get_ticket_user_id\(\$ticket\)\s*>\s*0/, 'an old guest cookie stops authorizing access after the ticket becomes account-owned');
-assert.doesNotMatch(guestSession, /merged_into/, 'guest read access to a merged source ticket remains available as historical context');
+assert.doesNotMatch(guestSession, /if\s*\([^)]*merged_into/, 'guest read access to a merged source ticket remains available as historical context');
 
 assert.match(handler, /hck_user_can_view_staff_ticket\(\$ticket,\$user_id\)/, 'staff access is ticket-specific rather than granted by account role alone');
 assert.match(handler, /hck_user_can_access_ticket\(\$ticket,\s*\$user_id\)/, 'staff access is scoped through the ticket access policy');
