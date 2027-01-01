@@ -5985,6 +5985,14 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
         $closed_by=''; if(!empty($ticket->closed_by_agent_id)){$u=get_userdata((int)$ticket->closed_by_agent_id);$closed_by=$u?($u->display_name.' ('.$u->user_email.')'):'';}
         $customer_phone=''; if(!empty($ticket->user_id)){foreach(array('billing_phone','phone','billing_phone_number') as $phone_key){$candidate=trim((string)get_user_meta((int)$ticket->user_id,$phone_key,true));if($candidate!==''){$customer_phone=$candidate;break;}}}
         $agent_ids=self::eligible_support_agent_ids();
+        if(!current_user_can('manage_options') && class_exists('HC_Agent_Team_Management') && in_array('hc_support_manager',(array)wp_get_current_user()->roles,true)){
+            if(HC_Agent_Team_Management::actor_has_permission(get_current_user_id(),'team_assign')){
+                $team_members=HC_Agent_Team_Management::agents_for_manager(get_current_user_id());
+                $agent_ids=array_values(array_intersect($agent_ids,array_map('absint',wp_list_pluck($team_members,'ID'))));
+            }else{
+                $agent_ids=array();
+            }
+        }
         $agents=array();
         if($agent_ids){
             $presence=$wpdb->prefix.'hc_ai_support_presence';
@@ -6000,7 +6008,8 @@ let crmInitialUrl=new URL(window.location.href),crmSideId=crmInitialUrl.searchPa
                 $capacity=function_exists('hck_get_agent_helpcenter_capacity')
                     ? hck_get_agent_helpcenter_capacity($agent_id)
                     : max(1,min(500,absint($fallback_capacity_map[(string)$agent_id]??1)));
-                $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity,'helpcenter_workload_available'=>is_numeric($active_count)&&(int)$active_count<PHP_INT_MAX);
+                $queue_state=class_exists('HC_Agent_Team_Management')?HC_Agent_Team_Management::queue_state($agent_id,'helpcenter'):array('excluded'=>false,'reason'=>'');
+                $agents[]=array('id'=>$agent_id,'name'=>$agent_user->display_name?:$agent_user->user_login,'email'=>(string)$agent_user->user_email,'online'=>(bool)$online,'active'=>$active_count,'capacity'=>$capacity,'queue_excluded'=>!empty($queue_state['excluded']),'queue_reason'=>(string)($queue_state['reason']??''),'helpcenter_workload_available'=>is_numeric($active_count)&&(int)$active_count<PHP_INT_MAX);
             }
         }
         $sla=array('due_at'=>'','overdue'=>false,'due_soon'=>false,'label'=>'SLA not scheduled','detail'=>'A linked HCK ticket is required for an SLA countdown.');
