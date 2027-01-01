@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const read = (file) => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
+const shell = read('helpcenter-hck-platform/helpcenter/admin/control-panel.php');
+const controlPanel = read('helpcenter-hck-platform/helpcenter/class-hc-control-panel.php');
+const announcements = read('helpcenter-hck-platform/helpcenter/class-hc-agent-announcements.php');
+const bugReports = read('helpcenter-hck-platform/helpcenter/class-hc-agent-bug-reports.php');
+const teams = read('helpcenter-hck-platform/helpcenter/class-hc-agent-team-management.php');
+
+assert.match(controlPanel, /admin_post_hc_cp_announcement_action/,
+  'announcement publishing and archiving use a normal admin-post endpoint');
+assert.match(controlPanel, /admin_post_hc_cp_bug_report_action/,
+  'bug report updates use a normal admin-post endpoint');
+assert.match(controlPanel, /public static function handle_announcement_action\(\)/,
+  'the shared Control Panel handles announcement POST actions');
+assert.match(controlPanel, /public static function render_announcements\(\)/,
+  'the shared Control Panel renders announcements server-side');
+assert.match(controlPanel, /hc_agent_announcements/,
+  'Control Panel announcements reuse the existing Agent Desk announcement table');
+assert.match(controlPanel, /hc_agent_announcement_reads/,
+  'Control Panel history reuses existing Agent Desk read receipts');
+assert.match(controlPanel, /HC_Realtime::publish_staff_event\('agent\.announcement'/,
+  'publishing keeps the existing staff realtime refresh hint after durable storage');
+assert.match(announcements, /hc_agent_announcements/,
+  'the existing Agent Desk announcement service remains in place');
+assert.match(announcements, /hc_agent_announcement_reads/,
+  'the existing Agent Desk receipt storage remains in place');
+
+assert.match(controlPanel, /require_manager_or_admin\('hc_cp_announcement_action'\)/,
+  'announcement writes require an authenticated manager or administrator and a nonce');
+assert.match(controlPanel, /HC_Agent_Team_Management::agents_for_manager\(get_current_user_id\(\)\)/,
+  'manager announcement recipients are loaded from the existing direct-report relationships');
+assert.match(controlPanel, /self::current_manager_team_ids\(\)/,
+  'manager announcement visibility is limited to their own direct-report team');
+assert.match(controlPanel, /\\$row->created_by !== get_current_user_id\(\)/,
+  'a manager cannot archive another manager\\'s announcement');
+assert.match(controlPanel, /name="audience"/,
+  'administrators can choose all-staff or selected-recipient announcements');
+assert.match(controlPanel, /name="recipient_ids\\[\\]"/,
+  'selected announcement recipients use ordinary form fields');
+assert.match(controlPanel, /method="post" action=/,
+  'announcement actions are standard HTML POST forms');
+
+assert.match(controlPanel, /public static function handle_bug_report_action\(\)/,
+  'bug report triage has a server-side POST handler');
+assert.match(controlPanel, /hc_agent_bug_reports/,
+  'Control Panel bug reports reuse the existing Agent Desk report table');
+assert.match(bugReports, /hc_agent_bug_reports/,
+  'the existing report submission and storage service remains in place');
+assert.match(controlPanel, /array\('new','in_review','resolved'\)/,
+  'the Control Panel uses the existing report status vocabulary');
+assert.match(controlPanel, /admin_note/,
+  'internal triage notes use the existing private admin_note field');
+assert.match(controlPanel, /array_merge\\(self::current_manager_team_ids\(\), array\\(get_current_user_id\(\)\\)\\)/,
+  'managers can review their own reports and reports from direct-report agents only');
+assert.match(teams, /public static function agents_for_manager\\(\\$manager_id\\)/,
+  'team scope is sourced from the existing manager ownership service');
+
+assert.match(shell, /HC_Control_Panel::render_announcements\\(\\)/,
+  'Announcements has a dedicated Control Panel route');
+assert.match(shell, /HC_Control_Panel::render_bug_reports\\(\\)/,
+  'Bug Reports has a dedicated Control Panel route');
+assert.doesNotMatch(shell, /Functionality scheduled for Phase 7|Functionality scheduled for Phase 8/,
+  'the communication routes no longer display phase placeholders');
+assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\\.php|XMLHttpRequest|\\bfetch\\s*\\(/i,
+  'Control Panel communication actions do not use AJAX');
+
+console.log('PASS: Control Panel announcements, read receipts, manager scope, bug report triage and standard POST actions');
