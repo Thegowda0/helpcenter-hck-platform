@@ -14,6 +14,13 @@ $hc_access_agent_ids = get_users(array('role__in'=>array('hc_support_agent','hc_
 $hc_access_ids = array_values(array_unique(array_merge($hc_access_ids,array_map('absint',(array)$hc_access_agent_ids))));
 $hc_access_users = get_users(array('role__in'=>array('hc_support_agent','hc_support_manager','administrator','editor','author','shop_manager'),'orderby'=>'display_name','order'=>'ASC','number'=>1000));
 $hc_manager_options = class_exists('HC_Agent_Team_Management') ? HC_Agent_Team_Management::get_manager_options() : array();
+$hc_manager_replacement_options = $hc_manager_options;
+$hc_admin_replacements = get_users(array('role'=>'administrator','orderby'=>'display_name','order'=>'ASC','number'=>500));
+foreach ((array)$hc_admin_replacements as $admin_user) {
+    $exists = false;
+    foreach ($hc_manager_replacement_options as $option) if ((int)$option['id']===(int)$admin_user->ID) $exists=true;
+    if (!$exists) $hc_manager_replacement_options[] = array('id'=>(int)$admin_user->ID,'name'=>(string)($admin_user->display_name?:$admin_user->user_login),'email'=>(string)$admin_user->user_email,'role'=>'administrator');
+}
 
 $presence_table = $wpdb->prefix . 'hc_ai_support_presence';
 $agent_presence = array();
@@ -631,7 +638,7 @@ if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($agent_ac
 
 <?php if ($agent_view === 'directory'): ?>
 <script>
-(function(){var root=document.getElementById('hc-agents-admin');if(!root)return;function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,body=root.querySelector('#hc-agent-directory-body'),search=root.querySelector('#hc-agent-directory-search'),status=root.querySelector('#hc-agent-directory-status'),bulk=root.querySelector('#hc-agent-bulk-delete'),all=root.querySelector('#hc-agent-select-all'),refresh=root.querySelector('#hc-agent-refresh'),timer=null,rows=[];function request(action,data){var fd=new FormData();fd.append('action',action);fd.append('nonce',nonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k][0]!==undefined&&data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}function selected(){return Array.prototype.slice.call(body.querySelectorAll('[data-agent-select]:checked')).map(function(x){return x.value})}function updateBulk(){
+(function(){var root=document.getElementById('hc-agents-admin');if(!root)return;function notify(message,type){if(typeof window.hcOpsToast==='function')window.hcOpsToast(message,type);}var managerOptions=<?php echo wp_json_encode($hc_manager_options); ?>,managerReplacementOptions=<?php echo wp_json_encode($hc_manager_replacement_options); ?>;var ajax=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('hc_nonce')); ?>,body=root.querySelector('#hc-agent-directory-body'),search=root.querySelector('#hc-agent-directory-search'),status=root.querySelector('#hc-agent-directory-status'),bulk=root.querySelector('#hc-agent-bulk-delete'),all=root.querySelector('#hc-agent-select-all'),refresh=root.querySelector('#hc-agent-refresh'),timer=null,rows=[];function request(action,data){var fd=new FormData();fd.append('action',action);fd.append('nonce',nonce);Object.keys(data||{}).forEach(function(k){if(Array.isArray(data[k]))data[k][0]!==undefined&&data[k].forEach(function(v){fd.append(k+'[]',v)});else fd.append(k,data[k])});return fetch(ajax,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()})}function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}function selected(){return Array.prototype.slice.call(body.querySelectorAll('[data-agent-select]:checked')).map(function(x){return x.value})}function updateBulk(){
  var n=selected().length;if(bulk)bulk.disabled=!n;
  var transfer=root.querySelector('#hc-agent-bulk-transfer');if(transfer)transfer.disabled=!n||!root.querySelector('#hc-agent-bulk-manager').value;
  root.querySelectorAll('[data-bulk-queue]').forEach(function(button){button.disabled=!n});
