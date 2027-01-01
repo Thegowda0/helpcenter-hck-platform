@@ -103,4 +103,33 @@ assert.match(internalNoteAuthorization, /hck_user_can_view_staff_ticket\(\$ticke
 assert.doesNotMatch(internalNoteAuthorization, /hck_user_can_access_ticket\(\$ticket\)/,
   'customer ownership alone cannot reopen private-note edit/delete controls');
 
+
+const customerTickets = read('helpcenter-hck-platform/hck-ticket/customer/my-tickets.php');
+const customerDashboard = read('helpcenter-hck-platform/hck-ticket/customer/dashboard.php');
+const customerOwnerQuery = body(core, 'hck_get_ticket_customer_owner_where_sql');
+assert.match(customerOwnerQuery, /hck_column_exists\(\$tickets_table, 'user_id'\)/,
+  'customer owner query detects the canonical user_id column');
+assert.match(customerOwnerQuery, /hck_column_exists\(\$tickets_table, 'customer_id'\)/,
+  'customer owner query supports the legacy customer_id column');
+assert.match(customerOwnerQuery, /user_id=%d OR \(\(user_id IS NULL OR user_id=0\) AND customer_id=%d\)/,
+  'legacy customer_id is used only when the canonical user_id is empty');
+assert.match(customerOwnerQuery, /if \(\$has_user_id\) return \$wpdb->prepare\('user_id=%d'/,
+  'schemas without customer_id continue to use user_id');
+assert.match(customerOwnerQuery, /if \(\$has_customer_id\) return \$wpdb->prepare\('customer_id=%d'/,
+  'schemas without user_id continue to use customer_id');
+assert.match(customerOwnerQuery, /return '1=0'/,
+  'unknown ticket ownership schema fails closed instead of widening customer visibility');
+assert.match(body(core, 'hck_get_user_stats'), /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'customer status counts use the same canonical/fallback ownership predicate');
+assert.doesNotMatch(body(core, 'hck_get_user_stats'), /\$col\s*=\s*hck_column_exists/,
+  'customer status counts do not ignore legacy customer_id rows when user_id exists');
+assert.match(customerTickets, /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'My Tickets list includes legacy rows owned through customer_id when user_id is empty');
+assert.doesNotMatch(customerTickets, /\$col\s*=\s*hck_column_exists/,
+  'My Tickets does not choose only one available ownership column');
+assert.match(customerDashboard, /hck_get_ticket_customer_owner_where_sql\(\$user_id\)/,
+  'customer dashboard recent tickets use the same owner predicate');
+assert.doesNotMatch(customerDashboard, /\$col\s*=\s*hck_column_exists/,
+  'customer dashboard does not silently omit legacy customer_id-owned tickets');
+
 console.log('PASS: HCK ticket authorization, merged-ticket immutability, read-only access and independent reopen capacity');

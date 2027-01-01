@@ -763,17 +763,44 @@ function hck_add_log($ticket_id, $user_id, $action, $details = '') {
 // =============================================
 // STATISTICS
 // =============================================
+/**
+ * Prepared customer-owner filter for HCK ticket queries.
+ *
+ * user_id is authoritative when populated. Legacy rows with user_id=0/NULL
+ * may still use customer_id; a conflicting customer_id must never become a
+ * second owner when user_id already identifies another account.
+ */
+function hck_get_ticket_customer_owner_where_sql($user_id) {
+    global $wpdb;
+    $user_id = absint($user_id);
+    if (!$user_id) return '1=0';
+
+    $tickets_table = $wpdb->prefix . 'hck_tickets';
+    $has_user_id = hck_column_exists($tickets_table, 'user_id');
+    $has_customer_id = hck_column_exists($tickets_table, 'customer_id');
+
+    if ($has_user_id && $has_customer_id) {
+        return $wpdb->prepare(
+            '(user_id=%d OR ((user_id IS NULL OR user_id=0) AND customer_id=%d))',
+            $user_id,
+            $user_id
+        );
+    }
+    if ($has_user_id) return $wpdb->prepare('user_id=%d', $user_id);
+    if ($has_customer_id) return $wpdb->prepare('customer_id=%d', $user_id);
+
+    // Unknown schema: never widen customer visibility.
+    return '1=0';
+}
+
 function hck_get_user_stats($user_id) {
     global $wpdb;
     $t = $wpdb->prefix . 'hck_tickets';
-    
-    // Handle both user_id and customer_id columns
-    $col = hck_column_exists($t, 'user_id') ? 'user_id' : 'customer_id';
-    
-    $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT status, COUNT(*) as cnt FROM $t WHERE $col = %d GROUP BY status",
-        $user_id
-    ));
+    $owner_where = hck_get_ticket_customer_owner_where_sql($user_id);
+
+    $rows = $wpdb->get_results(
+        "SELECT status, COUNT(*) as cnt FROM $t WHERE $owner_where GROUP BY status"
+    );
     
     $stats = array('total' => 0, 'open' => 0, 'in_progress' => 0, 'awaiting_reply' => 0, 'resolved' => 0, 'closed' => 0);
     foreach ($rows as $r) {

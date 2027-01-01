@@ -7,10 +7,9 @@ $stats = hck_get_user_stats($user_id);
 
 // Recent tickets
 $t = $wpdb->prefix . 'hck_tickets';
-$col = hck_column_exists($t, 'user_id') ? 'user_id' : 'customer_id';
+$owner_where = hck_get_ticket_customer_owner_where_sql($user_id);
 $recent = $wpdb->get_results($wpdb->prepare(
-    "SELECT * FROM $t WHERE $col = %d ORDER BY updated_at DESC LIMIT 5",
-    $user_id
+    "SELECT * FROM $t WHERE $owner_where ORDER BY updated_at DESC LIMIT 5"
 ));
 ?>
 
