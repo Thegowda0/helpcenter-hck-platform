@@ -1088,6 +1088,7 @@ final class HC_Agent_Team_Management {
             @media(max-width:560px){.hc-agent-team-member-workloads,.hc-agent-team-metrics{grid-template-columns:1fr}.hc-agent-private-note-form{grid-template-columns:1fr}}
             </style>
             <?php
+            if (class_exists('HC_Agent_Announcements')) HC_Agent_Announcements::render_manager_panel($user_id);
             return;
         }
         $manager_id = self::get_agent_manager_id($user_id);
