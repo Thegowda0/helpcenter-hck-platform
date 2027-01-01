@@ -147,6 +147,9 @@ assert.ok(externalRole.includes('clean_user_cache($replacement_hint)'),
   'external role transition refreshes the replacement manager cache before validating its role');
 assert.ok(externalRole.includes("'action_key'=>'manager_changed'"),
   'external manager transitions write per-report manager-change audit rows');
+assert.ok(externalRole.indexOf('if ($team_agent_ids && !$agent_promoted_to_manager)')
+  < externalRole.indexOf('$report_audit ='),
+  'promoted managers retain their existing reports without generating false reassignment audit rows');
 const deletedCleanupStart = teams.indexOf('public static function cleanup_deleted_user(');
 const deletedCleanupEnd = teams.indexOf('public static function render_admin_panel(', deletedCleanupStart);
 const deletedCleanup = deletedCleanupStart >= 0 && deletedCleanupEnd > deletedCleanupStart

@@ -1364,19 +1364,21 @@ final class HC_Agent_Team_Management {
             }
         }
 
-            foreach ($team_agent_ids as $team_agent_id) {
-                $report_audit = $wpdb->insert($tables['audit'], array(
-                    'actor_id'=>0,
-                    'subject_id'=>$team_agent_id,
-                    'action_key'=>'manager_changed',
-                    'old_value'=>wp_json_encode(array('manager_id'=>$user_id)),
-                    'new_value'=>wp_json_encode(array('manager_id'=>$replacement_id)),
-                    'created_at'=>current_time('mysql'),
-                ), array('%d','%d','%s','%s','%s','%s'));
-                if ($report_audit !== 1) {
-                    $wpdb->query('ROLLBACK');
-                    self::restore_original_roles($user_id, $old_roles, 'direct-report manager-change audit could not be saved');
-                    return;
+            if ($team_agent_ids && !$agent_promoted_to_manager) {
+                foreach ($team_agent_ids as $team_agent_id) {
+                    $report_audit = $wpdb->insert($tables['audit'], array(
+                        'actor_id'=>0,
+                        'subject_id'=>$team_agent_id,
+                        'action_key'=>'manager_changed',
+                        'old_value'=>wp_json_encode(array('manager_id'=>$user_id)),
+                        'new_value'=>wp_json_encode(array('manager_id'=>$replacement_id)),
+                        'created_at'=>current_time('mysql'),
+                    ), array('%d','%d','%s','%s','%s','%s'));
+                    if ($report_audit !== 1) {
+                        $wpdb->query('ROLLBACK');
+                        self::restore_original_roles($user_id, $old_roles, 'direct-report manager-change audit could not be saved');
+                        return;
+                    }
                 }
             }
         if ($manager_demoted_to_agent) {

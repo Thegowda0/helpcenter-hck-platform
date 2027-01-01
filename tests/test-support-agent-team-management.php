@@ -79,13 +79,13 @@ hc_team_check(strpos($team,"expires_at")!==false && strpos($team,"Queue exclusio
 hc_team_check(strpos($team,"public static function agents_for_manager")!==false && strpos($team,"public static function render_agent_profile_panel")!==false,'manager and agent profiles can retrieve their team relationship');
 hc_team_check(strpos($team,"public static function render_admin_panel")!==false && strpos($team,"data-team-manager")!==false && strpos($team,"data-team-queue")!==false,'Support Agent workspace renders manager assignment and queue controls');
 hc_team_check(strpos($team,"task === 'delete_manager'")!==false && strpos($team,'public static function delete_manager_account(')!==false && strpos($team,'manager_has_direct_reports')!==false && strpos($team,'Transfer every agent before deleting the manager.')!==false,'manager deletion is blocked until every direct report has already been transferred');
+$role_service=hc_team_method($team,'public static function change_support_role(','public static function transfer_agents_to_manager(');
 hc_team_check(
     strpos($role_service,"'action_key'=>'manager_changed'")!==false
     && strpos($role_service,'$report_audit !== 1')!==false
     && strpos($role_service,'Manager metadata mirror could not be verified')!==false,
     'Control Panel manager demotion audits every reassigned report transactionally and verifies profile metadata mirrors'
 );
-$role_service=hc_team_method($team,'public static function change_support_role(','public static function transfer_agents_to_manager(');
 hc_team_check(
     strpos($role_service,"if (\$target_role === 'manager')")!==false
     && strpos($role_service,"\$user->set_role('hc_support_manager')")!==false
@@ -108,7 +108,8 @@ hc_team_check(
 hc_team_check(
     strpos($role_changed,"'action_key'=>'manager_changed'")!==false
     && strpos($role_changed,'$report_audit !== 1')!==false
-    && strpos($role_changed,'clean_user_cache($replacement_hint)')!==false,
+    && strpos($role_changed,'clean_user_cache($replacement_hint)')!==false
+    && strpos($role_changed,'if ($team_agent_ids && !$agent_promoted_to_manager)') < strpos($role_changed,'$report_audit ='),
     'external manager transitions audit each moved report and revalidate the locked replacement role'
 );
 hc_team_check(
