@@ -13,8 +13,14 @@ const plugin = read('helpcenter-hck-platform/helpcenter-hck-platform.php');
 
 assert.match(liveSupport, /public static function can_manage\(\)[\s\S]{0,180}hc_manage_ai_escalations/,
   'live support management capability remains available to normal support agents');
-assert.match(hckCore, /return user_can\(\$user_id,\s*'hc_manage_ai_escalations'\)\s*&&\s*!user_can\(\$user_id,\s*'hc_agent_portal_access'\)/,
-  'the HCK supervisor classifier excludes ordinary agent-portal accounts');
+const supervisorStart = hckCore.indexOf('function hck_is_supervisor_user(');
+const supervisorEnd = hckCore.indexOf('function hck_user_can_view_staff_tickets(', supervisorStart);
+const hckSupervisor = supervisorStart >= 0 && supervisorEnd > supervisorStart
+  ? hckCore.slice(supervisorStart, supervisorEnd) : '';
+assert.ok(supervisorStart >= 0 && supervisorEnd > supervisorStart,
+  'the HCK supervisor classifier exists');
+assert.doesNotMatch(hckSupervisor, /hc_manage_ai_escalations|hc_agent_portal_access/,
+  'the HCK supervisor classifier does not derive supervisor access from HelpCenter-only capabilities');
 
 assert.ok(helpcenter.includes("$legacy_support_operations_route = $page === 'admin-human-support'"),
   'legacy Human Support route is identified before applying access');
