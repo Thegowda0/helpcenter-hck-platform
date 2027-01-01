@@ -2033,23 +2033,66 @@ final class HC_Control_Panel {
         }
         $is_admin = current_user_can('manage_options');
         $team_ids = self::current_manager_team_ids();
-        $status_filter = sanitize_key(wp_unslash($_GET['status'] ?? 'open'));
+        $status_raw = isset($_GET['status']) && is_scalar($_GET['status']) ? wp_unslash($_GET['status']) : 'open';
+        $status_filter = sanitize_key($status_raw);
         if (!in_array($status_filter, array('open','new','in_review','resolved','all'), true)) $status_filter = 'open';
-        $query = sanitize_text_field(wp_unslash($_GET['q'] ?? ''));
-        $rows = $wpdb->get_results("SELECT r.*,u.display_name,u.user_email,u.user_login FROM {$table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id ORDER BY FIELD(r.status,'new','in_review','resolved'),r.created_at DESC LIMIT 200");
-        $reports = array();
-        foreach ((array) $rows as $row) {
-            if (!$is_admin && !in_array((int) $row->user_id, array_merge($team_ids, array(get_current_user_id())), true)) continue;
-            if ($status_filter === 'open' && $row->status === 'resolved') continue;
-            if ($status_filter !== 'open' && $status_filter !== 'all' && $row->status !== $status_filter) continue;
-            if ($query !== '') {
-                $haystack = (string) $row->id . ' ' . (string) $row->title . ' ' . (string) $row->description . ' ' . (string) ($row->display_name ?: $row->user_login) . ' ' . (string) $row->user_email . ' ' . (string) $row->ticket_reference;
-                if (stripos($haystack, $query) === false) continue;
+        $query_raw = isset($_GET['q']) && is_scalar($_GET['q']) ? wp_unslash($_GET['q']) : '';
+        $query = sanitize_text_field($query_raw);
+        $page_raw = isset($_GET['paged']) && is_scalar($_GET['paged']) ? wp_unslash($_GET['paged']) : 1;
+        $page = max(1, absint($page_raw));
+        $per_page = 25;
+
+        // Apply manager scope and all filters in SQL before counting or paging.
+        // This prevents unrelated teams' newest reports from displacing this
+        // manager's reports before the old fixed result limit is reached.
+        $where = array();
+        $query_args = array();
+        if (!$is_admin) {
+            $report_scope = array_values(array_unique(array_filter(array_merge($team_ids, array(get_current_user_id())))));
+            if ($report_scope) {
+                $marks = implode(',', array_fill(0, count($report_scope), '%d'));
+                $where[] = "r.user_id IN ({$marks})";
+                $query_args = array_merge($query_args, $report_scope);
+            } else {
+                $where[] = '1=0';
             }
-            $reports[] = $row;
         }
+        if ($status_filter === 'open') {
+            $where[] = "r.status <> %s";
+            $query_args[] = 'resolved';
+        } elseif ($status_filter !== 'all') {
+            $where[] = 'r.status = %s';
+            $query_args[] = $status_filter;
+        }
+        if ($query !== '') {
+            $like = '%' . $wpdb->esc_like($query) . '%';
+            $where[] = "(CAST(r.id AS CHAR) LIKE %s OR r.title LIKE %s OR r.description LIKE %s OR u.display_name LIKE %s OR u.user_login LIKE %s OR u.user_email LIKE %s OR r.ticket_reference LIKE %s)";
+            for ($i = 0; $i < 7; $i++) $query_args[] = $like;
+        }
+        $where_sql = $where ? implode(' AND ', $where) : '1=1';
+        $join_sql = " FROM {$table} r LEFT JOIN {$wpdb->users} u ON u.ID=r.user_id";
+        $count_sql = "SELECT COUNT(*)" . $join_sql . " WHERE {$where_sql}";
+        $wpdb->last_error = '';
+        $count_query = $query_args ? $wpdb->prepare($count_sql, $query_args) : $count_sql;
+        $total_reports = (int) $wpdb->get_var($count_query);
+        if (!empty($wpdb->last_error)) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">Bug reports could not be loaded because the database query failed. No records have been changed.</div>';
+            return;
+        }
+        $total_pages = max(1, (int) ceil($total_reports / $per_page));
+        $page = min($page, $total_pages);
+        $offset = ($page - 1) * $per_page;
+        $rows_sql = "SELECT r.*,u.display_name,u.user_email,u.user_login" . $join_sql . " WHERE {$where_sql} ORDER BY FIELD(r.status,'new','in_review','resolved'),r.created_at DESC,r.id DESC LIMIT %d OFFSET %d";
+        $rows_args = array_merge($query_args, array($per_page, $offset));
+        $wpdb->last_error = '';
+        $rows = $wpdb->get_results($wpdb->prepare($rows_sql, $rows_args));
+        if (!empty($wpdb->last_error) || !is_array($rows)) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">Bug reports could not be loaded because the database query failed. No records have been changed.</div>';
+            return;
+        }
+        $reports = $rows;
         ?>
-        <div class="hcp-content-intro"><div><span class="hcp-kicker">PRODUCT QUALITY</span><h2>Bug Reports</h2><p>Review reports submitted from the Agent Desk. Managers can access reports from their own direct-report agents; administrators can access all reports.</p></div><span class="hcp-status-pill"><i></i> <?php echo count($reports); ?> reports in view</span></div>
+        <div class="hcp-content-intro"><div><span class="hcp-kicker">PRODUCT QUALITY</span><h2>Bug Reports</h2><p>Review reports submitted from the Agent Desk. Managers can access reports from their own direct-report agents; administrators can access all reports.</p></div><span class="hcp-status-pill"><i></i> <?php echo number_format_i18n($total_reports); ?> reports found · Page <?php echo (int) $page; ?> of <?php echo (int) $total_pages; ?></span></div>
         <form method="get" action="<?php echo esc_url(home_url('/control-panel/bug-reports/')); ?>" class="hcp-cp-filter">
             <label><span>Status</span><select name="status"><option value="open" <?php selected($status_filter,'open'); ?>>Open + In review</option><option value="new" <?php selected($status_filter,'new'); ?>>New</option><option value="in_review" <?php selected($status_filter,'in_review'); ?>>In review</option><option value="resolved" <?php selected($status_filter,'resolved'); ?>>Resolved</option><option value="all" <?php selected($status_filter,'all'); ?>>All reports</option></select></label>
             <label><span>Search reports</span><input type="search" name="q" value="<?php echo esc_attr($query); ?>" placeholder="Title, report ID, agent or ticket"></label>
@@ -2082,6 +2125,19 @@ final class HC_Control_Panel {
                 </article>
             <?php endforeach; ?>
             </div>
+        <?php endif; ?>
+        <?php if ($total_pages > 1): ?>
+            <nav class="hcp-cp-pagination" aria-label="Bug report pages">
+                <span>Page <?php echo (int) $page; ?> of <?php echo (int) $total_pages; ?></span>
+                <div>
+                    <?php if ($page > 1): ?>
+                        <a class="hcp-small-button" href="<?php echo esc_url(add_query_arg(array('status' => $status_filter, 'q' => $query, 'paged' => $page - 1), home_url('/control-panel/bug-reports/'))); ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Previous</a>
+                    <?php endif; ?>
+                    <?php if ($page < $total_pages): ?>
+                        <a class="hcp-small-button" href="<?php echo esc_url(add_query_arg(array('status' => $status_filter, 'q' => $query, 'paged' => $page + 1), home_url('/control-panel/bug-reports/'))); ?>">Next <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                    <?php endif; ?>
+                </div>
+            </nav>
         <?php endif; ?>
         <?php
     }

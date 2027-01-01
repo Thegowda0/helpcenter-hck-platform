@@ -480,6 +480,9 @@ button,input{font:inherit}
 .hcp-cp-filter label{display:grid;gap:5px;min-width:170px;color:#68758b;font-size:9px;font-weight:750}
 .hcp-cp-filter input,.hcp-cp-filter select{min-height:35px;padding:7px 9px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
 .hcp-cp-bug-list{display:grid;gap:12px;max-width:1200px}
+.hcp-cp-pagination{max-width:1200px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px;border:1px solid var(--hcp-line);border-radius:10px;background:#fff;color:var(--hcp-muted);font-size:9px}
+.hcp-cp-pagination>div{display:flex;align-items:center;gap:8px}
+.hcp-cp-pagination a{display:inline-flex;align-items:center;gap:7px}
 .hcp-cp-bug-card{min-width:0}
 .hcp-cp-bug-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .hcp-cp-bug-card>header h3{margin:3px 0 0;font-size:13px;line-height:1.4}

@@ -67,4 +67,21 @@ assert.doesNotMatch(shell, /Functionality scheduled for Phase 7|Functionality sc
 assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
   'Control Panel communication actions do not use AJAX');
 
+assert.match(controlPanel, /$report_scope = array_values\(array_unique\(array_filter\(array_merge\(\$team_ids, array\(get_current_user_id\(\)\)\)\)\)\)/,
+  'manager bug-report scope is constructed before the database query');
+assert.match(controlPanel, /r\.user_id IN \(\{\$marks\}\)/,
+  'manager ownership scope is applied inside SQL before pagination');
+assert.match(controlPanel, /SELECT COUNT\(\*\).*\$join_sql.*WHERE \{\$where_sql\}/s,
+  'the filtered report count is computed from the same SQL scope as the report page');
+assert.match(controlPanel, /LIMIT %d OFFSET %d/,
+  'bug reports use database-side bounded pagination');
+assert.match(controlPanel, /\$per_page = 25/,
+  'the Bug Reports page uses a predictable 25-record page size');
+assert.match(controlPanel, /add_query_arg\(array\('status' => \$status_filter, 'q' => \$query, 'paged' => \$page \+ 1\)/,
+  'next-page links preserve status and search filters with standard GET navigation');
+assert.match(controlPanel, /Bug reports could not be loaded because the database query failed/,
+  'database errors are shown explicitly instead of being presented as an empty report list');
+assert.match(controlPanel, /CAST\(r\.id AS CHAR\) LIKE %s/,
+  'report search includes report IDs using prepared SQL placeholders');
+
 console.log('PASS: Control Panel announcements, read receipts, manager scope, bug report triage and standard POST actions');
