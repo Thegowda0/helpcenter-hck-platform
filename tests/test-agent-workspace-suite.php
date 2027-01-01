@@ -82,7 +82,7 @@ hc_suite_check(
     && strpos($cleanup_source, "CHAR(12), ','") !== false
     && strpos($cleanup_source, "CHAR(13), ','") !== false
     && strpos($cleanup_source, "recipient_ids LIKE") === false
-    && strpos($cleanup_source, "'%'.$user_id.'%'") === false,
+    && strpos($cleanup_source, "'%'.\\$user_id.'%'") === false,
     'deleted-agent cleanup finds exact recipient IDs in SQL across legacy delimiters, without substring LIKE matches'
 );
 hc_suite_check(
