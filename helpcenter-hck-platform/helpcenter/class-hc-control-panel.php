@@ -637,6 +637,26 @@ final class HC_Control_Panel {
         $hc_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'helpcenter') : 'global';
         $hck_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'hck') : 'global';
         $source_labels = array('individual'=>'Individual override','team'=>'Manager/team default','global'=>'Global default','unavailable'=>'Unavailable');
+        $profile_metrics = class_exists('HC_Operations_Console')
+            ? HC_Operations_Console::agent_profile_metrics($id)
+            : new WP_Error('agent_profile_metrics_unavailable', 'Operational metrics are unavailable.');
+        $profile_metrics_available = is_array($profile_metrics);
+        $profile_metrics = $profile_metrics_available ? $profile_metrics : array();
+        $format_profile_duration = static function($seconds) {
+            $seconds = max(0, (int) $seconds);
+            if ($seconds < 60) return $seconds . 's';
+            $minutes = (int) floor($seconds / 60);
+            if ($minutes < 60) return $minutes . 'm ' . ($seconds % 60) . 's';
+            $hours = (int) floor($minutes / 60);
+            return $hours . 'h ' . ($minutes % 60) . 'm';
+        };
+        $format_profile_minutes = static function($minutes) {
+            if ($minutes === null || !is_numeric($minutes)) return 'Not recorded';
+            $minutes = max(0, (float) $minutes);
+            if ($minutes < 60) return round($minutes) . ' min';
+            $hours = (int) floor($minutes / 60);
+            return $hours . 'h ' . (int) round($minutes % 60) . 'm';
+        };
         ?>
         <div class="hcp-live-update-status" data-hcp-live-status role="status" aria-live="polite">
             <span class="hcp-live-update-dot" aria-hidden="true"></span>
@@ -652,6 +672,79 @@ final class HC_Control_Panel {
             <article><span>HCK active / capacity</span><strong data-hcp-live-hck><?php echo esc_html(!empty($agent['hck_workload_available']) ? (int) $agent['hck_active'] . ' / ' . $hck_capacity : 'Unavailable'); ?></strong><small>HCK Ticket workload only</small></article>
             <article><span>Manager</span><strong data-hcp-live-manager><?php echo esc_html($agent['manager_name'] ?: 'Administrator fallback'); ?></strong><small>One manager relationship per agent</small></article>
         </div>
+
+        <section class="hcp-form-card hcp-agent-performance-card">
+            <div class="hcp-agent-performance-heading">
+                <div><span class="hcp-kicker">RECORDED OPERATIONAL METRICS</span><h3>Performance &amp; availability</h3><p>Measurements come from the existing HelpCenter and HCK records, availability ledger and retained message timestamps. Missing data is shown as unavailable, not estimated.</p></div>
+                <?php if (!empty($profile_metrics['heartbeat_status'])): ?><span class="hcp-profile-metric-state"><?php echo esc_html(ucwords(str_replace('_',' ',(string)$profile_metrics['heartbeat_status']))); ?> heartbeat</span><?php endif; ?>
+            </div>
+            <?php if (!$profile_metrics_available): ?>
+                <div class="hcp-notice" role="status"><?php echo esc_html($profile_metrics instanceof WP_Error ? $profile_metrics->get_error_message() : 'Operational metrics could not be loaded.'); ?></div>
+            <?php else: ?>
+                <div class="hcp-agent-performance-grid">
+                    <article><span>Resolved · 30 days</span><strong><?php echo number_format_i18n((int)($profile_metrics['resolved_30d'] ?? 0)); ?></strong><small>Closed/resolved records across both products</small></article>
+                    <article><span>Follow-up tickets · 30 days</span><strong><?php echo ($profile_metrics['followups_created_30d'] ?? null) === null ? 'Not tracked' : number_format_i18n((int)$profile_metrics['followups_created_30d']); ?></strong><small>Follow-up HCK tickets created from support records</small></article>
+                    <article><span>Resolved · last 7 days</span><strong><?php echo number_format_i18n((int)($profile_metrics['resolved_7d'] ?? 0)); ?></strong><small>Compared with <?php echo number_format_i18n((int)($profile_metrics['resolved_previous_7d'] ?? 0)); ?> in the previous 7 days</small></article>
+                    <article><span>HCK SLA overdue</span><strong><?php echo number_format_i18n((int)($profile_metrics['overdue'] ?? 0)); ?></strong><small>Open HCK tickets with a breached first-response or resolution target</small></article>
+                    <article><span>Average first response · HCK</span><strong><?php echo esc_html($format_profile_minutes($profile_metrics['avg_response_minutes'] ?? null)); ?></strong><small>Based only on retained public reply timestamps</small></article>
+                    <article><span>Average resolution · HCK</span><strong><?php echo esc_html($format_profile_minutes($profile_metrics['avg_resolution_minutes'] ?? null)); ?></strong><small>Based only on retained resolved/closed timestamps</small></article>
+                </div>
+                <div class="hcp-agent-performance-detail-grid">
+                    <section><h4>Availability &amp; session</h4><dl>
+                        <div><dt>Available time today</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['available_seconds_today'] ?? 0)); ?></dd></div>
+                        <div><dt>Current available session</dt><dd><?php echo !empty($profile_metrics['online']) ? esc_html($format_profile_duration($profile_metrics['current_available_seconds'] ?? 0)) : 'Not currently available'; ?></dd></div>
+                        <div><dt>Available since</dt><dd><?php echo !empty($profile_metrics['available_since']) ? esc_html((string)$profile_metrics['available_since']) : 'Not currently available'; ?></dd></div>
+                        <div><dt>Last workspace heartbeat</dt><dd><?php echo !empty($profile_metrics['last_seen']) ? esc_html((string)$profile_metrics['last_seen']) : 'Not recorded'; ?></dd></div>
+                        <div><dt>Presence state</dt><dd><?php echo !empty($profile_metrics['force_logged_out']) ? 'Forced logout' : (!empty($profile_metrics['online']) ? 'Available' : (!empty($profile_metrics['is_available']) ? 'Heartbeat unavailable' : 'Offline')); ?></dd></div>
+                    </dl></section>
+                    <section><h4>HelpCenter waiting &amp; routing</h4><dl>
+                        <div><dt>Waiting for agent reply</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hc_waiting_agent'] ?? 0)); ?></dd></div>
+                        <div><dt>Waiting for customer</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hc_waiting_customer'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest agent wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hc_oldest_agent_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest customer wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hc_oldest_customer_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Routing readiness</dt><dd><?php echo esc_html((string)($profile_metrics['hc_routing_label'] ?? 'Unavailable')); ?></dd></div>
+                    </dl><p><?php echo esc_html((string)($profile_metrics['hc_routing_reason'] ?? 'HelpCenter routing status not recorded.')); ?></p></section>
+                    <section><h4>HCK Ticket waiting &amp; routing</h4><dl>
+                        <div><dt>Waiting for agent reply</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hck_waiting_agent'] ?? 0)); ?></dd></div>
+                        <div><dt>Waiting for customer</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hck_waiting_customer'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest agent wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hck_oldest_agent_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest customer wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hck_oldest_customer_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Routing readiness</dt><dd><?php echo esc_html((string)($profile_metrics['hck_routing_label'] ?? 'Unavailable')); ?></dd></div>
+                    </dl><p><?php echo esc_html((string)($profile_metrics['hck_routing_reason'] ?? 'HCK routing status not recorded.')); ?></p></section>
+                </div>
+                <p class="hcp-agent-performance-footnote">HCK does not persist a separate assigned_at timestamp, so an HCK handling duration is not inferred. Average response and resolution times are shown only when the source timestamps exist.</p>
+                <?php
+                    $assigned_profile_tickets = (array) ($profile_metrics['assigned_tickets'] ?? array());
+                    $hc_assigned_count = count(array_filter($assigned_profile_tickets, static function($ticket) { return ($ticket['source'] ?? '') === 'helpcenter'; }));
+                    $hck_assigned_count = count(array_filter($assigned_profile_tickets, static function($ticket) { return ($ticket['source'] ?? '') === 'hck'; }));
+                ?>
+                <div class="hcp-profile-assigned-work">
+                    <div class="hcp-profile-assigned-heading"><div><h4>Currently assigned work</h4><p><?php echo number_format_i18n($hc_assigned_count); ?> HelpCenter conversations · <?php echo number_format_i18n($hck_assigned_count); ?> HCK actionable tickets in the latest record snapshot.</p></div><span><?php echo number_format_i18n(count($assigned_profile_tickets)); ?> records</span></div>
+                    <?php if (!$assigned_profile_tickets): ?>
+                        <div class="hcp-empty-state">No active assigned records appear in the latest snapshot.</div>
+                    <?php else: ?>
+                        <div class="hcp-profile-assigned-grid">
+                            <?php foreach ($assigned_profile_tickets as $ticket):
+                                $ticket_source = ($ticket['source'] ?? '') === 'helpcenter' ? 'HelpCenter' : 'HCK Ticket';
+                                $assignment_age = isset($ticket['assignment_age_seconds']) && is_numeric($ticket['assignment_age_seconds'])
+                                    ? (int) $ticket['assignment_age_seconds']
+                                    : null;
+                                $reply_wait = isset($ticket['reply_wait_seconds']) && is_numeric($ticket['reply_wait_seconds'])
+                                    ? (int) $ticket['reply_wait_seconds']
+                                    : null;
+                            ?>
+                                <a class="hcp-profile-assigned-ticket" href="<?php echo esc_url((string)($ticket['url'] ?? home_url('/control-panel/agent-directory/' . $id . '/'))); ?>" target="_blank" rel="noopener noreferrer">
+                                    <span class="hcp-profile-ticket-kind"><?php echo esc_html(strtoupper($ticket_source)); ?></span>
+                                    <strong><?php echo esc_html((string)($ticket['number'] ?? ('#' . (int)($ticket['id'] ?? 0))) . ' · ' . (string)($ticket['subject'] ?? 'Support request')); ?></strong>
+                                    <small><?php echo esc_html((string)($ticket['customer'] ?? 'Customer') . ' · ' . (string)($ticket['status'] ?? '') . ' · ' . (string)($ticket['priority'] ?? 'normal')); ?></small>
+                                    <em><?php echo esc_html((string)($ticket['updated_at'] ?? $ticket['created_at'] ?? '')); ?><?php if ($assignment_age !== null): ?> · Assigned <?php echo esc_html($format_profile_duration($assignment_age)); ?><?php endif; ?><?php if ($reply_wait !== null && $reply_wait > 0): ?> · Reply wait <?php echo esc_html($format_profile_duration($reply_wait)); ?><?php endif; ?></em>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </section>
 
         <div class="hcp-agent-manage-grid">
             <section class="hcp-form-card">

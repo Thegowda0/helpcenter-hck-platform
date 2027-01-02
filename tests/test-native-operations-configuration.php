@@ -10,6 +10,7 @@ $root = __DIR__ . '/../helpcenter-hck-platform/';
 $files = array(
     'operations' => $root . 'helpcenter/admin/operations-console.php',
     'operations_class' => $root . 'helpcenter/class-hc-operations-console.php',
+    'control_panel_profile' => $root . 'helpcenter/class-hc-control-panel.php',
     'agents_manager' => $root . 'helpcenter/admin/operations/agents-manager.php',
     'helpcenter_general' => $root . 'helpcenter/admin/operations/config-helpcenter-general.php',
     'helpcenter_emails' => $root . 'helpcenter/admin/operations/email-templates-helpcenter.php',
@@ -58,6 +59,8 @@ function hc_native_ops_check($condition, $label) {
 }
 
 $ops = $src['operations'];
+$cp_profile = $src['control_panel_profile'];
+$ops_class = $src['operations_class'];
 hc_native_ops_check(
     strpos($ops, 'data-ops-tab="configuration"') !== false
     && strpos($ops, 'data-config-editor="r2"') !== false
@@ -361,18 +364,32 @@ hc_native_ops_check(
     'General Settings is a topic-based shared workspace and combined Email Templates is a Support Operations page'
 );
 hc_native_ops_check(
-    strpos($ops, 'id="hcops-agent-detail-select"') !== false
-    && strpos($ops, 'id="hcops-agent-detail-view"') !== false
-    && strpos($ops, 'function renderAgentDetails()') !== false
-    && strpos($ops, 'available_seconds_today') !== false
-    && strpos($ops, 'followups_created_30d') !== false
-    && strpos($ops, 'avg_response_minutes') !== false
-    && strpos($ops, 'hc_oldest_agent_wait_seconds') !== false
-    && strpos($ops, 'hc_oldest_customer_wait_seconds') !== false
-    && strpos($ops, 'hck_oldest_customer_wait_seconds') !== false
-    && strpos($ops, 'assignment_age_seconds') !== false
-    && strpos($ops, 'HCK does not persist a separate assigned_at timestamp') !== false,
-    'Agent details uses the existing snapshot to show recorded availability, workload, follow-up, response and wait-time measurements'
+    strpos($ops, 'id="hcops-agent-detail-select"') === false
+    && strpos($ops, 'id="hcops-agent-detail-view"') === false
+    && strpos($ops, 'function renderAgentDetails()') === false
+    && strpos($cp_profile, 'HC_Operations_Console::agent_profile_metrics($id)') !== false
+    && strpos($cp_profile, 'available_seconds_today') !== false
+    && strpos($cp_profile, 'followups_created_30d') !== false
+    && strpos($cp_profile, 'avg_response_minutes') !== false
+    && strpos($cp_profile, 'hc_oldest_agent_wait_seconds') !== false
+    && strpos($cp_profile, 'hc_oldest_customer_wait_seconds') !== false
+    && strpos($cp_profile, 'hck_oldest_customer_wait_seconds') !== false
+    && strpos($cp_profile, 'HCK does not persist a separate assigned_at timestamp') !== false
+    && strpos($cp_profile, 'Currently assigned work') !== false
+    && strpos($cp_profile, 'assignment_age_seconds') !== false
+    && strpos($cp_profile, 'reply_wait_seconds') !== false
+    && strpos($ops_class, 'public static function agent_profile_metrics($agent_id)') !== false
+    && strpos($ops_class, "'assigned_tickets'") !== false
+    && strpos($ops_class, 'HC_Agent_Team_Management::agents_for_manager((int) $viewer->ID)') !== false
+    && strpos($ops_class, "agent_profile_metrics_scope") !== false
+    && strpos($ops_class, "self::tickets(30)") !== false
+    && strpos($cp_profile, 'hcp-profile-assigned-work') !== false
+    && strpos($cp_profile, 'hcp-profile-assigned-ticket') !== false
+    && strpos($cp_profile, 'hc_waiting_agent') !== false
+    && strpos($cp_profile, 'hck_waiting_agent') !== false
+    && strpos($cp_profile, 'resolved_7d') !== false
+    && strpos($cp_profile, 'current_available_seconds') !== false,
+    'Agent Profile in the Control Panel retains the existing availability, workload, follow-up, response and wait-time measurements without a duplicate Support Operations panel'
 );
 hc_native_ops_check(
     strpos($src['agents_manager'], 'data-open-agent-overview') !== false

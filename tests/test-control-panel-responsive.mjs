@@ -45,5 +45,13 @@ assert.match(panel, /hcp-directory-filters/,
   'the responsive stylesheet must apply to the live Agent Directory filters');
 assert.match(panel, /hcp-agent-history-table/,
   'the responsive stylesheet must apply to the per-agent queue audit history');
+assert.match(responsive, /\.hcp-agent-performance-grid[\s\S]*?\.hcp-agent-performance-detail-grid/,
+  'the Agent Profile operational metrics layout must remain in the responsive QA suite');
+assert.match(responsive, /\.hcp-profile-assigned-grid/,
+  'the migrated assigned-work list must be checked for responsive card layout');
+assert.match(shell, /\.hcp-agent-performance-grid/,
+  'the Control Panel includes responsive presentation rules for migrated Agent Profile metrics');
+assert.match(shell, /\.hcp-profile-assigned-ticket/,
+  'assigned ticket cards retain contained, wrap-safe text styles on small screens');
 
 console.log('PASS: Control Panel desktop/tablet/mobile layout and contained-overflow regressions');

@@ -714,6 +714,79 @@ final class HC_Operations_Console {
         return $out;
     }
 
+    /**
+     * Return operational metrics for one authorised agent profile.
+     *
+     * The Control Panel validates the selected agent independently, and this
+     * method repeats team scoping so managers cannot query another manager's
+     * profile metrics by changing a path ID. Only the requested agent row is
+     * returned; the complete staff snapshot is never exposed to the browser.
+     */
+    public static function agent_profile_metrics($agent_id) {
+        $agent_id = absint($agent_id);
+        if (!$agent_id) {
+            return new WP_Error('invalid_agent_profile', 'Choose a valid support agent.');
+        }
+
+        if (!current_user_can('manage_options')) {
+            $viewer = wp_get_current_user();
+            if (!$viewer || !in_array('hc_support_manager', (array) $viewer->roles, true)
+                || !class_exists('HC_Agent_Team_Management')) {
+                return new WP_Error('agent_profile_metrics_forbidden', 'Manager or administrator access is required.');
+            }
+            $team = HC_Agent_Team_Management::agents_for_manager((int) $viewer->ID);
+            $team_ids = array_values(array_unique(array_filter(array_map(static function($user) {
+                return is_object($user) ? absint($user->ID ?? 0) : 0;
+            }, (array) $team))));
+            if (!in_array($agent_id, $team_ids, true)) {
+                return new WP_Error('agent_profile_metrics_scope', 'You can only view operational metrics for agents in your own team.');
+            }
+        }
+
+        $agents = self::agents();
+        foreach ((array) $agents as $agent) {
+            if (absint($agent['id'] ?? 0) !== $agent_id) continue;
+            $fields = array(
+                'id','online','is_available','force_logged_out','last_seen',
+                'heartbeat_status','heartbeat_age_seconds','cooldown',
+                'hc_active','hc_workload_verified','hc_capacity','hc_capacity_remaining','hc_utilisation',
+                'hck_active','hck_workload_verified','hck_capacity','hck_capacity_remaining','hck_utilisation',
+                'hc_can_receive','hc_routing_state','hc_routing_label','hc_routing_reason',
+                'hck_can_receive','hck_routing_state','hck_routing_label','hck_routing_reason',
+                'available_seconds_today','current_available_seconds','available_since',
+                'resolved_30d','resolved_7d','resolved_previous_7d','overdue',
+                'followups_created_30d','avg_response_minutes','avg_resolution_minutes',
+                'hc_waiting_agent','hc_waiting_customer','hc_oldest_agent_wait_seconds','hc_oldest_customer_wait_seconds',
+                'hck_waiting_agent','hck_waiting_customer','hck_oldest_agent_wait_seconds','hck_oldest_customer_wait_seconds',
+            );
+            $result = array();
+            foreach ($fields as $field) {
+                if (array_key_exists($field, $agent)) $result[$field] = $agent[$field];
+            }
+
+            // Retain the former Agent Details assigned-work list, but return
+            // only records assigned to this one already-authorised profile.
+            $ticket_snapshot = self::tickets(30);
+            $assigned_tickets = array();
+            foreach ((array) ($ticket_snapshot['helpcenter'] ?? array()) as $ticket) {
+                if (absint($ticket['agent_id'] ?? 0) !== $agent_id) continue;
+                $assigned_tickets[] = $ticket;
+            }
+            foreach ((array) ($ticket_snapshot['hck'] ?? array()) as $ticket) {
+                if (absint($ticket['agent_id'] ?? 0) !== $agent_id) continue;
+                if (!in_array((string) ($ticket['status'] ?? ''), array('open','in_progress','awaiting_reply'), true)) continue;
+                $assigned_tickets[] = $ticket;
+            }
+            usort($assigned_tickets, static function($left, $right) {
+                return strcmp((string) ($right['updated_at'] ?? ''), (string) ($left['updated_at'] ?? ''));
+            });
+            $result['assigned_tickets'] = $assigned_tickets;
+            return $result;
+        }
+
+        return new WP_Error('agent_profile_metrics_unavailable', 'Operational metrics for this agent are not available in the current support snapshot.');
+    }
+
     private static function tickets($days) {
         global $wpdb;
         $hc=array(); $hck=array(); $ht=$wpdb->prefix.'hc_ai_escalations'; $tt=$wpdb->prefix.'hck_tickets';
