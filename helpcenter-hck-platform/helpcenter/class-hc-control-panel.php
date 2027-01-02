@@ -705,6 +705,156 @@ final class HC_Control_Panel {
         <?php
     }
 
+    public static function render_agent_ticket_history($agent_id) {
+        if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required to view ticket history.</div>';
+            return;
+        }
+        if (!class_exists('HC_Agent_Portal') || !class_exists('HC_Operations_Console')) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">The agent directory or ticket history service is unavailable.</div>';
+            return;
+        }
+
+        $agent_id = absint($agent_id);
+        $scope = self::agent_directory_scope();
+        $directory = HC_Agent_Portal::get_agent_directory_data($scope);
+        $agents = array_values(array_filter((array) ($directory['agents'] ?? array()), static function($agent) {
+            return ($agent['role'] ?? 'agent') === 'agent';
+        }));
+        $selected_agent = null;
+        foreach ($agents as $agent) {
+            if (absint($agent['id'] ?? 0) === $agent_id) {
+                $selected_agent = $agent;
+                break;
+            }
+        }
+        if (!$selected_agent) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">This agent is not in the current directory or you do not have access to their team.</div>';
+            echo '<a class="hcp-home-link" href="' . esc_url(home_url('/control-panel/agent-directory/')) . '"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Agent Directory</a>';
+            return;
+        }
+
+        $history_url = home_url('/control-panel/agent-directory/' . $agent_id . '/tickets/');
+        $filters = array(
+            'search' => isset($_GET['search']) && !is_array($_GET['search']) ? sanitize_text_field(wp_unslash($_GET['search'])) : '',
+            'product' => isset($_GET['product']) && !is_array($_GET['product']) ? sanitize_key(wp_unslash($_GET['product'])) : 'all',
+            'status' => isset($_GET['status']) && !is_array($_GET['status']) ? sanitize_key(wp_unslash($_GET['status'])) : '',
+            'priority' => isset($_GET['priority']) && !is_array($_GET['priority']) ? sanitize_key(wp_unslash($_GET['priority'])) : '',
+            'date_from' => isset($_GET['date_from']) && !is_array($_GET['date_from']) ? sanitize_text_field(wp_unslash($_GET['date_from'])) : '',
+            'date_to' => isset($_GET['date_to']) && !is_array($_GET['date_to']) ? sanitize_text_field(wp_unslash($_GET['date_to'])) : '',
+        );
+        $ticket_page = max(1, absint($_GET['ticket_page'] ?? 1));
+        $history = HC_Operations_Console::agent_all_tickets($agent_id, $ticket_page, 25, $filters);
+        $history_rows = is_array($history) ? (array) ($history['rows'] ?? array()) : array();
+        $history_total = is_array($history) ? max(0, (int) ($history['total'] ?? 0)) : 0;
+        $history_page = is_array($history) ? max(1, (int) ($history['page'] ?? 1)) : 1;
+        $history_pages = is_array($history) ? max(1, (int) ($history['pages'] ?? 1)) : 1;
+        $history_filters = is_array($history) ? (array) ($history['filters'] ?? array()) : $filters;
+        $status_options = array(
+            '' => 'All statuses',
+            'open' => 'Open',
+            'in_progress' => 'In progress',
+            'awaiting_reply' => 'Awaiting reply',
+            'queued' => 'Queued',
+            'active' => 'Active',
+            'waiting_agent' => 'Waiting for agent',
+            'waiting_customer' => 'Waiting for customer',
+            'pending_email' => 'Pending email',
+            'resolved' => 'Resolved',
+            'closed' => 'Closed',
+            'converted' => 'Converted',
+        );
+        $priority_options = array(
+            '' => 'All priorities',
+            'low' => 'Low',
+            'normal' => 'Normal',
+            'medium' => 'Medium',
+            'high' => 'High',
+            'urgent' => 'Urgent',
+        );
+        $query_args = array_filter(array(
+            'search' => (string) ($history_filters['search'] ?? ''),
+            'product' => (string) ($history_filters['product'] ?? 'all') !== 'all' ? (string) $history_filters['product'] : '',
+            'status' => (string) ($history_filters['status'] ?? ''),
+            'priority' => (string) ($history_filters['priority'] ?? ''),
+            'date_from' => (string) ($history_filters['date_from'] ?? ''),
+            'date_to' => (string) ($history_filters['date_to'] ?? ''),
+        ), static function($value) { return $value !== ''; });
+        $page_url = static function($page) use ($history_url, $query_args) {
+            return add_query_arg(array_merge($query_args, array('ticket_page' => max(1, absint($page)))), $history_url);
+        };
+        ?>
+        <section class="hcp-agent-history-page">
+            <div class="hcp-agent-history-heading">
+                <div>
+                    <a class="hcp-home-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $agent_id . '/')); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to agent profile</a>
+                    <span class="hcp-kicker">AGENT TICKET HISTORY</span>
+                    <h2><?php echo esc_html((string) ($selected_agent['name'] ?? 'Support Agent')); ?> · All tickets</h2>
+                    <p><?php echo esc_html((string) ($selected_agent['email'] ?? '')); ?> · Search the retained HelpCenter and HCK records for this agent.</p>
+                </div>
+                <?php if (is_array($history)): ?><span class="hcp-ticket-history-count"><?php echo number_format_i18n($history_total); ?> matching tickets</span><?php endif; ?>
+            </div>
+
+            <section class="hcp-form-card hcp-agent-history-filters">
+                <div class="hcp-agent-performance-heading"><div><span class="hcp-kicker">FIND A TICKET</span><h3>Filters</h3><p>Filters use ordinary GET navigation, so you can bookmark or share a filtered view with someone who has access to this agent.</p></div></div>
+                <form method="get" action="<?php echo esc_url($history_url); ?>" class="hcp-ticket-history-filter-form">
+                    <label><span>Search tickets</span><input type="search" name="search" value="<?php echo esc_attr((string) ($history_filters['search'] ?? '')); ?>" placeholder="Ticket number, subject or customer"></label>
+                    <label><span>Product</span><select name="product"><option value="all" <?php selected((string) ($history_filters['product'] ?? 'all'), 'all'); ?>>All products</option><option value="helpcenter" <?php selected((string) ($history_filters['product'] ?? 'all'), 'helpcenter'); ?>>HelpCenter</option><option value="hck" <?php selected((string) ($history_filters['product'] ?? 'all'), 'hck'); ?>>HCK Ticket</option></select></label>
+                    <label><span>Status</span><select name="status"><?php foreach ($status_options as $value => $label): ?><option value="<?php echo esc_attr($value); ?>" <?php selected((string) ($history_filters['status'] ?? ''), $value); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label>
+                    <label><span>Priority</span><select name="priority"><?php foreach ($priority_options as $value => $label): ?><option value="<?php echo esc_attr($value); ?>" <?php selected((string) ($history_filters['priority'] ?? ''), $value); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label>
+                    <label><span>Created from</span><input type="date" name="date_from" value="<?php echo esc_attr((string) ($history_filters['date_from'] ?? '')); ?>"></label>
+                    <label><span>Created to</span><input type="date" name="date_to" value="<?php echo esc_attr((string) ($history_filters['date_to'] ?? '')); ?>"></label>
+                    <div class="hcp-ticket-history-filter-actions"><button type="submit" class="hcp-primary-button"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply filters</button><a class="hcp-clear-filters" href="<?php echo esc_url($history_url); ?>">Clear filters</a></div>
+                </form>
+            </section>
+
+            <section class="hcp-surface hcp-agent-history-results">
+                <div class="hcp-section-heading"><div><h3>Ticket records</h3><p><?php echo is_array($history) ? number_format_i18n($history_total) . ' matching records · ' . number_format_i18n(count($history_rows)) . ' shown on this page.' : 'History could not be loaded.'; ?></p></div></div>
+                <?php if (is_wp_error($history)): ?>
+                    <div class="hcp-notice hcp-notice-error" role="status"><?php echo esc_html($history->get_error_message()); ?></div>
+                <?php elseif (empty($history['available'])): ?>
+                    <div class="hcp-empty-state">Ticket history storage is not available on this installation.</div>
+                <?php elseif (!$history_rows): ?>
+                    <div class="hcp-empty-state">No tickets match the selected filters.</div>
+                <?php else: ?>
+                    <div class="hcp-profile-history-table-wrap">
+                        <table class="hcp-profile-history-table">
+                            <thead><tr><th>Product</th><th>Ticket</th><th>Customer</th><th>Status</th><th>Priority</th><th>Created</th><th>Last activity</th><th></th></tr></thead>
+                            <tbody>
+                            <?php foreach ($history_rows as $history_ticket):
+                                $history_source = ($history_ticket['source'] ?? '') === 'helpcenter' ? 'HelpCenter' : 'HCK Ticket';
+                                $history_status = ucwords(str_replace(array('_', '-'), ' ', (string) ($history_ticket['status'] ?? 'Unknown')));
+                                $history_url = (string) ($history_ticket['url'] ?? '');
+                            ?>
+                                <tr>
+                                    <td><span class="hcp-profile-ticket-kind"><?php echo esc_html(strtoupper($history_source)); ?></span></td>
+                                    <td><a class="hcp-history-ticket-link" href="<?php echo esc_url($history_url); ?>"><strong><?php echo esc_html((string) ($history_ticket['number'] ?? ('#' . (int) ($history_ticket['id'] ?? 0)))); ?></strong><span><?php echo esc_html((string) ($history_ticket['subject'] ?? 'Support request')); ?></span></a></td>
+                                    <td><?php echo esc_html((string) ($history_ticket['customer'] ?? 'Customer')); ?></td>
+                                    <td><span class="hcp-history-status"><?php echo esc_html($history_status); ?></span></td>
+                                    <td><?php echo esc_html(ucfirst((string) ($history_ticket['priority'] ?? 'normal'))); ?></td>
+                                    <td><?php echo esc_html((string) ($history_ticket['created_at'] ?? '')); ?></td>
+                                    <td><?php echo esc_html((string) ($history_ticket['updated_at'] ?? $history_ticket['created_at'] ?? '')); ?></td>
+                                    <td><a class="hcp-small-button" href="<?php echo esc_url($history_url); ?>">Open ticket <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="hcp-wp-user-pagination hcp-ticket-history-pagination">
+                        <span>Showing <?php echo number_format_i18n(($history_page - 1) * 25 + 1); ?>–<?php echo number_format_i18n(min($history_total, ($history_page - 1) * 25 + count($history_rows))); ?> of <?php echo number_format_i18n($history_total); ?> tickets</span>
+                        <div>
+                            <?php if ($history_page > 1): ?><a href="<?php echo esc_url($page_url($history_page - 1)); ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Previous</a><?php endif; ?>
+                            <strong>Page <?php echo number_format_i18n($history_page); ?> of <?php echo number_format_i18n($history_pages); ?></strong>
+                            <?php if ($history_page < $history_pages): ?><a href="<?php echo esc_url($page_url($history_page + 1)); ?>">Next <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </section>
+            <p class="hcp-agent-performance-footnote">History uses retained current-assignee, closure ownership, agent-authored message and ticket-log records. Tickets reassigned before any retained agent activity cannot be attributed retroactively.</p>
+        </section>
+        <?php
+    }
+
     private static function render_agent_directory_profile($agent, $is_admin, $manager_options) {
         $id = absint($agent['id']);
         $hc_queue = $agent['queue']['helpcenter'] ?? array();
@@ -723,10 +873,6 @@ final class HC_Control_Panel {
         $profile_metrics = class_exists('HC_Operations_Console')
             ? HC_Operations_Console::agent_profile_metrics($id)
             : new WP_Error('agent_profile_metrics_unavailable', 'Operational metrics are unavailable.');
-        $ticket_history_page = max(1, absint($_GET['ticket_page'] ?? 1));
-        $ticket_history = class_exists('HC_Operations_Console') && method_exists('HC_Operations_Console', 'agent_all_tickets')
-            ? HC_Operations_Console::agent_all_tickets($id, $ticket_history_page, 20)
-            : new WP_Error('agent_history_unavailable', 'The complete ticket history service is unavailable.');
 
         $profile_metrics_available = is_array($profile_metrics);
         $profile_metrics = $profile_metrics_available ? $profile_metrics : array();
@@ -834,57 +980,11 @@ final class HC_Control_Panel {
             <?php endif; ?>
         </section>
 
-        <?php
-            $ticket_history_rows = is_array($ticket_history) ? (array) ($ticket_history['rows'] ?? array()) : array();
-            $ticket_history_total = is_array($ticket_history) ? max(0, (int) ($ticket_history['total'] ?? 0)) : 0;
-            $ticket_history_page = is_array($ticket_history) ? max(1, (int) ($ticket_history['page'] ?? 1)) : 1;
-            $ticket_history_pages = is_array($ticket_history) ? max(1, (int) ($ticket_history['pages'] ?? 1)) : 1;
-        ?>
         <section class="hcp-form-card hcp-agent-ticket-history" id="hcpAgentTicketHistory">
             <div class="hcp-agent-performance-heading">
-                <div><span class="hcp-kicker">FULL TICKET RECORD</span><h3>View all tickets</h3><p>Includes current and retained previous work, across HelpCenter and HCK Ticket, including resolved and closed records. Each ticket opens in its own workspace.</p></div>
-                <?php if (is_array($ticket_history)): ?><span class="hcp-ticket-history-count"><?php echo number_format_i18n($ticket_history_total); ?> tickets</span><?php endif; ?>
+                <div><span class="hcp-kicker">FULL TICKET RECORD</span><h3>View all tickets</h3><p>Open this agent’s complete HelpCenter and HCK ticket history on its own page. Search tickets and filter by product, status, priority and date range.</p></div>
+                <a class="hcp-primary-button" href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $id . '/tickets/')); ?>">View all tickets <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
             </div>
-            <?php if (is_wp_error($ticket_history)): ?>
-                <div class="hcp-notice hcp-notice-error" role="status"><?php echo esc_html($ticket_history->get_error_message()); ?></div>
-            <?php elseif (empty($ticket_history['available'])): ?>
-                <div class="hcp-empty-state">Ticket history storage is not available on this installation.</div>
-            <?php elseif (!$ticket_history_rows): ?>
-                <div class="hcp-empty-state">No tickets are currently recorded against this agent, and no retained agent replies or ticket actions were found.</div>
-            <?php else: ?>
-                <div class="hcp-profile-history-table-wrap">
-                    <table class="hcp-profile-history-table">
-                        <thead><tr><th>Product</th><th>Ticket</th><th>Customer</th><th>Status</th><th>Priority</th><th>Created</th><th>Last activity</th><th></th></tr></thead>
-                        <tbody>
-                        <?php foreach ($ticket_history_rows as $history_ticket):
-                            $history_source = ($history_ticket['source'] ?? '') === 'helpcenter' ? 'HelpCenter' : 'HCK Ticket';
-                            $history_status = ucwords(str_replace(array('_', '-'), ' ', (string) ($history_ticket['status'] ?? 'Unknown')));
-                            $history_url = (string) ($history_ticket['url'] ?? '');
-                        ?>
-                            <tr>
-                                <td><span class="hcp-profile-ticket-kind"><?php echo esc_html(strtoupper($history_source)); ?></span></td>
-                                <td><a class="hcp-history-ticket-link" href="<?php echo esc_url($history_url); ?>"><strong><?php echo esc_html((string) ($history_ticket['number'] ?? ('#' . (int) ($history_ticket['id'] ?? 0)))); ?></strong><span><?php echo esc_html((string) ($history_ticket['subject'] ?? 'Support request')); ?></span></a></td>
-                                <td><?php echo esc_html((string) ($history_ticket['customer'] ?? 'Customer')); ?></td>
-                                <td><span class="hcp-history-status"><?php echo esc_html($history_status); ?></span></td>
-                                <td><?php echo esc_html(ucfirst((string) ($history_ticket['priority'] ?? 'normal'))); ?></td>
-                                <td><?php echo esc_html((string) ($history_ticket['created_at'] ?? '')); ?></td>
-                                <td><?php echo esc_html((string) ($history_ticket['updated_at'] ?? $history_ticket['created_at'] ?? '')); ?></td>
-                                <td><a class="hcp-small-button" href="<?php echo esc_url($history_url); ?>">View ticket <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="hcp-wp-user-pagination hcp-ticket-history-pagination">
-                    <span>Showing <?php echo number_format_i18n(($ticket_history_page - 1) * 20 + 1); ?>–<?php echo number_format_i18n(min($ticket_history_total, ($ticket_history_page - 1) * 20 + count($ticket_history_rows))); ?> of <?php echo number_format_i18n($ticket_history_total); ?> tickets</span>
-                    <div>
-                        <?php if ($ticket_history_page > 1): ?><a href="<?php echo esc_url(add_query_arg('ticket_page', $ticket_history_page - 1, home_url('/control-panel/agent-directory/' . $id . '/'))); ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Previous</a><?php endif; ?>
-                        <strong>Page <?php echo number_format_i18n($ticket_history_page); ?> of <?php echo number_format_i18n($ticket_history_pages); ?></strong>
-                        <?php if ($ticket_history_page < $ticket_history_pages): ?><a href="<?php echo esc_url(add_query_arg('ticket_page', $ticket_history_page + 1, home_url('/control-panel/agent-directory/' . $id . '/'))); ?>">Next <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?>
-                    </div>
-                </div>
-                <p class="hcp-agent-performance-footnote">History uses retained current-assignee, agent-authored message and ticket-log records. Tickets reassigned before any retained agent activity cannot be attributed retroactively.</p>
-            <?php endif; ?>
         </section>
 
         <div class="hcp-agent-manage-grid">
