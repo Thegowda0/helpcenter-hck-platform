@@ -46,4 +46,28 @@ assert.ok(replyCommitFailure >= 0 && replyVerifyError > replyCommitFailure
   && replyConfirmedRollback > replyUnknownOutcomeGuard
   && replyCleanup > replyConfirmedRollback,
   'reply preserves new objects when COMMIT outcome is unknown and cleans them only when both message and audit rows confirm rollback');
+
+const uploadFailureStart = helper.indexOf('$upload_failure = function(');
+const uploadFailureEnd = helper.indexOf('\n    };', uploadFailureStart);
+assert.ok(uploadFailureStart >= 0 && uploadFailureEnd > uploadFailureStart, 'strict upload failure handler exists');
+const uploadFailure = helper.slice(uploadFailureStart, uploadFailureEnd);
+assert.doesNotMatch(uploadFailure, /\$wpdb->delete\(/, 'helper must not delete attachment rows before the caller rolls back');
+assert.doesNotMatch(uploadFailure, /hck_cleanup_failed_agent_upload_file\(/, 'helper must not delete physical objects while its transaction is still open');
+
+const createAttachmentFailure = create.slice(
+  create.indexOf('if (is_wp_error($attachments_saved))'),
+  create.indexOf("if (function_exists('hck_cf_live_enqueue_record'))", create.indexOf('if (is_wp_error($attachments_saved))'))
+);
+assert.ok(createAttachmentFailure.indexOf("$wpdb->query('ROLLBACK')") >= 0
+  && createAttachmentFailure.indexOf('hck_cleanup_failed_agent_upload_file($new_upload_path)') > createAttachmentFailure.indexOf("$wpdb->query('ROLLBACK')"),
+  'new-ticket upload failures clean physical files only after the outer transaction rolls back');
+
+const replyAttachmentFailure = reply.slice(
+  reply.indexOf('if (is_wp_error($attachments_saved))'),
+  reply.indexOf('// 3. Ticket status', reply.indexOf('if (is_wp_error($attachments_saved))'))
+);
+assert.ok(replyAttachmentFailure.indexOf("$wpdb->query('ROLLBACK')") >= 0
+  && replyAttachmentFailure.indexOf('hck_cleanup_failed_agent_upload_file($new_upload_path)') > replyAttachmentFailure.indexOf("$wpdb->query('ROLLBACK')"),
+  'reply upload failures clean physical files only after the outer transaction rolls back');
+
 console.log('PASS: confirmed ticket/reply rollbacks clean new uploads while uncertain reply commits preserve them');
