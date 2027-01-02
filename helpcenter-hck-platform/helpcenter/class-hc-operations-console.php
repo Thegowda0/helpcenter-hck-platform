@@ -896,6 +896,7 @@ final class HC_Operations_Console {
                 $args
             ));
             $metrics['resolved']['helpcenter'] = empty($wpdb->last_error) && $resolved_hc_count !== null ? (int) $resolved_hc_count : null;
+            $wpdb->last_error = '';
             $rows = $wpdb->get_results($wpdb->prepare(
                 "SELECT DATE(closed_at) AS bucket,COUNT(DISTINCT id) AS total
                  FROM {$hc_table}
@@ -1036,6 +1037,7 @@ final class HC_Operations_Console {
             if (self::table_exists($hck_logs)) {
                 $resolved_like = '%-> resolved%';
                 $closed_like = '%-> closed%';
+                $wpdb->last_error = '';
                 $rows = $wpdb->get_results($wpdb->prepare(
                     "SELECT DATE(created_at) AS bucket,COUNT(DISTINCT ticket_id) AS total
                      FROM {$hck_logs}
@@ -1050,13 +1052,16 @@ final class HC_Operations_Console {
                     $key = (string) ($row['bucket'] ?? '');
                     if (isset($days[$key])) $days[$key]['resolved']['hck'] = max(0, (int) $row['total']);
                 }
-                $metrics['resolved']['hck'] = (int) $wpdb->get_var($wpdb->prepare(
+                $wpdb->last_error = '';
+                $resolved_hck_count = $wpdb->get_var($wpdb->prepare(
                     "SELECT COUNT(DISTINCT ticket_id) FROM {$hck_logs}
                      WHERE user_id=%d AND action='status_changed'
                        AND (details LIKE %s OR details LIKE %s)
                        AND created_at>=%s AND created_at<%s",
                     array($agent_id, $resolved_like, $closed_like, $start_at, $end_at)
                 ));
+                $metrics['resolved']['hck'] = empty($wpdb->last_error) && $resolved_hck_count !== null ? (int) $resolved_hck_count : null;
+                $wpdb->last_error = '';
                 $hck_resolution = $wpdb->get_var($wpdb->prepare(
                     "SELECT AVG(TIMESTAMPDIFF(SECOND,t.created_at,events.resolved_at))/60
                      FROM {$hck_table} t
@@ -1098,18 +1103,21 @@ final class HC_Operations_Console {
 
         if (self::table_exists($hck_table) && self::table_exists($wpdb->prefix . 'hck_hc_links')) {
             $links = $wpdb->prefix . 'hck_hc_links';
-            $metrics['followups'] = (int) $wpdb->get_var($wpdb->prepare(
+            $wpdb->last_error = '';
+            $followup_count = $wpdb->get_var($wpdb->prepare(
                 "SELECT COUNT(*)
                  FROM {$links} l INNER JOIN {$hck_table} t ON t.id=l.hck_ticket_id
                  WHERE {$owner_sql}=%d AND t.created_at>=%s AND t.created_at<%s
                    AND (t.merged_into IS NULL OR t.merged_into=0)",
                 $hck_owner_args
             ));
+            $metrics['followups'] = empty($wpdb->last_error) && $followup_count !== null ? (int) $followup_count : null;
         }
 
         if (self::table_exists($hck_table)) {
             $now = current_time('mysql');
-            $metrics['overdue_hck'] = (int) $wpdb->get_var($wpdb->prepare(
+            $wpdb->last_error = '';
+            $overdue_hck_count = $wpdb->get_var($wpdb->prepare(
                 "SELECT COUNT(*) FROM {$hck_table} t
                  WHERE {$owner_sql}=%d AND (t.merged_into IS NULL OR t.merged_into=0)
                    AND t.status IN ('open','in_progress','awaiting_reply')
@@ -1117,6 +1125,7 @@ final class HC_Operations_Console {
                      OR (t.sla_resolution_due_at IS NOT NULL AND t.sla_resolution_due_at<%s))",
                 array($agent_id, $now, $now)
             ));
+            $metrics['overdue_hck'] = empty($wpdb->last_error) && $overdue_hck_count !== null ? (int) $overdue_hck_count : null;
         }
 
         usort($activity, static function($a, $b) {
