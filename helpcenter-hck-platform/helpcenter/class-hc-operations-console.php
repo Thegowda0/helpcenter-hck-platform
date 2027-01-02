@@ -796,11 +796,11 @@ final class HC_Operations_Console {
      * author and ticket-log evidence. It never invents an assignment that the
      * database did not retain.
      */
-    public static function agent_all_tickets($agent_id, $page = 1, $per_page = 20) {
+    public static function agent_all_tickets($agent_id, $page = 1, $per_page = 25, $filters = array()) {
         global $wpdb;
         $agent_id = absint($agent_id);
         $page = max(1, absint($page));
-        $per_page = max(10, min(50, absint($per_page) ?: 20));
+        $per_page = max(10, min(100, absint($per_page) ?: 25));
         if (!$agent_id) {
             return new WP_Error('invalid_agent_history', 'Choose a valid support agent.');
         }
@@ -825,6 +825,40 @@ final class HC_Operations_Console {
             }
         }
 
+        $filters = is_array($filters) ? $filters : array();
+        $product = sanitize_key((string) ($filters['product'] ?? 'all'));
+        if (!in_array($product, array('all', 'helpcenter', 'hck'), true)) $product = 'all';
+
+        $allowed_statuses = array(
+            'open', 'in_progress', 'awaiting_reply', 'queued', 'active',
+            'waiting_agent', 'waiting_customer', 'pending_email',
+            'resolved', 'closed', 'converted',
+        );
+        $status = sanitize_key((string) ($filters['status'] ?? ''));
+        if (!in_array($status, $allowed_statuses, true)) $status = '';
+
+        $allowed_priorities = array('low', 'normal', 'medium', 'high', 'urgent');
+        $priority = sanitize_key((string) ($filters['priority'] ?? ''));
+        if (!in_array($priority, $allowed_priorities, true)) $priority = '';
+
+        $search = sanitize_text_field((string) ($filters['search'] ?? ''));
+        if (function_exists('mb_substr')) $search = mb_substr($search, 0, 100);
+        else $search = substr($search, 0, 100);
+
+        $valid_date = static function($value) {
+            $value = sanitize_text_field((string) $value);
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) return '';
+            $parts = array_map('intval', explode('-', $value));
+            return checkdate($parts[1], $parts[2], $parts[0]) ? $value : '';
+        };
+        $date_from = $valid_date($filters['date_from'] ?? '');
+        $date_to = $valid_date($filters['date_to'] ?? '');
+        if ($date_from !== '' && $date_to !== '' && $date_from > $date_to) {
+            $swap = $date_from;
+            $date_from = $date_to;
+            $date_to = $swap;
+        }
+
         $hc_table = $wpdb->prefix . 'hc_ai_escalations';
         $hc_messages = $wpdb->prefix . 'hc_ai_escalation_messages';
         $hck_table = $wpdb->prefix . 'hck_tickets';
@@ -833,10 +867,9 @@ final class HC_Operations_Console {
         $has_hc = self::table_exists($hc_table);
         $has_hck = self::table_exists($hck_table);
         if (!$has_hc && !$has_hck) {
-            return array('available' => false, 'rows' => array(), 'total' => 0, 'page' => $page, 'pages' => 1, 'per_page' => $per_page);
+            return array('available' => false, 'rows' => array(), 'total' => 0, 'page' => $page, 'pages' => 1, 'per_page' => $per_page, 'filters' => array());
         }
 
-        $totals = array('helpcenter' => 0, 'hck' => 0);
         $selects = array();
         $select_args = array();
 
@@ -848,15 +881,6 @@ final class HC_Operations_Console {
                 $hc_args[] = $agent_id;
             }
             $hc_where_sql = implode(' OR ', $hc_where);
-            $wpdb->last_error = '';
-            $totals['helpcenter'] = (int) $wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM {$hc_table} t WHERE ({$hc_where_sql})",
-                $hc_args
-            ));
-            if (!empty($wpdb->last_error)) {
-                return new WP_Error('agent_history_helpcenter_count', 'HelpCenter ticket history could not be counted safely.');
-            }
-
             $selects[] = "SELECT 'helpcenter' AS source,t.id AS id,CONCAT('HC-',t.id) AS number,
                 COALESCE(NULLIF(t.ai_title,''),NULLIF(t.issue,''),'Support request') AS subject,
                 COALESCE(NULLIF(t.visitor_name,''),'Visitor') AS customer,
@@ -878,15 +902,6 @@ final class HC_Operations_Console {
                 $hck_args[] = $agent_id;
             }
             $hck_where_sql = implode(' OR ', $hck_where);
-            $wpdb->last_error = '';
-            $totals['hck'] = (int) $wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM {$hck_table} t WHERE (t.merged_into IS NULL OR t.merged_into=0) AND ({$hck_where_sql})",
-                $hck_args
-            ));
-            if (!empty($wpdb->last_error)) {
-                return new WP_Error('agent_history_hck_count', 'HCK Ticket history could not be counted safely.');
-            }
-
             $selects[] = "SELECT 'hck' AS source,t.id AS id,
                 COALESCE(NULLIF(t.ticket_number,''),CONCAT('HCK-',t.id)) AS number,
                 COALESCE(NULLIF(t.subject,''),'Support request') AS subject,
@@ -897,14 +912,51 @@ final class HC_Operations_Console {
             $select_args = array_merge($select_args, $hck_args);
         }
 
-        $total = max(0, (int) $totals['helpcenter'] + (int) $totals['hck']);
+        $union_sql = implode(' UNION ALL ', $selects);
+        $filter_where = array('1=1');
+        $filter_args = array();
+        if ($product !== 'all') {
+            $filter_where[] = 'source=%s';
+            $filter_args[] = $product;
+        }
+        if ($status !== '') {
+            $filter_where[] = 'status=%s';
+            $filter_args[] = $status;
+        }
+        if ($priority !== '') {
+            $filter_where[] = 'priority=%s';
+            $filter_args[] = $priority;
+        }
+        if ($date_from !== '') {
+            $filter_where[] = 'DATE(created_at)>=%s';
+            $filter_args[] = $date_from;
+        }
+        if ($date_to !== '') {
+            $filter_where[] = 'DATE(created_at)<=%s';
+            $filter_args[] = $date_to;
+        }
+        if ($search !== '') {
+            $like = '%' . $wpdb->esc_like($search) . '%';
+            $filter_where[] = '(number LIKE %s OR subject LIKE %s OR customer LIKE %s)';
+            array_push($filter_args, $like, $like, $like);
+        }
+        $filter_sql = implode(' AND ', $filter_where);
+
+        $wpdb->last_error = '';
+        $count_sql = "SELECT COUNT(*) FROM ({$union_sql}) AS agent_ticket_history WHERE {$filter_sql}";
+        $total_value = $wpdb->get_var($wpdb->prepare($count_sql, array_merge($select_args, $filter_args)));
+        if (!empty($wpdb->last_error) || $total_value === null) {
+            return new WP_Error('agent_history_count', 'Ticket history could not be counted safely. No partial results were displayed.');
+        }
+        $total = max(0, (int) $total_value);
         $pages = max(1, (int) ceil($total / $per_page));
         $page = min($page, $pages);
         $offset = ($page - 1) * $per_page;
-        $union_sql = implode(' UNION ALL ', $selects);
+
         $history_sql = "SELECT * FROM ({$union_sql}) AS agent_ticket_history
+            WHERE {$filter_sql}
             ORDER BY updated_at DESC,created_at DESC,source ASC,id DESC LIMIT %d OFFSET %d";
-        $history_args = array_merge($select_args, array($per_page, $offset));
+        $history_args = array_merge($select_args, $filter_args, array($per_page, $offset));
         $wpdb->last_error = '';
         $rows = $wpdb->get_results($wpdb->prepare($history_sql, $history_args), ARRAY_A);
         if (!empty($wpdb->last_error) || !is_array($rows)) {
@@ -927,8 +979,14 @@ final class HC_Operations_Console {
             'page' => $page,
             'pages' => $pages,
             'per_page' => $per_page,
-            'helpcenter_total' => (int) $totals['helpcenter'],
-            'hck_total' => (int) $totals['hck'],
+            'filters' => array(
+                'product' => $product,
+                'status' => $status,
+                'priority' => $priority,
+                'date_from' => $date_from,
+                'date_to' => $date_to,
+                'search' => $search,
+            ),
         );
     }
 
