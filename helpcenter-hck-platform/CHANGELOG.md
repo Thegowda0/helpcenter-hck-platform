@@ -24,6 +24,13 @@
 - Add regression coverage for explicit root-to-Overview normalization, the nested ticket-history route, separate profile/history page rendering, history filters and pagination, Support Operations tablet layout, device-width viewport and legacy-fragment cleanup.
 - Advance the one-time Control Panel rewrite marker to control-panel-shell-3.
 - Keep ordinary GET navigation and filters; no AJAX page navigation is introduced.
+### Control Panel management Overview
+- Add administrator and manager date filters for Today, This week, This month and a validated custom range of up to 366 days, using standard GET navigation.
+- Add separate daily HelpCenter/HCK creation and recorded-resolution trends using created_at, closed_at, archived_at and resolved_at; do not infer resolution from generic last-activity/update timestamps.
+- Add manager/team distribution with support-agent headcount, online presence and separate product workload counts, including safe unavailable values.
+- Add a scoped staff workload snapshot linking to canonical agent profiles; manager views remain restricted to their own direct-report directory.
+- Add responsive filters, trend charts and team/staff summary layouts with regression coverage for date validation, lifecycle timestamps, product separation and team scoping.
+
 ## 0.2.77 — Control Panel recovery, WordPress users and ticket history
 
 ### Control Panel navigation and presentation
