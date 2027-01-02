@@ -550,6 +550,87 @@ button,input{font:inherit}
 @media(max-width:640px){.hcp-cp-announcement-grid,.hcp-cp-overview-columns{grid-template-columns:1fr}.hcp-recipient-grid>div{grid-template-columns:1fr}.hcp-cp-bug-update{grid-template-columns:1fr}.hcp-cp-bug-update button{width:100%}.hcp-cp-overview-workload{grid-template-columns:1fr}.hcp-cp-filter{align-items:stretch;flex-direction:column}.hcp-cp-filter label{width:100%}}
 
 </style>
+<style id="hcp-control-panel-responsive-phase6">
+/* Shared overflow rules: let grid/flex children shrink, while data tables keep
+   an explicit horizontal-scroll boundary instead of widening the page. */
+.hcp-main,.hcp-content,.hcp-topbar,.hcp-topbar-left,.hcp-topbar-actions,
+.hcp-page-heading,.hcp-content-intro,.hcp-surface,.hcp-form-card,
+.hcp-settings-card,.hcp-manager-card,.hcp-agent-card,.hcp-role-directory,
+.hcp-cp-announcement-card,.hcp-cp-bug-card,.hcp-agent-queue-history{min-width:0}
+.hcp-page-heading h1,.hcp-page-heading p,.hcp-content-intro h2,
+.hcp-content-intro p,.hcp-section-heading p,.hcp-settings-card-head p,
+.hcp-cp-announcement-card h3,.hcp-cp-bug-card h3{overflow-wrap:anywhere}
+.hcp-table-wrap,.hcp-role-table-wrap,.hcp-agent-history-table-wrap{
+ max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch
+}
+.hcp-team-table,.hcp-role-table,.hcp-agent-history-table{max-width:none}
+.hcp-cp-pagination,.hcp-cp-pagination>div,.hcp-agent-history-pagination,
+.hcp-agent-history-pagination>div,.hcp-form-foot,.hcp-settings-save-row{
+ min-width:0;flex-wrap:wrap
+}
+.hcp-role-action-form{min-width:0;flex-wrap:wrap}
+.hcp-role-action-form select{min-width:min(150px,100%);max-width:100%}
+.hcp-queue-editor form,.hcp-cp-bug-update,.hcp-directory-filters,
+.hcp-settings-two-col,.hcp-form-grid{min-width:0}
+.hcp-cp-bug-update>*{min-width:0}
+.hcp-cp-bug-update textarea{max-width:100%}
+@media(max-width:900px){
+ .hcp-topbar{flex-wrap:wrap;align-items:flex-start;padding:12px 0}
+ .hcp-topbar-left{flex:1 1 100%;width:100%;min-width:0}
+ .hcp-topbar-actions{width:100%;min-width:0;justify-content:space-between;flex-wrap:wrap}
+ .hcp-search{flex:1 1 220px;width:min(360px,45vw);min-width:0}
+ .hcp-user-menu{min-width:0}
+ .hcp-cp-pagination{align-items:flex-start}
+}
+@media(max-width:620px){
+ .hcp-main{min-width:0;padding:0 13px 24px}
+ .hcp-topbar{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;align-items:start;padding:12px 0}
+ .hcp-topbar-left{width:100%;gap:10px;align-items:flex-start}
+ .hcp-page-heading{flex:1 1 auto;min-width:0}
+ .hcp-page-heading p{max-width:none}
+ .hcp-topbar-actions{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+ .hcp-search{grid-column:1/-1;grid-row:2;width:100%;max-width:none;min-width:0}
+ .hcp-user-menu{grid-column:2;grid-row:1;justify-self:end;padding-left:0;border-left:0}
+ .hcp-user-avatar{width:33px;height:33px}
+ .hcp-logout{width:36px;height:36px}
+ .hcp-content-intro,.hcp-section-heading,.hcp-role-directory-head,
+ .hcp-directory-toolbar{align-items:flex-start;flex-direction:column}
+ .hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hcp-subnav a{min-width:0;white-space:normal;text-align:center;line-height:1.35;padding:7px 8px}
+ .hcp-form-card,.hcp-surface,.hcp-settings-card{max-width:100%;padding:14px}
+ .hcp-form-grid,.hcp-settings-grid,.hcp-settings-two-col,
+ .hcp-manager-card-grid,.hcp-agent-manage-grid,.hcp-cp-announcement-grid,
+ .hcp-cp-overview-columns,.hcp-cp-bug-update{grid-template-columns:minmax(0,1fr)}
+ .hcp-form-wide{grid-column:auto}
+ .hcp-form-foot{align-items:stretch;flex-direction:column}
+ .hcp-form-foot .hcp-primary-button,.hcp-form-foot .hcp-small-button{width:100%}
+ .hcp-cp-pagination{align-items:stretch;flex-direction:column}
+ .hcp-cp-pagination>div{width:100%;flex-wrap:wrap}
+ .hcp-cp-pagination a{min-height:34px}
+ .hcp-directory-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hcp-directory-filters label{min-width:0}
+ .hcp-directory-filters label:first-child{grid-column:1/-1}
+ .hcp-role-action-form select{flex:1 1 100%}
+ .hcp-agent-history-pagination{align-items:flex-start}
+ .hcp-recipient-grid>div{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:420px){
+ .hcp-main{padding-right:11px;padding-left:11px}
+ .hcp-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .hcp-stat-card{min-width:0;padding:11px}
+ .hcp-stat-value{font-size:19px}
+ .hcp-team-summary-grid,.hcp-role-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hcp-manager-metrics{grid-template-columns:minmax(0,1fr)}
+ .hcp-directory-filters{grid-template-columns:minmax(0,1fr)}
+ .hcp-directory-filters label:first-child{grid-column:auto}
+ .hcp-product-load-grid{grid-template-columns:minmax(0,1fr)}
+ .hcp-cp-filter{align-items:stretch;flex-direction:column}
+ .hcp-cp-filter label{width:100%;min-width:0}
+ .hcp-cp-bug-card>header{align-items:flex-start;flex-direction:column}
+ .hcp-team-filter{padding:10px}
+ .hcp-footer{overflow-wrap:anywhere}
+}
+</style>
 </head>
 <body>
 <div class="hcp-app">
