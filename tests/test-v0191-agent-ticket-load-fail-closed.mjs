@@ -21,8 +21,8 @@ assert.match(open, /catch\(e\)\{if\(!incremental\)\{\$\('#replyText'\)\.disabled
   'an initial load exception also fails closed instead of enabling blind replies');
 assert.match(open, /id="retryTicketLoad">Retry loading[\s\S]*openTicket\(id,false\)/,
   'the retry action remains available after a failed initial load');
-assert.match(open, /\$\('#replyText'\)\.disabled=!d\.can_handle;\$\('#composer'\)\.classList\.toggle\('hidden',!d\.can_handle\)/,
-  'a successful response restores the composer only according to server can_handle');
+assert.match(open, /const queueReadOnly=isAgentQueueReadOnly\('helpcenter'\);\$\('#replyText'\)\.disabled=!d\.can_handle\|\|queueReadOnly;\$\('#composer'\)\.classList\.toggle\('hidden',!d\.can_handle\|\|queueReadOnly\)/,
+  'a successful response requires both server can_handle permission and an included HelpCenter queue before showing the composer');
 assert.doesNotMatch(open, /if\(!r\.success\)\{\$\('#replyText'\)\.disabled=false/,
   'the failed response path no longer enables the composer');
 

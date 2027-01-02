@@ -21,13 +21,15 @@ assert.ok(loadStart >= 0 && hideComposer > loadStart && disableReply > hideCompo
 assert.doesNotMatch(fn, /if\(incremental\)\{\$\('#claim'\)\.disabled=true;\$\('#claim'\)\.dataset\.canClaim='0';\}/,
   'background refresh does not prematurely disable or clear the existing Take ticket permission');
 
-const canHandleAt = fn.indexOf('const canHandle=!!d.can_handle;');
+const queueReadOnlyAt = fn.indexOf("const queueReadOnly=isAgentQueueReadOnly('hck');");
+const canHandleAt = fn.indexOf('const canHandle=!!d.can_handle&&!queueReadOnly;', queueReadOnlyAt);
 const enableReplyAt = fn.indexOf("$('#replyText').disabled=!canHandle;", canHandleAt);
 const enableSendAt = fn.indexOf("$('#send').disabled=!canHandle;", canHandleAt);
 const showComposerAt = fn.indexOf("$('#composer').classList.toggle('hidden',!canHandle);", canHandleAt);
 const enableAttachAt = fn.indexOf("$('#attach').disabled=!canHandle;", canHandleAt);
-assert.ok(canHandleAt >= 0 && enableReplyAt > canHandleAt && enableSendAt > enableReplyAt,
-  'the loaded ticket server permission controls both message input and send button');
+assert.ok(queueReadOnlyAt >= 0 && canHandleAt > queueReadOnlyAt
+  && enableReplyAt > canHandleAt && enableSendAt > enableReplyAt,
+  'the loaded ticket requires both server can_handle permission and included HCK queue access before enabling message input/send');
 assert.ok(showComposerAt > canHandleAt && enableAttachAt > showComposerAt,
   'the composer and attachment control follow the same server permission');
 

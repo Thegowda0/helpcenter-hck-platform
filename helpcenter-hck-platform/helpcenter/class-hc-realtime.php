@@ -467,11 +467,25 @@ class HC_Realtime {
      */
     public static function publish_staff_event($event, $payload = array()) {
         $event = sanitize_key((string) $event);
-        if (!in_array($event, array('agent.announcement'), true)) return false;
+        $allowed = array('agent.announcement', 'agent.presence', 'agent.queue', 'agent.assignment', 'agent.workload', 'agent.profile');
+        if (!in_array($event, $allowed, true)) return false;
+
+        // The staff channel carries invalidation metadata only. Never forward
+        // arbitrary caller payloads, customer information or ticket transcripts.
         $payload = is_array($payload) ? $payload : array();
-        $payload['event'] = $event;
-        $payload['occurred_at'] = time();
-        return self::publish_channel('hc-support-staff', $event, $payload, true);
+        $safe = array('event' => $event, 'occurred_at' => time());
+        if (isset($payload['agent_id'])) $safe['agent_id'] = absint($payload['agent_id']);
+        if (isset($payload['manager_id'])) $safe['manager_id'] = absint($payload['manager_id']);
+        if (isset($payload['product']) && in_array((string) $payload['product'], array('helpcenter', 'hck'), true)) $safe['product'] = (string) $payload['product'];
+        if (array_key_exists('excluded', $payload)) $safe['excluded'] = (bool) $payload['excluded'];
+        if (array_key_exists('available', $payload)) $safe['available'] = (bool) $payload['available'];
+        if (array_key_exists('forced_logout', $payload)) $safe['forced_logout'] = (bool) $payload['forced_logout'];
+        if (array_key_exists('permission_revoked', $payload)) $safe['permission_revoked'] = (bool) $payload['permission_revoked'];
+        if ($event === 'agent.announcement') {
+            if (isset($payload['announcement_id'])) $safe['announcement_id'] = absint($payload['announcement_id']);
+            if (isset($payload['audience'])) $safe['audience'] = sanitize_key((string) $payload['audience']);
+        }
+        return self::publish_channel('hc-support-staff', $event, $safe, true);
     }
 
     /**
@@ -792,11 +806,15 @@ class HC_Realtime {
     }
 
     public static function publish_agent_event($agent_id, $event, $extra = array()) {
-        if (!$agent_id) return;
-        // Generic staff event only; agents refresh their authorized queue through WordPress.
-        $payload = array('event'=>$event,'occurred_at'=>time());
-        if (isset($extra['available'])) $payload['available'] = (bool)$extra['available'];
-        self::publish_channel('hc-support-staff', $event, $payload, true);
+        $agent_id = absint($agent_id);
+        $event = sanitize_key((string) $event);
+        if (!$agent_id || $event !== 'agent.presence') return false;
+        // Staff subscribers receive only a status invalidation, never ticket or customer data.
+        $payload = array('event' => $event, 'agent_id' => $agent_id, 'occurred_at' => time());
+        if (isset($extra['available'])) $payload['available'] = (bool) $extra['available'];
+        if (isset($extra['forced_logout'])) $payload['forced_logout'] = (bool) $extra['forced_logout'];
+        if (isset($extra['permission_revoked'])) $payload['permission_revoked'] = (bool) $extra['permission_revoked'];
+        return self::publish_channel('hc-support-staff', $event, $payload, true);
     }
 
     /**

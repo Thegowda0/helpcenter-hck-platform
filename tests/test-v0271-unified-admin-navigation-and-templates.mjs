@@ -7,6 +7,7 @@ const root = 'helpcenter-hck-platform/';
 const plugin = read(root + 'helpcenter-hck-platform.php');
 const rewrite = read(root + 'helpcenter/class-hc-rewrite.php');
 const operations = read(root + 'helpcenter/admin/operations-console.php');
+const controlPanelShell = read(root + 'helpcenter/admin/control-panel.php');
 const helpcenterWrapper = read(root + 'helpcenter/admin/wrapper.php');
 const hckRewrite = read(root + 'hck-ticket/hck-rewrite.php');
 const hckLoader = read(root + 'hck-ticket/hck-loader.php');
@@ -24,7 +25,7 @@ const webPush = read(root + 'helpcenter/admin/web-push.php');
 const changelog = read(root + 'CHANGELOG.md');
 
 const version = (plugin.match(/^ \* Version: ([0-9.]+)$/m) || [])[1];
-assert.equal(version, '0.2.75');
+assert.match(version || '', /^\d+\.\d+\.\d+$/, 'plugin header must contain a stable semantic version');
 assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + version + "')"));
 
 // Direct Support Operations routes are registered and survive the early bootstrap fallback.
@@ -34,14 +35,18 @@ assert.ok(rewrite.includes("$vars[] = 'hc_control_panel_route';"));
 assert.ok(rewrite.includes("add_rewrite_rule('^support-operations/([a-z0-9-]+(?:\\/[a-z0-9-]+)?)/?$'"));
 assert.ok(rewrite.includes("'index.php?hc_page=support-operations-console&hc_ops_section=$matches[1]'"));
 assert.ok(rewrite.includes("$vars[] = 'hc_ops_section';"));
-assert.ok(rewrite.includes("get_option('hc_support_command_rewrite_version') !== 'control-panel-shell-1'"));
-assert.ok(rewrite.includes("update_option('hc_support_command_rewrite_version', 'control-panel-shell-1', false)"));
+assert.match(rewrite, /get_option\('hc_support_command_rewrite_version'\)\s*!==\s*'control-panel-shell-[0-9]+'/ , 'existing installations trigger a one-time rewrite refresh');
+assert.match(rewrite, /update_option\('hc_support_command_rewrite_version', 'control-panel-shell-[0-9]+', false\)/, 'rewrite refresh marker advances only after the rules are registered');
 const matcherStart = plugin.indexOf('function hc_platform_support_operations_is_request()');
 const matcherEnd = plugin.indexOf("if (!function_exists('hc_platform_support_operations_request_fallback'))", matcherStart);
 assert.ok(matcherStart >= 0 && matcherEnd > matcherStart);
 assert.ok(plugin.slice(matcherStart, matcherEnd).trimEnd().endsWith("}\n}"), 'route matcher and its function_exists guard must both close');
 assert.ok(plugin.includes("set_query_var('hc_ops_section', $section_path)"));
 assert.ok(plugin.includes("$query->set('hc_ops_section', $section_path)"));
+
+// The Control Panel agent ticket history is routed by its own server-rendered shell.
+assert.ok(controlPanelShell.includes("$cp_segments[2] === 'tickets'"));
+assert.ok(controlPanelShell.includes('render_agent_ticket_history($cp_agent_id)'));
 
 // Primary, nested, and internal Support Operations navigation use clean paths, not hash tabs.
 for (const route of [

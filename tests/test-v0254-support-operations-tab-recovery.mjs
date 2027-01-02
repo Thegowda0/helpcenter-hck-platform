@@ -188,8 +188,9 @@ assert.equal(activeOverview.hidden, false, 'a missing destination preserves the 
 assert.equal(activeOverview.classList.contains('is-active'), true, 'a missing destination preserves the current active panel');
 
 assert.ok(!source.includes('data-ops-tab="email"'), 'Email Templates is no longer a Support Operations tab');
-assert.ok(!source.includes('location.hash') && !source.includes('href="#hc-ai-tab-'), 'Support Operations navigation uses clean page routes, not hash-based tab links');
+assert.ok(!source.includes('location.hash =') && !source.includes('href="#hc-ai-tab-'), 'Support Operations navigation does not create hash-based tab links or assign hashes');
 assert.ok(source.includes('window.history.replaceState(null,document.title,window.location.pathname+window.location.search)'), 'the one known legacy AI-tab fragment is removed from an old bookmarked URL without changing current route navigation');
+assert.ok(source.includes('window.location.hash ||') && source.includes('hcops-legacy-fragment-cleanup-head'), 'legacy AI-tab fragments are removed immediately during page head parsing, including older bookmarks');
 assert.ok(hckEmailTemplates.includes('<h1>Email Templates</h1>'), 'the single Email Templates page exists in HCK admin');
 assert.ok(source.includes('data-ops-tab="email-templates"') && source.includes("home_url('/support-operations/email-templates/')"), 'Email Templates is linked from the Support Operations workspace');
 assert.ok(hckAdminWrapper.includes("wp_safe_redirect(home_url('/support-operations/email-templates/'))") && !hckAdminWrapper.includes("home_url('/ticket/admin/email-templates/')"), 'the legacy HCK Email Templates route redirects to Support Operations');

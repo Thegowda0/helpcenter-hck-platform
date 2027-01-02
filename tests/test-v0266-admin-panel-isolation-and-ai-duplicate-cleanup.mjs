@@ -16,7 +16,13 @@ assert.ok(plugin.includes("define('HC_PLATFORM_VERSION', '" + pluginVersionForAu
 // Every top-level workspace is server-rendered from the requested direct route.
 // Overview is only visible for the root route; direct pages are visible before JavaScript runs.
 const topPanels = [...operations.matchAll(/<section class="hcops-panel[^"]*"[^>]*data-ops-panel="([^"]+)"[^>]*>/g)];
-assert.ok(topPanels.length >= 17, 'all Support Operations workspaces, including Email Templates, are present');
+assert.ok(topPanels.length >= 16, 'all remaining Support Operations workspaces, including Email Templates, are present');
+assert.ok(!topPanels.some((match) => match[1] === 'agent-details'),
+  'duplicate Agent Details is not a top-level Support Operations panel');
+assert.ok(operations.includes('function agentProfileUrl(agentId)'),
+  'agent profiles are linked from Support Operations to the canonical Control Panel directory');
+assert.ok(operations.includes('data-agent-directory-url=') && operations.includes('View full profile'),
+  'agent administration retains profile access through the dedicated Control Panel directory');
 for (const match of topPanels) {
   const key = match[1];
   assert.ok(match[0].includes("$hcops_initial_section === '" + key + "' ? ' is-active' : ''"),

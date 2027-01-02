@@ -25,11 +25,26 @@ if (!current_user_can('manage_options') && !$cp_is_manager) {
 nocache_headers();
 
 $cp_route = trim((string) get_query_var('hc_control_panel_route'), '/');
+// Resolve the route from the canonical public path whenever this request is
+// inside the Control Panel. This explicitly treats /control-panel/ as Overview
+// even if an old rewrite rule or a cache leaves a stale custom query variable.
+$cp_request_path = untrailingslashit((string) wp_parse_url(wp_unslash($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
+$cp_base_path = untrailingslashit((string) wp_parse_url(home_url('/control-panel/'), PHP_URL_PATH));
+if ($cp_base_path !== '' && $cp_request_path === $cp_base_path) {
+    $cp_route = '';
+} elseif ($cp_base_path !== '' && strpos($cp_request_path, $cp_base_path . '/') === 0) {
+    $cp_route = trim(substr($cp_request_path, strlen($cp_base_path)), '/');
+}
+// Query-variable-only fallback for installations with a custom front controller.
+if ($cp_route === '' && $cp_base_path === '' && !empty($_GET['hc_control_panel_route'])) {
+    $cp_route = trim(sanitize_text_field(wp_unslash($_GET['hc_control_panel_route'])), '/');
+}
 $cp_segments = $cp_route === '' ? array() : array_values(array_filter(array_map('sanitize_title', explode('/', $cp_route))));
 $cp_section = $cp_segments[0] ?? 'overview';
 $cp_subsection = $cp_segments[1] ?? '';
 $cp_agent_id = 0;
 $cp_manager_id = 0;
+$cp_agent_ticket_history = false;
 
 $cp_url = static function ($path = '') {
     $path = trim((string) $path, '/');
@@ -85,7 +100,11 @@ if ($cp_valid && $cp_section === 'settings') {
     }
 }
 if ($cp_valid && $cp_section === 'agent-directory') {
-    if (count($cp_segments) === 2 && ctype_digit($cp_subsection)) {
+    if (count($cp_segments) === 3 && ctype_digit($cp_subsection) && $cp_segments[2] === 'tickets') {
+        $cp_agent_id = absint($cp_subsection);
+        $cp_agent_ticket_history = true;
+        if (!$cp_agent_id) $cp_valid = false;
+    } elseif (count($cp_segments) === 2 && ctype_digit($cp_subsection)) {
         $cp_agent_id = absint($cp_subsection);
         if (!$cp_agent_id) $cp_valid = false;
     } elseif (count($cp_segments) !== 1) {
@@ -120,7 +139,10 @@ if ($cp_valid && $cp_section === 'create-account') $cp_phase = 6;
 if ($cp_valid && $cp_section === 'agent-directory') {
     $cp_phase = 3;
     $cp_context = 'AGENT DIRECTORY';
-    if ($cp_agent_id) {
+    if ($cp_agent_ticket_history) {
+        $cp_title = 'Agent Ticket History';
+        $cp_description = 'Search and filter all retained HelpCenter and HCK tickets handled by this agent.';
+    } elseif ($cp_agent_id) {
         $cp_title = 'Agent Profile';
         $cp_description = 'Operational profile, product workload, manager, availability and queue participation.';
     }
@@ -256,6 +278,54 @@ button,input{font:inherit}
 .hcp-subnav a.is-active{background:var(--hcp-primary-soft);color:#5549bd}
 .hcp-home-link{display:inline-flex;align-items:center;gap:8px;margin-top:15px;color:var(--hcp-primary);font-size:10px;font-weight:750}
 .hcp-footer{display:flex;justify-content:space-between;gap:12px;margin-top:26px;padding-top:15px;border-top:1px solid var(--hcp-line);color:#98a2b3;font-size:9px}
+.hcp-agent-performance-card{max-width:1250px;margin:0 0 16px}
+.hcp-agent-performance-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+.hcp-agent-performance-heading h3{margin:0 0 5px;font-size:13px}
+.hcp-agent-performance-heading p{margin:0;color:var(--hcp-muted);font-size:9px;line-height:1.6}
+.hcp-profile-metric-state{flex:0 0 auto;padding:5px 8px;border:1px solid #e0e6ee;border-radius:99px;background:#f8fafc;color:#64728a;font-size:8px;font-weight:800}
+.hcp-agent-performance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.hcp-agent-performance-grid>article{display:grid;gap:5px;min-width:0;padding:12px;border:1px solid #edf0f5;border-radius:10px;background:#fafbfe}
+.hcp-agent-performance-grid span{color:var(--hcp-muted);font-size:8px;font-weight:750}
+.hcp-agent-performance-grid strong{overflow-wrap:anywhere;color:var(--hcp-ink);font-size:19px;font-weight:850;letter-spacing:-.035em}
+.hcp-agent-performance-grid small{color:#929caf;font-size:8px;line-height:1.45}
+.hcp-agent-performance-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.hcp-agent-performance-detail-grid>section{min-width:0;padding:12px;border:1px solid #edf0f5;border-radius:10px}
+.hcp-agent-performance-detail-grid h4{margin:0 0 7px;color:#44516a;font-size:9px;font-weight:850}
+.hcp-agent-performance-detail-grid dl{display:grid;gap:0;margin:0}
+.hcp-agent-performance-detail-grid dl>div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #f0f2f6}
+.hcp-agent-performance-detail-grid dt{color:#8390a4;font-size:8px}
+.hcp-agent-performance-detail-grid dd{margin:0;color:#3d4a61;font-size:8px;font-weight:800;text-align:right;overflow-wrap:anywhere}
+.hcp-agent-performance-detail-grid p{margin:8px 0 0;color:#8994a6;font-size:8px;line-height:1.5}
+.hcp-agent-performance-footnote{margin:11px 0 0;color:#8994a6;font-size:8px;line-height:1.55}
+.hcp-previous-account-history{max-width:100%;margin:18px 0 0}
+.hcp-previous-account-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px}
+.hcp-previous-account-heading h3{margin:3px 0 5px;font-size:13px}
+.hcp-previous-account-heading p{max-width:760px;margin:0;color:var(--hcp-muted);font-size:9px;line-height:1.6}
+.hcp-previous-account-count{flex:0 0 auto;padding:5px 8px;border:1px solid var(--hcp-line);border-radius:99px;background:#f8f9fc;color:#64728a;font-size:9px;font-weight:800}
+.hcp-previous-account-table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.hcp-previous-account-table{width:100%;min-width:980px;border-collapse:separate;border-spacing:0;font-size:9px}
+.hcp-previous-account-table th{padding:10px 11px;background:#f7f8fc;color:#8792a5;text-align:left;font-size:8px;font-weight:850;white-space:nowrap}
+.hcp-previous-account-table td{padding:10px 11px;border-bottom:1px solid #edf0f5;color:#536077;vertical-align:top;white-space:normal}
+.hcp-previous-account-table td strong,.hcp-previous-account-table td small{display:block;overflow-wrap:anywhere}
+.hcp-previous-deleted-status{display:inline-flex;padding:4px 7px;border:1px solid #f1d0c8;border-radius:99px;background:#fff2ef;color:#a34436;font-size:8px;font-weight:850;letter-spacing:.04em}
+.hcp-previous-account-table td strong{color:#344158;font-size:9px}
+.hcp-previous-account-table td small{margin-top:3px;color:#929caf;font-size:8px}
+.hcp-previous-account-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;color:#8792a5;font-size:9px}
+.hcp-previous-account-pagination>div{display:flex;gap:7px}
+.hcp-previous-account-pagination a{display:inline-flex;align-items:center;min-height:30px;padding:0 10px;border:1px solid var(--hcp-line);border-radius:8px;color:#5d6780;text-decoration:none;font-weight:700}
+.hcp-previous-account-table-wrap[hidden],[data-hcp-previous-empty][hidden]{display:none!important}
+.hcp-profile-assigned-work{margin-top:14px;padding-top:13px;border-top:1px solid #edf0f5}
+.hcp-profile-assigned-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.hcp-profile-assigned-heading h4{margin:0 0 4px;color:#44516a;font-size:10px;font-weight:850}
+.hcp-profile-assigned-heading p{margin:0;color:#8994a6;font-size:8px;line-height:1.5}
+.hcp-profile-assigned-heading>span{flex:0 0 auto;padding:5px 7px;border:1px solid #e7ebf2;border-radius:99px;background:#f8f9fc;color:#65728a;font-size:8px;font-weight:800}
+.hcp-profile-assigned-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hcp-profile-assigned-ticket{display:grid;gap:5px;min-width:0;padding:11px;border:1px solid #e7ebf2;border-radius:9px;background:#fcfdff;color:inherit;text-decoration:none}
+.hcp-profile-assigned-ticket:hover{border-color:#c9c3f5;background:#faf9ff}
+.hcp-profile-ticket-kind{color:#6558d8;font-size:7px;font-weight:850;letter-spacing:.1em}
+.hcp-profile-assigned-ticket strong{color:#344158;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.hcp-profile-assigned-ticket small,.hcp-profile-assigned-ticket em{color:#8792a5;font-size:8px;font-style:normal;line-height:1.45;overflow-wrap:anywhere}
+
 .hcp-team-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
 .hcp-team-summary-grid>article{display:grid;gap:6px;min-width:0;padding:15px;border:1px solid var(--hcp-line);border-radius:12px;background:#fff;box-shadow:var(--hcp-shadow)}
 .hcp-team-summary-grid span{color:var(--hcp-muted);font-size:9px;font-weight:700}
@@ -399,6 +469,12 @@ button,input{font:inherit}
 .hcp-directory-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:0 0 16px}
 .hcp-directory-toolbar h2{margin:0;font-size:18px;letter-spacing:-.03em}
 .hcp-directory-toolbar p{margin:6px 0 0;color:var(--hcp-muted);font-size:10px;line-height:1.6}
+.hcp-live-update-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px;color:var(--hcp-muted);font-size:9px;font-weight:650}
+.hcp-live-update-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#d29a39;box-shadow:0 0 0 3px rgba(210,154,57,.12)}
+.hcp-live-update-status.is-connected .hcp-live-update-dot{background:#20a36b;box-shadow:0 0 0 3px rgba(32,163,107,.12)}
+.hcp-live-update-status.is-reconnecting .hcp-live-update-dot{background:#d29a39}
+.hcp-live-update-status [data-hcp-live-updated]{margin-left:auto;color:#98a2b3;font-weight:500;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.hcp-live-update-status [data-hcp-live-updated]{margin-left:0;width:100%}}
 .hcp-directory-filters{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(125px,1fr)) minmax(125px,1fr) auto auto;align-items:end;gap:9px;margin:0 0 17px;padding:13px;border:1px solid var(--hcp-line);border-radius:12px;background:#fff}
 .hcp-directory-filters label{display:grid;gap:5px;color:#68758b;font-size:9px;font-weight:750}
 .hcp-directory-filters input,.hcp-directory-filters select{width:100%;min-height:35px;padding:7px 8px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
@@ -444,13 +520,39 @@ button,input{font:inherit}
 .hcp-capacity-form input{width:100%;min-height:37px;padding:7px 9px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;font:inherit;font-size:10px}
 .hcp-capacity-form small,.hcp-queue-editor small{display:block;color:#8c97a9;font-size:8px;font-weight:500;line-height:1.5}
 .hcp-queue-editor{padding:12px 0;border-top:1px solid #edf0f5}
+.hcp-queue-editor-head{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.hcp-queue-editor-head>div{min-width:0}
+.hcp-queue-mode{display:inline-flex;align-items:center;flex:0 0 auto;padding:5px 8px;border-radius:99px;font-size:8px;font-weight:850;letter-spacing:.07em}
+.hcp-queue-mode.is-readonly{border:1px solid #f0dfc7;background:#fff7eb;color:#98601d}
+.hcp-queue-mode.is-included{border:1px solid #d7ecdf;background:#f2fbf5;color:#26734f}
+.hcp-queue-workload{margin:9px 0 10px;padding:9px 10px;border:1px solid #edf0f5;border-radius:8px;background:#f8f9fc;color:#66728a;font-size:9px;line-height:1.55}
+.hcp-queue-workload.has-open-work{border-color:#f0dfc7;background:#fff8ef;color:#93601f}
+.hcp-queue-workload.is-unknown{border-color:#f0d8d8;background:#fff6f6;color:#a44444}
+.hcp-queue-workload.is-clear{border-color:#d8ecdf;background:#f4fbf6;color:#28714f}
+.hcp-queue-editor form button:disabled,.hcp-queue-editor select option:disabled{opacity:.55}
 .hcp-queue-editor>div>strong{font-size:10px}
 .hcp-queue-editor>div>small{margin-top:3px}
 .hcp-queue-editor form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
 .hcp-queue-editor form label{display:grid;gap:5px;color:#68758b;font-size:8px;font-weight:750}
 .hcp-queue-editor form label:last-of-type{grid-column:1/-1}
-.hcp-queue-editor input,.hcp-queue-editor select{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--hcp-line);border-radius:7px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
+.hcp-queue-editor input,.hcp-queue-editor select,.hcp-queue-editor textarea{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--hcp-line);border-radius:7px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
+.hcp-queue-editor textarea{min-height:76px;resize:vertical;line-height:1.5}
+.hcp-queue-editor form label:has(textarea){grid-column:1/-1}
 .hcp-queue-editor form button{justify-self:start}
+.hcp-queue-editor form button:disabled{cursor:not-allowed;filter:saturate(.4);opacity:.6}
+.hcp-agent-history-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hcp-agent-history-table{width:100%;min-width:760px;border-collapse:collapse;font-size:11px}
+.hcp-agent-history-table th,.hcp-agent-history-table td{padding:10px 9px;border-bottom:1px solid var(--hcp-line);text-align:left;vertical-align:top}
+.hcp-agent-history-table th{color:var(--hcp-muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.hcp-agent-history-table td small{display:block;margin-top:4px;color:var(--hcp-muted);font-size:9px}
+.hcp-history-state{display:inline-flex;padding:4px 7px;border-radius:99px;font-size:9px;font-weight:750}
+.hcp-history-state.is-excluded{background:#fff2ed;color:#b34e32}
+.hcp-history-state.is-included{background:#edf9f3;color:#18845b}
+.hcp-agent-history-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;color:var(--hcp-muted);font-size:9px}
+.hcp-agent-history-pagination>div{display:flex;gap:7px}
+.hcp-agent-history-pagination a{display:inline-flex;padding:7px 10px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font-weight:700}
+.hcp-agent-history-pagination a:hover{border-color:#b9b2f6;color:var(--hcp-primary)}
+.hcp-agent-queue-history{min-width:0;max-width:100%}
 @media(max-width:1120px){.hcp-directory-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.hcp-agent-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.hcp-agent-card-grid{grid-template-columns:1fr}.hcp-agent-manage-grid{grid-template-columns:1fr}.hcp-directory-toolbar{align-items:flex-start;flex-direction:column}.hcp-directory-filters{grid-template-columns:1fr 1fr}.hcp-directory-filters label:first-child{grid-column:1/-1}.hcp-capacity-form{grid-template-columns:1fr}.hcp-capacity-form button{width:100%}}
 @media(max-width:420px){.hcp-directory-filters{grid-template-columns:1fr}.hcp-directory-filters label:first-child{grid-column:auto}.hcp-queue-editor form{grid-template-columns:1fr}.hcp-queue-editor form label:last-of-type{grid-column:auto}}
@@ -494,6 +596,57 @@ button,input{font:inherit}
 .hcp-cp-bug-update label{display:grid;gap:5px;color:#68758b;font-size:9px;font-weight:750}
 .hcp-cp-bug-update select,.hcp-cp-bug-update textarea{width:100%;min-height:35px;padding:7px 9px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
 .hcp-cp-bug-update textarea{min-height:54px;resize:vertical}
+
+.hcp-cp-overview-filterbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 16px;padding:14px 16px;border:1px solid var(--hcp-line);border-radius:12px;background:#fff;box-shadow:var(--hcp-shadow)}
+.hcp-cp-overview-filterbar>div{display:grid;gap:4px;min-width:140px}
+.hcp-cp-overview-filterbar>div strong{font-size:10px;color:#354158}
+.hcp-cp-overview-filterbar>div small{font-size:8px;color:#8994a7}
+.hcp-cp-overview-filterbar form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}
+.hcp-cp-overview-filterbar label{display:grid;gap:4px;color:#748098;font-size:8px;font-weight:750}
+.hcp-cp-overview-filterbar input,.hcp-cp-overview-filterbar select{height:34px;min-width:116px;padding:0 8px;border:1px solid var(--hcp-line);border-radius:8px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
+.hcp-cp-filter-notice{margin:-5px 0 14px;color:#9b6726;font-size:9px}
+.hcp-cp-overview-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:0 0 14px}
+.hcp-cp-trend-card{min-width:0;overflow:hidden}
+.hcp-cp-trend-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.hcp-cp-trend-heading h3{margin:0;font-size:12px}
+.hcp-cp-trend-heading p{margin:4px 0 0;font-size:8px}
+.hcp-cp-trend-heading>strong{font-size:18px;line-height:1.1;letter-spacing:-.03em;color:#29364d}
+.hcp-cp-chart-legend{display:flex;gap:13px;margin:14px 0 7px;color:#78859a;font-size:8px}
+.hcp-cp-chart-legend span{display:inline-flex;align-items:center;gap:5px}
+.hcp-cp-chart-legend i{display:inline-block;width:8px;height:8px;border-radius:2px}
+.hcp-cp-legend-hc,.hcp-cp-chart-hc{background:#6558d8}
+.hcp-cp-legend-hck,.hcp-cp-chart-hck{background:#27a58a}
+.hcp-cp-bar-chart{display:flex;align-items:stretch;gap:4px;min-height:142px;max-width:100%;overflow-x:auto;padding:5px 2px 0;border-bottom:1px solid #e9edf4}
+.hcp-cp-chart-day{display:flex;flex:1 0 13px;flex-direction:column;justify-content:flex-end;min-width:13px;min-height:134px}
+.hcp-cp-chart-bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:112px;min-height:112px}
+.hcp-cp-chart-bar{display:block;width:5px;min-height:0;border-radius:3px 3px 0 0}
+.hcp-cp-chart-day small{display:block;height:16px;padding-top:4px;color:#8b96a8;font-size:7px;text-align:center;white-space:nowrap}
+.hcp-cp-chart-footnote{margin-top:8px!important;font-size:8px!important}
+.hcp-cp-team-distribution{margin:0 0 14px}
+.hcp-cp-team-list{display:grid;margin-top:8px}
+.hcp-cp-team-row{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(90px,2fr) minmax(90px,.75fr);align-items:center;gap:14px;padding:10px 2px;border-top:1px solid #edf0f5}
+.hcp-cp-team-name{display:grid;gap:4px;min-width:0}
+.hcp-cp-team-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#3f4b61;font-size:9px}
+.hcp-cp-team-name small{color:#929caf;font-size:8px}
+.hcp-cp-team-track{display:block;height:7px;overflow:hidden;border-radius:99px;background:#edf0f7}
+.hcp-cp-team-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#8e82eb,#6558d8)}
+.hcp-cp-team-workload{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:#8a95a8}
+.hcp-cp-team-workload small{font-size:7px}
+.hcp-cp-team-workload strong{min-width:12px;color:#47546b;font-size:9px}
+
+.hcp-cp-staff-snapshot{margin:0 0 14px}
+.hcp-cp-staff-list{display:grid;margin-top:8px}
+.hcp-cp-staff-row{display:grid;grid-template-columns:minmax(150px,1.5fr) 70px minmax(80px,.7fr) minmax(65px,.6fr);align-items:center;gap:12px;padding:10px 2px;border-top:1px solid #edf0f5}
+.hcp-cp-staff-person{display:grid;gap:4px;min-width:0}
+.hcp-cp-staff-person strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#3f4b61;font-size:9px}
+.hcp-cp-staff-person small,.hcp-cp-staff-product small{color:#929caf;font-size:8px}
+.hcp-cp-staff-row>em{justify-self:start;padding:4px 7px;border-radius:99px;font-size:8px;font-style:normal;font-weight:750}
+.hcp-cp-staff-row>em.is-online{background:#ecf8f2;color:#19845e}
+.hcp-cp-staff-row>em.is-offline{background:#f1f3f7;color:#7e899b}
+.hcp-cp-staff-product{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hcp-cp-staff-product strong{color:#3f4b61;font-size:10px}
+
+
 .hcp-cp-overview-workload{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .hcp-cp-overview-workload>.hcp-surface{min-width:0;padding:15px}
 .hcp-cp-overview-workload h3{margin:3px 0 5px;font-size:22px;letter-spacing:-.04em}
@@ -514,9 +667,218 @@ button,input{font:inherit}
 .hcp-cp-quick-links strong{font-size:9px}
 .hcp-cp-quick-links small{color:#929caf;font-size:8px;line-height:1.4}
 .hcp-cp-quick-links>a>i:last-child{font-size:9px;color:#9aa4b5}
-@media(max-width:900px){.hcp-cp-overview-workload{grid-template-columns:1fr 1fr}.hcp-cp-quick-links{grid-template-columns:1fr}}
-@media(max-width:640px){.hcp-cp-announcement-grid,.hcp-cp-overview-columns{grid-template-columns:1fr}.hcp-recipient-grid>div{grid-template-columns:1fr}.hcp-cp-bug-update{grid-template-columns:1fr}.hcp-cp-bug-update button{width:100%}.hcp-cp-overview-workload{grid-template-columns:1fr}.hcp-cp-filter{align-items:stretch;flex-direction:column}.hcp-cp-filter label{width:100%}}
+@media(max-width:900px){.hcp-cp-overview-workload{grid-template-columns:1fr 1fr}.hcp-cp-overview-chart-grid{grid-template-columns:1fr}.hcp-cp-quick-links{grid-template-columns:1fr}}
+@media(max-width:640px){.hcp-cp-announcement-grid,.hcp-cp-overview-columns{grid-template-columns:1fr}.hcp-recipient-grid>div{grid-template-columns:1fr}.hcp-cp-bug-update{grid-template-columns:1fr}.hcp-cp-bug-update button{width:100%}.hcp-cp-overview-workload{grid-template-columns:1fr}.hcp-cp-overview-filterbar{align-items:stretch;flex-direction:column}.hcp-cp-overview-filterbar form{display:grid;grid-template-columns:1fr 1fr}.hcp-cp-overview-filterbar form label:first-child{grid-column:1/-1}.hcp-cp-overview-filterbar input,.hcp-cp-overview-filterbar select{width:100%;min-width:0}.hcp-cp-overview-filterbar button{width:100%}.hcp-cp-team-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.hcp-cp-team-track{grid-column:1/-1;grid-row:2}.hcp-cp-team-workload{grid-column:2;grid-row:1}.hcp-cp-staff-row{grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px}.hcp-cp-staff-product{display:grid;justify-items:end;gap:2px}.hcp-cp-filter{align-items:stretch;flex-direction:column}.hcp-cp-filter label{width:100%}}
 
+</style>
+<style id="hcp-control-panel-responsive-phase6">
+/* Shared overflow rules: let grid/flex children shrink, while data tables keep
+   an explicit horizontal-scroll boundary instead of widening the page. */
+.hcp-main,.hcp-content,.hcp-topbar,.hcp-topbar-left,.hcp-topbar-actions,
+.hcp-page-heading,.hcp-content-intro,.hcp-surface,.hcp-form-card,
+.hcp-settings-card,.hcp-manager-card,.hcp-agent-card,.hcp-role-directory,
+.hcp-cp-announcement-card,.hcp-cp-bug-card,.hcp-agent-queue-history{min-width:0}
+.hcp-page-heading h1,.hcp-page-heading p,.hcp-content-intro h2,
+.hcp-content-intro p,.hcp-section-heading p,.hcp-settings-card-head p,
+.hcp-cp-announcement-card h3,.hcp-cp-bug-card h3{overflow-wrap:anywhere}
+.hcp-table-wrap,.hcp-role-table-wrap,.hcp-agent-history-table-wrap{
+ max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch
+}
+.hcp-team-table,.hcp-role-table,.hcp-agent-history-table{max-width:none}
+.hcp-cp-pagination,.hcp-cp-pagination>div,.hcp-agent-history-pagination,
+.hcp-agent-history-pagination>div,.hcp-form-foot,.hcp-settings-save-row{
+ min-width:0;flex-wrap:wrap
+}
+.hcp-role-action-form{min-width:0;flex-wrap:wrap}
+.hcp-role-action-form select{min-width:min(150px,100%);max-width:100%}
+.hcp-queue-editor form,.hcp-cp-bug-update,.hcp-directory-filters,
+.hcp-settings-two-col,.hcp-form-grid{min-width:0}
+.hcp-cp-bug-update>*{min-width:0}
+.hcp-cp-bug-update textarea{max-width:100%}
+@media(max-width:900px){
+ .hcp-topbar{flex-wrap:wrap;align-items:flex-start;padding:12px 0}
+ .hcp-topbar-left{flex:1 1 100%;width:100%;min-width:0}
+ .hcp-topbar-actions{width:100%;min-width:0;justify-content:space-between;flex-wrap:wrap}
+ .hcp-search{flex:1 1 220px;width:min(360px,45vw);min-width:0}
+ .hcp-user-menu{min-width:0}
+ .hcp-cp-pagination{align-items:flex-start}
+}
+@media(max-width:620px){
+ .hcp-main{min-width:0;padding:0 13px 24px}
+ .hcp-topbar{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;align-items:start;padding:12px 0}
+ .hcp-topbar-left{width:100%;gap:10px;align-items:flex-start}
+ .hcp-page-heading{flex:1 1 auto;min-width:0}
+ .hcp-page-heading p{max-width:none}
+ .hcp-topbar-actions{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+ .hcp-search{grid-column:1/-1;grid-row:2;width:100%;max-width:none;min-width:0}
+ .hcp-user-menu{grid-column:2;grid-row:1;justify-self:end;padding-left:0;border-left:0}
+ .hcp-user-avatar{width:33px;height:33px}
+ .hcp-logout{width:36px;height:36px}
+ .hcp-content-intro,.hcp-section-heading,.hcp-role-directory-head,
+ .hcp-directory-toolbar{align-items:flex-start;flex-direction:column}
+ .hcp-subnav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hcp-subnav a{min-width:0;white-space:normal;text-align:center;line-height:1.35;padding:7px 8px}
+ .hcp-form-card,.hcp-surface,.hcp-settings-card{max-width:100%;padding:14px}
+ .hcp-form-grid,.hcp-settings-grid,.hcp-settings-two-col,
+ .hcp-manager-card-grid,.hcp-agent-manage-grid,.hcp-cp-announcement-grid,
+ .hcp-cp-overview-columns,.hcp-cp-bug-update{grid-template-columns:minmax(0,1fr)}
+ .hcp-form-wide{grid-column:auto}
+ .hcp-form-foot{align-items:stretch;flex-direction:column}
+ .hcp-form-foot .hcp-primary-button,.hcp-form-foot .hcp-small-button{width:100%}
+ .hcp-cp-pagination{align-items:stretch;flex-direction:column}
+ .hcp-cp-pagination>div{width:100%;flex-wrap:wrap}
+ .hcp-cp-pagination a{min-height:34px}
+ .hcp-directory-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hcp-directory-filters label{min-width:0}
+ .hcp-directory-filters label:first-child{grid-column:1/-1}
+ .hcp-role-action-form select{flex:1 1 100%}
+ .hcp-agent-history-pagination{align-items:flex-start}
+ .hcp-recipient-grid>div{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:620px){
+ .hcp-previous-account-heading,.hcp-previous-account-pagination{align-items:flex-start;flex-direction:column}
+ .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
+ .hcp-agent-performance-grid,.hcp-profile-assigned-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hcp-agent-performance-detail-grid{grid-template-columns:minmax(0,1fr)}
+ .hcp-profile-assigned-heading{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:420px){.hcp-agent-performance-grid,.hcp-profile-assigned-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){
+ .hcp-agent-performance-grid{grid-template-columns:minmax(0,1fr)}
+ .hcp-main{padding-right:11px;padding-left:11px}
+ .hcp-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .hcp-stat-card{min-width:0;padding:11px}
+ .hcp-stat-value{font-size:19px}
+ .hcp-team-summary-grid,.hcp-role-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hcp-manager-metrics{grid-template-columns:minmax(0,1fr)}
+ .hcp-directory-filters{grid-template-columns:minmax(0,1fr)}
+ .hcp-directory-filters label:first-child{grid-column:auto}
+ .hcp-product-load-grid{grid-template-columns:minmax(0,1fr)}
+ .hcp-cp-filter{align-items:stretch;flex-direction:column}
+ .hcp-cp-filter label{width:100%;min-width:0}
+ .hcp-cp-bug-card>header{align-items:flex-start;flex-direction:column}
+ .hcp-team-filter{padding:10px}
+ .hcp-footer{overflow-wrap:anywhere}
+}
+</style>
+<style id="hcp-control-panel-typography-icons-final">
+/* Isolate the workspace from theme/admin typography and preserve FA glyph fonts. */
+.hcp-app{font-family:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif!important;font-size:14px!important;line-height:1.5!important;color:var(--hcp-ink)!important}
+.hcp-app *:not(i):not(svg):not(path){box-sizing:border-box;font-family:inherit}
+.hcp-app h1,.hcp-app h2,.hcp-app h3,.hcp-app h4,.hcp-app p,.hcp-app small,.hcp-app label,.hcp-app button,.hcp-app input,.hcp-app select,.hcp-app textarea{letter-spacing:normal}
+.hcp-app .hcp-page-heading h1{font-size:22px!important;line-height:1.25!important;font-weight:750!important}
+.hcp-app .hcp-page-heading p,.hcp-app .hcp-content-intro p{font-size:13px!important;line-height:1.55!important}
+.hcp-app .hcp-content-intro h2,.hcp-app .hcp-directory-toolbar h2{font-size:22px!important;line-height:1.25!important;font-weight:750!important}
+.hcp-app .hcp-nav-link{font-size:13px!important;line-height:1.35!important}
+.hcp-app .hcp-nav-label{font-size:10px!important}
+.hcp-app .hcp-app-icon,.hcp-app i.fa-solid,.hcp-app i.fa-regular{display:inline-block;line-height:1;vertical-align:middle}
+.hcp-app i.fa-solid{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:900!important;font-style:normal!important}
+.hcp-app i.fa-regular{font-family:"Font Awesome 7 Free","Font Awesome 6 Free"!important;font-weight:400!important;font-style:normal!important}
+.hcp-app i.fa-brands{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important;font-style:normal!important}
+.hcp-app button,.hcp-app input,.hcp-app select,.hcp-app textarea{font-size:13px}
+.hcp-app .hcp-kicker,.hcp-app .hcp-form-note,.hcp-app .hcp-empty-state{font-size:11px;line-height:1.55}
+.hcp-app .hcp-stat-value{font-size:23px!important}
+.hcp-app .hcp-stat-note,.hcp-app .hcp-role-table td small,.hcp-app .hcp-previous-account-table td small{font-size:11px!important;line-height:1.45!important}
+.hcp-app .hcp-role-table th,.hcp-app .hcp-previous-account-table th{font-size:11px!important}
+.hcp-app .hcp-agent-card,.hcp-app .hcp-surface,.hcp-app .hcp-form-card{min-width:0}
+.hcp-app .hcp-role-table-wrap,.hcp-app .hcp-previous-account-table-wrap{max-width:100%;overflow-x:auto}
+
+.hcp-app i.fa-solid::before,.hcp-app i.fa-solid::after{font-family:"Font Awesome 7 Free"!important;font-weight:900!important}
+.hcp-app i.fa-regular::before,.hcp-app i.fa-regular::after{font-family:"Font Awesome 7 Free"!important;font-weight:400!important}
+.hcp-app i.fa-brands::before,.hcp-app i.fa-brands::after{font-family:"Font Awesome 7 Brands"!important;font-weight:400!important}
+.hcp-app{--fa-style-family:"Font Awesome 7 Free";--fa-style:"Solid"}
+</style>
+<style id="hcp-control-panel-user-ticket-history">
+.hcp-wp-user-toolbar{display:grid;gap:14px;padding:16px 0;border-bottom:1px solid #e9edf4}
+.hcp-wp-user-views{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.hcp-wp-user-views a{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #e7ebf2;border-radius:8px;color:#65718a;font-size:12px;font-weight:650}
+.hcp-wp-user-views a.is-active{border-color:#d7d2ff;background:#f2f0ff;color:#5548c6}
+.hcp-wp-user-views strong{font-size:11px;color:inherit}
+.hcp-wp-user-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px}
+.hcp-wp-user-filters label{display:grid;gap:5px;min-width:145px;flex:1 1 150px}
+.hcp-wp-user-filters label span{font-size:11px;font-weight:700;color:#65718a}
+.hcp-wp-user-filters input,.hcp-wp-user-filters select{width:100%;min-height:38px;padding:8px 10px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#293951;font-size:12px}
+.hcp-wp-user-filters .hcp-small-button{min-height:38px}
+.hcp-wp-user-table td{vertical-align:middle;font-size:12px}
+.hcp-wp-user-table td>a{color:#5146bd}
+.hcp-wp-user-identity{display:flex;align-items:center;gap:9px;min-width:145px}
+.hcp-wp-user-identity>span{display:grid;gap:2px}
+.hcp-wp-user-identity strong{font-size:12px;color:#344158}
+.hcp-wp-user-identity small{font-size:10px;color:#8994a6}
+.hcp-wp-user-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover}
+.hcp-wp-user-roles{display:flex;flex-wrap:wrap;gap:4px;min-width:120px}
+.hcp-wp-user-muted{color:#8994a6;font-size:11px}
+.hcp-wp-user-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 0 2px;color:#78849a;font-size:11px}
+.hcp-wp-user-pagination>div{display:flex;align-items:center;gap:12px}
+.hcp-wp-user-pagination strong{font-size:11px;color:#526078}
+.hcp-wp-user-pagination a{display:inline-flex;align-items:center;gap:6px;color:#5548c6;font-size:11px;font-weight:700}
+.hcp-profile-history-table-wrap{width:100%;max-width:100%;overflow-x:auto;border:1px solid #e7ebf2;border-radius:10px}
+.hcp-profile-history-table{width:100%;min-width:900px;border-collapse:collapse;background:#fff}
+.hcp-profile-history-table th{padding:11px 10px;background:#f8f9fc;color:#718098;text-align:left;font-size:10px;font-weight:800;white-space:nowrap}
+.hcp-profile-history-table td{padding:11px 10px;border-top:1px solid #edf0f5;color:#526078;font-size:11px;vertical-align:middle}
+.hcp-history-ticket-link{display:grid;gap:3px;min-width:180px;color:#4d43bc!important}
+.hcp-history-ticket-link strong{font-size:12px;font-weight:800}
+.hcp-history-ticket-link span{max-width:280px;overflow:hidden;color:#65718a;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.hcp-history-status{display:inline-flex;padding:4px 7px;border:1px solid #e8ecf3;border-radius:99px;background:#f8f9fc;color:#59667e;font-size:10px;font-weight:700;white-space:nowrap}
+.hcp-ticket-history-count{flex:0 0 auto;padding:7px 10px;border:1px solid #e7ebf2;border-radius:99px;background:#f8f9fc;color:#59667e;font-size:11px;font-weight:800}
+@media(max-width:680px){
+ .hcp-wp-user-filters label{flex-basis:calc(50% - 8px)}
+ .hcp-wp-user-pagination{align-items:flex-start;flex-direction:column}
+ .hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
+}
+</style>
+<style id="hcp-agent-ticket-history-page-v0278">
+.hcp-agent-history-page{display:grid;gap:16px;min-width:0}
+.hcp-agent-history-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hcp-agent-history-heading>div{display:grid;gap:6px;min-width:0}
+.hcp-agent-history-heading .hcp-home-link{margin-bottom:5px}
+.hcp-agent-history-heading h2{margin:0;color:#1c2740;font-size:22px;font-weight:800;line-height:1.25}
+.hcp-agent-history-heading p{margin:0;color:#748098;font-size:12px;line-height:1.5}
+.hcp-agent-history-filters{min-width:0}
+.hcp-ticket-history-filter-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.hcp-ticket-history-filter-form label{display:grid;gap:6px;min-width:0}
+.hcp-ticket-history-filter-form label>span{color:#59677f;font-size:11px;font-weight:750}
+.hcp-ticket-history-filter-form input,.hcp-ticket-history-filter-form select{width:100%;min-width:0;min-height:40px;padding:9px 10px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#293951;font:500 12px Inter,sans-serif;box-sizing:border-box}
+.hcp-ticket-history-filter-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.hcp-ticket-history-filter-actions .hcp-primary-button{min-height:40px}
+.hcp-ticket-history-filter-actions .hcp-clear-filters{color:#5b50c4;font-size:11px;font-weight:700}
+.hcp-agent-history-results{min-width:0}
+.hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:center}
+.hcp-agent-ticket-history .hcp-primary-button{white-space:nowrap;flex:0 0 auto}
+@media(max-width:1024px){.hcp-ticket-history-filter-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .hcp-agent-history-heading{align-items:flex-start;flex-direction:column}
+ .hcp-agent-history-heading h2{font-size:20px}
+ .hcp-ticket-history-filter-form{grid-template-columns:minmax(0,1fr)}
+ .hcp-ticket-history-filter-actions{align-items:stretch;flex-direction:column}
+ .hcp-ticket-history-filter-actions .hcp-primary-button{width:100%;justify-content:center}
+ .hcp-agent-ticket-history .hcp-agent-performance-heading{align-items:flex-start;flex-direction:column}
+ .hcp-agent-ticket-history .hcp-primary-button{width:100%;justify-content:center}
+}
+</style>
+<style id="hcp-control-panel-tablet-layout-final-v0278">
+@media(max-width:1024px){
+ html,body{width:100%;max-width:100%;overflow-x:hidden}
+ .hcp-app{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;min-width:0!important}
+ .hcp-sidebar{display:none!important}
+ .hcp-mobile-nav{display:block!important}
+ .hcp-main{width:100%!important;max-width:100%!important;min-width:0!important;padding:0 16px 26px!important}
+ .hcp-topbar{min-height:66px!important;margin-bottom:18px!important;gap:10px!important;flex-wrap:wrap!important}
+ .hcp-topbar-left{min-width:0!important;flex:1 1 auto!important}
+ .hcp-topbar-actions{min-width:0!important;max-width:100%!important}
+ .hcp-search{width:min(280px,42vw)!important;max-width:100%!important}
+ .hcp-content,.hcp-content-intro,.hcp-surface,.hcp-form-card{min-width:0!important;max-width:100%!important}
+ .hcp-role-table-wrap,.hcp-previous-account-table-wrap,.hcp-profile-history-table-wrap{max-width:100%!important;overflow-x:auto!important}
+}
+@media(max-width:640px){
+ .hcp-main{padding:0 11px 22px!important}
+ .hcp-topbar{margin-right:-11px!important;margin-left:-11px!important;padding:8px 11px!important}
+ .hcp-topbar-left{flex:1 1 100%!important}
+ .hcp-topbar-actions{width:100%!important;justify-content:flex-end!important}
+ .hcp-search{width:100%!important}
+ .hcp-content-intro h2{font-size:20px!important}
+ .hcp-agent-history-filter-form{grid-template-columns:minmax(0,1fr)!important}
+}
 </style>
 </head>
 <body>
@@ -592,7 +954,7 @@ button,input{font:inherit}
                 <a class="hcp-home-link" href="<?php echo esc_url($cp_url()); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Return to Overview</a>
             </section>
         <?php elseif ($cp_section === 'overview'): ?>
-            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_overview(); } ?>
+            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_overview(); } else { echo '<div class="hcp-notice hcp-notice-error" role="alert">The Control Panel service did not load. Refresh after the plugin finishes updating; if this continues, check the HelpCenter plugin error log.</div>'; } ?>
         <?php elseif ($cp_section === 'create-account'): ?>
             <div class="hcp-content-intro"><div><span class="hcp-kicker">STAFF ACCOUNTS</span><h2>Create Account</h2><p>Create a restricted Support Agent account. The only team relationship required during creation is its manager.</p></div></div>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_create_agent(); } ?>
@@ -600,8 +962,16 @@ button,input{font:inherit}
             <div class="hcp-content-intro"><div><span class="hcp-kicker">WORDPRESS USER MANAGEMENT</span><h2>Users & Roles</h2><p>Manage dedicated Support Agent and Support Manager WordPress roles without changing administrator accounts or creating duplicate staff records.</p></div></div>
             <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_users_and_roles(); } ?>
         <?php elseif ($cp_section === 'agent-directory'): ?>
-            <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_agent_id ? 'AGENT PROFILE' : 'STAFF OPERATIONS'); ?></span><h2><?php echo $cp_agent_id ? 'Agent Profile' : 'Agent Directory'; ?></h2><p><?php echo $cp_agent_id ? 'Manage this agent using separate HelpCenter and HCK controls.' : 'Search staff, review separate product workloads, manage queue participation and open an individual agent profile.'; ?></p></div></div>
-            <?php if (class_exists('HC_Control_Panel')) { HC_Control_Panel::render_agent_directory($cp_agent_id); } ?>
+            <div class="hcp-content-intro"><div><span class="hcp-kicker"><?php echo esc_html($cp_agent_ticket_history ? 'AGENT TICKET HISTORY' : ($cp_agent_id ? 'AGENT PROFILE' : 'STAFF OPERATIONS')); ?></span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_agent_ticket_history ? 'View and filter the tickets this agent has handled, without crowding the operational profile.' : ($cp_agent_id ? 'Manage this agent using separate HelpCenter and HCK controls.' : 'Search staff, review separate product workloads, manage queue participation and open an individual agent profile.')); ?></p></div></div>
+            <?php
+                if (class_exists('HC_Control_Panel')) {
+                    if ($cp_agent_ticket_history && method_exists('HC_Control_Panel', 'render_agent_ticket_history')) {
+                        HC_Control_Panel::render_agent_ticket_history($cp_agent_id);
+                    } else {
+                        HC_Control_Panel::render_agent_directory($cp_agent_id);
+                    }
+                }
+            ?>
         <?php elseif ($cp_section === 'teams-and-management'): ?>
             <div class="hcp-content-intro">
                 <div><span class="hcp-kicker">TEAM OPERATIONS</span><h2><?php echo esc_html($cp_title); ?></h2><p><?php echo esc_html($cp_description); ?> Managers see only their own team; administrators can review all teams.</p></div>
@@ -653,6 +1023,21 @@ button,input{font:inherit}
     </div>
 </main>
 </div>
+<?php if ($cp_valid && $cp_section === 'agent-directory' && !$cp_agent_ticket_history): ?>
+<script data-cfasync="false" src="https://cdn.ably.com/lib/ably.min-2.js"></script>
+<script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-realtime-client.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-realtime-client.js') ? filemtime(HC_PATH . 'assets/js/hc-realtime-client.js') : HC_VERSION)); ?>"></script>
+<script>
+window.HCCPAgentDirectory = <?php echo wp_json_encode(array(
+    'ajaxUrl' => admin_url('admin-ajax.php'),
+    'nonce' => wp_create_nonce('hc_cp_agent_snapshot'),
+    'realtimeNonce' => wp_create_nonce('hc_agent_portal'),
+    'agentId' => (int) $cp_agent_id,
+    'previousPage' => max(1, absint($_GET['previous_page'] ?? 1)),
+    'directoryUrl' => home_url('/control-panel/agent-directory/'),
+)); ?>;
+</script>
+<script data-cfasync="false" src="<?php echo esc_url(HC_ASSETS . 'js/hc-control-panel-live-directory.js?v=' . (file_exists(HC_PATH . 'assets/js/hc-control-panel-live-directory.js') ? filemtime(HC_PATH . 'assets/js/hc-control-panel-live-directory.js') : HC_VERSION)); ?>"></script>
+<?php endif; ?>
 <script>
 (function () {
     if (window.location.hash.toLowerCase() === '#hc-ai-tab-knowledge') {

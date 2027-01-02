@@ -1,3 +1,90 @@
+## 0.2.78 — Control Panel root routing, responsive Operations and filtered ticket history
+
+### Agent Overview and performance reporting
+- Add the same date-filtered reporting dashboard to the signed-in Agent Desk and authorised Control Panel agent profiles, with Today, This week, This month, single-day and custom-range filters.
+- Report handled tickets from retained public agent replies and resolutions from explicit HelpCenter close ownership or HCK status-change audit events.
+- Separate HelpCenter and HCK handled/resolved trends, first-response and resolution-time averages, current assignments, per-product capacity, HCK SLA overdue work and HelpCenter-to-HCK follow-ups attributed to the converting agent.
+- Add clickable recent ticket activity and preserve original HelpCenter/HCK ticket workspaces; current workload is a live snapshot and is not presented as historical workload.
+- Enforce self-only agent access, manager direct-report scope and administrator access to enabled support agents. Missing source data is shown as unavailable.
+- Remove generic last-activity/update timestamp fallbacks from the existing agent resolution trend counters and add regression coverage for permissions, attribution and date filters.
+
+
+
+### Control Panel route and page recovery
+- Normalize the Control Panel route from its canonical request path, explicitly mapping /control-panel/ to Overview even when an old query variable or cache leaves a stale nested route value.
+- Preserve nested routes under a WordPress subdirectory installation by deriving the Control Panel base path from home_url().
+- Add a dedicated /control-panel/agent-directory/{agent-id}/tickets/ route for the agent's complete retained ticket history.
+- Keep the agent profile focused on operational metrics and currently assigned work; replace the inline history table with a link to the dedicated ticket-history page.
+
+### Dedicated, filterable agent ticket history
+- Render the complete retained HelpCenter and HCK ticket history on its own server-rendered page, separate from the agent profile.
+- Add GET filters for product, status, priority, free-text ticket/customer search and created-date range.
+- Keep all filters when moving between result pages and support normal bookmarkable URLs.
+- Apply filters in the shared history query with prepared SQL, validated filter values and a filtered total count.
+- Preserve manager team scoping and direct links to the native HelpCenter and HCK ticket workspaces.
+
+### Support Operations tablet/mobile recovery
+- Extend the off-canvas navigation and single-column content layout through 1024px, not only phone-sized viewports.
+- Apply the mobile drawer rules to the actual anchor-based navigation items as well as the hamburger button, including the Control Panel link.
+- Synchronize the JavaScript drawer breakpoint with the CSS breakpoint and preserve close, overlay, Escape and focus behaviour.
+- Force the Support Operations content area to use the available viewport width so the desktop sidebar cannot leave the dashboard clipped beside it on phones or tablets.
+- Remove legacy #hc-ai-tab-… fragments immediately in the page head, including old bookmarks whose fragment has additional suffix text.
+
+### Validation
+- Add regression coverage for explicit root-to-Overview normalization, the nested ticket-history route, separate profile/history page rendering, history filters and pagination, Support Operations tablet layout, device-width viewport and legacy-fragment cleanup.
+- Advance the one-time Control Panel rewrite marker to control-panel-shell-3.
+- Keep ordinary GET navigation and filters; no AJAX page navigation is introduced.
+### Control Panel management Overview
+- Add administrator and manager date filters for Today, This week, This month and a validated custom range of up to 366 days, using standard GET navigation.
+- Add separate daily HelpCenter/HCK creation and recorded-resolution trends using created_at, closed_at, archived_at and resolved_at; do not infer resolution from generic last-activity/update timestamps.
+- Add manager/team distribution with support-agent headcount, online presence and separate product workload counts, including safe unavailable values.
+- Add a scoped staff workload snapshot linking to canonical agent profiles; manager views remain restricted to their own direct-report directory.
+- Add responsive filters, trend charts and team/staff summary layouts with regression coverage for date validation, lifecycle timestamps, product separation and team scoping.
+
+## 0.2.77 — Control Panel recovery, WordPress users and ticket history
+
+### Control Panel navigation and presentation
+- Refresh the Control Panel rewrite-map version on existing installations and add request-path recovery for nested Control Panel routes when a cached/stale rewrite query variable is missing.
+- Keep Overview from silently rendering blank when its service class is unavailable; display a clear operational error instead.
+- Normalize Control Panel and Support Operations typography, input/table text and Font Awesome font-family/weight declarations, including icon pseudo-elements, to protect the standalone workspaces from theme CSS overrides.
+
+### WordPress users and agent ticket history
+- Replace the Support Agent/Manager-only Users & Roles listing with a paginated WordPress user directory containing all registered roles, search by username/name/email, role filters, sort field/direction and standard user-profile links.
+- Preserve support-role promotion/demotion safeguards: ordinary WordPress accounts do not receive support role mutations, administrators remain protected, and manager conversion still requires a valid team-transfer destination.
+- Add a separate paginated “View all tickets” section to canonical agent profiles without changing “Currently assigned work”.
+- Include HelpCenter and HCK tickets across active, resolved and closed statuses when current assignment, closure ownership, agent-authored messages or retained agent action logs establish the relationship. Each result opens the matching native ticket route.
+- Enforce manager team scope in the history service and fail closed on query errors. Historical assignments that predate all retained assignment/message/action evidence cannot be reconstructed.
+
+### Validation
+- Add regression coverage for route recovery, WordPress-wide user listing/sorting, protected role transitions, profile ticket history, direct ticket links and the standalone typography/icon fixes.
+- Keep navigation on ordinary GET routes and mutations on the existing nonce-protected POST actions.
+ 
+## 0.2.76 — Queue governance, account history and responsive Control Panel
+
+### Queue participation and agent safety
+- Complete product-specific queue removal for HelpCenter and HCK. Managers can exclude an agent only after that product's unresolved assigned work is verified at zero; unavailable workload data fails closed.
+- Serialize queue removal with assignment admission locks to prevent races with automatic assignment, claims, transfers, restoration and reopen flows.
+- Keep excluded agents read-only for the selected product: preserve permitted record viewing and downloads while blocking replies, notes, claims, ticket edits, status/priority changes and new uploads/assignments.
+- Preserve independent HelpCenter and HCK queue states, manager comments, actor name/email, timed expiry and per-agent audit history.
+
+### Realtime Agent Directory and canonical profiles
+- Refresh presence, assignment, workload and queue participation from the authenticated staff snapshot and existing Ably invalidations, with bounded fallback reconciliation.
+- Keep individual agent profiles in the Control Panel Agent Directory; remove the duplicate Agent Details panel from Support Operations and link to the canonical profile.
+- Restore operational profile measurements using the existing reporting calculations: availability-session time, response/resolution averages, follow-up counts, resolved throughput, overdue counts and product-specific waiting times.
+- Preserve the assigned-work list for the selected, authorised agent and enforce manager team scope before returning profile metrics.
+
+### Previous Support Accounts
+- Add a separate read-only archive for deleted Support Agent and Support Manager accounts.
+- Capture identity, former role/manager, last availability and heartbeat, product queue states, deleting actor name/email and deletion time before WordPress removes the user.
+- Preserve pre-logout availability for plugin-initiated single, bulk and manager deletion paths; save the archive only after deletion is confirmed.
+- Retry temporary archive write failures idempotently and emit a realtime directory invalidation when the history row is stored.
+- Show administrators all history and restrict managers to former agents from their own team. Older deletions before the archive existed cannot be reconstructed.
+
+### Control Panel responsiveness and validation
+- Improve tablet and mobile shell, search/header, forms, settings, directory filters and history layouts while keeping wide tables inside their own scroll containers.
+- Add regression coverage for queue exclusion, account deletion order, historical account visibility, manager scoping, responsive layouts and profile ownership.
+- Validate PHP and JavaScript syntax/regressions, Cloudflare live-data/tombstone behavior, Worker configuration, runtime upload exclusion, ZIP integrity and documentation generation in CI.
+
 ## 0.2.75 — Control Panel, staff security and HCK data integrity
 
 ### Control Panel and support operations

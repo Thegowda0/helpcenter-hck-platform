@@ -251,6 +251,11 @@ function hck_phase2_notify_reopen_request($ticket, $request_id=0, $defer_dispatc
     $strict_enqueue = $strict_enqueue === null ? (bool)$defer_dispatch : (bool)$strict_enqueue;
     if (!$ticket) return $strict_enqueue ? hck_notification_enqueue_error('ticket','reopen_request') : null;
     $agent_id=hck_get_ticket_agent_id($ticket); $agent=$agent_id?get_userdata($agent_id):false;
+    // Do not route a customer reopen request to an agent removed from HCK.
+    if ($agent_id && function_exists('hck_agent_queue_is_excluded') && hck_agent_queue_is_excluded($agent_id, 'hck')) {
+        $agent_id = 0;
+        $agent = false;
+    }
     if ($agent_id && $agent && class_exists('HC_Web_Push')) {
         $request_key=absint($request_id) ?: substr(hash('sha256',(int)$ticket->id.'|'.(string)($ticket->updated_at ?? '').'|reopen-request'),0,12);
         $push_queued = HC_Web_Push::send('agent',$agent_id,'Customer requested ticket reopening',
@@ -411,6 +416,7 @@ function hck_phase2_notify_reopen_decision($ticket, $approved, $note='', $reques
 }
 function hck_ajax_phase2_review_reopen() {
     if (!hck_is_agent()) wp_send_json_error(array('message'=>'Unauthorized'),403);
+    hck_require_agent_queue_write_access('hck');
     check_ajax_referer('hck_nonce','nonce');
     $id=absint($_POST['request_id'] ?? 0); $decision=sanitize_key($_POST['decision'] ?? ''); $note=sanitize_textarea_field(wp_unslash($_POST['note'] ?? ''));
     if (!$id || !in_array($decision,array('approve','reject'),true)) wp_send_json_error(array('message'=>'Invalid request.'));
@@ -442,6 +448,10 @@ function hck_ajax_phase2_review_reopen() {
             wp_send_json_error(array('message'=>'The assigned agent HCK workload is being updated. Please retry the reopen review shortly.'),409);
         }
         $has_capacity_lock = true;
+        if (function_exists('hck_agent_queue_is_excluded') && hck_agent_queue_is_excluded($reopen_agent_id, 'hck')) {
+            hck_release_agent_capacity_lock($reopen_agent_id);
+            wp_send_json_error(array('message'=>'This ticket is assigned to an agent who has been removed from the HCK Ticket queue. Restore their queue access or transfer the ticket to an eligible agent before approving the reopen request.'),409);
+        }
         $hck_load = (int) hck_get_agent_ticket_workload_count($reopen_agent_id, (int)$ticket->id);
         $hck_capacity = max(1, (int) hck_get_agent_ticket_capacity($reopen_agent_id));
         if ($hck_load >= PHP_INT_MAX) {

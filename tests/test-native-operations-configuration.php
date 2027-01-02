@@ -10,6 +10,7 @@ $root = __DIR__ . '/../helpcenter-hck-platform/';
 $files = array(
     'operations' => $root . 'helpcenter/admin/operations-console.php',
     'operations_class' => $root . 'helpcenter/class-hc-operations-console.php',
+    'control_panel_profile' => $root . 'helpcenter/class-hc-control-panel.php',
     'agents_manager' => $root . 'helpcenter/admin/operations/agents-manager.php',
     'helpcenter_general' => $root . 'helpcenter/admin/operations/config-helpcenter-general.php',
     'helpcenter_emails' => $root . 'helpcenter/admin/operations/email-templates-helpcenter.php',
@@ -58,6 +59,8 @@ function hc_native_ops_check($condition, $label) {
 }
 
 $ops = $src['operations'];
+$cp_profile = $src['control_panel_profile'];
+$ops_class = $src['operations_class'];
 hc_native_ops_check(
     strpos($ops, 'data-ops-tab="configuration"') !== false
     && strpos($ops, 'data-config-editor="r2"') !== false
@@ -318,10 +321,12 @@ hc_native_ops_check(
     && strpos($ops, 'data-ops-panel="indexing"') !== false
     && strpos($ops, 'data-ops-panel="training"') !== false
     && strpos($ops, 'data-ops-panel="ai-analytics"') !== false
-    && strpos($ops, 'data-ops-panel="agent-details"') !== false
+    && strpos($ops, 'data-ops-panel="agent-details"') === false
     && strpos($ops, "var aiMap={bot:") === false
-    && strpos($ops, "var aiDeepMap=") === false,
-    'Bot customization, indexing, training, AI analytics and Agent details are separate first-class Operations panels'
+    && strpos($ops, "var aiDeepMap=") === false
+    && strpos($ops, "wp_safe_redirect(home_url('/control-panel/agent-directory/'));") !== false
+    && strpos($ops, 'Agent Directory &amp; Profiles') !== false,
+    'Bot customization, indexing, training and AI analytics remain first-class Operations panels while agent profiles use the canonical Control Panel directory'
 );
 hc_native_ops_check(
     strpos($ops, 'function relocateAiWorkspaces()') !== false
@@ -353,24 +358,40 @@ hc_native_ops_check(
     && strpos($ops, "include HCK_ADMIN . 'operations/config-hck-general.php'") !== false
     && strpos($ops, "include HCK_ADMIN . 'operations/email-templates-hck.php'") !== false
     && strpos($ops, 'id="hcops-email-templates-panel"') !== false
-    && strpos($ops, 'location.hash') === false
+     && strpos($ops, 'location.hash =') === false
+     && strpos($ops, 'hcops-legacy-fragment-cleanup-head') !== false
+     && strpos($ops, 'window.location.hash ||') !== false
     && strpos($src['hck_emails'], "settings_section = 'email';") !== false
     && strpos($src['hck_emails'], "include HC_PATH . 'admin/operations/email-templates-helpcenter.php'") !== false,
     'General Settings is a topic-based shared workspace and combined Email Templates is a Support Operations page'
 );
 hc_native_ops_check(
-    strpos($ops, 'id="hcops-agent-detail-select"') !== false
-    && strpos($ops, 'id="hcops-agent-detail-view"') !== false
-    && strpos($ops, 'function renderAgentDetails()') !== false
-    && strpos($ops, 'available_seconds_today') !== false
-    && strpos($ops, 'followups_created_30d') !== false
-    && strpos($ops, 'avg_response_minutes') !== false
-    && strpos($ops, 'hc_oldest_agent_wait_seconds') !== false
-    && strpos($ops, 'hc_oldest_customer_wait_seconds') !== false
-    && strpos($ops, 'hck_oldest_customer_wait_seconds') !== false
-    && strpos($ops, 'assignment_age_seconds') !== false
-    && strpos($ops, 'HCK does not persist a separate assigned_at timestamp') !== false,
-    'Agent details uses the existing snapshot to show recorded availability, workload, follow-up, response and wait-time measurements'
+    strpos($ops, 'id="hcops-agent-detail-select"') === false
+    && strpos($ops, 'id="hcops-agent-detail-view"') === false
+    && strpos($ops, 'function renderAgentDetails()') === false
+    && strpos($cp_profile, 'HC_Operations_Console::agent_profile_metrics($id)') !== false
+    && strpos($cp_profile, 'available_seconds_today') !== false
+    && strpos($cp_profile, 'followups_created_30d') !== false
+    && strpos($cp_profile, 'avg_response_minutes') !== false
+    && strpos($cp_profile, 'hc_oldest_agent_wait_seconds') !== false
+    && strpos($cp_profile, 'hc_oldest_customer_wait_seconds') !== false
+    && strpos($cp_profile, 'hck_oldest_customer_wait_seconds') !== false
+    && strpos($cp_profile, 'HCK does not persist a separate assigned_at timestamp') !== false
+    && strpos($cp_profile, 'Currently assigned work') !== false
+    && strpos($cp_profile, 'assignment_age_seconds') !== false
+    && strpos($cp_profile, 'reply_wait_seconds') !== false
+    && strpos($ops_class, 'public static function agent_profile_metrics($agent_id)') !== false
+    && strpos($ops_class, "'assigned_tickets'") !== false
+    && strpos($ops_class, 'HC_Agent_Team_Management::agents_for_manager((int) $viewer->ID)') !== false
+    && strpos($ops_class, "agent_profile_metrics_scope") !== false
+    && strpos($ops_class, "self::tickets(30)") !== false
+    && strpos($cp_profile, 'hcp-profile-assigned-work') !== false
+    && strpos($cp_profile, 'hcp-profile-assigned-ticket') !== false
+    && strpos($cp_profile, 'hc_waiting_agent') !== false
+    && strpos($cp_profile, 'hck_waiting_agent') !== false
+    && strpos($cp_profile, 'resolved_7d') !== false
+    && strpos($cp_profile, 'current_available_seconds') !== false,
+    'Agent Profile in the Control Panel retains the existing availability, workload, follow-up, response and wait-time measurements without a duplicate Support Operations panel'
 );
 hc_native_ops_check(
     strpos($src['agents_manager'], 'data-open-agent-overview') !== false
@@ -401,19 +422,26 @@ hc_native_ops_check(
     && strpos($ops, 'hcops-chart-volume') !== false
     && strpos($ops, 'hcops-chart-status') !== false
     && strpos($ops, 'hcops-chart-priority') !== false
-    && strpos($ops, 'hcops-agent-detail-search') !== false
+    && strpos($ops, 'data-agent-directory-url=') !== false
+    && strpos($ops, 'function agentProfileUrl(agentId)') !== false
+    && strpos($ops, 'View full profile') !== false
     && strpos($ops, 'renderDashboardCharts(snapshot.charts||{})') !== false
     && strpos($src['helpcenter_wrapper'], "target=\"_blank\" rel=\"noopener noreferrer\"") !== false,
-    'Support Operations adds demand/status/priority analytics, agent detail search, aligned workspace icons and separate-tab admin navigation'
+    'Support Operations adds demand/status/priority analytics, links agent profiles to the Control Panel, aligns workspace icons and preserves separate-tab admin navigation'
 );
 hc_native_ops_check(
     strpos($ops, '.hcops-nav-label') !== false
     && strpos($ops, 'hcops-navigation-readable-medium-screen') !== false
     && strpos($ops, '@media(min-width:781px) and (max-width:1050px)') !== false
     && strpos($ops, '@media(max-width:780px)') !== false
+     && strpos($ops, 'hcops-tablet-and-mobile-layout-final-v0278') !== false
+     && strpos($ops, '@media(max-width:1024px)') !== false
+     && strpos($ops, "matchMedia('(max-width:1024px)')") !== false
     && strpos($ops, '@media(max-width:430px)') !== false
-    && strpos($ops, '.hcops-agent-detail-kpis') !== false,
-    'Operations navigation, agent details and workspace controls have dedicated responsive layout refinements'
+    && strpos($ops, '.hcops-agent-admin-heading') !== false
+    && strpos($ops, '@media(max-width:560px){.hcops-agent-admin-heading') !== false
+    && strpos($ops, '.hcops-agent-detail-kpis') === false,
+    'Operations navigation, agent-administration profile links and workspace controls have dedicated responsive layout refinements without a duplicate Agent Details panel'
 );
 
 echo "All native Support Operations configuration relocation checks passed.\n";

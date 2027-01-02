@@ -365,8 +365,11 @@ hc_ops_check(
     && strpos($ui, 'Priority pressure') !== false
     && strpos($ui, 'function renderDashboardCharts(charts)') !== false
     && strpos($ui, 'id="hcops-overview-range"') !== false
-    && strpos($ui, 'id="hcops-agent-detail-search"') !== false,
-    'Support Operations dashboard renders trend, donut and priority charts and offers agent search with a shared reporting range'
+    && strpos($ui, 'data-agent-directory-url=') !== false
+    && strpos($ui, 'function agentProfileUrl(agentId)') !== false
+    && strpos($ui, 'View full profile') !== false
+    && strpos($ui, 'Agent Directory &amp; Profiles') !== false,
+    'Support Operations retains the trend, donut and priority dashboard with a shared reporting range and links agent profiles to the canonical Control Panel directory'
 );
 hc_ops_check(
     strpos($ui, 'home_url(\'/ticket/admin/\')') !== false
@@ -679,4 +682,61 @@ hc_ops_check(
     && strpos($agents_method, 'user_can($id, \'manage_options\')') !== false
     && strpos($agents_method, 'A stale configured ID is not') !== false,
     'Support Operations excludes stale or revoked HelpCenter allow-list IDs using the same Agent Desk access gate as the live dispatcher'
+);
+
+
+hc_ops_check(
+    strpos($ops, 'public static function render_agent_performance_dashboard($agent_id = 0, $base_url = \'\')') !== false
+    && strpos($ops, 'agents_for_manager($viewer_id)') !== false
+    && strpos($ops, 'This agent is outside your manager team.') !== false
+    && strpos($ops, 'You can only view your own performance.') !== false
+    && strpos($ops, 'selected account is not an enabled support agent') !== false,
+    'personal performance reporting is restricted to the signed-in agent, a manager direct report or an enabled agent selected by an administrator'
+);
+hc_ops_check(
+    strpos($ops, "sender_type='agent'") !== false
+    && strpos($ops, 'is_admin=1 AND is_internal=0 AND is_system=0') !== false
+    && strpos($ops, 'COUNT(DISTINCT ticket_id)') !== false
+    && strpos($ops, 'status_changed') !== false
+    && strpos($ops, 'closed_by_agent_id=%d') !== false,
+    'handled tickets require retained public replies and resolution counts use product-specific actor evidence'
+);
+hc_ops_check(
+    strpos($ops, "array('today', 'week', 'month', 'day', 'custom')") !== false
+    && strpos($ops, 'ap_start_date') !== false
+    && strpos($ops, 'ap_end_date') !== false
+    && strpos($ops, '$parsed_start->diff($parsed_end)->days <= 365') !== false,
+    'Agent Overview provides today, this week, this month, single-day and bounded custom date filters'
+);
+hc_ops_check(
+    strpos($ops, 'first_agent.sender_user_id=%d') !== false
+    && strpos($ops, 'first_agent.user_id=%d') !== false
+    && strpos($ops, 'MIN(created_at) AS first_reply_at') !== false,
+    'first-response averages are credited only to the agent who authored the first public reply'
+);
+hc_ops_check(
+    strpos($ops, 'hck_hc_links') !== false
+    && strpos($ops, 'l.hck_ticket_id') !== false
+    && strpos($ops, 'l.converted_by=%d') !== false
+    && strpos($ops, 'sla_first_response_due_at') !== false
+    && strpos($ops, 'sla_resolution_due_at') !== false,
+    'follow-up counts use linked HCK records and overdue counts use current HCK SLA deadlines'
+);
+hc_ops_check(
+    strpos($ops, 'hc-ap-bars') !== false
+    && strpos($ops, 'hc-ap-time-track') !== false
+    && strpos($ops, 'hc-ap-load-track') !== false
+    && strpos($ops, 'Recent ticket activity') !== false
+    && strpos($ops, 'hck_admin_url(\'view/\'') !== false,
+    'Agent Overview includes handled/resolution charts, response/resolution-time comparisons, current workload bars and linked activity rows'
+);
+hc_ops_check(
+    strpos($portal, 'render_agent_performance_dashboard((int) $u->ID, home_url(\'/support-agent/\'))') !== false
+    && strpos($ops, 'render_agent_performance_dashboard($agent_id = 0, $base_url =') !== false,
+    'the same reporting renderer is integrated into the personal Agent Desk and selected-agent profile'
+);
+hc_ops_check(
+    strpos($ops, "COALESCE(closed_at,archived_at,last_activity,created_at)") === false
+    && strpos($ops, "COALESCE(t.resolved_at,t.closed_at,t.updated_at)") === false,
+    'existing agent resolution counters no longer infer resolution from generic last-activity or update timestamps'
 );

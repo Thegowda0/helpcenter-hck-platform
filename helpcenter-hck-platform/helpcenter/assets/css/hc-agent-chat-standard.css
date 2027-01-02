@@ -284,3 +284,10 @@ body .layout.ticket-mode #messages .hc-multi-attachment .hc-attachment-download{
 body .layout.ticket-mode #messages .hc-multi-attachment .hc-image-preview-trigger{max-width:260px!important}
 body .layout.ticket-mode #messages .hc-multi-attachment small{display:block!important;color:var(--hc-chat-muted)!important;font-size:10px!important;overflow-wrap:anywhere!important}
 @media(max-width:760px){body .layout.ticket-mode #messages .hc-message-attachments{grid-template-columns:minmax(0,1fr)!important}body .layout.ticket-mode #messages .hc-multi-attachment{max-width:100%!important}}
+
+/* Product-specific read-only queue state in the Agent Desk. */
+.hc-agent-readonly-banner{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:12px 14px;border:1px solid #edc88b;border-radius:12px;background:#fff8ea;color:#80541b;font-size:12px;line-height:1.55;font-weight:650}
+.hc-agent-readonly-banner[hidden]{display:none}
+.hc-agent-readonly-banner:before{content:"";width:7px;height:7px;flex:0 0 7px;margin-top:5px;border-radius:50%;background:#c98c2e;box-shadow:0 0 0 3px rgba(201,140,46,.13)}
+#composer.is-queue-read-only{opacity:.64;pointer-events:none}
+@media(max-width:640px){.hc-agent-readonly-banner{padding:10px 12px;font-size:11px}}

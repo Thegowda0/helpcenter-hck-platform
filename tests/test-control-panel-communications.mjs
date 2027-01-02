@@ -73,8 +73,12 @@ assert.match(shell, /HC_Control_Panel::render_bug_reports\(\)/,
   'Bug Reports has a dedicated Control Panel route');
 assert.doesNotMatch(shell, /Functionality scheduled for Phase 7|Functionality scheduled for Phase 8/,
   'the communication routes no longer display phase placeholders');
-assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
-  'Control Panel communication actions do not use AJAX');
+assert.doesNotMatch(controlPanel, /admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
+  'Control Panel communication actions do not make browser-side AJAX requests');
+assert.match(controlPanel, /wp_ajax_hc_cp_agent_snapshot/,
+  'the only AJAX handler is the read-only Agent Directory snapshot');
+assert.doesNotMatch(controlPanel, /wp_ajax_hc_cp_(?:announcement|bug_report|create|delete|change|assign|settings)/i,
+  'announcement, bug-report and staff management actions remain nonce-protected POST workflows');
 
 assert.ok(controlPanel.includes('$report_scope = array_values(array_unique(array_filter(array_merge($team_ids, array(get_current_user_id())))));'),
   'manager bug-report scope is constructed before the database query');

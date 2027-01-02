@@ -79,8 +79,12 @@ assert.match(controlPanel, /array\('availability', 'capacity', 'hck_capacity', '
 assert.match(teams, /public static function update_queue_participation\(/,
   'queue participation continues to use the durable existing queue service');
 
-assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
-  'Teams & Management navigation and actions do not use AJAX');
+assert.doesNotMatch(controlPanel, /admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
+  'Teams & Management navigation and actions do not make browser-side AJAX requests');
+assert.match(controlPanel, /wp_ajax_hc_cp_agent_snapshot/,
+  'the only AJAX handler in Control Panel is the read-only Agent Directory snapshot');
+assert.doesNotMatch(controlPanel, /wp_ajax_hc_cp_(?:create|delete|change|assign|settings|role)/i,
+  'Teams & Management mutations remain on nonce-protected POST routes');
 assert.doesNotMatch(controlPanel, /ticket_subject|message_body|transcript_text/i,
   'team cards and reports do not expose customer conversation content');
 
@@ -110,7 +114,7 @@ assert.match(controlPanel, /The WordPress login ID and Support Manager role are 
   'manager profile editing leaves the login identity and role unchanged');
 
 const roleRendererStart = controlPanel.indexOf('public static function render_users_and_roles()');
-const roleRendererEnd = controlPanel.indexOf('\n    }\n}', roleRendererStart);
+const roleRendererEnd = controlPanel.indexOf('\n    }\n\n}', roleRendererStart);
 const roleRenderer = roleRendererStart >= 0 && roleRendererEnd > roleRendererStart
   ? controlPanel.slice(roleRendererStart, roleRendererEnd) : '';
 assert.ok(roleRenderer, 'Users & Roles renderer remains present');

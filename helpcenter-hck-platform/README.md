@@ -36,7 +36,7 @@ Starting with version 0.1.1, the plugin checks the public GitHub repository `The
 - The updater verifies SHA-256 before WordPress unpacks the ZIP. If the checksum is absent or does not match, the update is blocked.
 - The updater reads published releases only; a commit or an uploaded file alone does not update the site.
 - The GitHub Actions release workflow validates the plugin, builds the install ZIP, generates its SHA-256 sidecar, and publishes a stable GitHub Release.
-- A development-branch change to the plugin version header automatically starts that release workflow. The release is published only after all validation steps pass.
+- A plugin version-header change starts the release workflow only after it reaches `main`. Pull requests and development branches run validation and build candidate artifacts but do not publish a stable release.
 - A separate validation workflow runs on development-branch pushes and pull requests. It checks PHP/JavaScript syntax, the Cloudflare Worker TOML, and the shared-workload regression tests.
 
 ## Shared agent workload

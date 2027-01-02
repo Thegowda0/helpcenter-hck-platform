@@ -2,8 +2,8 @@
 /**
  * Server-rendered Control Panel account and role workflows.
  *
- * Every write is a nonce-protected admin-post request. This class does not
- * register AJAX endpoints or create a second staff-account store.
+ * Every mutation is a nonce-protected admin-post request. One read-only,
+ * team-scoped AJAX snapshot supports live directory presence and workload.
  */
 if (!defined('ABSPATH')) exit;
 
@@ -21,6 +21,7 @@ final class HC_Control_Panel {
         add_action('admin_post_hc_cp_settings_save', array(__CLASS__, 'handle_settings_save'));
         add_action('admin_post_hc_cp_announcement_action', array(__CLASS__, 'handle_announcement_action'));
         add_action('admin_post_hc_cp_bug_report_action', array(__CLASS__, 'handle_bug_report_action'));
+        add_action('wp_ajax_hc_cp_agent_snapshot', array(__CLASS__, 'ajax_agent_directory_snapshot'));
     }
 
     private static function require_admin($nonce_action) {
@@ -367,10 +368,11 @@ final class HC_Control_Panel {
             } else {
                 $product = sanitize_key(wp_unslash($_POST['product'] ?? ''));
                 $excluded = absint($_POST['excluded'] ?? 0) === 1;
-                $reason = sanitize_text_field(wp_unslash($_POST['reason'] ?? ''));
+                $comment = sanitize_textarea_field(wp_unslash($_POST['comment'] ?? $_POST['reason'] ?? ''));
+                $reason = $excluded ? $comment : '';
                 $expires_at = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
                 $result = HC_Agent_Team_Management::update_queue_participation(
-                    $agent_id, $product, $excluded, $reason, $expires_at, get_current_user_id()
+                    $agent_id, $product, $excluded, $reason, $expires_at, get_current_user_id(), $comment
                 );
             }
         } elseif ($task === 'delete') {
@@ -412,6 +414,124 @@ final class HC_Control_Panel {
         }
         echo '<button type="submit" class="' . esc_attr($button_class) . '">' . wp_kses_post($button_label) . '</button>';
         echo '</form>';
+    }
+
+    /**
+     * Read-only, team-scoped snapshot for the live Control Panel directory.
+     * Only staff presence, product workload aggregates and queue state are returned.
+     * Customer identities, ticket subjects and conversation content are never exposed.
+     */
+    public static function ajax_agent_directory_snapshot() {
+        if (!is_user_logged_in()) {
+            wp_send_json_error(array('message' => 'Please sign in again.'), 401);
+        }
+        check_ajax_referer('hc_cp_agent_snapshot', 'nonce');
+
+        $viewer = wp_get_current_user();
+        $is_admin = current_user_can('manage_options');
+        $is_manager = $viewer && in_array('hc_support_manager', (array) $viewer->roles, true);
+        if (!$is_admin && !$is_manager) {
+            wp_send_json_error(array('message' => 'Agent directory access is required.'), 403);
+        }
+        if (!class_exists('HC_Agent_Portal') || !method_exists('HC_Agent_Portal', 'get_agent_directory_data')) {
+            wp_send_json_error(array('message' => 'Agent directory services are unavailable.'), 503);
+        }
+
+        $directory = HC_Agent_Portal::get_agent_directory_data(self::agent_directory_scope());
+        $agents = array();
+        foreach ((array) ($directory['agents'] ?? array()) as $agent) {
+            if (($agent['role'] ?? 'agent') !== 'agent') continue;
+            $hc = (array) ($agent['tickets']['helpcenter'] ?? array());
+            $hck = (array) ($agent['tickets']['hck'] ?? array());
+            $hc_queue = (array) ($agent['queue']['helpcenter'] ?? array());
+            $hck_queue = (array) ($agent['queue']['hck'] ?? array());
+
+            $agents[] = array(
+                'id' => absint($agent['id'] ?? 0),
+                'name' => sanitize_text_field((string) ($agent['name'] ?? '')),
+                'email' => sanitize_email((string) ($agent['email'] ?? '')),
+                'login' => sanitize_user((string) ($agent['login'] ?? ''), true),
+                'online' => !empty($agent['online']),
+                'last_seen' => sanitize_text_field((string) ($agent['last_seen'] ?? '')),
+                'manager_id' => absint($agent['manager_id'] ?? 0),
+                'manager_name' => sanitize_text_field((string) ($agent['manager_name'] ?? '')),
+                'helpcenter_active' => is_numeric($agent['helpcenter_active'] ?? null) ? max(0, (int) $agent['helpcenter_active']) : null,
+                'helpcenter_capacity' => is_numeric($agent['helpcenter_capacity'] ?? null) ? max(1, (int) $agent['helpcenter_capacity']) : null,
+                'helpcenter_workload_available' => !empty($agent['helpcenter_workload_available']),
+                'hck_active' => is_numeric($agent['hck_active'] ?? null) ? max(0, (int) $agent['hck_active']) : null,
+                'hck_capacity' => is_numeric($agent['hck_capacity'] ?? null) ? max(1, (int) $agent['hck_capacity']) : null,
+                'hck_workload_available' => !empty($agent['hck_workload_available']),
+                'tickets' => array(
+                    'helpcenter' => array(
+                        'available' => !empty($hc['available']),
+                        'total' => max(0, (int) ($hc['total'] ?? 0)),
+                        'active' => max(0, (int) ($hc['active'] ?? 0)),
+                        'waiting' => max(0, (int) ($hc['waiting'] ?? 0)),
+                        'resolved' => max(0, (int) ($hc['resolved'] ?? 0)),
+                    ),
+                    'hck' => array(
+                        'available' => !empty($hck['available']),
+                        'total' => max(0, (int) ($hck['total'] ?? 0)),
+                        'active' => max(0, (int) ($hck['active'] ?? 0)),
+                        'waiting' => max(0, (int) ($hck['waiting'] ?? 0)),
+                        'resolved' => max(0, (int) ($hck['resolved'] ?? 0)),
+                    ),
+                ),
+                'queue' => array(
+                    'helpcenter' => array(
+                        'excluded' => !empty($hc_queue['excluded']),
+                        'expires_at' => sanitize_text_field((string) ($hc_queue['expires_at'] ?? '')),
+                    ),
+                    'hck' => array(
+                        'excluded' => !empty($hck_queue['excluded']),
+                        'expires_at' => sanitize_text_field((string) ($hck_queue['expires_at'] ?? '')),
+                    ),
+                ),
+            );
+        }
+
+        $previous_page = max(1, absint($_POST['previous_page'] ?? 1));
+        $previous_history = class_exists('HC_Agent_Team_Management')
+            ? HC_Agent_Team_Management::get_deleted_account_history($previous_page, 25)
+            : new WP_Error('deleted_account_history_unavailable', 'Previous Support Account history is unavailable.');
+        $previous_history_available = is_array($previous_history);
+        $previous_accounts = array();
+        $previous_total = 0;
+        $previous_pages = 1;
+        if ($previous_history_available) {
+            $previous_total = max(0, (int) ($previous_history['total'] ?? 0));
+            $previous_pages = max(1, (int) ($previous_history['pages'] ?? 1));
+            foreach ((array) ($previous_history['rows'] ?? array()) as $previous) {
+                $previous_accounts[] = array(
+                    'user_id' => absint($previous['user_id'] ?? 0),
+                    'display_name' => sanitize_text_field((string) ($previous['display_name'] ?? '')),
+                    'user_login' => sanitize_user((string) ($previous['user_login'] ?? ''), true),
+                    'user_email' => sanitize_email((string) ($previous['user_email'] ?? '')),
+                    'role_snapshot' => sanitize_text_field((string) ($previous['role_snapshot'] ?? 'Support Agent')),
+                    'status' => sanitize_key((string) ($previous['status'] ?? 'deleted')),
+                    'manager_name' => sanitize_text_field((string) ($previous['manager_name'] ?? '')),
+                    'availability_status' => sanitize_text_field((string) ($previous['availability_status'] ?? 'Unknown')),
+                    'heartbeat_status' => sanitize_text_field((string) ($previous['heartbeat_status'] ?? 'unknown')),
+                    'last_seen' => sanitize_text_field((string) ($previous['last_seen'] ?? '')),
+                    'helpcenter_queue_status' => sanitize_text_field((string) ($previous['helpcenter_queue_status'] ?? 'Unknown')),
+                    'hck_queue_status' => sanitize_text_field((string) ($previous['hck_queue_status'] ?? 'Unknown')),
+                    'actor_name' => sanitize_text_field((string) ($previous['actor_name'] ?? 'System')),
+                    'actor_email' => sanitize_email((string) ($previous['actor_email'] ?? '')),
+                    'deleted_at' => sanitize_text_field((string) ($previous['deleted_at'] ?? '')),
+                );
+            }
+        }
+
+        wp_send_json_success(array(
+            'agents' => $agents,
+            'count' => count($agents),
+            'previous_history_available' => $previous_history_available,
+            'previous_accounts' => $previous_accounts,
+            'previous_total' => $previous_total,
+            'previous_page' => $previous_page,
+            'previous_pages' => $previous_pages,
+            'generated_at' => current_time('mysql'),
+        ));
     }
 
     public static function render_agent_directory($agent_id = 0) {
@@ -485,8 +605,13 @@ final class HC_Control_Panel {
         }
 
         ?>
+        <div class="hcp-live-update-status" data-hcp-live-status role="status" aria-live="polite">
+            <span class="hcp-live-update-dot" aria-hidden="true"></span>
+            <span data-hcp-live-label>Connecting live agent updates…</span>
+            <time data-hcp-live-updated></time>
+        </div>
         <div class="hcp-directory-toolbar">
-            <div><span class="hcp-kicker">SUPPORT TEAM</span><h2><?php echo count($agents); ?> agent<?php echo count($agents) === 1 ? '' : 's'; ?></h2><p>HelpCenter and HCK workload are displayed separately. Queue exclusion never changes availability or existing assignments.</p></div>
+            <div><span class="hcp-kicker">SUPPORT TEAM</span><h2 id="hcpAgentDirectoryCount"><?php echo count($agents); ?> agent<?php echo count($agents) === 1 ? '' : 's'; ?></h2><p>HelpCenter and HCK workload are displayed separately. Queue exclusion never changes availability or existing assignments.</p></div>
             <?php if ($is_admin): ?><a class="hcp-primary-button" href="<?php echo esc_url(home_url('/control-panel/create-account/')); ?>"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Agent</a><?php endif; ?>
         </div>
         <form method="get" action="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>" class="hcp-directory-filters">
@@ -501,9 +626,9 @@ final class HC_Control_Panel {
             <a class="hcp-clear-filters" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Clear</a>
         </form>
         <?php if (!$agents): ?>
-            <div class="hcp-empty-state">No agents match these filters. Clear the filters or check the manager assignment and queue settings.</div>
+            <div class="hcp-empty-state hcp-directory-empty-state">No agents match these filters. Clear the filters or check the manager assignment and queue settings.</div>
         <?php else: ?>
-            <div class="hcp-agent-card-grid">
+            <div class="hcp-agent-card-grid" id="hcpAgentDirectoryGrid">
                 <?php foreach ($agents as $agent):
                     $id = absint($agent['id']);
                     $hc_queue = $agent['queue']['helpcenter'] ?? array();
@@ -511,7 +636,7 @@ final class HC_Control_Panel {
                     $hc_text = !empty($agent['helpcenter_workload_available']) ? (int) $agent['helpcenter_active'] . ' / ' . (int) $agent['helpcenter_capacity'] : 'Unavailable';
                     $hck_text = !empty($agent['hck_workload_available']) ? (int) $agent['hck_active'] . ' / ' . (int) $agent['hck_capacity'] : 'Unavailable';
                 ?>
-                    <article class="hcp-agent-card">
+                    <article class="hcp-agent-card" data-agent-id="<?php echo $id; ?>">
                         <header class="hcp-agent-card-head">
                             <span class="hcp-agent-avatar"><?php echo esc_html(function_exists('mb_substr') ? mb_strtoupper(mb_substr((string) $agent['name'], 0, 1)) : strtoupper(substr((string) $agent['name'], 0, 1))); ?></span>
                             <div><strong><?php echo esc_html($agent['name']); ?></strong><small><?php echo esc_html($agent['email']); ?></small></div>
@@ -532,34 +657,344 @@ final class HC_Control_Panel {
             </div>
         <?php endif; ?>
         <?php
+            $previous_page = max(1, absint($_GET['previous_page'] ?? 1));
+            $previous_history = HC_Agent_Team_Management::get_deleted_account_history($previous_page, 25);
+            $previous_rows = is_array($previous_history) ? (array) ($previous_history['rows'] ?? array()) : array();
+            $previous_total = is_array($previous_history) ? max(0, (int) ($previous_history['total'] ?? 0)) : 0;
+            $previous_pages = is_array($previous_history) ? max(1, (int) ($previous_history['pages'] ?? 1)) : 1;
+        ?>
+        <section class="hcp-form-card hcp-previous-account-history" id="hcpPreviousAccountHistory">
+            <div class="hcp-previous-account-heading">
+                <div><span class="hcp-kicker">FORMER SUPPORT USERS</span><h3>Previous Support Accounts</h3><p>Deleted Support Agent and Support Manager accounts are retained here separately from active agents. This is a read-only history; it does not restore or reactivate WordPress accounts. Only deletions recorded after this archive was enabled can be listed; older WordPress deletions did not preserve enough identity data to reconstruct.</p></div>
+                <span class="hcp-previous-account-count" data-hcp-previous-count><?php echo number_format_i18n($previous_total); ?> deleted</span>
+            </div>
+            <?php if (is_wp_error($previous_history)): ?>
+                <div class="hcp-notice hcp-notice-error" role="status"><?php echo esc_html($previous_history->get_error_message()); ?></div>
+            <?php else: ?>
+                <div class="hcp-empty-state" data-hcp-previous-empty <?php echo $previous_rows ? 'hidden' : ''; ?>>No deleted support accounts have been recorded yet.</div>
+                <div class="hcp-previous-account-table-wrap" <?php echo $previous_rows ? '' : 'hidden'; ?>>
+                    <table class="hcp-previous-account-table">
+                        <thead><tr><th>Previous user</th><th>Account status</th><th>Role</th><th>Former manager</th><th>Last availability</th><th>Heartbeat</th><th>HelpCenter</th><th>HCK Ticket</th><th>Deleted by</th><th>Deleted at</th></tr></thead>
+                        <tbody data-hcp-previous-account-rows>
+                        <?php foreach ($previous_rows as $previous): ?>
+                            <tr>
+                                <td><strong><?php echo esc_html((string) ($previous['display_name'] ?: $previous['user_login'])); ?></strong><small><?php echo esc_html((string) $previous['user_email']); ?></small><small>@<?php echo esc_html((string) $previous['user_login']); ?> · ID <?php echo (int) $previous['user_id']; ?></small></td>
+                                <td><span class="hcp-previous-deleted-status">Deleted</span></td>
+                                <td><?php echo esc_html((string) $previous['role_snapshot']); ?></td>
+                                <td><?php echo esc_html((string) ($previous['manager_name'] ?: 'No manager recorded')); ?></td>
+                                <td><strong><?php echo esc_html((string) $previous['availability_status']); ?></strong><?php if (!empty($previous['last_seen'])): ?><small>Last seen <?php echo esc_html((string) $previous['last_seen']); ?></small><?php endif; ?></td>
+                                <td><?php echo esc_html(ucwords(str_replace('_', ' ', (string) $previous['heartbeat_status']))); ?></td>
+                                <td><?php echo esc_html((string) $previous['helpcenter_queue_status']); ?></td>
+                                <td><?php echo esc_html((string) $previous['hck_queue_status']); ?></td>
+                                <td><?php echo esc_html((string) ($previous['actor_name'] ?: 'System')); ?><?php if (!empty($previous['actor_email'])): ?><small><?php echo esc_html((string) $previous['actor_email']); ?></small><?php endif; ?></td>
+                                <td><?php echo esc_html((string) $previous['deleted_at']); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <nav class="hcp-previous-account-pagination" data-hcp-previous-pagination aria-label="Previous Support Accounts pages">
+                    <span data-hcp-previous-page-label>Page <?php echo (int) $previous_page; ?> of <?php echo (int) $previous_pages; ?></span>
+                    <div data-hcp-previous-page-links>
+                        <?php if ($previous_page > 1): ?><a href="<?php echo esc_url(add_query_arg('previous_page', $previous_page - 1, home_url('/control-panel/agent-directory/'))); ?>">Previous</a><?php endif; ?>
+                        <?php if ($previous_page < $previous_pages): ?><a href="<?php echo esc_url(add_query_arg('previous_page', $previous_page + 1, home_url('/control-panel/agent-directory/'))); ?>">Next</a><?php endif; ?>
+                    </div>
+                </nav>
+            <?php endif; ?>
+        </section>
+        <?php
+    }
+
+    public static function render_agent_ticket_history($agent_id) {
+        if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required to view ticket history.</div>';
+            return;
+        }
+        if (!class_exists('HC_Agent_Portal') || !class_exists('HC_Operations_Console')) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">The agent directory or ticket history service is unavailable.</div>';
+            return;
+        }
+
+        $agent_id = absint($agent_id);
+        $scope = self::agent_directory_scope();
+        $directory = HC_Agent_Portal::get_agent_directory_data($scope);
+        $agents = array_values(array_filter((array) ($directory['agents'] ?? array()), static function($agent) {
+            return ($agent['role'] ?? 'agent') === 'agent';
+        }));
+        $selected_agent = null;
+        foreach ($agents as $agent) {
+            if (absint($agent['id'] ?? 0) === $agent_id) {
+                $selected_agent = $agent;
+                break;
+            }
+        }
+        if (!$selected_agent) {
+            echo '<div class="hcp-notice hcp-notice-error" role="alert">This agent is not in the current directory or you do not have access to their team.</div>';
+            echo '<a class="hcp-home-link" href="' . esc_url(home_url('/control-panel/agent-directory/')) . '"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Agent Directory</a>';
+            return;
+        }
+
+        $history_url = home_url('/control-panel/agent-directory/' . $agent_id . '/tickets/');
+        $filters = array(
+            'search' => isset($_GET['search']) && !is_array($_GET['search']) ? sanitize_text_field(wp_unslash($_GET['search'])) : '',
+            'product' => isset($_GET['product']) && !is_array($_GET['product']) ? sanitize_key(wp_unslash($_GET['product'])) : 'all',
+            'status' => isset($_GET['status']) && !is_array($_GET['status']) ? sanitize_key(wp_unslash($_GET['status'])) : '',
+            'priority' => isset($_GET['priority']) && !is_array($_GET['priority']) ? sanitize_key(wp_unslash($_GET['priority'])) : '',
+            'date_from' => isset($_GET['date_from']) && !is_array($_GET['date_from']) ? sanitize_text_field(wp_unslash($_GET['date_from'])) : '',
+            'date_to' => isset($_GET['date_to']) && !is_array($_GET['date_to']) ? sanitize_text_field(wp_unslash($_GET['date_to'])) : '',
+        );
+        $ticket_page = max(1, absint($_GET['ticket_page'] ?? 1));
+        $history = HC_Operations_Console::agent_all_tickets($agent_id, $ticket_page, 25, $filters);
+        $history_rows = is_array($history) ? (array) ($history['rows'] ?? array()) : array();
+        $history_total = is_array($history) ? max(0, (int) ($history['total'] ?? 0)) : 0;
+        $history_page = is_array($history) ? max(1, (int) ($history['page'] ?? 1)) : 1;
+        $history_pages = is_array($history) ? max(1, (int) ($history['pages'] ?? 1)) : 1;
+        $history_filters = is_array($history) ? (array) ($history['filters'] ?? array()) : $filters;
+        $status_options = array(
+            '' => 'All statuses',
+            'open' => 'Open',
+            'in_progress' => 'In progress',
+            'awaiting_reply' => 'Awaiting reply',
+            'queued' => 'Queued',
+            'active' => 'Active',
+            'waiting_agent' => 'Waiting for agent',
+            'waiting_customer' => 'Waiting for customer',
+            'pending_email' => 'Pending email',
+            'resolved' => 'Resolved',
+            'closed' => 'Closed',
+            'converted' => 'Converted',
+        );
+        $priority_options = array(
+            '' => 'All priorities',
+            'low' => 'Low',
+            'normal' => 'Normal',
+            'medium' => 'Medium',
+            'high' => 'High',
+            'urgent' => 'Urgent',
+        );
+        $query_args = array_filter(array(
+            'search' => (string) ($history_filters['search'] ?? ''),
+            'product' => (string) ($history_filters['product'] ?? 'all') !== 'all' ? (string) $history_filters['product'] : '',
+            'status' => (string) ($history_filters['status'] ?? ''),
+            'priority' => (string) ($history_filters['priority'] ?? ''),
+            'date_from' => (string) ($history_filters['date_from'] ?? ''),
+            'date_to' => (string) ($history_filters['date_to'] ?? ''),
+        ), static function($value) { return $value !== ''; });
+        $page_url = static function($page) use ($history_url, $query_args) {
+            return add_query_arg(array_merge($query_args, array('ticket_page' => max(1, absint($page)))), $history_url);
+        };
+        ?>
+        <section class="hcp-agent-history-page">
+            <div class="hcp-agent-history-heading">
+                <div>
+                    <a class="hcp-home-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $agent_id . '/')); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to agent profile</a>
+                    <span class="hcp-kicker">AGENT TICKET HISTORY</span>
+                    <h2><?php echo esc_html((string) ($selected_agent['name'] ?? 'Support Agent')); ?> · All tickets</h2>
+                    <p><?php echo esc_html((string) ($selected_agent['email'] ?? '')); ?> · Search the retained HelpCenter and HCK records for this agent.</p>
+                </div>
+                <?php if (is_array($history)): ?><span class="hcp-ticket-history-count"><?php echo number_format_i18n($history_total); ?> matching tickets</span><?php endif; ?>
+            </div>
+
+            <section class="hcp-form-card hcp-agent-history-filters">
+                <div class="hcp-agent-performance-heading"><div><span class="hcp-kicker">FIND A TICKET</span><h3>Filters</h3><p>Filters use ordinary GET navigation, so you can bookmark or share a filtered view with someone who has access to this agent.</p></div></div>
+                <form method="get" action="<?php echo esc_url($history_url); ?>" class="hcp-ticket-history-filter-form">
+                    <label><span>Search tickets</span><input type="search" name="search" value="<?php echo esc_attr((string) ($history_filters['search'] ?? '')); ?>" placeholder="Ticket number, subject or customer"></label>
+                    <label><span>Product</span><select name="product"><option value="all" <?php selected((string) ($history_filters['product'] ?? 'all'), 'all'); ?>>All products</option><option value="helpcenter" <?php selected((string) ($history_filters['product'] ?? 'all'), 'helpcenter'); ?>>HelpCenter</option><option value="hck" <?php selected((string) ($history_filters['product'] ?? 'all'), 'hck'); ?>>HCK Ticket</option></select></label>
+                    <label><span>Status</span><select name="status"><?php foreach ($status_options as $value => $label): ?><option value="<?php echo esc_attr($value); ?>" <?php selected((string) ($history_filters['status'] ?? ''), $value); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label>
+                    <label><span>Priority</span><select name="priority"><?php foreach ($priority_options as $value => $label): ?><option value="<?php echo esc_attr($value); ?>" <?php selected((string) ($history_filters['priority'] ?? ''), $value); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label>
+                    <label><span>Created from</span><input type="date" name="date_from" value="<?php echo esc_attr((string) ($history_filters['date_from'] ?? '')); ?>"></label>
+                    <label><span>Created to</span><input type="date" name="date_to" value="<?php echo esc_attr((string) ($history_filters['date_to'] ?? '')); ?>"></label>
+                    <div class="hcp-ticket-history-filter-actions"><button type="submit" class="hcp-primary-button"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply filters</button><a class="hcp-clear-filters" href="<?php echo esc_url($history_url); ?>">Clear filters</a></div>
+                </form>
+            </section>
+
+            <section class="hcp-surface hcp-agent-history-results">
+                <div class="hcp-section-heading"><div><h3>Ticket records</h3><p><?php echo is_array($history) ? number_format_i18n($history_total) . ' matching records · ' . number_format_i18n(count($history_rows)) . ' shown on this page.' : 'History could not be loaded.'; ?></p></div></div>
+                <?php if (is_wp_error($history)): ?>
+                    <div class="hcp-notice hcp-notice-error" role="status"><?php echo esc_html($history->get_error_message()); ?></div>
+                <?php elseif (empty($history['available'])): ?>
+                    <div class="hcp-empty-state">Ticket history storage is not available on this installation.</div>
+                <?php elseif (!$history_rows): ?>
+                    <div class="hcp-empty-state">No tickets match the selected filters.</div>
+                <?php else: ?>
+                    <div class="hcp-profile-history-table-wrap">
+                        <table class="hcp-profile-history-table">
+                            <thead><tr><th>Product</th><th>Ticket</th><th>Customer</th><th>Status</th><th>Priority</th><th>Created</th><th>Last activity</th><th></th></tr></thead>
+                            <tbody>
+                            <?php foreach ($history_rows as $history_ticket):
+                                $history_source = ($history_ticket['source'] ?? '') === 'helpcenter' ? 'HelpCenter' : 'HCK Ticket';
+                                $history_status = ucwords(str_replace(array('_', '-'), ' ', (string) ($history_ticket['status'] ?? 'Unknown')));
+                                $history_url = (string) ($history_ticket['url'] ?? '');
+                            ?>
+                                <tr>
+                                    <td><span class="hcp-profile-ticket-kind"><?php echo esc_html(strtoupper($history_source)); ?></span></td>
+                                    <td><a class="hcp-history-ticket-link" href="<?php echo esc_url($history_url); ?>"><strong><?php echo esc_html((string) ($history_ticket['number'] ?? ('#' . (int) ($history_ticket['id'] ?? 0)))); ?></strong><span><?php echo esc_html((string) ($history_ticket['subject'] ?? 'Support request')); ?></span></a></td>
+                                    <td><?php echo esc_html((string) ($history_ticket['customer'] ?? 'Customer')); ?></td>
+                                    <td><span class="hcp-history-status"><?php echo esc_html($history_status); ?></span></td>
+                                    <td><?php echo esc_html(ucfirst((string) ($history_ticket['priority'] ?? 'normal'))); ?></td>
+                                    <td><?php echo esc_html((string) ($history_ticket['created_at'] ?? '')); ?></td>
+                                    <td><?php echo esc_html((string) ($history_ticket['updated_at'] ?? $history_ticket['created_at'] ?? '')); ?></td>
+                                    <td><a class="hcp-small-button" href="<?php echo esc_url($history_url); ?>">Open ticket <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="hcp-wp-user-pagination hcp-ticket-history-pagination">
+                        <span>Showing <?php echo number_format_i18n(($history_page - 1) * 25 + 1); ?>–<?php echo number_format_i18n(min($history_total, ($history_page - 1) * 25 + count($history_rows))); ?> of <?php echo number_format_i18n($history_total); ?> tickets</span>
+                        <div>
+                            <?php if ($history_page > 1): ?><a href="<?php echo esc_url($page_url($history_page - 1)); ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Previous</a><?php endif; ?>
+                            <strong>Page <?php echo number_format_i18n($history_page); ?> of <?php echo number_format_i18n($history_pages); ?></strong>
+                            <?php if ($history_page < $history_pages): ?><a href="<?php echo esc_url($page_url($history_page + 1)); ?>">Next <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </section>
+            <p class="hcp-agent-performance-footnote">History uses retained current-assignee, closure ownership, agent-authored message and ticket-log records. Tickets reassigned before any retained agent activity cannot be attributed retroactively.</p>
+        </section>
+        <?php
     }
 
     private static function render_agent_directory_profile($agent, $is_admin, $manager_options) {
         $id = absint($agent['id']);
         $hc_queue = $agent['queue']['helpcenter'] ?? array();
         $hck_queue = $agent['queue']['hck'] ?? array();
+        $hc_records = (array) ($agent['tickets']['helpcenter'] ?? array());
+        $hck_records = (array) ($agent['tickets']['hck'] ?? array());
+        $hc_open_work = max(0, (int) ($hc_records['total'] ?? 0) - (int) ($hc_records['resolved'] ?? 0));
+        $hck_open_work = max(0, (int) ($hck_records['total'] ?? 0) - (int) ($hck_records['resolved'] ?? 0));
+        $hc_workload_verified = !empty($hc_records['available']);
+        $hck_workload_verified = !empty($hck_records['available']);
         $hc_capacity = is_numeric($agent['helpcenter_capacity'] ?? null) ? (int) $agent['helpcenter_capacity'] : 1;
         $hck_capacity = is_numeric($agent['hck_capacity'] ?? null) ? (int) $agent['hck_capacity'] : 15;
         $hc_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'helpcenter') : 'global';
         $hck_source = function_exists('hck_get_agent_capacity_source') ? hck_get_agent_capacity_source($id, 'hck') : 'global';
         $source_labels = array('individual'=>'Individual override','team'=>'Manager/team default','global'=>'Global default','unavailable'=>'Unavailable');
+        $profile_metrics = class_exists('HC_Operations_Console')
+            ? HC_Operations_Console::agent_profile_metrics($id)
+            : new WP_Error('agent_profile_metrics_unavailable', 'Operational metrics are unavailable.');
+
+        $profile_metrics_available = is_array($profile_metrics);
+        $profile_metrics = $profile_metrics_available ? $profile_metrics : array();
+        $format_profile_duration = static function($seconds) {
+            $seconds = max(0, (int) $seconds);
+            if ($seconds < 60) return $seconds . 's';
+            $minutes = (int) floor($seconds / 60);
+            if ($minutes < 60) return $minutes . 'm ' . ($seconds % 60) . 's';
+            $hours = (int) floor($minutes / 60);
+            return $hours . 'h ' . ($minutes % 60) . 'm';
+        };
+        $format_profile_minutes = static function($minutes) {
+            if ($minutes === null || !is_numeric($minutes)) return 'Not recorded';
+            $minutes = max(0, (float) $minutes);
+            if ($minutes < 60) return round($minutes) . ' min';
+            $hours = (int) floor($minutes / 60);
+            return $hours . 'h ' . (int) round($minutes % 60) . 'm';
+        };
         ?>
+        <div class="hcp-live-update-status" data-hcp-live-status role="status" aria-live="polite">
+            <span class="hcp-live-update-dot" aria-hidden="true"></span>
+            <span data-hcp-live-label>Connecting live agent updates…</span>
+            <time data-hcp-live-updated></time>
+        </div>
         <div class="hcp-directory-toolbar">
             <div><a class="hcp-home-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Agent Directory</a><span class="hcp-kicker">AGENT PROFILE</span><h2><?php echo esc_html($agent['name']); ?></h2><p><?php echo esc_html($agent['email']); ?> · <?php echo esc_html($agent['login']); ?></p></div>
-            <span class="hcp-presence-pill <?php echo !empty($agent['online']) ? 'is-online' : 'is-offline'; ?>"><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></span>
+            <span class="hcp-presence-pill <?php echo !empty($agent['online']) ? 'is-online' : 'is-offline'; ?>" data-hcp-live-presence><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></span>
         </div>
-        <div class="hcp-role-summary">
-            <article><span>HelpCenter active / capacity</span><strong><?php echo esc_html(!empty($agent['helpcenter_workload_available']) ? (int) $agent['helpcenter_active'] . ' / ' . $hc_capacity : 'Unavailable'); ?></strong><small>HelpCenter conversation workload only</small></article>
-            <article><span>HCK active / capacity</span><strong><?php echo esc_html(!empty($agent['hck_workload_available']) ? (int) $agent['hck_active'] . ' / ' . $hck_capacity : 'Unavailable'); ?></strong><small>HCK Ticket workload only</small></article>
-            <article><span>Manager</span><strong><?php echo esc_html($agent['manager_name'] ?: 'Administrator fallback'); ?></strong><small>One manager relationship per agent</small></article>
+        <div class="hcp-role-summary" data-hcp-agent-profile data-agent-id="<?php echo $id; ?>">
+            <article><span>HelpCenter active / capacity</span><strong data-hcp-live-helpcenter><?php echo esc_html(!empty($agent['helpcenter_workload_available']) ? (int) $agent['helpcenter_active'] . ' / ' . $hc_capacity : 'Unavailable'); ?></strong><small>HelpCenter conversation workload only</small></article>
+            <article><span>HCK active / capacity</span><strong data-hcp-live-hck><?php echo esc_html(!empty($agent['hck_workload_available']) ? (int) $agent['hck_active'] . ' / ' . $hck_capacity : 'Unavailable'); ?></strong><small>HCK Ticket workload only</small></article>
+            <article><span>Manager</span><strong data-hcp-live-manager><?php echo esc_html($agent['manager_name'] ?: 'Administrator fallback'); ?></strong><small>One manager relationship per agent</small></article>
         </div>
+
+        <section class="hcp-form-card hcp-agent-performance-card">
+            <div class="hcp-agent-performance-heading">
+                <div><span class="hcp-kicker">RECORDED OPERATIONAL METRICS</span><h3>Performance &amp; availability</h3><p>Measurements come from the existing HelpCenter and HCK records, availability ledger and retained message timestamps. Missing data is shown as unavailable, not estimated.</p></div>
+                <?php if (!empty($profile_metrics['heartbeat_status'])): ?><span class="hcp-profile-metric-state"><?php echo esc_html(ucwords(str_replace('_',' ',(string)$profile_metrics['heartbeat_status']))); ?> heartbeat</span><?php endif; ?>
+            </div>
+            <?php if (!$profile_metrics_available): ?>
+                <div class="hcp-notice" role="status"><?php echo esc_html($profile_metrics instanceof WP_Error ? $profile_metrics->get_error_message() : 'Operational metrics could not be loaded.'); ?></div>
+            <?php else: ?>
+                <div class="hcp-agent-performance-grid">
+                    <article><span>Resolved · 30 days</span><strong><?php echo number_format_i18n((int)($profile_metrics['resolved_30d'] ?? 0)); ?></strong><small>Closed/resolved records across both products</small></article>
+                    <article><span>Follow-up tickets · 30 days</span><strong><?php echo ($profile_metrics['followups_created_30d'] ?? null) === null ? 'Not tracked' : number_format_i18n((int)$profile_metrics['followups_created_30d']); ?></strong><small>Follow-up HCK tickets created from support records</small></article>
+                    <article><span>Resolved · last 7 days</span><strong><?php echo number_format_i18n((int)($profile_metrics['resolved_7d'] ?? 0)); ?></strong><small>Compared with <?php echo number_format_i18n((int)($profile_metrics['resolved_previous_7d'] ?? 0)); ?> in the previous 7 days</small></article>
+                    <article><span>HCK SLA overdue</span><strong><?php echo number_format_i18n((int)($profile_metrics['overdue'] ?? 0)); ?></strong><small>Open HCK tickets with a breached first-response or resolution target</small></article>
+                    <article><span>Average first response · HCK</span><strong><?php echo esc_html($format_profile_minutes($profile_metrics['avg_response_minutes'] ?? null)); ?></strong><small>Based only on retained public reply timestamps</small></article>
+                    <article><span>Average resolution · HCK</span><strong><?php echo esc_html($format_profile_minutes($profile_metrics['avg_resolution_minutes'] ?? null)); ?></strong><small>Based only on retained resolved/closed timestamps</small></article>
+                </div>
+                <div class="hcp-agent-performance-detail-grid">
+                    <section><h4>Availability &amp; session</h4><dl>
+                        <div><dt>Available time today</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['available_seconds_today'] ?? 0)); ?></dd></div>
+                        <div><dt>Current available session</dt><dd><?php echo !empty($profile_metrics['online']) ? esc_html($format_profile_duration($profile_metrics['current_available_seconds'] ?? 0)) : 'Not currently available'; ?></dd></div>
+                        <div><dt>Available since</dt><dd><?php echo !empty($profile_metrics['available_since']) ? esc_html((string)$profile_metrics['available_since']) : 'Not currently available'; ?></dd></div>
+                        <div><dt>Last workspace heartbeat</dt><dd><?php echo !empty($profile_metrics['last_seen']) ? esc_html((string)$profile_metrics['last_seen']) : 'Not recorded'; ?></dd></div>
+                        <div><dt>Presence state</dt><dd><?php echo !empty($profile_metrics['force_logged_out']) ? 'Forced logout' : (!empty($profile_metrics['online']) ? 'Available' : (!empty($profile_metrics['is_available']) ? 'Heartbeat unavailable' : 'Offline')); ?></dd></div>
+                    </dl></section>
+                    <section><h4>HelpCenter waiting &amp; routing</h4><dl>
+                        <div><dt>Waiting for agent reply</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hc_waiting_agent'] ?? 0)); ?></dd></div>
+                        <div><dt>Waiting for customer</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hc_waiting_customer'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest agent wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hc_oldest_agent_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest customer wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hc_oldest_customer_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Routing readiness</dt><dd><?php echo esc_html((string)($profile_metrics['hc_routing_label'] ?? 'Unavailable')); ?></dd></div>
+                    </dl><p><?php echo esc_html((string)($profile_metrics['hc_routing_reason'] ?? 'HelpCenter routing status not recorded.')); ?></p></section>
+                    <section><h4>HCK Ticket waiting &amp; routing</h4><dl>
+                        <div><dt>Waiting for agent reply</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hck_waiting_agent'] ?? 0)); ?></dd></div>
+                        <div><dt>Waiting for customer</dt><dd><?php echo number_format_i18n((int)($profile_metrics['hck_waiting_customer'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest agent wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hck_oldest_agent_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Longest customer wait</dt><dd><?php echo esc_html($format_profile_duration($profile_metrics['hck_oldest_customer_wait_seconds'] ?? 0)); ?></dd></div>
+                        <div><dt>Routing readiness</dt><dd><?php echo esc_html((string)($profile_metrics['hck_routing_label'] ?? 'Unavailable')); ?></dd></div>
+                    </dl><p><?php echo esc_html((string)($profile_metrics['hck_routing_reason'] ?? 'HCK routing status not recorded.')); ?></p></section>
+                </div>
+                <p class="hcp-agent-performance-footnote">HCK does not persist a separate assigned_at timestamp, so an HCK handling duration is not inferred. Average response and resolution times are shown only when the source timestamps exist.</p>
+                <?php
+                    $assigned_profile_tickets = (array) ($profile_metrics['assigned_tickets'] ?? array());
+                    $hc_assigned_count = count(array_filter($assigned_profile_tickets, static function($ticket) { return ($ticket['source'] ?? '') === 'helpcenter'; }));
+                    $hck_assigned_count = count(array_filter($assigned_profile_tickets, static function($ticket) { return ($ticket['source'] ?? '') === 'hck'; }));
+                ?>
+                <div class="hcp-profile-assigned-work">
+                    <div class="hcp-profile-assigned-heading"><div><h4>Currently assigned work</h4><p><?php echo number_format_i18n($hc_assigned_count); ?> HelpCenter conversations · <?php echo number_format_i18n($hck_assigned_count); ?> HCK actionable tickets in the latest record snapshot.</p></div><span><?php echo number_format_i18n(count($assigned_profile_tickets)); ?> records</span></div>
+                    <?php if (!$assigned_profile_tickets): ?>
+                        <div class="hcp-empty-state">No active assigned records appear in the latest snapshot.</div>
+                    <?php else: ?>
+                        <div class="hcp-profile-assigned-grid">
+                            <?php foreach ($assigned_profile_tickets as $ticket):
+                                $ticket_source = ($ticket['source'] ?? '') === 'helpcenter' ? 'HelpCenter' : 'HCK Ticket';
+                                $assignment_age = isset($ticket['assignment_age_seconds']) && is_numeric($ticket['assignment_age_seconds'])
+                                    ? (int) $ticket['assignment_age_seconds']
+                                    : null;
+                                $reply_wait = isset($ticket['reply_wait_seconds']) && is_numeric($ticket['reply_wait_seconds'])
+                                    ? (int) $ticket['reply_wait_seconds']
+                                    : null;
+                            ?>
+                                <a class="hcp-profile-assigned-ticket" href="<?php echo esc_url((string)($ticket['url'] ?? home_url('/control-panel/agent-directory/' . $id . '/'))); ?>" target="_blank" rel="noopener noreferrer">
+                                    <span class="hcp-profile-ticket-kind"><?php echo esc_html(strtoupper($ticket_source)); ?></span>
+                                    <strong><?php echo esc_html((string)($ticket['number'] ?? ('#' . (int)($ticket['id'] ?? 0))) . ' · ' . (string)($ticket['subject'] ?? 'Support request')); ?></strong>
+                                    <small><?php echo esc_html((string)($ticket['customer'] ?? 'Customer') . ' · ' . (string)($ticket['status'] ?? '') . ' · ' . (string)($ticket['priority'] ?? 'normal')); ?></small>
+                                    <em><?php echo esc_html((string)($ticket['updated_at'] ?? $ticket['created_at'] ?? '')); ?><?php if ($assignment_age !== null): ?> · Assigned <?php echo esc_html($format_profile_duration($assignment_age)); ?><?php endif; ?><?php if ($reply_wait !== null && $reply_wait > 0): ?> · Reply wait <?php echo esc_html($format_profile_duration($reply_wait)); ?><?php endif; ?></em>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+
+        <?php if (class_exists('HC_Operations_Console')) { HC_Operations_Console::render_agent_performance_dashboard($id, home_url('/control-panel/agent-directory/' . $id . '/')); } ?>
+
+        <section class="hcp-form-card hcp-agent-ticket-history" id="hcpAgentTicketHistory">
+            <div class="hcp-agent-performance-heading">
+                <div><span class="hcp-kicker">FULL TICKET RECORD</span><h3>View all tickets</h3><p>Open this agent’s complete HelpCenter and HCK ticket history on its own page. Search tickets and filter by product, status, priority and date range.</p></div>
+                <a class="hcp-primary-button" href="<?php echo esc_url(home_url('/control-panel/agent-directory/' . $id . '/tickets/')); ?>">View all tickets <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            </div>
+        </section>
 
         <div class="hcp-agent-manage-grid">
             <section class="hcp-form-card">
                 <h3>Availability &amp; Session</h3>
                 <p>Availability is separate from queue participation. Existing assignments remain with this agent when a queue is excluded.</p>
                 <div class="hcp-form-foot">
-                    <span>Current status: <strong><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></strong></span>
+                    <span>Current status: <strong data-hcp-live-availability><?php echo !empty($agent['online']) ? 'Online' : 'Offline'; ?></strong></span>
                     <?php self::render_directory_action_form($id, 'availability', !empty($agent['online']) ? 'Mark Offline' : 'Mark Available', array('available' => !empty($agent['online']) ? 0 : 1)); ?>
                 </div>
                 <?php if ($is_admin): ?>
@@ -604,24 +1039,97 @@ final class HC_Control_Panel {
                 <?php if ($hck_source === 'individual') self::render_directory_action_form($id, 'reset_hck_capacity', 'Use Team / Global Default'); ?>
             </section>
 
-            <section class="hcp-form-card">
-                <h3>Queue Participation</h3>
-                <p>Excluding an agent prevents new automatic assignments for that product, but does not change availability or existing work.</p>
+            <section class="hcp-form-card hcp-queue-access-card">
+                <h3>Queue Participation &amp; Read-only Access</h3>
+                <p>Removing an agent from a product queue switches that product to read-only. They can still view existing records and download attachments, but cannot reply, send messages, add notes, claim, edit, upload or receive new assignments. HelpCenter and HCK are checked independently.</p>
                 <?php foreach (array('helpcenter'=>'HelpCenter','hck'=>'HCK Ticket') as $product => $label):
                     $state = $product === 'helpcenter' ? $hc_queue : $hck_queue;
+                    $excluded = !empty($state['excluded']);
+                    $records = $product === 'helpcenter' ? $hc_records : $hck_records;
+                    $workload_verified = $product === 'helpcenter' ? $hc_workload_verified : $hck_workload_verified;
+                    $unresolved = $product === 'helpcenter' ? $hc_open_work : $hck_open_work;
+                    $can_remove = $workload_verified && $unresolved === 0;
                 ?>
-                    <div class="hcp-queue-editor">
-                        <div><strong><?php echo esc_html($label); ?></strong><small><?php echo !empty($state['excluded']) ? 'Excluded from new assignments' : 'Included in automatic assignment'; ?><?php if (!empty($state['expires_at'])) echo ' · Until ' . esc_html($state['expires_at']); ?></small></div>
+                    <div class="hcp-queue-editor" data-hcp-queue-product="<?php echo esc_attr($product); ?>">
+                        <div class="hcp-queue-editor-head">
+                            <div><strong><?php echo esc_html($label); ?></strong><small data-hcp-queue-state-label><?php echo $excluded ? 'Removed from queue · read-only access' : 'Included · eligible for new assignments'; ?><?php if (!empty($state['expires_at'])) echo ' · Until ' . esc_html($state['expires_at']); ?></small></div>
+                            <span class="hcp-queue-mode <?php echo $excluded ? 'is-readonly' : 'is-included'; ?>" data-hcp-queue-mode><?php echo $excluded ? 'READ-ONLY' : 'IN QUEUE'; ?></span>
+                        </div>
+                        <p class="hcp-queue-workload <?php echo !$workload_verified ? 'is-unknown' : ($unresolved > 0 ? 'has-open-work' : 'is-clear'); ?>" data-hcp-queue-workload>
+                            <?php if (!$workload_verified): ?>
+                                Workload could not be verified. Queue removal is blocked until the record count is available.
+                            <?php elseif ($unresolved > 0): ?>
+                                <?php echo (int) $unresolved; ?> unresolved assigned record(s) (<?php echo (int) ($records['active'] ?? 0); ?> active · <?php echo (int) ($records['waiting'] ?? 0); ?> waiting). Resolve or close every assigned record before removal.
+                            <?php else: ?>
+                                No unresolved assigned work. This agent is eligible for queue removal.
+                            <?php endif; ?>
+                        </p>
                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-standard-form">
                             <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="queue"><input type="hidden" name="product" value="<?php echo esc_attr($product); ?>">
                             <?php wp_nonce_field('hc_cp_agent_action'); ?>
-                            <label><span>Participation</span><select name="excluded"><option value="0" <?php selected(empty($state['excluded'])); ?>>Include in queue</option><option value="1" <?php selected(!empty($state['excluded'])); ?>>Exclude from queue</option></select></label>
-                            <label><span>Reason (optional)</span><input type="text" name="reason" maxlength="240" value="<?php echo esc_attr((string) ($state['reason'] ?? '')); ?>"></label>
-                            <label><span>Expiry (optional)</span><input type="datetime-local" name="expires_at" value="<?php echo !empty($state['expires_at']) ? esc_attr(mysql2date('Y-m-d\\TH:i', $state['expires_at'])) : ''; ?>"><small>Leave blank for permanent exclusion until manually re-enabled.</small></label>
-                            <button type="submit" class="hcp-small-button"><?php echo !empty($state['excluded']) ? 'Save Queue State' : 'Update Queue State'; ?></button>
+                            <label><span>Queue access</span><select name="excluded">
+                                <option value="0" <?php selected(!$excluded); ?>>Restore queue access</option>
+                                <option value="1" <?php selected($excluded); ?> <?php disabled(!$excluded && !$can_remove); ?>>Remove from queue (read-only)</option>
+                            </select></label>
+                            <label><span>Manager comment (required)</span><textarea name="comment" rows="3" maxlength="2000" required placeholder="<?php echo $excluded ? 'Explain why queue access is being restored.' : 'Explain why this agent should be removed from the queue.'; ?>"></textarea><small>Saved with your name, email and timestamp in the permanent queue audit history.</small></label>
+                            <label><span>Expiry (optional)</span><input type="datetime-local" name="expires_at" value="<?php echo $excluded && !empty($state['expires_at']) ? esc_attr(mysql2date('Y-m-d\\TH:i', $state['expires_at'])) : ''; ?>"><small>Leave blank for permanent removal until a manager restores access.</small></label>
+                            <button type="submit" class="hcp-small-button" <?php disabled(!$excluded && !$can_remove); ?>><?php echo $excluded ? 'Restore Queue Access' : ($can_remove ? 'Remove from Queue' : 'Resolve / Verify Work First'); ?></button>
                         </form>
                     </div>
                 <?php endforeach; ?>
+            </section>
+
+            <?php
+                global $wpdb;
+                $queue_audit_table = $wpdb->prefix . 'hc_agent_team_audit';
+                $queue_history_page = max(1, absint($_GET['queue_history_page'] ?? 1));
+                $queue_history_per_page = 25;
+                $queue_history_total = (int) $wpdb->get_var($wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$queue_audit_table} WHERE subject_id=%d AND action_key IN ('queue_helpcenter','queue_hck')",
+                    $id
+                ));
+                $queue_history_pages = max(1, (int) ceil($queue_history_total / $queue_history_per_page));
+                if ($queue_history_page > $queue_history_pages) $queue_history_page = $queue_history_pages;
+                $queue_history_offset = ($queue_history_page - 1) * $queue_history_per_page;
+                $queue_history = $wpdb->get_results($wpdb->prepare(
+                    "SELECT * FROM {$queue_audit_table} WHERE subject_id=%d AND action_key IN ('queue_helpcenter','queue_hck') ORDER BY id DESC LIMIT %d OFFSET %d",
+                    $id,
+                    $queue_history_per_page,
+                    $queue_history_offset
+                ));
+                $queue_history_url = home_url('/control-panel/agent-directory/' . $id . '/');
+            ?>
+            <section class="hcp-form-card hcp-agent-queue-history">
+                <h3>Queue Participation History</h3>
+                <p>Every exclusion, restoration and automatic expiry is retained with its actor and recorded comment.</p>
+                <?php if (!$queue_history): ?>
+                    <div class="hcp-empty-state">No queue participation changes have been recorded for this agent.</div>
+                <?php else: ?>
+                    <div class="hcp-agent-history-table-wrap"><table class="hcp-agent-history-table"><thead><tr><th>Product</th><th>Change</th><th>Changed by</th><th>Comment</th><th>Date</th></tr></thead><tbody>
+                    <?php foreach ($queue_history as $event):
+                        $actor = get_userdata((int) $event->actor_id);
+                        $actor_name = !empty($event->actor_name) ? (string) $event->actor_name : ($actor ? (string) ($actor->display_name ?: $actor->user_login) : 'System');
+                        $actor_email = !empty($event->actor_email) ? (string) $event->actor_email : ($actor ? (string) $actor->user_email : '');
+                        $new_value = json_decode((string) $event->new_value, true);
+                        $excluded_now = is_array($new_value) && !empty($new_value['excluded']);
+                    ?>
+                        <tr><td><?php echo esc_html(strtoupper(substr((string) $event->action_key, 6))); ?></td>
+                            <td><span class="hcp-history-state <?php echo $excluded_now ? 'is-excluded' : 'is-included'; ?>"><?php echo $excluded_now ? 'Excluded' : 'Included'; ?></span></td>
+                            <td><?php echo esc_html($actor_name); ?><?php if ($actor_email !== ''): ?><small><?php echo esc_html($actor_email); ?></small><?php endif; ?></td>
+                            <td><?php echo esc_html((string) ($event->comment ?? '')); ?></td>
+                            <td><?php echo esc_html((string) $event->created_at); ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody></table></div>
+                    <?php if ($queue_history_pages > 1): ?>
+                        <nav class="hcp-agent-history-pagination" aria-label="Queue history pages">
+                            <span>Showing <?php echo (int) ($queue_history_offset + 1); ?>–<?php echo (int) min($queue_history_total, $queue_history_offset + $queue_history_per_page); ?> of <?php echo (int) $queue_history_total; ?> changes · Page <?php echo (int) $queue_history_page; ?> of <?php echo (int) $queue_history_pages; ?></span>
+                            <div>
+                                <?php if ($queue_history_page > 1): ?><a href="<?php echo esc_url(add_query_arg('queue_history_page', $queue_history_page - 1, $queue_history_url)); ?>">Previous</a><?php endif; ?>
+                                <?php if ($queue_history_page < $queue_history_pages): ?><a href="<?php echo esc_url(add_query_arg('queue_history_page', $queue_history_page + 1, $queue_history_url)); ?>">Next</a><?php endif; ?>
+                            </div>
+                        </nav>
+                    <?php endif; ?>
+                <?php endif; ?>
             </section>
 
             <?php if ($is_admin): ?>
@@ -2210,6 +2718,142 @@ final class HC_Control_Panel {
         <?php
     }
 
+
+    /**
+     * Aggregate overview activity from product-owned lifecycle timestamps.
+     * last_activity/updated_at are intentionally not treated as resolution dates.
+     */
+    private static function overview_activity_trends($start_date, $end_date) {
+        global $wpdb;
+        $timezone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        $start = new DateTimeImmutable($start_date . ' 00:00:00', $timezone);
+        $end_exclusive = (new DateTimeImmutable($end_date . ' 00:00:00', $timezone))->modify('+1 day');
+        $start_datetime = $start->format('Y-m-d H:i:s');
+        $end_datetime = $end_exclusive->format('Y-m-d H:i:s');
+        $series = array('created' => array(), 'resolved' => array());
+        $cursor = $start;
+        while ($cursor < $end_exclusive) {
+            $day = $cursor->format('Y-m-d');
+            $series['created'][$day] = array('helpcenter' => 0, 'hck' => 0);
+            $series['resolved'][$day] = array('helpcenter' => 0, 'hck' => 0);
+            $cursor = $cursor->modify('+1 day');
+        }
+        $available = array('helpcenter' => false, 'hck' => false);
+        $load_product = static function($product, $table, $created_sql, $resolved_sql) use (&$series, &$available, $wpdb, $start_datetime, $end_datetime) {
+            if (!self::table_is_available($table)) return;
+            $wpdb->last_error = '';
+            $created_rows = $wpdb->get_results($wpdb->prepare($created_sql, array($start_datetime, $end_datetime)), ARRAY_A);
+            if ((string) $wpdb->last_error !== '' || !is_array($created_rows)) {
+                error_log('[HelpCenter Control Panel] Overview creation trend unavailable for ' . $product . ': ' . (string) $wpdb->last_error);
+                return;
+            }
+            foreach ($created_rows as $row) {
+                $day = (string) ($row['bucket'] ?? '');
+                if (isset($series['created'][$day])) $series['created'][$day][$product] = max(0, (int) ($row['total'] ?? 0));
+            }
+            $wpdb->last_error = '';
+            $resolved_rows = $wpdb->get_results($wpdb->prepare($resolved_sql, array($start_datetime, $end_datetime)), ARRAY_A);
+            if ((string) $wpdb->last_error !== '' || !is_array($resolved_rows)) {
+                error_log('[HelpCenter Control Panel] Overview resolution trend unavailable for ' . $product . ': ' . (string) $wpdb->last_error);
+                return;
+            }
+            foreach ($resolved_rows as $row) {
+                $day = (string) ($row['bucket'] ?? '');
+                if (isset($series['resolved'][$day])) $series['resolved'][$day][$product] = max(0, (int) ($row['total'] ?? 0));
+            }
+            $available[$product] = true;
+        };
+
+        $hc_table = $wpdb->prefix . 'hc_ai_escalations';
+        $load_product(
+            'helpcenter',
+            $hc_table,
+            "SELECT DATE(created_at) AS bucket,COUNT(*) AS total FROM {$hc_table} WHERE created_at>=%s AND created_at<%s GROUP BY DATE(created_at)",
+            "SELECT DATE(CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END) AS bucket,COUNT(*) AS total
+             FROM {$hc_table}
+             WHERE ((status='closed' AND closed_at IS NOT NULL) OR (status='archived' AND archived_at IS NOT NULL))
+               AND (CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END)>=%s
+               AND (CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END)<%s
+             GROUP BY DATE(CASE WHEN status='archived' THEN archived_at WHEN status='closed' THEN closed_at ELSE NULL END)"
+        );
+
+        $hck_table = $wpdb->prefix . 'hck_tickets';
+        $hck_resolved_at = 'COALESCE(resolved_at,closed_at)';
+        $load_product(
+            'hck',
+            $hck_table,
+            "SELECT DATE(created_at) AS bucket,COUNT(*) AS total FROM {$hck_table}
+             WHERE created_at>=%s AND created_at<%s AND (merged_into IS NULL OR merged_into=0)
+             GROUP BY DATE(created_at)",
+            "SELECT DATE({$hck_resolved_at}) AS bucket,COUNT(*) AS total FROM {$hck_table}
+             WHERE status IN ('resolved','closed') AND {$hck_resolved_at} IS NOT NULL
+               AND {$hck_resolved_at}>=%s AND {$hck_resolved_at}<%s
+               AND (merged_into IS NULL OR merged_into=0)
+             GROUP BY DATE({$hck_resolved_at})"
+        );
+        return array('series' => $series, 'available' => $available);
+    }
+
+    /**
+     * Group the authorised agent directory by its existing manager relationship.
+     * This is a display aggregation; the team table remains authoritative.
+     */
+    private static function overview_team_distribution($agents, $is_admin) {
+        $teams = array();
+        if (!$is_admin) {
+            $viewer = wp_get_current_user();
+            if ($viewer && $viewer->ID) {
+                $teams[(int) $viewer->ID] = array(
+                    'id' => (int) $viewer->ID,
+                    'name' => (string) ($viewer->display_name ?: $viewer->user_login),
+                    'agents' => 0, 'online' => 0, 'helpcenter' => 0, 'hck' => 0,
+                    'helpcenter_known' => true, 'hck_known' => true,
+                );
+            }
+        }
+        if ($is_admin && class_exists('HC_Agent_Team_Management')) {
+            foreach ((array) HC_Agent_Team_Management::get_manager_options(0, true) as $manager) {
+                $manager_id = absint($manager['id'] ?? 0);
+                if (!$manager_id) continue;
+                $teams[$manager_id] = array(
+                    'id' => $manager_id, 'name' => (string) ($manager['name'] ?? 'Manager'),
+                    'agents' => 0, 'online' => 0, 'helpcenter' => 0, 'hck' => 0,
+                    'helpcenter_known' => true, 'hck_known' => true,
+                );
+            }
+        }
+        foreach ((array) $agents as $agent) {
+            $manager_id = absint($agent['manager_id'] ?? 0);
+            $key = $manager_id ?: -1;
+            if (!isset($teams[$key])) {
+                $teams[$key] = array(
+                    'id' => $manager_id,
+                    'name' => $manager_id ? (string) ($agent['manager_name'] ?? 'Manager') : 'Unassigned',
+                    'agents' => 0, 'online' => 0, 'helpcenter' => 0, 'hck' => 0,
+                    'helpcenter_known' => true, 'hck_known' => true,
+                );
+            }
+            $teams[$key]['agents']++;
+            if (!empty($agent['online'])) $teams[$key]['online']++;
+            if (!empty($agent['helpcenter_workload_available']) && is_numeric($agent['helpcenter_active'] ?? null)) {
+                $teams[$key]['helpcenter'] += max(0, (int) $agent['helpcenter_active']);
+            } else {
+                $teams[$key]['helpcenter_known'] = false;
+            }
+            if (!empty($agent['hck_workload_available']) && is_numeric($agent['hck_active'] ?? null)) {
+                $teams[$key]['hck'] += max(0, (int) $agent['hck_active']);
+            } else {
+                $teams[$key]['hck_known'] = false;
+            }
+        }
+        uasort($teams, static function($a, $b) {
+            if ((int) $a['agents'] !== (int) $b['agents']) return (int) $b['agents'] <=> (int) $a['agents'];
+            return strcasecmp((string) $a['name'], (string) $b['name']);
+        });
+        return array_values($teams);
+    }
+
+
     public static function render_overview() {
         if (!current_user_can('manage_options') && !(wp_get_current_user() && in_array('hc_support_manager', (array) wp_get_current_user()->roles, true))) {
             echo '<div class="hcp-notice hcp-notice-error" role="alert">A Support Manager or site administrator account is required.</div>';
@@ -2236,6 +2880,61 @@ final class HC_Control_Panel {
             if (!empty($agent['queue']['helpcenter']['excluded'])) $excluded_hc++;
             if (!empty($agent['queue']['hck']['excluded'])) $excluded_hck++;
         }
+
+        $timezone = function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+        $today = new DateTimeImmutable(wp_date('Y-m-d'), $timezone);
+        $period = isset($_GET['period']) && !is_array($_GET['period']) ? sanitize_key(wp_unslash($_GET['period'])) : 'month';
+        if (!in_array($period, array('today', 'week', 'month', 'custom'), true)) $period = 'month';
+        $filter_notice = '';
+        $start_date = $today->modify('first day of this month')->format('Y-m-d');
+        $end_date = $today->format('Y-m-d');
+        if ($period === 'today') {
+            $start_date = $end_date;
+        } elseif ($period === 'week') {
+            $start_date = $today->modify('monday this week')->format('Y-m-d');
+        } elseif ($period === 'custom') {
+            $raw_start = isset($_GET['start_date']) && !is_array($_GET['start_date']) ? sanitize_text_field(wp_unslash($_GET['start_date'])) : '';
+            $raw_end = isset($_GET['end_date']) && !is_array($_GET['end_date']) ? sanitize_text_field(wp_unslash($_GET['end_date'])) : '';
+            $custom_start = DateTimeImmutable::createFromFormat('!Y-m-d', $raw_start, $timezone);
+            $custom_end = DateTimeImmutable::createFromFormat('!Y-m-d', $raw_end, $timezone);
+            $valid_start = $custom_start && $custom_start->format('Y-m-d') === $raw_start;
+            $valid_end = $custom_end && $custom_end->format('Y-m-d') === $raw_end;
+            if ($valid_start && $valid_end && $custom_start <= $custom_end && $custom_start->diff($custom_end)->days <= 365) {
+                $start_date = $custom_start->format('Y-m-d');
+                $end_date = ($custom_end > $today ? $today : $custom_end)->format('Y-m-d');
+                if ($start_date > $end_date) {
+                    $period = 'month';
+                    $start_date = $today->modify('first day of this month')->format('Y-m-d');
+                    $end_date = $today->format('Y-m-d');
+                    $filter_notice = 'The selected range is in the future. Showing this month instead.';
+                }
+            } else {
+                $period = 'month';
+                $start_date = $today->modify('first day of this month')->format('Y-m-d');
+                $end_date = $today->format('Y-m-d');
+                $filter_notice = 'Choose a valid date range of no more than 366 days.';
+            }
+        }
+
+        $trends = self::overview_activity_trends($start_date, $end_date);
+        $trend_series = (array) ($trends['series'] ?? array());
+        $trend_available = (array) ($trends['available'] ?? array());
+        $team_distribution = self::overview_team_distribution($agents, $is_admin);
+        $staff_snapshot = $agents;
+        usort($staff_snapshot, static function($a, $b) {
+            $a_online = !empty($a['online']) ? 1 : 0;
+            $b_online = !empty($b['online']) ? 1 : 0;
+            if ($a_online !== $b_online) return $b_online <=> $a_online;
+            $a_load = (is_numeric($a['helpcenter_active'] ?? null) ? (int) $a['helpcenter_active'] : 0)
+                + (is_numeric($a['hck_active'] ?? null) ? (int) $a['hck_active'] : 0);
+            $b_load = (is_numeric($b['helpcenter_active'] ?? null) ? (int) $b['helpcenter_active'] : 0)
+                + (is_numeric($b['hck_active'] ?? null) ? (int) $b['hck_active'] : 0);
+            if ($a_load !== $b_load) return $b_load <=> $a_load;
+            return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        });
+        $max_team_agents = 1;
+        foreach ($team_distribution as $team) $max_team_agents = max($max_team_agents, (int) ($team['agents'] ?? 0));
+
         $manager_count = $is_admin
             ? (class_exists('HC_Agent_Team_Management') ? count(HC_Agent_Team_Management::get_manager_options(0,true)) : 0)
             : 1;
@@ -2279,15 +2978,12 @@ final class HC_Control_Panel {
             }
             $announcement_where = "a.status='published' AND (a.expires_at IS NULL OR a.expires_at>%s) AND (" . implode(' OR ', $announcement_visibility) . ")";
 
-            // Count every unread announcement visible to this user; the small
-            // recent list below is a separate query and cannot cap this total.
             $unread_sql = "SELECT COUNT(*) FROM {$announcements_table} a WHERE {$announcement_where} AND NOT EXISTS (SELECT 1 FROM {$reads_table} r WHERE r.announcement_id=a.id AND r.user_id=%d)";
             $unread_args = array_merge($announcement_args, array(get_current_user_id()));
             $wpdb->last_error = '';
             $unread_result = $wpdb->get_var($wpdb->prepare($unread_sql, $unread_args));
             $unread_error = (string) $wpdb->last_error;
 
-            // Fetch only the five newest announcements in the same audience.
             $recent_sql = "SELECT a.*,(SELECT r.read_at FROM {$reads_table} r WHERE r.announcement_id=a.id AND r.user_id=%d LIMIT 1) AS read_at FROM {$announcements_table} a WHERE {$announcement_where} ORDER BY a.published_at DESC,a.id DESC LIMIT 5";
             $recent_args = array_merge(array(get_current_user_id()), $announcement_args);
             $wpdb->last_error = '';
@@ -2302,10 +2998,74 @@ final class HC_Control_Panel {
                 error_log('[HelpCenter Control Panel] Could not load Overview announcement metrics: ' . ($unread_error ?: $recent_error ?: 'The query returned an incomplete result.'));
             }
         }
+
         $hc_value = $hc_unknown ? ($hc_active ? $hc_active . ' known' : 'Unavailable') : (string) $hc_active;
         $hck_value = $hck_unknown ? ($hck_active ? $hck_active . ' known' : 'Unavailable') : (string) $hck_active;
+        $range_label = wp_date(get_option('date_format') ?: 'M j, Y', (new DateTimeImmutable($start_date, $timezone))->getTimestamp())
+            . ' – ' . wp_date(get_option('date_format') ?: 'M j, Y', (new DateTimeImmutable($end_date, $timezone))->getTimestamp());
+        $chart_days = array_keys((array) ($trend_series['created'] ?? array()));
+        $render_trend_chart = static function($title, $metric) use ($chart_days, $trend_series, $trend_available, $range_label) {
+            $rows = (array) ($trend_series[$metric] ?? array());
+            $max_value = 0;
+            foreach ($rows as $counts) $max_value = max($max_value, (int) ($counts['helpcenter'] ?? 0), (int) ($counts['hck'] ?? 0));
+            $product_data_available = !empty($trend_available['helpcenter']) || !empty($trend_available['hck']);
+            ob_start();
+            ?>
+            <section class="hcp-surface hcp-cp-trend-card">
+                <div class="hcp-cp-trend-heading"><div><h3><?php echo esc_html($title); ?></h3><p><?php echo esc_html($range_label); ?></p></div><strong><?php
+                    $sum = 0;
+                    foreach ($rows as $counts) $sum += (int) ($counts['helpcenter'] ?? 0) + (int) ($counts['hck'] ?? 0);
+                    echo number_format_i18n($sum);
+                ?></strong></div>
+                <?php if (!$product_data_available): ?>
+                    <p class="hcp-empty-state">Trend data is currently unavailable.</p>
+                <?php else: ?>
+                    <div class="hcp-cp-chart-legend">
+                        <?php if (!empty($trend_available['helpcenter'])): ?><span><i class="hcp-cp-legend-hc"></i> HelpCenter</span><?php endif; ?>
+                        <?php if (!empty($trend_available['hck'])): ?><span><i class="hcp-cp-legend-hck"></i> HCK Tickets</span><?php endif; ?>
+                    </div>
+                    <div class="hcp-cp-bar-chart" role="img" aria-label="<?php echo esc_attr($title . ' per day from ' . $range_label); ?>">
+                        <?php foreach ($chart_days as $index => $day):
+                            $counts = (array) ($rows[$day] ?? array());
+                            $hc_count = (int) ($counts['helpcenter'] ?? 0);
+                            $hck_count = (int) ($counts['hck'] ?? 0);
+                            $hc_height = $max_value > 0 && !empty($trend_available['helpcenter']) ? max(0, (int) round(($hc_count / $max_value) * 100)) : 0;
+                            $hck_height = $max_value > 0 && !empty($trend_available['hck']) ? max(0, (int) round(($hck_count / $max_value) * 100)) : 0;
+                            $label_date = new DateTimeImmutable($day, new DateTimeZone('UTC'));
+                            $show_label = $index === 0 || $index === count($chart_days) - 1 || $label_date->format('N') === '1';
+                        ?>
+                            <div class="hcp-cp-chart-day" title="<?php echo esc_attr($day . ' · HelpCenter ' . $hc_count . ' · HCK ' . $hck_count); ?>">
+                                <div class="hcp-cp-chart-bars">
+                                    <?php if (!empty($trend_available['helpcenter'])): ?><span class="hcp-cp-chart-bar hcp-cp-chart-hc" style="height:<?php echo $hc_height; ?>%" aria-hidden="true"></span><?php endif; ?>
+                                    <?php if (!empty($trend_available['hck'])): ?><span class="hcp-cp-chart-bar hcp-cp-chart-hck" style="height:<?php echo $hck_height; ?>%" aria-hidden="true"></span><?php endif; ?>
+                                </div>
+                                <small><?php echo $show_label ? esc_html(wp_date('M j', strtotime($day . ' 12:00:00'))) : ''; ?></small>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="hcp-cp-chart-footnote">Daily totals · Hover a day to see product counts.</p>
+                <?php endif; ?>
+            </section>
+            <?php
+            return (string) ob_get_clean();
+        };
         ?>
-        <div class="hcp-content-intro"><div><span class="hcp-kicker">LIVE OPERATIONS</span><h2><?php echo $is_admin ? 'Platform overview' : 'Your team overview'; ?></h2><p><?php echo $is_admin ? 'Current support staff, team presence, separate product workloads and open internal issues.' : 'A manager-scoped view of your direct-report team and its operational workload.'; ?></p></div><span class="hcp-status-pill"><i></i> Live operational data</span></div>
+        <div class="hcp-content-intro"><div><span class="hcp-kicker">MANAGEMENT OVERVIEW</span><h2><?php echo $is_admin ? 'Platform overview' : 'Your team overview'; ?></h2><p><?php echo $is_admin ? 'Current support staff, team distribution, separate product workloads and historical ticket activity.' : 'A manager-scoped view of your direct-report team and its operational workload.'; ?></p></div><span class="hcp-status-pill"><i></i> Live staff data</span></div>
+        <section class="hcp-cp-overview-filterbar" aria-label="Overview date filters">
+            <div><strong>Activity period</strong><small>Ticket creation and recorded resolution dates</small></div>
+            <form method="get" action="<?php echo esc_url(home_url('/control-panel/')); ?>">
+                <label><span>Range</span><select name="period">
+                    <option value="today" <?php selected($period, 'today'); ?>>Today</option>
+                    <option value="week" <?php selected($period, 'week'); ?>>This week</option>
+                    <option value="month" <?php selected($period, 'month'); ?>>This month</option>
+                    <option value="custom" <?php selected($period, 'custom'); ?>>Custom range</option>
+                </select></label>
+                <label><span>From</span><input type="date" name="start_date" value="<?php echo esc_attr($start_date); ?>"></label>
+                <label><span>To</span><input type="date" name="end_date" value="<?php echo esc_attr($end_date); ?>"></label>
+                <button type="submit" class="hcp-small-button"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply</button>
+            </form>
+        </section>
+        <?php if ($filter_notice !== ''): ?><p class="hcp-cp-filter-notice" role="status"><?php echo esc_html($filter_notice); ?></p><?php endif; ?>
         <div class="hcp-stat-grid hcp-cp-overview-stats">
             <?php foreach (array(
                 array('Support agents','fa-users',count($agents),'Accounts in this view'),
@@ -2321,6 +3081,49 @@ final class HC_Control_Panel {
             <section class="hcp-surface"><span class="hcp-kicker">HCK TICKETS</span><h3><?php echo esc_html($hck_value); ?></h3><p>Active HCK tickets<?php echo $hck_unknown ? ' · some workload data is unavailable' : ''; ?></p></section>
             <section class="hcp-surface"><span class="hcp-kicker">QUEUE PARTICIPATION</span><h3><?php echo (int) $excluded_hc; ?> / <?php echo (int) $excluded_hck; ?></h3><p>Agents excluded from HelpCenter / HCK assignment queues respectively.</p></section>
         </div>
+        <div class="hcp-cp-overview-chart-grid">
+            <?php echo $render_trend_chart('Tickets & conversations created', 'created'); ?>
+            <?php echo $render_trend_chart('Tickets & conversations resolved', 'resolved'); ?>
+        </div>
+        <section class="hcp-surface hcp-cp-team-distribution">
+            <div class="hcp-section-heading"><div><h3><?php echo $is_admin ? 'Team distribution' : 'Your team distribution'; ?></h3><p>Support agents grouped by their current manager relationship.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/teams-and-management/managers/')); ?>">Manage teams</a></div>
+            <?php if (!$team_distribution): ?>
+                <p class="hcp-empty-state">No support-agent team distribution is available in this view.</p>
+            <?php else: ?>
+                <div class="hcp-cp-team-list">
+                    <?php foreach (array_slice($team_distribution, 0, $is_admin ? 12 : 1) as $team):
+                        $team_width = max(0, min(100, (int) round(((int) $team['agents'] / $max_team_agents) * 100)));
+                        $team_url = !empty($team['id']) ? home_url('/control-panel/teams-and-management/managers/' . (int) $team['id'] . '/') : home_url('/control-panel/agent-directory/');
+                    ?>
+                        <a class="hcp-cp-team-row" href="<?php echo esc_url($team_url); ?>">
+                            <span class="hcp-cp-team-name"><strong><?php echo esc_html($team['name']); ?></strong><small><?php echo (int) $team['agents']; ?> agents · <?php echo (int) $team['online']; ?> online</small></span>
+                            <span class="hcp-cp-team-track"><i style="width:<?php echo $team_width; ?>%"></i></span>
+                            <span class="hcp-cp-team-workload"><small>HC</small><strong><?php echo !empty($team['helpcenter_known']) ? (int) $team['helpcenter'] : '—'; ?></strong><small>HCK</small><strong><?php echo !empty($team['hck_known']) ? (int) $team['hck'] : '—'; ?></strong></span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+        <section class="hcp-surface hcp-cp-staff-snapshot">
+            <div class="hcp-section-heading"><div><h3>Staff workload snapshot</h3><p>Current online state and independent product workloads for the staff in your authorised view.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/agent-directory/')); ?>">Open Agent Directory</a></div>
+            <?php if (!$staff_snapshot): ?>
+                <p class="hcp-empty-state">No support agents are available in this view.</p>
+            <?php else: ?>
+                <div class="hcp-cp-staff-list">
+                    <?php foreach (array_slice($staff_snapshot, 0, 10) as $staff):
+                        $staff_profile_url = home_url('/control-panel/agent-directory/' . (int) $staff['id'] . '/');
+                        $staff_online = !empty($staff['online']);
+                    ?>
+                        <a class="hcp-cp-staff-row" href="<?php echo esc_url($staff_profile_url); ?>">
+                            <span class="hcp-cp-staff-person"><strong><?php echo esc_html($staff['name'] ?? 'Support agent'); ?></strong><small><?php echo esc_html($staff['manager_name'] ?? 'No manager assigned'); ?></small></span>
+                            <em class="<?php echo $staff_online ? 'is-online' : 'is-offline'; ?>"><?php echo $staff_online ? 'Online' : 'Offline'; ?></em>
+                            <span class="hcp-cp-staff-product"><small>HelpCenter</small><strong><?php echo !empty($staff['helpcenter_workload_available']) ? (int) $staff['helpcenter_active'] : '—'; ?></strong></span>
+                            <span class="hcp-cp-staff-product"><small>HCK</small><strong><?php echo !empty($staff['hck_workload_available']) ? (int) $staff['hck_active'] : '—'; ?></strong></span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
         <div class="hcp-cp-overview-columns">
             <section class="hcp-surface">
                 <div class="hcp-section-heading"><div><h3>Recent bug reports</h3><p>Reports visible in your administrator or manager scope.</p></div><a class="hcp-text-link" href="<?php echo esc_url(home_url('/control-panel/bug-reports/')); ?>">View all</a></div>
@@ -2397,49 +3200,139 @@ final class HC_Control_Panel {
         }
 
         echo self::user_flash('users-and-roles');
-        $agents = get_users(array(
-            'role' => 'hc_support_agent',
-            'orderby' => 'display_name',
-            'order' => 'ASC',
-            'number' => 1000,
-        ));
-        $managers = get_users(array(
-            'role' => 'hc_support_manager',
-            'orderby' => 'display_name',
-            'order' => 'ASC',
-            'number' => 500,
-        ));
-        $staff = array_merge((array) $managers, (array) $agents);
-        usort($staff, function($a, $b) {
-            return strcasecmp((string) ($a->display_name ?: $a->user_login), (string) ($b->display_name ?: $b->user_login));
-        });
-        $staff_ids = array_map('absint', wp_list_pluck($staff, 'ID'));
+        $wp_roles = wp_roles();
+        $available_roles = is_object($wp_roles) ? (array) $wp_roles->roles : array();
+        $search = isset($_GET['s']) && !is_array($_GET['s'])
+            ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
+        $role_filter = isset($_GET['role']) && !is_array($_GET['role'])
+            ? sanitize_key(wp_unslash($_GET['role'])) : '';
+        if ($role_filter !== '' && !isset($available_roles[$role_filter])) $role_filter = '';
+
+        $sort_options = array(
+            'user_login' => 'Username',
+            'display_name' => 'Name',
+            'user_email' => 'Email',
+            'user_registered' => 'Registration date',
+            'id' => 'User ID',
+        );
+        $sort_by = isset($_GET['orderby']) && !is_array($_GET['orderby'])
+            ? sanitize_key(wp_unslash($_GET['orderby'])) : 'user_login';
+        if (!isset($sort_options[$sort_by])) $sort_by = 'user_login';
+        $sort_order = isset($_GET['order']) && !is_array($_GET['order'])
+            ? strtoupper(sanitize_text_field(wp_unslash($_GET['order']))) : 'ASC';
+        if (!in_array($sort_order, array('ASC', 'DESC'), true)) $sort_order = 'ASC';
+
+        $per_page = 25;
+        $current_page = max(1, absint($_GET['user_page'] ?? 1));
+        $query_args = array(
+            'number' => $per_page,
+            'paged' => $current_page,
+            'orderby' => $sort_by === 'id' ? 'ID' : $sort_by,
+            'order' => $sort_order,
+            'count_total' => true,
+        );
+        if ($search !== '') {
+            $query_args['search'] = '*' . $search . '*';
+            $query_args['search_columns'] = array('user_login', 'user_nicename', 'user_email', 'display_name');
+        }
+        if ($role_filter !== '') $query_args['role__in'] = array($role_filter);
+
+        $users_query = new WP_User_Query($query_args);
+        $users = (array) $users_query->get_results();
+        $total_users = max(0, (int) $users_query->get_total());
+        $total_pages = max(1, (int) ceil($total_users / $per_page));
+        if ($current_page > $total_pages) {
+            $current_page = $total_pages;
+            $query_args['paged'] = $current_page;
+            $users_query = new WP_User_Query($query_args);
+            $users = (array) $users_query->get_results();
+        }
+        $role_counts = count_users();
+        $role_counts = is_array($role_counts) ? $role_counts : array();
+        $counts_by_role = (array) ($role_counts['avail_roles'] ?? array());
+        $agent_count = max(0, (int) ($counts_by_role['hc_support_agent'] ?? 0));
+        $manager_count = max(0, (int) ($counts_by_role['hc_support_manager'] ?? 0));
+        $all_user_count = max($total_users, (int) ($role_counts['total_users'] ?? $total_users));
+
+        $support_ids = array();
+        foreach ($users as $user) {
+            if (!$user instanceof WP_User) continue;
+            $roles = (array) $user->roles;
+            if (in_array('hc_support_agent', $roles, true) || in_array('hc_support_manager', $roles, true)) {
+                $support_ids[] = (int) $user->ID;
+            }
+        }
         $manager_map = class_exists('HC_Agent_Team_Management')
-            ? HC_Agent_Team_Management::manager_assignments_for_users($staff_ids)
+            ? HC_Agent_Team_Management::manager_assignments_for_users($support_ids)
             : array();
+
+        $list_url = home_url('/control-panel/users-and-roles/');
+        $filter_args = array(
+            's' => $search,
+            'role' => $role_filter,
+            'orderby' => $sort_by,
+            'order' => $sort_order,
+        );
+        $page_url = static function($page_number) use ($list_url, $filter_args) {
+            return add_query_arg(array_merge($filter_args, array('user_page' => max(1, absint($page_number)))), $list_url);
+        };
         ?>
         <div class="hcp-role-summary">
-            <article><span>Support Managers</span><strong><?php echo count($managers); ?></strong><small>Can manage their support team</small></article>
-            <article><span>Support Agents</span><strong><?php echo count($agents); ?></strong><small>Restricted support workspace accounts</small></article>
-            <article><span>Manager assignment</span><strong><?php echo count($agents); ?>/<?php echo count($agents); ?></strong><small>Every existing agent is assigned or has an administrator fallback</small></article>
+            <article><span>All WordPress Users</span><strong><?php echo number_format_i18n($all_user_count); ?></strong><small>Every registered account, across all roles</small></article>
+            <article><span>Support Managers</span><strong><?php echo number_format_i18n($manager_count); ?></strong><small>Dedicated support team managers</small></article>
+            <article><span>Support Agents</span><strong><?php echo number_format_i18n($agent_count); ?></strong><small>Restricted support workspace accounts</small></article>
         </div>
 
-
-        <section class="hcp-surface hcp-role-directory">
+        <section class="hcp-surface hcp-role-directory hcp-wp-user-directory">
             <div class="hcp-role-directory-head">
-                <div><h3>WordPress Support Users &amp; Roles</h3><p>Only dedicated Support Agent and Support Manager accounts can be changed here. Administrator accounts remain separate and are never demoted by these controls.</p></div>
-                <span class="hcp-status-pill"><i></i> <?php echo count($staff); ?> staff accounts</span>
+                <div><h3>WordPress Users</h3><p>All WordPress accounts are listed here, including administrators, managers, support agents, customers and other roles. Support role controls appear only for dedicated Support Agent and Support Manager accounts. Administrator accounts remain separate and are never demoted by these controls.</p></div>
+                <span class="hcp-status-pill"><i></i> <?php echo number_format_i18n($total_users); ?> matching users</span>
             </div>
-            <?php if (!$staff): ?>
-                <p class="hcp-empty-state">No dedicated Support Agent or Support Manager accounts exist yet.</p>
+
+            <div class="hcp-wp-user-toolbar">
+                <div class="hcp-wp-user-views" aria-label="User role filters">
+                    <a href="<?php echo esc_url(add_query_arg(array('s' => $search, 'orderby' => $sort_by, 'order' => $sort_order), $list_url)); ?>" class="<?php echo $role_filter === '' ? 'is-active' : ''; ?>">All <strong><?php echo number_format_i18n($all_user_count); ?></strong></a>
+                    <a href="<?php echo esc_url(add_query_arg(array('role' => 'hc_support_agent', 's' => $search, 'orderby' => $sort_by, 'order' => $sort_order), $list_url)); ?>" class="<?php echo $role_filter === 'hc_support_agent' ? 'is-active' : ''; ?>">Support Agents <strong><?php echo number_format_i18n($agent_count); ?></strong></a>
+                    <a href="<?php echo esc_url(add_query_arg(array('role' => 'hc_support_manager', 's' => $search, 'orderby' => $sort_by, 'order' => $sort_order), $list_url)); ?>" class="<?php echo $role_filter === 'hc_support_manager' ? 'is-active' : ''; ?>">Support Managers <strong><?php echo number_format_i18n($manager_count); ?></strong></a>
+                </div>
+
+                <form method="get" action="<?php echo esc_url($list_url); ?>" class="hcp-wp-user-filters">
+                    <label><span>Search users</span><input type="search" name="s" value="<?php echo esc_attr($search); ?>" placeholder="Username, name or email"></label>
+                    <label><span>Filter by role</span><select name="role"><option value="">All roles</option>
+                        <?php foreach ($available_roles as $role_key => $role_data): ?>
+                            <option value="<?php echo esc_attr($role_key); ?>" <?php selected($role_filter, $role_key); ?>><?php echo esc_html((string) ($role_data['name'] ?? $role_key)); ?></option>
+                        <?php endforeach; ?>
+                    </select></label>
+                    <label><span>Sort by</span><select name="orderby">
+                        <?php foreach ($sort_options as $sort_key => $sort_label): ?>
+                            <option value="<?php echo esc_attr($sort_key); ?>" <?php selected($sort_by, $sort_key); ?>><?php echo esc_html($sort_label); ?></option>
+                        <?php endforeach; ?>
+                    </select></label>
+                    <label><span>Order</span><select name="order"><option value="ASC" <?php selected($sort_order, 'ASC'); ?>>Ascending</option><option value="DESC" <?php selected($sort_order, 'DESC'); ?>>Descending</option></select></label>
+                    <button type="submit" class="hcp-small-button"><i class="fa-solid fa-filter" aria-hidden="true"></i> Apply</button>
+                    <a class="hcp-clear-filters" href="<?php echo esc_url($list_url); ?>">Reset</a>
+                </form>
+            </div>
+
+            <?php if (!$users): ?>
+                <p class="hcp-empty-state">No WordPress users match these filters.</p>
             <?php else: ?>
-                <div class="hcp-role-table-wrap">
-                    <table class="hcp-role-table">
-                        <thead><tr><th>User</th><th>WordPress role</th><th>Manager / team</th><th>Role action</th></tr></thead>
+                <div class="hcp-role-table-wrap hcp-wp-user-table-wrap">
+                    <table class="hcp-role-table hcp-wp-user-table">
+                        <thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Role(s)</th><th>Manager / Team</th><th>Registered</th><th>Support actions</th></tr></thead>
                         <tbody>
-                        <?php foreach ($staff as $user):
+                        <?php foreach ($users as $user):
+                            if (!$user instanceof WP_User) continue;
                             $user_id = (int) $user->ID;
-                            $is_manager = in_array('hc_support_manager', (array) $user->roles, true);
+                            $roles = array_values(array_filter(array_map('sanitize_key', (array) $user->roles)));
+                            $role_labels = array();
+                            foreach ($roles as $role_key) {
+                                $role_labels[] = (string) ($available_roles[$role_key]['name'] ?? ucwords(str_replace('_', ' ', $role_key)));
+                            }
+                            $is_agent = in_array('hc_support_agent', $roles, true);
+                            $is_manager = in_array('hc_support_manager', $roles, true);
+                            $is_protected_user = in_array('administrator', $roles, true);
+                            $can_change_support_role = !$is_protected_user && ($is_agent xor $is_manager);
                             $manager_id = (int) ($manager_map[$user_id] ?? 0);
                             $manager_user = $manager_id ? get_userdata($manager_id) : false;
                             $reports = $is_manager && class_exists('HC_Agent_Team_Management')
@@ -2448,27 +3341,37 @@ final class HC_Control_Panel {
                             $replacement_options = $is_manager && class_exists('HC_Agent_Team_Management')
                                 ? HC_Agent_Team_Management::get_manager_options($user_id, true)
                                 : array();
+                            $registered = !empty($user->user_registered)
+                                ? mysql2date(get_option('date_format'), $user->user_registered)
+                                : 'Not recorded';
                         ?>
                             <tr>
-                                <td><strong><?php echo esc_html($user->display_name ?: $user->user_login); ?></strong><small><?php echo esc_html($user->user_email); ?> · @<?php echo esc_html($user->user_login); ?></small></td>
-                                <td><span class="hcp-role-badge <?php echo $is_manager ? 'is-manager' : 'is-agent'; ?>"><?php echo $is_manager ? 'Support Manager' : 'Support Agent'; ?></span></td>
+                                <td><div class="hcp-wp-user-identity"><?php echo get_avatar($user_id, 34, '', '', array('class' => 'hcp-wp-user-avatar')); ?><span><a href="<?php echo esc_url(get_edit_user_link($user_id)); ?>"><strong><?php echo esc_html($user->user_login); ?></strong></a><small>#<?php echo $user_id; ?></small></span></div></td>
+                                <td><?php echo esc_html($user->display_name ?: '—'); ?></td>
+                                <td><a href="<?php echo esc_url('mailto:' . $user->user_email); ?>"><?php echo esc_html($user->user_email ?: '—'); ?></a></td>
+                                <td><div class="hcp-wp-user-roles"><?php foreach ($role_labels as $index => $role_label): ?><span class="hcp-role-badge <?php echo $is_manager ? 'is-manager' : ($is_agent ? 'is-agent' : ''); ?>"><?php echo esc_html($role_label); ?></span><?php endforeach; ?><?php if (!$role_labels): ?><span class="hcp-role-badge">No role</span><?php endif; ?></div></td>
                                 <td>
                                     <?php if ($is_manager): ?>
-                                        <strong><?php echo count($reports); ?> direct reports</strong>
-                                    <?php else: ?>
+                                        <strong><?php echo number_format_i18n(count($reports)); ?> direct reports</strong>
+                                    <?php elseif ($is_agent): ?>
                                         <strong><?php echo $manager_user ? esc_html($manager_user->display_name ?: $manager_user->user_login) : 'Administrator fallback'; ?></strong>
+                                    <?php else: ?>
+                                        <span class="hcp-wp-user-muted">—</span>
                                     <?php endif; ?>
                                 </td>
+                                <td><?php echo esc_html($registered); ?></td>
                                 <td>
-                                    <?php if (!$is_manager): ?>
+                                    <?php if (!$can_change_support_role): ?>
+                                        <span class="hcp-wp-user-muted"><?php echo $is_protected_user ? 'Protected WordPress account' : '—'; ?></span>
+                                    <?php elseif ($is_agent): ?>
                                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-role-action-form">
                                             <input type="hidden" name="action" value="hc_cp_change_staff_role">
                                             <input type="hidden" name="user_id" value="<?php echo $user_id; ?>">
                                             <input type="hidden" name="target_role" value="manager">
                                             <?php wp_nonce_field('hc_cp_change_staff_role'); ?>
-                                            <button type="submit" class="hcp-small-button"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Promote to Manager</button>
+                                            <button type="submit" class="hcp-small-button"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Promote</button>
                                         </form>
-                                    <?php else: ?>
+                                    <?php elseif ($is_manager): ?>
                                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="hcp-role-action-form hcp-role-demote-form">
                                             <input type="hidden" name="action" value="hc_cp_change_staff_role">
                                             <input type="hidden" name="user_id" value="<?php echo $user_id; ?>">
@@ -2482,7 +3385,7 @@ final class HC_Control_Panel {
                                                     <?php endforeach; ?>
                                                 </select>
                                             </label>
-                                            <button type="submit" class="hcp-small-button" <?php disabled(!$replacement_options); ?>><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Convert to Agent</button>
+                                            <button type="submit" class="hcp-small-button" <?php disabled(!$replacement_options); ?>><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Convert</button>
                                         </form>
                                     <?php endif; ?>
                                 </td>
@@ -2490,6 +3393,15 @@ final class HC_Control_Panel {
                         <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+
+                <div class="hcp-wp-user-pagination">
+                    <span>Showing <?php echo number_format_i18n(($current_page - 1) * $per_page + 1); ?>–<?php echo number_format_i18n(min($total_users, ($current_page - 1) * $per_page + count($users))); ?> of <?php echo number_format_i18n($total_users); ?> users</span>
+                    <div>
+                        <?php if ($current_page > 1): ?><a href="<?php echo esc_url($page_url($current_page - 1)); ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Previous</a><?php endif; ?>
+                        <strong>Page <?php echo number_format_i18n($current_page); ?> of <?php echo number_format_i18n($total_pages); ?></strong>
+                        <?php if ($current_page < $total_pages): ?><a href="<?php echo esc_url($page_url($current_page + 1)); ?>">Next <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a><?php endif; ?>
+                    </div>
                 </div>
             <?php endif; ?>
         </section>
@@ -2501,4 +3413,5 @@ final class HC_Control_Panel {
         </section>
         <?php
     }
+
 }

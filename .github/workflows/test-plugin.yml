@@ -168,10 +168,13 @@ jobs:
           node tests/test-control-panel-shell.mjs
           node tests/test-control-panel-staff-roles.mjs
           node tests/test-control-panel-agent-directory.mjs
+          node tests/test-control-panel-responsive.mjs
+          node tests/test-control-panel-account-history.mjs
           node tests/test-control-panel-teams.mjs
           node tests/test-control-panel-settings.mjs
           node tests/test-control-panel-communications.mjs
           node tests/test-control-panel-overview.mjs
+          node tests/test-control-panel-all-users-ticket-history.mjs
           node tests/test-v0177-customer-bot-ui.mjs
           node tests/test-v0188-bot-frontend-rag-sync.mjs
           node tests/test-v0189-bot-attachment-send-recovery.mjs

@@ -111,8 +111,12 @@ assert.match(controlPanel, /is_presence_fresh|fresh \(35 seconds\)/,
 assert.match(controlPanel, /control-panel\/agent-directory/,
   'Availability settings link to the live Agent Directory for per-agent changes');
 
-assert.doesNotMatch(controlPanel, /wp_ajax_|admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
-  'Control Panel settings navigation and save forms do not use AJAX');
+assert.doesNotMatch(controlPanel, /admin-ajax\.php|XMLHttpRequest|\bfetch\s*\(/i,
+  'Control Panel settings navigation and save forms do not make browser-side AJAX requests');
+assert.match(controlPanel, /wp_ajax_hc_cp_agent_snapshot/,
+  'the only AJAX handler is the read-only Agent Directory snapshot');
+assert.doesNotMatch(controlPanel, /wp_ajax_hc_cp_(?:settings|create|delete|change|assign)/i,
+  'settings and account mutations remain nonce-protected POST workflows');
 assert.doesNotMatch(settingsBranch, /hcOpsAblyForm|hcSettingsForm|hckSettingsForm/,
   'the Control Panel does not embed old AJAX forms from the legacy settings screens');
 
