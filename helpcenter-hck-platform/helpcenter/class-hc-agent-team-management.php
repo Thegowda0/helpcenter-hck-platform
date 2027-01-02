@@ -5,7 +5,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class HC_Agent_Team_Management {
-    const DB_VERSION = '1.0.0';
+    const DB_VERSION = '1.1.0';
     private static $managed_role_change = false;
     private static $role_transition_snapshots = array();
 
@@ -65,6 +65,9 @@ final class HC_Agent_Team_Management {
             action_key varchar(60) NOT NULL,
             old_value longtext NULL,
             new_value longtext NULL,
+            actor_name varchar(191) NOT NULL DEFAULT '',
+            actor_email varchar(191) NOT NULL DEFAULT '',
+            comment text NULL,
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY subject_created (subject_id,created_at),
@@ -532,13 +535,23 @@ final class HC_Agent_Team_Management {
         return $states;
     }
 
-    private static function set_queue_state($user_id, $product, $excluded, $reason, $expires_at, $actor_id) {
+    private static function set_queue_state($user_id, $product, $excluded, $reason, $expires_at, $actor_id, $comment = '') {
         global $wpdb;
         $user_id = absint($user_id);
         $product = sanitize_key($product);
+        $actor_id = absint($actor_id);
+        $reason = trim(sanitize_textarea_field((string) $reason));
+        $comment = trim(sanitize_textarea_field((string) $comment));
         if (!self::staff_user($user_id) || !in_array($product, array('helpcenter','hck'), true)) {
             return new WP_Error('invalid_queue_agent', 'Choose a valid support agent and product queue.');
         }
+        if (!$actor_id || !self::is_manager($actor_id)) {
+            return new WP_Error('queue_manager_required', 'An authorised manager or administrator must make this queue change.');
+        }
+        if ($comment === '' || strlen($comment) > 2000) {
+            return new WP_Error('queue_comment_required', 'Enter a manager comment (up to 2,000 characters) before changing queue participation.');
+        }
+        if ($excluded && $reason === '') $reason = $comment;
         $expires = null;
         $expiry_timestamp = 0;
         if ($excluded && $expires_at !== '') {
@@ -549,27 +562,55 @@ final class HC_Agent_Team_Management {
             $expiry_timestamp = $timestamp;
             $expires = wp_date('Y-m-d H:i:s', $timestamp, $zone);
         }
+
         $tables = self::tables();
+        foreach (array($tables['queues'], $tables['audit']) as $required_table) {
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS WHERE Name = %s', $required_table), ARRAY_A);
+            if (!is_array($status) || empty($status['Engine']) || strcasecmp((string) $status['Engine'], 'InnoDB') !== 0) {
+                return new WP_Error('queue_audit_storage_not_transactional', 'Queue and audit storage must support transactions. No queue change was made.');
+            }
+        }
+        if ($wpdb->query('START TRANSACTION') === false) {
+            return new WP_Error('queue_update_start_failed', 'Queue participation could not start safely. No changes were made.');
+        }
+        $wpdb->last_error = '';
+        $wpdb->get_row($wpdb->prepare(
+            "SELECT user_id FROM {$tables['queues']} WHERE user_id=%d AND product=%s FOR UPDATE",
+            $user_id,
+            $product
+        ), ARRAY_A);
+        if (!empty($wpdb->last_error)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('queue_state_lock_failed', 'The existing queue state could not be locked safely. No changes were made.');
+        }
         $old = self::queue_state($user_id, $product);
         $data = array(
             'user_id'=>$user_id,
             'product'=>$product,
             'is_excluded'=>$excluded ? 1 : 0,
-            'reason'=>$excluded ? sanitize_text_field($reason) : '',
+            'reason'=>$excluded ? $reason : '',
             'expires_at'=>$expires,
-            'updated_by'=>absint($actor_id),
+            'updated_by'=>$actor_id,
             'updated_at'=>current_time('mysql'),
         );
         $saved = $wpdb->replace($tables['queues'], $data, array('%d','%s','%d','%s','%s','%d','%s'));
-        if (!$saved) return new WP_Error('queue_update_failed', 'Queue participation could not be saved. ' . $wpdb->last_error);
-        wp_clear_scheduled_hook('hc_agent_team_expire_queue_exclusion', array($user_id, $product));
-        if ($excluded && $expiry_timestamp) {
-            if (!wp_schedule_single_event($expiry_timestamp, 'hc_agent_team_expire_queue_exclusion', array($user_id, $product))) {
-                error_log('[HelpCenter teams] Could not schedule queue exclusion expiry for agent ' . $user_id . ' (' . $product . '). The expiry remains enforced when the queue is next evaluated.');
-            }
+        if ($saved === false) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('queue_update_failed', 'Queue participation could not be saved. ' . $wpdb->last_error);
         }
         $new = array('excluded'=>(bool)$data['is_excluded'],'reason'=>$data['reason'],'expires_at'=>$expires ?: '');
-        self::audit($actor_id, $user_id, 'queue_' . $product, $old, $new);
+        if (!self::audit($actor_id, $user_id, 'queue_' . $product, $old, $new, $comment)) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('queue_audit_failed', 'The queue history could not be recorded. The queue change was rolled back.');
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('queue_update_commit_failed', 'The queue change and its audit record could not be committed. Refresh before retrying.');
+        }
+        wp_clear_scheduled_hook('hc_agent_team_expire_queue_exclusion', array($user_id, $product));
+        if ($excluded && $expiry_timestamp && !wp_schedule_single_event($expiry_timestamp, 'hc_agent_team_expire_queue_exclusion', array($user_id, $product))) {
+            error_log('[HelpCenter teams] Could not schedule queue exclusion expiry for agent ' . $user_id . ' (' . $product . '). The expiry remains enforced when the queue is next evaluated.');
+        }
         if (!$excluded) {
             if ($product === 'helpcenter' && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
             if ($product === 'hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'queue_participation_restored');
@@ -581,14 +622,20 @@ final class HC_Agent_Team_Management {
      * Shared queue participation write service for classic admin-post forms
      * and the legacy supervisor endpoint.
      */
-    public static function update_queue_participation($user_id, $product, $excluded, $reason = '', $expires_at = '', $actor_id = 0) {
+    public static function update_queue_participation($user_id, $product, $excluded, $reason = '', $expires_at = '', $actor_id = 0, $comment = '') {
+        $reason = trim(sanitize_textarea_field((string) $reason));
+        $comment = trim(sanitize_textarea_field((string) $comment));
+        // Older internal callers already have a reason field; accept it as the
+        // required comment while enforcing a non-empty value in the shared writer.
+        if ($comment === '') $comment = $reason;
         return self::set_queue_state(
             absint($user_id),
             sanitize_key($product),
             (bool) $excluded,
-            sanitize_text_field($reason),
+            $reason,
             sanitize_text_field($expires_at),
-            absint($actor_id)
+            absint($actor_id),
+            $comment
         );
     }
 
@@ -627,22 +674,34 @@ final class HC_Agent_Team_Management {
             return;
         }
         if ($updated === 0) return; // A newer admin change won the expiry race.
-        self::audit(0, $user_id, 'queue_' . $product, $old, array('excluded'=>false,'reason'=>'','expires_at'=>'','expired'=>true));
+        self::audit(0, $user_id, 'queue_' . $product, $old, array('excluded'=>false,'reason'=>'','expires_at'=>'','expired'=>true), 'Automatic queue exclusion expiry reached.');
         if ($product === 'helpcenter' && class_exists('HC_Live_Support')) HC_Live_Support::dispatch_queue();
         if ($product === 'hck' && function_exists('hck_dispatch_unassigned_tickets')) hck_dispatch_unassigned_tickets(20, 'queue_exclusion_expired');
     }
 
-    private static function audit($actor_id, $subject_id, $action, $old, $new) {
+    private static function audit($actor_id, $subject_id, $action, $old, $new, $comment = '') {
         global $wpdb;
         $tables = self::tables();
-        $wpdb->insert($tables['audit'], array(
-            'actor_id'=>absint($actor_id),
+        $actor_id = absint($actor_id);
+        $actor = $actor_id ? get_userdata($actor_id) : false;
+        $actor_name = $actor ? (string) ($actor->display_name ?: $actor->user_login) : ($actor_id ? 'Unknown account' : 'System');
+        $actor_email = $actor ? (string) $actor->user_email : '';
+        $saved = $wpdb->insert($tables['audit'], array(
+            'actor_id'=>$actor_id,
             'subject_id'=>absint($subject_id),
             'action_key'=>sanitize_key($action),
             'old_value'=>wp_json_encode($old),
             'new_value'=>wp_json_encode($new),
+            'actor_name'=>sanitize_text_field($actor_name),
+            'actor_email'=>sanitize_email($actor_email),
+            'comment'=>sanitize_textarea_field((string) $comment),
             'created_at'=>current_time('mysql'),
-        ), array('%d','%d','%s','%s','%s','%s'));
+        ), array('%d','%d','%s','%s','%s','%s','%s','%s','%s'));
+        if ($saved === false) {
+            error_log('[HelpCenter teams] Audit insert failed for ' . sanitize_key($action) . ': ' . $wpdb->last_error);
+            return false;
+        }
+        return true;
     }
 
     private static function admin_guard() {
@@ -1167,9 +1226,10 @@ final class HC_Agent_Team_Management {
         if ($task === 'queue') {
             $product = sanitize_key(wp_unslash($_POST['product'] ?? ''));
             $excluded = !empty($_POST['excluded']);
-            $reason = sanitize_text_field(wp_unslash($_POST['reason'] ?? ''));
+            $comment = trim(sanitize_textarea_field(wp_unslash($_POST['comment'] ?? $_POST['reason'] ?? '')));
+            $reason = $excluded ? $comment : '';
             $expires = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
-            $saved = self::set_queue_state(absint($_POST['agent_id'] ?? 0), $product, $excluded, $reason, $expires, $actor_id);
+            $saved = self::set_queue_state(absint($_POST['agent_id'] ?? 0), $product, $excluded, $reason, $expires, $actor_id, $comment);
             if (is_wp_error($saved)) wp_send_json_error(array('message'=>$saved->get_error_message()),400);
             wp_send_json_success(array('message'=>$excluded ? 'Agent excluded from the ' . strtoupper($product) . ' assignment queue.' : 'Agent restored to the ' . strtoupper($product) . ' assignment queue.'));
         }
@@ -1735,13 +1795,13 @@ final class HC_Agent_Team_Management {
                 </tbody></table>
             </div>
             <label class="hc-agent-queue-expiry"><span>Optional expiry for queue changes</span><input type="datetime-local" id="hc-agent-team-queue-expiry"><small>Applied only to queues changed in this save. Leave empty for permanent exclusion.</small></label>
-            <label class="hc-agent-queue-expiry"><span>Optional reason for queue changes</span><input type="text" id="hc-agent-team-queue-reason" maxlength="500" placeholder="e.g. Training, leave or temporarily unavailable"></label>
+            <label class="hc-agent-queue-expiry"><span>Manager comment (required for every queue change)</span><textarea id="hc-agent-team-queue-reason" maxlength="2000" rows="3" required placeholder="Explain why this agent is being excluded or restored."></textarea></label>
             <div class="hc-agent-team-audit">
                 <div class="hc-agent-team-table-heading"><strong>Recent team activity</strong><small>Manager changes, role changes and queue participation updates</small></div>
                 <?php if (!$activity): ?><p class="hc-agent-team-no-activity">No team activity has been recorded yet.</p><?php else: ?>
-                <div class="hc-agent-team-audit-wrap"><table class="widefat striped"><thead><tr><th>Action</th><th>Account</th><th>Changed by</th><th>Date</th></tr></thead><tbody>
-                <?php foreach ($activity as $event): $actor=get_userdata((int)$event->actor_id); $subject=get_userdata((int)$event->subject_id); $action_label=ucwords(str_replace(array('_','-'),' ',(string)$event->action_key)); ?>
-                    <tr><td><?php echo esc_html($action_label); ?></td><td><?php echo esc_html($subject?($subject->display_name?:$subject->user_login):'Deleted account #'.(int)$event->subject_id); ?></td><td><?php echo esc_html($actor?($actor->display_name?:$actor->user_login):'System'); ?></td><td><?php echo esc_html((string)$event->created_at); ?></td></tr>
+                <div class="hc-agent-team-audit-wrap"><table class="widefat striped"><thead><tr><th>Action</th><th>Account</th><th>Changed by</th><th>Manager comment</th><th>Date</th></tr></thead><tbody>
+                <?php foreach ($activity as $event): $actor=get_userdata((int)$event->actor_id); $subject=get_userdata((int)$event->subject_id); $action_label=ucwords(str_replace(array('_','-'),' ',(string)$event->action_key)); $actor_name=!empty($event->actor_name)?(string)$event->actor_name:($actor?($actor->display_name?:$actor->user_login):'System'); $actor_email=(string)($event->actor_email??''); ?>
+                    <tr><td><?php echo esc_html($action_label); ?></td><td><?php echo esc_html($subject?($subject->display_name?:$subject->user_login):'Deleted account #'.(int)$event->subject_id); ?></td><td><?php echo esc_html($actor_name); ?><?php if($actor_email!==''): ?><small class="hc-agent-audit-email"><?php echo esc_html($actor_email); ?></small><?php endif; ?></td><td><?php echo esc_html((string)($event->comment??'')); ?></td><td><?php echo esc_html((string)$event->created_at); ?></td></tr>
                 <?php endforeach; ?>
                 </tbody></table></div>
                 <?php endif; ?>
@@ -1782,9 +1842,10 @@ final class HC_Agent_Team_Management {
         #hc-agents-admin .hc-agent-manager-actions button{font-size:10px;padding:4px 8px}
         #hc-agents-admin .hc-agent-team-audit{margin-top:20px;padding-top:15px;border-top:1px solid #eceef4}
         #hc-agents-admin .hc-agent-team-audit-wrap{overflow:auto}
-        #hc-agents-admin .hc-agent-team-audit table{min-width:560px}
+        #hc-agents-admin .hc-agent-team-audit table{min-width:820px}
         #hc-agents-admin .hc-agent-team-audit th{font-size:9px;text-transform:uppercase;color:#7d8799}
         #hc-agents-admin .hc-agent-team-audit td{font-size:10px;color:#526078}
+        #hc-agents-admin .hc-agent-audit-email{display:block;margin-top:3px;color:#8792a5;font-size:9px}
         #hc-agents-admin .hc-agent-team-no-activity{font-size:11px;color:#8892a2}
         #hc-agents-admin .hc-agent-queue-expiry{margin-top:12px;max-width:420px}
         #hc-agents-admin .hc-agent-team-status{margin-top:9px}
@@ -1804,9 +1865,12 @@ final class HC_Agent_Team_Management {
                         if(manager&&manager.value){var moved=await request({task:'assign_manager',agent_id:id,manager_id:manager.value});if(!moved.success)throw new Error(moved.data&&moved.data.message||'Manager assignment failed')}
                         if(role&&role.value==='manager'){var promoted=await request({task:'role',agent_id:id,role:'manager'});if(!promoted.success)throw new Error(promoted.data&&promoted.data.message||'Role change failed')}
                         var expiry=root.querySelector('#hc-agent-team-queue-expiry'),reason=root.querySelector('#hc-agent-team-queue-reason');
+                        var queueWillChange=false;
+                        for(var q=0;q<2;q++){var qChoice=row.querySelector('[data-team-queue="'+(q===0?'helpcenter':'hck')+'"]');if(qChoice&&((qChoice.checked?'1':'0')!==qChoice.dataset.currentEnabled))queueWillChange=true;}
+                        if(queueWillChange&&(!reason||!reason.value.trim()))throw new Error('Enter a manager comment before changing queue participation.');
                         for(var i=0;i<2;i++){
                             var product=i===0?'helpcenter':'hck',choice=row.querySelector('[data-team-queue="'+product+'"]');
-                            if(choice){var enabled=choice.checked?'1':'0',original=choice.dataset.currentEnabled;if(enabled!==original){var saved=await request({task:'queue',agent_id:id,product:product,excluded:choice.checked?'0':'1',reason:reason?reason.value:'',expires_at:expiry?expiry.value:''});if(!saved.success)throw new Error(saved.data&&saved.data.message||'Queue participation update failed');choice.dataset.currentEnabled=enabled;}}
+                            if(choice){var enabled=choice.checked?'1':'0',original=choice.dataset.currentEnabled;if(enabled!==original){var saved=await request({task:'queue',agent_id:id,product:product,excluded:choice.checked?'0':'1',reason:reason?reason.value:'',comment:reason?reason.value:'',expires_at:expiry?expiry.value:''});if(!saved.success)throw new Error(saved.data&&saved.data.message||'Queue participation update failed');choice.dataset.currentEnabled=enabled;}}
                         }
                         report('Team settings saved for agent #'+id+'.',false);
                         window.setTimeout(function(){window.location.reload()},650);
@@ -1819,9 +1883,12 @@ final class HC_Agent_Team_Management {
                     var id=button.dataset.managerQueueSave,card=button.closest('.hc-agent-team-manager-card'),expiry=root.querySelector('#hc-agent-team-queue-expiry'),reason=root.querySelector('#hc-agent-team-queue-reason');
                     button.disabled=true;
                     try{
+                        var queueWillChange=false;
+                        for(var q=0;q<2;q++){var qChoice=card.querySelector('[data-manager-queue="'+(q===0?'helpcenter':'hck')+'"]');if(qChoice&&((qChoice.checked?'1':'0')!==qChoice.dataset.currentEnabled))queueWillChange=true;}
+                        if(queueWillChange&&(!reason||!reason.value.trim()))throw new Error('Enter a manager comment before changing queue participation.');
                         for(var i=0;i<2;i++){
                             var product=i===0?'helpcenter':'hck',choice=card.querySelector('[data-manager-queue="'+product+'"]');
-                            if(choice){var enabled=choice.checked?'1':'0',original=choice.dataset.currentEnabled;if(enabled!==original){var saved=await request({task:'queue',agent_id:id,product:product,excluded:choice.checked?'0':'1',reason:reason?reason.value:'',expires_at:expiry?expiry.value:''});if(!saved.success)throw new Error(saved.data&&saved.data.message||'Manager queue update failed');choice.dataset.currentEnabled=enabled;}}
+                            if(choice){var enabled=choice.checked?'1':'0',original=choice.dataset.currentEnabled;if(enabled!==original){var saved=await request({task:'queue',agent_id:id,product:product,excluded:choice.checked?'0':'1',reason:reason?reason.value:'',comment:reason?reason.value:'',expires_at:expiry?expiry.value:''});if(!saved.success)throw new Error(saved.data&&saved.data.message||'Manager queue update failed');choice.dataset.currentEnabled=enabled;}}
                         }
                         report('Queue participation saved for manager #'+id+'.',false);
                         window.setTimeout(function(){window.location.reload()},650);

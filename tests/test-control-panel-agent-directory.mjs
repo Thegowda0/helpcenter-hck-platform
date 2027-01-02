@@ -82,6 +82,22 @@ assert.match(teams, /public static function update_queue_participation\(/,
   'the existing queue state writer must be exposed as a reusable service');
 assert.match(teams, /self::set_queue_state\(/,
   'queue participation updates must go through the existing durable queue state writer');
+assert.match(teams, /const DB_VERSION = '1\.1\.0'/,
+  'queue audit schema migration is versioned and runs through the existing installer');
+assert.match(teams, /actor_name varchar\(191\)[\s\S]*actor_email varchar\(191\)[\s\S]*comment text/,
+  'audit rows retain acting manager name, email and comment independently of the live account');
+assert.match(teams, /queue_comment_required/,
+  'the shared queue writer rejects changes without a manager comment');
+assert.match(teams, /START TRANSACTION[\s\S]*?queue_audit_failed[\s\S]*?COMMIT/,
+  'queue state and its audit record are committed atomically');
+assert.match(teams, /'actor_name'=>sanitize_text_field\(\$actor_name\)[\s\S]*'actor_email'=>sanitize_email\(\$actor_email\)[\s\S]*'comment'=>sanitize_textarea_field/,
+  'audit rows preserve manager identity snapshots and a durable comment');
+assert.match(controlPanel, /name="comment"[^>]*required/,
+  'the Control Panel requires a manager comment for exclusion and restoration');
+assert.match(controlPanel, /Queue Participation History/,
+  'individual agent profiles show queue participation history and comments');
+assert.match(teams, /comment:reason\?reason\.value:''/,
+  'legacy manager queue actions include the required comment payload');
 
 const legacyBulkDeleteStart = portal.indexOf('public static function bulk_delete_agents()');
 const legacyBulkDeleteEnd = portal.indexOf('public static function search_agents()', legacyBulkDeleteStart);

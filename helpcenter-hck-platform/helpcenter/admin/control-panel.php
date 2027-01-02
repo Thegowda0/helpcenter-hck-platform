@@ -449,8 +449,19 @@ button,input{font:inherit}
 .hcp-queue-editor form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
 .hcp-queue-editor form label{display:grid;gap:5px;color:#68758b;font-size:8px;font-weight:750}
 .hcp-queue-editor form label:last-of-type{grid-column:1/-1}
-.hcp-queue-editor input,.hcp-queue-editor select{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--hcp-line);border-radius:7px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
+.hcp-queue-editor input,.hcp-queue-editor select,.hcp-queue-editor textarea{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--hcp-line);border-radius:7px;background:#fff;color:var(--hcp-ink);font:inherit;font-size:9px}
+.hcp-queue-editor textarea{min-height:76px;resize:vertical;line-height:1.5}
+.hcp-queue-editor form label:has(textarea){grid-column:1/-1}
 .hcp-queue-editor form button{justify-self:start}
+.hcp-agent-history-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hcp-agent-history-table{width:100%;min-width:760px;border-collapse:collapse;font-size:11px}
+.hcp-agent-history-table th,.hcp-agent-history-table td{padding:10px 9px;border-bottom:1px solid var(--hcp-line);text-align:left;vertical-align:top}
+.hcp-agent-history-table th{color:var(--hcp-muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.hcp-agent-history-table td small{display:block;margin-top:4px;color:var(--hcp-muted);font-size:9px}
+.hcp-history-state{display:inline-flex;padding:4px 7px;border-radius:99px;font-size:9px;font-weight:750}
+.hcp-history-state.is-excluded{background:#fff2ed;color:#b34e32}
+.hcp-history-state.is-included{background:#edf9f3;color:#18845b}
+.hcp-agent-queue-history{min-width:0;max-width:100%}
 @media(max-width:1120px){.hcp-directory-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.hcp-agent-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.hcp-agent-card-grid{grid-template-columns:1fr}.hcp-agent-manage-grid{grid-template-columns:1fr}.hcp-directory-toolbar{align-items:flex-start;flex-direction:column}.hcp-directory-filters{grid-template-columns:1fr 1fr}.hcp-directory-filters label:first-child{grid-column:1/-1}.hcp-capacity-form{grid-template-columns:1fr}.hcp-capacity-form button{width:100%}}
 @media(max-width:420px){.hcp-directory-filters{grid-template-columns:1fr}.hcp-directory-filters label:first-child{grid-column:auto}.hcp-queue-editor form{grid-template-columns:1fr}.hcp-queue-editor form label:last-of-type{grid-column:auto}}

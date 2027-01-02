@@ -367,10 +367,11 @@ final class HC_Control_Panel {
             } else {
                 $product = sanitize_key(wp_unslash($_POST['product'] ?? ''));
                 $excluded = absint($_POST['excluded'] ?? 0) === 1;
-                $reason = sanitize_text_field(wp_unslash($_POST['reason'] ?? ''));
+                $comment = sanitize_textarea_field(wp_unslash($_POST['comment'] ?? $_POST['reason'] ?? ''));
+                $reason = $excluded ? $comment : '';
                 $expires_at = sanitize_text_field(wp_unslash($_POST['expires_at'] ?? ''));
                 $result = HC_Agent_Team_Management::update_queue_participation(
-                    $agent_id, $product, $excluded, $reason, $expires_at, get_current_user_id()
+                    $agent_id, $product, $excluded, $reason, $expires_at, get_current_user_id(), $comment
                 );
             }
         } elseif ($task === 'delete') {
@@ -616,12 +617,44 @@ final class HC_Control_Panel {
                             <input type="hidden" name="action" value="hc_cp_agent_action"><input type="hidden" name="agent_id" value="<?php echo $id; ?>"><input type="hidden" name="task" value="queue"><input type="hidden" name="product" value="<?php echo esc_attr($product); ?>">
                             <?php wp_nonce_field('hc_cp_agent_action'); ?>
                             <label><span>Participation</span><select name="excluded"><option value="0" <?php selected(empty($state['excluded'])); ?>>Include in queue</option><option value="1" <?php selected(!empty($state['excluded'])); ?>>Exclude from queue</option></select></label>
-                            <label><span>Reason (optional)</span><input type="text" name="reason" maxlength="240" value="<?php echo esc_attr((string) ($state['reason'] ?? '')); ?>"></label>
+                            <label><span>Manager comment (required)</span><textarea name="comment" rows="3" maxlength="2000" required placeholder="Explain this queue change."></textarea><small>Required for both exclusion and restoration. This is retained in the audit history.</small></label>
                             <label><span>Expiry (optional)</span><input type="datetime-local" name="expires_at" value="<?php echo !empty($state['expires_at']) ? esc_attr(mysql2date('Y-m-d\\TH:i', $state['expires_at'])) : ''; ?>"><small>Leave blank for permanent exclusion until manually re-enabled.</small></label>
                             <button type="submit" class="hcp-small-button"><?php echo !empty($state['excluded']) ? 'Save Queue State' : 'Update Queue State'; ?></button>
                         </form>
                     </div>
                 <?php endforeach; ?>
+            </section>
+
+            <?php
+                global $wpdb;
+                $queue_audit_table = $wpdb->prefix . 'hc_agent_team_audit';
+                $queue_history = $wpdb->get_results($wpdb->prepare(
+                    "SELECT * FROM {$queue_audit_table} WHERE subject_id=%d AND action_key IN ('queue_helpcenter','queue_hck') ORDER BY id DESC LIMIT 25",
+                    $id
+                ));
+            ?>
+            <section class="hcp-form-card hcp-agent-queue-history">
+                <h3>Queue Participation History</h3>
+                <p>Every exclusion, restoration and automatic expiry is retained with its actor and recorded comment.</p>
+                <?php if (!$queue_history): ?>
+                    <div class="hcp-empty-state">No queue participation changes have been recorded for this agent.</div>
+                <?php else: ?>
+                    <div class="hcp-agent-history-table-wrap"><table class="hcp-agent-history-table"><thead><tr><th>Product</th><th>Change</th><th>Changed by</th><th>Comment</th><th>Date</th></tr></thead><tbody>
+                    <?php foreach ($queue_history as $event):
+                        $actor = get_userdata((int) $event->actor_id);
+                        $actor_name = !empty($event->actor_name) ? (string) $event->actor_name : ($actor ? (string) ($actor->display_name ?: $actor->user_login) : 'System');
+                        $actor_email = (string) ($event->actor_email ?? ($actor ? $actor->user_email : ''));
+                        $new_value = json_decode((string) $event->new_value, true);
+                        $excluded_now = is_array($new_value) && !empty($new_value['excluded']);
+                    ?>
+                        <tr><td><?php echo esc_html(strtoupper(substr((string) $event->action_key, 6))); ?></td>
+                            <td><span class="hcp-history-state <?php echo $excluded_now ? 'is-excluded' : 'is-included'; ?>"><?php echo $excluded_now ? 'Excluded' : 'Included'; ?></span></td>
+                            <td><?php echo esc_html($actor_name); ?><?php if ($actor_email !== ''): ?><small><?php echo esc_html($actor_email); ?></small><?php endif; ?></td>
+                            <td><?php echo esc_html((string) ($event->comment ?? '')); ?></td>
+                            <td><?php echo esc_html((string) $event->created_at); ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody></table></div>
+                <?php endif; ?>
             </section>
 
             <?php if ($is_admin): ?>
